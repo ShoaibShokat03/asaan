@@ -8,8 +8,10 @@ $to = "$(Split-Path $PSScriptRoot)\build\test payload\John O'Neil"
 if (Test-Path $to) { Remove-Item -LiteralPath $to -Recurse -Force }
 New-Item -ItemType Directory -Force $to | Out-Null
 # Loaded as bytes, so the setup file is not locked and does not run.
-$stream = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($Setup)).GetManifestResourceStream('payload.zip')
-$zip = New-Object IO.Compression.ZipArchive $stream
+$stream = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($Setup)).GetManifestResourceStream('payload.bin')
+$bytes = New-Object byte[] $stream.Length; [void]$stream.Read($bytes, 0, $bytes.Length)
+Add-Type -Path "$PSScriptRoot\Small.cs"
+$zip = New-Object IO.Compression.ZipArchive (New-Object IO.MemoryStream (, [Small]::Unpack($bytes)))
 foreach ($e in $zip.Entries) {
   if (-not $e.Name) { continue }
   $file = Join-Path $to $e.FullName; New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
@@ -21,6 +23,7 @@ $env:Path = "$env:windir\System32;$env:windir"
 [IO.File]::WriteAllText("$to\one line.an", 'print("hello")')
 Check 'has no other C compiler' (-not (Get-Command gcc -ErrorAction SilentlyContinue))
 Check "is version $Version" ((& "$to\asaan.exe" version) -eq "asaan $Version")
+& "$to\asaan.exe" test "$to\samples\11-notes-website.an" | Out-Null; Check 'runs the tests of a website with a database' ($LASTEXITCODE -eq 0)
 Check 'runs one line without main' ((& "$to\asaan.exe" run "$to\one line.an") -eq 'hello')
 Check 'runs sample 1' (((& "$to\asaan.exe" run "$to\samples\01-hello.an") -join '|') -eq 'Hello Ali|Line 1|Line 2|Line 3')
 & "$to\asaan.exe" build "$to\samples\02-functions.an" -o "$to\made app.exe" | Out-Null

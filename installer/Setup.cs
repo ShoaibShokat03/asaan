@@ -103,8 +103,11 @@ static class Installation
     {
         Directory.CreateDirectory(target);
         List<string> files = new List<string>();
-        using (Stream data = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
-        using (ZipArchive zip = new ZipArchive(data, ZipArchiveMode.Read))
+        byte[] packed;
+        using (Stream data = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.bin"))
+        using (BinaryReader reader = new BinaryReader(data)) packed = reader.ReadBytes((int)data.Length);
+        using (MemoryStream all = new MemoryStream(Small.Unpack(packed)))
+        using (ZipArchive zip = new ZipArchive(all, ZipArchiveMode.Read))
         {
             int done = 0;
             foreach (ZipArchiveEntry entry in zip.Entries)

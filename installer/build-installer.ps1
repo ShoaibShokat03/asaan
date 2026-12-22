@@ -33,7 +33,9 @@ if (Test-Path "$work\gcc") { Remove-Item "$work\gcc" -Recurse -Force }
 & "$PSScriptRoot\bundle-gcc.ps1" -To "$work\gcc"
 Copy-Item "$work\gcc" "$payload\gcc" -Recurse
 if (Test-Path "$work\payload.zip") { Remove-Item "$work\payload.zip" }
-[IO.Compression.ZipFile]::CreateFromDirectory($payload, "$work\payload.zip", 'Optimal', $false)
+[IO.Compression.ZipFile]::CreateFromDirectory($payload, "$work\payload.zip", 'NoCompression', $false)
+Add-Type -Path "$PSScriptRoot\Small.cs"
+[IO.File]::WriteAllBytes("$work\payload.bin", [Small]::Pack([IO.File]::ReadAllBytes("$work\payload.zip")))
 
 # The icon: a white A on a green square, in four sizes.
 $images = foreach ($size in 16, 32, 48, 256) {
@@ -61,8 +63,8 @@ if ("$address$key" -match '["\\\r\n]') { throw 'The update settings have charact
 "static class Config { public const string Version = `"$Version`", UpdateAddress = `"$address`", UpdateKey = `"$key`"; }" | Out-File "$work\Config.cs" -Encoding utf8
 
 $options = '/nologo', '/warn:4', '/optimize+', '/target:winexe', "/out:$Output", "/win32icon:$work\asaan.ico", "/win32manifest:$PSScriptRoot\setup.manifest",
-  "/resource:$work\payload.zip,payload.zip", '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
+  "/resource:$work\payload.bin,payload.bin", '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
 if ($Testing) { $options += '/define:TESTING' }
-& $csc $options "$PSScriptRoot\Setup.cs" "$work\Config.cs"
+& $csc $options "$PSScriptRoot\Setup.cs" "$PSScriptRoot\Small.cs" "$work\Config.cs"
 if ($LASTEXITCODE) { throw 'The setup program did not build' }
 "Made $Output, version $Version, $([Math]::Round((Get-Item $Output).Length / 1MB, 1)) MB"
