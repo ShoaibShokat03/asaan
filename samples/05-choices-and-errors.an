@@ -1,0 +1,40 @@
+// Sample 5: enum, match, null, and errors that cannot be ignored.
+
+enum Payment {
+  cash
+  card(last4: string)
+  bank(name: string)
+}
+
+fn describe(payment: Payment): string {
+  return match payment {
+    cash => "Paid in cash"
+    card(last4) => "Card ending {last4}"
+    bank(name) => "Bank transfer from {name}"
+  }
+}
+
+fn findEmail(name: string): string? {
+  let emails = { "Ali": "ali@example.com" }
+  return emails[name]
+}
+
+fn readAge(text: string): int fails {
+  let age = try int.parse(text)
+  if age < 0 || age > 150 { fail "Age {age} is not possible" }
+  return age
+}
+
+fn main() {
+  print(describe(Payment.card("4242")))
+  print(findEmail("Sara") ?? "No email found")
+
+  let safeAge = readAge("hello") catch 0
+  print("Age: {safeAge}")
+
+  let age = readAge("200") catch err {
+    print("Problem: {err.message}")
+    return
+  }
+  print("Age: {age}")
+}

@@ -1,0 +1,2 @@
+// expect: `text` can only be used inside a `page`
+api GET "/" () allow public { text("a") }

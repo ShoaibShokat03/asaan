@@ -1,0 +1,72 @@
+fn sign(n: int): string {
+  if n < 0 { return "minus" }
+  else if n == 0 { return "zero" }
+  else { return "plus" }
+}
+
+fn find(limit: int): int {
+  var i = 0
+  while true {
+    i += 1
+    if i * i > limit { return i }
+  }
+}
+
+fn noisy(value: bool, text: string): bool {
+  print(text)
+  return value
+}
+
+fn fib(n: int): int {
+  return if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn label(n: int): string {
+  for i in 1..10 {
+    let text = "number {i}"
+    let found = if i == n { text } else { continue }
+    return "found {found}"
+  }
+  return "none"
+}
+
+fn main() {
+  print(sign(-5))
+  print(sign(0))
+  print(sign(5))
+  print(find(50))
+  print(noisy(false, "a") && noisy(true, "b"))
+  print(noisy(true, "c") || noisy(true, "d"))
+  print(fib(20))
+  print(label(3))
+  print(label(30))
+  for i in 3..1 { print("never") }
+  for i in 9223372036854775806..9223372036854775807 { print(i) }
+  for i in 1..6 {
+    let text = "row {i}"
+    if i % 2 == 0 { continue }
+    if i == 5 { break }
+    print(text)
+  }
+  var n = 0
+  while n < 5 {
+    n += 1
+    let note = "n is {n}"
+    if n == 2 { continue }
+    if n == 4 { break }
+    print(note)
+  }
+  for a in 1..2 { for b in 1..3 {
+    if b == 2 { continue }
+    print("{a}{b}")
+  } }
+  // Everything is worked out from left to right.
+  var x = 1
+  let y = x + (if true { 
+    x = 10
+    x
+  } else { 0 })
+  print(y)
+  print(!(1 > 2) && true)
+  if x == 10 && y == 11 { print("same") }
+}

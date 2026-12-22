@@ -1,0 +1,4 @@
+// expect: `f` does not match the one in `I`
+interface I { fn f(): int }
+class A implements I { fn f(): string { return "" } }
+fn main() { }

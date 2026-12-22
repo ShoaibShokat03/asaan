@@ -1,0 +1,3 @@
+// expect: An interface lists functions
+interface I { a: int }
+fn main() { }

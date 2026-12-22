@@ -1,0 +1,9 @@
+// expect: `db.all<Note>` takes time, so it needs `await`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let notes = db.all<Note>(sql"select * from notes") catch []
+print(notes.length)

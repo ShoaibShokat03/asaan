@@ -1,0 +1,3 @@
+// expect: Write `try` first
+async fn load(): int fails { fail "x" }
+async fn f(): int fails { return await try load() }

@@ -1,0 +1,6 @@
+// expect: Give it to this function as an input
+let x = 5
+class A {
+  fn f(): int { return x }
+}
+print(A().f())

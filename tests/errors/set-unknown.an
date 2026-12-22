@@ -1,0 +1,4 @@
+// expect: `x` does not exist here
+fn main() {
+  x = 5
+}

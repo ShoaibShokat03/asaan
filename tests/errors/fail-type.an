@@ -1,0 +1,3 @@
+// expect: This must be `string`, but it is `int`
+fn f() fails { fail 5 }
+fn main() { }

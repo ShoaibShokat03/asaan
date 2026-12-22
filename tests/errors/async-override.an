@@ -1,0 +1,4 @@
+// expect: it must be an `async fn`
+class A { async fn f() { } }
+class B extends A { override fn f() { } }
+print(1)

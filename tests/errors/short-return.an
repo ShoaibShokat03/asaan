@@ -1,0 +1,4 @@
+// expect: `return` is not needed here
+fn main() {
+  let f = () => return 1
+}

@@ -1,0 +1,3 @@
+// expect: Give it to this function as an input
+let n = 5
+page "/" () allow public { text("{n}") }

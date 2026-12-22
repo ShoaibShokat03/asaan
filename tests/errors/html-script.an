@@ -1,0 +1,3 @@
+// expect: Error
+let a = "x"
+let h = html"<script>let a = {a}</script>"

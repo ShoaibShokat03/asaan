@@ -1,0 +1,11 @@
+// expect: `match` has no line for "everything else"
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() {
+  match Pay.cash {
+    cash => print("a")
+    else => print("c")
+  }
+}

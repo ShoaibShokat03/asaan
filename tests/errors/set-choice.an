@@ -1,0 +1,6 @@
+// expect: `Pay` has no choice called `cas`
+enum Pay {
+  cash
+  card(last4: string)
+}
+Pay.cas = 5

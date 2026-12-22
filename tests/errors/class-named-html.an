@@ -1,0 +1,3 @@
+// expect: `html` is already part of the language
+class html { }
+print(1)

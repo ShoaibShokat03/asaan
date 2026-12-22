@@ -1,0 +1,3 @@
+// expect: GET /a/{b} already exists on line 2
+api GET "/a/{id}" (id: int) allow public { }
+page "/a/{b}" (b: string) allow public { }

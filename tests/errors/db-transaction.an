@@ -1,0 +1,2 @@
+// expect: `db.transaction` is planned for stage 4
+await db.transaction(() => 1)

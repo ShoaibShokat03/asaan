@@ -1,0 +1,12 @@
+// expect: The field `name` cannot change
+class User {
+  name: string
+  var age: int = 1
+  private var pin: int = 0
+  fn hello() { }
+  private fn hide() { }
+}
+fn main() {
+  let u = User("a")
+  u.name = "b"
+}

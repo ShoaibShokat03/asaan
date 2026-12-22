@@ -1,0 +1,5 @@
+// expect: A function called itself too many times
+class A {
+  fn f(n: int): int { return this.f(n + 1) + 1 }
+}
+fn main() { print(A().f(1)) }

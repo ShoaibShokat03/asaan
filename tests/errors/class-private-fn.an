@@ -1,0 +1,9 @@
+// expect: `hide` is private, so it can only be used inside `User`
+class User {
+  name: string
+  var age: int = 1
+  private var pin: int = 0
+  fn hello() { }
+  private fn hide() { }
+}
+fn main() { User("a").hide() }

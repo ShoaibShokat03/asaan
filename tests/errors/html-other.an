@@ -1,0 +1,2 @@
+// expect: `{string: int}` cannot be shown in html
+let h = html"{ {"a": 1} }"

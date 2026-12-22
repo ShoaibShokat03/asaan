@@ -1,0 +1,4 @@
+// expect: Write: fail "message"
+fn main() {
+  throw "a"
+}

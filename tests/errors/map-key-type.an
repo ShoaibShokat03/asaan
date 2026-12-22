@@ -1,0 +1,5 @@
+// expect: not `float`
+fn main() {
+  let a = { 1.5: 1 }
+  print(a)
+}

@@ -1,0 +1,166 @@
+// Sample 10: a full web app. Database, login, server and screens in one file.
+// It works the same on SQLite, MySQL and PostgreSQL.
+
+// Database names like password_hash match fields like passwordHash.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+table notes of Note {
+  id: auto
+  userId: references users
+}
+
+// ---------- Server ----------
+
+server fn signUp(email: string, password: string) fails allow public {
+  if !email.contains("@") { fail PublicError("Please enter a real email") }
+  if password.length < 12 { fail PublicError("Use at least 12 characters") }
+
+  let hash = try await auth.hash(password)
+  let account = await db.insert<User>(email: email, passwordHash: hash) catch err {
+    log.error(err)
+    fail PublicError("Could not create this account")
+  }
+  auth.signIn(account)
+}
+
+server fn signIn(email: string, password: string) fails allow public {
+  let account = try await db.one<User>(
+    sql"select id, email, password_hash from users where email = {email}"
+  )
+  let correct = await auth.check(password, account?.passwordHash)
+  if account == null || !correct { fail PublicError("Wrong email or password") }
+  auth.signIn(account)
+}
+
+server fn signOut() allow user {
+  auth.signOut()
+}
+
+server fn getNotes(): [Note] fails allow user {
+  return try await db.all<Note>(
+    sql"select id, user_id, text from notes where user_id = {user.id} order by id desc"
+  )
+}
+
+server fn addNote(text: string) fails allow user {
+  if text.trim() == "" { fail PublicError("Write something first") }
+  try await db.insert<Note>(userId: user.id, text: text)
+}
+
+// "and user_id" makes sure people can only delete their own notes.
+server fn removeNote(id: int) fails allow user {
+  try await db.run(sql"delete from notes where id = {id} and user_id = {user.id}")
+}
+
+// The same data for a mobile app or another program.
+api GET "/api/notes" (): [Note] fails allow user {
+  return try await getNotes()
+}
+
+// ---------- Screens ----------
+
+page "/login" () allow public {
+  state email = ""
+  state password = ""
+  state problem = ""
+
+  async fn enter() {
+    await signIn(email, password) catch err {
+      problem = err.message
+      return
+    }
+    goTo("/")
+  }
+
+  async fn create() {
+    await signUp(email, password) catch err {
+      problem = err.message
+      return
+    }
+    goTo("/")
+  }
+
+  column(gap: 3, padding: 4) {
+    heading("Welcome")
+    form(onSubmit: enter) {
+      input(label: "Email", type: "email", bind: email)
+      input(label: "Password", type: "password", bind: password)
+      button("Sign in")
+    }
+    button("Create account", onClick: create)
+    if problem != "" { text(problem, color: "#b42318") }
+  }
+}
+
+page "/" () allow user {
+  load notes = getNotes()
+  state draft = ""
+  state problem = ""
+
+  async fn save() {
+    await addNote(draft) catch err {
+      problem = err.message
+      return
+    }
+    draft = ""
+    problem = ""
+    await refresh()
+  }
+
+  async fn remove(id: int) {
+    await removeNote(id) catch err {
+      problem = err.message
+      return
+    }
+    await refresh()
+  }
+
+  async fn refresh() {
+    notes = await getNotes() catch err {
+      problem = err.message
+      return
+    }
+  }
+
+  async fn leave() {
+    await signOut() catch err {
+      problem = err.message
+      return
+    }
+    goTo("/login")
+  }
+
+  column(gap: 3, padding: 4) {
+    row(gap: 2) {
+      heading("Notes for {user.email}")
+      button("Sign out", onClick: leave)
+    }
+    form(onSubmit: save) {
+      input(label: "New note", bind: draft)
+      button("Save")
+    }
+    if problem != "" { text(problem, color: "#b42318") }
+
+    for note in notes by note.id {
+      row(gap: 2) {
+        text(note.text)
+        button("Delete", onClick: () => remove(note.id))
+      }
+    }
+  }
+}

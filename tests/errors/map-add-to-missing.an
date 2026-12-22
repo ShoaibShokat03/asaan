@@ -1,0 +1,5 @@
+// expect: This key may not be in the map yet
+fn main() {
+  var a = { "a": 1 }
+  a["a"] += 1
+}

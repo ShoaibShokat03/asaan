@@ -1,0 +1,4 @@
+// expect: `A` needs the function `f`, because `I` lists it
+interface I { fn f() }
+class A implements I { }
+fn main() { }

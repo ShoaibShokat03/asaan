@@ -1,0 +1,31 @@
+fn main() {
+  let a: decimal = 0.1
+  let b: decimal = 0.2
+  print(a + b)
+  print(a + b == 0.3)
+  let third: decimal = 1
+  print(third / 3)
+  print(third / 3 * 3)
+  let price: decimal = 19.99
+  print(price * 3)
+  print(-price)
+  print(decimal(2.5) * 2)
+  print(int(price))
+  print(float(price))
+  print(decimal(7))
+  let n = 4
+  print(decimal(n) / 8)
+  let f = 0.1
+  print(decimal(f))
+  let zero: decimal = 0
+  print(zero - 0.000000000001)
+  print(100 - price)
+  let half: decimal = 0.000000000001
+  print(half / 2)
+  print(half * 3 / 2)
+  print(price > 19 && price < 20)
+  let huge: decimal = 100000000000000000000000000
+  print(huge)
+  print(huge * 1.5)
+  print(huge / 3)
+}

@@ -1,0 +1,3 @@
+// expect: The input `a` is given twice
+fn f(a: int) { }
+fn main() { f(1, a: 2) }

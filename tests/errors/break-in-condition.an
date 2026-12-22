@@ -1,0 +1,4 @@
+// expect: `break` cannot be used in the first line of a loop
+fn main() {
+  while if true { break } else { false } { print("a") }
+}

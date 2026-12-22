@@ -1,0 +1,25 @@
+// Sample 7: do two slow things at the same time.
+
+class Weather {
+  city: string
+  degrees: float
+}
+
+async fn getWeather(city: string): Weather fails {
+  let reply = try await http.get(
+    "https://example.com/weather",
+    query: { "city": city },
+    timeoutMs: 5000
+  )
+  if reply.status != 200 { fail "Weather service said {reply.status}" }
+  return try reply.json<Weather>()
+}
+
+async fn main() {
+  let (lahore, london) = await all(getWeather("Lahore"), getWeather("London")) catch err {
+    print("Could not get the weather: {err.message}")
+    return
+  }
+  print("{lahore.city}: {lahore.degrees}")
+  print("{london.city}: {london.degrees}")
+}

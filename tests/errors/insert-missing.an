@@ -1,0 +1,8 @@
+// expect: `db.insert` needs the field `text`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.insert<Note>(price: 1) catch err { }

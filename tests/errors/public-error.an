@@ -1,0 +1,2 @@
+// expect: `PublicError` can only be used with `fail`
+fn main() { let a = PublicError("a") }

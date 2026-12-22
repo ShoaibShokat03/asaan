@@ -1,0 +1,8 @@
+// expect: already has the table `notes`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+table more of Note { id: auto }

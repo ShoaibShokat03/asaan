@@ -1,0 +1,4 @@
+// expect: This must be `string`, but it is `int`
+fn main() {
+  print("abc".contains(1))
+}

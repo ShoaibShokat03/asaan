@@ -1,0 +1,3 @@
+// expect: `I` is an interface, so it cannot be made
+interface I { fn f() }
+fn main() { let a = I() }

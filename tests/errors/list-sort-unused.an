@@ -1,0 +1,5 @@
+// expect: `sort` gives a new list
+fn main() {
+  var a = [2, 1]
+  a.sort()
+}

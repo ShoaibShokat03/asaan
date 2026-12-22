@@ -1,0 +1,8 @@
+// expect: This must be `string`, but it is `int`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.insert<Note>(text: 5) catch err { }

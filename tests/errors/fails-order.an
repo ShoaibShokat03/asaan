@@ -1,0 +1,3 @@
+// expect: `fails` comes after the result type
+fn f() fails: int { return 1 }
+fn main() { }

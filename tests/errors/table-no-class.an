@@ -1,0 +1,2 @@
+// expect: There is no class called `Nothing`
+table notes of Nothing { id: auto }

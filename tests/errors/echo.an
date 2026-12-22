@@ -1,0 +1,4 @@
+// expect: Use print(...) to show something.
+fn main() {
+  echo "x"
+}

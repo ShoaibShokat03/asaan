@@ -1,0 +1,4 @@
+// expect: One `?` is enough
+fn main() {
+  let a: int?? = null
+}

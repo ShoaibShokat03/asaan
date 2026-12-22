@@ -1,0 +1,3 @@
+// expect: has no parent, so `super` cannot be used
+class A { fn f() { super.f() } }
+fn main() { }

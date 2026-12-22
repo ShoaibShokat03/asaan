@@ -1,0 +1,9 @@
+// expect: There is no table called `users`
+class A {
+  id: int
+  userId: int
+}
+table a of A {
+  id: auto
+  userId: references users
+}

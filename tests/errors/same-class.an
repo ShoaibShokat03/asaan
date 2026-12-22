@@ -1,0 +1,4 @@
+// expect: The class `A` already exists on line 2
+class A { }
+class A { }
+fn main() { }

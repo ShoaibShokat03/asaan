@@ -1,0 +1,31 @@
+// Code outside functions runs from top to bottom.
+print("hello")
+let name = "Ali"
+var n = 1
+n += 2
+
+fn greet(who: string): string {
+  return "Hi {who}"
+}
+
+if n == 3 {
+  print(greet(name))
+}
+for i in 1..5 {
+  if i == 3 { break }
+  print("{i} {name}")
+}
+class Pet {
+  name: string
+  fn say(): string { return "I am {this.name}" }
+}
+print(Pet("Rex").say())
+enum Size {
+  small
+  big
+}
+let show = () => "{name} {Size.big}"
+print(show())
+test "greet" { expect(greet("Sara") == "Hi Sara") }
+if n > 2 { return }
+print("not reached")

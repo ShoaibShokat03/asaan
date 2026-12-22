@@ -1,0 +1,4 @@
+// expect: use div(a, b)
+fn main() {
+  let x: int = 7 / 2
+}

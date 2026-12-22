@@ -1,0 +1,108 @@
+class Note {
+  id: int
+  userId: int?
+  text: string
+  price: decimal? = 1.5
+  done: bool = false
+}
+class User {
+  id: int
+  email: string
+}
+table notes of Note {
+  id: auto
+  userId: references users
+  text: max 500
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+async fn load(search: string): [Note] fails {
+  let like = "%{search}%"
+  return try await db.all<Note>(sql"""
+    select id, user_id, text, price, done from notes
+    where text like {like} and text <> 'it''s' -- all of them
+    order by id
+  """)
+}
+async fn slow(n: int): int { return n * 2 }
+
+class Store {
+  name: string
+  async fn count(): int fails {
+    let rows = try await load(this.name)
+    return rows.length + await slow(1)
+  }
+}
+
+fn row(note: Note): html {
+  return html"<li class=\"{note.text}\">{note.text} {note.done} {note.price ?? 0}</li>"
+}
+
+api GET "/api/notes/{id}" (id: int): Note fails allow public {
+  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  if note == null { fail PublicError("No note {id}") }
+  return note
+}
+api GET "/api/none" (): Note? fails allow public { return try await db.one<Note>(sql"select * from notes where id = 0") }
+api GET "/api/all" (page: int = 1, size: int?): [Note] fails allow public { return try await load("{page}{size ?? 0}") }
+api GET "/api/sum" (a: float, b: decimal, c: bool, d: string?): {string: float} allow public { return { "a{c}": a + float(b), d ?? "no": 1 } }
+api POST "/add" (text: string, price: decimal? = null) fails allow public {
+  let api = 5
+  try await db.insert<Note>(text: "{text}{api}", price: price)
+  let n = try await db.insert<Note>(text: "x", userId: null)
+  goTo("/later/{n.id}")
+}
+api DELETE "/x/{id}" (id: int) fails allow public {
+  try await db.run(sql"delete from notes where id = {id}; ")
+}
+page "/" (search: string = "a{1}") allow public {
+  let title = "Notes<"
+  title(title)
+  heading("All {title}")
+  let notes = try await load(search)
+  if notes.length == 0 { return }
+  for note in notes {
+    text("{note.text}")
+    if note.id == 2 { link("Home", to: "/{note.id}") }
+  }
+  raw(html"<ul>{notes.map((n) => row(n))}</ul>")
+  let store = Store(title)
+  text("{try await store.count()}")
+  raw(html"<hr>")
+}
+page "/later/{name}" (name: string) allow public {
+  let table = name
+  goTo("/")
+  text(table)
+}
+
+let page = 3
+var api = page
+api += 1
+await db.run(sql"delete from users") catch err { print(err.message) }
+print("up {page} {api} {await slow(4)}")
+let first = await db.one<User>(sql"select * from users where id = {page}") catch null
+print(first?.email ?? "none")
+
+class Secret {
+  name: string
+  private pin: string = "hidden-pin"
+}
+enum Shape {
+  dot
+  circle(size: float)
+}
+api GET "/secret" (): [Secret] allow public { return [Secret("a")] }
+api GET "/shapes" (): {string: Shape?} allow public { return { "a": Shape.circle(1.5), "b": null } }
+api GET "/bad" () fails allow public { try await db.run(sql"delete from nowhere") }
+page "/bad-page" () allow public {
+  heading("before")
+  try await db.run(sql"delete from nowhere")
+}
+test "site" {
+  let n = try await db.insert<Note>(text: "a")
+  expect(n.id == 1)
+}

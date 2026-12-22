@@ -1,0 +1,2 @@
+// expect: `super` can only be used inside a class
+fn main() { super.x() }

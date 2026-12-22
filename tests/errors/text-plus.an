@@ -1,0 +1,4 @@
+// expect: Join text by putting values inside it
+fn main() {
+  print("a" + 1)
+}

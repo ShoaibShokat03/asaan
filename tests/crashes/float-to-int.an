@@ -1,0 +1,5 @@
+// expect: too big for `int`
+fn main() {
+  var x = 100000000000000000000.0
+  print(int(x))
+}

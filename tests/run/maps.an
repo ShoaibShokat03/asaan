@@ -1,0 +1,68 @@
+enum Day {
+  mon
+  tue
+}
+
+fn count(words: [string]): {string: int} {
+  var counts: {string: int} = {}
+  for w in words { counts[w] = (counts[w] ?? 0) + 1 }
+  return counts
+}
+
+fn main() {
+  var ages = { "Ali": 30, "Sara": 25 }
+  let before = ages
+  ages["Omar"] = 40
+  ages["Ali"] = 31
+  print(ages)
+  print(before)
+  print("{ages.length} {ages.has("Omar")} {before.has("Omar")}")
+  print(ages["nobody"] ?? 0)
+  print(ages.get("Sara") ?? 0)
+  ages.remove("Ali")
+  ages.remove("nobody")
+  print(ages.keys())
+  ages.set("Ali", 1) // added again, so it goes to the end
+  for name, age in ages { print("{name}={age}") }
+  print(count("a b a c b a".split(" ")))
+
+  print({ "x": 1, "y": 2 } == { "y": 2, "x": 1 })
+  print({ "x": 1 } == { "x": 2 })
+  print({ "x": 1 } == { "z": 1 })
+
+  var names = { 1: "one", 2: "two" }
+  names[-5] = "minus {names[1] ?? ""}"
+  print(names)
+  let yes = { true: "y", false: "n" }
+  print(yes[1 == 1] ?? "")
+  print(yes.keys())
+  let days = { Day.mon: 1, Day.tue: 2 }
+  print(days[Day.tue] ?? 0)
+  for day, n in days { print("{day} {n}") }
+
+  // has() tells a missing key from a null value.
+  let maybe: {string: int?} = { "a": null }
+  print("{maybe.has("a")} {maybe.has("b")} {maybe["a"] == null}")
+
+  var lists: {string: [int]} = {}
+  lists["a"] = [1]
+  var list = lists["a"] ?? []
+  list.add(2)
+  print(lists)
+  lists["a"] = list
+  print(lists)
+
+  var big: {int: string} = {}
+  for i in 1..5000 { big[i] = "v{i}" }
+  for i in 1..4990 { big.remove(i) }
+  print("{big.length} {big[4995] ?? ""} {big[1] ?? "gone"}")
+  for i in 1..10 { big[i] = "again" }
+  print(big.keys())
+  for key, value in big {
+    big.remove(key)
+    if value == "again" { break }
+  }
+  print(big.length)
+  let none: {string: int} = {}
+  print(none)
+}

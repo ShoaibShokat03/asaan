@@ -1,0 +1,7 @@
+// expect: must be a plain `int`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { text: auto }

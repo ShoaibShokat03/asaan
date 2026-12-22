@@ -1,0 +1,4 @@
+// expect: There is nothing inside these brackets
+fn main() {
+  print("a {} b")
+}

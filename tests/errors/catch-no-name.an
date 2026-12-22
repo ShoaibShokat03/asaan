@@ -1,0 +1,6 @@
+// expect: The error needs a name here
+fn risky(): int fails { fail "no" }
+fn main() {
+  let a = risky() catch { return }
+  print(a)
+}

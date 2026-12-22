@@ -1,0 +1,6 @@
+// expect: The result is too big for `float`
+fn main() {
+  var a = 100000000000000000000000000000000.0
+  for i in 1..10 { a = a * a }
+  print(a)
+}

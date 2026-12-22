@@ -1,0 +1,4 @@
+// expect: To choose between values: if ready
+fn main() {
+  let x = true ? 1 : 2
+}

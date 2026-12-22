@@ -1,0 +1,2 @@
+// expect: Say who can use this, with `allow`
+api GET "/a" (): int { return 1 }

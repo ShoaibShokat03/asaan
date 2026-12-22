@@ -1,0 +1,5 @@
+// expect: too big for `decimal`
+fn main() {
+  var x: decimal = 100000000000000000000000000
+  print(x / 0.001)
+}

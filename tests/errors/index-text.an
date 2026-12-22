@@ -1,0 +1,4 @@
+// expect: `[ ]` is for lists and maps, but this is `string`
+fn main() {
+  print("abc"[0])
+}

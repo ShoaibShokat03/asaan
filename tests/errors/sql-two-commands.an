@@ -1,0 +1,8 @@
+// expect: Only one command can run at a time
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.run(sql"delete from notes; drop table notes") catch err { }

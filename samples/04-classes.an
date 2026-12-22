@@ -1,0 +1,36 @@
+// Sample 4: classes, one parent, and an interface.
+
+interface Priced {
+  fn price(): decimal
+}
+
+class Product implements Priced {
+  name: string
+  private basePrice: decimal
+
+  fn price(): decimal { return this.basePrice }
+  fn label(): string { return "{this.name}: {this.price()}" }
+}
+
+class SaleProduct extends Product {
+  percentOff: decimal
+
+  override fn price(): decimal {
+    return super.price() * (100 - this.percentOff) / 100
+  }
+}
+
+fn sum(items: [Priced]): decimal {
+  var result: decimal = 0
+  for item in items { result += item.price() }
+  return result
+}
+
+fn main() {
+  let book = Product("Book", 20)
+  let pen = SaleProduct("Pen", 10, percentOff: 50)
+
+  print(book.label())
+  print(pen.label())
+  print("Sum: {sum([book, pen])}")
+}

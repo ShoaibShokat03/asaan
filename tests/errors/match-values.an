@@ -1,0 +1,11 @@
+// expect: `card` holds 1 value, but 2 are written here
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() {
+  match Pay.cash {
+    cash => print("a")
+    card(a, b) => print("c")
+  }
+}

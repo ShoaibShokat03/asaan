@@ -1,0 +1,5 @@
+// expect: is not a function
+fn main() {
+  let a = 5
+  a()
+}

@@ -1,0 +1,3 @@
+// expect: changing it would do nothing
+fn f(): [int] { return [1] }
+fn main() { f().add(2) }

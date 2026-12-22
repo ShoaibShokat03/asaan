@@ -1,0 +1,2 @@
+// expect: this `api` must say `fails`
+api GET "/a" (): int allow public { return try int.parse("5") }

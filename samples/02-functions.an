@@ -1,0 +1,21 @@
+// Sample 2: functions, exact money, and a test.
+
+fn total(price: decimal, quantity: int = 1, taxPercent: decimal = 0): decimal {
+  let subtotal = price * decimal(quantity)
+  return subtotal + subtotal * taxPercent / 100
+}
+
+fn size(amount: decimal): string {
+  return if amount >= 100 { "big" } else { "small" }
+}
+
+fn main() {
+  let bill = total(19.99, quantity: 3, taxPercent: 10)
+  print("Total: {bill}")
+  print("This is a {size(bill)} order")
+}
+
+test "total adds tax" {
+  expect(total(10, quantity: 2, taxPercent: 10) == 22)
+  expect(total(5) == 5)
+}

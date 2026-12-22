@@ -1,0 +1,6 @@
+// expect: A value is needed here, so this block must end with
+fn risky(): int fails { fail "no" }
+fn main() {
+  let a = risky() catch err { print(err.message) }
+  print(a)
+}

@@ -1,0 +1,4 @@
+// expect: `for` goes through a list or a map, but this is `string`
+fn main() {
+  for a in "abc" { print(a) }
+}

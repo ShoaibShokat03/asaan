@@ -1,0 +1,4 @@
+// expect: is only for numbers
+fn main() {
+  print(true < false)
+}

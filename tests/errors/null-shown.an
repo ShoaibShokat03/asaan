@@ -1,0 +1,3 @@
+// expect: This may be `null`, so it cannot be shown as text
+fn find(): string? { return null }
+fn main() { print("{find()}") }

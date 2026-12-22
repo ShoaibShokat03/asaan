@@ -1,0 +1,3 @@
+// expect: `load` takes time, so it needs `await`
+async fn load(): int { return 1 }
+print(load())

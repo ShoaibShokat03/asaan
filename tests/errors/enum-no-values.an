@@ -1,0 +1,6 @@
+// expect: `cash` holds no values
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() { print(Pay.cash()) }

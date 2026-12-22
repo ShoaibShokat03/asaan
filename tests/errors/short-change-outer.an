@@ -1,0 +1,7 @@
+// expect: A short function cannot change `n`, which is outside it
+fn main() {
+  var n = 0
+  let f = () => { n += 1 }
+  f()
+  print(n)
+}

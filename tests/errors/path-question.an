@@ -1,0 +1,2 @@
+// expect: A path can only have
+page "/a?b=1" () allow public { }

@@ -1,0 +1,6 @@
+// expect: `this`
+class A {
+  a: int = 1
+  b: int = this.a
+}
+fn main() { }

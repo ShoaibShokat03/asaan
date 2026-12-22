@@ -1,0 +1,2 @@
+// expect: A path must start with `/`
+page "home" () allow public { }

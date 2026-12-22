@@ -1,0 +1,4 @@
+// expect: Write: fn f(...): int fails
+fn risky(): int fails { fail "no" }
+fn f(): int { return try risky() }
+fn main() { }

@@ -1,0 +1,2 @@
+// expect: planned for stage 4
+let f = async (x: int) => x

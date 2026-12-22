@@ -1,0 +1,30 @@
+{
+  "name": "Asaan",
+  "scopeName": "source.asaan",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": { "patterns": [
+      { "name": "comment.line.double-slash.asaan", "match": "//.*$" },
+      { "name": "comment.block.asaan", "begin": "/\\*", "end": "\\*/" },
+      { "include": "#text" },
+      { "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)", "captures": { "1": { "name": "storage.type.function.asaan" }, "2": { "name": "entity.name.function.asaan" } } },
+      { "match": "\\b(class|interface|enum|page|view|table)\\s+([A-Za-z_][A-Za-z0-9_]*)", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "entity.name.type.asaan" } } },
+      { "name": "keyword.control.asaan", "match": "\\b(if|else|while|for|in|break|continue|return|match|try|catch|fail|fails|async|await|allow|import|export)\\b" },
+      { "name": "storage.type.asaan", "match": "\\b(let|var|const|fn|class|interface|enum|state|computed|load|watch|test|server|api|secret|private|page|table)\\b" },
+      { "name": "constant.language.asaan", "match": "\\b(true|false|null)\\b" },
+      { "name": "variable.language.asaan", "match": "\\b(this|super)\\b" },
+      { "name": "support.type.asaan", "match": "\\b(int|float|decimal|bool|string)\\b" },
+      { "name": "constant.numeric.asaan", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" },
+      { "name": "entity.name.function.asaan", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\()" },
+      { "name": "keyword.operator.asaan", "match": "=>|&&|\\|\\||[=!<>]=|\\.\\.|[-+*/%=<>!?]" }
+    ] },
+    "text": { "patterns": [
+      { "name": "string.quoted.triple.asaan", "begin": "\"\"\"", "end": "\"\"\"", "patterns": [{ "include": "#inside" }] },
+      { "name": "string.quoted.double.asaan", "begin": "\"", "end": "\"|$", "patterns": [{ "include": "#inside" }] }
+    ] },
+    "inside": { "patterns": [
+      { "name": "constant.character.escape.asaan", "match": "\\\\." },
+      { "name": "meta.embedded.asaan", "begin": "\\{", "end": "\\}", "beginCaptures": { "0": { "name": "punctuation.section.embedded.asaan" } }, "endCaptures": { "0": { "name": "punctuation.section.embedded.asaan" } }, "patterns": [{ "include": "#code" }] }
+    ] }
+  }
+}

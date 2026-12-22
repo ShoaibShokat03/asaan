@@ -1,0 +1,4 @@
+// expect: This value is not used
+fn main() {
+  1 + 2
+}

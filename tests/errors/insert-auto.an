@@ -1,0 +1,8 @@
+// expect: The database chooses `id` itself
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.insert<Note>(id: 1, text: "a") catch err { }

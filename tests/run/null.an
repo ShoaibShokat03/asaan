@@ -1,0 +1,71 @@
+class User {
+  name: string
+  var email: string? = null
+  var age: int? = null
+  fn hello(): string { return "Hi {this.name}" }
+  fn boss(): User? { return if this.name == "Ali" { null } else { User("Boss") } }
+}
+
+fn find(name: string): User? {
+  if name == "" { return null }
+  return User(name, "{name}@x.com")
+}
+
+fn length(text: string?): int {
+  if text == null { return -1 }
+  return text.length
+}
+
+fn sure(n: int?): int {
+  if n == null || n < 0 { return 0 }
+  return n
+}
+
+fn main() {
+  let user = find("Ali")
+  if user != null { print(user.name) }
+  print(find("")?.name ?? "Guest")
+  print(user?.name ?? "Guest")
+  print(user?.email ?? "none")
+  print(user?.age ?? 7)
+  print(user?.hello() ?? "nobody")
+  print(find("Sara")?.boss()?.name ?? "no boss")
+  print(find("Ali")?.boss()?.name ?? "no boss")
+  print(length(null))
+  print(length("four"))
+  print(sure(null) + sure(-5) + sure(4))
+
+  var n: int? = null
+  print(n == null)
+  n = 5
+  print(n + 1)
+  let copy: int? = n
+  print(copy == 5)
+  print(copy != null && copy > 4)
+  while n != null {
+    print(n)
+    if n == 6 { n = null } else { n = 6 }
+  }
+  print(n == null)
+
+  // The first value that is not null.
+  let a: string? = null
+  let b: string? = null
+  print(a ?? b ?? "last")
+  print((a ?? b) == null)
+  let d: [decimal?] = [1.5, null]
+  print("{d[0] ?? 0} {d[1] ?? 0}")
+  let f: [bool?] = [false]
+  print(f[0] ?? true)
+
+  let c = if n == null { "x{1}" } else { null }
+  print(c ?? "null")
+  if !(c == null) { print(c.length) }
+  user?.hello()
+  var text: string? = "t{1}"
+  text = null
+  text = "u{2}"
+  print(text)
+  let same: string? = "u2"
+  print(same == text)
+}

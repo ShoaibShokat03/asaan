@@ -1,0 +1,4 @@
+// expect: The parent has no function called `g`
+class A { fn f() { } }
+class B extends A { override fn g() { } }
+fn main() { }

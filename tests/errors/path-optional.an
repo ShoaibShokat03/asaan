@@ -1,0 +1,2 @@
+// expect: `id` is always in the path
+page "/{id}" (id: int?) allow public { }

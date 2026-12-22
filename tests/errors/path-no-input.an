@@ -1,0 +1,2 @@
+// expect: `{id}` in the path is not an input
+page "/a/{id}" () allow public { }

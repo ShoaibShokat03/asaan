@@ -1,0 +1,4 @@
+// expect: This function should take 1 input, but it takes 2
+fn main() {
+  print([1].map((a, b) => a))
+}

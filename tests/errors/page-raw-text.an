@@ -1,0 +1,2 @@
+// expect: This must be `html`, but it is `string`
+page "/" () allow public { raw("<b>") }

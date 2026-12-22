@@ -1,0 +1,24 @@
+interface Loader { async fn load(n: int): int fails }
+class Base implements Loader {
+  async fn load(n: int): int fails {
+    if n > 2 { fail "too big {n}" }
+    return n
+  }
+}
+class Child extends Base {
+  override async fn load(n: int): int fails { return try await super.load(n) + 10 }
+}
+async fn twice(l: Loader, n: int): int fails {
+  let a = try await l.load(n)
+  return a + try await l.load(n)
+}
+async fn main() {
+  print(await twice(Base(), 1) catch 0)
+  print(await twice(Child(), 2) catch 0)
+  await twice(Child(), 3) catch err {
+    print(err.message)
+  }
+  let maybe: [Child?] = [Child(), null]
+  print((await maybe[0]?.load(1) catch null) ?? 5)
+}
+test "async" { expect(try await twice(Base(), 1) == 2) }

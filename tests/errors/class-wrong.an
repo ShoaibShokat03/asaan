@@ -1,0 +1,5 @@
+// expect: This must be `B`, but it is `A`
+class A { }
+class B extends A { }
+fn f(b: B) { }
+fn main() { f(A()) }

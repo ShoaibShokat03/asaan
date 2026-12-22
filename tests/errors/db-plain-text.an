@@ -1,0 +1,9 @@
+// expect: and never plain text
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let id = 1
+await db.run("delete from notes where id = {id}") catch err { }

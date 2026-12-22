@@ -1,0 +1,2 @@
+// expect: `{a}` is in the path twice
+page "/{a}/{a}" (a: int) allow public { }

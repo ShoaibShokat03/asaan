@@ -1,0 +1,8 @@
+// expect: a quote that is not closed
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.run(sql"delete from notes where text = 'a") catch err { }

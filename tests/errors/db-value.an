@@ -1,0 +1,2 @@
+// expect: `db` is not a value
+let a = db

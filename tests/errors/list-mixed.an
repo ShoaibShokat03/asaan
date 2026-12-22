@@ -1,0 +1,5 @@
+// expect: All items must have the same type, but this is `string`
+fn main() {
+  let a = [true, "a"]
+  print(a)
+}

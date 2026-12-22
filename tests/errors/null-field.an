@@ -1,0 +1,6 @@
+// expect: Check it first: if name != null
+fn find(): string? { return null }
+fn main() {
+  let name = find()
+  print(name.length)
+}

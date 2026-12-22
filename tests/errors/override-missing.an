@@ -1,0 +1,4 @@
+// expect: To replace it, write: override fn f
+class A { fn f() { } }
+class B extends A { fn f() { } }
+fn main() { }

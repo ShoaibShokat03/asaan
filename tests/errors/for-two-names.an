@@ -1,0 +1,4 @@
+// expect: Counting with `..` uses only one name
+fn main() {
+  for a, b in 1..3 { print(a) }
+}

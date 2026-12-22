@@ -1,0 +1,4 @@
+// expect: This text has no closing quote
+fn main() {
+  print("abc)
+}

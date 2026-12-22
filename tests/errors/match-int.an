@@ -1,0 +1,4 @@
+// expect: `match` is for an enum, but this is `int`
+fn main() {
+  match 5 { a => print("a") }
+}

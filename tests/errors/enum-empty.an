@@ -1,0 +1,3 @@
+// expect: The enum `A` has no choices
+enum A { }
+fn main() { }

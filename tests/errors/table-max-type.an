@@ -1,0 +1,7 @@
+// expect: `max` is only for `string`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto, max 5 }

@@ -1,0 +1,3 @@
+// expect: it cannot be used like this
+fn f(): string? { return null }
+let h = html"{f()}"

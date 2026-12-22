@@ -1,0 +1,11 @@
+fn double(n: int): int { return n * 2 }
+fn load(ok: bool): string fails {
+  if !ok { fail "no file" }
+  return "data{1}"
+}
+test "double" { expect(double(2) == 4) }
+test "load" {
+  let text = try load(true)
+  expect(text == "data1")
+  expect((load(false) catch "none") == "none")
+}

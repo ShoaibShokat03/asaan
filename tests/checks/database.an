@@ -1,0 +1,71 @@
+class Person {
+  id: int
+  email: string
+  isAdmin: bool = false
+}
+class Note {
+  id: int
+  personId: int
+  text: string
+  price: decimal?
+  size: float = 1.5
+}
+class Count { total: int }
+
+// notes points to a table that comes later
+table notes of Note {
+  id: auto
+  personId: references people
+  text: max 20
+}
+table people of Person {
+  id: auto
+  email: unique, max 100
+}
+
+async fn makePerson(): Person fails {
+  return try await db.insert<Person>(email: "ali{1}@x.com")
+}
+async fn count(): int fails {
+  let row = try await db.one<Count>(sql"select count(*) as total from notes")
+  return row?.total ?? 0
+}
+
+test "insert and read" {
+  let ali = try await makePerson()
+  expect(ali.id == 1)
+  expect(ali.isAdmin == false)
+  let evil = "x'; drop table notes --"
+  let first = try await db.insert<Note>(personId: ali.id, text: "Milk", price: 1234567890123.000000000001)
+  let second = try await db.insert<Note>(text: evil.replace("drop", "d"), personId: ali.id)
+  expect(first.price == 1234567890123.000000000001)
+  expect(second.price == null)
+  expect(second.size == 1.5)
+  let notes = try await db.all<Note>(sql"select * from notes order by id")
+  expect(notes.map((n) => n.text) == ["Milk", "x'; d table notes --"])
+  let like = "%il%"
+  let found = try await db.one<Note>(sql"""
+    select * from notes -- it's a comment
+    where text like {like} and size < {2.5} and person_id = {ali.id}
+    """)
+  expect((found?.text ?? "") == "Milk")
+  expect(try await count() == 2)
+}
+test "change" {
+  let price: decimal? = null
+  try await db.run(sql"update notes set price = {price} where id = {1}")
+  let note = try await db.one<Note>(sql"select * from notes where id = {1}")
+  expect(note != null && note.price == null)
+  try await db.run(sql"delete from notes where id = {1}")
+  expect(try await count() == 1)
+  expect(try await db.one<Note>(sql"select * from notes where id = {1}") == null)
+}
+test "refused" {
+  await makePerson() catch err { expect(err.message == "This value already exists, and it must be unique") }
+  await db.insert<Note>(personId: 99, text: "a") catch err { expect(err.kind == "Error") }
+  let one = await db.one<Note>(sql"select id from notes") catch null
+  expect(one == null)
+  let rows = await db.all<Note>(sql"select * from nowhere") catch []
+  expect(rows.length == 0)
+}
+test "not handled" { try await db.run(sql"delete from nowhere") }

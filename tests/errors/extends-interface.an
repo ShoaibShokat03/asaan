@@ -1,0 +1,4 @@
+// expect: `I` is an interface, not a class
+interface I { fn f() }
+class A extends I { }
+fn main() { }

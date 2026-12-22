@@ -1,0 +1,3 @@
+// expect: A function starts with `fn`
+class A { hello() { } }
+fn main() { }

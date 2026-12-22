@@ -1,0 +1,4 @@
+// expect: `null` alone does not say what `a` can hold
+fn main() {
+  var a = null
+}

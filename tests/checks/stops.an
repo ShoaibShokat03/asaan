@@ -1,0 +1,13 @@
+// A test that stops with an error has failed. The tests after it still run.
+fn load(): string fails { fail "no file" }
+test "position" {
+  let list = ["a{1}"]
+  let n = list.length
+  print(list[n])
+}
+test "wrong" {
+  expect([1, 2].length == 3)
+  expect(1 > 2)
+}
+test "passes on" { print(try load()) }
+test "good" { expect("a".upper() == "A") }

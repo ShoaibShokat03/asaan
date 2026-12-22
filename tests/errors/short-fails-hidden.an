@@ -1,0 +1,4 @@
+// expect: can fail
+fn risky(): int fails { fail "no" }
+fn use(f: fn(): int) { print(f()) }
+fn main() { use(() => risky()) }

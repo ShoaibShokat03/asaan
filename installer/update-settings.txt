@@ -1,0 +1,5 @@
+# Where the Update button looks for a newer version. Empty means: only from a setup file.
+# address: an https address of the file update.txt
+# key: the public signing key, on one line
+address=
+key=

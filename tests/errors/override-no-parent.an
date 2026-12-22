@@ -1,0 +1,3 @@
+// expect: `f` has nothing to override
+class A { override fn f() { } }
+fn main() { }

@@ -1,0 +1,8 @@
+// expect: This `match` does not handle `card`
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() {
+  match Pay.cash { cash => print("a") }
+}

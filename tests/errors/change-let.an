@@ -1,0 +1,5 @@
+// expect: Use `var` instead of `let` on line 3.
+fn main() {
+  let x = 1
+  x = 2
+}

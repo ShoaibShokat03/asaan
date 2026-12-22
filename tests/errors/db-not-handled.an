@@ -1,0 +1,8 @@
+// expect: `db.run` can fail
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.run(sql"delete from notes")

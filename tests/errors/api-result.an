@@ -1,0 +1,2 @@
+// expect: This `api` does not give a value back
+api GET "/a" () allow public { return 1 }

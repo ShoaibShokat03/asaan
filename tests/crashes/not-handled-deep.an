@@ -1,0 +1,9 @@
+// expect: line 3
+fn f() fails {
+  fail "x"
+}
+fn main() fails {
+  let a = "t{1}"
+  try f()
+  print(a)
+}

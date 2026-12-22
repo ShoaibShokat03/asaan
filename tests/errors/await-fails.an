@@ -1,0 +1,3 @@
+// expect: can fail, and that is not handled here
+async fn load(): int fails { fail "x" }
+print(await load())

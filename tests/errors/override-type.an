@@ -1,0 +1,4 @@
+// expect: `f` does not match the one in `A`
+class A { fn f(): int { return 1 } }
+class B extends A { override fn f(): string { return "" } }
+fn main() { }

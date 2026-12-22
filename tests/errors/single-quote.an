@@ -1,0 +1,4 @@
+// expect: Text uses double quotes
+fn main() {
+  print('x')
+}

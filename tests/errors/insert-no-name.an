@@ -1,0 +1,8 @@
+// expect: needs a name
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.insert<Note>("a") catch err { }

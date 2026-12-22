@@ -1,0 +1,3 @@
+// expect: Error
+let a = "x"
+let h = html"<p onclick=\"{a}\">x</p>"

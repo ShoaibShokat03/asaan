@@ -1,0 +1,6 @@
+// expect: Write: this.name
+class A {
+  name: string
+  fn f(): string { return name }
+}
+fn main() { }

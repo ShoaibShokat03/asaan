@@ -1,0 +1,4 @@
+// expect: This must be `bool`, but it is `int`
+fn main() {
+  if 1 { }
+}

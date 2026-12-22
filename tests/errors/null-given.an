@@ -1,0 +1,6 @@
+// expect: This must be `string`, but it may be `null`
+fn find(): string? { return null }
+fn main() {
+  let a: string = find()
+  print(a)
+}

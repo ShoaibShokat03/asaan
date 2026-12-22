@@ -1,0 +1,9 @@
+// expect: A value in SQL must not have quotes around it
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let id = 1
+try await db.run(sql"delete from notes where text = '{id}'")

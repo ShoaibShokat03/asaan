@@ -1,0 +1,4 @@
+// expect: An empty list does not say what it holds
+fn main() {
+  let a = []
+}

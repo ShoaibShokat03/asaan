@@ -1,0 +1,2 @@
+// expect: can end without `return`
+api GET "/a" (n: int): int allow public { if n > 1 { return 1 } }

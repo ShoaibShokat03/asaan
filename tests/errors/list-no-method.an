@@ -1,0 +1,5 @@
+// expect: `[int]` has nothing called `push`
+fn main() {
+  var a = [1]
+  a.push(2)
+}

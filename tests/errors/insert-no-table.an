@@ -1,0 +1,7 @@
+// expect: `Note` has no table
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+let n = await db.insert<Note>(text: "a") catch null

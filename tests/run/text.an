@@ -1,0 +1,50 @@
+fn wrap(text: string, mark: string = "*"): string {
+  return "{mark}{text}{mark}"
+}
+
+fn first(ready: bool, text: string): string {
+  let copy = "[{text}]"
+  if ready { return copy }
+  let other = "{copy}!"
+  return other
+}
+
+fn main() {
+  let name = "Ali"
+  print("Hello {name}")
+  print("\{not a value\} and } alone")
+  print("quote \" slash \\ tab\tend")
+  print("\u{1F600} \u{e9} سلام")
+  print("sum {1 + 2}, nested {wrap("a {name}")}")
+  print("")
+  print("choose {if name == "Ali" { "yes" } else { "no" }}")
+  print(wrap("x", mark: "-"))
+  print(wrap(mark: "+", text: "y"))
+  print(first(true, "a"))
+  print(first(false, "b"))
+  print("""
+    line one
+      line two {name}
+
+    line "three"
+    """)
+  print("""short""")
+  var s = "a"
+  for i in 1..5 { s = "{s}{i}" }
+  print(s)
+  s = s
+  print(s == "a12345")
+  print(s != "a12345")
+  print("{true} {1.5}")
+  // The old value must be used, even when it changes later in the same line.
+  print(wrap(s, mark: if s != "" {
+    s = "new"
+    s
+  } else { "" }))
+  print("""
+    {s} {if true {
+      let t = "in {s}"
+      t
+    } else { "" }}
+    """)
+}

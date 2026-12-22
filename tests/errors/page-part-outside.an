@@ -1,0 +1,2 @@
+// expect: `heading` can only be used inside a `page`
+heading("a")

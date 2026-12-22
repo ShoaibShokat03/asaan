@@ -1,0 +1,6 @@
+// expect: line 5
+fn main() {
+  let a = 1
+  var b = 0
+  print(a % b)
+}

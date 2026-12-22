@@ -1,0 +1,4 @@
+// expect: `join` is for a list of text, but this is `[int]`
+fn main() {
+  print([1].join(","))
+}

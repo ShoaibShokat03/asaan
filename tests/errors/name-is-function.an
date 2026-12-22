@@ -1,0 +1,4 @@
+// expect: already the name of a function
+fn main() {
+  let print = 1
+}

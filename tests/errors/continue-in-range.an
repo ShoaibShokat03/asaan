@@ -1,0 +1,6 @@
+// expect: `continue` cannot be used in the first line of a loop
+fn main() {
+  while true {
+    for i in 1..(if true { continue } else { 3 }) { print(i) }
+  }
+}

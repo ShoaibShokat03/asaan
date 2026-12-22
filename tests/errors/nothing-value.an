@@ -1,0 +1,3 @@
+// expect: This gives nothing back
+fn f() { }
+fn main() { let x = f() }

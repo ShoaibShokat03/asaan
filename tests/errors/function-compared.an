@@ -1,0 +1,3 @@
+// expect: Functions cannot be compared
+fn f() { }
+fn main() { print(f == f) }

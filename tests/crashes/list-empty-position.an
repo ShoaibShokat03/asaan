@@ -1,0 +1,5 @@
+// expect: Position 0 is not in this list, because it is empty
+fn main() {
+  var a: [string] = []
+  a.remove(0)
+}

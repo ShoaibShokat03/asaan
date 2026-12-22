@@ -1,0 +1,7 @@
+// expect: or an enum without data, not `Pay`
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn f(a: {Pay: int}) { }
+fn main() { }

@@ -1,0 +1,4 @@
+// expect: needs itself, so it can never be worked out
+class A { b: B = B() }
+class B { a: A = A() }
+fn main() { }

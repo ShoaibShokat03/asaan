@@ -1,0 +1,2 @@
+// expect: `sql` can only be used inside a call of `db`
+let q = sql"select 1"

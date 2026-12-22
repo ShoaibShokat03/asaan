@@ -1,0 +1,63 @@
+// Sample 9: a styled to-do list with a reusable view.
+// The end shows that plain HTML, CSS and JavaScript still work.
+
+theme { primary: "#2456e6", surface: "#ffffff", muted: "#667085" }
+
+style card {
+  padding: 4
+  radius: 2
+  background: theme.surface
+  hover { shadow: 2 }
+  when width < 600 { padding: 2 }
+}
+
+class Todo {
+  id: int
+  title: string
+  var done: bool = false
+}
+
+view TodoRow(todo: Todo, onRemove: fn()) {
+  box(style: card) {
+    row(gap: 2) {
+      checkbox(label: todo.title, bind: todo.done)
+      button("Remove", onClick: onRemove)
+    }
+  }
+}
+
+page "/" () allow public {
+  state todos: [Todo] = []
+  state draft = ""
+  state nextId = 1
+  computed left = todos.filter((t) => !t.done).length
+
+  fn add() {
+    if draft.trim() == "" { return }
+    todos.add(Todo(nextId, draft.trim()))
+    nextId += 1
+    draft = ""
+  }
+
+  fn remove(id: int) {
+    todos = todos.filter((t) => t.id != id)
+  }
+
+  column(gap: 3, padding: 4) {
+    heading("To do")
+    form(onSubmit: add) {
+      input(label: "New task", bind: draft)
+      button("Add", color: theme.primary)
+    }
+
+    for todo in todos by todo.id {
+      TodoRow(todo, onRemove: () => remove(todo.id))
+    }
+    text("{left} left", color: theme.muted)
+
+    // Only when you want it:
+    raw(html"<p class='note'>Made with <b>plain HTML</b></p>")
+    stylesheet(css".note \{ font-style: italic; \}")
+    script(js"console.log('Plain JavaScript works too')")
+  }
+}

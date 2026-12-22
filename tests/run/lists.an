@@ -1,0 +1,89 @@
+class Box { var items: [int] = [] }
+
+fn change(list: [int]): [int] {
+  var copy = list
+  copy.add(100)
+  copy[0] = -1
+  return copy
+}
+
+fn main() {
+  var a = [1, 2, 3]
+  let b = a
+  a.add(4)
+  a[0] = 10
+  a[1] += 5
+  print(a)
+  print(b)
+  print(change(b))
+  print(b)
+  a.remove(0)
+  print("{a} {a.length} {a.contains(7)} {a.contains(10)}")
+  print(a.get(0) ?? -1)
+  print(a.get(3) ?? -1)
+  print(a.get(-1) ?? -1)
+
+  // A list inside a list is a separate copy too.
+  var grid = [[1, 2], [3]]
+  let old = grid
+  grid[0][1] = 9
+  grid[1].add(4)
+  print(grid)
+  print(old)
+  print(grid == [[1, 9], [3, 4]])
+  print(grid != old)
+
+  let box = Box()
+  box.items.add(1)
+  box.items.add(2)
+  let seen = box.items
+  box.items[0] = 5
+  print("{box.items} {seen}")
+
+  // The loop goes over the list as it was at the start.
+  var n = [1, 2]
+  for x in n {
+    n.add(x * 10)
+    if x == 1 { continue }
+    print(x)
+  }
+  print(n)
+  for i, x in ["a", "b", "c"] {
+    if i == 2 { break }
+    print("{i}{x}")
+  }
+
+  let words = ["pear", "fig", "apple", "kiwi"]
+  print(words.sort())
+  print(words.sort((w) => w.length))
+  print(words)
+  print(words.map((w) => w.length))
+  print(words.filter((w) => w.length == 4).join("+"))
+  print(words.map((w) => "<{w}>").join(""))
+  print([3, 1, 2].sort())
+  print([0.5, -1.5].sort())
+  let money: [decimal] = [2.50, 1]
+  print(money.sort())
+
+  var empty: [string] = []
+  print("{empty} {empty.length} [{empty.join(",")}]")
+  empty.add("it's \"ok\"")
+  print(empty)
+  let maybe: [int?] = [1, null]
+  print(maybe)
+  print(maybe[1] ?? 8)
+  print([1.5, 2])
+  let flags = [true, false]
+  print(flags)
+  a = a.map((x) => x + 1)
+  print(a)
+  a = a
+  print(a)
+  a[0] = a[1] + a.length
+  print(a)
+  var many: [int] = []
+  for i in 1..1000 { many.add(i) }
+  var sum = 0
+  for x in many { sum += x }
+  print(sum)
+}

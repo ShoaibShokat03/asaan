@@ -1,0 +1,9 @@
+// expect: it may be `null`
+class A { var name: string? = null }
+fn main() {
+  let a = A()
+  if a.name != null {
+    let b: string = a.name
+    print(b)
+  }
+}

@@ -1,0 +1,4 @@
+// expect: Did you mean `print`?
+fn main() {
+  prnt("x")
+}

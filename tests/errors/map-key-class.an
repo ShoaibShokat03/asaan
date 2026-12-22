@@ -1,0 +1,5 @@
+// expect: not `[int]`
+fn main() {
+  let a: {[int]: int} = {}
+  print(a)
+}

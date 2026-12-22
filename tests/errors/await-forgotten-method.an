@@ -1,0 +1,4 @@
+// expect: `c.f` takes time
+class C { async fn f() { } }
+let c = C()
+c.f()

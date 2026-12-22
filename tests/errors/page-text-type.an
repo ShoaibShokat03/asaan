@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it is `int`
+page "/" () allow public { text(5) }

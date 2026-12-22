@@ -1,0 +1,6 @@
+// expect: it may be `null`
+fn main() {
+  let m = { "a": 1 }
+  let n: int = m["a"]
+  print(n)
+}

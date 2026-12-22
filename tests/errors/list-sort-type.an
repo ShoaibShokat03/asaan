@@ -1,0 +1,5 @@
+// expect: Only numbers and text can be put in order, but this is `bool`
+fn main() {
+  let a = [true].sort()
+  print(a)
+}

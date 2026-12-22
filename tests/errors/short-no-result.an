@@ -1,0 +1,7 @@
+// expect: it can end without `return`
+fn main() {
+  let f = (a: int) => {
+    if a > 1 { return 1 }
+  }
+  print(f(1))
+}

@@ -1,0 +1,7 @@
+// expect: would have the same name in the database
+class A {
+  id: int
+  aB: int
+  a_b: int
+}
+table a of A { id: auto }

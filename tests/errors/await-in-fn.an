@@ -1,0 +1,4 @@
+// expect: Write: async fn f(...)
+async fn load(): int { return 1 }
+fn f(): int { return await load() }
+print(f())

@@ -1,0 +1,6 @@
+// expect: Give it to this function as an input
+let x = 5
+fn f() {
+  print(x)
+}
+f()

@@ -1,0 +1,3 @@
+// expect: A function in an interface has no code
+interface I { fn f() { } }
+fn main() { }

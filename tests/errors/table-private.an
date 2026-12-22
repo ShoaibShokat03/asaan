@@ -1,0 +1,6 @@
+// expect: its field `pin` is private
+class A {
+  id: int
+  private pin: string
+}
+table a of A { id: auto }

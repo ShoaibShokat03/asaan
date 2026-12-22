@@ -1,0 +1,4 @@
+// expect: The function `f` already exists on line 2
+fn f() { }
+fn f() { }
+fn main() { }

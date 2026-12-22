@@ -1,0 +1,4 @@
+// expect: needs itself, so it can never be worked out
+fn f(a: int = g()): int { return a }
+fn g(b: int = f()): int { return b }
+fn main() { }

@@ -1,0 +1,10 @@
+// expect: A `unique` string needs a `max`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note {
+  id: auto
+  text: unique
+}

@@ -1,0 +1,4 @@
+// expect: Use `try` or `catch`, not both
+fn risky(): int fails { fail "no" }
+fn f(): int fails { return try risky() catch 0 }
+fn main() { }

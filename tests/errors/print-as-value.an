@@ -1,0 +1,6 @@
+// expect: This gives nothing back
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() { let a = print(1) }

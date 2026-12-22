@@ -1,0 +1,3 @@
+// expect: `html` can only go between tags
+let a = html"x"
+let h = html"<p title=\"{a}\">x</p>"

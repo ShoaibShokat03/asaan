@@ -1,0 +1,6 @@
+// expect: cannot change
+class A { items: [int] = [] }
+fn main() {
+  let a = A()
+  a.items.add(1)
+}

@@ -1,0 +1,2 @@
+// expect: An input of type `[int]` is planned for stage 4
+api GET "/a" (n: [int]) allow public { }

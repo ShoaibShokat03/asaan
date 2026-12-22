@@ -1,0 +1,2 @@
+// expect: `db.all` needs the name of a class
+let n = await db.all<int>(sql"select 1") catch []

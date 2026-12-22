@@ -1,0 +1,3 @@
+// expect: `html` cannot be used in plain text
+let h = html"<b>x</b>"
+print("{h}")

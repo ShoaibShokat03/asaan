@@ -1,0 +1,4 @@
+// expect: Only two values can be compared at a time
+fn main() {
+  print(1 < 2 < 3)
+}

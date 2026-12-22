@@ -1,0 +1,3 @@
+// expect: cannot be used in a default value
+fn f(a: int = if true { return } else { 1 }) { }
+fn main() { f() }

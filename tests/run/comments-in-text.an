@@ -1,0 +1,11 @@
+fn main() {
+  print("{1 /* } " */ + 2}")
+  print("{"/*"}*/")
+  print("""
+    {
+      // a } here
+      5
+    }
+    """)
+  print("http://{"x//y"}")
+}

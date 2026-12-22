@@ -1,0 +1,4 @@
+// expect: Unknown special letter
+fn main() {
+  print("a \q")
+}

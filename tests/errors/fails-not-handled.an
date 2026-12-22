@@ -1,0 +1,3 @@
+// expect: can fail, and that is not handled here
+fn risky(): int fails { fail "no" }
+fn main() { print(risky()) }

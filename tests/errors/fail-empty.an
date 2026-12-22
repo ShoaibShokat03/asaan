@@ -1,0 +1,3 @@
+// expect: `fail` needs a message
+fn f() fails { fail }
+fn main() { }

@@ -1,0 +1,6 @@
+// expect: Write: this.g(...)
+class A {
+  fn f() { g() }
+  fn g() { }
+}
+fn main() { }

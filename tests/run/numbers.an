@@ -1,0 +1,36 @@
+fn show(x: float) { print(x) }
+
+fn main() {
+  print(7 / 2)
+  print(6 / 2)
+  print(div(7, 2))
+  print(div(-7, 2))
+  print(-7 % 3)
+  print(1 + 2 * 3 - 4)
+  print((1 + 2) * 3)
+  print(10 - 3 - 2)
+  print(-9223372036854775808)
+  print(9223372036854775807)
+  print(-9223372036854775808 % -1)
+  print(0.1 + 0.2)
+  print(1.5 * 2)
+  print(007)
+  show(5)
+  print(int(9.7))
+  print(int(-9.7))
+  print(float(3) / 4)
+  let big = 100000000000000000000.0
+  print(big * 10)
+  print(1.0 / 3)
+  var x = 10
+  x += 5
+  x -= 3
+  x *= 2
+  print(x)
+  var f = 9.0
+  f /= 2
+  print(f)
+  let total = 1 +
+    2
+  print(total)
+}

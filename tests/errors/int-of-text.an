@@ -1,0 +1,4 @@
+// expect: To read a number from text, write: int.parse
+fn main() {
+  print(int("5"))
+}

@@ -1,0 +1,3 @@
+// expect: The field `a` needs a type
+class A { a = 5 }
+fn main() { }

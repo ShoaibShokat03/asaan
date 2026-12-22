@@ -1,0 +1,4 @@
+// expect: can fail, and that is not handled here
+fn main() {
+  print(int.parse("5"))
+}

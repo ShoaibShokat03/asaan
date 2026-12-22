@@ -1,0 +1,7 @@
+// expect: The choices are: auto, unique
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: primary }

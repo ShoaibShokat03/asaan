@@ -1,0 +1,2 @@
+// expect: Error
+let h = html"<p title"

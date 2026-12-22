@@ -1,0 +1,13 @@
+{
+  "name": "asaan",
+  "displayName": "Asaan",
+  "description": "Colors and brackets for Asaan (.an) files",
+  "version": "0.1.0",
+  "publisher": "asaan",
+  "engines": { "vscode": "^1.60.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{ "id": "asaan", "aliases": ["Asaan"], "extensions": [".an"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "asaan", "scopeName": "source.asaan", "path": "./syntaxes/asaan.tmLanguage.json" }]
+  }
+}

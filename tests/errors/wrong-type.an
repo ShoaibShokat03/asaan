@@ -1,0 +1,4 @@
+// expect: This must be `string`, but it is `int`
+fn main() {
+  let x: string = 5
+}

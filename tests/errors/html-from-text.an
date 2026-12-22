@@ -1,0 +1,3 @@
+// expect: This must be `html`, but it is `string`
+fn f(h: html) { }
+f("<b>")

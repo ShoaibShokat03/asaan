@@ -1,0 +1,4 @@
+// expect: Semicolons are not used
+fn main() {
+  let x = 1;
+}

@@ -1,0 +1,7 @@
+// expect: `[B]`
+class A { }
+class B extends A { }
+fn main() {
+  let a: [A] = [A()]
+  let b: [B] = a
+}

@@ -1,0 +1,4 @@
+// expect: `string` has nothing called `len`
+fn main() {
+  print("abc".len)
+}

@@ -1,0 +1,5 @@
+// expect: A function cannot be shown as text
+fn main() {
+  let f = () => 1
+  print("{f}")
+}

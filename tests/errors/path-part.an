@@ -1,0 +1,2 @@
+// expect: Only the name of one input can go between two `/`
+page "/a{id}" (id: int) allow public { }

@@ -1,0 +1,11 @@
+// expect: `match` gives `int` and the other gives `string`
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() {
+  let a = match Pay.cash {
+    cash => 1
+    card(_) => "a"
+  }
+}

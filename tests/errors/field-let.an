@@ -1,0 +1,3 @@
+// expect: `let` is not used for fields
+class A { let a: int }
+fn main() { }

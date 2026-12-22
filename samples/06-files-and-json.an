@@ -1,0 +1,21 @@
+// Sample 6: read and save a JSON file.
+
+class Settings {
+  name: string
+  var visits: int = 0
+}
+
+async fn loadSettings(path: string): Settings fails {
+  if !(await file.exists(path)) { return Settings("Guest") }
+  let text = try await file.read(path)
+  return try json.parse<Settings>(text)
+}
+
+async fn main() fails {
+  let path = "settings.json"
+  let settings = try await loadSettings(path)
+
+  settings.visits += 1
+  try await file.write(path, json.text(settings))
+  print("Welcome {settings.name}, visit number {settings.visits}")
+}

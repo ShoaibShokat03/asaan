@@ -1,0 +1,2 @@
+// expect: A page does not give a value back
+page "/" () allow public { return 5 }

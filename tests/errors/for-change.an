@@ -1,0 +1,4 @@
+// expect: cannot change
+fn main() {
+  for a in [[1]] { a.add(2) }
+}

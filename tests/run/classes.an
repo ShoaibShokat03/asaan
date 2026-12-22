@@ -1,0 +1,77 @@
+interface Named {
+  fn name(): string
+  fn greet(other: string = "you"): string
+}
+
+interface Sized { fn size(): int }
+
+class Animal implements Named {
+  private kind: string
+  var age: int = 1
+  private var secretCount: int = 40 + 2
+
+  fn name(): string { return this.kind }
+  fn greet(other: string = "all"): string { return "{this.name()} greets {other}" }
+  fn birthday() { this.age += 1 }
+  fn count(): int {
+    this.secretCount += 1
+    return this.secretCount
+  }
+  private fn hidden(): string { return "hidden {this.kind}" }
+  fn show(): string { return this.hidden() }
+}
+
+class Dog extends Animal implements Sized {
+  owner: string
+  friends: [Animal] = []
+  override fn name(): string { return "dog {super.name()}" }
+  fn size(): int { return 3 }
+}
+
+class Puppy extends Dog {
+  override fn size(): int { return super.size() - 2 }
+  override fn birthday() {
+    super.birthday()
+    super.birthday()
+  }
+}
+
+fn describe(x: Named): string { return x.name() }
+
+fn main() {
+  let cat = Animal("cat")
+  let dog = Dog("rex", owner: "Ali")
+  let pup = Puppy("bit", 0, "Sara", [cat])
+  print(cat.greet())
+  print(dog.greet("Sara"))
+  let named: Named = dog
+  print(named.greet())
+  for x in [cat, dog, pup] { print(describe(x)) }
+  let sized: [Sized] = [dog, pup]
+  print(sized.map((s) => s.size()))
+  pup.birthday()
+  dog.birthday()
+  print("{pup.age} {dog.age} {cat.age}")
+  print(dog.owner)
+  print(pup.friends.length)
+  print("{cat.count()} {cat.count()} {dog.count()}")
+  print(cat.show())
+
+  // Objects are shared. Two objects are equal only when they are the same one.
+  let same = cat
+  same.age = 50
+  print(cat.age)
+  print(same == cat)
+  print(Animal("cat") == cat)
+  let animal: Animal = dog
+  print(animal == dog)
+  let dogs = [dog, pup]
+  let animals: [Animal] = dogs
+  var more = animals
+  more.add(cat)
+  print("{dogs.length} {more.length} {more.contains(cat)}")
+  dogs[0].age = 9
+  print(dog.age)
+  let maybe: [Animal?] = [pup, null]
+  print("{maybe[0]?.name() ?? ""} {maybe[1]?.name() ?? "nobody"}")
+}

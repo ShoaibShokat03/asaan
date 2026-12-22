@@ -1,0 +1,7 @@
+ok    insert and read
+ok    change
+ok    refused
+  line 71: stopped with an error: SQLite: no such table: nowhere
+FAIL  not handled
+
+3 passed, 1 failed

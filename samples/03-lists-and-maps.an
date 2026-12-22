@@ -1,0 +1,25 @@
+// Sample 3: lists, maps, and safe access.
+
+fn main() {
+  var fruits = ["apple", "mango"]
+  let before = fruits
+  fruits.add("banana")
+
+  print(before.length)   // 2: "before" acts like its own copy
+  print(fruits.length)   // 3
+
+  for i, fruit in fruits {
+    print("{i}: {fruit}")
+  }
+
+  let missing = fruits.get(10) ?? "nothing there"
+  print(missing)
+
+  let scores = { "Ali": 90, "Sara": 95, "Omar": 40 }
+  for name, score in scores {
+    if score >= 50 { print("{name} passed") }
+  }
+
+  let doubled = [1, 2, 3].map((n) => n * 2)
+  print(doubled)
+}

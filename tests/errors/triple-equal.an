@@ -1,0 +1,4 @@
+// expect: no `===`
+fn main() {
+  print(1 === 1)
+}

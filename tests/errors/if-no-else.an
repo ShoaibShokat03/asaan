@@ -1,0 +1,4 @@
+// expect: needs an `else`
+fn main() {
+  let x = if true { 1 }
+}

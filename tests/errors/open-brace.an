@@ -1,0 +1,4 @@
+// expect: This `{` has no matching `}`
+fn main() {
+  if true {
+}

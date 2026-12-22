@@ -1,0 +1,9 @@
+// expect: A value cannot be inside a comment in SQL
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let id = 1
+await db.run(sql"delete from notes -- {id}") catch err { }

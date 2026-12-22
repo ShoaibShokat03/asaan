@@ -1,0 +1,75 @@
+// Sample 11: a real website with a database, in one file.
+// Run it, then open http://localhost:8080 in your browser. The notes are saved in app.db.
+
+class Note {
+  id: int
+  text: string
+  done: bool = false
+}
+
+table notes of Note {
+  id: auto
+  text: max 200
+}
+
+page "/" (search: string = "") allow public {
+  title("My notes")
+  heading("My notes")
+
+  raw(html"""
+    <form method="get" action="/">
+      <input name="search" value="{search}" placeholder="Search">
+    </form>
+    <form method="post" action="/add">
+      <input name="text" placeholder="Write a note" maxlength="200" required>
+      <button>Add</button>
+    </form>
+    """)
+
+  let like = "%{search}%"
+  let notes = try await db.all<Note>(sql"select * from notes where text like {like} order by id desc limit 100")
+  if notes.length == 0 { text("No notes here yet.") }
+
+  for note in notes {
+    let mark = if note.done { "Done" } else { "Mark as done" }
+    raw(html"""
+      <form method="post" action="/done/{note.id}">
+        <p><a href="/notes/{note.id}">{note.text}</a></p>
+        <button>{mark}</button>
+      </form>
+      """)
+  }
+}
+
+page "/notes/{id}" (id: int) allow public {
+  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  if note == null { fail PublicError("This note does not exist") }
+  heading(note.text)
+  text(if note.done { "This is done." } else { "This is not done yet." })
+  link("Back to all notes", to: "/")
+}
+
+api POST "/add" (text: string) fails allow public {
+  let clean = text.trim()
+  if clean == "" { fail PublicError("Write some text first") }
+  if clean.length > 200 { fail PublicError("Use at most 200 letters") }
+  try await db.insert<Note>(text: clean)
+  goTo("/")
+}
+
+api POST "/done/{id}" (id: int) fails allow public {
+  try await db.run(sql"update notes set done = {true} where id = {id}")
+  goTo("/")
+}
+
+// The same notes for other programs, as JSON.
+api GET "/api/notes" (): [Note] fails allow public {
+  return try await db.all<Note>(sql"select * from notes order by id")
+}
+
+test "notes are saved" {
+  let saved = try await db.insert<Note>(text: "Buy milk")
+  expect(saved.text == "Buy milk")
+  let all = try await db.all<Note>(sql"select * from notes")
+  expect(all.length == 1)
+}

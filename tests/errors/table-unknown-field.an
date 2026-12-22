@@ -1,0 +1,10 @@
+// expect: `Note` has no field called `txet`
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note {
+  id: auto
+  txet: max 5
+}

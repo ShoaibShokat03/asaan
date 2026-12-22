@@ -1,0 +1,2 @@
+// expect: allow public, allow user, allow role("admin")
+page "/" () { text("a") }

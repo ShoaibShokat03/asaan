@@ -1,0 +1,3 @@
+// expect: cannot answer with `fn(): int`
+class A { f: fn(): int }
+api GET "/a" (): [A] allow public { return [] }

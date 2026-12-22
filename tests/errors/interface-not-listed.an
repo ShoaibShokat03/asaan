@@ -1,0 +1,5 @@
+// expect: Write: class A implements I
+interface I { fn f() }
+class A { fn f() { } }
+fn use(i: I) { i.f() }
+fn main() { use(A()) }

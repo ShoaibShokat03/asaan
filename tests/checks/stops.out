@@ -1,0 +1,10 @@
+  line 6: stopped with an error: Position 1 is not in this list. Its positions are 0 to 0
+FAIL  position
+  line 9: expected 2 == 3
+  line 10: expected 1 > 2
+FAIL  wrong
+  line 2: stopped with an error: no file
+FAIL  passes on
+ok    good
+
+1 passed, 3 failed

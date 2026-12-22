@@ -1,0 +1,3 @@
+// expect: `a` cannot change
+fn f(a: [int]) { a.add(2) }
+fn main() { f([1]) }

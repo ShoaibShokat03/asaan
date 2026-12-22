@@ -1,0 +1,239 @@
+// SQLite, through winsqlite3.dll, which is part of Windows 10 and 11.
+// Only included by db.h.
+//
+// SQLite has no exact decimal type. A decimal is saved as plain text, such as 12.5, in a
+// column with the sorting rule `an_decimal`. That rule compares by number, so sorting,
+// `=`, `<`, `min`, `max` and `unique` are exact. But SQLite's own maths (+ * sum avg) uses
+// floats. Reading such a result as a decimal is an error, never a slightly wrong number.
+// `decimal_sum(column)` adds up exactly.
+
+#define AN_SQLITE_FUNCTIONS(X) \
+  X(int, libversion_number, (void)) \
+  X(int, open_v2, (const char *, void **, int, const char *)) \
+  X(int, close, (void *)) \
+  X(int, exec, (void *, const char *, void *, void *, char **)) \
+  X(int, busy_timeout, (void *, int)) \
+  X(int, db_config, (void *, int, ...)) \
+  X(int, extended_errcode, (void *)) \
+  X(const char *, errmsg, (void *)) \
+  X(int, get_autocommit, (void *)) \
+  X(int, total_changes, (void *)) \
+  X(int, changes, (void *)) \
+  X(int64_t, last_insert_rowid, (void *)) \
+  X(int, prepare_v2, (void *, const char *, int, void **, const char **)) \
+  X(int, bind_parameter_count, (void *)) \
+  X(int, bind_null, (void *, int)) \
+  X(int, bind_int64, (void *, int, int64_t)) \
+  X(int, bind_double, (void *, int, double)) \
+  X(int, bind_text, (void *, int, const char *, int, void *)) \
+  X(int, bind_blob, (void *, int, const void *, int, void *)) \
+  X(int, step, (void *)) \
+  X(int, finalize, (void *)) \
+  X(int, column_count, (void *)) \
+  X(const char *, column_name, (void *, int)) \
+  X(int, column_type, (void *, int)) \
+  X(int64_t, column_int64, (void *, int)) \
+  X(double, column_double, (void *, int)) \
+  X(const void *, column_text, (void *, int)) \
+  X(const void *, column_blob, (void *, int)) \
+  X(int, column_bytes, (void *, int)) \
+  X(int, create_collation, (void *, const char *, int, void *, int (*)(void *, int, const void *, int, const void *))) \
+  X(int, create_function_v2, (void *, const char *, int, int, void *, void *, void (*)(void *, int, void **), void (*)(void *), void *)) \
+  X(void *, aggregate_context, (void *, int)) \
+  X(int, value_type, (void *)) \
+  X(int64_t, value_int64, (void *)) \
+  X(const void *, value_text, (void *)) \
+  X(int, value_bytes, (void *)) \
+  X(void, result_text, (void *, const char *, int, void *)) \
+  X(void, result_error, (void *, const char *, int)) \
+  X(void, result_null, (void *))
+
+static struct {
+#define X(result, name, inputs) result (*name) inputs;
+  AN_SQLITE_FUNCTIONS(X)
+#undef X
+} an_sqlite;
+static bool an_sqlite_loaded;
+
+static bool an_sqlite_load(an_db_error *e) {
+  static const an_db_symbol symbols[] = {
+#define X(result, name, inputs) {"sqlite3_" #name, offsetof(__typeof__(an_sqlite), name)},
+    AN_SQLITE_FUNCTIONS(X)
+#undef X
+  };
+  static const wchar_t *const names[] = {L"winsqlite3.dll", NULL};
+  if (an_sqlite_loaded) return true;
+  void *lib = an_db_load(names, NULL, "winsqlite3.dll, which is part of Windows 10 and 11,", e);
+  if (!lib) return false;
+  if (an_db_find_all(lib, &an_sqlite, symbols, sizeof symbols / sizeof *symbols, "winsqlite3.dll", e)) return an_sqlite_loaded = true;
+  an_db_win_free(lib);
+  return false;
+}
+
+// Text that is not a decimal comes after all decimals.
+static int an_sqlite_compare(void *unused, int a_len, const void *a, int b_len, const void *b) {
+  (void)unused;
+  an_dec x, y;
+  bool a_ok = an_db_parse_dec(a, a_len, false, &x), b_ok = an_db_parse_dec(b, b_len, false, &y);
+  if (a_ok && b_ok) return (x > y) - (x < y);
+  if (a_ok != b_ok) return a_ok ? -1 : 1;
+  int r = memcmp(a, b, (size_t)(a_len < b_len ? a_len : b_len));
+  return r ? r : a_len - b_len;
+}
+
+typedef struct { uint64_t low, high; int state; } an_sqlite_sum; // state: 0 empty, 1 has a sum, 2 too big, 3 not a decimal
+
+static void an_sqlite_sum_step(void *context, int count, void **values) {
+  (void)count;
+  an_sqlite_sum *sum = an_sqlite.aggregate_context(context, sizeof *sum);
+  int type = an_sqlite.value_type(values[0]);
+  if (!sum || type == 5 || sum->state > 1) return;
+  an_dec d, total = AN_DEC(sum->high, sum->low);
+  if (type == 1) d = (an_dec)an_sqlite.value_int64(values[0]) * AN_ONE;
+  else {
+    const char *text = type == 3 ? an_sqlite.value_text(values[0]) : NULL;
+    if (!text || !an_db_parse_dec(text, an_sqlite.value_bytes(values[0]), false, &d)) { sum->state = 3; return; }
+  }
+  if (__builtin_add_overflow(total, d, &total)) { sum->state = 2; return; }
+  sum->state = 1;
+  sum->low = (uint64_t)total;
+  sum->high = (uint64_t)((an_big)total >> 64);
+}
+
+static void an_sqlite_sum_end(void *context) {
+  an_sqlite_sum *sum = an_sqlite.aggregate_context(context, 0);
+  if (!sum || !sum->state) an_sqlite.result_null(context);
+  else if (sum->state == 1) {
+    an_str *s = an_text_dec(AN_DEC(sum->high, sum->low));
+    an_sqlite.result_text(context, s->data, (int)s->len, (void *)-1); // -1: SQLite makes its own copy
+    an_release(s);
+  } else an_sqlite.result_error(context, sum->state == 2 ? "decimal_sum: the result is too big" : "decimal_sum: a value is not a decimal", -1);
+}
+
+static bool an_sqlite_error(an_db *db, an_db_error *e) {
+  int code = an_sqlite.extended_errcode(db->handle);
+  an_db_problem kind = code == 2067 || code == 1555 || code == 2579 ? AN_DB_UNIQUE
+    : code == 787 ? AN_DB_REFERENCE : code == 1299 ? AN_DB_REQUIRED
+    : (code & 255) == 19 || (code & 255) == 18 ? AN_DB_REFUSED
+    : (code & 255) == 5 || (code & 255) == 6 ? AN_DB_BUSY : AN_DB_FAILED;
+  if (kind != AN_DB_FAILED) return an_db_fail_known(e, kind);
+  return an_db_fail(e, kind, "SQLite: %s", an_sqlite.errmsg(db->handle));
+}
+
+static void an_sqlite_close(an_db *db) {
+  // This refuses to close while a statement is still open. The tests check for that.
+  if (an_sqlite.close(db->handle) == 0) an_live_dbs--;
+  db->handle = NULL;
+}
+
+static bool an_sqlite_exec(an_db *db, const char *sql, an_db_error *e) {
+  // After a full disk or a similar error, SQLite has already rolled back.
+  if (!strcmp(sql, "rollback") && an_sqlite.get_autocommit(db->handle)) return true;
+  return an_sqlite.exec(db->handle, sql, NULL, NULL, NULL) == 0 || an_sqlite_error(db, e);
+}
+
+static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db_value *values, an_db_rows *rows, int64_t *changed, int64_t *new_id, an_db_error *e) {
+  void *s = NULL;
+  int before = an_sqlite.total_changes(db->handle);
+  if (an_sqlite.prepare_v2(db->handle, sql->data, (int)sql->len + 1, &s, NULL)) return an_sqlite_error(db, e);
+  if (!s) return an_db_fail(e, AN_DB_BAD_USE, "This command is empty");
+  an_live_statements++;
+  bool ok = true;
+  if (an_sqlite.bind_parameter_count(s) != count) ok = an_db_fail(e, AN_DB_BAD_USE, "Do not write ? in SQL. Put the value in { }");
+  for (int i = 0; ok && i < count; i++) {
+    const an_db_value *v = &values[i];
+    int r = 0;
+    switch (v->type) {
+      case AN_DB_NULL: r = an_sqlite.bind_null(s, i + 1); break;
+      case AN_DB_BOOL: r = an_sqlite.bind_int64(s, i + 1, v->b); break;
+      case AN_DB_INT: r = an_sqlite.bind_int64(s, i + 1, v->i); break;
+      case AN_DB_FLOAT: r = an_sqlite.bind_double(s, i + 1, v->f); break;
+      case AN_DB_DECIMAL: {
+        an_str *t = an_text_dec(v->d);
+        r = an_sqlite.bind_text(s, i + 1, t->data, (int)t->len, (void *)-1);
+        an_release(t);
+        break;
+      }
+      // NULL as the last input: the text stays in place until the statement is closed.
+      case AN_DB_TEXT: r = an_sqlite.bind_text(s, i + 1, v->s->data, (int)v->s->len, NULL); break;
+      case AN_DB_BYTES: r = an_sqlite.bind_blob(s, i + 1, v->s->data, (int)v->s->len, NULL); break;
+    }
+    if (r) ok = an_sqlite_error(db, e);
+  }
+  int columns = ok ? an_sqlite.column_count(s) : 0;
+  if (ok && rows) {
+    an_db_set_columns(rows, columns);
+    for (int c = 0; c < columns; c++) an_db_set_name(rows, c, an_sqlite.column_name(s, c));
+  }
+  while (ok) {
+    int r = an_sqlite.step(s);
+    if (r == 101) break;                                    // done
+    if (r != 100) { ok = an_sqlite_error(db, e); break; }   // 100 is a row
+    if (!rows) continue;
+    if (!an_db_new_row(rows, e)) { ok = false; break; }
+    for (int c = 0; ok && c < columns; c++) {
+      an_db_value v = {0};
+      int type = an_sqlite.column_type(s, c);
+      if (type == 1) v = an_db_int(an_sqlite.column_int64(s, c));
+      else if (type == 2) v = an_db_float(an_sqlite.column_double(s, c));
+      if (type != 3 && type != 4) {
+        ok = an_db_fits(rows, 0, e);
+        if (ok) an_db_add(rows, v);
+        continue;
+      }
+      const void *data = type == 3 ? an_sqlite.column_text(s, c) : an_sqlite.column_blob(s, c);
+      int len = an_sqlite.column_bytes(s, c);
+      if (len && !data) ok = an_db_fail(e, AN_DB_FAILED, "SQLite: out of memory");
+      if (!ok || !(ok = an_db_fits(rows, len, e))) break;
+      an_str *t = an_db_copy(data, len);
+      an_db_add(rows, type == 3 ? an_db_text(t) : an_db_bytes(t));
+    }
+  }
+  an_sqlite.finalize(s);
+  an_live_statements--;
+  if (!ok) return false;
+  if (changed) *changed = an_sqlite.total_changes(db->handle) == before ? 0 : an_sqlite.changes(db->handle);
+  if (new_id) *new_id = an_sqlite.last_insert_rowid(db->handle);
+  return true;
+}
+
+// Sets a rule and checks that it is really on.
+static bool an_sqlite_setting(an_db *db, const char *command, const char *check, const char *wanted, an_db_error *e) {
+  if (!an_sqlite_exec(db, command, e)) return false;
+  an_db_rows rows = {.max_rows = 1};
+  an_str *sql = an_from_c(check), *got = NULL;
+  an_str *with_end = an_db_copy(sql->data, sql->len + 1);
+  with_end->data[sql->len] = 0;
+  with_end->len--;
+  bool ok = an_sqlite_query(db, with_end, 0, NULL, &rows, NULL, NULL, e);
+  if (ok) {
+    an_db_value *v = rows.count ? rows.cells : NULL;
+    got = !v ? an_new_text(0) : v->type == AN_DB_INT ? an_text_int(v->i) : v->type == AN_DB_TEXT ? an_keep(v->s) : an_new_text(0);
+    if ((size_t)got->len != strlen(wanted) || memcmp(got->data, wanted, (size_t)got->len))
+      ok = an_db_fail(e, AN_DB_FAILED, "SQLite could not turn on a needed setting (%s). The file must be on a normal local disk", check);
+    an_release(got);
+  }
+  an_db_rows_free(&rows);
+  an_release(sql);
+  an_release(with_end);
+  return ok;
+}
+
+static bool an_sqlite_open(an_db *db, const an_db_address *a, an_db_error *e) {
+  if (!an_sqlite_load(e)) return false;
+  if (an_sqlite.libversion_number() < 3031000) return an_db_fail(e, AN_DB_FAILED, "The SQLite in this Windows is too old. Version 3.31 or newer is needed");
+  int r = an_sqlite.open_v2(a->path, &db->handle, 2 | 4 | 0x10000, NULL); // read and write, create, safe between threads
+  if (db->handle) an_live_dbs++;
+  if (r) return db->handle ? an_db_fail(e, AN_DB_FAILED, "SQLite could not open the database file: %s", an_sqlite.errmsg(db->handle)) : an_db_fail(e, AN_DB_FAILED, "SQLite could not start");
+  void *h = db->handle;
+  // Wait up to 5 seconds when another program is writing.
+  // 1010: a bad command cannot damage the file. 1013 and 1014: "x" is always a name, never text.
+  if (an_sqlite.busy_timeout(h, 5000) || an_sqlite.db_config(h, 1010, 1, NULL) || an_sqlite.db_config(h, 1013, 0, NULL) || an_sqlite.db_config(h, 1014, 0, NULL)
+      || an_sqlite.create_collation(h, "an_decimal", 1, NULL, an_sqlite_compare)
+      || an_sqlite.create_function_v2(h, "decimal_sum", 1, 1 | 0x800 | 0x200000, NULL, NULL, an_sqlite_sum_step, an_sqlite_sum_end, NULL)) return an_sqlite_error(db, e);
+  return an_sqlite_setting(db, "pragma trusted_schema = off", "pragma trusted_schema", "0", e)
+    && an_sqlite_setting(db, "pragma foreign_keys = on", "pragma foreign_keys", "1", e)
+    && an_sqlite_setting(db, "pragma journal_mode = wal", "pragma journal_mode", strcmp(a->path, ":memory:") ? "wal" : "memory", e);
+}
+
+static const an_db_driver an_sqlite_driver = {an_sqlite_open, an_sqlite_close, "begin immediate", an_sqlite_exec, an_sqlite_query};

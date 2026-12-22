@@ -1,0 +1,2 @@
+// expect: Use GET, POST, PUT, PATCH or DELETE
+api get "/a" (): int allow public { return 1 }

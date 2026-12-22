@@ -1,0 +1,4 @@
+// expect: can only be used directly inside a test
+fn main() {
+  expect(true)
+}

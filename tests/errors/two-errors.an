@@ -1,0 +1,5 @@
+// expect: 2 errors found
+fn main() {
+  print(aaa)
+  print(bbb)
+}

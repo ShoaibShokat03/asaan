@@ -1,0 +1,3 @@
+// expect: A class has no list of inputs
+class A(a: int) { }
+fn main() { }

@@ -1,0 +1,83 @@
+enum Color {
+  red
+  green
+}
+
+enum Shape {
+  circle(size: float)
+  box(width: int, height: int = 1)
+  group(items: [Shape], name: string?)
+  empty
+}
+
+enum Tree {
+  leaf
+  node(left: Tree, value: int, right: Tree)
+}
+
+fn add(tree: Tree, value: int): Tree {
+  return match tree {
+    leaf => Tree.node(Tree.leaf, value, Tree.leaf)
+    node(left, old, right) => if value < old {
+      Tree.node(add(left, value), old, right)
+    } else {
+      Tree.node(left, old, add(right, value))
+    }
+  }
+}
+
+fn list(tree: Tree): string {
+  match tree {
+    leaf => return "."
+    node(left, value, right) => {
+      return "({list(left)}{value}{list(right)})"
+    }
+  }
+}
+
+fn area(shape: Shape): float {
+  return match shape {
+    circle(size) => size * size * 3
+    box(w, h) => float(w * h)
+    group(items, _) => {
+      var sum = 0.0
+      for item in items { sum += area(item) }
+      sum
+    }
+    empty => 0
+  }
+}
+
+fn main() {
+  let c = Color.red
+  print(c)
+  print(c == Color.red)
+  print(c == Color.green)
+  let shapes = [Shape.circle(2.0), Shape.box(2, height: 3), Shape.box(5), Shape.empty]
+  print(shapes)
+  let group = Shape.group(shapes, name: "g{1}")
+  print(area(group))
+  print(group == Shape.group(shapes, "g1"))
+  print(Shape.box(1) == Shape.box(1, 2))
+  print(Shape.group([], null))
+  var tree = Tree.leaf
+  for x in [5, 2, 8, 2] { tree = add(tree, x) }
+  print(list(tree))
+  match c {
+    red => print("is red")
+    green => print("is green")
+  }
+  let text = match c {
+    red => "r{1}"
+    green => "g"
+  }
+  print(text)
+  for i in 1..3 {
+    match if i == 2 { Color.green } else { Color.red } {
+      green => continue
+      red => print(i)
+    }
+  }
+  let maybe: Color? = null
+  print(maybe == Color.red)
+}

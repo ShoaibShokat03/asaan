@@ -1,0 +1,2 @@
+// expect: This `api` cannot answer with `html`
+api GET "/a" (): html allow public { return html"a" }

@@ -1,0 +1,5 @@
+// expect: it can end without `return`
+fn f(): int {
+  while true { break }
+}
+fn main() { print(f()) }

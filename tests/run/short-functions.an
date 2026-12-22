@@ -1,0 +1,52 @@
+class Button {
+  label: string
+  onClick: fn(string): string
+  var after: (fn())? = null
+}
+
+fn twice(f: fn(int): int, n: int): int { return f(f(n)) }
+fn addOne(n: int): int { return n + 1 }
+fn adder(by: int): fn(int): int { return (n) => n + by }
+fn read(text: string): int fails { return try int.parse(text) }
+fn use(f: fn(string): int fails, text: string): int { return f(text) catch -1 }
+
+fn main() {
+  let double = (n: int) => n * 2
+  print(double(4))
+  print(twice(double, 3))
+  print(twice(addOne, 3))
+  print(twice((x) => x - 10, 3))
+  let add5 = adder(5)
+  print(add5(1) + adder(1)(1))
+  let name = "n{1}"
+  let hello = () => "hello {name}"
+  print(hello())
+  let button = Button("ok", (who) => "{who} clicked {name}")
+  print(button.onClick("Ali"))
+  button.after = () => print("after {button.label}")
+  let after = button.after
+  if after != null { after() }
+  button.after = null
+
+  // It remembers the value from when it was made.
+  var n = 1
+  let remembers = () => n
+  n = 2
+  print("{remembers()} {n}")
+
+  let long = (x: int) => {
+    if x > 0 { return "plus{x}" }
+    return "minus"
+  }
+  print(long(1))
+  print(long(-1))
+  let nested = (a: int) => (b: int) => "{a}{b}{name}"
+  print(nested(1)(2))
+  print(use(read, "12") + use(read, "x"))
+  print(use((t) => try int.parse(t), "x"))
+  print(use((t) => 5, "x"))
+  let list = [double, addOne]
+  print(list[1](10))
+  let user: {string: int} = { "a": 1 }
+  print(["a", "b"].map((key) => user[key] ?? 0))
+}

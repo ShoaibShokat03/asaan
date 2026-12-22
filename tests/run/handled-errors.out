@@ -1,0 +1,31 @@
+4
+0
+1 and 2
+bad
+saving true
+could not save PublicError
+skip: "x" is not a whole number
+skip: 3 is odd
+5
+6
+Only 6 left
+0
+12
+-12
+"+1" is not a whole number
+"" is not a whole number
+"1.5" is not a whole number
+" 1" is not a whole number
+9223372036854775807
+"9223372036854775808" is too big for `int`
+-9223372036854775808
+-2500
+0
+0
+-0.000000000001
+1
+"abc" is not a number
+"1.0000000000001" has more than 12 digits after the point
+"999999999999999999999999999" is too big for `decimal`
+2
+again: 3 is odd Error

@@ -1,0 +1,84 @@
+class Account {
+  var money: decimal = 0
+  fn take(amount: decimal): decimal fails {
+    if amount > this.money { fail "Only {this.money} left" }
+    this.money -= amount
+    return this.money
+  }
+}
+
+class Empty extends Account {
+  override fn take(amount: decimal): decimal { return 0 }
+}
+
+fn half(text: string): int fails {
+  let n = try int.parse(text)
+  if n % 2 != 0 { fail "{n} is odd" }
+  return div(n, 2)
+}
+
+fn save(ok: bool) fails {
+  let text = "saving {ok}"
+  if !ok { fail PublicError("could not save") }
+  print(text)
+}
+
+fn both(a: string, b: string): string fails {
+  return "{try half(a)} and {try half(b)}"
+}
+
+fn first(list: [string]): int {
+  for text in list {
+    let n = half(text) catch err {
+      print("skip: {err.message}")
+      continue
+    }
+    return n
+  }
+  return -1
+}
+
+fn again(): int fails {
+  return half("3") catch err { fail "again: {err.message}" }
+}
+
+fn main() {
+  print(half("8") catch 0)
+  print(half("7") catch 0)
+  print(both("2", "4") catch "bad")
+  print(both("2", "5") catch "bad")
+  save(true) catch err { print(err.message) }
+  save(false) catch err { print("{err.message} {err.kind}") }
+  print(first(["x", "3", "10", "z"]))
+  let account = Account(10)
+  print(account.take(4) catch -1)
+  account.take(7) catch err { print(err.message) }
+  let other: Account = Empty()
+  print(other.take(50) catch -1)
+
+  for text in ["12", "-12", "+1", "", "1.5", " 1", "9223372036854775807", "9223372036854775808", "-9223372036854775808"] {
+    let n = int.parse(text) catch err {
+      print(err.message)
+      continue
+    }
+    print(n)
+  }
+  print(float.parse("-2.5e3") catch 0)
+  print(float.parse("1e999") catch 0)
+  print(float.parse(".5") catch 0)
+  print(decimal.parse("-0.000000000001") catch 0)
+  print(decimal.parse("1.0000000000000") catch 0)
+  for text in ["abc", "1.0000000000001", "999999999999999999999999999"] {
+    let d = decimal.parse(text) catch err {
+      print(err.message)
+      continue
+    }
+    print(d)
+  }
+  print((half("5") catch 0) + (half("4") catch 0))
+  again() catch err {
+    print("{err.message} {err.kind}")
+    return
+  }
+  print("not reached")
+}

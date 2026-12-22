@@ -1,0 +1,5 @@
+// expect: `??` cannot be mixed with && or ||
+fn main() {
+  let a: [bool?] = [null]
+  print(a[0] ?? true && false)
+}

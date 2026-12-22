@@ -1,0 +1,4 @@
+// expect: The inputs of a short function need ( )
+fn main() {
+  print([1].map(x => x))
+}

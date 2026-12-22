@@ -1,0 +1,6 @@
+// expect: Convert one side: decimal(n)
+fn main() {
+  let d: decimal = 1
+  let n = 2
+  print(d * n)
+}

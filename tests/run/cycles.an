@@ -1,0 +1,80 @@
+// Objects that point to each other must be freed too, and others must stay.
+class Node {
+  id: int
+  var links: [Node] = []
+  var parent: Node? = null
+  var byName: {string: Node} = {}
+  var action: (fn(): int)? = null
+}
+
+fn ring(size: int): Node {
+  let start = Node(0)
+  var last = start
+  for i in 1..size {
+    let node = Node(i)
+    last.links.add(node)
+    node.parent = last
+    last = node
+  }
+  last.links.add(start)
+  return start
+}
+
+fn sum(start: Node, steps: int): int {
+  var total = 0
+  var at = start
+  for i in 1..steps {
+    total += at.id
+    at = at.links[0]
+  }
+  return total
+}
+
+fn main() {
+  let kept = ring(4)
+  for i in 1..2000 {
+    let r = ring(3)
+    r.byName["me"] = r
+    r.action = () => r.id + i
+  }
+  print(sum(kept, 10))
+  print(kept.links[0].parent?.id ?? -1)
+
+  // Random links between nodes. Only what `keep` can reach has to stay.
+  var seed = 7
+  var keep: [Node] = []
+  for round in 1..60 {
+    var nodes: [Node] = []
+    for i in 0..29 { nodes.add(Node(i)) }
+    for i in 1..70 {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      let from = div(seed, 65536) % 30
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      let to = div(seed, 65536) % 30
+      nodes[from].links.add(nodes[to])
+      if i % 3 == 0 { nodes[to].parent = nodes[from] }
+      if i % 5 == 0 { nodes[from].byName["{to}"] = nodes[to] }
+    }
+    keep.add(nodes[round % 30])
+    if keep.length > 5 { keep.remove(0) }
+  }
+  var ok = true
+  for i, node in keep {
+    if node.id != (55 + i + 1) % 30 { ok = false }
+    var todo = [node]
+    var seen: {int: bool} = {}
+    while todo.length > 0 {
+      let n = todo[todo.length - 1]
+      todo.remove(todo.length - 1)
+      if seen.has(n.id) { continue }
+      seen[n.id] = true
+      for next in n.links { todo.add(next) }
+      for name, next in n.byName { if name != "{next.id}" { ok = false } }
+    }
+  }
+  print(ok)
+  let alone = Node(1)
+  alone.links.add(alone)
+  alone.links.remove(0)
+  print(alone.links.length)
+}

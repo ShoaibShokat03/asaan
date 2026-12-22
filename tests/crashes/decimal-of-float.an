@@ -1,0 +1,5 @@
+// expect: too big for `decimal`
+fn main() {
+  var a = 180000000000000000000000000.0
+  print(decimal(a))
+}

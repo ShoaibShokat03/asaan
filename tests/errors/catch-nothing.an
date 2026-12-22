@@ -1,0 +1,4 @@
+// expect: Nothing here can fail
+fn main() {
+  print(5 catch 0)
+}

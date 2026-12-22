@@ -1,0 +1,4 @@
+// expect: Names do not start with $
+fn main() {
+  $x = 1
+}

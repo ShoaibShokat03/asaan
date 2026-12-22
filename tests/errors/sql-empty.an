@@ -1,0 +1,8 @@
+// expect: This SQL command is empty
+class Note {
+  id: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.run(sql"") catch err { }

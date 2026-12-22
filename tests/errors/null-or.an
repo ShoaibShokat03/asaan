@@ -1,0 +1,10 @@
+// expect: it may be `null`
+fn find(): string? { return null }
+fn main() {
+  let a = find()
+  let ok = a != null || a == "x"
+  if a != null || ok {
+    let b: string = a
+    print(b)
+  }
+}

@@ -1,0 +1,6 @@
+// expect: `A` already has a choice called `a`
+enum A {
+  a
+  a
+}
+fn main() { }

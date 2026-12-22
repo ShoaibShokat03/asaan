@@ -1,0 +1,4 @@
+// expect: Use `let` for a value that does not change.
+fn main() {
+  const x = 1
+}

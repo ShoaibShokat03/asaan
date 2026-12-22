@@ -1,0 +1,20 @@
+class Log {
+  var lines: [string] = ["start"]
+  name: string = "log{1 + 1}"
+}
+
+fn next(list: [int] = [1, 2], text: string = "d{three().length}"): string { return "{text}{list}" }
+fn three(): [int] { return [1, 2, 3] }
+fn outer(text: string = next(), f: fn(int): int = (x) => x * 3): string { return "{text} {f(2)}" }
+
+fn main() {
+  let a = Log()
+  let b = Log()
+  a.lines.add("a")
+  print("{a.lines} {b.lines} {b.name}")
+  print(next())
+  print(next([5]))
+  print(next(text: "t"))
+  print(outer())
+  print(outer("x", (n) => n))
+}

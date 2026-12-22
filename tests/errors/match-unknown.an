@@ -1,0 +1,11 @@
+// expect: `Pay` has no choice called `cahs`
+enum Pay {
+  cash
+  card(last4: string)
+}
+fn main() {
+  match Pay.cash {
+    cahs => print("a")
+    card(_) => print("c")
+  }
+}

@@ -1,0 +1,3 @@
+// expect: Nothing here can fail
+fn f() fails { try print("a") }
+fn main() { }

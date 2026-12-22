@@ -1,0 +1,4 @@
+// expect: does not fit in `decimal`
+fn main() {
+  let d: decimal = 0.1234567890123
+}

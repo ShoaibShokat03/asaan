@@ -1,0 +1,3 @@
+// expect: Nothing here takes time
+fn f() { }
+await f()

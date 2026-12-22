@@ -1,0 +1,5 @@
+// expect: This must be `int`, but it is `string`
+fn main() {
+  var a = [1]
+  a.add("x")
+}
