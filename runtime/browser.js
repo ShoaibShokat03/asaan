@@ -973,7 +973,7 @@ function setLanguage(code, dir) {
 }
 
 // The language that the server chose for t"...", or undefined.
-const translation = () => document.getElementById("an")?.dataset.language
+const translation = () => document.getElementById("an")?.getAttribute("data-language")
 export const translated = (text, all, values) => (all[translation()] ?? text).replace(/\x01([A-Z])/g, (_, letter) => values[letter.charCodeAt(0) - 65])
 
 // setLanguage("ur"). All texts can change, also those of the server, so the page loads again.

@@ -85,7 +85,7 @@ static bool an_webhook_standard(const an_http_request *r, an_view key, an_view *
     an_view text = {key.data + 6, key.len - 6};
     while (text.len && text.data[text.len - 1] == '=') text.len--;
     size_t size = (size_t)text.len * 6 / 8;
-    if (size > sizeof bytes || !an_from_base64(text.data, (size_t)text.len, false, bytes, size)) return false;
+    if (!size || size > sizeof bytes || !an_from_base64(text.data, (size_t)text.len, false, bytes, size)) return false;
     key = (an_view){(const char *)bytes, (int64_t)size};
   }
   an_buf before = {0};
@@ -160,7 +160,11 @@ static void an_webhook_take(an_web_call *c, an_view id) {
     ok = !found || (an_db_read_int(&rows, 0, 0, &was, &e) && an_db_read_int(&rows, 0, 1, &done, &e));
     an_db_rows_free(&rows);
   }
-  if (ok && done) { c->hook_repeated = true; return; }
+  if (ok && done) {
+    c->hook_repeated = true;
+    fprintf(stderr, "Webhook \"%s\": the same message came again, so its code did not run\n", c->route->path);
+    return;
+  }
   if (ok && found && was <= now) { // the visit that had it never finished
     an_db_value old = an_db_int(was);
     ok = an_data_do(NULL, &changed, &e, "update asaan_webhooks set ends_at = {} where message = {} and ends_at = {} and done = 0", &ends, &key, &old);
@@ -221,11 +225,14 @@ static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place)
 // After the program has run. When it failed, the sender may send the message again.
 static void an_webhook_close(an_web_call *c, bool worked) {
   if (c->hook_taken) {
+    bool was = an_task_now->ending;
+    an_task_now->ending = true; // the work is done, so this must be saved even when the sender is gone
     an_db_error e = {0};
     an_db_value key = an_db_text(c->hook_message), mine = an_db_int(c->hook_until), keep = an_db_int(an_data_now(AN_DB_INT).i + AN_WEBHOOK_KEEP);
     bool ok = worked ? an_data_do(NULL, NULL, &e, "update asaan_webhooks set done = 1, ends_at = {} where message = {} and ends_at = {}", &keep, &key, &mine)
                      : an_data_do(NULL, NULL, &e, "delete from asaan_webhooks where message = {} and ends_at = {} and done = 0", &key, &mine);
     if (!ok) an_webhook_problem(c, "The result could not be saved.", &e);
+    an_task_now->ending = was;
   }
   if (c->hook_message) an_release(c->hook_message);
   c->hook_message = NULL;

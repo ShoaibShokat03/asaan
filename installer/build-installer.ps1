@@ -23,11 +23,13 @@ New-Item -ItemType Directory -Force $payload, "$payload\samples", (Split-Path $O
 Copy-Item "$root\build\asaan.exe" $payload
 Copy-Item "$root\GUIDE.md", "$root\AI-GUIDE.md", "$root\RULES.md" $payload
 Copy-Item "$root\docs" "$payload\docs" -Recurse
+Copy-Item "$root\editor" "$payload\editor" -Recurse
 # Only samples that this version can run.
 foreach ($s in Get-ChildItem "$root\samples" -Filter *.an) {
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   cmd /c "`"$root\build\asaan.exe`" check `"$($s.FullName)`" >nul 2>&1"
-  if ($LASTEXITCODE -eq 0) { Copy-Item $s.FullName "$payload\samples" }
+  if ($LASTEXITCODE) { throw "The sample $($s.Name) does not pass asaan check" }
+  Copy-Item $s.FullName "$payload\samples"
   $ErrorActionPreference = $old
 }
 if (Test-Path "$work\gcc") { Remove-Item "$work\gcc" -Recurse -Force }

@@ -22,7 +22,7 @@
 static void an_web_escape(an_buf *b, const char *s, int64_t len) {
   int64_t from = 0;
   for (int64_t i = 0; i < len; i++) {
-    const char *safe = s[i] == '&' ? "&amp;" : s[i] == '<' ? "&lt;" : s[i] == '>' ? "&gt;" : s[i] == '"' ? "&quot;" : s[i] == '\'' ? "&#39;" : !s[i] ? "\xEF\xBF\xBD" : NULL;
+    const char *safe = s[i] == '&' ? "&amp;" : s[i] == '<' ? "&lt;" : s[i] == '>' ? "&gt;" : s[i] == '"' ? "&quot;" : s[i] == '\'' ? "&#39;" : s[i] == '\r' ? "&#13;" : !s[i] ? "\xEF\xBF\xBD" : NULL;
     if (!safe) continue;
     an_put(b, s + from, i - from);
     an_put_c(b, safe);

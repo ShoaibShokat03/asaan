@@ -1,7 +1,7 @@
 // Builds tests/live/site.an, and visits it as friends, strangers and attackers would. Needs only Node.js.
 //   node tests/live/test.mjs
 import { spawn, spawnSync } from 'child_process'; import fs from 'fs'; import net from 'net'; import path from 'path'; import crypto from 'crypto'
-const root = path.resolve(import.meta.dirname, '..', '..'), work = path.join(root, 'build', 'live'), asaan = path.join(root, 'build', 'asaan.exe')
+const root = path.resolve(import.meta.dirname, '..', '..'), work = path.join(root, 'build', process.argv[2] ?? 'live'), asaan = path.join(root, 'build', 'asaan.exe')
 fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true })
 let bad = 0, count = 0
 const check = (name, ok, got) => { count++; if (!ok) { bad++; console.log(`FAIL live: ${name}\n   ${typeof got === 'string' ? got.slice(0, 400) : JSON.stringify(got)?.slice(0, 400)}`) } }
@@ -30,7 +30,7 @@ const port = 21000 + Math.floor(Math.random() * 15000), site = `http://localhost
 const standard = crypto.randomBytes(24)
 const env = { ...process.env, PORT: `${port}`, ASAAN_CHECK_MEMORY: '1', DATABASE_URL: 'sqlite:site.db', PAYMENT_SECRET: 'pay-secret', STRIPE_SECRET: 'whsec_stripe', GITHUB_SECRET: 'git-secret',
   EMAIL_HOST: '127.0.0.1', EMAIL_PORT: `${mail.address().port}`, EMAIL_FROM: 'Shop <shop@example.com>' }
-process.on('uncaughtException', e => { console.log('STOPPED', e.cause?.code ?? e, { ended, out: out.slice(-600), err: err.slice(-1500) }); server?.kill(); process.exit(1) })
+process.on('uncaughtException', e => { console.log('STOPPED after', count, 'checks:', e.cause?.code ?? e, e.stack?.split('\n').filter(l => l.includes('test.mjs')).slice(-1)[0], { ended, out: out.slice(-600), err: err.slice(-1500) }); server?.kill(); process.exit(1) })
 let out = '', err = '', server, ended
 const start = async (more = {}) => {
   out = err = ''; ended = false; server = spawn(path.join(work, 'site.exe'), [], { cwd: work, env: { ...env, ...more } })
@@ -155,7 +155,7 @@ r = await visit('DELETE', '/token', undefined, bearer(t1)); check('end a token',
 { const codes = []; for (let i = 0; i < 30; i++) codes.push((await visit('POST', '/token', { ...ali, password: `guess number ${i}` })).status); check('guessing is slowed down', codes.includes(429) || /later|many|wait/i.test((await visit('POST', '/token', { ...ali, password: 'x' })).text), codes) }
 
 // ---- stop with jobs left, and start again ----
-await visit('POST', '/job', { what: 'late', count: 60 }); err = ''; await stop('with sockets and jobs'); check('sockets hear the stop', a.gone || a.closed !== null, a.closed); check('nothing in the log', !err.trim(), err)
-await start(); check('jobs go on after a start', await until(async () => new Set((await seen()).filter(s => s.startsWith('job late'))).size === 60, 15000) && (await seen()).filter(s => s.startsWith('job late')).length === 60, (await seen()).filter(s => s.startsWith('job late')).length)
+await visit('POST', '/job', { what: 'late', count: 60 }); err = ''; await stop('with sockets and jobs'); check('sockets hear the stop', a.gone || a.closed !== null, a.closed); const cut = /Error in the job `work`: The program was stopped while this job ran\s+It is tried again when the program starts\s*/g, repeats = (err.match(cut) ?? []).length; check('nothing in the log, but jobs that were cut off', !err.replace(cut, '').trim(), err)
+await start(); check('jobs go on after a start', await until(async () => new Set((await seen()).filter(s => s.startsWith('job late'))).size === 60, 15000) && (await seen()).filter(s => s.startsWith('job late')).length <= 60 + repeats, (await seen()).filter(s => s.startsWith('job late')).length)
 await stop('again'); mail.close()
 console.log(`${count - bad} of ${count} live tests passed`); process.exit(bad ? 1 : 0)

@@ -86,6 +86,7 @@ static void an_queue_add(const an_queue_job *job, an_str *const *inputs, int lin
   for (int i = 0; i < job->inputs; i++) an_json_put_text(&o, inputs[i]), an_release(inputs[i]);
   an_json_close(&o, ']');
   an_str *text = an_json_ended(&o, true, line);
+  if (text->len > 15 << 20) an_stop(line, "The inputs of this job are too big. Save them in the database, and give the job their id");
   bool ok = an_queue_put(job, text, an_queue_now(), false, &e);
   an_release(text);
   if (!ok) {
@@ -183,7 +184,9 @@ static bool an_queue_save(void *data) {
 
 static void an_queue_saved(an_root *root, void *data) {
   (void)root;
-  free(data);
+  an_queue_work *w = data;
+  if (!w->saved && an_web_jobs_end) w->next = an_queue_cut, an_queue_cut = w; // an_queue_end tries once more
+  else free(w);
 }
 
 static void an_queue_ran(an_root *root, void *data) {
@@ -210,12 +213,15 @@ static const an_queue_job *an_queue_find(const an_str *name) {
 // Takes one row that was read. False: there was a problem with the database.
 static bool an_queue_take(const an_db_rows *rows, int64_t row, an_db_error *e) {
   int64_t id, run_at, tries, changed = 0;
+  bool ending = an_task_now->ending;
   an_str *name = NULL, *inputs = NULL;
   bool ok = an_db_read_int(rows, row, 0, &id, e) && an_db_read_int(rows, row, 3, &run_at, e) && an_db_read_int(rows, row, 4, &tries, e) &&
             an_db_read_text(rows, row, 1, &name, e) && an_db_read_text(rows, row, 2, &inputs, e);
   const an_queue_job *job = ok ? an_queue_find(name) : NULL;
   if (job) {
     an_db_value mine = an_db_int(an_queue_now() + AN_QUEUE_LEASE), next = an_db_int(tries + 1), key = an_db_int(id), was = an_db_int(run_at), old = an_db_int(tries);
+    // When the program stops right now, this must still be remembered, or the job would wait until the lease ends.
+    an_task_now->ending = true;
     ok = an_data_do(NULL, &changed, e, "update asaan_jobs set run_at = {}, tries = {} where id = {} and run_at = {} and tries = {} and failed = 0", &mine, &next, &key, &was, &old);
   }
   if (ok && job && changed == 1) {
@@ -235,6 +241,7 @@ static bool an_queue_take(const an_db_rows *rows, int64_t row, an_db_error *e) {
       } else w->next = an_queue_taken, an_queue_taken = w;
     }
   }
+  an_task_now->ending = ending;
   if (name) an_release(name);
   if (inputs) an_release(inputs);
   return ok;

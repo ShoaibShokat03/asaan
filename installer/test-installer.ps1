@@ -20,7 +20,7 @@ $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 3072; $rsa.Pers
 $port = 20000 + (Get-Random -Maximum 20000)
 $settings = "$t\settings.txt"; [IO.File]::WriteAllText($settings, "address=http://127.0.0.1:$port/update.txt`nkey=$($rsa.ToXmlString($false))`n")
 $one = "$t\one\AsaanSetup.exe"; $two = "$t\two\AsaanSetup.exe"
-& "$PSScriptRoot\build-installer.ps1" -Output $one -Settings $settings -Testing
+& "$PSScriptRoot\build-installer.ps1" -Output $one -Settings $settings -Testing -Version 0.2.0
 & "$PSScriptRoot\build-installer.ps1" -Output $two -Settings $settings -Testing -Version 0.2.1
 
 $server = $null

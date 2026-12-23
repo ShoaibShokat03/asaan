@@ -145,7 +145,7 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 
 ## 5. Update, repair, uninstall
 
-- **Update:** open the newer `AsaanSetup.exe` and click **Update**. Your own files stay.
+- **Update:** open the newer `AsaanSetup.exe` and click **Install**, with the new version on the button. Your own files stay, but changes in the samples of Asaan are lost: copy a sample to your own folder before you change it.
 - **Repair:** open the setup of the same version again.
 - **Uninstall:** open Windows **Settings > Apps**, choose Asaan, and click **Uninstall**. Your own files stay.
 

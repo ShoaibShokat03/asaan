@@ -61,13 +61,17 @@ static void an_socket_flush(an_socket *s) {
     an_socket_waiting -= n;
     s->moved = an_net_ms();
   }
-  if (s->out_at == s->out_len) s->out_at = s->out_len = 0;
+  if (s->out_at < s->out_len) return;
+  s->out_at = s->out_len = 0;
+  if (s->out_room > 65536) free(s->out), s->out = NULL, s->out_room = 0; // a long message was sent
 }
 
 static void an_socket_put(an_socket *s, const char *data, int64_t len) {
   int64_t waits = s->out_len - s->out_at;
   if (s->lost || s->said_close) return;
-  if (waits + len > AN_SOCKET_OUT + 16 || an_socket_waiting + len > AN_SOCKET_OUT_ALL) { s->lost = true; return; }
+  // When much is waiting in all, only those who take their messages well can still get more.
+  bool full = waits && (an_socket_waiting + len > AN_SOCKET_OUT_ALL || (an_socket_waiting > AN_SOCKET_OUT_ALL / 2 && waits + len > 65536));
+  if (waits + len > AN_SOCKET_OUT + 16 || full) { s->lost = true; return; }
   if (s->out_len + len > s->out_room) {
     if (waits) memmove(s->out, s->out + s->out_at, (size_t)waits);
     s->out_at = 0, s->out_len = waits;
@@ -393,6 +397,7 @@ static void an_socket_loop(an_socket *s, an_head **user) {
     if (s->said_close || s->lost) return;
     int64_t now = an_net_ms();
     if (an_web_server->stopping) return an_socket_end(s, 1001, "The website stops. Try again soon");
+    if (*user && now - s->checked >= AN_SOCKET_CHECK) { an_socket_check(s, user); continue; } // also when only pings come
     if (now - s->heard >= AN_SOCKET_SILENT || (s->out_len > s->out_at && now - s->moved >= an_web_server->limits.send_ms)) { s->lost = true; return; }
     if (now - s->heard >= AN_SOCKET_PING && now - s->pinged >= AN_SOCKET_PING) {
       s->pinged = now;

@@ -14,6 +14,7 @@ static Type *check_send(Node *n) {
   bool all = !strcmp(n->name, "sendAll"), right = n->arg_count == 1 && !n->args[0].name && !n->b;
   if (fn->gives_stream) {
     if (all) error_at(n->loc, "Write: await send(...)", "`sendAll` is only for a `socket`. An `api` has one visitor");
+    else if (current != fn) error_at(n->loc, "Write it in the block of the `api` itself, one after the other.", "`send` cannot be used inside another function, because two pieces could mix");
     else takes_time(n, "send");
   }
   if (!right) {

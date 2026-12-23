@@ -4,6 +4,13 @@ param([string]$To)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot
 $gcc = (Resolve-Path (Join-Path (Split-Path (Get-Command gcc).Source) '..')).Path
+# The gcc of an installed Asaan is already the small one, with its licences: take all of it.
+if (-not (Get-Command objdump -ErrorAction SilentlyContinue)) {
+  if (-not (Test-Path "$gcc\ABOUT.txt") -or -not (Test-Path "$gcc\licenses")) { throw 'A full gcc with ld and objdump is needed, or the one of an installed Asaan' }
+  Copy-Item $gcc $To -Recurse
+  "Bundled the gcc of the installed Asaan: $(@(Get-ChildItem $To -Recurse -File).Count) files"
+  return
+}
 $machine = (gcc -dumpmachine); $version = (gcc -dumpfullversion)
 $inner = "libexec\gcc\$machine\$version"
 

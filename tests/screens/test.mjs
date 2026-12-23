@@ -197,7 +197,7 @@ await test("the browser makes the same HTML as the server, and connecting change
     const server = seen(new Page(html).getElementById("an"))
     const connected = await open(html, app, path)
     equal(quiet.warnings.length + quiet.errors.length, 0, `${path}: ${quiet.warnings} ${quiet.errors}`)
-    if (!/%0[AD9]/i.test(path)) check(connected.changed <= (path.startsWith("/parts") ? 4 : 0), `${path}: ${connected.changed} changes while connecting`) // a password is not in the HTML, and a select without this option
+    if (!/%0[AD9]/i.test(path)) check(connected.changed <= (path.startsWith("/parts") ? 4 + (/^%20|^%E2%80%A8/.test(path.split("s=")[1]) ? 3 : 0) : 0), `${path}: ${connected.changed} changes while connecting`) // a password is not in the HTML, and a select without this option. A browser gives a title without the spaces around it, so that is set again
     same(seen(connected.root), server, `${path}: after connecting`)
     const made = await open(emptied(html), app, path)
     equal(quiet.warnings.length, 1, `${path}: drawn again`)
@@ -729,7 +729,7 @@ await test("text that was typed before the scripts were ready is kept", async ()
   button(root, "Add").click()
   await wait()
   equal(texts(root), "early|1 left", "the typed text is in the state")
-  for (const [name, change, want] of [["select", (e) => { e.typed = "Milk" }, "Milk"], ["an-checkbox", (e) => { e.marked = true }, "Milk"]]) {
+  for (const [name, change, want] of [["select", (e) => { e.typed = "Milk" }, "Milk"], ["an-checkbox", (e) => { for (const r of e.ownerPage.querySelectorAll('input[type="radio"].an-checkbox')) r.marked = r === e }, "Milk"]]) {
     const parts = await get(partsAt("Tea", 1, false))
     const { root } = await open(parts.html, parts.app, "/parts", (page) => change(name === "select" ? page.find(name) : page.querySelectorAll('input[type="radio"].an-checkbox')[1]))
     equal(root.find("textarea").value, want, `${name} that was changed early`)

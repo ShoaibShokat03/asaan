@@ -27,7 +27,7 @@ PAYMENT_SECRET=the-secret-of-the-company
 
 - It checks the **signature** first. A signature proves that the message comes from the company, and that nobody changed it. A false message gets the status 401,
   and your code does not run.
-- A message that comes twice runs your code once.
+- A message that comes twice runs your code once. With `X-Signature` and GitHub, two messages with exactly the same text count as one, for 30 days.
 - After an error, the company can send the message again.
 - Without the secret in `.env`, every message is refused, and you see a warning when the program starts.
 

@@ -1,0 +1,4 @@
+// expect: `send` cannot be used inside another function
+api GET "/a" (): stream allow public {
+  await all(send("a"), send("b"))
+}
