@@ -1,0 +1,6 @@
+// expect: A `timer` waits at least 50 milliseconds
+page "/" () allow public {
+  state n = 0
+  timer 10 { n += 1 }
+  text("{n}")
+}

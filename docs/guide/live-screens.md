@@ -1,0 +1,385 @@
+# Live screens
+
+A page can change while it is open, without loading again. You do not write JavaScript. You keep values, and when a value changes, the screen
+follows.
+
+```js website
+page "/" () allow public {
+  state count = 0
+
+  heading("Count: {count}")
+  button("Add", onClick: () => count += 1)
+}
+```
+
+```visit
+GET /
+200 text/html
+Count: 0
+Add
+```
+
+- `state count = 0` is a value that can change while the page is open.
+- `onClick:` says what happens when the visitor presses the button.
+- The heading uses `count`, so it changes by itself. You never say "now change the heading".
+
+Each visitor has their own values, and they start again when the page is loaded again. To keep something, send it to the server.
+
+## The words
+
+| Write | It means |
+|---|---|
+| `state x = 0` | a value that can change |
+| `computed y = x * 2` | worked out from other values. You cannot set it |
+| `load z = getTasks()` | the server gets it before the page is sent. Then it acts like `state` |
+| `watch x { }` | runs each time `x` changes |
+| `fn add() { }` | a function of this page. `async fn` when it waits |
+| `view Row(task: Task) { }` | a piece of screen that you can use many times |
+| `server fn save() { }` | runs on the server, and the page can call it |
+
+**The order:** first `state`, `computed`, `load`, `watch` and `fn`, and then the parts that the visitor sees.
+
+## Buttons
+
+```js website
+page "/" () allow public {
+  state count = 0
+  computed doubled = count * 2
+
+  fn clear() { count = 0 }
+
+  heading("{count}, and double is {doubled}")
+  row {
+    button("Add", onClick: () => count += 1)
+    button("Clear", onClick: clear, disabled: count == 0)
+  }
+  if count > 10 { alert("That is a lot!") }
+}
+```
+
+```visit
+GET /
+200 text/html
+0, and double is 0
+Clear
+```
+
+- Write `onClick: clear`, without `( )`. With `clear()` it would run at once, and Asaan refuses it.
+- For one short step, or when the function needs a value, write `() =>`: `onClick: () => remove(task.id)`.
+- `if` shows a part only when it is true, and hides it again.
+
+## Inputs: `bind`
+
+`bind` connects an input with a `state`, both ways:
+
+```js website
+page "/" () allow public {
+  state name = ""
+  state size = "Small"
+  state gift = false
+  computed letters = name.trim().length
+
+  input(label: "Your name", bind: name)
+  select(label: "Size", options: ["Small", "Big"], bind: size)
+  checkbox(label: "As a gift", bind: gift)
+
+  if letters > 0 { text("Hello {name.trim()}, that is {letters} letters") } else { text("Write your name") }
+  text("Size: {size}")
+  if gift { text("We put it in nice paper") }
+}
+```
+
+```visit
+GET /
+200 text/html
+Write your name
+Size: Small
+```
+
+- `input`, `textarea`, `select` and `radio` need a `string`. `checkbox` and `switch` need a `bool`.
+- Setting the state to `""` also empties the input.
+- For a number, keep the text and change it when you use it: `int.parse(price) catch 0`.
+
+## A form
+
+`onSubmit` runs when the visitor presses the button of the form, or Enter:
+
+```js website
+page "/" () allow public {
+  state name = ""
+  state problem = ""
+  state done = false
+
+  fn send() {
+    if name.trim() == "" {
+      problem = "Please write your name"
+      return
+    }
+    problem = ""
+    done = true
+  }
+
+  heading("Say hello")
+  form(onSubmit: send) {
+    input(label: "Your name", bind: name)
+    button("Send")
+  }
+  if problem != "" { alert(problem, kind: "bad") }
+  if done { alert("Thank you, {name}", kind: "good") }
+}
+```
+
+```visit
+GET /
+200 text/html
+Say hello
+Send
+```
+
+## Lists
+
+```js website
+class Task {
+  id: int
+  title: string
+  var done: bool = false
+}
+
+view TaskRow(task: Task, onRemove: fn()) {
+  row {
+    checkbox(label: task.title, bind: task.done)
+    button("Remove", kind: "plain", onClick: onRemove)
+  }
+}
+
+page "/" () allow public {
+  state tasks = [Task(1, "Buy milk"), Task(2, "Call Sara")]
+  state title = ""
+  state nextId = 3
+  computed left = tasks.filter((t) => !t.done).length
+
+  fn add() {
+    if title.trim() == "" { return }
+    tasks.add(Task(nextId, title.trim()))
+    nextId += 1
+    title = ""
+  }
+
+  heading("{left} left")
+  form(onSubmit: add) {
+    input(label: "New task", bind: title)
+    button("Add")
+  }
+  for task in tasks by task.id {
+    TaskRow(task, onRemove: () => tasks = tasks.filter((t) => t.id != task.id))
+  }
+}
+```
+
+```visit
+GET /
+200 text/html
+2 left
+Buy milk
+Call Sara
+```
+
+- `by task.id` says which row belongs to which task. Then a row keeps its place and its cursor when the list changes. Leave it out for a short
+  list that only shows something.
+- `view` is a piece of screen. `onRemove: fn()` is something that the page gives to it.
+- `var done` can change, so `bind: task.done` works. A field without `var` cannot.
+
+## Ask the server: `server fn`
+
+The page is in the browser of the visitor. Your files, your database and your secrets are on the server. A `server fn` is the door between them:
+
+```js website
+server fn price(size: string): int fails allow public {
+  if size != "Small" && size != "Big" { fail PublicError("We do not have this size") }
+  return if size == "Big" { 500 } else { 300 }
+}
+
+page "/" () allow public {
+  state size = "Small"
+  state answer = ""
+
+  async fn ask() {
+    let found = await price(size) catch err {
+      answer = err.message
+      return
+    }
+    answer = "Rs {found}"
+  }
+
+  heading("Price")
+  select(label: "Size", options: ["Small", "Big"], bind: size)
+  button("Ask the price", onClick: ask)
+  text(answer)
+}
+```
+
+```visit
+GET /
+200 text/html
+Ask the price
+```
+
+- The page calls it with `await`, inside an `async fn`.
+- The connection can always break, so you always need `catch`. Without it, the program does not compile.
+- While `ask` still runs, another click does nothing. A double click cannot save something twice.
+- `allow` says who can call it, as in an [`api`](api.md).
+
+**Always check in the `server fn`.** Anybody can call it with any values, also when your page hides the button.
+
+`err.message` is safe to show. `err.kind` says what happened:
+
+| `err.kind` | |
+|---|---|
+| `PublicError` | your `server fn` said `fail PublicError("...")` |
+| `Error` | something else went wrong. The reason is only in the window of your program |
+| `network` | the server could not be reached |
+| `badInput` | the values do not fit the inputs |
+| `signedOut` | it says `allow user`, and the visitor is not signed in |
+| `notAllowed` | it says `allow role(...)`, and the visitor has another role |
+| `oldPage` | you put a new version online while this page was open |
+
+## Data from the start: `load`
+
+`load` gets something on the server before the page is sent, so the visitor sees it at once:
+
+```js website
+class Item {
+  id: int
+  text: string
+}
+
+table items of Item {
+  id: auto
+  text: max 200
+}
+
+server fn getItems(): [Item] fails allow public {
+  return try await db.all<Item>(sql"select * from items order by id")
+}
+
+server fn addItem(text: string) fails allow public {
+  if text.trim() == "" { fail PublicError("Write something first") }
+  if text.length > 200 { fail PublicError("Use at most 200 letters") }
+  try await db.insert<Item>(text: text.trim())
+}
+
+page "/" () allow public {
+  load items = getItems()
+  state draft = ""
+  state problem = ""
+
+  async fn save() {
+    await addItem(draft) catch err {
+      problem = err.message
+      return
+    }
+    draft = ""
+    problem = ""
+    items = await getItems() catch err {
+      problem = err.message
+      return
+    }
+  }
+
+  heading("{items.length} items")
+  form(onSubmit: save) {
+    input(label: "New item", bind: draft)
+    button("Save")
+  }
+  if problem != "" { alert(problem, kind: "bad") }
+  for item in items by item.id { text(item.text) }
+}
+```
+
+```visit
+GET /
+200 text/html
+0 items
+Save
+```
+
+After saving, the page asks for the list again. Then it also shows what other people added.
+
+## Time
+
+`sleep` waits. The number is in milliseconds, so 1000 is one second:
+
+```js website
+page "/" () allow public {
+  state left = 10
+  state running = false
+
+  async fn start() {
+    running = true
+    while running && left > 0 {
+      await sleep(1000)
+      left -= 1
+    }
+    running = false
+  }
+
+  heading("{left} seconds")
+  button("Start", onClick: start, disabled: running || left == 0)
+  button("Stop", onClick: () => running = false, disabled: !running)
+}
+```
+
+```visit
+GET /
+200 text/html
+10 seconds
+```
+
+Shorter, for something that repeats all the time: [`timer`](keys-and-timers.md#every-second-timer).
+
+## Something for each change: `watch`
+
+```js website
+page "/" () allow public {
+  state text1 = ""
+  state changes = 0
+
+  watch text1 { changes += 1 }
+
+  input(label: "Write", bind: text1)
+  text("Changed {changes} times")
+}
+```
+
+```visit
+GET /
+200 text/html
+Changed 0 times
+```
+
+Use `computed` when you only want to work something out. Use `watch` when something must be done.
+
+## Another page
+
+`goTo("/thanks")` in a function opens another page. Links and `goTo` change only what is inside the page, so it is fast.
+
+## What goes to the browser
+
+A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this. When a page does need it, Asaan sends two files of its own:
+one that is the same for all pages, and one with your functions of the pages, made into JavaScript.
+
+**These stay on the server:** the code of a `server fn`, the database, files, `env`, and fields with `private` or `secret`.
+
+**Everything else in an object can be read by the visitor**, also when you do not show it. Put `private` or `secret` before a field that they may not see.
+
+## Limits
+
+- `layout` cannot have `state` or events.
+- An `int` in the browser goes up to 9007199254740991. A larger one gives an error, never a wrong number. `decimal` is exact on both sides.
+- Using `db`, `file` or `env` in an event does not compile. Put it in a `server fn`.
+- `var` cannot change between the parts of a live page. Use `state` or `computed`.
+- `print` in an event writes to the console of the browser, not in the window of your program.
+
+For keys, dragging and a timer, see [Keys, dragging and timers](keys-and-timers.md).
+
+**Next:** build one step by step in the tutorial [Live screens](../tutorials/10-live-screens.md).

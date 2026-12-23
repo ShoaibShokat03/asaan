@@ -1,0 +1,4 @@
+// expect: `log` has: info, warn and error
+fn main() {
+  log.fatal("a")
+}

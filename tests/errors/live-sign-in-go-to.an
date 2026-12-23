@@ -1,0 +1,13 @@
+// expect: A `server fn` cannot go to another page
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+server fn enter(email: string) fails allow public {
+  let found = try await db.one<User>(sql"select * from users where email = {email}")
+  if found == null { fail PublicError("No") }
+  try await auth.signIn(found, goTo: "/")
+}
+page "/" () allow public { text("a") }

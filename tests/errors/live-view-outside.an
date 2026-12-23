@@ -1,0 +1,3 @@
+// expect: can only be used inside a `page` or another `view`
+view Card(title: string) { text(title) }
+fn main() { Card("a") }

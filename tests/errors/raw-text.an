@@ -1,0 +1,2 @@
+// expect: must be `html`
+page "/" (a: string = "") allow public { raw(a) }

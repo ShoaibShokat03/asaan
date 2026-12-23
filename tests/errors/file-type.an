@@ -1,0 +1,2 @@
+// expect: but it is `int`
+try await file.read(5)

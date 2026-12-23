@@ -1,0 +1,4 @@
+// expect: `Hidden` is private in parts/lib.an
+import { Hidden } from "./parts/lib.an"
+let a: Hidden = 1
+print(a)

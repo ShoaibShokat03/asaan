@@ -1,0 +1,2 @@
+// expect: parts/lib.an has nothing called `opn`
+import { opn } from "./parts/lib.an"

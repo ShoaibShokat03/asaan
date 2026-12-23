@@ -38,21 +38,26 @@ This is a full website: the web server and the SQLite database are inside. No ot
 
 Windows can warn you, because the setup is not signed yet. Then choose **More info > Run anyway**.
 
-**Learn it:** [GUIDE.md](GUIDE.md) teaches everything from the first line. Do you use an AI tool? Give it
+**Learn it:** [GUIDE.md](GUIDE.md) is the start. It leads to the [full guide](docs/guide/README.md) and to
+[14 tutorials](docs/tutorials/README.md), from the first program to a chat and a shop. Do you use an AI tool? Give it
 [AI-GUIDE.md](AI-GUIDE.md).
 
 ## Status
 
-**Early version: for learning and trying, not for a real business yet.** There are no logins, and nobody
-outside has checked its security.
+**Early version: for learning and trying, not for a real business yet.** Nobody outside has checked its
+security.
 
 ## What works now
 
 `let`, `var`, functions with default and named inputs, `if`, `while`, `for i in 1..10`,
 `int`, `float`, `decimal`, `bool`, `string`, values inside text, tests, clear errors,
-checked numbers, lists, maps, `null` checks, classes, interfaces, enums, `match`, errors that must be
+checked numbers, lists, maps, `null` checks, classes, interfaces, enums, `match`, constants, `bytes`, types in `< >`, errors that must be
 handled, and automatic memory. For websites: `page`, `api`, forms, JSON, safe `html"..."`, and SQLite with
-`table`, `sql"..."` and `db`. Not yet: logins, files, `import`, and screens that change by themselves.
+`table`, `sql"..."` and `db`. It also reads and writes files, and a program can have more than one file. It also has logins,
+uploads, live screens, background jobs, webhooks, tokens for phone apps, WebSockets, a cache, email, pages in more than one
+language, and pages that open without internet.
+
+**Not tested yet:** real MySQL and PostgreSQL servers (SQLite is tested), a real mail server with a password, and Linux or Mac.
 
 ## Build it yourself
 
@@ -109,7 +114,7 @@ First real goal, at the end of stage 5: sample 10, a notes website with login, r
 - [GUIDE.md](GUIDE.md): **start here.** Install, first file, run, add code
 - [AI-GUIDE.md](AI-GUIDE.md): give this to an AI tool, so that it can write Asaan
 - [RULES.md](RULES.md): the language rules
-- [samples](samples): 11 programs, from easy to a full web app
+- [samples](samples): 26 programs, from easy to a full web app
 - `src`: the compiler, in C. `lexer.c` reads words, `parser.c` builds the program tree,
   `check.c` checks names and types, `html.c` finds where values may go in HTML, `generate.c` writes C code
 - `runtime\runtime.h`: code placed inside every finished program. `web.h`, `json.h`, `http.h` and

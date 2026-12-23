@@ -1,0 +1,88 @@
+// base64, url, csv, time, random, hash.
+fn decoded(text: string): string {
+  return base64.decode(text) catch err { return err.message }
+}
+fn rowsOf(text: string): string {
+  let rows = csv.read(text) catch err { return err.message }
+  return "{rows}"
+}
+fn timeOf(text: string): string {
+  let t = time.parse(text) catch err { return err.message }
+  return "{t}"
+}
+
+fn main() {
+  print(base64.encode("hello"))
+  print(base64.encode("سلام"))
+  print(base64.encode(""))
+  print(base64.decode("2LPZhNin2YU=") catch "bad")
+  print(decoded("aGVsbG8"))
+  for text in ["a", "a===", "aGVsbG8==", "/w==", "a b=", "aGVsbG9="] { print(decoded(text)) }
+  print(url.encode("a b&c=d/é"))
+  print(url.decode("a%20b%26c%3Dd%2F%C3%A9") catch "bad")
+  for text in ["%", "%2", "%zz", "%FF"] { print(url.decode(text) catch "bad") }
+
+  let rows = csv.read("name,note\r\nAli,\"said \"\"hi\"\",\nbye\"\n\nSara,\n") catch err {
+    print(err.message)
+    return
+  }
+  print(rows.length)
+  for row in rows { print(row) }
+  print(csv.read("a;b", separator: ";") catch [])
+  for text in ["\"open", "a\n\"b\"c"] { print(rowsOf(text)) }
+  print(csv.write([["a,b", "say \"x\"", "=1+1", "-5", "+92 300", "@me", "-1+cmd"], ["", " sp "], [""]]).replace("\r", ""))
+  print((csv.read(csv.write(rows)) catch []) == rows)
+
+  let start = time.of(2026, 1, 31, hour: 9, minute: 5)
+  print(start)
+  print(start.addMonths(1))
+  print(start.addYears(2).addDays(-1).addHours(20).addMinutes(55).addSeconds(1))
+  print(start.addMonths(1) > start)
+  print(start == time.of(2026, 1, 31, 9, 5))
+  print(start.daysUntil(start.addDays(10)))
+  print(start.hoursUntil(start.addDays(-1)))
+  print(start.minutesUntil(start.addSeconds(119)))
+  print(start.secondsUntil(start.addHours(1)))
+  print("{start.year()} {start.month()} {start.day()} {start.hour()} {start.minute()} {start.second()} {start.weekday()}")
+  print(start.hour("+05:00"))
+  print(start.format("EEEE d MMMM yyyy, h:mm a"))
+  print(start.format("dd/MM/yyyy HH:mm", zone: "+05:00"))
+  print(start.startOfDay())
+  print(start.startOfDay("+10:00"))
+  print(time.of(2026, 1, 31, zone: "+05:00"))
+  print(time.fromMilliseconds(0))
+  print(time.fromMilliseconds(1500).toMilliseconds())
+  for text in ["2026-12-31", "2026-12-31T09:30:00Z", "2026-02-30", "soon", ""] { print(timeOf(text)) }
+  print(time.parse("31 Dec 2026, 9:07 PM", pattern: "d MMM yyyy, h:mm a") catch start)
+  print(time.parse("31/12/2026", "dd/MM/yyyy", zone: "+05:00") catch start)
+  print(time.parse("31/13/2026", "dd/MM/yyyy") catch start)
+  print([start, start.addDays(-3)].sort())
+  print([start, start.addDays(-3)].max() == start)
+  let now = time.now()
+  print(now.year("local") >= 2026)
+  print(time.of(now.year("local"), now.month("local"), now.day("local"), zone: "local") == now.startOfDay("local"))
+  let maybe: time? = null
+  print(maybe ?? start)
+  print(json.text({ "at": start }))
+  let back = json.parse<{string: time}>("\{\"at\":\"2026-01-31T14:05:00+05:00\"}") catch { "at": now }
+  print(back["at"] == start)
+
+  for i in 1..200 {
+    let n = random.int(-2, 2)
+    if n < -2 || n > 2 { print("wrong") }
+    let f = random.float()
+    if f < 0.0 || f >= 1.0 { print("wrong") }
+  }
+  print(random.int(7, 7))
+  print(random.text(22).matches("[A-Za-z0-9]\{22}"))
+  print(random.uuid().matches("[0-9a-f]\{8}-[0-9a-f]\{4}-4[0-9a-f]\{3}-[89ab][0-9a-f]\{3}-[0-9a-f]\{12}"))
+  print(random.uuid() != random.uuid())
+  print(random.pick(["only"]) ?? "none")
+  let empty: [string] = []
+  print(random.pick(empty) ?? "none")
+  print(random.shuffle(["a", "b", "c", "d"]).sort())
+  print(hash.sha256("abc"))
+  print(hash.hmac("The quick brown fox jumps over the lazy dog", key: "key"))
+  print(hash.same("abc", "abc"))
+  print(hash.same("abc", "abd"))
+}

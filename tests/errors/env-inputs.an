@@ -1,0 +1,2 @@
+// expect: `env` is not used correctly
+print(env())

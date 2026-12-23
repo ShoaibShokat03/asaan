@@ -1,0 +1,4 @@
+// expect: A `get` has no inputs
+class Box {
+  get area(): int { return 1 }
+}

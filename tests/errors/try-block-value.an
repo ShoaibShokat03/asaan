@@ -1,0 +1,2 @@
+// expect: `try { }` does not give a value
+let n = try { int.parse("1") } catch err { 0 }

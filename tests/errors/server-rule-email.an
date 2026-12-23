@@ -1,0 +1,2 @@
+// expect: `email` is only for `string`
+api GET "/a" (n: int email) allow public { }

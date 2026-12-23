@@ -1,0 +1,3 @@
+// expect: `all` can fail, and that is not handled here
+async fn f(): int fails { return 1 }
+let (a, b) = await all(f(), f())

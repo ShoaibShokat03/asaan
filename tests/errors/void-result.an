@@ -1,0 +1,3 @@
+// expect: Leave it out. A function without a result type gives nothing back.
+fn f(): void { print("a") }
+f()

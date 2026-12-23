@@ -1,0 +1,18 @@
+// expect: uses the rows of everyone
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+page "/login" () allow public { }
+api GET "/a" (): int fails allow public { return try await db.count<Note>() }

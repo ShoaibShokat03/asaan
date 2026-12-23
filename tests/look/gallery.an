@@ -1,0 +1,81 @@
+// All parts of the screen on one page, to look at.
+page "/" () allow public {
+  menu("Asaan parts") {
+    link("Parts", to: "/")
+    link("اردو", to: "/urdu")
+    darkMode()
+  }
+  heading("All parts")
+  text("Every ready part of the screen, with the normal look.")
+  row {
+    button("Send")
+    button("Plain", kind: "plain")
+    button("Delete", kind: "danger")
+    button("Not now", disabled: true)
+    link("A link", to: "/urdu")
+    dialog("Open a dialog", title: "Are you sure?") {
+      text("This is a dialog. Press Esc to close it.")
+      row { button("Yes") }
+    }
+  }
+  row {
+    badge("Info")
+    badge("Good", kind: "good")
+    badge("Warning", kind: "warning")
+    badge("Bad", kind: "bad")
+    avatar("Sara Khan")
+    avatar("علی رضا")
+    for name in ["cart", "heart", "phone", "truck", "gift", "star", "user", "calendar", "settings", "search", "leaf", "cup", "mail", "pin", "shield", "globe", "users", "bolt", "sun", "moon"] { icon(name) }
+  }
+  alert("Your order was sent.", kind: "good")
+  alert("The shop is closed on Sunday.", kind: "warning")
+  tabs {
+    tab("Prices") { table(["Tea", "Size", "Price"], [["Green", "Small", "120"], ["Black", "Big", "1,150"], ["Mint", "Small", "95"]]) }
+    tab("Sales") { chart(["January", "February", "March", "April"], [120, 180, 90, 240], label: "Cups of tea") }
+    tab("Visits") { chart(["Mon", "Tue", "Wed", "Thu", "Fri"], [20, 34, 28, 55, 61], label: "Visits this week", kind: "line") }
+  }
+  grid(columns: 2) {
+    card("Order") {
+      form(to: "/") {
+        input(label: "Your name", name: "name", placeholder: "Sara Khan", required: true)
+        select(label: "Tea", name: "tea", options: ["Green", "Black", "Mint"])
+        radio(label: "Size", name: "size", options: ["Small", "Big"], value: "Small")
+        input(label: "Day", name: "day", type: "date")
+        textarea(label: "Message", name: "message")
+        checkbox(label: "I agree with the rules", name: "agree")
+        switch(label: "Send me news", name: "news", checked: true)
+        button("Send")
+      }
+    }
+    column {
+      progress(65, label: "Your order is 65% ready")
+      chart(["January", "February", "March", "April"], [120, 180, 90, 240], label: "Cups of tea")
+      chart(["Mon", "Tue", "Wed", "Thu", "Fri"], [20, 34, 28, 55, 61], label: "Visits this week", kind: "line")
+      accordion("Can I change my order?") { text("Yes, until 8 in the evening.") }
+      accordion("Is it free?", open: true) { text("Yes, it is.") }
+    }
+  }
+  footer { text("Made with Asaan") }
+}
+
+page "/urdu" () allow public {
+  language("ur")
+  menu("نور بیکری") {
+    link("روٹی", to: "/urdu")
+    link("English", to: "/")
+    darkMode()
+  }
+  hero("ہر صبح تازہ روٹی", text: "ہم صبح پانچ بجے روٹی بناتے ہیں، تاکہ آپ کا ناشتہ گرم ہو۔") {
+    link("آرڈر کریں", to: "/", kind: "main")
+  }
+  grid(columns: 3) {
+    for item in [["arrow", "تازہ", "کل کی روٹی کبھی نہیں۔"], ["leaf", "خالص", "آٹا، پانی اور نمک۔"], ["truck", "گھر تک", "ہزار روپے سے مفت۔"]] {
+      card(item[1]) {
+        icon(item[0])
+        text(item[2])
+      }
+    }
+  }
+  table(["نام", "قیمت"], [["نان", "40"], ["رس", "280"]])
+  switch(label: "خبریں بھیجیں", name: "news", checked: true)
+}

@@ -1,0 +1,2 @@
+// expect: needs a type between
+let a = try json.parse("1")

@@ -1,0 +1,4 @@
+// expect: `is` is for objects of a class and for errors, but this is `int`
+class Dog { name: string }
+let a = 5
+if a is Dog { print("x") }

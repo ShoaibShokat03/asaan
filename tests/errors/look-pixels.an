@@ -1,0 +1,2 @@
+// expect: Write it like: padding: 4
+style a { padding: "16px" }

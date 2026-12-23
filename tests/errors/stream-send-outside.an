@@ -1,0 +1,3 @@
+// expect: `send` cannot be used here
+async fn numbers() { await send("1") }
+api GET "/numbers" (): stream allow public { await numbers() }

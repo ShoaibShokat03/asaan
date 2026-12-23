@@ -1,0 +1,3 @@
+// expect: Write: list.add(item)
+var a = [1]
+a.push(2)

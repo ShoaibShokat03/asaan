@@ -1,0 +1,7 @@
+// `..` may go up, as long as the path stays in the folder of the main file.
+import { twice, less } from "./parts/more/up.an"
+import { discount } from "./parts/../parts/more/prices.an"
+
+print(twice(200))
+print(less())
+print(discount())

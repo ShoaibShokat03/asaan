@@ -1,0 +1,37 @@
+// An api for other programs. It answers with JSON and saves its data in a database.
+// Start it with `asaan dev main.an`, then open http://localhost:8080/products
+
+class Product {
+  id: int
+  name: string
+  price: decimal
+}
+
+table products of Product {
+  id: auto
+  name: max 100
+}
+
+api GET "/products" (search: string = ""): [Product] fails allow public {
+  let like = "%{search}%"
+  return try await db.all<Product>(sql"select * from products where name like {like} order by id limit 100")
+}
+
+api GET "/products/{id}" (id: int): Product fails allow public {
+  let product = try await db.one<Product>(sql"select * from products where id = {id}")
+  if product == null { fail PublicError("There is no product with this number") }
+  return product
+}
+
+// curl -d "name=Tea&price=2.50" http://localhost:8080/products
+api POST "/products" (name: string, price: decimal): Product fails allow public {
+  let clean = name.trim()
+  if clean == "" || clean.length > 100 { fail PublicError("The name must have 1 to 100 letters") }
+  if price < 0 { fail PublicError("The price cannot be below 0") }
+  return try await db.insert<Product>(name: clean, price: price)
+}
+
+test "products are saved" {
+  let saved = try await db.insert<Product>(name: "Tea", price: 2.5)
+  expect(saved.price == 2.5)
+}

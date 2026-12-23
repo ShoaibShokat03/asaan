@@ -1,0 +1,12 @@
+// expect: `auth.endToken` can only be used directly in an `api` with `allow token`
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+page "/login" () allow public { heading("Sign in") }
+api POST "/end" () fails allow user { try await auth.endToken() }

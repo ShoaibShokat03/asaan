@@ -1,0 +1,3 @@
+// expect: The name is empty
+let name = ""
+if name == "" { fail "The name is empty" }

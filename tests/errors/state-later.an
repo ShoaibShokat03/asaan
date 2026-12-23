@@ -1,3 +1,0 @@
-// expect: planned for stage 5
-state a = 5
-fn main() { }

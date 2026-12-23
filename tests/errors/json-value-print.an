@@ -1,0 +1,3 @@
+// expect: `Json` cannot be shown as text
+let a = try json.read("1")
+print(a["b"])

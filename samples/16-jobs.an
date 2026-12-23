@@ -1,0 +1,57 @@
+// Work in the background. Open http://localhost:8080 and look at the window of the program.
+
+enum Size {
+  small
+  big
+}
+
+class Order {
+  id: int
+  names: [string]
+  price: decimal
+}
+
+fn sendEmail(to: string, text: string) fails {
+  if !to.contains("@") { fail "`{to}` is not an email address" }
+  print("To {to}: {text}")
+}
+
+// Tried again up to 3 times if it fails: after 10 seconds, 1 minute and 5 minutes.
+job sendWelcome(email: string, name: string? = null) retry 3 {
+  let hello = name ?? "friend"
+  try sendEmail(email, "Welcome, {hello}!")
+}
+
+job pack(order: Order, size: Size, at: time) {
+  print("Packing {order.names.join(", ")} for {order.price}, {size}, {at}")
+}
+
+// Starts by itself.
+job cleanUp() every "1 day" {
+  print("Cleaning up")
+}
+
+page "/" () allow public {
+  heading("Jobs")
+  form(to: "/welcome") {
+    input(label: "Email", name: "email", type: "email")
+    button("Send")
+  }
+}
+
+api POST "/welcome" (email: string max 200) allow public {
+  sendWelcome.add(email)
+  sendWelcome.add(name: "Sara", email: email)
+  pack.add(Order(id: 1, names: ["book", "pen"], price: 12.50), Size.big, time.now())
+  goTo("/")
+}
+
+test "the email is checked" {
+  try await sendWelcome("ali@example.com")
+  try {
+    await sendWelcome("ali")
+    expect(false)
+  } catch err {
+    expect(err.message.contains("not an email"))
+  }
+}

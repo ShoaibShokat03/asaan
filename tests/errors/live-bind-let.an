@@ -1,0 +1,5 @@
+// expect: cannot change
+page "/" () allow public {
+  let a = "x"
+  input(label: "A", bind: a)
+}

@@ -1,0 +1,3 @@
+// expect: `Urdu` is not the code of a language
+translate "Urdu" { "Welcome" => "a" }
+print(t"Welcome")

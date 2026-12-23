@@ -1,0 +1,9 @@
+// expect: `cache` only works on the server
+page "/" () allow public {
+  state name = ""
+  button("Clear", onClick: () => {
+    cache.clear()
+    name = "done"
+  })
+  text(name)
+}

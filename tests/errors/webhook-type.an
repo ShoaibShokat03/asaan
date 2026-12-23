@@ -1,0 +1,2 @@
+// expect: A webhook cannot get `int`
+webhook "/a" (id: int) secret env("KEY") { print(id) }

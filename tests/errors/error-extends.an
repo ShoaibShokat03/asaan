@@ -1,0 +1,3 @@
+// expect: An error has no parent
+error Bad extends Error { }
+print("x")

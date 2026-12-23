@@ -1,0 +1,1 @@
+export fn factor(): int { return 2 }

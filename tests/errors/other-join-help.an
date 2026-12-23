@@ -1,0 +1,3 @@
+// expect: Join text by putting values inside it: "Total: {total} coins"
+let total = 5
+print("Total: " + total + " coins")

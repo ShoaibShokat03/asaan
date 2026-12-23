@@ -1,0 +1,2 @@
+// expect: This value is not used
+async fn main() fails { try await file.read("a") }

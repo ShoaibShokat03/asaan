@@ -1,0 +1,3 @@
+// expect: Did you mean `card`?
+style card { gap: 1 }
+page "/" () allow public { box(style: cart) { } }

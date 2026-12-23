@@ -1,0 +1,5 @@
+// expect: null
+fn main() {
+  let n: int = "5".toInt()
+  print(n)
+}

@@ -1,0 +1,5 @@
+// expect: A `static fn` has no `this`
+class Box {
+  width: int
+  static fn a(): int { return this.width }
+}

@@ -1,0 +1,18 @@
+layout (content: html, title: string, path: string) {
+  title("{title} - Shop")
+  raw(html"<header>You are at {path} <a href='/two'>Two</a></header><main>{content}</main>")
+}
+
+page "/one" () allow public {
+  state count = 0
+  title("One")
+  text("{count}")
+  button("Add", onClick: () => count += 1)
+}
+
+page "/two" () allow public {
+  state count = 7
+  title("Two")
+  text("{count}")
+  button("Add", onClick: () => count += 1)
+}

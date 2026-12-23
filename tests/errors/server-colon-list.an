@@ -1,0 +1,2 @@
+// expect: The `:` before the result type is missing
+api GET "/test" () [int] allow public { return [1] }

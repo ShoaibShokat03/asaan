@@ -1,0 +1,2 @@
+export fn a(): int { return 1 }
+print("hi")

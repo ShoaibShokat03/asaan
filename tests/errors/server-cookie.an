@@ -1,0 +1,2 @@
+// expect: `cookie` has nothing called `put`
+api GET "/a" () allow public { cookie.put("a", "b") }

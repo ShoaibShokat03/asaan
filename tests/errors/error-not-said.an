@@ -1,0 +1,4 @@
+// expect: must say `fails`
+error Bad { code: int }
+fn f() { fail Bad("no", 5) }
+f()

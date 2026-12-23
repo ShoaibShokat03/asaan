@@ -1,0 +1,4 @@
+// expect: text
+fn main() {
+  log.info("a", list: () => 1)
+}

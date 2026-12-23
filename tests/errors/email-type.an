@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it is `int`
+try await email.send(to: "a@b.c", subject: 5, text: "b")

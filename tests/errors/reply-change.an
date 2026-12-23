@@ -1,0 +1,3 @@
+// expect: The field `status` cannot change
+let a = await http.get("http://a.example/") catch err { return }
+a.status = 5

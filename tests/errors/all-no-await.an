@@ -1,0 +1,3 @@
+// expect: `all` takes time, so it needs `await`
+async fn f(): int { return 1 }
+let (a, b) = all(f(), f())

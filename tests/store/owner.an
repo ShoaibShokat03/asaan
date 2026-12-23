@@ -1,0 +1,45 @@
+// Rows with an owner, and every way to reach them. owner.ps1 visits it as two people.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: int = 1
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+page "/login" () allow public { heading("Sign in") }
+api POST "/signup" (email: string, password: string) fails allow public {
+  let user = try await db.insert<User>(email: email, passwordHash: try await auth.hash(password))
+  try await auth.signIn(user)
+}
+api POST "/add" (text: string): int fails allow user { return (try await db.insert<Note>(text: text)).id }
+api GET "/one" (id: int): string fails allow user { return (try await db.one<Note>(id))?.text ?? "nothing" }
+api GET "/list" (sort: string = "", page: int = 1, size: int = 10): [string] fails allow user {
+  return (try await db.all<Note>(sort: sort, sortable: ["id", "userId", "text"], page: page, size: size)).map((n) => n.text)
+}
+api GET "/list-sql" (sort: string = "", page: int = 1, size: int = 10): [string] fails allow user {
+  let notes = try await db.all<Note>(sql"select * from notes where user_id = {user.id}", sort: sort, sortable: ["id", "text"], page: page, size: size)
+  return notes.map((n) => n.text)
+}
+api GET "/count" (): [int] fails allow user {
+  return [try await db.count<Note>(), try await db.count<Note>(sql"user_id = {user.id} and id > 0"), try await db.sum<Note>("price"), try await db.sum<Note>("price", sql"(id > 0 or id < 0) and user_id = {user.id}")]
+}
+api POST "/change" (id: int, text: string): int fails allow user { return try await db.update<Note>(id, text: text) }
+api POST "/change-sql" (id: int, text: string): int fails allow user { return try await db.update<Note>(sql"id = {id} and user_id = {user.id}", text: text) }
+api POST "/remove" (id: int): int fails allow user { return try await db.delete<Note>(id) }
+api POST "/remove-sql" (id: int): int fails allow user { return try await db.delete<Note>(sql"user_id = {user.id} and id = {id}") }
+api GET "/everyone" (): [int] fails allow public {
+  return [try await db.count<Note>(anyUser: true), (try await db.all<Note>(anyUser: true)).length, try await db.sum<Note>("price", sql"id > 0", anyUser: true), (try await db.one<Note>(1, anyUser: true))?.id ?? 0]
+}

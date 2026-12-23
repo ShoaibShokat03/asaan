@@ -1,0 +1,2 @@
+// expect: There is no name to import
+import { } from "./parts/lib.an"

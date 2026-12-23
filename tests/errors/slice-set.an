@@ -1,0 +1,5 @@
+// expect: A part of a list or text cannot be set
+fn main() {
+  var a = [1, 2, 3]
+  a[0..1] = [5]
+}

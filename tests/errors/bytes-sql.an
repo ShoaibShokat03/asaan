@@ -1,0 +1,3 @@
+// expect: `bytes` cannot be sent to the database
+let photo = "abc".toBytes()
+try await db.run(sql"insert into photos (data) values ({photo})")

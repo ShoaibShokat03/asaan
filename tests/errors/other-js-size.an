@@ -1,0 +1,2 @@
+// expect: list.length
+print([1].size)

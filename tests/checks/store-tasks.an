@@ -1,0 +1,62 @@
+// The database with `await all`: calls at the same time, in and around transactions.
+class Item {
+  id: int
+  name: string
+  count: int = 0
+}
+table items of Item { id: auto }
+
+async fn add(name: string, wait: int): Item fails {
+  await sleep(wait)
+  return try await db.insert<Item>(name: name)
+}
+async fn both(name: string, good: bool) fails {
+  try await db.transaction {
+    try await add(name, 2)
+    await sleep(5)
+    if !good { fail "stopped" }
+    try await add(name, 1)
+  }
+}
+async fn number(name: string): int fails { return try await db.count<Item>(sql"name = {name}") }
+
+test "at the same time" {
+  let (a, b, c) = try await all(add("a", 3), db.insert<Item>(name: "b", count: 2), db.count<Item>())
+  expect(a.name == "a" && b.name == "b" && b.count == 2 && a.id != b.id && c <= 2)
+  let (sum, one, list) = try await all(db.sum<Item>("count"), db.one<Item>(a.id), db.all<Item>())
+  expect(sum == 2 && one?.name == "a" && list.length == 2)
+}
+test "transactions wait for each other" {
+  try await all(both("x", true), both("y", true), both("z", true))
+  let (x, y, z) = try await all(number("x"), number("y"), number("z"))
+  expect(x == 2 && y == 2 && z == 2)
+}
+test "a failed one is undone, and stops the others" {
+  var message = ""
+  await all(both("good", true), both("bad", false)) catch err { message = err.message }
+  expect(message == "stopped" && try await number("bad") == 0)
+  expect(try await number("good") != 1)
+}
+test "all in a transaction" {
+  try await db.transaction {
+    try await all(add("in", 1), add("in", 2), add("in", 0))
+    expect(try await number("in") == 3)
+  }
+  expect(try await number("in") == 3)
+  await db.transaction {
+    try await all(add("out", 1), both("out", false))
+  } catch err { expect(err.message == "stopped") }
+  expect(try await number("out") == 0)
+  try await add("after", 0)
+}
+test "a mistake in one of them" {
+  let list = [1]
+  try await db.transaction {
+    try await add("lost", 0)
+    try await all(add("lost", 1), add("lost {list[4]}", 0))
+  }
+}
+test "nothing is left of it" {
+  expect(try await number("lost") == 0)
+  try await add("after", 0)
+}

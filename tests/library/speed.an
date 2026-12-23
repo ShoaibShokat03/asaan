@@ -1,0 +1,43 @@
+// How long the heavy functions take with 1,000,000 items.
+class Item {
+  name: string
+  number: int
+}
+
+fn show(what: string, start: time) { print("{what}: {start.toMilliseconds() - time.now().toMilliseconds()} ms".replace("-", "")) }
+
+fn main() {
+  var numbers: [int] = []
+  for i in 1..1000000 { numbers.add(random.int(0, 1000000000)) }
+  var items: [Item] = []
+  for n in numbers { items.add(Item("name {n}", n)) }
+  var start = time.now()
+  let sorted = numbers.sort()
+  show("sort int", start)
+  start = time.now()
+  let again = sorted.sort()
+  show("sort int, already in order", start)
+  start = time.now()
+  let byNumber = items.sort((i) => i.number)
+  show("sort objects by int", start)
+  start = time.now()
+  let byName = items.sort((i) => i.name)
+  show("sort objects by text", start)
+  start = time.now()
+  let doubled = numbers.map((n) => n * 2)
+  show("map", start)
+  start = time.now()
+  let names = items.map((i) => i.name)
+  show("map to text", start)
+  start = time.now()
+  let unique = numbers.unique()
+  show("unique", start)
+  start = time.now()
+  let groups = numbers.groupBy((n) => n % 1000)
+  show("groupBy, 1000 groups", start)
+  start = time.now()
+  let sum = numbers.sum((n) => n % 10)
+  show("sum", start)
+  print(again.length + byNumber.length + byName.length + doubled.length + names.length + groups.length)
+  print(unique.length > 900000 && sum > 0)
+}

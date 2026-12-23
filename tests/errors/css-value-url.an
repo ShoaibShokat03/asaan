@@ -1,0 +1,2 @@
+// expect: inside quotes, url( ) or a comment of css
+page "/" (a: string = "") allow public { stylesheet(css".b { background: url({{a}}) }") }

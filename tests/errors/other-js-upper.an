@@ -1,0 +1,2 @@
+// expect: text.upper()
+print("a".toUpperCase())

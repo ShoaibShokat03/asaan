@@ -1,2 +1,0 @@
-// expect: `state` is planned for stage 5
-page "/" () allow public { state a = 5 }

@@ -1,2 +1,2 @@
-// expect: An input of type `[int]` is planned for stage 4
-api GET "/a" (n: [int]) allow public { }
+// expect: `{string: int}` cannot be written in an address
+api GET "/a" (n: {string: int}) allow public { }

@@ -1,0 +1,2 @@
+// expect: `program.args` is not a function
+print(program.args().length)

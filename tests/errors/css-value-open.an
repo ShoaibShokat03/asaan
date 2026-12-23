@@ -1,0 +1,2 @@
+// expect: has no matching `}}`
+page "/" (a: int = 1) allow public { stylesheet(css".b { width: {{a} }") }

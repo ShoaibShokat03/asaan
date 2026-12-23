@@ -1,0 +1,6 @@
+// expect: This line never runs
+fn f(): int {
+  return 1
+  print("a")
+}
+print(f())

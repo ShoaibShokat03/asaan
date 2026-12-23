@@ -1,0 +1,8 @@
+// expect: This `match` is on `int`, so it is never `null`
+fn main() {
+  let status = 200
+  match status {
+    null => print("Nothing")
+    else => print("Other")
+  }
+}

@@ -1,0 +1,5 @@
+// expect: `else` cannot have a condition
+match 3 {
+  1 => print("a")
+  else if true => print("b")
+}

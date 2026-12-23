@@ -1,0 +1,2 @@
+// expect: The image needs a `label`
+page "/" () allow public { card("a", image: "/a.png") { } }

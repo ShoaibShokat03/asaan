@@ -1,0 +1,9 @@
+// expect: This would change every row
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.run(sql"update notes set text = {"a"}") catch err { }

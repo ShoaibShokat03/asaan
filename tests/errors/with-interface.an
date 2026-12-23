@@ -1,0 +1,3 @@
+// expect: `with` cannot be used with an interface
+interface Named { fn name(): string }
+fn other(a: Named): Named { return a with { x: 1 } }

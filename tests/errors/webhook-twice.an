@@ -1,0 +1,3 @@
+// expect: POST /a already exists
+api POST "/a" () allow public { }
+webhook "/a" (id: string) secret env("KEY") { print(id) }

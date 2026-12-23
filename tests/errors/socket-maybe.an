@@ -1,0 +1,2 @@
+// expect: There is always a message, so it cannot be left out
+socket "/chat" (message: string?) allow public { message { sendAll("a") } }

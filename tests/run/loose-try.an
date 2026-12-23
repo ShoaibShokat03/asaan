@@ -1,0 +1,13 @@
+// `try` in code outside functions: an error that nobody handles stops the program.
+fn half(n: int): int fails {
+  if n % 2 != 0 { fail "{n} is odd" }
+  return div(n, 2)
+}
+print(try half(10))
+let list = [try half(4), try half(6)]
+print("{list}")
+print(half(3) catch 0)
+half(5) catch err { print(err.message) }
+let doubled = (n: int) => try half(n)
+print(doubled(8) catch -1)
+print(doubled(7) catch -1)

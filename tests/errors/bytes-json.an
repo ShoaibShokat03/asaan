@@ -1,0 +1,3 @@
+// expect: `bytes` cannot become JSON
+class Photo { data: bytes }
+print(json.text(Photo("a".toBytes())))

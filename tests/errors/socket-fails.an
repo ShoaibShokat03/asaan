@@ -1,0 +1,2 @@
+// expect: A socket can always fail
+socket "/chat" (message: string) fails allow public { message { send(message) } }

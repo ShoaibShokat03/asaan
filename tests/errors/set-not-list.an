@@ -1,0 +1,4 @@
+// expect: `Set` needs a list, but this is `string`
+fn main() {
+  print(Set("abc"))
+}

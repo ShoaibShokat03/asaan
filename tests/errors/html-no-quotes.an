@@ -1,3 +1,3 @@
 // expect: Error
 let a = "x"
-let h = html"<p title={a}>x</p>"
+let h = html"<p title=x{a}>x</p>"

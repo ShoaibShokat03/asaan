@@ -1,0 +1,2 @@
+// expect: is not an input that this page can have
+page 404 (id: int) allow public { }

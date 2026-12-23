@@ -1,0 +1,4 @@
+// expect: the type must start with `async`
+async fn save() { print("a") }
+fn later(f: fn()) { f() }
+later(save)

@@ -1,0 +1,4 @@
+// expect: There is no function called `strlen`
+fn main() {
+  print(strlen("a"))
+}

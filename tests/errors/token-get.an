@@ -1,0 +1,12 @@
+// expect: `auth.token` can only be used in an `api` that is not GET
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+page "/login" () allow public { heading("Sign in") }
+api GET "/token" (email: string, password: string): string fails allow public { return try await auth.token(email, password) }

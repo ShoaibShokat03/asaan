@@ -1,0 +1,241 @@
+# Pages
+
+A `page` is what people see in their browser. Your program is the website: there is no other web server to install.
+
+```js website
+page "/" () allow public {
+  heading("Hello from my website")
+  text("Made with Asaan.")
+  link("About", to: "/about")
+}
+
+page "/about" () allow public {
+  heading("About")
+  text("This is the second page.")
+}
+```
+
+```visit
+GET /
+200 text/html
+<h1>Hello from my website</h1>
+<p>Made with Asaan.</p>
+<a href="/about">About</a>
+
+GET /about
+200 text/html
+<h1>About</h1>
+```
+
+Save it as `site.an`, run `asaan run site.an`, and open http://localhost:8080. The terminal shows:
+
+```text
+Your website is ready: http://localhost:8080
+Press Ctrl+C to stop it.
+```
+
+After you change the file, stop the program with **Ctrl+C**, and run it again.
+
+## The parts of the first line
+
+`page "/about" () allow public { ... }`
+
+| Part | Meaning |
+|---|---|
+| `"/about"` | the address of the page on your site. It starts with `/` |
+| `()` | the inputs. See [below](#inputs-from-the-address) |
+| `allow public` | who may open it. `public` is everyone |
+
+You must write `allow`, so a page is never open to everyone by accident:
+
+```js
+page "/" () {
+  heading("Hello")
+}
+```
+
+```error
+Error: Say who can use this, with `allow`
+  in hello.an, line 1, column 13
+
+    1 | page "/" () {
+      |             ^
+
+  Help: Write one of these before the `{`: allow public, allow user, allow role("admin")
+```
+
+`allow user` and `allow role("admin")` are for people who signed in. See [Logins](logins.md). When many pages have the same rule, use a [group](groups.md).
+
+## What you can put on a page
+
+| Write | Shows |
+|---|---|
+| `heading("Notes")` | a big title at this place |
+| `text("Hello")` | a paragraph |
+| `link("Home", to: "/")` | a link |
+| `raw(html"<hr>")` | any [HTML](html.md): lists, tables, images, forms |
+| `title("My notes")` | the name in the browser tab. Without it, the first `heading` is used |
+| `goTo("/login")` | sends the visitor to another page of your site |
+
+There are many more parts, such as cards, tables and pictures: see [Design](design.md).
+
+They only take text. For a number, write `text("{count}")`. A page is made from top to bottom, and you can use `if`, loops, functions and
+everything else between the parts:
+
+```js website
+fn price(amount: decimal): string { return "Rs {amount}" }
+
+page "/" () allow public {
+  title("Shop")
+  heading("Our fruits")
+  let fruits = { "Apple": 50, "Mango": 120 }
+  for name, cost in fruits {
+    text("{name}: {price(decimal(cost))}")
+  }
+  if fruits.length > 5 { text("What a big shop!") }
+}
+```
+
+```visit
+GET /
+200 text/html
+<title>Shop</title>
+<p>Apple: Rs 50</p>
+<p>Mango: Rs 120</p>
+```
+
+These parts only work directly inside a `page`, not in your own functions. To use a piece on more pages, make a function that gives
+[`html`](html.md#your-own-pieces).
+
+## Text is always safe
+
+Text from a visitor can never become HTML or a program on your page. `text("<b>Hi</b>")` shows the letters `<b>Hi</b>`, not bold text.
+
+## Inputs from the address
+
+A name in `{ }` in the address becomes an input. Other inputs come from the part after `?`.
+
+```js website
+page "/hello/{name}" (name: string, times: int = 1) allow public {
+  for i in 1..times { text("Hello {name}, {i}") }
+}
+
+page "/hello/everybody" () allow public {
+  text("Hello to all")
+}
+```
+
+```visit
+GET /hello/Ali?times=2
+200 text/html
+<p>Hello Ali, 1</p>
+<p>Hello Ali, 2</p>
+
+GET /hello/everybody
+200 text/html
+<p>Hello to all</p>
+
+GET /hello/Ali?times=many
+400 text/html
+`times` must be a whole number
+```
+
+- An input can be `string`, `int`, `float`, `decimal` or `bool`. Asaan reads and checks it before your code runs.
+- With a default value, or a type with `?`, the visitor can leave it out. Without them, a missing input gives an error page with
+  status 400.
+- A wrong value in the path itself, such as `/notes/abc` where `id` is an `int`, gives status 404: this page does not exist.
+- A fixed address, such as `/hello/everybody`, goes before one with `{name}`.
+- Only one input can stand between two `/`.
+- `/about/` is another address than `/about`.
+
+An `int` from a visitor can be very big. For things such as `times` above, set a limit in your code.
+
+## A page that waits
+
+Inside a page you can use `await` and `try` for [files](files.md) and the [database](database.md). A page does not need the words
+`async` or `fails`.
+
+## Errors in a page
+
+```js website
+page "/notes/{id}" (id: int) allow public {
+  if id > 100 { fail PublicError("This note does not exist") }
+  if id == 13 { fail "The secret table is broken" }
+  heading("Note {id}")
+}
+```
+
+```visit
+GET /notes/500
+400 text/html
+This note does not exist
+
+GET /notes/13
+500 text/html
+Something went wrong. The number of this problem is
+
+GET /none
+404 text/html
+```
+
+- `fail PublicError("...")` shows its message to the visitor, with status 400.
+- Every other error stays private. The visitor gets a number, and your terminal shows the same number with the real message, the file
+  and the line.
+- Mistakes such as a division by zero stop only that visit. The website goes on.
+
+An address that does not exist gives the status 404. A browser shows a small page for it. You can
+[write these pages yourself](layout.md#your-own-error-pages).
+
+## Stop a page early
+
+`return` ends the page. What was already added is shown. `goTo` does not stop the page by itself, so write `return` after it when more
+code follows:
+
+```js website
+page "/old" () allow public {
+  goTo("/new")
+}
+
+page "/new" () allow public {
+  heading("The new page")
+  return
+}
+```
+
+```visit
+GET /old
+303 /new
+
+GET /new
+200 text/html
+<h1>The new page</h1>
+```
+
+`goTo` only leads to pages of your own site.
+
+## The look
+
+Every page gets a simple, clean style, which also works on phones and in dark mode. For cards, colours and a look of your own, see
+[Design](design.md).
+
+## The same menu on every page
+
+Write it once, in a [layout](layout.md). There you also find the words for Google.
+
+## Pictures and other files
+
+Put them in the folder `public`. See [Pictures, CSS and JavaScript files](own-files.md).
+
+## Pages that change while they are open
+
+See [Live screens](live-screens.md).
+
+## Common mistakes
+
+| You wrote | Write this |
+|---|---|
+| `page "about"` | `page "/about"` |
+| `page "/" (): string` | `page "/" ()`. A page gives nothing back |
+| `print("Hello")` for the visitor | `text("Hello")`. `print` writes in your terminal |
+| `text(5)` | `text("{5}")` |
+| `raw("<b>Hi</b>")` | `raw(html"<b>Hi</b>")` |

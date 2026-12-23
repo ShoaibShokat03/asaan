@@ -1,0 +1,34 @@
+// Any JSON without a class: json.read gives a `Json`, and asking for something that is not there never fails.
+fn show(data: Json): string { return data.text ?? "nothing" }
+
+fn main() fails {
+  let text = " \{ \"user\": \{\"name\": \"Ali\", \"age\": 30, \"tags\": [\"a\", \"b\"]}, \"price\": \"12.50\", \"total\": 9.75, \"paid\": true, \"note\": null, \"caf\\u00e9\": \"x\\ny\", \"empty\": [] } "
+  let data = try json.read(text)
+  print(data["user"]["name"].text ?? "none")
+  print(data["user"]["age"].int ?? 0)
+  print(data["user"]["city"]["street"][4].text ?? "none")
+  print(show(data["user"]["tags"][1]))
+  print(show(data["user"]["tags"][2]))
+  print(show(data["user"]["tags"][-1]))
+  print(data["price"].decimal ?? 0)
+  print(data["total"].decimal ?? 0)
+  print(data["total"].int ?? -1)
+  print(data["paid"].bool ?? false)
+  print(data["note"].exists)
+  print(data["note"].isNull)
+  print(data["nothing"].exists)
+  print(data["nothing"].isNull)
+  print(data["café"].text ?? "none")
+  print(data["user"].keys.join(","))
+  print(data["price"].keys.length)
+  for tag in data["user"]["tags"].list { print(show(tag)) }
+  print(data["empty"].list.length)
+  print(json.text(data["user"]))
+  print(json.text(data["nothing"]))
+  print(json.text({"first": data["user"]["tags"], "second": data["note"]}))
+  let bad = json.read("\{\"a\": }") catch err {
+    print(err.kind)
+    return
+  }
+  print(show(bad))
+}

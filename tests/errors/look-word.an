@@ -1,0 +1,2 @@
+// expect: Did you mean `padding`?
+style a { paddin: 4 }

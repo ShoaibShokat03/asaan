@@ -1,0 +1,48 @@
+// Sample 23: worked out fields, functions of a class itself, functions in an enum, and conditions in `match`.
+
+class Box {
+  width: int
+  height: int
+
+  // Read it like a field: box.area
+  get area: int { return this.width * this.height }
+
+  // Call it on the class: Box.square(3)
+  static fn square(size: int): Box { return Box(size, size) }
+}
+
+enum Size {
+  small
+  medium
+  large
+
+  fn label(): string {
+    return match this {
+      small => "S"
+      medium => "M"
+      large => "L"
+    }
+  }
+}
+
+enum Payment {
+  cash
+  card(name: string)
+}
+
+fn describe(payment: Payment): string {
+  return match payment {
+    card(name) if name != "" => "Card of {name}"
+    card(name) => "Card without a name"
+    cash => "Cash"
+  }
+}
+
+fn main() {
+  print(Box(2, 5).area)
+  print(Box.square(3).area)
+  for size in Size.all { print(size.label()) }
+  print(describe(Payment.card("Ali")))
+  print(describe(Payment.card("")))
+  print(describe(Payment.cash))
+}

@@ -1,0 +1,9 @@
+// expect: `Note` has no field called `txt`
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(sort: "id", sortable: ["txt"]) catch []

@@ -62,10 +62,10 @@ test "change" {
 }
 test "refused" {
   await makePerson() catch err { expect(err.message == "This value already exists, and it must be unique") }
-  await db.insert<Note>(personId: 99, text: "a") catch err { expect(err.kind == "Error") }
+  await db.insert<Note>(personId: 99, text: "a") catch err { expect(err.kind == "server") }
   let one = await db.one<Note>(sql"select id from notes") catch null
   expect(one == null)
-  let rows = await db.all<Note>(sql"select * from nowhere") catch []
+  let rows = await db.all<Note>(sql"select * from \"nowhere\"") catch []
   expect(rows.length == 0)
 }
-test "not handled" { try await db.run(sql"delete from nowhere") }
+test "not handled" { try await db.run(sql"delete from \"nowhere\" where 1 = 1") }

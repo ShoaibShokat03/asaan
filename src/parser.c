@@ -7,6 +7,10 @@ static int token_count, now, depth;
 static int height;    // how tall the tree is, inside the value that is being read
 static int operators; // in the statement that is being read
 static Program *program;
+static int file; // the number of the file that is being read
+static bool in_screen; // inside a page or view
+static Param *params;  // the T of the function or class that is being read
+static int param_count;
 
 static Node *parse_value(void);
 static Node *parse_block(void);
@@ -36,7 +40,10 @@ static const char *describe(const Token *t) {
   }
 }
 
+static const char *help_for_word(const Token *t);
+
 static void expect_token(int kind, const char *what, const char *help) {
+  if (!help && !is(kind)) help = help_for_word(peek());
   if (!take(kind)) fatal_at(peek()->loc, help, "Expected %s, but found %s", what, describe(peek()));
 }
 
@@ -57,23 +64,32 @@ static Node *node(NodeKind kind, Loc loc) {
 
 static Loc span(Loc from, Loc to) { return (Loc){from.pos, to.pos + to.len - from.pos}; }
 
+// A bracket that is never closed is only noticed on a later line, so the message points at the bracket.
+static void expect_close(int kind, const char *what, Loc open) {
+  if (!is(kind) && (is(T_EOF) || line_of(peek()->loc.pos) != line_of(open.pos)) && !help_for_word(peek()))
+    fatal_at(open, text_format("Add `%c` where this part ends. After it, %s was found on line %d.", kind, describe(peek()), line_of(peek()->loc.pos)), "This `%c` has no matching `%c`", kind == ')' ? '(' : '[', kind);
+  expect_token(kind, what, NULL);
+}
+
 // Words from other languages, and the way to say them here.
 static const char *help_for_word(const Token *t) {
   static const char *const words[][2] = {
-    {"const", "Use `let` for a value that does not change."},
-    {"function", "Use `fn` to make a function."}, {"func", "Use `fn` to make a function."},
+    {"const", "Use `let` here. `const` is for a fixed value at the top of a file, outside functions, like: const maxItems = 50"},
+    {"type", "Write `type` at the top of a file, outside functions, like: type UserId = int"},
+    {"func", "Use `fn` to make a function."},
     {"def", "Use `fn` to make a function."}, {"fun", "Use `fn` to make a function."},
     {"echo", "Use print(...) to show something."}, {"printf", "Use print(...) to show something."},
     {"elseif", "Write `else if` as two words."}, {"elif", "Write `else if`."},
-    {"foreach", "Use `for item in list { }`"}, {"switch", "Use `match` for an enum, or `if` and `else if`."},
+    {"foreach", "Write a loop: for item in list { ... }"}, {"switch", "Use `match`, like: match status { 200 => \"OK\" ... }"},
     {"do", "Use `while condition { }`"}, {"until", "Use `while !condition { }`"},
     {"and", "Write && for \"and\"."}, {"or", "Write || for \"or\"."}, {"not", "Write ! for \"not\"."},
     {"int", "Write the name first: `let count: int = 5`"}, {"float", "Write the name first: `let size: float = 1.5`"},
     {"string", "Write the name first: `let name: string = \"Ali\"`"}, {"bool", "Write the name first: `let ready: bool = true`"},
     {"console", "Use print(...) to show something."}, {"throw", "Write: fail \"message\""}, {"new", "Leave it out: User(\"Ali\")"},
+    {"in", "To see if a list has an item, write: list.contains(item)"}, {"is", "Use == to compare. `is` is for classes and errors, like: if err is OutOfStock { }"}, {"unless", "Use `if !condition { }`"}, {"function", "Use `fn` to make a function."},
     {"struct", "Use `class`."}, {"nil", "Write `null`."}, {"None", "Write `null`."}, {"undefined", "Write `null`."}, {"self", "Write `this`."},
   };
-  if (t->kind != T_NAME) return NULL;
+  if (t->kind != T_NAME && !is_word(t, "in")) return NULL;
   for (size_t i = 0; i < sizeof words / sizeof *words; i++)
     if (!strcmp(words[i][0], t->text)) return words[i][1];
   return NULL;
@@ -82,22 +98,22 @@ static const char *help_for_word(const Token *t) {
 // Parts of the language that are designed but not built yet.
 int planned_stage(const char *word) {
   static const struct { const char *word; int stage; } later[] = {
-    {"import", 4}, {"export", 4}, {"async", 4}, {"server", 4}, {"migration", 4},
-    {"secret", 4}, {"bytes", 4}, {"file", 4}, {"http", 4}, {"json", 4}, {"db", 4}, {"auth", 4}, {"env", 4}, {"log", 4}, {"time", 4},
-    {"view", 5}, {"theme", 5}, {"style", 5}, {"state", 5}, {"computed", 5}, {"load", 5}, {"watch", 5},
+    {"migration", 4}, {"db", 4},
   };
   for (size_t i = 0; i < sizeof later / sizeof *later; i++)
     if (!strcmp(later[i].word, word)) return later[i].stage;
   return 0;
 }
 
-static _Noreturn void not_built(Loc loc, const char *what, int stage) {
-  fatal_at(loc, "See README.md for the stages.", "%s is planned for stage %d and is not built yet", what, stage);
-}
+static _Noreturn void not_built(const Token *t) { fatal_at(t->loc, help_for_planned(t->text), "`%s` does not exist yet", t->text); }
 
 static void check_stage(const Token *t) {
-  int stage = t->kind == T_KEYWORD || t->kind == T_NAME ? planned_stage(t->text) : 0;
-  if (stage) not_built(t->loc, text_format("`%s`", t->text), stage);
+  static const char *const screen[] = {"state", "computed", "load", "watch"};
+  for (size_t i = 0; i < sizeof screen / sizeof *screen; i++)
+    if (t->kind == T_NAME && !strcmp(screen[i], t->text) && t[1].kind == T_NAME)
+      fatal_at(t->loc, "Write it like: page \"/\" () allow public { state count = 0 }", "`%s` can only be used directly inside a `page` or `view`", t->text);
+  if (is_word(t, "server") || is_word(t, "view")) fatal_at(t->loc, is_word(t, "view") ? "Write it like: view Card(title: string) { }" : "Write it like: server fn save(text: string) fails allow public { }", "`%s` is not used correctly", t->text);
+  if ((t->kind == T_KEYWORD || t->kind == T_NAME) && planned_stage(t->text)) not_built(t);
 }
 
 static Token *expect_name(const char *what) {
@@ -108,10 +124,61 @@ static Token *expect_name(const char *what) {
   return next();
 }
 
+static bool in_guard; // in the condition of a line of `match`, so `(ok) =>` is not a short function
+static Node **pending; // the names of `let { name, age } = user` that come after its value
+static int pending_count, pending_cap, taken_count;
+
+// Adds a statement, and the ones that belong to it.
+static void add_line(Node *block, int *cap, Node *line) {
+  LIST_ADD(block->items, block->item_count, *cap, line);
+  for (int i = 0; i < pending_count; i++) LIST_ADD(block->items, block->item_count, *cap, pending[i]);
+  pending_count = 0;
+}
 static Type *parse_type(void);
+static int find_file(const char *name, Loc loc);
+static const char *import_name(const Token *t);
+
+static bool own_json; // this file makes its own type with the name `Json`
+
+// The file that a type name comes from. An imported one is the same type as in its own file.
+static const char *imported_from; // set while the type of an alias in another file is read. See aliases.h
+static int scanned_file(const char *name);
+static int file_with(const char *name) {
+  if (imported_from) return scanned_file(name);
+  int from = strcmp(name, "Error") && strcmp(name, "HttpReply") && strcmp(name, "Upload") ? file : 0;
+  if (!own_json && !strcmp(name, "Json")) from = JSON_FILE;
+  for (int i = program->import_count - 1; i >= 0 && program->imports[i].file == file; i--)
+    if (!strcmp(program->imports[i].name, name)) from = program->imports[i].from;
+  return from;
+}
+
+#include "aliases.h"
+
+static Type *type_called(const char *name, Loc loc) {
+  for (int i = 0; i < param_count; i++)
+    if (!strcmp(params[i].name, name)) return params[i].type;
+  Type *other = alias_called(name, loc);
+  if (other) return other;
+  return named_type(name, loc, file_with(name));
+}
+
+// Reads <string, int> after a name.
+static Type **parse_given(int *count) {
+  Type **given = NULL;
+  int cap = 0;
+  Loc open = next()->loc;
+  *count = 0;
+  while (!is('>')) {
+    LIST_ADD(given, *count, cap, parse_type());
+    if (!take(',')) break;
+  }
+  if (!*count) fatal_at(open, "Write it like: Page<string>", "There is no type between `<` and `>`");
+  expect_token('>', "`,` or `>`", "Write it like: Page<string>");
+  return given;
+}
 
 static Type *parse_plain_type(void) {
-  static const char *const help = "Types are int, float, decimal, bool, string, a list like [int], a map like {string: int}, and your own classes.";
+  static const char *const help = "Types are int, float, decimal, bool, string, time, a list like [int], a map like {string: int}, and your own classes.";
   Token *t = peek();
   if (take('[')) {
     Type *item = parse_type();
@@ -135,7 +202,9 @@ static Type *parse_plain_type(void) {
     expect_token(')', "`)`", NULL);
     return inner;
   }
-  if (is_word(t, "fn")) {
+  bool is_async = is_word(t, "async") && is_word(peek_after(), "fn");
+  if (is_word(t, "fn") || is_async) {
+    if (is_async) next();
     next();
     expect_token('(', "`(`", "A function type looks like: fn(int): string");
     Type **inputs = NULL, *result = &type_nothing;
@@ -146,15 +215,25 @@ static Type *parse_plain_type(void) {
     }
     expect_token(')', "`,` or `)`", NULL);
     if (take(':')) result = parse_type();
-    return fn_type(inputs, count, result, take_word("fails"));
+    bool fails = take_word("fails");
+    return is_async ? async_fn_type(inputs, count, result, fails) : fn_type(inputs, count, result, fails);
   }
-  if (is_word(t, "async")) check_stage(t);
   if (t->kind != T_NAME) fatal_at(t->loc, help, "Expected a type, but found %s", describe(t));
   next();
-  Type *all[] = {&type_int, &type_float, &type_decimal, &type_bool, &type_string, &type_html};
+  Type *all[] = {&type_int, &type_float, &type_decimal, &type_bool, &type_time, &type_string, &type_html, &type_bytes};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++)
     if (!strcmp(all[i]->name, t->text)) return all[i];
-  return named_type(t->text, t->loc);
+  if (is('<')) {
+    int count;
+    Type **given = parse_given(&count);
+    if (!strcmp(t->text, "Set") && count == 1) {
+      Type *set = set_of(given[0]);
+      if (!set->loc.len) set->loc = span(t->loc, tokens[now - 1].loc);
+      return set;
+    }
+    return generic_type(t->text, t->loc, file_with(t->text), given, count);
+  }
+  return type_called(t->text, t->loc);
 }
 
 static Type *parse_type(void) {
@@ -194,36 +273,54 @@ static Node *parse_string(Token *t, NodeKind kind) {
   return n;
 }
 
+// cache.get("top", minutes: 10, () => loadTop()): here the function comes last.
+static bool is_cache_get(const Node *n) {
+  return n->kind == N_METHOD && !strcmp(n->name, "get") && n->a->kind == N_NAME && !strcmp(n->a->name, "cache") && n->arg_count == 2 && !strcmp(n->args[1].name, "minutes");
+}
+
 // Reads `(a, b, name: c)` into `n`.
 static void parse_args(Node *n) {
   int cap = 0;
-  next(); // (
+  Loc open = next()->loc;
+  bool guard = in_guard;
+  in_guard = false;
   while (!is(')')) {
     Arg arg = {.loc = peek()->loc};
     if (is(T_NAME) && peek_after()->kind == ':') {
       arg.name = next()->text;
       next();
-    } else if (n->arg_count && n->args[n->arg_count - 1].name) {
+    } else if (n->arg_count && n->args[n->arg_count - 1].name && !is_cache_get(n)) {
       fatal_at(peek()->loc, "Put the values with names at the end.", "A value without a name cannot come after one with a name");
     }
     arg.value = parse_value();
     LIST_ADD(n->args, n->arg_count, cap, arg);
     if (!take(',')) break;
   }
+  if (is('=') && n->arg_count && n->args[n->arg_count - 1].value->kind == N_NAME)
+    fatal_at(peek()->loc, text_format("Write it like: %s: ...", n->args[n->arg_count - 1].value->name), "Use `:` to give an input by its name");
   Loc end = peek()->loc;
-  expect_token(')', "`,` or `)`", NULL);
+  expect_close(')', "`,` or `)`", open);
   n->loc = span(n->loc, end);
+  in_guard = guard;
+}
+
+// ...items, inside [ ] or { }
+static Node *parse_spread(void) {
+  Node *n = node(N_SPREAD, next()->loc);
+  n->a = parse_value();
+  n->loc = span(n->loc, n->a->loc);
+  return n;
 }
 
 static Node *parse_list(void) {
   Node *n = node(N_LIST, next()->loc);
   int cap = 0;
   while (!is(']')) {
-    LIST_ADD(n->items, n->item_count, cap, parse_value());
+    LIST_ADD(n->items, n->item_count, cap, is(T_SPREAD) ? parse_spread() : parse_value());
     if (!take(',')) break;
   }
   Loc end = peek()->loc;
-  expect_token(']', "`,` or `]`", NULL);
+  expect_close(']', "`,` or `]`", n->loc);
   n->loc = span(n->loc, end);
   return n;
 }
@@ -232,6 +329,14 @@ static Node *parse_map(void) {
   Node *n = node(N_MAP, next()->loc);
   int cap = 0;
   for (skip_newlines(); !is('}'); skip_newlines()) {
+    if (is(T_SPREAD)) {
+      Node *spread = parse_spread();
+      LIST_ADD(n->items, n->item_count, cap, spread);
+      LIST_ADD(n->items, n->item_count, cap, node(N_SPREAD, spread->loc));
+      skip_newlines();
+      if (!take(',')) break;
+      continue;
+    }
     LIST_ADD(n->items, n->item_count, cap, parse_value());
     expect_token(':', "`:`", "A map looks like: { \"Ali\": 90, \"Sara\": 95 }");
     skip_newlines();
@@ -248,7 +353,7 @@ static Node *parse_map(void) {
 // Is this `(` the start of a short function, like (x) => x * 2 ?
 static bool starts_lambda(void) {
   int level = 0;
-  for (int i = now; i < token_count; i++) {
+  for (int i = now + is_word(peek(), "async"); i < token_count; i++) {
     int kind = tokens[i].kind;
     if (kind == '(') level++;
     if (kind == ')' && --level == 0) return i + 1 < token_count && tokens[i + 1].kind == T_ARROW;
@@ -257,12 +362,14 @@ static bool starts_lambda(void) {
 }
 
 static Node *parse_lambda(void) {
+  bool is_async = take_word("async");
   Token *start = next();
   Node *n = node(N_LAMBDA, start->loc);
   Fn *fn = n->fn = mem(sizeof *fn);
   int cap = 0;
   fn->name = "";
   fn->is_short = true;
+  fn->is_async = is_async;
   while (!is(')')) {
     Token *t = expect_name("an input name");
     Input input = {.name = t->text, .loc = t->loc};
@@ -289,6 +396,33 @@ static Node *parse_lambda(void) {
   return n;
 }
 
+// One of the values that a line of `match` is for: 200, 400..499, "text", null, or the name of a constant.
+static Node *parse_match_value(void) {
+  Token *t = peek();
+  Node *n;
+  if (take('-')) {
+    if (!is(T_INT) && !is(T_FLOAT)) fatal_at(peek()->loc, "Write it like: -1 => ...", "Expected a number after `-`, but found %s", describe(peek()));
+    n = node(N_NEGATE, t->loc);
+    n->a = parse_match_value();
+    n->loc = span(t->loc, n->a->loc);
+    return n;
+  }
+  if (is(T_INT) || is(T_FLOAT) || is(T_NAME) || is_word(t, "null") || is_word(t, "true") || is_word(t, "false")) {
+    next();
+    n = node(is_word(t, "null") ? N_NULL : t->kind == T_INT ? N_INT : t->kind == T_FLOAT ? N_FLOAT : t->kind == T_NAME ? N_NAME : N_BOOL, t->loc);
+    n->name = t->text;
+    n->flag = is_word(t, "true");
+    return n;
+  }
+  if (is(T_STRING)) {
+    for (int i = 0; i < t->part_count; i++)
+      if (!t->parts[i].text) fatal_at(t->loc, "Use `if` and `else if` for a text with values in it.", "The text in a line of `match` must be plain");
+    return parse_string(next(), N_STRING);
+  }
+  if (t->kind == T_KEYWORD) expect_name("a choice");
+  fatal_at(t->loc, "Write it like: 200 => \"OK\", or: 400..499 => \"Your mistake\"", "Expected a value, but found %s", describe(t));
+}
+
 static Node *parse_match(void) {
   Node *n = node(N_MATCH, next()->loc);
   int cap = 0;
@@ -296,13 +430,27 @@ static Node *parse_match(void) {
   expect_token('{', "`{`", "Write it like: match payment { cash => ... }");
   go_deeper();
   for (skip_newlines(); !is('}'); skip_newlines()) {
-    if (is_word(peek(), "else") || is_word(peek(), "default") || is_word(peek(), "_"))
-      fatal_at(peek()->loc, "Write one line for each choice. Then a new choice shows you every place to update.", "`match` has no line for \"everything else\"");
+    if ((is_word(peek(), "default") || is_word(peek(), "_")) && peek_after()->kind == T_ARROW) fatal_at(peek()->loc, "Write: else => ...", "The line for all other values starts with `else`");
     if (is(T_NAME) && peek_after()->kind == '.') fatal_at(peek()->loc, "Write only the choice, like: cash => ...", "The name of the enum is not needed here");
-    Token *t = expect_name("a choice");
-    Arm arm = {.name = t->text, .loc = t->loc};
-    int names = 0, locs = 0, loc_count = 0;
-    if (take('(')) {
+    Token *t = peek();
+    Arm arm = {.name = t->kind == T_NAME ? t->text : NULL, .loc = t->loc};
+    int names = 0, locs = 0, loc_count = 0, value_cap = 0;
+    if (n->arm_count && n->arms[n->arm_count - 1].is_else) fatal_at(n->arms[n->arm_count - 1].loc, "Move it to the end.", "`else` must be the last line of a `match`");
+    if (take_word("else")) arm.is_else = true;
+    else do {
+      Node *value = parse_match_value();
+      if (is(T_RANGE)) {
+        Node *range = node(N_BINARY, value->loc);
+        range->op = next()->kind;
+        range->a = value;
+        range->b = parse_match_value();
+        range->loc = span(value->loc, range->b->loc);
+        value = range;
+      }
+      LIST_ADD(arm.values, arm.value_count, value_cap, value);
+    } while (take(',') && (skip_newlines(), true));
+    if (arm.value_count > 1 || (arm.value_count && arm.values[0]->kind != N_NAME)) arm.name = NULL;
+    if (arm.name && take('(')) {
       arm.has_names = true;
       while (!is(')')) {
         Token *name = expect_name("a name for the value");
@@ -312,6 +460,13 @@ static Node *parse_match(void) {
       }
       expect_token(')', "`,` or `)`", NULL);
     }
+    if (is_word(peek(), "if")) {
+      if (arm.is_else) fatal_at(peek()->loc, "Write the condition on its own line above `else`.", "`else` cannot have a condition");
+      next();
+      in_guard = true;
+      arm.guard = parse_value();
+      in_guard = false;
+    }
     expect_token(T_ARROW, "`=>`", "Write it like: cash => \"Paid in cash\"");
     skip_newlines();
     if (is('{')) {
@@ -320,7 +475,7 @@ static Node *parse_match(void) {
       Node *line = parse_statement();
       arm.body = node(N_BLOCK, line->loc);
       int line_cap = 0;
-      LIST_ADD(arm.body->items, arm.body->item_count, line_cap, line);
+      add_line(arm.body, &line_cap, line);
     }
     LIST_ADD(n->arms, n->arm_count, cap, arm);
     if (is(',')) fatal_at(peek()->loc, "Put each choice on its own line.", "`,` is not used here");
@@ -339,9 +494,10 @@ static Node *parse_if(void) {
   n->b = parse_block();
   int saved = now;
   skip_newlines();
-  if (!take_word("else")) {
+  bool of_match = is_word(peek(), "else") && peek_after()->kind == T_ARROW; // the `else` of a match around it
+  if (of_match || !take_word("else")) {
     const char *help = help_for_word(peek());
-    if (is(T_NAME) && (!strcmp(peek()->text, "elif") || !strcmp(peek()->text, "elseif")))
+    if (!of_match && is(T_NAME) && (!strcmp(peek()->text, "elif") || !strcmp(peek()->text, "elseif")))
       fatal_at(peek()->loc, help, "`%s` is not a word of this language", peek()->text);
     now = saved;
     return n;
@@ -360,11 +516,38 @@ static Node *parse_if(void) {
   return n;
 }
 
+static _Noreturn void no_inner_fn(const Token *t) {
+  fatal_at(t->loc, "Move it outside, or make a short function: let double = (n: int) => n * 2", "A function cannot be made inside another function");
+}
+
+// Is this <string, int>( as in Page<string>(items), and not a comparison? In f(a < b, c > (d)) the names between them
+// do not look like types.
+static bool starts_given(void) {
+  static const char *const basic[] = {"int", "float", "decimal", "bool", "string", "time", "html", "bytes"};
+  int level = 0;
+  for (int i = now; i < token_count; i++) {
+    const Token *t = &tokens[i];
+    if (t->kind == '<') level++;
+    else if (t->kind == '>') {
+      if (!--level) return i > now + 1 && i + 1 < token_count && tokens[i + 1].kind == '(';
+    } else if (t->kind == T_NAME) {
+      bool is_type = t->text[0] >= 'A' && t->text[0] <= 'Z';
+      for (size_t k = 0; k < sizeof basic / sizeof *basic; k++) is_type |= !strcmp(basic[k], t->text);
+      if (!is_type) return false;
+    } else if (!strchr("[]{}:?,", t->kind < 128 ? t->kind : ' ')) return false;
+  }
+  return false;
+}
+
 static Node *parse_simple(void) {
   Token *t = peek();
   Node *n;
   if (is_word(t, "new") && peek_after()->kind == T_NAME) fatal_at(t->loc, help_for_word(t), "`new` is not used here");
-  if (t->kind == T_KEYWORD) check_stage(t);
+  if (is_word(t, "async")) {
+    if (peek_after()->kind == '(' && starts_lambda()) return parse_lambda();
+    if (is_word(peek_after(), "fn")) no_inner_fn(t);
+    fatal_at(t->loc, "Write it like: async fn load() { }, or for a short function: async () => ...", "`async` can only come before a function");
+  }
   switch (t->kind) {
     case T_INT: case T_FLOAT:
       next();
@@ -373,9 +556,12 @@ static Node *parse_simple(void) {
       return n;
     case T_STRING: next(); return parse_string(t, N_STRING);
     case '(': {
-      if (starts_lambda()) return parse_lambda();
+      if (!in_guard && starts_lambda()) return parse_lambda();
       next();
+      bool guard = in_guard;
+      in_guard = false;
       n = parse_value();
+      in_guard = guard;
       Loc end = peek()->loc;
       expect_token(')', "`)`", NULL);
       n->loc = span(t->loc, end);
@@ -385,20 +571,33 @@ static Node *parse_simple(void) {
     case '{': return parse_map();
     case T_NAME:
       next();
-      if (is('(')) {
+      if (is_word(t, "not") && (is(T_NAME) || is(T_KEYWORD) || is('('))) fatal_at(t->loc, help_for_word(t), "`not` is not a word of this language");
+      if ((is_word(t, "function") || is_word(t, "lambda")) && (is('(') || is(T_NAME))) fatal_at(t->loc, "A short function looks like: (n: int) => n * 2", "`%s` is not a word of this language", t->text);
+      if (is('(') || (is('<') && starts_given())) {
         n = node(N_CALL, t->loc);
         n->name = t->text;
+        if (is('<')) n->types = parse_given(&n->type_count);
         parse_args(n);
         return n;
       }
-      if (is(T_ARROW)) fatal_at(t->loc, text_format("Write it like: (%s) => ...", t->text), "The inputs of a short function need ( )");
+      if (is(T_ARROW) && !in_guard) fatal_at(t->loc, text_format("Write it like: (%s) => ...", t->text), "The inputs of a short function need ( )");
       if (is(T_STRING) && peek()->loc.pos == t->loc.pos + t->loc.len) {
         bool is_sql = is_word(t, "sql");
         if (is_sql || is_word(t, "html")) {
           uses_web = true;
           return parse_string(next(), is_sql ? N_SQL : N_HTML);
         }
-        not_built(t->loc, text_format("Special text with `%s`", t->text), 4);
+        if (is_word(t, "css") || is_word(t, "js")) {
+          uses_web = true;
+          n = parse_string(next(), N_CODE);
+          n->flag = is_word(t, "css");
+          return n;
+        }
+        if (is_word(t, "t")) {
+          uses_web = true; // it knows the language of the visitor
+          return parse_string(next(), N_TRANSLATE);
+        }
+        fatal_at(t->loc, is_word(t, "f") ? "Remove it. Every text can have values inside { }." : "Remove it. Only sql, html, css, js and t can stand before a text.", "`%s` cannot be used before a text", t->text);
       }
       n = node(N_NAME, t->loc);
       n->name = t->text;
@@ -430,10 +629,48 @@ static Node *parse_simple(void) {
       }
       break;
   }
+  bool is_arrow = t->kind == '>' && now && tokens[now - 1].kind == '-' && tokens[now - 1].loc.pos + 1 == t->loc.pos;
+  if (is_arrow) fatal_at((Loc){t->loc.pos - 1, 2}, "Use a dot for a field, like: user.name. A short function uses =>, like: (n) => n * 2", "`->` is not used here");
+  if (t->kind == '<') fatal_at(t->loc, "Html goes inside a special text: html\"<b>Hello</b>\"", "Expected a value, but found `<`");
+  if (t->kind == '}') fatal_at(t->loc, "Remove it, or add the missing part before it.", "Expected a value, but found `}`");
   fatal_at(t->loc, NULL, "Expected a value, but found %s", describe(t));
 }
 
+// Is this <Type>( as in reply.json<Weather>(), and not a comparison?
+static bool is_type_call(void) {
+  int at = now, level = 0;
+  if (!is('<')) return false;
+  for (; tokens[at].kind == T_NAME || strchr("<>[]{}:?,", tokens[at].kind < 128 ? tokens[at].kind : ' '); at++) {
+    level += (tokens[at].kind == '<') - (tokens[at].kind == '>');
+    if (!level) return at > now + 1 && tokens[at + 1].kind == '(';
+  }
+  return false;
+}
+
 // Reads what can follow a value: .name  .name(...)  ?.name  [index]  (...)
+// user with { age: 31 }
+static Node *parse_with(Node *base) {
+  static const char *const help = "Write it like: user with { age: 31, name: \"Ali\" }";
+  Node *n = node(N_WITH, base->loc);
+  int cap = 0;
+  n->a = base;
+  n->loc2 = next()->loc;
+  Loc open = next()->loc;
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    Token *t = expect_name("the name of a field");
+    if (!is(':')) fatal_at(peek()->loc, help, "Expected `:` and a value after `%s`, but found %s", t->text, describe(peek()));
+    next();
+    skip_newlines();
+    Arg arg = {.name = t->text, .loc = t->loc, .value = parse_value()};
+    LIST_ADD(n->args, n->arg_count, cap, arg);
+    if (!is('}') && !is(',') && !is(T_NEWLINE)) fatal_at(peek()->loc, help, "Expected `,` or `}`, but found %s", describe(peek()));
+    take(',');
+  }
+  if (!n->arg_count) fatal_at(open, help, "There are no fields between `{` and `}`");
+  n->loc = span(base->loc, next()->loc);
+  return n;
+}
+
 static Node *parse_postfix(Node *n) {
   for (;; grow_taller()) {
     Loc start = n->loc;
@@ -442,19 +679,38 @@ static Node *parse_postfix(Node *n) {
       skip_newlines();
       Token *name = expect_name("a name after the `.`");
       Node *base = n;
+      if (!safe && is('{') && base->kind == N_NAME && !strcmp(base->name, "db") && is_word(name, "transaction")) {
+        n = node(N_METHOD, span(start, name->loc));
+        n->name = name->text;
+        n->loc2 = name->loc;
+        n->a = base;
+        n->b = parse_block();
+        continue;
+      }
       n = node(is('(') ? N_METHOD : N_FIELD, start);
       n->name = name->text;
       n->loc2 = name->loc;
       n->flag = safe;
       n->a = base;
-      if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && tokens[now + 1].kind == T_NAME && tokens[now + 2].kind == '>' && tokens[now + 3].kind == '(') {
+      if (is_word(name, "json") && is_type_call()) {
         next();
         n->declared = parse_type();
         next();
         n->kind = N_METHOD;
-      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && (is_word(name, "all") || is_word(name, "one") || is_word(name, "insert"))) {
+      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && tokens[now + 1].kind == T_NAME && tokens[now + 2].kind == '>' && tokens[now + 3].kind == '(') {
+        next();
+        n->declared = parse_type();
+        next();
+        n->kind = N_METHOD;
+      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && (is_word(name, "all") || is_word(name, "one") || is_word(name, "insert") || is_word(name, "update") || is_word(name, "delete") || is_word(name, "count") || is_word(name, "sum"))) {
         fatal_at(peek()->loc, text_format("Write it like: db.%s<Note>(...)", name->text), "`db.%s` needs the name of a class between `<` and `>`", name->text);
-      } else if (is('<') && base->kind == N_NAME && strcmp(base->name, "db") && planned_stage(base->name)) not_built(start, text_format("`%s`", base->name), planned_stage(base->name));
+      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "json") && is_word(name, "parse")) {
+        next();
+        n->declared = parse_type();
+        if (!is('>') || peek_after()->kind != '(') fatal_at(peek()->loc, "Write it like: try json.parse<Settings>(text)", "Expected `>` and `(`, but found %s", describe(peek()));
+        next();
+        n->kind = N_METHOD;
+      } else if (is('<') && base->kind == N_NAME && strcmp(base->name, "db") && planned_stage(base->name)) fatal_at(start, help_for_planned(base->name), "`%s` does not exist yet", base->name);
       if (n->kind == N_METHOD) parse_args(n);
       else n->loc = span(start, name->loc);
     } else if (is('[')) {
@@ -462,9 +718,17 @@ static Node *parse_postfix(Node *n) {
       Node *base = n;
       n = node(N_INDEX, start);
       n->a = base;
+      static const char *const both = "Write both places, like: items[1..3]. To go on to the end, write: items.slice(1)";
+      if (is(T_RANGE)) fatal_at(peek()->loc, both, "The first place of this part is missing");
       n->b = parse_value();
+      if (take(T_RANGE)) {
+        if (is(']')) fatal_at(peek()->loc, both, "The last place of this part is missing");
+        n->c = parse_value();
+      }
       n->loc = span(start, peek()->loc);
       expect_token(']', "`]`", NULL);
+    } else if (is(T_NAME) && is_word(peek(), "with") && peek_after()->kind == '{') {
+      n = parse_with(n);
     } else if (is('(')) {
       Node *base = n;
       n = node(N_CALL_VALUE, start);
@@ -480,6 +744,7 @@ static Node *parse_unary(void) {
   Token *t = peek();
   Node *n;
   go_deeper();
+  if (t->kind == T_SPREAD) fatal_at(t->loc, "Write it like: [...first, ...second], or: { ...prices, \"tea\": 80 }", "`...` can only be used inside a list or a map");
   if (t->kind == '-' || t->kind == '!') {
     next();
     n = node(t->kind == '-' ? N_NEGATE : N_NOT, t->loc);
@@ -487,6 +752,7 @@ static Node *parse_unary(void) {
     n->loc = span(t->loc, n->a->loc);
   } else if (is_word(t, "try") || is_word(t, "await")) {
     next();
+    if (is('{') && is_word(t, "try")) fatal_at(t->loc, "Write it as a line of its own: try { ... } catch err { ... }. For one value: let text = load() catch \"\"", "`try { }` does not give a value");
     n = node(is_word(t, "try") ? N_TRY : N_AWAIT, t->loc);
     n->a = parse_unary();
     n->loc = span(t->loc, n->a->loc);
@@ -512,12 +778,25 @@ static int strength(int kind) {
   }
 }
 
+// shape is Circle
+static bool starts_is(void) { return is(T_NAME) && is_word(peek(), "is") && peek_after()->kind == T_NAME; }
+
 static Node *parse_binary(int lowest) {
   Token *first = peek();
   Node *left = parse_unary();
-  while (strength(peek()->kind) >= lowest) {
+  while (strength(peek()->kind) >= lowest || (lowest <= 4 && starts_is())) {
     grow_taller();
     Token *t = next();
+    if (t->kind == T_NAME) {
+      Node *test = node(N_IS, left->loc);
+      if (is_word(peek(), "not")) fatal_at(peek()->loc, "Write it like: !(shape is Circle)", "`is not` cannot be used here");
+      test->loc2 = peek()->loc;
+      test->a = left;
+      test->declared = parse_plain_type();
+      test->loc = (Loc){left->loc.pos, tokens[now - 1].loc.pos + tokens[now - 1].loc.len - left->loc.pos};
+      left = test;
+      continue;
+    }
     int s = strength(t->kind);
     skip_newlines();
     Node *n = node(t->kind == T_DEFAULT ? N_DEFAULT : N_BINARY, t->loc);
@@ -570,12 +849,71 @@ static Node *parse_value(void) {
 
 // ---------- Statements ----------
 
+// let (a, b) = await all(f(), g())
+static Node *parse_let_group(const Token *word) {
+  static const char *const help = "Write it like: let (a, b) = try await all(f(), g())";
+  Node *n = node(N_LET_GROUP, next()->loc);
+  n->flag = is_word(word, "var");
+  int cap = 0;
+  while (!is(')')) {
+    Token *t = expect_name("a name");
+    Node *name = node(N_NAME, t->loc);
+    name->name = t->text;
+    LIST_ADD(n->items, n->item_count, cap, name);
+    if (!take(',')) break;
+  }
+  n->loc = span(n->loc, peek()->loc);
+  expect_token(')', "`,` or `)`", help);
+  expect_token('=', "`=` and a value", help);
+  skip_newlines();
+  n->a = parse_value();
+  return n;
+}
+
+// let { name, age } = user  becomes  let _taken1 = user  and then  let name = _taken1.name, and so on.
+static Node *parse_let_fields(const Token *word) {
+  static const char *const help = "Write it like: let { name, age } = user";
+  Loc open = next()->loc;
+  Token **names = NULL;
+  int count = 0, cap = 0;
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    Token *t = expect_name("the name of a field");
+    if (is(':')) fatal_at(peek()->loc, text_format("Give it another name on its own line, like: let other = user.%s", t->text), "A field keeps its own name here");
+    LIST_ADD(names, count, cap, t);
+    skip_newlines();
+    if (!take(',') && !is('}')) fatal_at(peek()->loc, help, "Expected `,` or `}`, but found %s", describe(peek()));
+  }
+  if (!count) fatal_at(open, help, "There is no name between `{` and `}`");
+  Node *n = node(N_LET, span(open, next()->loc));
+  expect_token('=', "`=` and a value", help);
+  skip_newlines();
+  n->name = text_format("_taken%d", ++taken_count);
+  n->name2 = "{}";
+  n->a = parse_value();
+  for (int i = 0; i < count; i++) {
+    Node *line = node(N_LET, names[i]->loc), *field = node(N_FIELD, names[i]->loc), *from = node(N_NAME, names[i]->loc);
+    line->name = field->name = names[i]->text;
+    line->flag = is_word(word, "var");
+    line->a = field;
+    field->a = from;
+    field->loc2 = names[i]->loc;
+    from->name = n->name;
+    LIST_ADD(pending, pending_count, pending_cap, line);
+  }
+  return n;
+}
+
 static Node *parse_let(void) {
+  static const char *const kinds[] = {"let", "state", "computed", "load"};
   Token *word = next();
+  if (is('(')) return parse_let_group(word);
+  if (is('{')) return parse_let_fields(word);
   Token *name = expect_name("a name");
   Node *n = node(N_LET, name->loc);
   n->name = name->text;
   n->flag = is_word(word, "var");
+  for (int i = LET_STATE; i <= LET_LOAD; i++)
+    if (is_word(word, kinds[i])) n->op = i;
   if (take(':')) n->declared = parse_type();
   expect_token('=', "`=` and a value", "Every name needs a value from the start, like: let count = 0");
   skip_newlines();
@@ -600,17 +938,47 @@ static Node *parse_for(void) {
   if (take(T_RANGE)) {
     n->b = parse_value();
     if (n->name2) fatal_at(n->loc2, "Write it like: for i in 1..10 { }", "Counting with `..` uses only one name");
+    if (take_word("step")) n->by = parse_value();
   } else {
     n->op = FOR_LIST;
+    if (in_screen && take_word("by")) n->by = parse_value();
+    if (is_word(peek(), "step")) fatal_at(peek()->loc, "Write it like: for i in 0..100 step 5 { }", "`step` is only for counting with `..`");
     if (!is('{')) fatal_at(peek()->loc, help, "Expected `{` or `..`, but found %s", describe(peek()));
   }
   n->c = parse_block();
   return n;
 }
 
+static Fn *parse_fn(bool has_body);
+
+// What only a page or view can have. NULL when it is something else.
+static Node *parse_screen_statement(void) {
+  Token *t = peek();
+  int after = peek_after()->kind;
+  if (after == T_NAME && (is_word(t, "state") || is_word(t, "computed") || is_word(t, "load"))) return parse_let();
+  bool is_timer = is_word(t, "timer") && (after == T_INT || after == T_NAME);
+  if (is_timer || (after == T_NAME && is_word(t, "watch"))) {
+    Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
+    n->flag = is_timer;
+    n->a = parse_value();
+    run->fn = mem(sizeof *run->fn);
+    *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
+    return n;
+  }
+  if (is_word(t, "fn") || (is_word(t, "async") && is_word(peek_after(), "fn"))) {
+    Node *n = node(N_LOCAL_FN, t->loc);
+    n->fn = parse_fn(true);
+    n->fn->is_local = true;
+    return n;
+  }
+  return NULL;
+}
+
 static Node *parse_statement(void) {
   Token *t = peek();
   Node *n;
+  if (in_screen && (n = parse_screen_statement())) return n;
+  if (is_word(t, "timer") && peek_after()->kind == T_INT) fatal_at(t->loc, "Move it into a page or view. For work on the server, use: every 1 minute { }", "`timer` can only be used directly inside a `page` or `view`");
   if (is_word(t, "let") || is_word(t, "var")) return parse_let();
   if (is_word(t, "while")) {
     n = node(N_WHILE, next()->loc);
@@ -633,21 +1001,48 @@ static Node *parse_statement(void) {
     n->a = parse_value();
     return n;
   }
-  if (is_word(t, "fn")) fatal_at(t->loc, "Move it outside, to the top level of the file.", "A function cannot be made inside another function");
+  if (is_word(t, "try") && peek_after()->kind == '{') {
+    static const char *const form = "Write it like: try { ... } catch err { ... }";
+    n = node(N_TRY_BLOCK, next()->loc);
+    n->b = parse_block();
+    skip_newlines(); // `catch` can be on the next line
+    if (!is_word(peek(), "catch")) fatal_at(is_word(peek(), "finally") ? peek()->loc : t->loc, is_word(peek(), "finally") ? "Leave `finally` out, and put that code after the `catch` part." : form, "`try { }` needs a `catch` part");
+    next();
+    if (is('(')) fatal_at(peek()->loc, "Write it without ( ): catch err { ... }", "`catch` has no ( )");
+    if (!is(T_NAME)) fatal_at(peek()->loc, form, "The error needs a name here");
+    Token *name = next();
+    n->name = name->text;
+    n->loc2 = name->loc;
+    n->c = parse_block();
+    if (is_word(peek(), "finally")) fatal_at(peek()->loc, "Leave `finally` out, and put that code after the `catch` part.", "There is no `finally`");
+    return n;
+  }
+  if (is_word(t, "fn")) no_inner_fn(t);
   if (t->kind == T_NAME) {
     int kind = peek_after()->kind;
     const char *help = help_for_word(t);
     if (kind == ':') fatal_at(t->loc, "Start with `let` or `var`, like: let count: int = 0", "A new name needs `let` or `var`");
-    if (help && (kind == T_NAME || kind == T_STRING)) fatal_at(t->loc, help, "`%s` is not used like this", t->text);
+    if (is_word(t, "print") && (kind == T_STRING || kind == T_NAME || kind == T_INT)) fatal_at(t->loc, "Write it like: print(\"Hello\")", "`print` needs ( )");
+    static const char *const blocks[] = {"foreach", "switch", "elif", "elseif", "until", "unless"}; // never the names of functions
+    bool is_block = kind == '{';
+    if (in_screen && kind == '(' && find_screen_part(t->text) >= 0) help = NULL; // switch(label: ...)
+    for (size_t i = 0; (kind == '(' || kind == T_INT || kind == T_FLOAT || kind == T_KEYWORD) && i < sizeof blocks / sizeof *blocks; i++) is_block |= is_word(t, blocks[i]);
+    if (help && (kind == T_NAME || kind == T_STRING || is_block)) fatal_at(t->loc, help, "`%s` is not used like this", t->text);
     if (kind == T_NAME && planned_stage(t->text)) check_stage(t);
   }
   n = node(N_EXPR, t->loc);
   n->a = parse_value();
   n->loc = n->a->loc;
+  // A screen part with others inside: row(gap: 2) { }, or only: row { }
+  if (is('{') && (n->a->kind == N_CALL || (n->a->kind == N_NAME && t->kind == T_NAME && !help_for_word(t)))) {
+    n->a->kind = N_CALL;
+    n->a->b = parse_block();
+  }
   if (is('=') || (peek()->kind >= T_ADD_SET && peek()->kind <= T_DIV_SET)) {
     NodeKind kind = n->a->kind;
     if ((kind != N_NAME && kind != N_FIELD && kind != N_INDEX) || !strcmp(n->a->name ? n->a->name : "", "this"))
       fatal_at(peek()->loc, "Only a name, a field or a place in a list or map can be set, like: count = 5", "`=` cannot be used here");
+    if (n->a->c) fatal_at(n->a->loc, "Set one place at a time, like: items[1] = value", "A part of a list or text cannot be set");
     n->kind = N_SET;
     n->b = n->a;
     n->op = next()->kind;
@@ -657,19 +1052,31 @@ static Node *parse_statement(void) {
   return n;
 }
 
+// Is this the first line of a function, class or page? Then the part before it was never closed.
+static bool starts_new_part(void) {
+  const Token *t = peek(), *after = peek_after();
+  int pos = t->loc.pos;
+  if (pos && source.text[pos - 1] != '\n') return false;
+  if (is_word(t, "async")) return is_word(after, "fn");
+  if (is_word(t, "fn") || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || is_word(t, "error") || is_word(t, "const") || is_word(t, "type")) return after->kind == T_NAME;
+  return is_word(t, "import") || is_word(t, "export") || ((is_word(t, "test") || is_word(t, "page")) && after->kind == T_STRING);
+}
+
 static Node *parse_block(void) {
   Node *block = node(N_BLOCK, peek()->loc);
   int cap = 0;
   go_deeper();
+  if (!is('{') && !help_for_word(peek())) expect_token('{', "`{`", "Put the code of this part between { and }.");
   expect_token('{', "`{`", NULL);
   for (skip_newlines(); !is('}'); skip_newlines()) {
+    if (starts_new_part()) fatal_at(block->loc, text_format("Add } where this part ends, before `%s` on line %d.", peek()->text, line_of(peek()->loc.pos)), "This `{` has no matching `}`");
     if (is(T_EOF)) fatal_at(block->loc, "Add } where this part ends.", "This `{` has no matching `}`");
     int outer = operators;
     operators = 0;
-    LIST_ADD(block->items, block->item_count, cap, parse_statement());
+    add_line(block, &cap, parse_statement());
     operators = outer;
     if (!is(T_NEWLINE) && !is('}') && !is(T_EOF)) {
-      const char *help = help_for_word(peek());
+      const char *help = is(',') ? "To give back more than one value, use a list or a class." : help_for_word(peek());
       fatal_at(peek()->loc, help ? help : "Put the next statement on a new line.", "Unexpected %s", describe(peek()));
     }
   }
@@ -686,9 +1093,41 @@ static Default *parse_default(const Token *name, Type *type) {
   *d = (Default){.type = type, .loc = name->loc, .name = name->text, .id = program->default_count};
   d->value = parse_value();
   operators = outer;
-  LIST_ADD(program->defaults, program->default_count, program->default_cap, d);
+  if (!param_count) LIST_ADD(program->defaults, program->default_count, program->default_cap, d); // otherwise its copies are added
   return d;
 }
+
+// The <T, U: Shape> after the name of a function or class.
+static void parse_params(void) {
+  static const char *const help = "Write it like: fn firstOr<T>(items: [T], other: T): T { }, or: class Page<T> { }";
+  int cap = 0;
+  Param *list = NULL;
+  int count = 0;
+  next(); // <
+  while (!is('>')) {
+    Token *t = expect_name("a name for the type");
+    if (t->text[0] < 'A' || t->text[0] > 'Z') fatal_at(t->loc, help, "The name of a type in < > starts with a capital letter, like `T`");
+    for (int i = 0; i < count; i++) if (!strcmp(list[i].name, t->text)) fatal_at(t->loc, NULL, "`%s` is written twice", t->text);
+    Param p = {.name = t->text, .loc = t->loc, .type = mem(sizeof(Type))};
+    *p.type = (Type){.kind = TY_PARAM, .name = t->text, .loc = t->loc, .file = file};
+    if (take(':')) {
+      Token *limit = expect_name("the name of a class or interface");
+      p.limit = named_type(limit->text, limit->loc, file_with(limit->text));
+    }
+    LIST_ADD(list, count, cap, p);
+    if (!take(',')) break;
+  }
+  if (!count) fatal_at(peek()->loc, help, "There is no name between `<` and `>`");
+  expect_token('>', "`,` or `>`", help);
+  params = list;
+  param_count = count;
+}
+
+// The group around the part that is read now, or NULL.
+typedef struct { const char *path; Fn allow; } Group;
+static Group *group;
+
+#include "server_parse.h"
 
 static void parse_inputs(Fn *fn) {
   int cap = 0;
@@ -696,8 +1135,12 @@ static void parse_inputs(Fn *fn) {
   while (!is(')')) {
     Token *t = expect_name("an input name");
     Input input = {.name = t->text, .loc = t->loc};
+    static const char *const basic[] = {"int", "float", "decimal", "bool", "string"};
+    for (size_t i = 0; is(T_NAME) && i < sizeof basic / sizeof *basic; i++)
+      if (is_word(t, basic[i])) fatal_at(t->loc, text_format("Write it like: %s: %s", peek()->text, t->text), "The name of an input comes before its type");
     if (!take(':')) fatal_at(t->loc, text_format("Write it like: %s: int", t->text), "The input `%s` needs a type", t->text);
     input.type = parse_type();
+    if (fn->is_api || fn->is_page) input.rules = parse_rules();
     if (take('=')) input.fallback = parse_default(t, input.type);
     else if (!fn->is_api && !fn->is_page && fn->input_count && fn->inputs[fn->input_count - 1].fallback)
       fatal_at(t->loc, "Put inputs with default values at the end.", "An input without a default value cannot come after one with a default");
@@ -706,6 +1149,8 @@ static void parse_inputs(Fn *fn) {
   }
   expect_token(')', "`,` or `)`", NULL);
 }
+
+static bool in_server_fn, allow_params;
 
 static Fn *parse_fn(bool has_body) {
   bool is_async = take_word("async");
@@ -716,14 +1161,21 @@ static Fn *parse_fn(bool has_body) {
   fn->name = name->text;
   fn->loc = name->loc;
   fn->result = &type_nothing;
+  if (is('<')) {
+    if (!allow_params) fatal_at(peek()->loc, "Make a normal `fn` outside the class or page, like: fn firstOr<T>(items: [T], other: T): T { }", "This kind of function cannot have types in < >");
+    parse_params();
+    fn->params = params;
+    fn->param_count = param_count;
+  }
   if (!is('(')) expect_token('(', "`(`", "Write it like: fn name() { }");
   parse_inputs(fn);
   if (is('-')) fatal_at(peek()->loc, "Write the result type after `:`, like: fn add(a: int): int { }", "`->` is not used here");
   if (take(':')) fn->result = parse_type();
+  else if (is(T_NAME) && !is_word(peek(), "fails") && !is_word(peek(), "allow")) fatal_at(peek()->loc, text_format("Write it like: fn %s(): %s { }", fn->name, peek()->text), "The result type comes after `:`");
   fn->fails = take_word("fails");
   if (fn->fails && is(':')) fatal_at(peek()->loc, text_format("Write it like: fn %s(): int fails { }", fn->name), "`fails` comes after the result type");
   if (has_body) fn->body = parse_block();
-  else if (is('{')) fatal_at(peek()->loc, "Write only the first line, like: fn price(): decimal", "A function in an interface has no code");
+  else if (is('{') && !in_server_fn) fatal_at(peek()->loc, "Write only the first line, like: fn price(): decimal", "A function in an interface has no code");
   return fn;
 }
 
@@ -741,20 +1193,46 @@ static bool take_modifier(const char *word) {
   return true;
 }
 
+// get area: int { return this.width * this.height }
+static Fn *parse_getter(bool has_body) {
+  static const char *const help = "Write it like: get area: int { return this.width * this.height }";
+  next();
+  Token *name = expect_name("a name");
+  Fn *fn = mem(sizeof *fn);
+  *fn = (Fn){.name = name->text, .loc = name->loc, .is_getter = true};
+  if (is('(')) fatal_at(peek()->loc, text_format("%s. Or make it a function: fn %s(...)", help, fn->name), "A `get` has no inputs");
+  expect_token(':', "`:` and a type", help);
+  fn->result = parse_type();
+  if (is_word(peek(), "fails")) fatal_at(peek()->loc, text_format("Make it a function: fn %s(): %s fails { }", fn->name, fn->result->name), "A `get` cannot fail");
+  if (has_body) fn->body = parse_block();
+  else if (is('{')) fatal_at(peek()->loc, "Write only the first line, like: get area: int", "A `get` in an interface has no code");
+  return fn;
+}
+
 static Class *parse_class(void) {
   Class *c = mem(sizeof *c);
-  c->is_interface = is_word(next(), "interface");
-  Name name = parse_class_name(c->is_interface ? "an interface name" : "a class name");
+  Token *start_word = next();
+  c->is_interface = is_word(start_word, "interface");
+  c->is_error = is_word(start_word, "error");
+  Name name = parse_class_name(c->is_interface ? "an interface name" : c->is_error ? "a name for the error" : "a class name");
   c->name = name.name;
   c->loc = name.loc;
-  c->type = named_type(name.name, name.loc);
+  if (!is('<')) c->type = named_type(name.name, name.loc, file); // only the copies of a class with < > have a type
   c->make.name = name.name;
   c->make.loc = name.loc;
   int cap = 0;
+  if (is('<')) {
+    if (c->is_interface || c->is_error) fatal_at(peek()->loc, "Only a `fn` and a `class` can have them.", "%s cannot have types in < >", c->is_error ? "An error" : "An interface");
+    parse_params();
+    c->params = params;
+    c->param_count = param_count;
+  }
+  if (c->is_error && (is_word(peek(), "extends") || is_word(peek(), "implements"))) fatal_at(peek()->loc, "Write only the fields: error OutOfStock { product: string }", "An error has no parent");
   if (is('(')) fatal_at(peek()->loc, "Write the fields inside { }, like: name: string", "A class has no list of inputs");
   if (!c->is_interface && take_word("extends")) {
     c->parent_name = parse_class_name("a class name");
     if (is(',')) fatal_at(peek()->loc, "Use interfaces for the others: class A extends B implements C, D", "A class can only have one parent");
+    if (is('<')) fatal_at(peek()->loc, "Keep an object of it in a field, like: page: Page<string>", "A parent cannot have types in < >");
   }
   if (!c->is_interface && take_word("implements"))
     do LIST_ADD(c->interface_names, c->interface_count, cap, parse_class_name("an interface name")); while (take(','));
@@ -763,10 +1241,38 @@ static Class *parse_class(void) {
   for (skip_newlines(); !is('}'); skip_newlines()) {
     if (is(T_EOF)) fatal_at(open, "Add } where this part ends.", "This `{` has no matching `}`");
     Token *start = peek();
-    if (take_modifier("secret")) not_built(start->loc, "`secret`", 4);
+    bool is_secret = take_modifier("secret");
     bool is_private = take_modifier("private"), is_override = take_modifier("override");
     if (!is_private) is_private = take_modifier("private");
+    const Token *word = is_word(peek(), "fn") ? peek_after() : peek();
+    if (is_word(word, "constructor") || is_word(word, "__construct") || is_word(word, "__init__"))
+      fatal_at(word->loc, text_format("Write only the fields, like: name: string. Then make an object with: %s(\"Ali\")", c->name), "A class has no constructor to write");
+    if (is_word(peek(), "public") && peek_after()->kind != ':')
+      fatal_at(peek()->loc, "Leave it out. Everything is public, unless you write `private`.", "`public` is not a word of this language");
+    if (is_word(peek(), "static") && (is_word(peek_after(), "fn") || is_word(peek_after(), "async"))) {
+      if (is_secret || is_override) fatal_at(start->loc, NULL, "`%s` cannot be used before `static`", start->text);
+      if (c->is_interface) fatal_at(start->loc, "Put it in a class.", "An interface cannot have a `static fn`");
+      if (c->param_count) fatal_at(start->loc, "Make a normal function outside the class, like: fn square<T>(...)", "A class with types in < > cannot have a `static fn`");
+      next();
+      Fn *fn = parse_fn(true);
+      fn->owner = c;
+      fn->is_private = is_private;
+      fn->name = text_format("%s.%s", c->name, fn->name);
+      LIST_ADD(c->statics, c->static_count, c->static_cap, fn);
+      LIST_ADD(program->fns, program->fn_count, program->fn_cap, fn);
+    } else if (is_word(peek(), "static") && peek_after()->kind != ':')
+      fatal_at(peek()->loc, "For a fixed value, write `const` outside the class, like: const maxSize = 50", "Only a function can be `static`");
+    else if (is_word(peek(), "get") && peek_after()->kind == T_NAME) {
+      if (is_secret) fatal_at(start->loc, NULL, "`secret` is only for fields");
+      Fn *fn = parse_getter(!c->is_interface);
+      fn->class = c;
+      fn->is_private = is_private;
+      fn->is_override = is_override;
+      if (c->is_interface && (is_private || is_override)) fatal_at(start->loc, NULL, "`%s` cannot be used in an interface", start->text);
+      LIST_ADD(c->methods, c->method_count, c->method_cap, fn);
+    } else
     if (is_word(peek(), "fn") || (is_word(peek(), "async") && is_word(peek_after(), "fn"))) {
+      if (is_secret) fatal_at(start->loc, NULL, "`secret` is only for fields");
       Fn *fn = parse_fn(!c->is_interface);
       fn->class = c;
       fn->is_private = is_private;
@@ -776,9 +1282,11 @@ static Class *parse_class(void) {
     } else {
       if (c->is_interface) fatal_at(start->loc, "Write only functions, like: fn price(): decimal", "An interface lists functions, but this is %s", describe(start));
       if (is_override) fatal_at(start->loc, NULL, "`override` is only for functions");
+      if (is_secret && is_private) fatal_at(start->loc, "Write only `secret`.", "A field cannot be `secret` and `private`");
       if (is_word(peek(), "let")) fatal_at(peek()->loc, "Write only the name and type, like: name: string", "`let` is not used for fields");
       Field *f = mem(sizeof *f);
       f->is_private = is_private;
+      f->is_secret = is_secret;
       f->is_var = take_word("var");
       f->class = c;
       Token *t = expect_name("a field or a function");
@@ -803,12 +1311,27 @@ static Enum *parse_enum(void) {
   Name name = parse_class_name("an enum name");
   e->name = name.name;
   e->loc = name.loc;
-  e->type = named_type(name.name, name.loc);
+  e->type = named_type(name.name, name.loc, file);
+  if (is('<')) fatal_at(peek()->loc, "Only a `fn` and a `class` can have them.", "An enum cannot have types in < >");
   int cap = 0;
   Loc open = peek()->loc;
   expect_token('{', "`{`", NULL);
   for (skip_newlines(); !is('}'); skip_newlines()) {
     if (is(T_EOF)) fatal_at(open, "Add } where this part ends.", "This `{` has no matching `}`");
+    if (is_word(peek(), "fn") || (is_word(peek(), "async") && is_word(peek_after(), "fn"))) {
+      Fn *fn = parse_fn(true);
+      Input *inputs = mem(sizeof *inputs * (size_t)(fn->input_count + 1));
+      inputs[0] = (Input){.name = "this", .loc = fn->loc, .type = e->type};
+      for (int i = 0; i < fn->input_count; i++) inputs[i + 1] = fn->inputs[i];
+      fn->inputs = inputs;
+      fn->input_count++;
+      fn->of_enum = e;
+      fn->name = text_format("%s.%s", e->name, fn->name);
+      LIST_ADD(e->fns, e->fn_count, e->fn_cap, fn);
+      LIST_ADD(program->fns, program->fn_count, program->fn_cap, fn);
+      if (!is(T_NEWLINE) && !is('}') && !is(T_EOF)) fatal_at(peek()->loc, "Put each choice and function on its own line.", "Unexpected %s", describe(peek()));
+      continue;
+    }
     Token *t = expect_name("a choice");
     Choice choice = {.name = t->text, .loc = t->loc};
     choice.make.name = text_format("%s.%s", e->name, t->text);
@@ -831,7 +1354,7 @@ static Enum *parse_enum(void) {
 
 // table notes of Note { id: auto }
 static Table *parse_table(void) {
-  static const char *const help = "The choices are: auto, unique, max 255, references other_table";
+  static const char *const help = "The choices are: auto, unique, max 255, references other_table, owner, now, index, was oldName, removed";
   next();
   Table *table = mem(sizeof *table);
   Token *name = expect_name("a table name");
@@ -840,17 +1363,35 @@ static Table *parse_table(void) {
   if (!take_word("of")) fatal_at(peek()->loc, "Write it like: table notes of Note { id: auto }", "Expected `of`, but found %s", describe(peek()));
   table->class_name = parse_class_name("a class name");
   Loc open = peek()->loc;
-  int cap = 0;
+  int cap = 0, index_cap = 0;
   expect_token('{', "`{`", "Write it like: table notes of Note { id: auto }");
   for (skip_newlines(); !is('}'); skip_newlines()) {
     if (is(T_EOF)) fatal_at(open, "Add } where this part ends.", "This `{` has no matching `}`");
     Token *t = expect_name("a field of the class");
+    if (is('(') && (is_word(t, "index") || is_word(t, "unique"))) {
+      TableIndex index = {.is_unique = is_word(t, "unique")};
+      int name_cap = 0;
+      next();
+      do {
+        Token *field = expect_name("a field of the class");
+        LIST_ADD(index.names, index.count, name_cap, ((Name){field->text, field->loc}));
+      } while (take(','));
+      expect_token(')', "`)`", "Write it like: index(userId, createdAt)");
+      LIST_ADD(table->indexes, table->index_count, index_cap, index);
+      if (!is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each line of the table on its own line.", "Unexpected %s", describe(peek()));
+      continue;
+    }
     TableField f = {.name = t->text, .loc = t->loc};
     expect_token(':', "`:`", "Write it like: id: auto");
     do {
       Token *option = peek();
       if (take_word("auto")) f.is_auto = true;
       else if (take_word("unique")) f.is_unique = true;
+      else if (take_word("owner")) f.is_owner = true;
+      else if (take_word("now")) f.is_now = true;
+      else if (take_word("index")) f.is_index = true;
+      else if (take_word("removed")) f.is_removed = true;
+      else if (take_word("was")) f.was = expect_name("the old name of the field")->text;
       else if (take_word("max")) {
         Token *number = peek();
         expect_token(T_INT, "a number", "Write it like: max 255");
@@ -900,12 +1441,62 @@ static const char *parse_path(void) {
   return path.data;
 }
 
-static void parse_allow(void) {
+static const char *in_group(const char *path) { return !group || !*group->path ? path : strcmp(path, "/") ? text_format("%s%s", group->path, path) : group->path; }
+
+static void parse_allow(Fn *fn) {
   static const char *const help = "Write one of these before the `{`: allow public, allow user, allow role(\"admin\")";
+  if (group) {
+    if (is_word(peek(), "allow")) fatal_at(peek()->loc, "Remove it. Or put this part outside the group, with its own `allow`.", "The group already says who can use this");
+    if (group->allow.needs_token && fn->is_page) fatal_at(fn->loc, "Put the page outside the group. A browser signs in with a cookie, so a page needs `allow user`.", "A page cannot be in a group with `allow token`");
+    fn->needs_user = group->allow.needs_user;
+    fn->needs_token = group->allow.needs_token;
+    fn->role = group->allow.role;
+    fn->allow_loc = group->allow.allow_loc;
+    return;
+  }
   if (!is_word(peek(), "allow")) fatal_at(peek()->loc, help, "Say who can use this, with `allow`");
   next();
-  if (is_word(peek(), "user") || is_word(peek(), "role")) not_built(peek()->loc, text_format("`allow %s`", peek()->text), 4);
-  if (!take_word("public")) fatal_at(peek()->loc, help, "Expected who can use this, but found %s", describe(peek()));
+  fn->allow_loc = peek()->loc;
+  if (take_word("user")) {
+    fn->needs_user = true;
+  } else if (is_word(peek(), "token")) {
+    if (fn->is_page) fatal_at(peek()->loc, "Write: allow user", "A browser does not send a token when it opens a page");
+    if (fn->is_server) fatal_at(peek()->loc, "Write: allow user", "A `server fn` is called by the pages of this website, and they have no token");
+    next();
+    fn->needs_user = fn->needs_token = true;
+  } else if (take_word("role")) {
+    expect_token('(', "`(`", help);
+    Token *t = peek();
+    if (t->kind != T_STRING || t->part_count > 1 || (t->part_count && !t->parts[0].text)) fatal_at(t->loc, help, "Expected the name of a role as plain text, but found %s", describe(t));
+    next();
+    fn->needs_user = true;
+    fn->role = t->part_count ? t->parts[0].text : "";
+    if (!*fn->role) fatal_at(t->loc, help, "The name of the role is empty");
+    expect_token(')', "`)`", help);
+  } else if (!take_word("public")) fatal_at(peek()->loc, help, "Expected who can use this, but found %s", describe(peek()));
+}
+
+// layout (content: html) { }   and   sitemap { return ["/notes/1"] }
+static Route *parse_special(void) {
+  Route *r = mem(sizeof *r);
+  Fn *fn = r->fn = mem(sizeof *fn);
+  Token *word = next();
+  r->loc = r->path_loc = fn->loc = word->loc;
+  r->method = "GET";
+  r->path = "";
+  r->special = is_word(word, "layout") ? ROUTE_LAYOUT : ROUTE_SITEMAP;
+  fn->name = word->text;
+  fn->fails = true;
+  fn->is_page = r->special == ROUTE_LAYOUT;
+  fn->is_api = !fn->is_page;
+  fn->result = fn->is_page ? &type_nothing : list_of(&type_string);
+  if (fn->is_page) parse_inputs(fn);
+  if (!is('{')) expect_token('{', "`{`", fn->is_page ? "Write it like: layout (content: html) { raw(html\"<main>{content}</main>\") }" : "Write it like: sitemap { return [\"/notes/1\"] }");
+  in_screen = fn->is_page;
+  fn->body = parse_block();
+  in_screen = false;
+  uses_web = true;
+  return r;
 }
 
 // api GET "/notes/{id}" (id: int): Note fails allow public { }
@@ -928,71 +1519,419 @@ static Route *parse_route(void) {
     if (!r->method) fatal_at(t->loc, "Use GET, POST, PUT, PATCH or DELETE, like: api GET \"/notes\" (): [Note] allow public { }", "Expected a method, but found %s", describe(t));
   }
   r->path_loc = peek()->loc;
-  r->path = parse_path();
-  fn->name = text_format("%s %s", fn->is_page ? "page" : r->method, r->path);
+  if (fn->is_page && is(T_INT)) { // page 404 (): what people see when something is wrong
+    Token *t = next();
+    static const char *const known[] = {"400", "403", "404", "500"};
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
+      if (!strcmp(t->text, known[i])) r->special = 100 * (known[i][0] - '0') + known[i][2] - '0';
+    if (!r->special) fatal_at(t->loc, "Use 404 (not found), 500 (a mistake in the program), 400 (fail PublicError) or 403 (not allowed).", "There is no page for %s", t->text);
+    r->path = "";
+  } else r->path = in_group(parse_path());
+  fn->name = r->special ? text_format("page %d", r->special) : text_format("%s %s", fn->is_page ? "page" : r->method, r->path);
   if (!is('(')) expect_token('(', "`(`", fn->is_page ? "Write it like: page \"/\" () allow public { }" : "Write it like: api GET \"/notes\" (): [Note] allow public { }");
   parse_inputs(fn);
   if (is(':') && fn->is_page) fatal_at(peek()->loc, "Remove the type. A page shows things with heading(...), text(...) and others.", "A page does not give a value back");
-  if (take(':')) fn->result = parse_type();
+  parse_answer_type(r);
   fn->fails = take_word("fails") || fn->is_page;
   if (fn->is_api && is(':')) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes after the result type");
-  parse_allow();
+  parse_allow(fn);
+  parse_route_options(r);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes before `allow`");
+  in_screen = fn->is_page;
   fn->body = parse_block();
+  in_screen = false;
   uses_web = true;
   return r;
 }
 
-static Fn *parse_test(void) {
+// server fn addNote(text: string) fails allow public { }
+static Route *parse_server_fn(void) {
+  Route *r = mem(sizeof *r);
+  Token *word = next();
+  in_server_fn = true;
+  Fn *fn = r->fn = parse_fn(false);
+  in_server_fn = false;
+  *r = (Route){.is_call = true, .method = "POST", .path = "", .loc = word->loc, .path_loc = fn->loc, .fn = fn};
+  fn->is_server = fn->is_async = true;
+  parse_allow(fn);
+  if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: server fn save(text: string) fails allow public { }", "`fails` comes before `allow`");
+  fn->body = parse_block();
+  uses_web = program->uses_env = true;
+  return r;
+}
+
+#include "server_parse_more.h"
+#include "group_parse.h"
+
+// view Card(title: string) { }
+static Fn *parse_view(void) {
+  next();
+  Token *name = expect_name("a name for the view");
+  Fn *fn = mem(sizeof *fn);
+  *fn = (Fn){.name = name->text, .loc = name->loc, .result = &type_nothing, .is_view = true};
+  if (!is('(')) expect_token('(', "`(`", "Write it like: view Card(title: string) { }");
+  parse_inputs(fn);
+  if (!is('{')) fatal_at(peek()->loc, "Write it like: view Card(title: string) { }", "Expected `{`, but found %s", describe(peek()));
+  in_screen = true;
+  fn->body = parse_block();
+  in_screen = false;
+  uses_web = true;
+  return fn;
+}
+
+// ---------- Styles ----------
+
+// Reads `name: value` in a style or theme.
+static Arg parse_look(const char *example) {
+  Token *t = expect_name("a name");
+  Arg arg = {.name = t->text, .loc = t->loc};
+  expect_token(':', "`:`", example);
+  skip_newlines();
+  arg.value = parse_value();
+  return arg;
+}
+
+static void end_look(void) {
+  if (!take(',') && !is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each one on its own line, or write a comma between them.", "Unexpected %s", describe(peek()));
+}
+
+static void parse_style_part(Style *s, int *cap, int op, int pixels, bool inside) {
+  static const char *const help = "Write it like: style card { padding: 4 }";
+  int at = s->part_count, arg_cap = 0;
+  Loc open = peek()->loc;
+  expect_token('{', "`{`", help);
+  LIST_ADD(s->parts, s->part_count, *cap, ((StylePart){.op = op, .pixels = pixels}));
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    if (is(T_EOF)) fatal_at(open, "Add } where this part ends.", "This `{` has no matching `}`");
+    Token *t = peek();
+    if (is_word(t, "hover") && peek_after()->kind == '{') {
+      if (inside) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`hover` cannot be inside `hover` or `when`");
+      next();
+      parse_style_part(s, cap, T_NAME, 0, true);
+    } else if (is_word(t, "when") && peek_after()->kind != ':') {
+      static const char *const example = "Write it like: when width < 600 { padding: 2 }";
+      if (inside) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`when` cannot be inside `hover` or `when`");
+      next();
+      if (!take_word("width")) fatal_at(peek()->loc, example, "Expected `width`, but found %s", describe(peek()));
+      Token *compare = next(), *size = peek();
+      if (compare->kind != '<' && compare->kind != '>' && compare->kind != T_LE && compare->kind != T_GE) fatal_at(compare->loc, example, "Expected `<` or `>`, but found %s", describe(compare));
+      expect_token(T_INT, "a number of pixels", example);
+      int n = 0;
+      for (const char *c = size->text; *c && n <= 100000; c++) n = n * 10 + (*c - '0');
+      if (n < 1 || n > 100000) fatal_at(size->loc, example, "The width must be from 1 to 100000 pixels");
+      parse_style_part(s, cap, compare->kind, n, true);
+    } else {
+      Arg arg = parse_look(help);
+      StylePart *part = &s->parts[at]; // the list can have moved
+      LIST_ADD(part->args, part->arg_count, arg_cap, arg);
+    }
+    end_look();
+  }
+  next();
+}
+
+static Style *parse_style(void) {
+  next();
+  Style *s = mem(sizeof *s);
+  Token *name = expect_name("a name for the style");
+  int cap = 0;
+  s->name = name->text;
+  s->loc = name->loc;
+  parse_style_part(s, &cap, 0, 0, false);
+  return s;
+}
+
+// theme { primary: "#2456e6", radius: 3 }
+static void parse_theme(void) {
+  Token *t = next();
+  int cap = 0;
+  if (program->theme_loc.len) fatal_at(t->loc, "Put everything in one `theme`.", "There is already a `theme`");
+  program->theme_loc = t->loc;
+  next(); // {
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    if (is(T_EOF)) fatal_at(t->loc, "Add } where this part ends.", "This `{` has no matching `}`");
+    LIST_ADD(program->theme, program->theme_count, cap, parse_look("Write it like: theme { primary: \"#2456e6\" }"));
+    end_look();
+  }
+  next();
+}
+
+// translate "ur" { "Welcome" => "..." }
+static void parse_translate(void) {
+  static const char *const help = "Write it like: translate \"ur\" { \"Welcome\" => \"...\" }";
+  Token *t = next(), *code = next();
+  Language l = {.loc = code->loc};
+  if (code->part_count != 1 || !code->parts[0].text) fatal_at(code->loc, help, "The code of a language cannot have values in it");
+  l.code = code->parts[0].text;
+  if (!is('{')) fatal_at(peek()->loc, help, "Expected `{`, but found %s", describe(peek()));
+  next();
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    Translation line = {0};
+    if (is(T_EOF)) fatal_at(t->loc, "Add } where this part ends.", "This `{` has no matching `}`");
+    if (!is(T_STRING)) fatal_at(peek()->loc, help, "Expected a text, but found %s", describe(peek()));
+    line.from = parse_string(next(), N_STRING);
+    if (!take(T_ARROW)) fatal_at(peek()->loc, help, "Expected `=>`, but found %s", describe(peek()));
+    skip_newlines();
+    if (!is(T_STRING)) fatal_at(peek()->loc, help, "Expected the translated text, but found %s", describe(peek()));
+    line.to = parse_string(next(), N_STRING);
+    LIST_ADD(l.texts, l.text_count, l.text_cap, line);
+    if (!take(',') && !is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each text on its own line.", "Unexpected %s", describe(peek()));
+  }
+  next();
+  uses_web = true;
+  LIST_ADD(program->languages, program->language_count, program->language_cap, l);
+}
+
+static void parse_offline(void) {
+  next();
+  Token *path = next();
+  if (path->part_count != 1 || !path->parts[0].text) fatal_at(path->loc, "Write it like: offline \"/notes\"", "The address of an offline page cannot have values in it");
+  LIST_ADD(program->offline, program->offline_count, program->offline_cap, ((Offline){path->parts[0].text, path->loc}));
+}
+
+// test "name" { }, or change "name" { }
+static Fn *parse_test(bool is_test) {
   Token *t = (next(), next());
-  if (t->part_count != 1 || !t->parts[0].text) fatal_at(t->loc, "Use plain text for the name.", "A test name cannot have values in it");
+  if (t->part_count != 1 || !t->parts[0].text) fatal_at(t->loc, "Use plain text for the name.", "%s name cannot have values in it", is_test ? "A test" : "This");
   Fn *fn = mem(sizeof *fn);
   fn->name = t->parts[0].text;
   fn->loc = t->loc;
   fn->result = &type_nothing;
-  fn->is_test = true;
+  fn->is_test = is_test;
+  fn->is_change = !is_test;
   fn->body = parse_block();
   return fn;
 }
 
-Program *parse(void) {
-  Program *p = program = mem(sizeof *p);
-  Fn *loose = NULL; // code outside functions becomes `main`
-  int loose_cap = 0;
-  tokens = lex(0, source.len, false, &token_count);
-  now = depth = height = operators = 0;
-  types_start();
+// ---------- Files ----------
+
+#define IMPORT_HELP "Write it like: import { total } from \"./shop.an\""
+
+// The name of a file, seen from the folder of the main file. A program only uses files from
+// that folder and the folders in it, so opening a program never reads other files of the computer.
+static const char *import_name(const Token *t) {
+  static const char *const devices[] = {"con", "prn", "aux", "nul", "com", "lpt"};
+  static const char *const help = "Write a path that starts with ./ or ../ and ends with " LANG_EXT ", like: \"./shop" LANG_EXT "\" or \"./parts/shop" LANG_EXT "\"";
+  const char *path = t->part_count == 1 ? t->parts[0].text : NULL;
+  if (!path) fatal_at(t->loc, help, "The path of a file must be plain text");
+  size_t len = strlen(path), ext = strlen(LANG_EXT);
+  if (strncmp(path, "./", 2) && strncmp(path, "../", 3)) fatal_at(t->loc, help, "The path of a file must start with `./` or `../`");
+  if (len <= ext + 2 || strcmp(path + len - ext, LANG_EXT)) fatal_at(t->loc, help, "The path of a file must end with `" LANG_EXT "`");
+  if (len > 1000) fatal_at(t->loc, NULL, "This path is too long");
+  for (const char *c = path; *c; c++)
+    if ((unsigned char)*c < 32 || *c == 127 || strchr("\\:*?\"<>|", *c)) fatal_at(t->loc, help, "`%s` cannot be used in a path", *c < 32 || *c == 127 ? "A control letter" : text_copy(c, 1));
+  const char *own = files[file].name, *slash = strrchr(own, '/');
+  size_t used = slash ? (size_t)(slash + 1 - own) : 0;
+  char *name = mem(used + len + 1);
+  memcpy(name, own, used);
+  for (const char *part = path[1] == '.' ? path : path + 2;; part++) {
+    size_t n = strcspn(part, "/"), base = strcspn(part, "./"), k = 0;
+    for (size_t i = 0; i < sizeof devices / sizeof *devices; i++) {
+      for (k = 0; k < 3 && k < base && (part[k] | 32) == devices[i][k]; k++) {}
+      if (k == 3 && (i < 4 ? base == 3 : base == 4 || (base == 5 && (unsigned char)part[3] >= 0x80))) fatal_at(t->loc, "Choose another name.", "Windows does not allow a file with this name");
+    }
+    if (n == 2 && !memcmp(part, "../", 3)) {
+      if (!used) fatal_at(t->loc, "A program can only use files in the folder of its main file, and in the folders inside it.", "This path leaves the folder of the main file");
+      for (used--; used && name[used - 1] != '/'; used--) {}
+      part += n;
+      continue;
+    }
+    if (!n || part[0] == '.' || part[0] == ' ' || part[n - 1] == '.' || part[n - 1] == ' ') fatal_at(t->loc, help, "This path is not correct");
+    memcpy(name + used, part, n);
+    used += n;
+    if (!part[n]) break;
+    name[used++] = '/';
+    part += n;
+  }
+  name[used] = 0;
+  return name;
+}
+
+static bool same_letters(const char *a, const char *b) {
+  for (; *a && *b; a++, b++)
+    if (*a != *b && ((*a | 32) != (*b | 32) || (*a | 32) < 'a' || (*a | 32) > 'z')) return false;
+  return *a == *b;
+}
+
+// The number of the file. It is read when it is new.
+static int find_file(const char *name, Loc loc) {
+  if (same_letters(files[0].name, name)) return 0; // its name can be typed in another way in the terminal
+  for (int i = 1; i < file_count; i++)
+    if (!strcmp(files[i].name, name)) return i;
+  int len = 0;
+  file_tip = NULL;
+  const char *problem = "Files cannot be imported here", *text = read_import ? read_import(name, &len, &problem) : NULL;
+  if (!text) fatal_at(loc, file_tip ? file_tip : "Check the name and the folder. The path starts at the folder of this file.", "`%s`: %s", name, problem);
+  if (file_count >= 1000 || len > 100000000 - source.len) fatal_at(loc, NULL, "This program has too much code");
+  return add_file(text_format("%.*s%s", (int)(strlen(source.path) - strlen(files[0].name)), source.path, name), name, text, len);
+}
+
+// import { total, Product } from "./shop.an"
+static void parse_import(void) {
+  next();
+  if (!is('{')) fatal_at(peek()->loc, IMPORT_HELP, "Expected `{`, but found %s", describe(peek()));
+  next();
+  int first = program->import_count;
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    Token *t = expect_name("a name to import");
+    for (int i = first; i < program->import_count; i++)
+      if (!strcmp(program->imports[i].name, t->text)) fatal_at(t->loc, NULL, "`%s` is written twice", t->text);
+    LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = t->text, .loc = t->loc, .file = file}));
+    if (is_word(peek(), "as")) fatal_at(peek()->loc, "Use the name that it has in its own file.", "An imported name cannot be changed");
+    skip_newlines();
+    if (!take(',') && !is('}')) fatal_at(peek()->loc, IMPORT_HELP, "Expected `,` or `}`, but found %s", describe(peek()));
+  }
+  if (program->import_count == first) fatal_at(peek()->loc, IMPORT_HELP, "There is no name to import");
+  next();
+  if (!take_word("from")) fatal_at(peek()->loc, IMPORT_HELP, "Expected `from`, but found %s", describe(peek()));
+  Token *path = peek();
+  if (path->kind != T_STRING) fatal_at(path->loc, IMPORT_HELP, "Expected the path of a file, but found %s", describe(path));
+  next();
+  int from = find_file(import_name(path), path->loc);
+  if (from == file) fatal_at(path->loc, "Remove it. Everything in this file can already be used here.", "A file cannot import from itself");
+  for (int i = first; i < program->import_count; i++) program->imports[i].from = from;
+}
+
+// const taxRate: decimal = 0.17
+static Constant *parse_constant(void) {
+  next();
+  Token *name = expect_name("a name");
+  Constant *c = mem(sizeof *c);
+  c->name = name->text;
+  c->loc = name->loc;
+  if (take(':')) c->type = parse_type();
+  expect_token('=', "`=` and a value", "Write it like: const maxItems = 50");
+  skip_newlines();
+  operators = 0;
+  c->value = parse_value();
+  return c;
+}
+
+static bool calls_main(const Fn *loose) {
+  const Node *n = loose->body->items[0];
+  return n->kind == N_EXPR && n->a->kind == N_CALL && !strcmp(n->a->name, "main");
+}
+
+static void parse_file(void) {
+  Program *p = program;
+  static Fn *loose; // code outside functions becomes `main`
+  static int loose_cap;
+  if (!file) loose = NULL, loose_cap = 0;
+  tokens = lex(files[file].start, files[file].end, false, &token_count);
+  now = depth = height = operators = param_count = 0;
+  in_screen = allow_params = false;
+  own_json = makes_json(tokens, token_count);
+  group = NULL;
+  bool only_imports = true;
   for (skip_newlines(); !is(T_EOF); skip_newlines()) {
     Token *t = peek();
+    if (is_word(t, "import")) {
+      if (!only_imports) fatal_at(t->loc, "Move this line to the top.", "`import` must be at the top of the file, before all other code");
+      parse_import();
+      if (!is(T_NEWLINE) && !is(T_EOF)) fatal_at(peek()->loc, "Put the next part on a new line.", "Unexpected %s", describe(peek()));
+      continue;
+    }
+    if (is('}')) fatal_at(t->loc, "Remove it, or add the missing `{` before it.", "This `}` has no matching `{`");
+    only_imports = false;
+    bool exported = is_word(t, "export");
+    if (exported) {
+      next();
+      t = peek();
+      bool can = is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_word(t, "view") && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      if (!can) fatal_at(t->loc, is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+    }
     int after = peek_after()->kind;
-    if (is_word(t, "fn") || (is_word(t, "async") && is_word(peek_after(), "fn"))) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_fn(true));
-    else if (is_word(t, "class") || is_word(t, "interface")) LIST_ADD(p->classes, p->class_count, p->class_cap, parse_class());
+    if (is_word(t, "fn") || (is_word(t, "async") && is_word(peek_after(), "fn"))) {
+      allow_params = true;
+      Fn *fn = parse_fn(true);
+      allow_params = false;
+      param_count = 0;
+      fn->is_exported = exported;
+      if (fn->param_count) LIST_ADD(p->generic_fns, p->generic_fn_count, p->generic_fn_cap, fn); else LIST_ADD(p->fns, p->fn_count, p->fn_cap, fn);
+    } else if (is_word(t, "class") || is_word(t, "interface") || (is_word(t, "error") && after == T_NAME)) {
+      Class *c = parse_class();
+      param_count = 0;
+      c->is_exported = exported;
+      if (c->param_count) LIST_ADD(p->generic_classes, p->generic_class_count, p->generic_class_cap, c); else LIST_ADD(p->classes, p->class_count, p->class_cap, c);
+    } else if (is_word(t, "const") && after == T_NAME) {
+      Constant *c = parse_constant();
+      c->is_exported = exported;
+      LIST_ADD(p->constants, p->constant_count, p->constant_cap, c);
+    }
+    else if (is_word(t, "type") && after == T_NAME && tokens[now + 2].kind == '=') {
+      Alias *alias = parse_alias();
+      alias->is_exported = exported;
+      LIST_ADD(p->aliases, p->alias_count, p->alias_cap, alias);
+    }
+    else if (is_word(t, "type") && after == T_NAME && tokens[now + 2].kind == '<') fatal_at(tokens[now + 2].loc, "Write a class with types in < >.", "Another name for a type cannot have types in < >");
     else if (is_word(t, "enum")) LIST_ADD(p->enums, p->enum_count, p->enum_cap, parse_enum());
-    else if (is_word(t, "test") && peek_after()->kind == T_STRING) LIST_ADD(p->tests, p->test_count, p->test_cap, parse_test());
+    else if (is_word(t, "test") && peek_after()->kind == T_STRING) LIST_ADD(p->tests, p->test_count, p->test_cap, parse_test(true));
+    else if (is_word(t, "job") && after == T_NAME) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_job());
+    else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) LIST_ADD(p->timed, p->timed_count, p->timed_cap, parse_every());
+    else if (is_word(t, "change") && after == T_STRING) {
+      LIST_ADD(p->changes, p->change_count, p->change_cap, parse_test(false));
+      p->uses_db = uses_web = true;
+    }
     else if (is_word(t, "table") && after == T_NAME) LIST_ADD(p->tables, p->table_count, p->table_cap, parse_table());
-    else if ((is_word(t, "page") && (after == T_STRING || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
+    else if (is_word(t, "style") && after == T_NAME) LIST_ADD(p->styles, p->style_count, p->style_cap, parse_style());
+    else if (is_word(t, "theme") && after == '{') parse_theme();
+    else if (is_word(t, "translate") && after == T_STRING) parse_translate();
+    else if (is_word(t, "offline") && after == T_STRING) parse_offline();
+    else if ((is_word(t, "sitemap") && after == '{') || (is_word(t, "layout") && after == '(' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == ':'))
+      LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
+    else if ((is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
+    else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
+    else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
+    else if (is_word(t, "group") && after == T_STRING) parse_group();
+    else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
+      LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
+      LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
+    } else if (is_word(t, "view") && after == T_NAME) LIST_ADD(p->views, p->view_count, p->view_cap, parse_view());
     else {
       if (t->kind == T_KEYWORD || after == T_NAME || after == T_KEYWORD || after == T_STRING) check_stage(t);
+      if (file) fatal_at(t->loc, "Put it inside a function, and call that from the main file.", "Only the file that is started can have code outside functions");
       if (!loose) {
         loose = mem(sizeof *loose);
         *loose = (Fn){.name = "main", .loc = t->loc, .result = &type_nothing, .body = node(N_BLOCK, t->loc), .is_loose = true};
       }
       operators = 0;
-      LIST_ADD(loose->body->items, loose->body->item_count, loose_cap, parse_statement());
+      add_line(loose->body, &loose_cap, parse_statement());
+    }
+    if (exported) {
+      if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
+      else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
+      else if (is_word(t, "view")) p->views[p->view_count - 1]->is_exported = true;
+      else if (is_word(t, "server") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
     }
     if (!is(T_NEWLINE) && !is(T_EOF)) {
       const char *help = help_for_word(peek());
       fatal_at(peek()->loc, help ? help : "Put the next part on a new line.", "Unexpected %s", describe(peek()));
     }
   }
-  for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
-  for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;
-  if (loose) {
+  if (!file && loose) {
     for (int i = 0; i < p->fn_count; i++)
       if (!strcmp(p->fns[i]->name, "main"))
-        fatal_at(loose->loc, "Move this code into `main`, or remove `fn main()`.", "This code is outside `main`, so it would never run");
+        fatal_at(loose->loc, calls_main(loose) ? "Remove this line. `main` starts by itself." : "Move this code into `main`, or remove `fn main()`.", "This code is outside `main`, so it would never run");
     LIST_ADD(p->fns, p->fn_count, p->fn_cap, loose);
+  }
+}
+
+Program *parse(void) {
+  Program *p = program = mem(sizeof *p);
+  types_start();
+  forget_aliases();
+  imported_from = NULL;
+  in_guard = false;
+  pending_count = taken_count = 0;
+  // An import adds a file to the end, so this also reads the files that other files need.
+  for (file = 0; file < file_count; file++) parse_file();
+  stream_is_class(p);
+  for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
+  for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;
+  for (int i = 0; i < p->route_count; i++) {
+    if (p->routes[i]->open) p->routes[i]->open->id = i;
+    if (p->routes[i]->close) p->routes[i]->close->id = i;
   }
   return p;
 }

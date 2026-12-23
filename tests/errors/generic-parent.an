@@ -1,0 +1,4 @@
+// expect: `P` has types in < >, so it cannot be a parent
+class P<T> { x: T }
+class Q extends P { y: int }
+fn main() { print(1) }

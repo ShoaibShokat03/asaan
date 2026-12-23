@@ -1,0 +1,9 @@
+// expect: `user` already exists
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+page "/login" () allow public { }
+page "/" (user: int) allow user { }

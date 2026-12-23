@@ -1,0 +1,2 @@
+// expect: `shadow` must be 0, 1, 2 or 3
+style a { shadow: 9 }

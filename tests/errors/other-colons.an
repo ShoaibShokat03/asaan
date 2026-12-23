@@ -1,0 +1,3 @@
+// expect: Use a dot, like: Color.red
+enum Color { red }
+print(Color::red)

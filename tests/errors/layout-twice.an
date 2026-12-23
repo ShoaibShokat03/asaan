@@ -1,0 +1,4 @@
+// expect: already exists
+layout (content: html) { raw(content) }
+layout (content: html) { raw(content) }
+page "/" () allow public { }

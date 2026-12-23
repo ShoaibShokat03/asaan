@@ -1,0 +1,9 @@
+// expect: `db.transaction` can fail
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.transaction { try await db.delete<Note>(1) }

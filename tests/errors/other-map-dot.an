@@ -1,0 +1,3 @@
+// expect: write: ages["Ali"]
+let ages = { "Ali": 5 }
+print(ages.Ali)

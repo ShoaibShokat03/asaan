@@ -1,0 +1,3 @@
+// expect: Use `match`, like: match status
+let x = 5
+switch (x) { }

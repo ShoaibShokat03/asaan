@@ -1,0 +1,4 @@
+// expect: It can break letters
+fn main() {
+  print("abc".reverse())
+}

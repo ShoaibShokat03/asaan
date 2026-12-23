@@ -1,0 +1,3 @@
+// expect: import-main-line.an, line 3
+import { stops } from "./parts/stops.an"
+print(stops(1) + div(1, 0))

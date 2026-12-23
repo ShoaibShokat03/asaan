@@ -1,0 +1,4 @@
+// expect: This must be `Shown`, but it is `Shown`
+import { take } from "./parts/take.an"
+class Shown { id: int }
+take(Shown(1))

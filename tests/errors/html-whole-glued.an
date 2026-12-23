@@ -1,0 +1,3 @@
+// expect: must be the whole attribute
+let a = "x"
+let h = html"<p title={a}b>x</p>"

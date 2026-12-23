@@ -1,0 +1,4 @@
+// expect: `draggable` needs a `string` or an `int`, not `float`
+page "/" () allow public {
+  box(draggable: 1.5) { text("a") }
+}

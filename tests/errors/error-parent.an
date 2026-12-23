@@ -1,0 +1,4 @@
+// expect: `Bad` is an error, so it cannot be a parent
+error Bad { code: int }
+class Worse extends Bad { }
+print("x")

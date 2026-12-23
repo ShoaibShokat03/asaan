@@ -1,0 +1,2 @@
+// expect: `card` can only be used inside a `page`
+fn f() { card("a") { } }

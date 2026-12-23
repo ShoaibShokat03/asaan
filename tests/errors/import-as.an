@@ -1,0 +1,2 @@
+// expect: cannot be changed
+import { open as shut } from "./parts/lib.an"

@@ -1,0 +1,2 @@
+// expect: Only `await all(...)` gives more than one value
+let (a, b) = 5

@@ -1,0 +1,6 @@
+// expect: This line never runs
+fn f(n: int): int fails {
+  if n > 1 { return 1 } else { fail "no" }
+  print("a")
+}
+print(f(1) catch 0)

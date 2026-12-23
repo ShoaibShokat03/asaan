@@ -1,0 +1,3 @@
+// expect: cannot become JSON
+fn f() { }
+print(json.text(f))

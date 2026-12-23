@@ -1,0 +1,4 @@
+// expect: `f` has types in < >, so it is not a value by itself
+fn f<T>(a: T): T { return a }
+fn main() { let g = f
+print(1) }

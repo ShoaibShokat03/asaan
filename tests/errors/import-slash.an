@@ -1,0 +1,2 @@
+// expect: cannot be used in a path
+import { a } from "./parts\\lib.an"

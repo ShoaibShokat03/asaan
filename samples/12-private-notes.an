@@ -1,0 +1,101 @@
+// Sample 12: accounts, private notes and an admin page.
+// Run it, then open http://localhost:8080. Everything is saved in app.db.
+// To make yourself an admin, start it once with $env:ADMIN = "you@example.com" after you signed up.
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string // never shown and never sent
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner // a query that forgets whose notes these are does not compile
+}
+
+let admin = env("ADMIN") ?? ""
+await db.run(sql"update users set role = 'admin' where email = {admin}") catch err { print(err.message) }
+
+// ---------- Accounts ----------
+
+fn accountForm(action: string, button: string): html {
+  return html"""
+    <form method="post" action="{action}">
+      <input name="email" type="email" placeholder="Email" required>
+      <input name="password" type="password" placeholder="Password" required>
+      <button>{button}</button>
+    </form>
+    """
+}
+
+page "/login" () allow public {
+  heading("Sign in")
+  raw(accountForm("/login", "Sign in"))
+  heading("New here?")
+  raw(accountForm("/signup", "Make an account"))
+}
+
+api POST "/signup" (email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let hash = try await auth.hash(password)
+  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  if old != null { fail PublicError("This email already has an account") }
+  let user = try await db.insert<User>(email: clean, passwordHash: hash)
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/login" (email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>(sql"select * from users where email = {clean}")
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/logout" () fails allow public {
+  try await auth.signOut()
+  goTo("/login")
+}
+
+// ---------- Private notes ----------
+
+page "/" () allow user {
+  heading("Notes of {user.email}")
+  raw(html"""
+    <form method="post" action="/notes"><input name="text" placeholder="Write a note" required> <button>Add</button></form>
+    """)
+  for note in try await db.all<Note>(sql"select * from notes where user_id = {user.id} order by id desc") {
+    raw(html"""<form method="post" action="/notes/{note.id}/delete"><p>{note.text}</p><button>Delete</button></form>""")
+  }
+  if user.role == "admin" { link("Admin", to: "/admin") }
+  raw(html"""<form method="post" action="/logout"><button>Sign out</button></form>""")
+}
+
+api POST "/notes" (text: string) fails allow user {
+  try await db.insert<Note>(text: text) // it belongs to `user` by itself
+  goTo("/")
+}
+
+api POST "/notes/{id}/delete" (id: int) fails allow user {
+  try await db.run(sql"delete from notes where id = {id} and user_id = {user.id}")
+  goTo("/")
+}
+
+// ---------- Admin ----------
+
+page "/admin" () allow role("admin") {
+  heading("All accounts")
+  for person in try await db.all<User>(sql"select * from users order by email") {
+    text("{person.email} ({person.role})")
+  }
+}

@@ -1,0 +1,3 @@
+// expect: `state` can only be used directly inside a `page` or `view`
+state a = 5
+fn main() { }

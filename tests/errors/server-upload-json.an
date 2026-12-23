@@ -1,0 +1,3 @@
+// expect: `Upload` cannot be made from JSON
+class A { file: Upload }
+api POST "/a" (a: A) allow public { }

@@ -1,0 +1,3 @@
+// expect: its own value cannot be used yet
+let n = n + 1
+print(n)

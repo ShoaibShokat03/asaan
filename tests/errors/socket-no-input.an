@@ -1,0 +1,2 @@
+// expect: A socket has one input: the message
+socket "/chat" () allow public { message { sendAll("a") } }

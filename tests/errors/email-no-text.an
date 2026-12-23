@@ -1,0 +1,2 @@
+// expect: `email.send` is not used correctly
+try await email.send(to: "a@b.c", subject: "a")

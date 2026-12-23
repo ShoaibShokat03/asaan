@@ -1,0 +1,1635 @@
+// Writes the JavaScript of pages that change in the browser.
+//
+// Only code that a page with `state` or an event needs is written. Everything else stays on the
+// server: a value that comes from there is sent as data, and a function is only written when code
+// in the browser calls it. What cannot run in a browser, such as the database, is an error here.
+// tests/screens/SPEC.md says what each part of the language becomes.
+#include "asaan.h"
+#include "library.h"
+#include <string.h>
+
+typedef const char *Js;
+
+const char *browser_js_text = "", *library_js_text = "";
+bool uses_library_js; // does the browser need library.js?
+bool uses_browser; // is there a page that needs JavaScript?
+static Buf app;    // app.js
+
+static Program *program;
+static Buf *out;     // the lines of the function that is written now
+static int depth, next_temp;
+static bool awaits;  // the function that is written now uses `await`
+static bool follows; // the last value reads something that can change
+static bool compound; // the last value needs ( ) before something can come after it
+static const Fn *owner; // the page or view
+static Buf icon_list; // the pictures that app.js needs
+static bool all_icons;
+static Buf *head;    // the values that the server sends to this page
+static Fn **wanted;  // functions that the browser needs
+static int wanted_count, wanted_cap;
+
+static Js value(Node *n);
+static void statement(Node *n);
+static void block(Node *n);
+static void parts(Node *block, int from);
+
+#define LINE(...) (buf_format(out, "%*s", depth * 2, ""), buf_format(out, __VA_ARGS__), buf_text(out, "\n"))
+
+static Type *plain(Type *t) { return t->kind == TY_OPTIONAL ? t->item : t; }
+
+static Js cannot(const Node *n, const char *what) {
+  error_at(n->loc, "Save it in a `let` at the top of the page, before the first part, or do it in a `server fn`.", "%s only works on the server, but this code runs in the browser", what);
+  return "null";
+}
+
+// ---------- Looking through code ----------
+
+static bool any(const Node *n, bool (*test)(const Node *)) {
+  if (!n) return false;
+  if (test(n) || any(n->a, test) || any(n->b, test) || any(n->c, test) || any(n->by, test)) return true;
+  for (int i = 0; i < n->item_count; i++) if (any(n->items[i], test)) return true;
+  for (int i = 0; i < n->arg_count; i++) if (any(n->args[i].value, test)) return true;
+  for (int i = 0; i < n->arm_count; i++) if (any(n->arms[i].test, test) || any(n->arms[i].guard, test) || any(n->arms[i].body, test)) return true;
+  return n->kind == N_LAMBDA && any(n->fn->body, test);
+}
+
+// stylesheet(...), description(...) and others for the top of the page: only the server does them.
+static bool is_head_part(const Node *n) { return n->kind == N_CALL && n->builtin > B_GO_TO && n->builtin < B_PART; }
+static bool is_part(const Node *n) { return n->kind == N_CALL && (n->builtin == B_PART || n->builtin == B_TITLE || n->builtin == B_RAW || (n->fn && n->fn->is_view)); }
+
+static bool runs_code(const Node *n) {
+  switch (n->kind) {
+    case N_CALL: return n->fn != NULL || n->builtin == B_ENV;
+    case N_CALL_VALUE: case N_SUPER: case N_DB: case N_AUTH: case N_FILE: case N_JSON: case N_ALL: case N_HTTP: case N_SLEEP: case N_MORE: return true;
+    case N_METHOD: return n->fn != NULL;
+    case N_LOG: case N_QUEUE: return true;
+    case N_LIBRARY: return n->lib->flags & L_STD; // time.now() in a `let`: the browser gets the value of the server
+    default: return false;
+  }
+}
+
+static bool is_changing_field(const Node *n) {
+  if (n->kind != N_FIELD || n->method || !n->a || !n->a->type || n->a->type->kind != TY_CLASS) return false;
+  const Class *c = n->a->type->class;
+  for (int i = 0; i < c->field_count; i++)
+    if (!strcmp(c->fields[i]->name, n->name)) return c->fields[i]->is_var;
+  return false;
+}
+static bool can_change(const Node *n) { return (n->kind == N_NAME && n->var && n->var->follows) || is_changing_field(n); }
+
+static const ScreenPart *part_of(const Node *n) { return n->builtin == B_PART ? &screen_parts[n->op] : NULL; }
+
+static const PartInput *input_of(const Node *n, int i) {
+  const ScreenPart *part = part_of(n);
+  return part && n->args[i].input >= 0 ? &part->inputs[n->args[i].input] : NULL;
+}
+
+static bool needs_browser(const Node *n) {
+  if ((n->kind == N_LET && n->op == LET_STATE) || n->kind == N_WATCH) return true;
+  if (n->kind != N_CALL) return false;
+  if (n->fn && n->fn->is_view) return n->fn->is_live;
+  for (int i = 0; i < n->arg_count; i++) {
+    const PartInput *in = input_of(n, i);
+    if (in && (in->kind == PART_EVENT || in->kind == PART_BIND || in->kind >= PART_KEY)) return true;
+  }
+  return false;
+}
+
+int first_part(const Fn *fn) {
+  int i = 0;
+  while (i < fn->body->item_count && !any(fn->body->items[i], is_part)) i++;
+  return i;
+}
+
+bool only_in_browser(const Fn *fn) {
+  for (; fn; fn = fn->outer)
+    if (fn->is_event || (fn->is_local && (fn->is_async || fn->changes))) return true;
+  return false;
+}
+
+// ---------- Names ----------
+
+static bool in_list(const char *list, const char *name) { // " a b c "
+  const char *at = strstr(list, text_format(" %s ", name));
+  return at != NULL;
+}
+
+// Every JavaScript object already has these.
+static Js member_name(const char *name) {
+  return in_list(" then prototype constructor toString toLocaleString valueOf hasOwnProperty isPrototypeOf propertyIsEnumerable __proto__ __defineGetter__ __defineSetter__ __lookupGetter__ __lookupSetter__ ", name) ? text_format("%s$", name) : name;
+}
+
+static Js safe_name(const char *name) {
+  return in_list(" an p at e arguments await async break case catch class const continue debugger default delete do else enum eval export extends finally for function get if implements import in instanceof interface let new null of package private protected public return set static super switch this throw true false try typeof undefined NaN Infinity var void while with yield Map Array Object Promise BigInt console String Number ", name) ? text_format("%s$", name) : name;
+}
+
+// Two files can use the same name.
+static Js global_name(const char *name, Loc loc) {
+  int file = file_of(loc.pos);
+  return file ? text_format("%s$%d", name, file) : safe_name(name);
+}
+
+static Js new_temp(void) { return text_format("t$%d", ++next_temp); }
+
+static Js fn_name(Fn *fn) {
+  if (!fn->js) {
+    char *name = (char *)text_format("%s", fn->name);
+    if (strchr(name, '.')) *strchr(name, '.') = '$'; // Box.square
+    fn->js = global_name(name, fn->loc);
+    if (fn->copy) fn->js = text_format("%s$c%d", fn->js, fn->copy);
+    LIST_ADD(wanted, wanted_count, wanted_cap, fn);
+  }
+  return fn->js;
+}
+
+static Js class_name(Class *c) {
+  if (c == &error_class) return "an.Failure";
+  for (Class *k = c; k; k = k->parent) k->in_browser = true;
+  return c->copy ? text_format("%s$c%d", global_name(c->short_name, c->loc), c->copy) : global_name(c->name, c->loc);
+}
+static Js enum_name(Enum *e) {
+  e->in_browser = true;
+  return global_name(e->name, e->loc);
+}
+
+// ---------- Text ----------
+
+static void put_text(Buf *b, const char *s, char quote) {
+  for (; *s; s++) {
+    unsigned char c = (unsigned char)*s;
+    if (c == '\n') buf_text(b, "\\n");
+    else if (c == '\t') buf_text(b, "\\t");
+    else if (c < 32 || c == 127) buf_format(b, "\\x%02x", c);
+    else if (c == '\\' || c == (unsigned char)quote || (quote == '`' && c == '$')) buf_format(b, "\\%c", c);
+    else buf_add(b, s, 1);
+  }
+}
+
+static Js quoted(const char *s) {
+  Buf b = {0};
+  buf_text(&b, "\"");
+  put_text(&b, s, '"');
+  buf_text(&b, "\"");
+  return b.data;
+}
+
+// ---------- Types ----------
+
+static void cannot_send(Loc loc, const Type *t, const char *why) { error_at(loc, t->kind == TY_BYTES ? "Send it as text: photo.toBase64()" : "Send a value, a list, a map, an enum or a class without children.", "`%s` cannot go to the browser%s", t->name, why); }
+
+static Js type_name(Type *t, Loc loc) {
+  switch (t->kind) {
+    case TY_NOTHING: return "an.nothing";
+    case TY_BOOL: return "an.bool";
+    case TY_INT: return "an.int";
+    case TY_FLOAT: return "an.float";
+    case TY_DECIMAL: return "an.decimal";
+    case TY_TIME: return "an.time";
+    case TY_STRING: return "an.string";
+    case TY_LIST: return text_format("an.list(%s)", type_name(t->item, loc));
+    case TY_MAP: return text_format("an.map(%s, %s)", type_name(t->key, loc), type_name(t->item, loc));
+    case TY_SET: return text_format("an.set(%s)", type_name(t->item, loc));
+    case TY_OPTIONAL: return text_format("an.maybe(%s)", type_name(t->item, loc));
+    case TY_ENUM: return enum_name(t->choices);
+    case TY_CLASS: {
+      // The browser would make an object of the parent, which does other things.
+      bool has_child = t->class->is_interface;
+      for (int i = 0; i < program->class_count; i++) has_child |= program->classes[i]->parent == t->class;
+      if (t->class == &json_class) return cannot_send(loc, t, ". Send the parts that you need, like: data[\"name\"].text"), "an.nothing";
+      if (has_child || t->class == &error_class || t->class->is_error) cannot_send(loc, t, t->class->is_error ? ", because it is an error" : has_child ? ", because other classes are made from it" : "");
+      else t->class->js_type = true;
+      return text_format("%sType", class_name(t->class));
+    }
+    default: cannot_send(loc, t, ""); return "an.nothing";
+  }
+}
+
+// ---------- Pieces of code ----------
+
+typedef struct { Buf *out; bool awaits; } Outer;
+
+static Outer enter(Buf *b) {
+  Outer before = {out, awaits};
+  *b = (Buf){0};
+  out = b;
+  awaits = false;
+  depth++;
+  return before;
+}
+static bool leave(Outer before) { // did it use `await`?
+  bool used = awaits;
+  out = before.out;
+  awaits = before.awaits;
+  depth--;
+  return used;
+}
+
+static void insert(size_t at, const char *text) {
+  Buf b = {0};
+  buf_add(&b, out->data, at);
+  buf_text(&b, text);
+  buf_add(&b, out->data + at, out->len - at);
+  *out = b;
+}
+
+// Can it wait, while other code runs first?
+static bool stays(const Node *n) {
+  switch (n->kind) {
+    case N_INT: case N_FLOAT: case N_BOOL: case N_NULL: case N_TEXT: case N_LAMBDA: return true;
+    case N_STRING: return !n->item_count || (n->item_count == 1 && n->items[0]->kind == N_TEXT);
+    case N_NAME: return n->var && n->var->kind != VAR_VAR && !n->var->follows;
+    case N_CONVERT: return stays(n->a);
+    default: return false;
+  }
+}
+
+// Works out several values, in this order. When a later one needs its own lines, the ones before it
+// are saved first.
+static void many(Node **nodes, int count, Js *result, bool as_operands) {
+  bool any_follows = false, *saved = mem((size_t)count + 1);
+  for (int i = 0; i < count; i++) {
+    size_t before = out->len;
+    result[i] = value(nodes[i]);
+    if (as_operands && compound) result[i] = text_format("(%s)", result[i]);
+    any_follows |= follows;
+    if (out->len == before) continue;
+    Buf lines = {0};
+    for (int k = 0; k < i; k++) {
+      if (saved[k] || stays(nodes[k])) continue;
+      Js name = new_temp();
+      buf_format(&lines, "%*sconst %s = %s\n", depth * 2, "", name, result[k]);
+      result[k] = name;
+      saved[k] = true;
+    }
+    if (lines.len) insert(before, lines.data);
+  }
+  follows = any_follows;
+  compound = false;
+}
+
+static Js operand(Node *n) {
+  Js v = value(n);
+  if (compound) v = text_format("(%s)", v);
+  compound = false;
+  return v;
+}
+
+// A value that can be written twice.
+static Js again(Node *n) {
+  Js v = operand(n);
+  if (stays(n) || (n->kind == N_NAME && n->var)) return v;
+  Js name = new_temp();
+  LINE("const %s = %s", name, v);
+  return name;
+}
+
+static bool one_line(const Buf *b) { return b->len > 1 && b->len < 110 && !memchr(b->data, '\n', b->len - 1); }
+
+// { lines }, on one line when it is short.
+static Js braces(const Buf *b) {
+  if (!b->len) return "{ }";
+  if (one_line(b)) return text_format("{ %.*s }", (int)(b->len - 1 - strspn(b->data, " ")), b->data + strspn(b->data, " "));
+  return text_format("{\n%s%*s}", b->data, depth * 2, "");
+}
+
+// () => value
+static Js later(Node *n, const char *inputs) {
+  Buf b;
+  Outer before = enter(&b);
+  Js v = value(n);
+  bool reads = follows;
+  if (b.len && *v) LINE("return %s", v);
+  if (leave(before)) cannot(n, "`await`");
+  follows = reads;
+  compound = true;
+  return text_format("%s => %s", inputs, b.len ? braces(&b) : v);
+}
+
+// A value between the parts of the screen. When it can change, it is written as a function.
+static Js on_part(Node *n) {
+  Buf b;
+  Outer before = enter(&b);
+  int temp = next_temp;
+  Js v = value(n);
+  bool reads = follows, lines = b.len > 0;
+  int errors_before = error_count;
+  if (leave(before)) cannot(n, "`await`");
+  if (error_count > errors_before || error_count) return "null"; // each mistake is only shown once
+  if (!reads && !lines) return v;
+  next_temp = temp;
+  return later(n, "()");
+}
+
+static Js inputs_of(const Fn *fn) {
+  Buf b = {0};
+  buf_text(&b, "(");
+  for (int i = 0; i < fn->input_count; i++) buf_format(&b, "%s%s", i ? ", " : "", safe_name(fn->inputs[i].name));
+  buf_text(&b, ")");
+  return b.data;
+}
+
+static Js short_function(Fn *fn) {
+  Buf b, copies = {0}, names = {0};
+  Node *line = fn->is_line && fn->body->item_count == 1 ? fn->body->items[0] : NULL;
+  Outer before = enter(&b);
+  bool reads = false;
+  Js v = NULL;
+  if (line && (line->kind == N_EXPR || line->kind == N_RETURN) && line->a->kind != N_IF && line->a->kind != N_MATCH && line->a->kind != N_CATCH) {
+    v = value(line->a);
+    // Nothing comes after it, so the caller can wait instead.
+    if (!b.len && !strncmp(v, "await ", 6) && !strstr(v + 6, "await ")) v += 6, awaits = false;
+    if (b.len && *v) LINE(line->kind == N_RETURN ? "return %s" : "%s", v);
+    reads = follows;
+  } else {
+    block(fn->body);
+    reads = true;
+  }
+  bool is_async = leave(before);
+  // It keeps its own copy of a `var` that is outside it.
+  for (int i = 0; i < fn->capture_count; i++) {
+    const Var *var = fn->captures[i];
+    if (var->kind != VAR_VAR || var->owner == owner) continue;
+    buf_format(&names, "%s%s", names.len ? ", " : "", safe_name(var->name));
+  }
+  follows = reads;
+  compound = true;
+  Js code = text_format("%s%s => %s", is_async ? "async " : "", inputs_of(fn), b.len || !v ? braces(&b) : v);
+  if (names.len) buf_format(&copies, "((%s) => %s)(%s)", names.data, code, names.data);
+  return copies.len ? copies.data : code;
+}
+
+// ---------- Names of the program ----------
+
+// A page works this out on the server, and sends it along when the browser uses it.
+static void send(Var *var, Loc loc, bool changes) {
+  if (var->sent) return;
+  var->sent = true;
+  buf_format(head, "  const %s = p.%s(%s, %s)\n", safe_name(var->name), changes ? "load" : "get", quoted(var->name), type_name(var->type, loc));
+}
+
+static Js var_name(Var *var, const Node *n) {
+  if (var->follows || var->js) follows = true;
+  if (!strcmp(var->name, "this")) return var->type->kind == TY_ENUM ? safe_name("this") : "this"; // in an enum it is an input
+  if (var->js) return var->js;
+  if (owner && owner->is_page && var->owner == owner && !var->follows && !var->here) send(var, n->loc, false);
+  return var->follows ? text_format("%s.v", safe_name(var->name)) : safe_name(var->name);
+}
+
+// ---------- Places that change ----------
+
+typedef struct Place Place;
+struct Place { Node *n; Js object, key; Place *base; };
+
+static Place *find_place(Node *n) {
+  Place *p = mem(sizeof *p);
+  p->n = n;
+  if (n->kind == N_FIELD) p->object = again(n->a);
+  if (n->kind == N_INDEX) {
+    p->base = find_place(n->a);
+    p->key = again(n->b);
+  }
+  return p;
+}
+
+static Js read_place(const Place *p) {
+  if (p->n->kind == N_NAME) return var_name(p->n->var, p->n);
+  if (p->n->kind == N_FIELD) return text_format("%s.%s", p->object, member_name(p->n->name));
+  return text_format("an.at(%s, %s)", read_place(p->base), p->key);
+}
+
+static void write_place(const Place *p, Js v) {
+  if (p->n->kind != N_INDEX) LINE("%s = %s", read_place(p), v);
+  else write_place(p->base, text_format("an.put(%s, %s, %s)", read_place(p->base), p->key, v));
+}
+
+static Js change(Node *n) {
+  Place *p = find_place(n->a);
+  Js in[2] = {"", ""};
+  Node *nodes[2] = {n->args[0].value, n->arg_count > 1 ? n->args[1].value : NULL};
+  many(nodes, n->arg_count, in, false);
+  Js old = read_place(p);
+  if (n->method == M_ADD || n->method == M_SET_ADD) write_place(p, text_format("an.add(%s, %s)", old, in[0]));
+  else if (n->method == M_SET) write_place(p, text_format("an.put(%s, %s, %s)", old, in[0], in[1]));
+  else write_place(p, text_format("an.remove(%s, %s)", old, in[0]));
+  return "";
+}
+
+// ---------- Values ----------
+
+static bool is_null(const Node *n) { return n->kind == N_NULL || (n->kind == N_CONVERT && n->a->kind == N_NULL); }
+
+static Js written_number(const Node *n, const Type *t, bool minus) {
+  const char *s = n->name + strspn(n->name, "0");
+  if (!*s || *s == '.' || *s == 'e') s = n->name + (s > n->name ? s - n->name - 1 : 0);
+  if (t->kind == TY_DECIMAL) {
+    unsigned __int128 d = 0;
+    char digits[48];
+    int i = 47;
+    digits[i] = 0;
+    parse_decimal(n->name, &d);
+    do digits[--i] = (char)('0' + (int)(d % 10)), d /= 10; while (d);
+    return text_format("%s%sn", minus ? "-" : "", digits + i);
+  }
+  unsigned __int128 d = 0;
+  if (t->kind == TY_INT && (!parse_decimal(n->name, &d) || d / 1000000000000u > 9007199254740991u))
+    error_at(n->loc, "The largest `int` in a browser is 9007199254740991. Use `decimal` or text.", "This number is too big for the browser");
+  return text_format("%s%s", minus ? "-" : "", s);
+}
+
+static bool has_time(const Type *t, int deep) {
+  if (!t || deep > 8) return false;
+  if (t->kind == TY_CLASS) {
+    for (int i = 0; i < t->class->field_count; i++) if (has_time(t->class->fields[i]->type, deep + 1)) return true;
+    return false;
+  }
+  return t->kind == TY_TIME || ((t->kind == TY_LIST || t->kind == TY_MAP || t->kind == TY_OPTIONAL) && (has_time(t->item, deep + 1) || has_time(t->key, deep + 1)));
+}
+
+// The text of a value. In the browser a time is only a number, so it needs its own function.
+static Js show_value(const Node *n, Js v) {
+  const Type *t = n->type;
+  if (t->kind == TY_STRING) return v;
+  if (t->kind == TY_TIME) {
+    uses_library_js = true;
+    return text_format("lib.timeText(%s)", v);
+  }
+  if (has_time(t, 0)) error_at(n->loc, "Show the times inside it one by one.", "The browser cannot show a `%s` that has a `time` inside", t->name);
+  return text_format("an.show(%s)", v);
+}
+
+// t"Hello {name}": all languages are in the code, and browser.js chooses.
+static Js translated(Node *n) {
+  Node **nodes = mem(sizeof *nodes * (size_t)(n->item_count + 1));
+  Js *values = mem(sizeof *values * (size_t)(n->item_count + 1));
+  int count = 0;
+  for (int i = 0; i < n->item_count; i++) if (n->items[i]->kind != N_TEXT) nodes[count++] = n->items[i];
+  many(nodes, count, values, false);
+  Buf b = {0};
+  buf_format(&b, "an.translated(%s, {", quoted(translated_text(n->name, -1)));
+  const char *before = " ";
+  for (int i = 0; i < program->language_count; i++) {
+    const char *s = translated_text(n->name, i);
+    if (s) buf_format(&b, "%s%s: %s", before, quoted(program->languages[i].code), quoted(s)), before = ", ";
+  }
+  buf_text(&b, " }, [");
+  for (int i = 0; i < count; i++) buf_format(&b, "%s%s", i ? ", " : "", show_value(nodes[i], values[i]));
+  buf_text(&b, "])");
+  return b.data;
+}
+
+static Js text_value(Node *n) {
+  if (!n->item_count) return "\"\"";
+  if (n->item_count == 1 && n->items[0]->kind == N_TEXT) return quoted(n->items[0]->name);
+  Node **nodes = mem(sizeof *nodes * (size_t)n->item_count);
+  Js *values = mem(sizeof *values * (size_t)n->item_count);
+  int count = 0, k = 0;
+  for (int i = 0; i < n->item_count; i++) if (n->items[i]->kind != N_TEXT) nodes[count++] = n->items[i];
+  many(nodes, count, values, false);
+  for (int i = 0; i < count; i++) values[i] = show_value(nodes[i], values[i]);
+  if (n->item_count == 1) return values[0];
+  Buf b = {0};
+  buf_text(&b, "`");
+  for (int i = 0; i < n->item_count; i++)
+    if (n->items[i]->kind == N_TEXT) put_text(&b, n->items[i]->name, '`'); else buf_format(&b, "${%s}", values[k++]);
+  buf_text(&b, "`");
+  return b.data;
+}
+
+static Js html_value(Node *n) {
+  Node **nodes = mem(sizeof *nodes * (size_t)(n->item_count + 1));
+  Js *values = mem(sizeof *values * (size_t)(n->item_count + 1));
+  int count = 0, k = 0;
+  for (int i = 0; i < n->item_count; i++) if (n->items[i]->kind != N_TEXT) nodes[count++] = n->items[i];
+  many(nodes, count, values, true);
+  Buf b = {0};
+  buf_text(&b, "`");
+  for (int i = 0; i < n->item_count; i++) {
+    if (n->items[i]->kind == N_TEXT) {
+      put_text(&b, n->items[i]->name, '`');
+      continue;
+    }
+    const Node *shown = nodes[k];
+    const Type *t = shown->type;
+    char place = n->name[k];
+    Js v = values[k++];
+    if (t->kind == TY_HTML) buf_format(&b, "${%s}", v);
+    else if (t->kind == TY_LIST) buf_format(&b, "${%s.join(\"\")}", v);
+    else buf_format(&b, "${an.%s(%s)}", place == 'u' ? "address" : place == 'p' ? "addressPart" : "escape", show_value(shown, v));
+  }
+  buf_text(&b, "`");
+  return b.data;
+}
+
+static Js binary(Node *n) {
+  static const struct { int op; const char *js; } compares[] = {{T_EQ, "==="}, {T_NE, "!=="}, {T_LE, "<="}, {T_GE, ">="}, {'<', "<"}, {'>', ">"}};
+  Js v[2];
+  if (n->op == T_AND || n->op == T_OR) {
+    Js a = operand(n->a);
+    bool reads = follows;
+    Buf b;
+    Outer before = enter(&b);
+    Js right = operand(n->b);
+    if (!b.len) {
+      bool used = leave(before);
+      awaits |= used;
+      follows |= reads;
+      compound = true;
+      return text_format("%s %s %s", a, n->op == T_AND ? "&&" : "||", right);
+    }
+    Js name = new_temp();
+    LINE("%s = %s", name, right);
+    bool used = leave(before);
+    awaits |= used;
+    LINE("let %s = %s", name, a);
+    LINE("if (%s%s) %s", n->op == T_AND ? "" : "!", name, braces(&b));
+    follows |= reads;
+    return name;
+  }
+  Type *t = n->a->type;
+  bool equality = n->op == T_EQ || n->op == T_NE, null = is_null(n->a) || is_null(n->b);
+  Type *simple = plain(t);
+  bool by_content = equality && !null && (simple->kind == TY_LIST || simple->kind == TY_MAP || simple->kind == TY_SET || simple->kind == TY_ENUM);
+  bool by_letters = !equality && t->kind == TY_STRING;
+  bool compare = false;
+  for (size_t i = 0; i < sizeof compares / sizeof *compares; i++) {
+    if (compares[i].op != n->op) continue;
+    compare = true;
+    many((Node *[]){n->a, n->b}, 2, v, !by_content && !by_letters);
+    compound = !by_content || n->op == T_NE;
+    if (by_content) return text_format("%san.same(%s, %s)", n->op == T_NE ? "!" : "", v[0], v[1]);
+    if (by_letters) return text_format("an.compare(%s, %s) %s 0", v[0], v[1], compares[i].js);
+    return text_format("%s %s %s", v[0], compares[i].js, v[1]);
+  }
+  (void)compare;
+  many((Node *[]){n->a, n->b}, 2, v, false);
+  const char *op = n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
+  const char *kind = t->kind == TY_DECIMAL ? "Dec" : t->kind == TY_FLOAT || n->op == '/' ? "Float" : "Int";
+  return text_format("an.%s%s(%s, %s)", op, kind, v[0], v[1]);
+}
+
+// Puts the value of a block into `target`.
+static void value_block(Node *n, Js target) {
+  for (int i = 0; i < n->item_count; i++) {
+    Node *line = n->items[i];
+    if (i < n->item_count - 1 || line->kind != N_EXPR || n->type->kind == TY_NEVER) {
+      statement(line);
+      continue;
+    }
+    Js v = value(line->a);
+    LINE("%s = %s", target, v);
+  }
+}
+
+static void branch(const char *start, Node *n, Js target, const char *end) {
+  LINE("%s {", start);
+  depth++;
+  if (target) value_block(n, target); else block(n);
+  depth--;
+  LINE("}%s", end);
+}
+
+static Js if_value(Node *n) {
+  Js c = operand(n->a);
+  if (n->b->item_count == 1 && n->c->item_count == 1 && n->b->items[0]->kind == N_EXPR && n->c->items[0]->kind == N_EXPR && n->b->type->kind != TY_NEVER && n->c->type->kind != TY_NEVER) {
+    bool reads = follows, used = false;
+    Js v[2];
+    Buf lines[2];
+    int temp = next_temp;
+    for (int i = 0; i < 2; i++) {
+      Outer before = enter(&lines[i]);
+      v[i] = operand((i ? n->c : n->b)->items[0]->a);
+      used |= leave(before);
+      reads |= follows;
+    }
+    if (!lines[0].len && !lines[1].len) {
+      awaits |= used;
+      follows = reads;
+      compound = true;
+      return text_format("%s ? %s : %s", c, v[0], v[1]);
+    }
+    next_temp = temp;
+  }
+  Js name = new_temp();
+  LINE("let %s", name);
+  branch(text_format("if (%s)", c), n->b, name, "");
+  branch("else", n->c, name, "");
+  follows = true;
+  return name;
+}
+
+static bool has_guards(const Node *n) {
+  for (int i = 0; i < n->arm_count; i++) if (n->arms[i].guard) return true;
+  return false;
+}
+
+static void match(Node *n, Js target) {
+  Js m = again(n->a), done = !n->c && has_guards(n) ? new_temp() : NULL; // has a line been used?
+  if (done) LINE("let %s = false", done);
+  if (n->c) n->c->name = m;
+  for (int i = 0; i < n->arm_count; i++) {
+    Arm *arm = &n->arms[i];
+    bool last = i == n->arm_count - 1;
+    // The checker made sure that every choice is here, so the last one needs no test.
+    if (done) LINE("if (!%s && %s.name === %s) {", done, m, quoted(arm->name));
+    else if (last) LINE(i ? "else {" : "{");
+    else if (n->c) {
+      Js test = value(arm->test);
+      LINE("%sif (%s) {", i ? "else " : "", test);
+    } else LINE("%sif (%s.name === %s) {", i ? "else " : "", m, quoted(arm->name));
+    depth++;
+    for (int k = 0; k < arm->name_count; k++)
+      if (arm->vars[k]) arm->vars[k]->here = true, LINE("const %s = %s.values[%d]", safe_name(arm->names[k]), m, k);
+    if (done && arm->guard) {
+      Js test = value(arm->guard);
+      LINE("if (%s) {", test);
+      depth++;
+    }
+    if (done) LINE("%s = true", done);
+    if (target) value_block(arm->body, target); else block(arm->body);
+    if (done && arm->guard) {
+      depth--;
+      LINE("}");
+    }
+    depth--;
+    LINE("}");
+  }
+}
+
+static Js catch_value(Node *n, bool as_value) {
+  Js name = as_value && n->type->kind != TY_NOTHING ? new_temp() : NULL;
+  if (name) LINE("let %s", name);
+  LINE("try {");
+  depth++;
+  Js v = value(n->a);
+  if (name) LINE("%s = %s", name, v); else if (*v) LINE("%s", v);
+  depth--;
+  LINE("} catch (e) {");
+  depth++;
+  if (n->flag) {
+    n->var->here = true;
+    LINE("const %s = an.caught(e)", safe_name(n->name));
+    block(n->b);
+  } else {
+    LINE("an.caught(e)");
+    LINE("%s = %s", name, value(n->b));
+  }
+  depth--;
+  LINE("}");
+  follows = true;
+  compound = false;
+  return name ? name : "";
+}
+
+// The inputs of a call, in the order of the function. What is not given is left to the function.
+static Js call_inputs(Node *n, const Fn *fn) {
+  int count = n->arg_count, most = 0, before = -1;
+  bool in_order = true;
+  Node **nodes = mem(sizeof *nodes * (size_t)(count + 1));
+  Js *values = mem(sizeof *values * (size_t)(count + 1)), *all = mem(sizeof *all * (size_t)(fn->input_count + 1));
+  for (int i = 0; i < count; i++) nodes[i] = n->args[i].value;
+  many(nodes, count, values, false);
+  for (int i = 0; i < count; i++) in_order &= n->args[i].input > before, before = n->args[i].input;
+  for (int i = 0; i < count; i++) {
+    int at = n->args[i].input;
+    if (!in_order && !stays(nodes[i])) {
+      Js name = new_temp();
+      LINE("const %s = %s", name, values[i]);
+      values[i] = name;
+    }
+    all[at] = values[i];
+    if (at >= most) most = at + 1;
+  }
+  Buf b = {0};
+  buf_text(&b, "");
+  for (int i = 0; i < most; i++) buf_format(&b, "%s%s", i ? ", " : "", all[i] ? all[i] : "undefined");
+  return b.data ? b.data : "";
+}
+
+static Js call(Js function, Node *n, Fn *fn) {
+  Js inputs = call_inputs(n, fn);
+  bool waits = fn->is_async;
+  awaits |= waits;
+  follows = true; // it can read a field that changes
+  compound = waits;
+  return text_format("%s%s(%s)", waits ? "await " : "", function, inputs);
+}
+
+// These fields never leave the server.
+static bool is_hidden(const Field *f) { return f->is_private || f->is_secret; }
+
+// Every class that can be behind this call needs the function.
+static void use_method(Class *c, Fn *fn) {
+  fn->js = member_name(fn->name);
+  for (int i = 0; i < program->class_count; i++) {
+    const Class *child = program->classes[i];
+    if (child->is_interface || !is_same_class(child, c)) continue;
+    Fn *own = find_method(child, fn->name);
+    if (own) own->js = member_name(own->name);
+  }
+}
+
+static Js new_object(Node *n) {
+  for (int i = 0; i < n->class->field_count; i++)
+    if (is_hidden(n->class->fields[i])) {
+      error_at(n->loc, "Make it in a `server fn`.", "`%s` has the %s field `%s`, so it cannot be made in the browser", n->class->name, n->class->fields[i]->is_secret ? "secret" : "private", n->class->fields[i]->name);
+      return "null";
+    }
+  return text_format("new %s(%s)", class_name(n->class), call_inputs(n, &n->class->make));
+}
+
+// shape is Circle. JavaScript knows no interfaces, so there every class that has it is asked for.
+static Js is_value(Node *n) {
+  Js v = operand(n->a);
+  bool followed = follows;
+  if (!n->class->is_interface) {
+    v = text_format("%s instanceof %s", v, class_name(n->class));
+  } else {
+    Js saved = new_temp();
+    Buf b = {0};
+    LINE("const %s = %s", saved, v);
+    for (int i = 0; i < program->class_count; i++) {
+      Class *c = program->classes[i];
+      if (c->is_interface || !is_same_class(c, n->class) || (c->parent && is_same_class(c->parent, n->class))) continue;
+      buf_format(&b, "%s%s instanceof %s", b.len ? " || " : "", saved, class_name(c));
+    }
+    v = b.len ? text_format("(%s)", b.data) : "false";
+  }
+  follows = followed;
+  compound = true;
+  return v;
+}
+
+// user with { age: 31 }
+static Js changed_copy(Node *n) {
+  Node **nodes = mem(sizeof *nodes * (size_t)(n->arg_count + 1));
+  Js *v = mem(sizeof *v * (size_t)(n->arg_count + 1));
+  Buf b = {0};
+  nodes[0] = n->a;
+  for (int i = 0; i < n->arg_count; i++) {
+    const Field *f = n->class->fields[n->args[i].input];
+    if (is_hidden(f)) error_at(n->args[i].loc, "Do it in a `server fn`.", "`%s` never leaves the server, so the browser cannot set it", f->name);
+    nodes[i + 1] = n->args[i].value;
+  }
+  many(nodes, n->arg_count + 1, v, false);
+  for (int i = 0; i < n->arg_count; i++) buf_format(&b, "%s%s: %s", i ? ", " : "", member_name(n->args[i].name), v[i + 1]);
+  follows = true; // it reads every field
+  return text_format("an.changedCopy(%s, { %s })", v[0], b.data);
+}
+
+static Js go_to(Node *n) {
+  Js to = value(n->args[0].value);
+  return text_format("%s.goTo(%s)", owner && owner->is_page ? "p" : "at.page", to);
+}
+
+static Js call_builtin(Node *n) {
+  Node *first = n->arg_count ? n->args[0].value : NULL;
+  switch (n->builtin) {
+    case B_PRINT: {
+      Js v = value(first);
+      return text_format("console.log(%s)", show_value(first, v));
+    }
+    case B_DIV: {
+      Js v[2];
+      many((Node *[]){first, n->args[1].value}, 2, v, false);
+      return text_format("an.div(%s, %s)", v[0], v[1]);
+    }
+    case B_TO_INT: case B_TO_FLOAT: case B_TO_DECIMAL: {
+      static const char *const from[] = {[TY_INT] = "int", [TY_FLOAT] = "float", [TY_DECIMAL] = "dec"}, *const to[] = {[TY_INT] = "Int", [TY_FLOAT] = "Float", [TY_DECIMAL] = "Dec"};
+      Js v = value(first);
+      if (first->type == n->type) return v;
+      compound = false;
+      return text_format("an.%sTo%s(%s)", from[first->type->kind], to[n->type->kind], v);
+    }
+    case B_GO_TO: return go_to(n);
+    case B_ENV: return cannot(n, "`env`");
+    default: return cannot(n, text_format("`%s`", n->name));
+  }
+}
+
+static Js item_function(Node *n) {
+  if (n->kind == N_CONVERT) n = n->a;
+  Js f = operand(n);
+  if (n->kind == N_LAMBDA) return f[0] == '(' ? text_copy(f + 1, strlen(f) - 2) : f;
+  return text_format("(x$) => %s(x$)", f);
+}
+
+// a.name(inputs) with the function of library.js.
+static Js call_library(Node *n) {
+  const LibFn *f = n->lib;
+  if (!f->js) return cannot(n, text_format("`%s`", f->name));
+  uses_library_js = true;
+  int count, first = n->a && !(f->flags & L_CHANGES);
+  library_inputs(f, &count);
+  Place *place = f->flags & L_CHANGES ? find_place(n->a) : NULL;
+  Node **nodes = mem(sizeof *nodes * (size_t)(n->arg_count + 1));
+  Js *v = mem(sizeof *v * (size_t)(n->arg_count + 1)), *in = mem(sizeof *in * (size_t)(count + 1));
+  if (first) nodes[0] = n->a;
+  for (int i = 0; i < n->arg_count; i++) nodes[first + i] = n->args[i].value;
+  many(nodes, first + n->arg_count, v, false);
+  bool reads = follows;
+  for (int i = 0; i < n->arg_count; i++) in[n->args[i].input] = v[first + i];
+  Buf b = {0};
+  buf_format(&b, "lib.%s(", f->js);
+  if (n->a) buf_text(&b, place ? read_place(place) : v[0]);
+  for (int i = 0; i < count; i++) buf_format(&b, "%s%s", i || n->a ? ", " : "", in[i] ? in[i] : "null");
+  if (strchr(f->c, '%')) { // one function for all types of numbers
+    TypeKind k = plain(n->type)->kind;
+    buf_format(&b, ", \"%s\"", k == TY_INT ? "int" : k == TY_FLOAT ? "float" : "dec");
+  }
+  buf_text(&b, ")");
+  follows = reads;
+  compound = false;
+  if (!place) return b.data;
+  write_place(place, b.data); // insert and addAll give the new list
+  return "";
+}
+
+static Js builtin_method(Node *n) {
+  Js v[3] = {"", "", ""};
+  if (n->method == M_ADD || n->method == M_LIST_REMOVE || n->method == M_SET || n->method == M_MAP_REMOVE || n->method == M_SET_ADD || n->method == M_SET_REMOVE) return change(n);
+  if (n->method == M_PARSE) return text_format("an.parse%s(%s)", n->type->kind == TY_INT ? "Int" : n->type->kind == TY_FLOAT ? "Float" : "Dec", value(n->args[0].value));
+  if (n->method == M_EACH || n->method == M_FILTER) {
+    Js list = operand(n->a);
+    bool reads = follows;
+    Js f = n->arg_count ? item_function(n->args[0].value) : NULL;
+    follows |= reads;
+    compound = false;
+    return text_format("%s.%s(%s)", list, n->method == M_EACH ? "map" : "filter", f);
+  }
+  many((Node *[]){n->a, n->arg_count ? n->args[0].value : NULL, n->arg_count > 1 ? n->args[1].value : NULL}, n->arg_count + 1, v, true);
+  Js s = v[0], a = v[1];
+  switch (n->method) {
+    case M_TEXT_LENGTH: case M_LIST_LENGTH: case M_MAP_LENGTH: return text_format("an.length(%s)", s);
+    case M_TRIM: return text_format("an.trim(%s)", s);
+    case M_UPPER: return text_format("an.upper(%s)", s);
+    case M_LOWER: return text_format("an.lower(%s)", s);
+    case M_SPLIT: return text_format("an.splitText(%s, %s)", s, a);
+    case M_REPLACE: return text_format("an.replace(%s, %s, %s)", s, a, v[2]);
+    case M_TEXT_CONTAINS: return text_format("%s.includes(%s)", s, a);
+    case M_STARTS_WITH: return text_format("%s.startsWith(%s)", s, a);
+    case M_ENDS_WITH: return text_format("%s.endsWith(%s)", s, a);
+    case M_LIST_GET: case M_MAP_GET: return text_format("an.get(%s, %s)", s, a);
+    case M_LIST_CONTAINS: return text_format("an.contains(%s, %s)", s, a);
+    case M_JOIN: return text_format("%s.join(%s)", s, a);
+    case M_HAS: return text_format("%s.has(%s)", s, a);
+    default: return text_format("an.keys(%s)", s);
+  }
+}
+
+static Js read_field(Node *n) {
+  const Class *c = n->a->type->class;
+  for (int i = 0; i < c->field_count; i++)
+    if (!strcmp(c->fields[i]->name, n->name) && is_hidden(c->fields[i])) {
+      error_at(n->loc, "Use it in a `server fn`, and send only what the visitor may see.", "`%s` is %s, so it never goes to the browser", n->name, c->fields[i]->is_secret ? "secret" : "private");
+      return "null";
+    }
+  Js object = operand(n->a);
+  if (is_changing_field(n)) follows = true;
+  return text_format("%s.%s", object, member_name(n->name));
+}
+
+static Js list_value(Node *n) {
+  Js *v = mem(sizeof *v * (size_t)(n->item_count + 1));
+  Node **nodes = mem(sizeof *nodes * (size_t)(n->item_count + 1));
+  int count = 0;
+  bool map = n->kind == N_MAP;
+  for (int i = 0; i < n->item_count; i++) { // the second part of `...other` in a map has no value
+    if (n->items[i]->kind != N_SPREAD) nodes[count++] = n->items[i];
+    else if (n->items[i]->a) nodes[count++] = n->items[i]->a;
+  }
+  many(nodes, count, v, false);
+  Buf b = {0};
+  buf_text(&b, map ? "new Map([" : "[");
+  for (int i = 0, k = 0; i < n->item_count; i++) {
+    if (i) buf_text(&b, ", ");
+    if (n->items[i]->kind == N_SPREAD) buf_format(&b, "...%s", v[k++]), i += map;
+    else if (map) buf_format(&b, "[%s, %s]", v[k], v[k + 1]), k += 2, i++;
+    else buf_text(&b, v[k++]);
+  }
+  buf_text(&b, map ? "])" : "]");
+  return b.data;
+}
+
+// a?.name
+static Js safe_value(Node *n) {
+  Js a = again(n->a);
+  bool reads = follows;
+  n->c->name = a;
+  Buf b;
+  Outer before = enter(&b);
+  Js v = operand(n->b);
+  if (!b.len && *v) {
+    awaits |= leave(before);
+    follows |= reads;
+    compound = true;
+    return text_format("%s === null ? null : %s", a, v);
+  }
+  Js name = n->type->kind == TY_NOTHING ? NULL : new_temp();
+  if (name) LINE("%s = %s", name, v); else if (*v) LINE("%s", v);
+  bool used = leave(before);
+  awaits |= used;
+  if (name) LINE("let %s = null", name);
+  LINE("if (%s !== null) %s", a, braces(&b));
+  follows |= reads;
+  return name ? name : "";
+}
+
+static Js default_value(Node *n) {
+  Js a = operand(n->a);
+  bool reads = follows;
+  Buf b;
+  Outer before = enter(&b);
+  Js other = operand(n->b);
+  if (!b.len) {
+    awaits |= leave(before);
+    follows |= reads;
+    compound = true;
+    return text_format("%s ?? %s", a, other);
+  }
+  Js name = new_temp();
+  LINE("%s = %s", name, other);
+  bool used = leave(before);
+  awaits |= used;
+  LINE("let %s = %s", name, a);
+  LINE("if (%s === null) %s", name, braces(&b));
+  follows |= reads;
+  return name;
+}
+
+static Js value_of(Node *n) {
+  switch (n->kind) {
+    case N_INT: case N_FLOAT: return written_number(n, plain(n->type), false);
+    case N_BOOL: return n->flag ? "true" : "false";
+    case N_NULL: return "null";
+    case N_TEXT: return quoted(n->name);
+    case N_STRING: return text_value(n);
+    case N_TRANSLATE: return translated(n);
+    case N_HTML: return html_value(n);
+    case N_TEMP: return n->c ? n->c->name : n->name;
+    case N_NAME: return var_name(n->var, n);
+    case N_FIELD: return n->method ? builtin_method(n) : read_field(n);
+    case N_INDEX: {
+      Js v[2];
+      many((Node *[]){n->a, n->b}, 2, v, false);
+      return text_format("an.%s(%s, %s)", n->a->type->kind == TY_MAP ? "get" : "at", v[0], v[1]);
+    }
+    case N_LIST: case N_MAP: return list_value(n);
+    case N_NEW_SET: {
+      Js list = n->a ? value_of(n->a) : "";
+      compound = false;
+      return text_format("new Set(%s)", list);
+    }
+    case N_CALL:
+      if (n->builtin) return call_builtin(n);
+      return call(n->fn->is_local ? safe_name(n->fn->name) : fn_name(n->fn), n, n->fn);
+    case N_CALL_VALUE: {
+      Js *v = mem(sizeof *v * (size_t)(n->arg_count + 2));
+      Node **nodes = mem(sizeof *nodes * (size_t)(n->arg_count + 1));
+      nodes[0] = n->a;
+      for (int i = 0; i < n->arg_count; i++) nodes[i + 1] = n->args[i].value;
+      many(nodes, n->arg_count + 1, v, true);
+      Buf b = {0};
+      if (n->a->type->is_async) awaits = true;
+      buf_format(&b, "%s%s(", n->a->type->is_async ? "await " : "", v[0]);
+      for (int i = 1; i <= n->arg_count; i++) buf_format(&b, "%s%s", i > 1 ? ", " : "", v[i]);
+      buf_text(&b, ")");
+      follows = true;
+      return b.data;
+    }
+    case N_METHOD: {
+      if (!n->fn) return builtin_method(n);
+      if (n->fn->is_async) return cannot(n, text_format("`%s`", n->name));
+      Js object = operand(n->a);
+      use_method(n->class, n->fn);
+      return call(text_format("%s.%s", object, member_name(n->name)), n, n->fn);
+    }
+    case N_SUPER: n->fn->js = member_name(n->fn->name); return call(text_format("super.%s", member_name(n->name)), n, n->fn);
+    case N_NEW: return new_object(n);
+    case N_WITH: return changed_copy(n);
+    case N_CHOICE: {
+      Js name = text_format("%s.make.%s", enum_name(n->type->choices), n->name);
+      return n->fn->input_count ? text_format("%s(%s)", name, call_inputs(n, n->fn)) : name;
+    }
+    case N_LAMBDA: return short_function(n->fn);
+    case N_FN_VALUE: return fn_name(n->fn);
+    case N_CONVERT: return is_null(n) ? "null" : value(n->a);
+    case N_TRY: return value(n->a);
+    case N_CATCH: return catch_value(n, true);
+    case N_DEFAULT: return default_value(n);
+    case N_SAFE: return safe_value(n);
+    case N_IF: return if_value(n);
+    case N_MATCH: {
+      Js name = new_temp();
+      LINE("let %s", name);
+      match(n, name);
+      follows = true;
+      return name;
+    }
+    case N_IS: return is_value(n);
+    case N_NOT: {
+      Js v = operand(n->a);
+      compound = true;
+      return text_format("!%s", v);
+    }
+    case N_NEGATE:
+      if (n->a->kind == N_INT || n->a->kind == N_FLOAT) {
+        compound = true;
+        return written_number(n->a, plain(n->type), true);
+      } else {
+        const Type *t = plain(n->type);
+        Js v = operand(n->a);
+        compound = t->kind == TY_FLOAT;
+        return t->kind == TY_FLOAT ? text_format("-%s", v) : text_format("an.sub%s, %s)", t->kind == TY_INT ? "Int(0" : "Dec(0n", v);
+      }
+    case N_BINARY: return binary(n);
+    case N_SLEEP: {
+      Js ms = value(n->args[0].value);
+      awaits = true;
+      return text_format("await new Promise((done) => setTimeout(done, %s))", ms);
+    }
+    case N_ALL: return cannot(n, "`all`");
+    case N_HTTP: return cannot(n, "`http`");
+    case N_LIBRARY: return call_library(n);
+    case N_LOG: return cannot(n, "`log`");
+    case N_SERVER: return strcmp(n->name, "set_language") ? cannot(n, "This") : text_format("an.chooseLanguage(%s)", value(n->items[0]));
+    case N_QUEUE: return cannot(n, text_format("The job `%s`", n->fn->name));
+    case N_DB: return cannot(n, "The database");
+    case N_AUTH: return cannot(n, "`auth`");
+    case N_FILE: return cannot(n, "`file`");
+    case N_JSON: return cannot(n, "`json`");
+    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op == MORE_ARGS ? "`program`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
+    default: return cannot(n, "This");
+  }
+}
+
+static Js value(Node *n) {
+  follows = compound = false;
+  return value_of(n);
+}
+
+// ---------- Statements ----------
+
+static void line_value(Node *n) {
+  Js v = value(n);
+  if (*v) LINE("%s%s", strchr("([`", *v) ? ";" : "", v); // JavaScript would join it with the line before
+}
+
+static void for_each(Node *n) {
+  if (n->op == FOR_RANGE) {
+    Js ends[3], end = new_temp(), name = safe_name(n->name);
+    many((Node *[]){n->a, n->b, n->by}, n->by ? 3 : 2, ends, false);
+    if (n->by && n->by->kind == N_INT) LINE("for (let %s = %s, %s = %s; %s <= %s; %s += %s) {", name, ends[0], end, ends[1], name, end, name, ends[2]);
+    else if (n->by) {
+      Js step = new_temp();
+      LINE("for (let %s = %s, %s = %s, %s = an.step(%s); %s > 0 ? %s <= %s : %s >= %s; %s += %s) {", name, ends[0], end, ends[1], step, ends[2], step, name, end, name, end, name, step);
+    } else LINE("for (let %s = %s, %s = %s; %s <= %s; %s++) {", name, ends[0], end, ends[1], name, end, name);
+  } else {
+    Js list = value(n->a);
+    if (!n->var2) LINE("for (const %s of %s) {", safe_name(n->name), list);
+    else LINE("for (const [%s, %s] of %s%s) {", safe_name(n->name), safe_name(n->name2), compound ? text_format("(%s)", list) : list, n->op == FOR_MAP ? "" : ".entries()");
+  }
+  n->var->here = true;
+  if (n->var2) n->var2->here = true;
+  depth++;
+  block(n->c);
+  depth--;
+  LINE("}");
+}
+
+static void statement(Node *n) {
+  switch (n->kind) {
+    case N_LET: {
+      Js v = value(n->a);
+      n->var->here = true;
+      LINE("%s %s = %s", n->flag ? "let" : "const", safe_name(n->name), v);
+      break;
+    }
+    case N_LET_GROUP: value(n->a); break; // an error: `all` is only for the server
+    case N_SET: {
+      Place *p = find_place(n->b);
+      if (n->c) n->c->name = read_place(p);
+      Js v = value(n->a);
+      write_place(p, v);
+      break;
+    }
+    case N_EXPR:
+      if (n->a->kind == N_IF) {
+        Js c = value(n->a->a);
+        LINE("if (%s) {", c);
+        depth++;
+        block(n->a->b);
+        depth--;
+        if (n->a->c) {
+          LINE("} else {");
+          depth++;
+          block(n->a->c);
+          depth--;
+        }
+        LINE("}");
+      } else if (n->a->kind == N_MATCH) match(n->a, NULL);
+      else if (n->a->kind == N_CATCH && (n->a->flag || n->a->type->kind == TY_NOTHING)) catch_value(n->a, false);
+      else line_value(n->a);
+      break;
+    case N_TRY_BLOCK:
+      LINE("try {");
+      depth++;
+      block(n->b);
+      depth--;
+      LINE("} catch (e) {");
+      depth++;
+      n->var->here = true;
+      LINE("const %s = an.caught(e)", safe_name(n->name));
+      block(n->c);
+      depth--;
+      LINE("}");
+      break;
+    case N_WHILE: {
+      Buf b;
+      Outer before = enter(&b);
+      Js c = value(n->a);
+      bool lines = b.len > 0;
+      if (lines) LINE("if (!(%s)) break", c);
+      awaits |= leave(before);
+      LINE("while (%s) {", lines ? "true" : c);
+      if (lines) buf_text(out, b.data);
+      depth++;
+      block(n->b);
+      depth--;
+      LINE("}");
+      break;
+    }
+    case N_FOR: for_each(n); break;
+    case N_BREAK: LINE("break"); break;
+    case N_CONTINUE: LINE("continue"); break;
+    case N_FAIL:
+      if (n->a->type->kind == TY_CLASS) LINE("an.failWith(%s)", value(n->a)); else LINE("an.fail(%s%s)", value(n->a), n->flag ? ", \"PublicError\"" : ""); break;
+    case N_RETURN:
+      if (n->a) LINE("return %s", value(n->a)); else LINE("return");
+      break;
+    default: break;
+  }
+}
+
+static void block(Node *n) { for (int i = 0; i < n->item_count; i++) statement(n->items[i]); }
+
+// ---------- Functions and classes ----------
+
+// (a, b = 5), with what an input is when it is not given.
+static Js input_list(const Fn *fn, const char *first, bool on_view) {
+  Buf b = {0};
+  buf_format(&b, "(%s", first);
+  for (int i = 0; i < fn->input_count; i++) {
+    const Input *in = &fn->inputs[i];
+    if (in->var) in->var->here = true;
+    buf_format(&b, "%s%s", b.len > 1 ? ", " : "", safe_name(in->name));
+    if (!in->fallback) continue;
+    Js v = later(in->fallback->value, "()");
+    if (on_view) v = text_format("an.computed(%s)", v);
+    else if (!strncmp(v, "() => {", 7)) v = text_format("(%s)()", v);
+    else v += 6;
+    buf_format(&b, " = %s", v);
+  }
+  buf_text(&b, ")");
+  return b.data;
+}
+
+static void function(Fn *fn, const char *start) {
+  Buf b;
+  Js inputs = input_list(fn, "", false);
+  Outer before = enter(&b);
+  block(fn->body);
+  leave(before);
+  LINE("%s%s%s {", fn->is_async ? "async " : "", start, inputs);
+  if (b.len) buf_text(out, b.data);
+  LINE("}");
+}
+
+static void class_code(Class *c) {
+  int from = c->parent ? c->parent->make.input_count : 0;
+  LINE("class %s%s {", class_name(c), c->parent ? text_format(" extends %s", class_name(c->parent)) : "");
+  depth++;
+  // Private fields never go to the browser.
+  Fn make = {0};
+  Buf parents = {0};
+  if (c->is_error) buf_text(&parents, quoted(c->name)); // its `kind`
+  int cap = 0;
+  for (int i = 0; i < c->field_count; i++) {
+    const Field *f = c->fields[i];
+    if (is_hidden(f) || (c->is_error && i == 1)) continue; // 1: `kind`
+    LIST_ADD(make.inputs, make.input_count, cap, ((Input){.name = f->name, .loc = f->loc, .type = f->type, .fallback = f->fallback}));
+    if (f->class != c) buf_format(&parents, "%s%s", parents.len ? ", " : "", safe_name(f->name));
+  }
+  (void)from;
+  LINE("constructor%s {", input_list(&make, "", false));
+  depth++;
+  if (c->parent) LINE("super(%s)", parents.len ? parents.data : "");
+  for (int i = 0; i < c->field_count; i++) {
+    const Field *f = c->fields[i];
+    if (is_hidden(f) || f->class != c) continue;
+    if (f->is_var) LINE("this.%s$ = an.state(%s)", f->name, safe_name(f->name));
+    else LINE("this.%s = %s", member_name(f->name), safe_name(f->name));
+  }
+  depth--;
+  LINE("}");
+  for (int i = 0; i < c->field_count; i++) {
+    const Field *f = c->fields[i];
+    if (is_hidden(f) || f->class != c || !f->is_var) continue;
+    LINE("get %s() { return this.%s$.v }", member_name(f->name), f->name);
+    LINE("set %s(value) { this.%s$.v = value }", member_name(f->name), f->name);
+  }
+  for (int i = 0; i < c->method_count; i++) if (c->methods[i]->js && c->methods[i]->body) function(c->methods[i], member_name(c->methods[i]->name));
+  depth--;
+  LINE("}");
+}
+
+static void class_type(Class *c) {
+  Buf b = {0};
+  for (int i = 0; i < c->field_count; i++)
+    if (!is_hidden(c->fields[i])) buf_format(&b, "%s[%s, %s]", b.len ? ", " : "", quoted(c->fields[i]->name), type_name(c->fields[i]->type, c->loc));
+  LINE("const %sType = an.object(() => %s, () => [%s])", class_name(c), class_name(c), b.len ? b.data : "");
+}
+
+static void enum_code(Enum *e) {
+  Buf b = {0};
+  for (int i = 0; i < e->choice_count; i++) {
+    const Choice *c = &e->choices[i];
+    buf_format(&b, "%s[%s%s", i ? ", " : "", quoted(c->name), c->make.input_count ? ", () => [" : "");
+    for (int k = 0; k < c->make.input_count; k++) {
+      Type *t = c->make.inputs[k].type;
+      buf_format(&b, "%s[%s, %s]", k ? ", " : "", quoted(c->make.inputs[k].name), plain(t)->kind == TY_FN || plain(t)->kind == TY_HTML || (plain(t)->kind == TY_CLASS && plain(t)->class->is_interface) ? "null" : type_name(t, c->make.inputs[k].loc));
+    }
+    buf_text(&b, c->make.input_count ? "]]" : "]");
+  }
+  LINE("const %s = an.choices(%s)", enum_name(e), b.data);
+}
+
+static void server_function(Fn *fn) {
+  Buf b = {0};
+  for (int i = 0; i < fn->input_count; i++) buf_format(&b, "%s[%s, %s]", i ? ", " : "", quoted(fn->inputs[i].name), type_name(fn->inputs[i].type, fn->inputs[i].loc));
+  LINE("const %s = an.server(%s, [%s], %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", type_name(fn->result, fn->loc));
+}
+
+// The last part of the address of a `server fn`.
+const char *call_name(const Fn *fn) {
+  int file = file_of(fn->loc.pos);
+  return file ? text_format("%s-%d", fn->name, file) : fn->name;
+}
+
+// ---------- The screen ----------
+
+static Js event(Node *n) {
+  if (n->kind == N_CONVERT) n = n->a;
+  int count = n->type->input_count;
+  Js v = value(n);
+  if (n->kind == N_LAMBDA) return v;
+  return count ? text_format("(...x$) => %s(...x$)", v) : text_format("() => %s()", v);
+}
+
+// [does it want an int?, the function]
+static Js drop_event(Node *n) {
+  const Node *f = n->kind == N_CONVERT ? n->a : n;
+  return text_format("[%s, %s]", f->type->inputs[0]->kind == TY_INT ? "true" : "false", event(n));
+}
+
+static Js inside(Node *n, const char *inputs) {
+  Buf b;
+  Outer before = enter(&b);
+  parts(n, 0);
+  leave(before);
+  return text_format("%s => {\n%s%*s}", inputs, b.len ? b.data : "", depth * 2, "");
+}
+
+static Js bind(Node *n) {
+  Js read = later(n, "()");
+  Buf b;
+  Outer before = enter(&b);
+  write_place(find_place(n), "x$");
+  leave(before);
+  return text_format("[%s, (x$) => %s]", read, braces(&b));
+}
+
+static void use_icon(const char *name) {
+  const char *path = icon_path(name), *entry = path ? text_format("%s: %s, ", quoted(name), quoted(path)) : NULL;
+  if (entry && (!icon_list.len || !strstr(icon_list.data, entry))) buf_text(&icon_list, entry);
+}
+
+static void use_icons(const Node *n, const ScreenPart *part) {
+  static const char *const own[][4] = {{"menu", "menu"}, {"accordion", "plus"}, {"dialog", "close"}, {"alert", "check", "info", "warning"}, {"darkMode", "moon", "sun"}};
+  for (size_t i = 0; i < sizeof own / sizeof *own; i++)
+    for (int k = 1; k < 4 && !strcmp(own[i][0], part->name); k++) if (own[i][k]) use_icon(own[i][k]);
+  for (int i = 0; i < n->arg_count; i++) {
+    const PartInput *in = input_of(n, i);
+    const Node *v = n->args[i].value;
+    if (!in || in->kind != PART_ICON) continue;
+    if (v->kind == N_STRING && v->item_count == 1 && v->items[0]->kind == N_TEXT) use_icon(v->items[0]->name); else all_icons = true;
+  }
+}
+
+static void screen_part(Node *n) {
+  const ScreenPart *part = part_of(n);
+  use_icons(n, part);
+  bool on_button = !strcmp(part->name, "button");
+  Buf props = {0}, css = {0};
+  for (int i = 0; i < n->arg_count; i++)
+    if (n->args[i].input == LOOK_LATER) buf_format(&css, "%s%s: %s", css.len ? ", " : "", on_button && !strcmp(n->args[i].name, "color") ? "fill" : n->args[i].name, on_part(n->args[i].value));
+#define PROP(name, v) buf_format(&props, "%s%s: %s", props.len ? ", " : "", name, v)
+  if (n->look) PROP("class", quoted(n->look));
+  if (css.len) PROP("css", text_format("{ %s }", css.data));
+  for (int k = 0; part->inputs[k].name; k++)
+    for (int i = 0; i < n->arg_count; i++) {
+      if (n->args[i].input != k) continue;
+      Node *v = n->args[i].value;
+      PartKind kind = part->inputs[k].kind;
+      PROP(part->inputs[k].name, kind == PART_EVENT || kind == PART_KEY ? event(v) : kind == PART_DROP ? drop_event(v) : kind == PART_BIND ? bind(v) : on_part(v));
+    }
+#undef PROP
+  Js all = props.len ? text_format("{ %s }", props.data) : "{}";
+  if (n->b) LINE("at.%s(%s, %s)", part->name, all, inside(n->b, "(at)"));
+  else LINE("at.%s(%s)", part->name, all);
+}
+
+static void show_view(Node *n) {
+  const Fn *fn = n->fn;
+  Js *all = mem(sizeof *all * (size_t)(fn->input_count + 1));
+  int most = 0;
+  for (int i = 0; i < n->arg_count; i++) {
+    int at = n->args[i].input;
+    Node *v = n->args[i].value;
+    all[at] = fn->inputs[at].type->kind == TY_FN ? text_format("an.computed(() => %s)", event(v)) : text_format("an.computed(%s)", later(v, "()"));
+    if (at >= most) most = at + 1;
+  }
+  Buf b = {0};
+  for (int i = 0; i < most; i++) buf_format(&b, ", %s", all[i] ? all[i] : "undefined");
+  LINE("%s(at%s)", fn_name(n->fn), b.len ? b.data : "");
+}
+
+// The number of the line of a `match` on values that fits.
+static Js match_number(Node *n) {
+  Buf b, tests = {0};
+  Outer before = enter(&b);
+  Js m = new_temp(), subject = value(n->a);
+  LINE("const %s = %s", m, subject);
+  n->c->name = m;
+  for (int i = 0; i < n->arm_count - 1; i++) {
+    Js test = value(n->arms[i].test);
+    buf_format(&tests, "%s ? %d : ", test, i);
+  }
+  LINE("return %s%d", tests.len ? tests.data : "", n->arm_count - 1);
+  bool reads = follows;
+  if (leave(before)) cannot(n, "`await`");
+  follows = reads;
+  return text_format("() => %s", braces(&b));
+}
+
+// The same for an enum with conditions. `m` follows the value.
+static Js guarded_number(Node *n, Js m) {
+  Buf b;
+  Outer before = enter(&b);
+  for (int i = 0; i < n->arm_count; i++) {
+    Arm *arm = &n->arms[i];
+    if (!arm->guard) {
+      LINE("if (%s.v.name === %s) return %d", m, quoted(arm->name), i);
+      continue;
+    }
+    LINE("if (%s.v.name === %s) {", m, quoted(arm->name));
+    depth++;
+    Js test = value(arm->guard);
+    LINE("if (%s) return %d", test, i);
+    depth--;
+    LINE("}");
+  }
+  if (leave(before)) cannot(n, "`await`");
+  return text_format("() => %s", braces(&b));
+}
+
+static void show_match(Node *n) {
+  if (n->c) {
+    Js number = match_number(n);
+    Buf fills = {0};
+    depth++;
+    for (int i = 0; i < n->arm_count; i++) buf_format(&fills, "%*s%s,\n", depth * 2, "", inside(n->arms[i].body, "(at)"));
+    depth--;
+    LINE("at.match(%s, [\n%s%*s])", number, fills.data, depth * 2, "");
+    return;
+  }
+  Js m = new_temp();
+  LINE("const %s = an.computed(%s)", m, later(n->a, "()"));
+  Buf names = {0}, arms = {0};
+  depth++;
+  for (int i = 0; i < n->arm_count; i++) {
+    Arm *arm = &n->arms[i];
+    buf_format(&names, "%s%s", i ? ", " : "", quoted(arm->name));
+    for (int k = 0; k < arm->name_count; k++) if (arm->vars[k]) arm->vars[k]->js = text_format("%s.v.values[%d]", m, k);
+    buf_format(&arms, "%*s%s,\n", depth * 2, "", inside(arm->body, "(at)"));
+  }
+  depth--;
+  if (has_guards(n)) {
+    Js number = guarded_number(n, m);
+    LINE("at.match(%s, [\n%s%*s])", number, arms.data, depth * 2, "");
+    return;
+  }
+  LINE("at.match(() => [%s].indexOf(%s.v.name), [\n%s%*s])", names.data, m, arms.data, depth * 2, "");
+}
+
+static void show_each(Node *n) {
+  Js list, key = "null", inputs, e = NULL;
+  Var *item = n->var2 && n->op == FOR_LIST ? n->var2 : n->var, *index = n->var2 && n->op == FOR_LIST ? n->var : NULL;
+  if (n->op == FOR_RANGE) {
+    Buf b;
+    Outer before = enter(&b);
+    Js ends[3];
+    many((Node *[]){n->a, n->b, n->by}, n->by ? 3 : 2, ends, false);
+    Js range = text_format(n->by ? "an.range(%s, %s, %s)" : "an.range(%s, %s)", ends[0], ends[1], n->by ? ends[2] : "");
+    if (b.len) LINE("return %s", range);
+    leave(before);
+    list = b.len ? text_format("() => %s", braces(&b)) : text_format("() => %s", range);
+    key = "(x$) => x$";
+  } else list = later(n->a, "()");
+  if (n->op == FOR_MAP) {
+    e = new_temp();
+    n->var->js = text_format("%s[0]", e);
+    n->var2->js = text_format("%s[1]", e);
+    key = n->by ? later(n->by, text_format("(%s)", e)) : text_format("(%s) => %s[0]", e, e);
+    n->var->js = text_format("%s.v[0]", e);
+    n->var2->js = text_format("%s.v[1]", e);
+    inputs = text_format("(at, %s)", e);
+  } else {
+    item->here = true;
+    if (index) index->here = true;
+    if (n->by && n->op != FOR_RANGE) key = later(n->by, index ? text_format("(%s, %s)", safe_name(item->name), safe_name(index->name)) : text_format("(%s)", safe_name(item->name)));
+    item->follows = true;
+    if (index) index->follows = true;
+    inputs = index ? text_format("(at, %s, %s)", safe_name(item->name), safe_name(index->name)) : text_format("(at, %s)", safe_name(item->name));
+  }
+  LINE("at.each(%s, %s, %s)", list, key, inside(n->c, inputs));
+}
+
+#define FN_HELP "Work it out in a `computed` or in a `fn`, or put it before the first part."
+
+static void show_let(Node *n) {
+  if (n->flag) {
+    error_at(n->loc, FN_HELP, "A `var` cannot be between the parts of a page that changes in the browser");
+    return;
+  }
+  Js v = on_part(n->a);
+  bool changes = !strncmp(v, "() =>", 5) && n->a->kind != N_LAMBDA;
+  n->var->here = true;
+  n->var->follows = changes;
+  LINE(changes ? "const %s = an.computed(%s)" : "const %s = %s", safe_name(n->name), v);
+}
+
+static void live_line(Node *n) {
+  Js name = n->var ? safe_name(n->name) : "";
+  if (n->kind == N_LOCAL_FN) function(n->fn, text_format("function %s", safe_name(n->fn->name)));
+  else if (n->kind == N_WATCH) {
+    Js what = later(n->a, "()");
+    LINE("an.%s(%s, %s)", n->flag ? "timer" : "watch", what, event(n->b));
+  } else if (n->op == LET_COMPUTED) LINE("const %s = an.computed(%s)", name, later(n->a, "()"));
+  // When the browser could get another value than the server, it gets the one of the server.
+  else if (n->op == LET_LOAD || (owner->is_page && any(n->a, runs_code))) send(n->var, n->loc, true);
+  else {
+    Js v = value(n->a);
+    LINE("const %s = an.state(%s)", name, v);
+  }
+}
+
+static bool is_live_line(const Node *n) { return (n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH; }
+
+static void parts(Node *body, int from) {
+  for (int i = from; i < body->item_count; i++) {
+    Node *n = body->items[i], *a = n->kind == N_EXPR ? n->a : n;
+    if (is_live_line(n)) error_at(n->loc, "Move it above the first part.", "`state`, `computed`, `load`, `watch`, `timer` and `fn` must come before what the page shows");
+    else if (n->kind == N_LET) show_let(n);
+    else if (n->kind == N_FOR) show_each(n);
+    else if (a->kind == N_MATCH) show_match(a);
+    else if (a->kind == N_IF) {
+      Js test = later(a->a, "()"), yes = inside(a->b, "(at)");
+      if (a->c) LINE("at.if(%s, %s, %s)", test, yes, inside(a->c, "(at)")); else LINE("at.if(%s, %s)", test, yes);
+    } else if (is_head_part(a)) continue;
+    else if (!is_part(a)) error_at(n->loc, a->kind == N_RETURN ? "Put the rest inside an `if`." : FN_HELP, "This cannot be between the parts of a page that changes in the browser");
+    else if (a->fn) show_view(a);
+    else if (a->builtin == B_PART) screen_part(a);
+    else LINE("at.%s(%s)", a->name, on_part(a->args[0].value));
+  }
+}
+
+static void view_code(Fn *fn) {
+  Buf b;
+  int first = first_part(fn);
+  owner = fn;
+  for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->here = true;
+  Js inputs = input_list(fn, "at", true);
+  Outer before = enter(&b);
+  for (int i = 0; i < first; i++) {
+    Node *n = fn->body->items[i];
+    if (is_live_line(n)) live_line(n);
+    else if (n->kind == N_LET) show_let(n);
+    else error_at(n->loc, FN_HELP, "This cannot be in a view that changes in the browser");
+  }
+  parts(fn->body, first);
+  leave(before);
+  LINE("function %s%s {", fn->js, inputs);
+  if (b.len) buf_text(out, b.data);
+  LINE("}");
+  owner = NULL;
+}
+
+static void page_code(Fn *fn) {
+  Buf b, sent = {0};
+  int first = first_part(fn);
+  owner = fn;
+  head = &sent;
+  Outer before = enter(&b);
+  for (int i = 0; i < first; i++) {
+    Node *n = fn->body->items[i];
+    if (is_live_line(n)) live_line(n);
+    // Other lines only run on the server. A value that follows a `state` must follow it here too.
+    else if (n->kind == N_LET && any(n->a, can_change)) show_let(n);
+  }
+  LINE("p.show(%s)", first < fn->body->item_count ? text_format("(at) => {\n%s%*s}", ({ Buf in; Outer o = enter(&in); parts(fn->body, first); leave(o); in.len ? in.data : ""; }), depth * 2, "") : "(at) => { }");
+  leave(before);
+  LINE("an.page(%d, (p) => {", fn->page_number);
+  if (sent.len) buf_text(out, sent.data);
+  buf_text(out, b.data);
+  LINE("})");
+  owner = NULL;
+  head = NULL;
+}
+
+// Finds the pages and views that need JavaScript.
+static void find_live(void) {
+  int count = 0;
+  for (bool again = true; again;) {
+    again = false;
+    for (int i = 0; i < program->view_count; i++) {
+      Fn *fn = program->views[i];
+      bool live = fn->is_live || any(fn->body, needs_browser);
+      for (int k = 0; k < fn->input_count; k++) live |= fn->inputs[k].type->kind == TY_FN;
+      again |= live != fn->is_live;
+      fn->is_live = live;
+    }
+  }
+  for (int i = 0; i < program->route_count; i++) {
+    Fn *fn = program->routes[i]->fn;
+    if (!fn->is_page || !any(fn->body, needs_browser)) continue;
+    if (program->routes[i]->special) error_at(fn->loc, "Put that part in the pages, or in a `view` that they use.", "`state` and events cannot be in `%s`", fn->name);
+    fn->is_live = true, fn->page_number = ++count;
+  }
+  uses_browser = count > 0;
+  uses_library_js = false;
+}
+
+void browser(Program *p) {
+  Buf pages = {0}, functions = {0}, classes = {0}, types = {0}, servers = {0}, enums = {0};
+  program = p;
+  app = icon_list = (Buf){0};
+  all_icons = false;
+  out = head = NULL;
+  owner = NULL;
+  wanted = NULL;
+  awaits = false;
+  depth = next_temp = wanted_count = wanted_cap = 0;
+  find_live();
+  if (!uses_browser) return;
+  for (int i = 0; i < p->route_count; i++)
+    if (p->routes[i]->fn->is_live) out = &pages, buf_text(out, "\n"), page_code(p->routes[i]->fn);
+  // Each function can need others, and classes with functions of their own.
+  int done = 0;
+  for (size_t before = 1, after = 0; before != after;) {
+    for (; done < wanted_count; done++) {
+      Fn *fn = wanted[done];
+      out = fn->is_server ? &servers : &functions;
+      if (fn->is_server) { server_function(fn); continue; }
+      if (functions.len || fn->is_view) buf_text(out, "\n");
+      if (fn->is_view) view_code(fn); else function(fn, text_format("function %s", fn->js));
+    }
+    before = classes.len + types.len + enums.len + (size_t)wanted_count;
+    classes = types = enums = (Buf){0};
+    for (int i = 0; i < p->class_count; i++) p->classes[i]->written = false;
+    for (int i = 0; i < p->class_count; i++) {
+      Class *line[64];
+      int n = 0;
+      for (Class *c = p->classes[i]; c && !c->written && n < 64; c = c->parent) line[n++] = c;
+      while (n--) {
+        if (line[n] == &error_class || !line[n]->in_browser || line[n]->is_interface) continue;
+        line[n]->written = true;
+        out = &classes, buf_text(out, "\n"), class_code(line[n]);
+        if (line[n]->js_type) out = &types, class_type(line[n]);
+      }
+    }
+    out = &enums;
+    for (int i = 0; i < p->enum_count; i++) if (p->enums[i]->in_browser) enum_code(p->enums[i]);
+    after = classes.len + types.len + enums.len + (size_t)wanted_count;
+    if (done < wanted_count) after = before + 1;
+    if (error_count) break;
+  }
+  for (int i = 0; i < p->class_count; i++) p->classes[i]->written = false;
+  buf_text(&app, "import * as an from \"./browser.js\"\n");
+  if (uses_library_js) buf_text(&app, "import * as lib from \"./library.js\"\n");
+  for (int i = 0; all_icons && icon_name(i); i++) use_icon(icon_name(i));
+  if (icon_list.len) buf_format(&app, "an.icons({ %.*s })\n", (int)icon_list.len - 2, icon_list.data);
+  const Buf *const all[] = {&classes, &enums, &types, &servers, &functions, &pages};
+  for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (all[i]->len) buf_add(&app, all[i]->data, all[i]->len);
+}
+
+const char *app_js(void) { return app.data; }

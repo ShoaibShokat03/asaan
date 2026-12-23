@@ -1,0 +1,120 @@
+class Offer {
+  type: string
+  price: decimal
+}
+class Product {
+  type: string
+  name: string
+  offers: Offer
+  private cost: int = 77
+}
+class Post {
+  id: int
+  title: string
+}
+table posts of Post { id: auto }
+
+layout (content: html, title: string, path: string) {
+  title("{title} - My shop")
+  language("ur")
+  stylesheet("/site.css")
+  if title == "Broken layout" { fail "the layout is broken" }
+  let home = if path == "/" { "page" } else { null }
+  raw(html"<header><a href=\"/\" aria-current={home}>My shop</a></header><main>{content}</main><footer>End</footer>")
+}
+
+fn card(title: string, link: string?, busy: bool): html {
+  return html"<article class={title}><a href={link}>{title}</a><button disabled={busy} data-busy={busy}>Go</button></article>"
+}
+
+page "/" () allow public {
+  title("Home \"<b>\"")
+  description("Best </title> \"shoes\" & more")
+  shareImage("/images/cover.jpg")
+  let cards = ["a<b>", "x\" onclick=\"y"].map((t) => card(t, link: "/p/{t}", busy: t == "a<b>"))
+  raw(html"<section>{cards}</section>")
+  raw(cards.join(html"<hr>"))
+  raw(card("none", link: null, busy: false))
+  raw(card("bad", link: "javascript:alert(1)", busy: false))
+  jsonLd(Product(type: "Product", name: "</script><script>alert(1)</script> \"type\": \{\"type\":1\}", offers: Offer(type: "Offer", price: 19.99)))
+}
+
+page "/styled" (color: string = "red", width: string = "10px", n: int = 3) allow public {
+  heading("Styled")
+  stylesheet(css"""
+    /* a { comment } */
+    .note, a:hover::before { content: "}"; color: {{color}}; width: {{width}}; }
+    @media (min-width: 40rem) {
+      .note { margin: {{n}}px {{n * 2}}%; background: url(/a;b.png) }
+    }
+    """)
+  script(js"""
+    // a comment with { brackets
+    const data = {{ {"color": color} }}, list = {{[n, 2]}};
+    document.title = `Color ${ data.color } ${ {{color}} }` + "\n" + list.map((x) => { return x / 2 }).join("/");
+    if (/["'{]/.test({{color}})) document.body.dataset.odd = "yes"
+    """)
+  script(js"console.log('plain')")
+  script(js"console.log('plain')")
+  script("/app.js")
+}
+
+page "/counter" () allow public {
+  heading("Counter")
+  raw(html"""
+   <p id="n">Count: 0</p>
+<button id="add">Add</button>
+<script>
+  let count = 0
+  document.getElementById("add").onclick = () => {
+    count++
+    document.getElementById("n").textContent = "Count: " + count
+  }
+</script>
+<style media="screen">
+  #n { color: rgb(1, 2, 3) }
+  .a::after { content: "\2014" }
+</style>
+<p id="s" style="color: rgb(9, 8, 7); font-family: &quot;Arial&quot;">styled</p>
+<!-- <script> no -->
+<script type="application/json" id="data">{"a": {"b": "x\ny"}}</script>
+<script>document.getElementById("s").dataset.lines = "a\nb".split("\n").length + "/" + /^\d{2}$/.test("12")</script>
+   """)
+  raw(html"<script>if (true) { document.body.dataset.short = \"a\nb\" }</script>")
+}
+
+page "/p/{name}" (name: string) allow public {
+  title(name)
+  canonical("/p/one?x=1")
+  text(name)
+}
+page "/hidden" () allow public {
+  noIndex()
+  heading("Hidden")
+}
+page "/old" () allow public { goTo("/new page", permanent: true) }
+page "/go" () allow public { goTo("/") }
+page "/broken" () allow public { fail "secret reason" }
+page "/stops" () allow public {
+  title("before")
+  let list = [1]
+  text("{list[5]}")
+}
+page "/refused" () allow public { fail PublicError("No <b>shoes</b>") }
+page "/broken-layout" () allow public { title("Broken layout") }
+page "/logo.txt" () allow public { text("the page wins") }
+
+page 404 () allow public {
+  heading("Nothing here")
+}
+page 500 (message: string) allow public {
+  title("Sorry")
+  text(message)
+}
+sitemap {
+  let posts = try await db.all<Post>(sql"select * from posts")
+  return posts.map((p) => "/p/{p.title}")
+}
+api POST "/add" (title: string) fails allow public {
+  try await db.insert<Post>(title: title)
+}

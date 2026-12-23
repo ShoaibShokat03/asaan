@@ -1,0 +1,7 @@
+// expect: needs an `else` for all other values
+let ok = true
+let n = 2
+match ok {
+  true => print("a")
+  false if n > 1 => print("b")
+}

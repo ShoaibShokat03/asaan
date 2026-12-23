@@ -1,0 +1,2 @@
+// expect: Say which kinds of files visitors may send
+api POST "/a" (photo: Upload max 5 mb) allow public { }

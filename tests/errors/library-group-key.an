@@ -1,0 +1,4 @@
+// expect: cannot make groups by `float`
+fn main() {
+  print([1.5].groupBy((n) => n))
+}

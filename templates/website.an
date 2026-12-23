@@ -1,0 +1,86 @@
+// A small website: notes that are saved in a database.
+// Start it with `asaan dev main.an`, then open http://localhost:8080 and change something here.
+
+class Note {
+  id: int
+  text: string
+  done: bool = false
+}
+
+table notes of Note {
+  id: auto
+  text: max 200
+}
+
+page "/" () allow public {
+  let name = env("SITE_NAME") ?? "My notes"
+  title(name)
+  heading(name)
+
+  raw(html"""
+    <form method="post" action="/add">
+      <input name="text" aria-label="New note" placeholder="Write a note" maxlength="200" required>
+      <button>Add</button>
+    </form>
+    """)
+
+  let notes = try await db.all<Note>(sql"select * from notes order by done, id desc limit 100")
+  if notes.length == 0 { text("There are no notes yet. Write the first one!") }
+
+  for note in notes {
+    let mark = if note.done { "Not done" } else { "Done" }
+    raw(html"""
+      <hr>
+      <p><a href="/notes/{note.id}">{note.text}</a></p>
+      <form method="post" action="/mark/{note.id}">
+        <button>{mark}</button>
+      </form>
+      """)
+  }
+  link("About this website", to: "/about")
+}
+
+// One note, such as /notes/5.
+page "/notes/{id}" (id: int) allow public {
+  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  if note == null { fail PublicError("This note does not exist") }
+  heading(note.text)
+  text(if note.done { "This is done." } else { "This is not done yet." })
+  raw(html"""
+    <form method="post" action="/remove/{note.id}">
+      <button>Remove</button>
+    </form>
+    """)
+  link("Back to all notes", to: "/")
+}
+
+page "/about" () allow public {
+  heading("About")
+  text("This website is made with Asaan, in one file.")
+  link("Home", to: "/")
+}
+
+api POST "/add" (text: string) fails allow public {
+  let clean = text.trim()
+  if clean == "" { fail PublicError("Write some text first") }
+  if clean.length > 200 { fail PublicError("Use at most 200 letters") }
+  try await db.insert<Note>(text: clean)
+  goTo("/")
+}
+
+api POST "/mark/{id}" (id: int) fails allow public {
+  try await db.run(sql"update notes set done = not done where id = {id}")
+  goTo("/")
+}
+
+api POST "/remove/{id}" (id: int) fails allow public {
+  try await db.run(sql"delete from notes where id = {id}")
+  goTo("/")
+}
+
+// Run the tests with `asaan test main.an`. They use an empty database of their own.
+test "notes are saved" {
+  let saved = try await db.insert<Note>(text: "Buy milk")
+  expect(saved.text == "Buy milk")
+  expect(!saved.done)
+}

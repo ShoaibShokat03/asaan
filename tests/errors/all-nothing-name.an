@@ -1,0 +1,4 @@
+// expect: This call gives nothing back
+async fn f(): int { return 1 }
+async fn g() { await sleep(1) }
+let (a, b) = await all(f(), g())

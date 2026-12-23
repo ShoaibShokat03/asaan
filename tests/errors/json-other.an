@@ -1,0 +1,2 @@
+// expect: `json` has nothing called `make`
+print(json.make("a"))

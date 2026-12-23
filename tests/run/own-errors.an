@@ -1,0 +1,112 @@
+error OutOfStock {
+  product: string
+  left: int = 0
+}
+
+error NotFound { }
+
+error Broken {
+  parts: [string]
+  cause: Error?
+}
+
+interface Shape {
+  fn area(): float
+}
+
+class Circle implements Shape {
+  radius: float
+  fn area(): float { return 3.0 * this.radius * this.radius }
+}
+
+class Square implements Shape {
+  side: float
+  fn area(): float { return this.side * this.side }
+}
+
+class Animal {
+  name: string
+}
+
+class Dog extends Animal {
+  tricks: [string]
+}
+
+class Puppy extends Dog {
+  weeks: int
+}
+
+fn buy(count: int): string fails {
+  if count == 0 { fail "Nothing to buy" }
+  if count > 5 { fail NotFound("No such product") }
+  if count > 2 { fail OutOfStock("Not enough pens", product: "Pen", left: 2) }
+  return "bought {count}"
+}
+
+fn show(count: int) {
+  try {
+    print(try buy(count))
+  } catch err {
+    if err is OutOfStock { print("{err.message}: only {err.left} of {err.product} left ({err.kind})") }
+    else if err is NotFound { print("not found: {err.message}") }
+    else { print("other: {err.message} ({err.kind})") }
+  }
+}
+
+fn short(count: int): string {
+  let text = buy(count) catch err {
+    if !(err is OutOfStock) { return "no: {err.message}" }
+    return "left {err.left}"
+  }
+  return text
+}
+
+fn passOn(count: int): string fails {
+  return buy(count) catch err {
+    if err is OutOfStock && err.left == 2 { fail err }
+    fail Broken("Broken order", ["a", "b"], err)
+  }
+}
+
+fn about(shape: Shape?): string {
+  if shape is Circle { return "circle {shape.radius}" }
+  if shape is Square && shape.side > 2.0 { return "big square" }
+  if shape == null { return "nothing" }
+  return "shape {shape.area()}"
+}
+
+fn call(animal: Animal): string {
+  if !(animal is Dog) { return animal.name }
+  if animal is Puppy { return "{animal.name} is {animal.weeks} weeks, knows {animal.tricks.length}" }
+  return "{animal.name} knows {animal.tricks.length}"
+}
+
+async fn slow(count: int): string fails {
+  await sleep(count)
+  return try buy(count)
+}
+
+for i in [0, 1, 3, 9] {
+  show(i)
+  print(short(i))
+}
+for i in [0, 1, 3, 9] {
+  let text = passOn(i) catch err {
+    if err is Broken { print("{err.message}, {err.parts.length} parts, because: {err.cause?.message ?? "?"}") }
+    else if err is OutOfStock { print("passed on: {err.product}") }
+    continue
+  }
+  print(text)
+}
+print(about(Circle(1.0)))
+print(about(Square(3.0)))
+print(about(Square(1.0)))
+print(about(null))
+print(call(Animal("Cat")))
+print(call(Dog("Rex", ["sit"])))
+print(call(Puppy("Bo", [], 6)))
+let (a, b) = await all(slow(1), slow(3)) catch err {
+  if err is OutOfStock { print("together: {err.left}") }
+  return
+}
+print("{a}{b}")

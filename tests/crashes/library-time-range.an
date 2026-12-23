@@ -1,0 +1,4 @@
+// expect: This time is out of range
+fn main() {
+  print(time.now().addDays(9223372036854775807))
+}

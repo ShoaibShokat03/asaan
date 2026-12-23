@@ -1,0 +1,2 @@
+// expect: `bytes.toText` can fail, and that is not handled here
+fn read(data: bytes): string { return data.toText() }

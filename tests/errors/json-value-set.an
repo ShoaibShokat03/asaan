@@ -1,0 +1,3 @@
+// expect: This cannot be set
+var a = try json.read("1")
+a["b"] = a

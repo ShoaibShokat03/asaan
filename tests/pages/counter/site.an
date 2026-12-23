@@ -1,0 +1,36 @@
+page "/" () allow public {
+    heading("Hello from my website")
+    text("Made with Asaan.")
+    link("About", to: "/about")
+}
+
+page "/about" () allow public {
+    heading("About")
+
+    raw(html"""
+   <p id="n">Count: 0</p>
+<button id="add">Add</button>
+<script>
+  let count = 0
+  document.getElementById("add").onclick = () => {
+    count++
+    document.getElementById("n").textContent = "Count: " + count
+  }
+</script>
+
+   """)
+}
+
+// The other ways to use css and js, each checked by browser.mjs
+page "/all" (name: string = "\"</script>'", color: string = "rgb(1, 2, 3)") allow public {
+  heading("All")
+  stylesheet(css"h1 { color: {{color}} }")
+  script(js"document.body.dataset.name = {{name}}")
+  raw(html"""
+    <style>#a { color: rgb(9, 8, 7); }</style>
+    <p id="a">A</p>
+    <p id="b" style="color: rgb(4, 5, 6); font-family: &quot;Arial&quot;">B</p>
+    <script>if (true) \{ document.body.dataset.old = "yes" \}</script>
+    <script type="module">document.body.dataset.module = [1, 2].map((x) => { return x * 2 }).join()</script>
+    """)
+}

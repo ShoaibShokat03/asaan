@@ -1,0 +1,2 @@
+// expect: has a quote or comment that is not closed
+page "/" () allow public { script(js"let b = 'a") }

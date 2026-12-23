@@ -1,0 +1,2 @@
+// expect: needs two or more calls
+let () = await all()

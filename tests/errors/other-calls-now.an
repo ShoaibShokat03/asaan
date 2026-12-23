@@ -1,0 +1,4 @@
+// expect: write: () => save()
+fn save() { print("a") }
+fn later(f: fn()) { f() }
+later(save())

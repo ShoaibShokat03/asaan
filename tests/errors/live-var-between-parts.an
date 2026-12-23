@@ -1,0 +1,9 @@
+// expect: cannot be between the parts of a page that changes in the browser
+page "/" () allow public {
+  state a = 0
+  text("{a}")
+  var b = 5
+  b += 1
+  text("{b}")
+  button("Go", onClick: () => a += 1)
+}

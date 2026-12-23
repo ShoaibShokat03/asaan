@@ -1,0 +1,2 @@
+// expect: Did you mean `folder.an`?
+import { a } from "./parts/foldex.an"

@@ -1,0 +1,5 @@
+// expect: it must be a `get`
+interface Shape { get area: int }
+class Box implements Shape {
+  fn area(): int { return 1 }
+}

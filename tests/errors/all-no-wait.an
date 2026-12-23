@@ -1,0 +1,4 @@
+// expect: This does not wait for anything
+fn g(): int { return 2 }
+async fn f(): int { return 1 }
+let (a, b) = await all(g(), f())

@@ -1,0 +1,3 @@
+// expect: `retry` needs a number from 1 to 20
+job send() retry 50 { print("a") }
+page "/" () allow public { text("a") }

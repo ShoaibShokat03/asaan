@@ -1,0 +1,2 @@
+// expect: A value cannot be used in this place of css
+page "/" (a: string = "") allow public { stylesheet(css".{{a}} { color: red }") }

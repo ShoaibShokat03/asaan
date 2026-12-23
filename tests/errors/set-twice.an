@@ -1,0 +1,5 @@
+// expect: This is already a set
+fn main() {
+  let a = Set([1])
+  print(Set(a))
+}

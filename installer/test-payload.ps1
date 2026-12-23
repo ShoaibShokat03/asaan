@@ -29,5 +29,9 @@ Check 'runs sample 1' (((& "$to\asaan.exe" run "$to\samples\01-hello.an") -join 
 & "$to\asaan.exe" build "$to\samples\02-functions.an" -o "$to\made app.exe" | Out-Null
 Check 'builds a finished program' (@(& "$to\made app.exe")[0] -eq 'Total: 65.967')
 Check 'has the guide' (Test-Path -LiteralPath "$to\GUIDE.md")
+$links = @([regex]::Matches([IO.File]::ReadAllText("$to\GUIDE.md"), '\]\((?!https?:)([^)#]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+$lost = @($links | Where-Object { -not (Test-Path -LiteralPath "$to\$_") })
+Check "has every file that the guide links to ($($links.Count))" ($lost.Count -eq 0 -and (Test-Path -LiteralPath "$to\docs"))
+$lost
 if ($script:bad) { exit 1 }
 'The files in the setup work'

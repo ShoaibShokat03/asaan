@@ -1,0 +1,4 @@
+// expect: `with` is only for an object of a class, but this is `[int]`
+let a = [1]
+let b = a with { size: 1 }
+print(b)

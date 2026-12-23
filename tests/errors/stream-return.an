@@ -1,0 +1,2 @@
+// expect: An `api` with the result `stream` does not give a value back
+api GET "/numbers" (): stream allow public { return "1" }

@@ -1,0 +1,5 @@
+// expect: This `match` needs an `else` for all other values
+fn main() {
+  let ready = true
+  match ready { true => print("yes") }
+}

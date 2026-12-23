@@ -1,0 +1,8 @@
+// expect: `Animal` has nothing called `tricks`
+class Animal { name: string }
+class Dog extends Animal { tricks: int }
+var a: Animal = Dog("Rex", 2)
+if a is Dog {
+  a = Animal("Tom")
+  print(a.tricks)
+}

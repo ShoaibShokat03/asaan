@@ -1,0 +1,24 @@
+import { discount } from "./more/prices.an"
+import { open } from "./box.an"
+
+export interface Priced { fn price(): decimal }
+export class Product implements Priced {
+  name: string
+  amount: decimal = hidden()
+  fn price(): decimal { return this.amount * discount() }
+}
+export enum Kind {
+  small
+  big(size: int)
+}
+class Secret { text: string }
+fn hidden(): decimal { return 9 }
+export fn total(items: [Product]): decimal {
+  var sum: decimal = 0
+  for item in items { sum += item.price() }
+  return sum + (if open() { 1.3 } else { 0 })
+}
+export fn name(): string { return Secret("shop").text }
+
+// Only used when this file is started itself.
+fn main() { print("never") }

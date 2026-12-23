@@ -1,0 +1,3 @@
+// expect: `UserId` is a type, not a value
+type UserId = int
+print(UserId)

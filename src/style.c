@@ -1,0 +1,571 @@
+// The look of pages: the ready parts of the screen, `style`, `theme`, and the CSS for them.
+#include "asaan.h"
+#include "../runtime/icons.h"
+#include "../runtime/style.h"
+#include <stdlib.h>
+#include <string.h>
+
+const char *style_css_text = "", *look_js_text = "";
+
+// ---------- The parts ----------
+// parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.
+
+#define TEXT(name) {name, PART_TEXT, false, NULL, NULL}
+#define NEEDED(name, kind) {name, kind, true, NULL, NULL}
+#define NORMAL(name, kind, normal) {name, kind, false, normal, NULL}
+#define CHOICE(name, list) {name, PART_CHOICE, false, NULL, list}
+#define FLAG(name) NORMAL(name, PART_BOOL, "false")
+#define BIND {"bind", PART_BIND, false, NULL, NULL}
+#define KEY {"onKey", PART_KEY, false, NULL, NULL}
+#define MOODS "info;good;warning;bad;"
+
+const ScreenPart screen_parts[] = {
+  // Places
+  {"column", "column(gap: 2) { }", 2, 0, NULL, {{0}}},
+  {"row", "row(gap: 2) { }", 2, 0, NULL, {{0}}},
+  {"box", "box(padding: 4) { }", 2, 0, NULL, {{"draggable", PART_DRAG, false, NULL, NULL}, {"onDrop", PART_DROP, false, NULL, NULL}, KEY}},
+  {"grid", "grid(columns: 3) { }", 2, 0, NULL, {NORMAL("columns", PART_INT, "3")}},
+  {"section", "section(\"Our menu\") { }", 2, 1, NULL, {TEXT("title"), TEXT("text"), TEXT("id")}},
+  {"card", "card(\"Tea\") { text(\"Hot and fresh\") }", 2, 1, NULL, {TEXT("title"), TEXT("image"), TEXT("label")}},
+  {"hero", "hero(\"Fresh bread\", text: \"Every morning\") { link(\"Order\", to: \"/order\", kind: \"main\") }", 1, 1, NULL,
+   {NEEDED("title", PART_TEXT), TEXT("text"), TEXT("image"), TEXT("label")}},
+  {"menu", "menu(\"My shop\") { link(\"Prices\", to: \"/prices\") }", 2, 1, NULL, {NEEDED("name", PART_TEXT), TEXT("to")}},
+  {"footer", "footer { text(\"My shop, Lahore\") }", 2, 0, NULL, {{0}}},
+  {"tabs", "tabs { tab(\"First\") { } }", 2, 0, NULL, {{0}}},
+  {"tab", "tab(\"First\") { }", 2, 1, "tabs", {NEEDED("title", PART_TEXT)}},
+  {"accordion", "accordion(\"A question\") { text(\"The answer\") }", 2, 1, NULL, {NEEDED("title", PART_TEXT), FLAG("open")}},
+  {"dialog", "dialog(\"Read more\") { text(\"More\") }", 2, 1, NULL, {NEEDED("button", PART_TEXT), TEXT("title")}},
+  {"form", "form(to: \"/add\") { }", 2, 0, NULL, {TEXT("to"), CHOICE("method", "post;get;"), {"onSubmit", PART_EVENT, false, NULL, NULL}}},
+  // Content
+  {"heading", "heading(\"Notes\", level: 2)", 0, 1, NULL, {NEEDED("text", PART_TEXT), NORMAL("level", PART_INT, "1")}},
+  {"text", "text(\"Hello\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
+  {"link", "link(\"Home\", to: \"/\")", 0, 2, NULL, {NEEDED("text", PART_TEXT), NEEDED("to", PART_TEXT), CHOICE("kind", "main;button;")}},
+  {"button", "button(\"Save\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", "main;plain;danger;"), FLAG("disabled"), {"onClick", PART_EVENT, false, NULL, NULL}}},
+  {"image", "image(\"/tea.jpg\", label: \"A cup of tea\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT)}},
+  {"video", "video(\"/film.mp4\", label: \"How we bake\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT)}},
+  {"icon", "icon(\"cart\")", 0, 1, NULL, {NEEDED("name", PART_ICON), TEXT("label")}},
+  {"badge", "badge(\"New\", kind: \"good\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", MOODS)}},
+  {"alert", "alert(\"Saved\", kind: \"good\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", MOODS)}},
+  {"avatar", "avatar(\"Sara Khan\")", 0, 1, NULL, {NEEDED("name", PART_TEXT), TEXT("image")}},
+  {"progress", "progress(40, label: \"Done\")", 0, 1, NULL, {NEEDED("value", PART_FLOAT), NEEDED("label", PART_TEXT), NORMAL("max", PART_FLOAT, "100")}},
+  {"table", "table([\"Name\", \"Price\"], [[\"Tea\", \"50\"]])", 0, 2, NULL, {NEEDED("columns", PART_TEXTS), NEEDED("rows", PART_ROWS), TEXT("label")}},
+  {"chart", "chart([\"May\", \"June\"], [120, 150], label: \"Sales\")", 0, 2, NULL,
+   {NEEDED("names", PART_TEXTS), NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT), CHOICE("kind", "bar;line;")}},
+  // Inputs
+  {"input", "input(label: \"Email\", name: \"email\", type: \"email\")", 0, 1, NULL,
+   {NEEDED("label", PART_TEXT), TEXT("name"), CHOICE("type", "text;email;password;search;tel;url;number;date;time;"), TEXT("value"), TEXT("placeholder"), FLAG("required"), FLAG("disabled"), BIND, KEY}},
+  {"textarea", "textarea(label: \"Message\", name: \"message\")", 0, 1, NULL,
+   {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("value"), TEXT("placeholder"), NORMAL("rows", PART_INT, "4"), FLAG("required"), FLAG("disabled"), BIND, KEY}},
+  {"select", "select(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
+  {"radio", "radio(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
+  {"checkbox", "checkbox(label: \"I agree\", name: \"agree\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("required"), FLAG("disabled"), BIND}},
+  {"switch", "switch(label: \"Send me news\", name: \"news\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("disabled"), BIND}},
+  // The page
+  {"darkMode", "darkMode()", 0, 0, NULL, {TEXT("label")}},
+  {"language", "language(\"ur\")", 0, 1, NULL, {NEEDED("code", PART_TEXT)}},
+  {0},
+};
+#define PART_COUNT (int)(sizeof screen_parts / sizeof *screen_parts - 1)
+
+int find_screen_part(const char *name) {
+  for (int i = 0; i < PART_COUNT; i++)
+    if (!strcmp(screen_parts[i].name, name)) return i;
+  return -1;
+}
+
+// ---------- While checking ----------
+
+static Program *program;
+static bool used[PART_COUNT];
+static const Node *around[250]; // the parts around the one that is checked now
+static int around_count;
+static const char **looks; // the CSS of the classes c1, c2, ...
+static int look_count, look_cap;
+static Buf style_rules;
+
+static const char *const color_names[] = {"background", "surface", "text", "muted", "primary", "danger", "border"};
+#define COLOR_COUNT (int)(sizeof color_names / sizeof *color_names)
+static an_rgb colors[COLOR_COUNT]; // of the theme
+
+bool screen_uses(const char *part) { return used[find_screen_part(part)]; }
+
+bool screen_part_inside(const char *name) {
+  for (int i = 0; i < around_count; i++)
+    if (!strcmp(around[i]->name, name)) return true;
+  return false;
+}
+
+void screen_enter(const Node *n) {
+  if (around_count == (int)(sizeof around / sizeof *around)) fatal_at(n->loc, "Split it into smaller pages.", "This screen is nested too deeply");
+  around[around_count++] = n;
+}
+void screen_leave(void) { around_count--; }
+
+// The plain text of a value, or NULL when it is worked out later.
+static const char *fixed_text(const Node *n) {
+  if (n->kind == N_CONVERT) n = n->a;
+  if (n->kind != N_STRING || n->item_count > 1 || (n->item_count && n->items[0]->kind != N_TEXT)) return NULL;
+  return n->item_count ? n->items[0]->name : "";
+}
+
+static bool fixed_number(const Node *n, double *out) {
+  if (n->kind != N_INT && n->kind != N_FLOAT) return false;
+  *out = strtod(n->name, NULL);
+  return true;
+}
+
+// Is `name` in a list such as "post;get;" or "start=flex-start;"?
+static bool in_choices(const char *list, const char *name, const char **best) {
+  int limit = 3;
+  *best = NULL;
+  for (const char *p = list; *p; p = strchr(p, ';') + 1) {
+    const char *one = text_copy(p, strcspn(p, "=;"));
+    if (!strcmp(one, name)) return true;
+    closer(name, one, best, &limit);
+  }
+  return false;
+}
+
+static const char *choices_text(const char *list) {
+  Buf b = {0};
+  for (const char *p = list; *p; p = strchr(p, ';') + 1) buf_format(&b, "%s\"%.*s\"", b.len ? ", " : "", (int)strcspn(p, "=;"), p);
+  return text_format("The choices are: %s", b.data);
+}
+
+static const char *choice_help(const char *list, const char *text) {
+  const char *best;
+  in_choices(list, text, &best);
+  return best ? text_format("Did you mean \"%s\"?", best) : choices_text(list);
+}
+
+// ---------- One look value ----------
+
+static double contrast(an_rgb a, an_rgb b) {
+  double x = an_color_light(a), y = an_color_light(b);
+  return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
+}
+
+static const char *hex(an_rgb c) { return text_format("#%02x%02x%02x", (unsigned)c.r, (unsigned)c.g, (unsigned)c.b); }
+
+static bool read_color(const Node *n, an_rgb *out) {
+  const char *s = fixed_text(n);
+  return s && an_color_read(s, (long long)strlen(s), out);
+}
+
+// The color of theme.name. False when there is no such color.
+static bool theme_color(const char *name, an_rgb *out) {
+  for (int i = 0; i < COLOR_COUNT; i++)
+    if (!strcmp(color_names[i], name)) return *out = colors[i], true;
+  for (int i = 0; i < program->theme_count; i++)
+    if (!strcmp(program->theme[i].name, name)) return read_color(program->theme[i].value, out);
+  return false;
+}
+
+typedef struct { bool has_ink, has_behind; an_rgb ink, behind; } Colors; // of one group of look values
+
+#define COLOR_HELP "Write it like \"#2456e6\", or use one of the theme, like theme.primary."
+
+static void add_css(Buf *css, const char *value) { buf_format(css, "%s%s", css->len ? ";" : "", value); }
+
+// Adds the CSS of one value to `css`. Gives LOOK_LATER when it is only known when the program runs.
+static int look_value(Buf *css, const char *name, Node *n, bool on_button, bool may_wait, Colors *all) {
+  char out[AN_STYLE_ROOM];
+  const an_style_word *word = an_style_find(on_button && !strcmp(name, "color") ? "fill" : name);
+  const char *text = fixed_text(n);
+  double number = 0;
+  an_rgb color = {0};
+  bool is_color = word->kind >= AN_STYLE_COLOR && word->kind <= AN_STYLE_FILL, is_number = !is_color && word->kind != AN_STYLE_CHOICE, known = false;
+  if (n->kind == N_FIELD && n->a->kind == N_NAME && !strcmp(n->a->name, "theme")) {
+    if (!is_color) error_at(n->loc, NULL, "`%s` needs %s, but `theme.%s` is a color", name, is_number ? "a number" : "one of its choices", n->name);
+    else if ((known = theme_color(n->name, &color)) && an_style_theme(out, word, n->name)) add_css(css, out);
+    else {
+      const char *best = NULL;
+      int limit = 3;
+      for (int i = 0; i < COLOR_COUNT; i++) closer(n->name, color_names[i], &best, &limit);
+      for (int i = 0; i < program->theme_count; i++) closer(n->name, program->theme[i].name, &best, &limit);
+      error_at(n->loc, best ? text_format("Did you mean `theme.%s`?", best) : text_format("Add it to the theme: theme { %s: \"#2456e6\" }", n->name), "The theme has no color called `%s`", n->name);
+    }
+  } else if (is_number) {
+    bool negative = n->kind == N_NEGATE && fixed_number(n->a, &number);
+    if (negative || fixed_number(n, &number)) {
+      if (!negative && an_style_number(out, word, number)) add_css(css, out);
+      else if (word->kind == AN_STYLE_SHADOW) error_at(n->loc, NULL, "`%s` must be 0, 1, 2 or 3", name);
+      else error_at(n->loc, NULL, "`%s` must be from 0 to 10000", name);
+    } else if (text) {
+      size_t digits = strspn(text, "0123456789");
+      bool pixels = digits && digits < 6 && !strcmp(text + digits, "px");
+      error_at(n->loc, pixels ? text_format("Write it like: %s: %g", name, strtod(text, NULL) / 4) : text_format("Write only the number, like: %s: 2", name), "`%s` needs a number%s", name, word->kind == AN_STYLE_SHADOW ? "" : ". One step is 4 pixels");
+    } else if (may_wait) {
+      check_as(n, NULL);
+      if (n->type->kind != TY_INT && n->type->kind != TY_FLOAT && !has_error(n->type)) error_at(n->loc, NULL, "`%s` needs a number, but this is `%s`", name, n->type->name);
+      return LOOK_LATER;
+    } else error_at(n->loc, text_format("Write it like: %s: 2", name), "`%s` needs a number that is written here", name);
+  } else if (text) {
+    if (an_style_text(out, word, text, (long long)strlen(text))) {
+      add_css(css, out);
+      known = is_color && read_color(n, &color);
+    } else if (is_color) error_at(n->loc, COLOR_HELP, "\"%s\" is not a color", text);
+    else error_at(n->loc, choice_help(word->choices, text), "`%s` cannot be \"%s\"", name, text);
+  } else if (n->kind == N_INT || n->kind == N_FLOAT || !may_wait) {
+    error_at(n->loc, is_color ? COLOR_HELP : choices_text(word->choices), "`%s` needs %s", name, is_color ? "a color" : "one of its choices");
+  } else {
+    check_as(n, &type_string);
+    return LOOK_LATER;
+  }
+  if (known && word->kind == AN_STYLE_COLOR) all->has_ink = true, all->ink = color;
+  if (known && word->kind == AN_STYLE_BEHIND) all->has_behind = true, all->behind = color;
+  return LOOK_FIXED;
+}
+
+// Letters must stay easy to read. Without a `color`, a background gets letters that fit it.
+static void finish_colors(Buf *css, const Colors *all, bool has_color, Loc loc) {
+  if (!all->has_behind) return;
+  if (!has_color) add_css(css, an_color_light(all->behind) > 0.179 ? "color:var(--t-text)" : "color:#fff;--t-primary:currentColor;--t-muted:currentColor");
+  else if (all->has_ink && contrast(all->ink, all->behind) < 3)
+    error_at(loc, "Make one lighter or the other darker. Without `color`, you get letters that fit the background.", "The letters are hard to read: `color` and `background` are too much alike");
+}
+
+static const char *look_help(const char *name) {
+  static const char *const others[][2] = {
+    {"backgroundColor", "background"}, {"bg", "background"}, {"borderRadius", "radius"}, {"rounded", "radius"}, {"textColor", "color"}, {"size", "fontSize"}, {"fontWeight", "weight"},
+    {"boxShadow", "shadow"}, {"alignItems", "align"}, {"justifyContent", "justify"}, {"aspectRatio", "ratio"}, {"class", "style"}, {"space", "gap"}, {"spacing", "gap"},
+  };
+  const char *best = NULL;
+  int limit = strlen(name) <= 3 ? 2 : 3;
+  for (size_t i = 0; i < sizeof others / sizeof *others; i++)
+    if (!strcmp(others[i][0], name)) return text_format("Here it is called `%s`.", others[i][1]);
+  for (size_t i = 0; i < sizeof an_style_words / sizeof *an_style_words; i++)
+    if (strcmp(an_style_words[i].name, "fill")) closer(name, an_style_words[i].name, &best, &limit);
+  return best ? text_format("Did you mean `%s`?", best) : "The words for the look are: padding, paddingX, paddingY, margin, gap, radius, width, minWidth, maxWidth, height, minHeight, maxHeight, fontSize, color, background, border, shadow, align, justify, textAlign, weight, ratio.";
+}
+
+static bool is_look(const char *name) { return an_style_find(name) && strcmp(name, "fill"); }
+
+// ---------- style and theme ----------
+
+static void check_style(Style *s) {
+  for (int i = 0; i < program->style_count && program->styles[i] != s; i++)
+    if (!strcmp(program->styles[i]->name, s->name)) error_at(s->loc, "Choose another name. All files of a program share their styles.", "The style `%s` already exists", s->name);
+  for (int i = 0; i < s->part_count; i++) {
+    StylePart *part = &s->parts[i];
+    char when[AN_STYLE_ROOM];
+    Buf css = {0};
+    Colors all = {0};
+    bool has_color = false;
+    for (int k = 0; k < part->arg_count; k++) {
+      Arg *a = &part->args[k];
+      for (int j = 0; j < k; j++)
+        if (!strcmp(part->args[j].name, a->name)) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name);
+      has_color |= !strcmp(a->name, "color");
+      if (!is_look(a->name)) error_at(a->loc, look_help(a->name), "A style has no value called `%s`", a->name);
+      else look_value(&css, a->name, a->value, false, false, &all);
+    }
+    finish_colors(&css, &all, has_color, s->loc);
+    if (!css.len) continue;
+    if (part->op == T_NAME) buf_format(&style_rules, "@media (hover:hover){.s-%s:hover{%s}}\n", s->name, css.data);
+    else if (!part->op) buf_format(&style_rules, ".s-%s{%s}\n", s->name, css.data);
+    else {
+      an_style_when(when, part->op == '<' ? "<" : part->op == '>' ? ">" : part->op == T_LE ? "<=" : ">=", part->pixels);
+      buf_format(&style_rules, "@media %s{.s-%s{%s}}\n", when, s->name, css.data);
+    }
+  }
+}
+
+static const char fonts[] = "system=system-ui,-apple-system,\"Segoe UI\",Roboto,\"Noto Sans\",Arial,sans-serif;"
+                            "serif=ui-serif,Georgia,Cambria,\"Noto Serif\",\"Times New Roman\",serif;"
+                            "rounded=ui-rounded,Nunito,\"Arial Rounded MT Bold\",\"Segoe UI\",system-ui,sans-serif;"
+                            "mono=ui-monospace,Consolas,Menlo,\"DejaVu Sans Mono\",monospace;";
+
+// A light main color, such as yellow, is fine for buttons. As letters it must be darker, or
+// lighter on a dark page.
+static void readable_letters(Buf *css, int i) {
+  an_rgb c = colors[i], n = c;
+  int to = an_color_light(colors[0]) <= 0.179 ? 255 : 0;
+  for (int k = 1; k <= 64 && (contrast(n, colors[0]) < 4.6 || contrast(n, colors[1]) < 4.6); k++) n = (an_rgb){c.r + (to - c.r) * k / 64, c.g + (to - c.g) * k / 64, c.b + (to - c.b) * k / 64};
+  buf_format(css, "--t-%s:var(--an-d,%s) var(--an-l,%s);", color_names[i], hex(n), hex(an_color_dark(c, AN_INK)));
+}
+
+// At night, the page is darker than what lies on it, and both have the tint of the theme.
+static void night(Buf *css, int i, double most) {
+  an_rgb c = colors[0], n = c;
+  if (an_color_light(c) <= 0.179) return; // the theme is always dark
+  for (int k = 63; k >= 0 && an_color_light(n) > most; k--) n = (an_rgb){c.r * k / 64, c.g * k / 64, c.b * k / 64};
+  buf_format(css, "--t-%s-behind:var(--an-d,%s) var(--an-l,%s);", color_names[i], hex(colors[i]), hex(n));
+}
+
+static void check_theme(void) {
+  static const char *const normal[COLOR_COUNT] = {"#f6f7f9", "#ffffff", "#171a21", "#5b6473", "#2456e6", "#b42318", "#d5d9e0"};
+  for (int i = 0; i < COLOR_COUNT; i++) an_color_read(normal[i], 7, &colors[i]);
+  if (!program->theme_loc.len) return;
+  Buf css = {0};
+  int errors_before = error_count;
+  bool given[COLOR_COUNT] = {0};
+  for (int i = 0; i < program->theme_count; i++) {
+    const Arg *a = &program->theme[i];
+    const char *text = fixed_text(a->value), *best;
+    double number = -1;
+    char out[512];
+    an_rgb color;
+    for (int k = 0; k < i; k++)
+      if (!strcmp(program->theme[k].name, a->name)) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name);
+    if (!strcmp(a->name, "radius")) {
+      if (!fixed_number(a->value, &number) || number > 8) error_at(a->value->loc, "Write it like: radius: 3. One step is 4 pixels.", "`radius` of a theme must be a number from 0 to 8");
+      else buf_format(&css, "--an-radius:%gpx;", number * 4);
+    } else if (!strcmp(a->name, "font")) {
+      if (!text || !in_choices(fonts, text, &best)) error_at(a->value->loc, text ? choice_help(fonts, text) : choices_text(fonts), "This is not a font of the theme");
+      else {
+        const char *from = strstr(fonts, text_format("%s=", text)) + strlen(text) + 1;
+        buf_format(&css, "--an-font:%.*s;", (int)strcspn(from, ";"), from);
+      }
+    } else if (!read_color(a->value, &color)) {
+      if (text) error_at(a->value->loc, "Write it like \"#2456e6\".", "\"%s\" is not a color", text);
+      else error_at(a->value->loc, "Write it like \"#2456e6\".", "`%s` needs a color that is written here", a->name);
+    } else if (!an_theme_color(out, a->name, text, (long long)strlen(text))) {
+      error_at(a->loc, "Use at most 40 letters.", "This name is too long");
+    } else {
+      buf_format(&css, "%s;", out);
+      for (int k = 0; k < COLOR_COUNT; k++)
+        if (!strcmp(color_names[k], a->name)) colors[k] = color, given[k] = true;
+    }
+  }
+  for (int i = 2; i <= 3; i++)
+    for (int k = 0; k <= 1; k++)
+      if (error_count == errors_before && contrast(colors[i], colors[k]) < 4.5)
+        error_at(program->theme_loc, text_format("Set both in the theme, so that one is light and the other dark. Now they are %s and %s.", hex(colors[i]), hex(colors[k])), "Letters in the color `%s` are hard to read on `%s`", color_names[i], color_names[k]);
+  if (given[0]) night(&css, 0, 0.0065);
+  if (given[0] && !given[1]) night(&css, 1, 0.012);
+  readable_letters(&css, 4);
+  readable_letters(&css, 5);
+  buf_format(&style_rules, ":root{%s}\n", css.data);
+}
+
+void screen_start(Program *p) {
+  program = p;
+  memset(used, 0, sizeof used);
+  around_count = look_count = look_cap = 0;
+  looks = NULL;
+  style_rules = (Buf){0};
+  check_theme();
+  for (int i = 0; i < p->style_count; i++) check_style(p->styles[i]);
+}
+
+// ---------- Checking a part ----------
+
+static Type *input_type(PartKind kind) {
+  switch (kind) {
+    case PART_BOOL: return &type_bool;
+    case PART_INT: return &type_int;
+    case PART_FLOAT: return &type_float;
+    case PART_TEXTS: return list_of(&type_string);
+    case PART_ROWS: return list_of(list_of(&type_string));
+    case PART_NUMBERS: return list_of(&type_float);
+    default: return &type_string;
+  }
+}
+
+const char *icon_name(int i) { return i < AN_ICON_COUNT ? an_icons[i].name : NULL; }
+
+const char *icon_path(const char *name) {
+  for (int i = 0; i < AN_ICON_COUNT; i++)
+    if (!strcmp(an_icons[i].name, name)) return an_icons[i].path;
+  return NULL;
+}
+
+static const char *icon_choices(void) {
+  Buf b = {0};
+  for (int i = 0; i < AN_ICON_COUNT; i++) buf_format(&b, "%s;", an_icons[i].name);
+  return b.data;
+}
+
+// A choice such as kind: "good", also inside `if`.
+static void check_choice(const Node *n, const char *name, const char *choices) {
+  const char *text = fixed_text(n), *best;
+  if (text && !in_choices(choices, text, &best)) error_at(n->loc, choice_help(choices, text), "`%s` cannot be \"%s\"", name, text);
+  if (n->kind != N_IF) return;
+  for (int i = 0; i < 2; i++) {
+    const Node *block = i ? n->c : n->b, *last = block && block->item_count ? block->items[block->item_count - 1] : NULL;
+    if (last && last->kind == N_EXPR) check_choice(last->a, name, choices);
+  }
+}
+
+static void check_style_name(Buf *classes, Node *n) {
+  const char *text = fixed_text(n), *name = n->kind == N_NAME ? n->name : text, *best = NULL;
+  int limit = 3;
+  if (!name) {
+    error_at(n->loc, "Write it like: style: card", "`style` needs the name of a style");
+    return;
+  }
+  for (int i = 0; i < program->style_count; i++) {
+    closer(name, program->styles[i]->name, &best, &limit);
+    if (strcmp(program->styles[i]->name, name)) continue;
+    if (text) error_at(n->loc, text_format("Write it without quotes: style: %s", name), "`style` needs a name, not text");
+    buf_format(classes, "s-%s", name);
+    return;
+  }
+  error_at(n->loc, best ? text_format("Did you mean `%s`?", best) : "Make it at the top level of the file, like: style card { padding: 4 }", "There is no style called `%s`", name);
+}
+
+static int find_input(const ScreenPart *part, const char *name) {
+  for (int i = 0; part->inputs[i].name; i++)
+    if (!strcmp(part->inputs[i].name, name)) return i;
+  return -1;
+}
+
+static bool has_input(const ScreenPart *part, const bool *given, const char *name) {
+  int i = find_input(part, name);
+  return i >= 0 && given[i];
+}
+
+// The type that the function of `onDrop` asks for: string or int. (id) => move(id) asks for what `move` takes.
+static Type *drop_type(const Node *f, Type *dragged) {
+  if (f->kind == N_LAMBDA && f->fn->input_count != 1) return &type_string; // the error says how many it needs
+  const Input *in = f->kind == N_LAMBDA ? &f->fn->inputs[0] : NULL;
+  Type *found = in ? in->type ? in->type : asked_type(f->fn->body, in->name) : f->kind == N_NAME ? input_type_of(f->name, NULL, 0) : NULL;
+  return found ? found : dragged;
+}
+
+static void check_drop(Node *f, Type *dragged) {
+  static const char *const help = "Say it, like: onDrop: (id: int) => move(id)";
+  Type *t = drop_type(f, dragged);
+  if (!t) {
+    f->type = &type_error;
+    error_at(f->loc, help, "It is not known here what is dropped");
+    return;
+  }
+  if (t->kind != TY_INT && t->kind != TY_STRING && t != &type_error) error_at(f->loc, "Give the id of the item, and find the item with it.", "`onDrop` gets a `string` or an `int`, not `%s`", t->name);
+  Type **inputs = mem(sizeof *inputs);
+  *inputs = t;
+  check_event(f, fn_type(inputs, 1, &type_nothing, false));
+}
+
+static void check_input(const PartInput *in, Arg *a, bool checked) {
+  if (in->kind == PART_KEY) {
+    static Type *key[] = {&type_string};
+    check_event(a->value, fn_type(key, 1, &type_nothing, false));
+    return;
+  }
+  if (in->kind == PART_DROP) return; // after `draggable`
+  if (in->kind == PART_DRAG) {
+    check_as(a->value, NULL);
+    Type *t = a->value->type;
+    if (t && t != &type_error && t->kind != TY_INT && t->kind != TY_STRING) error_at(a->value->loc, "Give the id of the item, like: draggable: item.id", "`draggable` needs a `string` or an `int`, not `%s`", t->name);
+    return;
+  }
+  if (in->kind == PART_EVENT) {
+    check_event(a->value, fn_type(NULL, 0, &type_nothing, false));
+    return;
+  }
+  if (in->kind == PART_BIND) {
+    check_bind(a->value, checked ? &type_bool : &type_string);
+    return;
+  }
+  check_as(a->value, input_type(in->kind));
+  if (in->kind == PART_CHOICE) check_choice(a->value, in->name, in->choices);
+  if (in->kind == PART_ICON) check_choice(a->value, "icon", icon_choices());
+}
+
+static void check_place(const Node *n, const ScreenPart *part) {
+  const char *parent = around_count ? around[around_count - 1]->name : "", *usage = text_format("Use it like: %s", part->usage);
+  if (part->block == 2 && !n->b) error_at(n->loc, usage, "`%s` needs { } with what is inside", part->name);
+  if (!part->block && n->b) error_at(n->b->loc, usage, "`%s` cannot have { } after it", part->name);
+  if (part->inside && strcmp(parent, part->inside)) error_at(n->loc, text_format("Use it like: %s", screen_parts[find_screen_part(part->inside)].usage), "`%s` can only be used directly inside `%s`", part->name, part->inside);
+  if (!strcmp(parent, "tabs") && strcmp(part->name, "tab")) error_at(n->loc, "Put it inside a tab, like: tab(\"First\") { }", "Only `tab` can be used directly inside `tabs`");
+  if (!strcmp(part->name, "form") && screen_part_inside("form")) error_at(n->loc, "Close the first form before this one.", "A `form` cannot be inside another `form`");
+}
+
+void check_screen_part(Node *n) {
+  const ScreenPart *part = &screen_parts[n->op];
+  const char *usage = text_format("Use it like: %s", part->usage);
+  bool given[12] = {0}, has_color = false;
+  Buf classes = {0}, css = {0};
+  Colors all = {0};
+  int errors_before = error_count;
+  used[n->op] = true;
+
+  for (int i = 0; i < n->arg_count; i++) {
+    Arg *a = &n->args[i];
+    int at = a->name ? find_input(part, a->name) : i < part->in_order ? i : -1;
+    a->input = LOOK_FIXED;
+    if (!a->name && at < 0) {
+      check_as(a->value, NULL);
+      error_at(a->value->loc, usage, "`%s` is not used correctly", part->name);
+      continue;
+    }
+    bool twice = at >= 0 && given[at];
+    for (int k = 0; k < i && a->name; k++) twice |= n->args[k].name && !strcmp(n->args[k].name, a->name);
+    if (twice) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name ? a->name : part->inputs[at].name);
+    if (at >= 0) {
+      a->input = at;
+      given[at] = true;
+      check_input(&part->inputs[at], a, find_input(part, "checked") >= 0);
+    } else if (!strcmp(a->name, "style")) {
+      check_style_name(&classes, a->value);
+    } else if (is_look(a->name)) {
+      has_color |= !strcmp(a->name, "color");
+      a->input = look_value(&css, a->name, a->value, !strcmp(part->name, "button"), true, &all);
+    } else {
+      const char *best = NULL;
+      int limit = strlen(a->name) <= 3 ? 2 : 3;
+      for (int k = 0; part->inputs[k].name; k++) closer(a->name, part->inputs[k].name, &best, &limit);
+      check_as(a->value, NULL);
+      error_at(a->loc, best ? text_format("Did you mean `%s`?", best) : look_help(a->name), "`%s` has nothing called `%s`", part->name, a->name);
+    }
+  }
+  Type *dragged = NULL;
+  for (int i = 0; i < n->arg_count; i++)
+    if (n->args[i].input >= 0 && part->inputs[n->args[i].input].kind == PART_DRAG) dragged = n->args[i].value->type;
+  for (int i = 0; i < n->arg_count; i++)
+    if (n->args[i].input >= 0 && part->inputs[n->args[i].input].kind == PART_DROP) check_drop(n->args[i].value, dragged);
+  for (int i = 0; part->inputs[i].name && errors_before == error_count; i++)
+    if (part->inputs[i].needed && !given[i]) error_at(n->loc, usage, "`%s` needs `%s`", part->name, part->inputs[i].name);
+  if (errors_before == error_count) {
+    if (has_input(part, given, "image") && find_input(part, "label") >= 0 && !has_input(part, given, "label"))
+      error_at(n->loc, "Say what is on it, for people who cannot see it: label: \"A cup of tea\". Write label: \"\" when it is only decoration.", "The image needs a `label`");
+    if (find_input(part, "bind") >= 0 && !has_input(part, given, "bind") && !has_input(part, given, "name"))
+      error_at(n->loc, usage, "`%s` needs a `name`. The program gets the value with that name", part->name);
+    if (!strcmp(part->name, "form") && !has_input(part, given, "to") && !has_input(part, given, "onSubmit"))
+      error_at(n->loc, usage, "`form` needs `to`: the address that gets what the visitor writes");
+  }
+  check_place(n, part);
+
+  finish_colors(&css, &all, has_color, n->loc);
+  if (css.len) {
+    int i = 0;
+    while (i < look_count && strcmp(looks[i], css.data)) i++;
+    if (i == look_count) LIST_ADD(looks, look_count, look_cap, css.data);
+    buf_format(&classes, "%sc%d", classes.len ? " " : "", i + 1);
+  }
+  n->look = classes.len ? classes.data : NULL;
+}
+
+// ---------- The CSS files ----------
+
+// Is one of the names in `/*= card grid */` used? With no names, it is always needed.
+static bool is_wanted(const char *names) {
+  bool any = false;
+  for (;;) {
+    names += strspn(names, " ");
+    size_t len = strcspn(names, " *\n");
+    if (!len) return !any;
+    int i = find_screen_part(text_copy(names, len));
+    if (i >= 0 && used[i]) return true;
+    any = true;
+    names += len;
+  }
+}
+
+// style.css has lines such as /*= card grid */. What follows is only sent when one of them is used.
+void screen_css(Buf *style, Buf *app) {
+  bool wanted = true;
+  for (const char *line = style_css_text; *line;) {
+    size_t len = strcspn(line, "\n");
+    len += line[len] == '\n';
+    if (!strncmp(line, "/*=", 3)) wanted = is_wanted(line + 3);
+    else if (wanted) buf_add(style, line, len);
+    line += len;
+  }
+  if (style_rules.len) buf_add(app, style_rules.data, style_rules.len);
+  for (int i = 0; i < look_count; i++) buf_format(app, ".c%d{%s}\n", i + 1, looks[i]);
+}

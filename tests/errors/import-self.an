@@ -1,0 +1,2 @@
+// expect: A file cannot import from itself
+import { a } from "./import-self.an"

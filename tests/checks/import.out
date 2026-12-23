@@ -1,0 +1,9 @@
+ok    tables in another file
+  tests\checks\parts/notes.an, line 17: expected 2 == 3
+FAIL  in the imported file
+  tests\checks\parts/notes.an, line 16: stopped with an error: Cannot divide by zero
+FAIL  stops there
+  tests\checks\parts/notes.an, line 19: stopped with an error: "x" is not a whole number
+FAIL  fails there
+
+1 passed, 3 failed

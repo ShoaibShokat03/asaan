@@ -1,0 +1,9 @@
+// expect: `text` is not a number
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.sum<Note>("text") catch 0

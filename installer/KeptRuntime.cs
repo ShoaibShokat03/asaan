@@ -1,0 +1,32 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+
+// `asaan run` keeps what gcc made of the runtime in %LOCALAPPDATA%\Asaan\runtime. Uninstall removes that,
+// and only the files that Asaan itself makes there.
+public static class KeptRuntime
+{
+    public static void Remove(string localFolder)
+    {
+        if (string.IsNullOrEmpty(localFolder) || !Path.IsPathRooted(localFolder)) return;
+        string top = Path.Combine(localFolder, "Asaan"), kept = Path.Combine(top, "runtime");
+        try
+        {
+            if (!Directory.Exists(kept) || IsLink(top) || IsLink(kept)) return;
+            foreach (string folder in Directory.GetDirectories(kept))
+            {
+                if (!Regex.IsMatch(Path.GetFileName(folder), "^[0-9a-f]{16}(-[0-9]+)?$") || IsLink(folder)) continue;
+                File.Delete(Path.Combine(folder, "runtime.h.gch"));
+                File.Delete(Path.Combine(folder, "runtime.h"));
+                RemoveEmpty(folder);
+            }
+            RemoveEmpty(kept);
+            RemoveEmpty(top);
+        }
+        catch (IOException) { } // a program is being made now. These files do no harm
+        catch (UnauthorizedAccessException) { }
+    }
+
+    static bool IsLink(string folder) { return (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0; }
+    static void RemoveEmpty(string folder) { if (Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder); }
+}

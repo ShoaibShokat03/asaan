@@ -1,0 +1,8 @@
+// expect: A field keeps its own name here
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+let { name: other } = user

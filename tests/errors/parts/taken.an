@@ -1,0 +1,2 @@
+page "/" () allow public { }
+ export fn b(): int { return 1 }

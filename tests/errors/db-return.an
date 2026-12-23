@@ -1,0 +1,12 @@
+// expect: `return` cannot be used inside `db.transaction`
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+async fn f(): int fails {
+  try await db.transaction { return 1 }
+  return 2
+}

@@ -1,0 +1,2 @@
+// expect: api GET "/test" (...): string allow public
+api GET "/test" () string allow public { return "a" }

@@ -1,0 +1,2 @@
+// expect: `cookie.set` is not used correctly
+api GET "/a" () allow public { cookie.set("a") }

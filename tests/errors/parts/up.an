@@ -1,0 +1,2 @@
+import { a } from "../../run/import.an"
+export fn up(): int { return 1 }

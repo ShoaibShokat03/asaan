@@ -1,0 +1,10 @@
+// expect: `Box` has no `static fn` called `squar`
+class Box {
+  width: int
+  get area: int { return this.width * 2 }
+  private get secretly: int { return 1 }
+  static fn square(size: int): Box { return Box(size) }
+  private static fn hidden(): int { return 1 }
+}
+let box = Box(1)
+print(Box.squar(1))

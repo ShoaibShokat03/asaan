@@ -1,3 +1,0 @@
-// expect: planned for stage 4
-import { a } from "./b.an"
-fn main() { }

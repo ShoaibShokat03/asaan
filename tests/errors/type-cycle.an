@@ -1,0 +1,4 @@
+// expect: needs itself
+type A = [B]
+type B = A?
+fn a(x: A) { print("x") }

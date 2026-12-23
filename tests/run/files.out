@@ -1,0 +1,13 @@
+first 2 and é
+["one.txt", "three.txt", "two.txt"]
+true false
+false
+The file `build/test-files/a/b/one.txt` was not found
+`build/test-files/a/b` is a folder, not a file
+The file `build/test-files/a/b/one.txt` was not found
+`build/test-files/a/b/two.txt` is a file, not a folder
+no folder in a file
+The folder for the file `build/test-files/none/a.txt` was not found
+The file name is empty or too long
+The file name is empty or too long
+2

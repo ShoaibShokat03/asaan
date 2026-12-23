@@ -1,2 +1,0 @@
-// expect: planned for stage 5
-view Card(title: string) { }

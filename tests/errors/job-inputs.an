@@ -1,0 +1,3 @@
+// expect: `send` needs the input `to`
+job send(to: string) { print(to) }
+page "/" () allow public { send.add() }

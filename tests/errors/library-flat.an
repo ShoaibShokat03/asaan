@@ -1,0 +1,4 @@
+// expect: `flat` is for a list of lists
+fn main() {
+  print([1].flat())
+}

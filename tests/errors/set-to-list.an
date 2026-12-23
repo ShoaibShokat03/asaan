@@ -1,0 +1,6 @@
+// expect: Make a list of it: b.toList()
+fn show(a: [int]) { print(a) }
+fn main() {
+  let b = Set([1])
+  show(b)
+}

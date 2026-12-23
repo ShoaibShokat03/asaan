@@ -1,0 +1,3 @@
+// expect: This sender is not known
+class Payment { id: int }
+webhook "/a" (event: Payment) from paypal secret env("KEY") { print(event.id) }

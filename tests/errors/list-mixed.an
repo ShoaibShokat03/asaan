@@ -1,5 +1,3 @@
-// expect: All items must have the same type, but this is `string`
-fn main() {
-  let a = [true, "a"]
-  print(a)
-}
+// expect: All items must have the same type, but this is `string` and the items before it are `int`
+let a = [1, "x"]
+print(a.length)

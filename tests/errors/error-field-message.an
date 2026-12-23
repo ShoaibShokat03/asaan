@@ -1,0 +1,3 @@
+// expect: Every error already has `message`
+error Bad { message: string }
+print("x")

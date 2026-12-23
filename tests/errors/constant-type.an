@@ -1,0 +1,3 @@
+// expect: This must be `int`, but it is `string`
+const a: int = "x"
+print(a)

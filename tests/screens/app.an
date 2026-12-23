@@ -1,0 +1,295 @@
+// The pages that tests/screens/test.mjs opens. Each part of the language is on one of them.
+
+enum Payment {
+  cash
+  card(number: string, year: int)
+}
+
+class Todo {
+  id: int
+  title: string
+  var done: bool = false
+
+  fn shown(): string { return if this.done { "done: {this.title}" } else { this.title } }
+}
+
+class Person {
+  name: string
+  age: int?
+  private password: string = "never-in-the-browser-1"
+}
+
+// ---------- A to-do list: view, bind, for by, functions of a page ----------
+
+view TodoRow(todo: Todo, onRemove: fn(), small: bool = false) {
+  let kind = if small { "plain" } else { "danger" }
+  box(padding: 4) {
+    row(gap: 2) {
+      checkbox(label: todo.title, bind: todo.done)
+      button("Remove", kind: kind, onClick: onRemove)
+    }
+    text(todo.shown())
+  }
+}
+
+page "/todo" () allow public {
+  state todos: [Todo] = []
+  state draft = ""
+  state nextId = 1
+  computed left = todos.filter((t) => !t.done).length
+
+  fn add() {
+    if draft.trim() == "" { return }
+    todos.add(Todo(nextId, draft.trim()))
+    nextId += 1
+    draft = ""
+  }
+
+  fn remove(id: int) {
+    todos = todos.filter((t) => t.id != id)
+  }
+
+  title("To do ({left})")
+  column(gap: 3, padding: 4) {
+    form(onSubmit: add) {
+      input(label: "New task", bind: draft)
+      button("Add")
+    }
+    for i, todo in todos by todo.id {
+      TodoRow(todo, onRemove: () => remove(todo.id), small: i > 0)
+    }
+    text("{left} left")
+  }
+}
+
+// ---------- Everything a value can be ----------
+
+fn double(n: int): int { return n * 2 }
+fn describe(p: Payment): string {
+  return match p {
+    cash => "cash"
+    card(number, year) => "card {number} of {year}"
+  }
+}
+fn check(n: int): string fails {
+  if n > 3 { fail "{n} is too much" }
+  return "{n} is fine"
+}
+
+fn checked(n: int): string {
+  let result = check(n) catch err { return "{err.kind}: {err.message}" }
+  return result
+}
+
+page "/values" (n: int = 1, name: string?) allow public {
+  let people = [Person("Sara", 30), Person("Ali <b>", null)]
+  let prices: { string: decimal } = { "10": 1.5, "2": 0.1 }
+  let paid = Payment.card("4242", 2030)
+  let fromServer = double(n)
+  state count = n
+  state way = Payment.cash
+  state names: { int: string } = { 1: "one" }
+  state grid = [[1, 2], [3, 4]]
+  state log: [string] = []
+  state maybe: string? = null
+  computed price = decimal(count) * 0.1 + 0.05
+  computed half = count / 2
+  computed long = names.keys().map((k) => "{k}={names[k] ?? "?"}").join(",")
+
+  watch count { log.add("now {count}") }
+
+  fn work() {
+    var sum = 0
+    for i in 1..count {
+      if i % 2 == 0 { continue }
+      sum += i
+    }
+    for i, x in grid[0] { sum += i * x }
+    for key, value in names { sum += key * value.length }
+    while sum > 1000 { sum = div(sum, 2) }
+    grid[1][0] = sum
+    names[count] = "n{count}"
+    log.add(checked(count))
+    maybe = if count > 2 { "big" } else { null }
+  }
+
+  heading("Values")
+  text("{count} {price} {half} {double(count)} {fromServer} {-count}")
+  text(describe(way))
+  text(describe(paid))
+  text(long)
+  text("{grid}")
+  text(log.join(" | "))
+  text(maybe?.upper() ?? "nothing")
+  text(name ?? "no name")
+  for person in people { text("{person.name} is {person.age ?? 0}") }
+  for key, cost in prices { text("{key}: {cost * decimal(count)}") }
+  for i in 1..count { badge("{i}") }
+  match way {
+    cash => text("Pay with cash")
+    card(number, year) => {
+      let last = number.split("").filter((c) => c != "0").join("")
+      text("Pay with {last}, {year}")
+    }
+  }
+  if count > 2 { alert("Many", kind: "warning") } else if count == 2 { alert("Two") } else { text("Few") }
+  button("Add", onClick: () => count += 1)
+  button("Work", onClick: work)
+  button("Card", onClick: () => way = Payment.card("10203", 2031))
+  button("Cash", onClick: () => { way = Payment.cash })
+}
+
+// ---------- Every part, with the same text in every place ----------
+
+page "/parts" (s: string = "Tea", n: int = 1, flag: bool = false) allow public {
+  state t = s
+  state k = n
+  state on = flag
+  state options = ["Tea", "Milk"]
+  language("en")
+  title(t)
+  menu(t, to: t) {
+    link(t, to: t, kind: "main")
+    link("Here", to: "/parts")
+  }
+  hero(t, text: t, image: t, label: t) { button(t, kind: t, disabled: on, onClick: () => { }) }
+  section(t, text: t) { text(t, gap: k, fontSize: float(k) / 7.0, align: t, color: t) }
+  grid(columns: k) {
+    card(t, image: t, label: t) { text(t) }
+    card(t) { heading(t, level: k) }
+  }
+  tabs {
+    tab(t) { text(t) }
+    tab("Second") {
+      image(t, label: t)
+      video(t, label: t)
+    }
+  }
+  accordion(t, open: on) { text(t) }
+  dialog(t, title: t) { text(t) }
+  icon(if on { "cart" } else { "arrow" }, label: t)
+  badge(t, kind: t)
+  alert(t, kind: if on { "good" } else { "bad" })
+  avatar(t)
+  avatar(t, image: t)
+  progress(float(k), label: t, max: 3.0)
+  table([t, "Price"], [[t, "50"], ["{k}", "1.5"]], label: t)
+  chart([t, "June"], [float(k), -2.5], label: t)
+  chart([t, "June", "July"], [float(k), 1.0, 7.25], label: t, kind: "line")
+  form(onSubmit: () => { }) {
+    input(label: t, name: "a", placeholder: t, disabled: on, bind: t)
+    input(label: t, type: "password", bind: t)
+    input(label: t, name: t, type: "number", value: t, required: true)
+    textarea(label: t, bind: t, rows: k)
+    select(label: t, options: options, bind: t)
+    radio(label: t, options: options, bind: t)
+    checkbox(label: t, bind: on)
+    switch(label: t, bind: on)
+    button("Send")
+  }
+  box(background: "#ff0000", padding: k) { raw(html"<p title='{t}'>{t} <a href='{t}'>x</a></p>") }
+  darkMode()
+  footer { text("End {k}") }
+  button("More", onClick: () => {
+    t = "Milk"
+    k += 1
+    on = !on
+  })
+}
+
+// ---------- A server fn, and loading ----------
+
+class Note {
+  id: int
+  text: string
+  price: decimal
+  tags: { string: int }
+  way: Payment
+  private owner: string = "never-in-the-browser-1"
+}
+
+fn stored(id: int, text: string): Note {
+  let tags = { "10": 1, "2": 2 }
+  return Note(id, text, 9.99, tags, Payment.card("42", 2030))
+}
+
+server fn getNotes(): [Note] allow public {
+  return [stored(1, "first </script>"), stored(2, "second")]
+}
+server fn save(note: Note, times: int, more: [decimal]?) : string fails allow public {
+  print("saving")
+  if note.text.trim() == "" { fail PublicError("Write something first") }
+  if note.text == "break" { fail "the table never-in-the-browser-2 is gone" }
+  let list = more ?? []
+  if note.text == "stop" { print("{list[5]}") }
+  return "{note.text} x{times} {note.price} {note.tags} {note.way} {list}"
+}
+server fn nothing() allow public { print("never-in-the-browser-3") }
+
+page "/notes" () allow public {
+  load notes = getNotes()
+  state problem = ""
+  state result = ""
+
+  async fn send(text: string) {
+    let first = notes[0]
+    let note = notes[1]
+    result = await save(note, 2, [0.1, 5.0]) catch err {
+      problem = "{err.kind}: {err.message}"
+      return
+    }
+    problem = ""
+    await refresh()
+    print("{first.id} {text}")
+  }
+  async fn refresh() {
+    notes = await getNotes() catch err {
+      problem = err.message
+      return
+    }
+  }
+
+  async fn quiet() {
+    await sleep(1)
+    await nothing() catch err { problem = err.message }
+  }
+
+  heading("Notes")
+  for note in notes by note.id { text("{note.id}: {note.text} {note.price} {note.tags.keys()}") }
+  button("Send", onClick: () => send("x"))
+  button("Nothing", onClick: quiet)
+  if problem != "" { alert(problem, kind: "bad") }
+  text(result)
+  link("Values", to: "/values?n=2")
+}
+
+// This one needs no JavaScript.
+page "/plain" (n: int = 1) allow public {
+  let list = [1, 2, n]
+  heading("Plain")
+  for x in list { text("{x}") }
+  if n > 1 { text("More") }
+  link("Home", to: "/todo")
+}
+
+// Waits between its parts, so that many visitors are in the middle of it at the same time.
+page "/slow" (n: int) allow public {
+  heading("Visitor {n}")
+  for i in 1..20 {
+    row(gap: 2, color: "#{100000 + n}") {
+      text("n{n} i{i}")
+      await sleep(1)
+      input(label: "L{n}", name: "x")
+    }
+  }
+}
+page "/slow-live" (n: int) allow public {
+  let first = await later(n)
+  state count = first
+  text("n{n} {count}")
+  button("Add", onClick: () => count += 1)
+}
+async fn later(n: int): int {
+  for i in 1..10 { await sleep(1) }
+  return n
+}

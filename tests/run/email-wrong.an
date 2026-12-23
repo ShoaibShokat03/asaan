@@ -1,0 +1,11 @@
+// Nothing is sent here: each of these is refused before there is a connection.
+async fn send(to: string, subject: string) {
+  await email.send(to: to, subject: subject, text: "Hello") catch err { print("{err.kind}: {err.message}") }
+}
+
+async fn main() {
+  await send("ali", "Hello")
+  await send("ali@example.com, sara@example.com", "Hello")
+  await send("ali@example.com", "Hello\nBcc: sara@example.com")
+  await send("ali@example.com\r\nRCPT TO:<sara@example.com>", "Hello")
+}

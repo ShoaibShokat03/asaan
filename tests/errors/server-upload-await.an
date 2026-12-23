@@ -1,0 +1,2 @@
+// expect: needs `await`
+api POST "/a" (photo: Upload only ".jpg") fails allow public { try photo.save("a") }

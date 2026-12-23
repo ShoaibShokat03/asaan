@@ -1,0 +1,2 @@
+// expect: `min` is more than `max`
+api GET "/a" (n: int min 3 max -4) allow public { }

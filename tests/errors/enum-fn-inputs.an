@@ -1,0 +1,8 @@
+// expect: `Size.label` takes 1 input, but 2 were given
+enum Size {
+  small
+  large
+  fn label(times: int): string { return match this { small => "S"
+    large => "L" } }
+}
+print(Size.small.label(1, 2))

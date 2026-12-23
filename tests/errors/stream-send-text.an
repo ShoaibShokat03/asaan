@@ -1,0 +1,2 @@
+// expect: `sendText` cannot be used in an `api` that gives a `stream`
+api GET "/numbers" (): stream allow public { sendText("1") }

@@ -1,0 +1,3 @@
+// expect: `Own` is private in parts/lib.an
+import { Own } from "./parts/lib.an"
+let a: Own = Own(1)

@@ -1,0 +1,108 @@
+// Tokens, sockets, streams, groups, webhooks, jobs, cache, email, own errors, languages and offline pages in one website. See test.mjs
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+class Event {
+  id: int
+  kind: string
+}
+class Seen {
+  id: int
+  what: string
+}
+table seen of Seen { id: auto }
+error TooMany { left: int }
+
+translate "ur" { "Welcome" => "خوش آمدید" }
+offline "/help"
+
+fn take(count: int): int fails {
+  if count > 5 { fail TooMany("secret text of the program", left: 5) }
+  return count
+}
+async fn load(): [string] fails {
+  try await note("loaded")
+  await sleep(300)
+  return ["load {time.now()}"]
+}
+async fn note(what: string) fails { try await db.insert<Seen>(what: what) }
+
+job work(what: string, times: int) retry 2 { try await note("job {what} {times}") }
+job wrong(what: string) { let list = [1]
+  try await note("started {what}")
+  print(list[far()])
+}
+fn far(): int { return 7 }
+
+page "/" () allow public { heading(t"Welcome") }
+page "/ur" () allow public {
+  language("ur")
+  heading(t"Welcome")
+}
+page "/help" () allow public { heading("Help") }
+page "/login" () allow public { heading("Sign in") }
+page "/seen" () allow public {
+  for s in try await db.all<Seen>(sql"select * from seen order by id") { text("[{s.what}]") }
+}
+
+api POST "/signup" (email: string, password: string, role: string = "user") fails allow public {
+  let made = try await db.insert<User>(email: email, passwordHash: try await auth.hash(password), role: role)
+  try await auth.signIn(made)
+}
+api POST "/token" (email: string, password: string): string fails allow public { return try await auth.token(email, password, days: 30) }
+api GET "/me" (): User allow token { return user }
+api DELETE "/token" () fails allow token { try await auth.endToken() }
+
+api GET "/take/{count}" (count: int): int fails allow public { return try take(count) }
+api GET "/caught/{count}" (count: int): string allow public {
+  return "{take(count) catch err { return if err is TooMany { "only {err.left}" } else { "other" } }}"
+}
+api GET "/cached" (): [string] fails allow public { return try await cache.get("load", minutes: 5, () => load()) }
+api POST "/forget" () allow public { cache.remove("load") }
+api POST "/job" (what: string, count: int) allow public { for i in 1..count { work.add(what, i) } }
+api POST "/wrong" () allow public { wrong.add("x") }
+api POST "/undone" () fails allow public {
+  try await db.transaction {
+    work.add("undone", 1)
+    fail "stop"
+  }
+}
+api POST "/mail" (to: string, subject: string) fails allow public {
+  try await email.send(to: to, subject: subject, text: "Line one\n.dot\nSalam é")
+}
+api GET "/numbers" (): stream allow public { for i in 1..5000 { await send("{i}\n") } }
+api GET "/slow" (): stream allow public { for i in 1..3 { await send("{i}\n")
+  await sleep(200) } }
+
+webhook "/payment" (event: Event) secret env("PAYMENT_SECRET") {
+  if event.id < 0 { fail "wrong id" }
+  try await note("paid {event.id} {event.kind}")
+}
+webhook "/stripe" (event: Event) from stripe secret env("STRIPE_SECRET") { try await note("stripe {event.id}") }
+webhook "/github" (body: string) from github secret env("GITHUB_SECRET") { try await note("github {body.length}") }
+webhook "/none" () secret env("SECRET_THAT_IS_MISSING") { try await note("never") }
+
+group "/admin" allow role("admin") {
+  page "/orders" () { heading("Orders of {user.email}") }
+  api GET "/list" (): [int] { return [1, 2] }
+}
+
+socket "/chat" (message: string max 100) allow token {
+  open { send("Welcome {user.email}") }
+  message { sendAll("{user.email}: {message}") }
+  close { try await note("left") }
+}
+socket "/echo" (message: [int]) allow public {
+  message {
+    if message.length == 3 { let one = [1]
+      print(one[far()]) }
+    send(message)
+  }
+}

@@ -1,0 +1,3 @@
+// expect: Write it like: count: int
+fn f(int count) { print(count) }
+f(1)

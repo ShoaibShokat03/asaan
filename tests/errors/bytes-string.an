@@ -1,0 +1,2 @@
+// expect: This must be `bytes`, but it is `string`
+let photo: bytes = "abc"

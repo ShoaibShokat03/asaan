@@ -1,0 +1,3 @@
+// expect: needs the input `content: html`
+layout (title: string) { heading(title) }
+page "/" () allow public { }

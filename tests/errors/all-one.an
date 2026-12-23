@@ -1,0 +1,3 @@
+// expect: `all` needs two or more calls
+async fn f(): int { return 1 }
+let (a, b) = await all(f())

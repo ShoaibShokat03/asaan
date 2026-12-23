@@ -1,0 +1,4 @@
+// expect: `Set` is not used correctly
+fn main() {
+  print(Set(1, 2))
+}

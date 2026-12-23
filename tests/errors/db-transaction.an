@@ -1,2 +1,2 @@
-// expect: `db.transaction` is planned for stage 4
-await db.transaction(() => 1)
+// expect: `db.transaction` needs a block
+await db.transaction(() => 1) catch err { }

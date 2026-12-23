@@ -1,0 +1,2 @@
+// expect: is not used correctly
+page "/" (a: string = "") allow public { stylesheet(a) }

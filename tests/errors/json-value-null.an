@@ -1,0 +1,3 @@
+// expect: it may be `null`
+let a = try json.read("1")
+let b: string = a["b"].text

@@ -1,0 +1,2 @@
+// expect: `[int]` cannot be sent as CSV
+api GET "/a" () allow public { sendCsv([1]) }

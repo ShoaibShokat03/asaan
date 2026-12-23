@@ -97,57 +97,101 @@ char *text_format(const char *fmt, ...) {
 // ---------- Errors ----------
 
 Source source;
-Buf error_text;
-int error_count;
+Buf error_text, warning_text;
+int error_count, warning_count;
+Problem *problems;
+int problem_count;
+static int problem_cap;
+Program *last_program;
 static jmp_buf stop;
-static int *line_starts;
-static int line_count, line_cap;
+SourceFile *files;
+int file_count;
+static int file_cap;
+static Buf all_text;
 
-static void find_lines(void) {
-  line_starts = NULL;
-  line_count = line_cap = 0;
-  LIST_ADD(line_starts, line_count, line_cap, 0);
-  for (int i = 0; i < source.len; i++)
-    if (source.text[i] == '\n') LIST_ADD(line_starts, line_count, line_cap, i + 1);
+int file_of(int pos) {
+  int low = 0, high = file_count - 1;
+  while (low < high) {
+    int mid = (low + high + 1) / 2;
+    if (files[mid].start <= pos) low = mid; else high = mid - 1;
+  }
+  return low;
 }
 
 int line_of(int pos) {
-  int low = 0, high = line_count - 1;
+  const SourceFile *f = &files[file_of(pos)];
+  int low = 0, high = f->line_count - 1;
   while (low < high) {
     int mid = (low + high + 1) / 2;
-    if (line_starts[mid] <= pos) low = mid; else high = mid - 1;
+    if (f->lines[mid] <= pos) low = mid; else high = mid - 1;
   }
   return low + 1;
 }
 
+// The runtime takes these apart again in an_file_at.
+int place_of(int pos) {
+#ifdef AN_NO_LINES // our test of `asaan format` compares programs without their lines
+  return (void)pos, 0;
+#endif
+  int line = line_of(pos), most = (1 << 21) - 1;
+  return file_of(pos) << 21 | (line < most ? line : most);
+}
+
 static bool starts_letter(char c) { return ((unsigned char)c & 0xC0) != 0x80; }
 
-static void report(Loc loc, const char *help, const char *fmt, va_list args) {
-  error_count++;
+const char *error_note;
+
+static void report(Buf *out, const char *word, Loc loc, const char *help, const char *fmt, va_list args) {
+  Buf message = {0};
+  va_list again;
+  va_copy(again, args);
+  buf_vformat(&message, fmt, again);
+  va_end(again);
+  if (error_note && out != &warning_text) buf_format(&message, " %s", error_note);
+  LIST_ADD(problems, problem_count, problem_cap, ((Problem){loc, message.data ? message.data : "", help, out == &warning_text}));
   int line = line_of(loc.pos);
-  int start = line_starts[line - 1], end = start;
-  while (end < source.len && source.text[end] != '\n' && source.text[end] != '\r') end++;
+  const SourceFile *f = &files[file_of(loc.pos)];
+  int start = f->lines[line - 1], end = start;
+  while (end < f->end && source.text[end] != '\n' && source.text[end] != '\r') end++;
   int column = 1;
   for (int i = start; i < loc.pos; i++) column += starts_letter(source.text[i]);
 
-  if (error_count > 1) buf_text(&error_text, "\n");
-  buf_text(&error_text, "Error: ");
-  buf_vformat(&error_text, fmt, args);
-  buf_format(&error_text, "\n  in %s, line %d, column %d\n\n", source.path, line, column);
-  buf_format(&error_text, "%5d | %.*s\n      | ", line, end - start, source.text + start);
+  buf_format(out, "%s%s: ", out->len ? "\n" : "", word);
+  buf_vformat(out, fmt, args);
+  if (error_note && out != &warning_text) buf_format(out, " %s", error_note);
+  buf_format(out, "\n  in %s, line %d, column %d\n\n", f->path, line, column);
+  buf_format(out, "%5d | %.*s\n      | ", line, end - start, source.text + start);
   for (int i = start; i < loc.pos && i < end; i++)
-    if (starts_letter(source.text[i])) buf_text(&error_text, source.text[i] == '\t' ? "\t" : " ");
-  buf_text(&error_text, "^");
+    if (starts_letter(source.text[i])) buf_text(out, source.text[i] == '\t' ? "\t" : " ");
+  buf_text(out, "^");
   for (int i = loc.pos + 1; i < loc.pos + loc.len && i < end; i++)
-    if (starts_letter(source.text[i])) buf_text(&error_text, "^");
-  buf_text(&error_text, "\n");
-  if (help) buf_format(&error_text, "\n  Help: %s\n", help);
+    if (starts_letter(source.text[i])) buf_text(out, "^");
+  buf_text(out, "\n");
+  if (help) buf_format(out, "\n  Help: %s\n", help);
+}
+
+// Each copy of a function with types in < > would give the same message again.
+static bool is_known_problem(Loc loc, bool is_warning) {
+  for (int i = 0; error_note && i < problem_count; i++)
+    if (problems[i].loc.pos == loc.pos && problems[i].loc.len == loc.len && problems[i].is_warning == is_warning) return true;
+  return false;
+}
+
+void warn_at(Loc loc, const char *help, const char *fmt, ...) {
+  if (is_known_problem(loc, true)) return;
+  if (++warning_count > 20) return;
+  va_list args;
+  va_start(args, fmt);
+  report(&warning_text, "Warning", loc, help, fmt, args);
+  va_end(args);
 }
 
 void error_at(Loc loc, const char *help, const char *fmt, ...) {
+  if (is_known_problem(loc, false)) return;
   va_list args;
   va_start(args, fmt);
-  report(loc, help, fmt, args);
+  error_count++;
+  report(&error_text, "Error", loc, help, fmt, args);
   va_end(args);
   if (error_count >= 20) longjmp(stop, 1);
 }
@@ -155,20 +199,22 @@ void error_at(Loc loc, const char *help, const char *fmt, ...) {
 void fatal_at(Loc loc, const char *help, const char *fmt, ...) {
   va_list args;
   va_start(args, fmt);
-  report(loc, help, fmt, args);
+  error_count++;
+  report(&error_text, "Error", loc, help, fmt, args);
   va_end(args);
   longjmp(stop, 1);
 }
 
 // ---------- Compiling ----------
 
-bool uses_web;
+bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
+bool uses_args, uses_cache, uses_email;
 
-static void check_utf8(void) {
+static void check_utf8(int start, int end) {
   const unsigned char *s = (const unsigned char *)source.text;
-  for (int i = 0; i < source.len;) {
+  for (int i = start; i < end;) {
     int c = s[i], more = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
-    bool ok = c != 0 && more >= 0 && i + more < source.len;
+    bool ok = c != 0 && more >= 0 && i + more < end;
     for (int k = 1; ok && k <= more; k++) ok = (s[i + k] & 0xC0) == 0x80;
     if (ok && c == 0xE0) ok = s[i + 1] >= 0xA0;
     if (ok && c == 0xED) ok = s[i + 1] < 0xA0;
@@ -179,18 +225,47 @@ static void check_utf8(void) {
   }
 }
 
-bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
-  error_text = (Buf){0};
-  error_count = 0;
-  uses_web = false;
+int add_file(const char *path, const char *name, const char *text, int len) {
   if (len >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3)) text += 3, len -= 3;
-  source = (Source){path, text, len};
-  find_lines();
+  if (file_count) buf_add(&all_text, "", 1);
+  SourceFile f = {.path = path, .name = name, .start = (int)all_text.len, .end = (int)all_text.len + len};
+  buf_add(&all_text, text, (size_t)len);
+  source.text = all_text.data;
+  source.len = f.end;
+  LIST_ADD(f.lines, f.line_count, f.line_cap, f.start);
+  for (int i = f.start; i < f.end; i++)
+    if (source.text[i] == '\n') LIST_ADD(f.lines, f.line_count, f.line_cap, i + 1);
+  LIST_ADD(files, file_count, file_cap, f);
+  check_utf8(f.start, f.end);
+  return file_count - 1;
+}
+
+ReadImport read_import;
+const char *file_tip;
+
+bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
+  error_text = warning_text = (Buf){0};
+  error_count = warning_count = 0;
+  uses_web = uses_std = uses_json = uses_library = uses_task = uses_http = uses_login = uses_ask = false;
+  uses_args = uses_cache = uses_email = false;
+  problems = NULL;
+  problem_count = problem_cap = 0;
+  last_program = NULL;
+  files = NULL;
+  file_count = file_cap = 0;
+  all_text = (Buf){0};
+  source = (Source){.path = path};
   if (setjmp(stop)) return false;
-  check_utf8();
-  Program *program = parse();
+  const char *name = path + strlen(path);
+  while (name > path && name[-1] != '/' && name[-1] != '\\') name--;
+  add_file(path, name, text, len);
+  if (mode == MODE_FORMAT) return format(out), true;
+  Program *program = last_program = parse();
   check(program, mode);
   if (error_count) return false;
+  browser(program);
+  if (error_count) return false;
+  if (uses_web) uses_std = uses_task = true; // settings come from .env, and each visit is a task
   if (mode != MODE_CHECK) generate(program, mode, out);
   return true;
 }

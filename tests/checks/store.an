@@ -1,0 +1,160 @@
+enum Status {
+  draft
+  sent
+  paid
+}
+class Address {
+  city: string
+  lines: [string] = []
+}
+class Person {
+  id: int
+  name: string
+  role: string = "user"
+  createdAt: string
+}
+class Bill {
+  id: int
+  personId: int
+  title: string
+  total: decimal
+  hours: float = 0
+  status: Status = Status.draft
+  tags: [string] = []
+  address: Address?
+  madeAt: int
+}
+class BillLine {
+  id: int
+  title: string
+  personName: string
+}
+table bills of Bill {
+  id: auto
+  personId: references people
+  title: max 40
+  madeAt: now
+  index(status, madeAt)
+  unique(personId, title)
+}
+table people of Person {
+  id: auto
+  name: unique, max 50
+  createdAt: now
+  role: index, max 20
+}
+
+async fn seed(): Person fails {
+  let ali = try await db.insert<Person>(name: "Ali")
+  let sara = try await db.insert<Person>(name: "Sara", role: "admin")
+  for i in 1..5 { try await db.insert<Bill>(personId: ali.id, title: "Bill {i}", total: 0.1, hours: 0.5) }
+  try await db.insert<Bill>(personId: sara.id, title: "Big", total: 1000.05, status: Status.paid, tags: ["a", "it's {1}"], address: Address("Lahore", lines: ["x"]))
+  return ali
+}
+async fn move(from: int, to: int, stop: bool) fails {
+  try await db.transaction {
+    try await db.update<Bill>(from, title: "moved {from}")
+    if stop { fail "stopped" }
+    try await db.update<Bill>(to, title: "got it {to}")
+  }
+}
+async fn title(id: int): string fails {
+  let bill = try await db.one<Bill>(id)
+  return bill?.title ?? "none"
+}
+
+test "insert, time, json and enum" {
+  let ali = try await seed()
+  expect(ali.role == "user" && ali.createdAt.length == 24 && ali.createdAt.endsWith("Z"))
+  let big = try await db.one<Bill>(6)
+  expect(big != null && big.status == Status.paid && big.tags == ["a", "it's 1"] && big.address?.city == "Lahore")
+  expect(big != null && big.madeAt > 1700000000000)
+  let small = try await db.one<Bill>(1)
+  expect(small != null && small.address == null && small.tags == [])
+  expect(try await db.one<Bill>(99) == null)
+}
+test "count and sum" {
+  expect(try await db.count<Bill>() == 6)
+  expect(try await db.count<Bill>(sql"status = {Status.paid} -- only paid") == 1)
+  expect(try await db.sum<Bill>("total") == 1000.55)
+  expect(try await db.sum<Bill>("hours", sql"person_id = {1}") == 2.5)
+  expect(try await db.sum<Bill>("id", sql"id < {4}") == 6)
+  expect(try await db.sum<Bill>("total", sql"id = {0}") == 0)
+}
+test "lists, joins and many" {
+  let ids = [1, 3, 77]
+  let none: [int] = []
+  expect((try await db.all<Bill>(sql"select * from bills where id in {ids} order by id")).map((b) => b.id) == [1, 3])
+  expect(try await db.count<Bill>(sql"id in {none}") == 0)
+  expect(try await db.count<Bill>(sql"id not in {none}") == 6)
+  expect(try await db.count<Bill>(sql"status in {[Status.paid, Status.sent]}") == 1)
+  let lines = try await db.all<BillLine>(sql"""
+    select bills.id, bills.title, people.name as person_name from bills
+    join people on people.id = bills.person_id
+    where people.name = {"Sara"}
+  """)
+  expect(lines.length == 1 && lines[0].personName == "Sara")
+}
+test "sort and pages" {
+  let sort: string? = "-title"
+  let evil = "title; drop table bills"
+  expect((try await db.all<Bill>(sort: sort, sortable: ["id", "title"], page: 1, size: 2)).map((b) => b.title) == ["Bill 5", "Bill 4"])
+  expect((try await db.all<Bill>(sort: evil, sortable: ["id", "title"], page: 2, size: 4)).map((b) => b.id) == [5, 6])
+  expect((try await db.all<Bill>(sql"select * from bills where id > {2} order by id desc -- last", page: -5, size: 1)).map((b) => b.id) == [6])
+  expect((try await db.all<Bill>()).length == 6)
+}
+test "update and delete" {
+  expect(try await db.update<Bill>(1, title: "New", address: Address("Quetta"), status: Status.sent) == 1)
+  let one = try await db.one<Bill>(1)
+  expect(one != null && one.title == "New" && one.address?.city == "Quetta" && one.status == Status.sent)
+  expect(try await db.update<Bill>(99, title: "x") == 0)
+  expect(try await db.update<Bill>(sql"person_id = {1} and id > {3} or id = {0}", address: null, hours: 2) == 2)
+  try await db.delete<Bill>(2)
+  expect(try await db.delete<Bill>(sql"id in {[2, 3]}") == 1)
+  await db.update<Bill>(1, title: "This title is much longer than forty letters") catch err { expect(err.message.contains("at most 40")) }
+  await db.insert<Bill>(personId: 1, title: "New", total: 1) catch err { expect(err.message.contains("must be unique")) }
+  await db.delete<Person>(1) catch err { expect(err.message.contains("still point to it")) }
+}
+test "transaction" {
+  try await move(4, 5, false)
+  expect(try await title(4) == "moved 4" && try await title(5) == "got it 5")
+  await move(5, 4, true) catch err { expect(err.message == "stopped") }
+  expect(try await title(5) == "got it 5")
+  let made = try await db.transaction {
+    let extra = "x"
+    try await db.insert<Person>(name: "Omar{extra}")
+  }
+  expect(made.name == "Omarx")
+  let text = await db.transaction {
+    for i in 1..3 {
+      if i == 2 { break }
+      try await db.insert<Person>(name: "Loop{i}")
+    }
+    try await db.insert<Person>(name: "Omarx")
+    "done"
+  } catch "undone"
+  expect(text == "undone")
+  expect(try await db.count<Person>() == 3)
+}
+test "a transaction in a transaction" {
+  await db.transaction {
+    try await db.insert<Person>(name: "Outer")
+    await move(5, 4, true) catch err { expect(err.message == "stopped") }
+  } catch err { expect(err.message.contains("An earlier command")) }
+  expect(try await db.count<Person>(sql"name = {"Outer"}") == 0)
+  try await db.transaction {
+    try await db.insert<Person>(name: "Outer")
+    try await move(5, 4, false)
+  }
+  expect(try await title(5) == "moved 5" && try await db.count<Person>() == 4)
+}
+test "stops in a transaction" {
+  let list = [1]
+  try await db.transaction {
+    try await db.insert<Person>(name: "Gone")
+    print(list[5])
+  }
+}
+test "undone after the stop" {
+  expect(try await db.count<Person>(sql"name = {"Gone"}") == 0)
+}

@@ -1,0 +1,8 @@
+// expect: `pin` is private
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+print((user with { pin: 2 }).age)

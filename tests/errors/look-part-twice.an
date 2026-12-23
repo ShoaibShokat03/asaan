@@ -1,0 +1,2 @@
+// expect: `gap` is given twice
+page "/" () allow public { row(gap: 1, gap: 2) { } }

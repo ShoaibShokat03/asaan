@@ -1,0 +1,2 @@
+// expect: Did you mean "cart"?
+page "/" () allow public { icon("carts") }

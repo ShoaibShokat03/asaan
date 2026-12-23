@@ -1,0 +1,3 @@
+// expect: `f` takes time, so it needs `await`
+let f = async () => print("a")
+f()

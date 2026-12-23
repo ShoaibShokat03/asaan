@@ -1,0 +1,2 @@
+// expect: `text` cannot have { } after it
+page "/" () allow public { text("a") { } }

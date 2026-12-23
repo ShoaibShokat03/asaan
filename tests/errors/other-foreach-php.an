@@ -1,0 +1,2 @@
+// expect: Write a loop: for item in list { ... }
+foreach ([1] as $x) { print(1) }

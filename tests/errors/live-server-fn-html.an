@@ -1,0 +1,3 @@
+// expect: cannot be sent between the browser an
+server fn get(): html allow public { return html"<b>x</b>" }
+fn main() { }

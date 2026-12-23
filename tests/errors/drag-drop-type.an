@@ -1,0 +1,4 @@
+// expect: `onDrop` gets a `string` or an `int`, not `bool`
+page "/" () allow public {
+  box(onDrop: (id: bool) => { }) { text("a") }
+}

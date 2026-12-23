@@ -1,0 +1,4 @@
+// expect: `by`
+fn main() {
+  for a in [1, 2] by a { print(a) }
+}

@@ -1,0 +1,8 @@
+// expect: can fail, and that is not handled here
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+api POST "/a" (p: string) allow public { let h = await auth.hash(p) }

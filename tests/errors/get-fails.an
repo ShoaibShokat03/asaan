@@ -1,0 +1,4 @@
+// expect: A `get` cannot fail
+class Box {
+  get area: int { fail "no" }
+}

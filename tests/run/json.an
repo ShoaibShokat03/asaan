@@ -1,0 +1,64 @@
+enum Shape {
+  dot
+  circle(size: float)
+  named(name: string, tag: string?)
+}
+enum Color {
+  red
+  blue
+}
+class Base { id: int }
+class Item extends Base {
+  name: string
+  price: decimal = 1.5
+  note: string?
+  shape: Shape = Shape.dot
+  var tags: [string] = ["new"]
+  private secret: string = "hidden"
+  fn show(): string { return "{this.id} {this.name} {this.price} {this.note ?? "-"} {this.shape} {this.tags} {this.secret}" }
+}
+class Tree {
+  value: int
+  children: [Tree] = []
+}
+class Loop { var next: Loop? }
+fn wrong(text: string): string {
+  let item = json.parse<Item>(text) catch err { return err.message }
+  return item.show()
+}
+fn main() fails {
+  print([json.text([1, 2]), json.text("a\"b"), json.text({ "a": 1.5 }), json.text(true)].join(" "))
+  let none: int? = null
+  print(json.text(none))
+  print(json.text(Item(1, "Pen", 2.5, null)))
+  print(json.text([Shape.dot, Shape.circle(1.5), Shape.named("x", null)]))
+  let item = try json.parse<Item>("\{\"id\": 7, \"name\": \"Tea\", \"extra\": [1], \"secret\": \"shown\"}")
+  print(item.show())
+  print((try json.parse<Item>(json.text(Item(3, "Cup", 0.1, "n", Shape.circle(2), [])))).show())
+  print(try json.parse<[int?]>("[1, null, 3]"))
+  print(try json.parse<{string: [bool]}>("\{\"a\": [true], \"b\": []}"))
+  print(try json.parse<{int: decimal?}>("\{\"1\": 0.1, \"-2\": null}"))
+  print(try json.parse<{Color: int}>("\{\"blue\": 1}"))
+  print(try json.parse<[Shape]>("[\"dot\", \{\"circle\": \{\"size\": 2}}, \{\"named\": \{\"name\": \"n\"}}]"))
+  print((try json.parse<int?>("null")) ?? 0)
+  print((try json.parse<int?>("5")) ?? 0)
+  print(try json.parse<string>("\"x\""))
+  print((try json.parse<string?>("null")) ?? "-")
+  let tree = try json.parse<Tree>("\{\"value\": 1, \"children\": [\{\"value\": 2, \"children\": [\{\"value\": 3}]}, \{\"value\": 4}]}")
+  print(json.text(tree))
+  print(wrong("\{\"id\": 1}"))
+  print(wrong("\{\"id\": \"1\", \"name\": \"a\"}"))
+  print(wrong("\{\"id\": 1.5, \"name\": \"a\"}"))
+  print(wrong("\{\"id\": 1, \"name\": null}"))
+  print(wrong("\{\"id\": 1, \"name\": \"a\", \"tags\": [\"x\", 2]}"))
+  print(wrong("\{\"id\": 1, \"name\": \"a\", \"shape\": \"square\"}"))
+  print(wrong("\{\"id\": 1, \"name\": \"a\", \"shape\": \"circle\"}"))
+  print(wrong("\{\"id\": 1, \"name\": \"a\", \"shape\": \{\"circle\": \{}}}"))
+  print(wrong("[]"))
+  print(wrong("\{\"id\": 1,\n \"name\"}").startsWith("The JSON is not correct in line 2, column "))
+  let trees = json.parse<[Tree]>("[\{\"value\": 1}, \{\"value\": 2, \"children\": [\{}]}]") catch err {
+    print(err.message)
+    return
+  }
+  print(json.text(trees))
+}

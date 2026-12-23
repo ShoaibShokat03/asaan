@@ -1,0 +1,5 @@
+// expect: This is `Dog`, so it is never `Cat`
+class Dog { name: string }
+class Cat { name: string }
+let a = Dog("Rex")
+if a is Cat { print("x") }

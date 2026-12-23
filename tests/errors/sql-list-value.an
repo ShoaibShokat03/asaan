@@ -1,8 +1,8 @@
-// expect: `[int]` cannot be sent to the database
+// expect: `[[int]]` cannot be sent to the database
 class Note {
   id: int
   text: string
   price: decimal? = null
 }
 table notes of Note { id: auto }
-await db.run(sql"delete from notes where id in {[1]}") catch err { }
+await db.run(sql"delete from notes where id in {[[1]]}") catch err { }

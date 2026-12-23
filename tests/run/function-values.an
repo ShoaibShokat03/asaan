@@ -1,0 +1,83 @@
+// Functions as values: in names, fields, lists, and with `await` and `fails`.
+class Counter {
+  var n: int = 0
+  fn add(by: int): int {
+    this.n += by
+    return this.n
+  }
+}
+class Button {
+  label: string
+  onClick: async fn(string): string fails
+  var next: (async fn(string): string fails)? = null
+}
+class Node {
+  name: string
+  var show: (fn(): string)? = null
+}
+
+async fn load(name: string): string fails {
+  if name == "" { fail "no name" }
+  return "loaded {name}"
+}
+async fn run(f: async fn(string): string fails, name: string): string {
+  return await f(name) catch err { return "failed: {err.message}" }
+}
+async fn each(names: [string], work: async fn(string)) {
+  for name in names { await work(name) }
+}
+fn apply(n: int, steps: [fn(int): int]): int {
+  var result = n
+  for step in steps { result = step(result) }
+  return result
+}
+fn compose(f: fn(int): int, g: fn(int): int): fn(int): int { return (n) => g(f(n)) }
+
+print(await run(load, "a"))
+print(await run(load, ""))
+let extra = "x{1}"
+print(await run(async (name) => {
+  let first = try await load(name)
+  return "{first} {extra}"
+}, "b"))
+// A normal function can be used where an async one is wanted.
+print(await run((name) => "quick {name}", "c"))
+
+// Several lines, and an object to remember something.
+let counter = Counter()
+let count = (by: int) => {
+  if by < 0 { return counter.n }
+  let now = counter.add(by)
+  return now * 10
+}
+print(count(1) + count(2))
+print(counter.n)
+await each(["a", "b"], async (name) => print("{name} {counter.add(1)}"))
+
+let button = Button("Save", async (who) => "{who} saved {extra}")
+print(await button.onClick("Ali") catch "failed")
+button.next = async (who) => {
+  // The function may replace itself while it runs.
+  button.next = null
+  return "{who} and {button.label}"
+}
+let next = button.next
+if next != null { print(await next("Sara") catch "failed") }
+print(button.next == null)
+
+print(apply(5, [(n) => n + 1, (n) => n * n, compose((n) => n - 1, (n) => n * 2)]))
+print("{await run(async (name) => try await run2(name), "d")}")
+async fn run2(name: string): string fails { return "two {try await load(name)}" }
+
+// Objects and functions that hold each other are cleaned up too.
+for i in 1..100 {
+  let node = Node("node {i}")
+  node.show = () => "{node.name} {extra}"
+  let other = Node("other {i}")
+  other.show = () => if node.show == null { "none" } else { node.name }
+  node.show = () => other.name
+}
+let node = Node("last")
+node.show = () => "{node.name} {extra}"
+let show = node.show
+if show != null { print(show()) }

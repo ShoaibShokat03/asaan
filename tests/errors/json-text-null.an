@@ -1,0 +1,2 @@
+// expect: There is no value here
+print(json.text(null))

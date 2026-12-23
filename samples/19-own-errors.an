@@ -1,0 +1,49 @@
+// Sample 19: your own errors carry values, and `is` finds out which one it was.
+
+error OutOfStock {
+  product: string
+  left: int
+}
+
+error TooExpensive {
+  missing: decimal
+}
+
+class Product {
+  name: string
+  price: decimal
+  var stock: int
+}
+
+fn buy(product: Product, count: int, money: decimal): decimal fails {
+  if count < 1 { fail "Buy at least one" }
+  if count > product.stock { fail OutOfStock("Not enough of {product.name}", product: product.name, left: product.stock) }
+  let price = product.price * decimal(count)
+  if price > money { fail TooExpensive("Not enough money", missing: price - money) }
+  product.stock -= count
+  return money - price
+}
+
+fn shop(product: Product, count: int) {
+  try {
+    let change = buy(product, count, money: 10)
+    print("Bought {count}. Your change is {change}")
+  } catch err {
+    if err is OutOfStock {
+      print("Only {err.left} of {err.product} left")
+    } else if err is TooExpensive {
+      print("You need {err.missing} more")
+    } else {
+      print(err.message)
+    }
+  }
+}
+
+fn main() {
+  let pen = Product("Pen", 3, stock: 5)
+  shop(pen, 2)
+  shop(pen, 9)
+  shop(pen, 0)
+  pen.stock = 100
+  shop(pen, 4)
+}

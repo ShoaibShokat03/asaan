@@ -1,0 +1,113 @@
+enum Color {
+  red
+  green
+}
+enum Payment {
+  cash
+  card(last4: string)
+}
+class Item {
+  name: string
+  price: decimal
+  count: int = 1
+}
+class Row {
+  id: int
+  name: string
+  price: decimal?
+  done: bool
+}
+
+api POST "/order" (name: string min 2 max 10, email: string email, items: [Item] min 1 max 3, pay: Payment, extra: {string: int} = {}) allow public {
+}
+api POST "/echo" (items: [Item]): [Item] allow public { return items }
+api POST "/pay" (pay: Payment): Payment allow public { return pay }
+api GET "/colors" (color: Color = Color.red, tags: [string] max 3, more: [Color] = [], size: int min -5 max 10 = 1, w: float? min 0.5, m: decimal max 9.99 = 1): string allow public {
+  return "{color} {tags} {more} {size} {w ?? 0.0} {m}"
+}
+api GET "/color/{color}" (color: Color): Color allow public { return color }
+
+page "/form" (from: string = "") allow public {
+  heading("Form")
+  raw(html"""<form method="post" action="/save">
+    <input name="title" value="{sent("title") ?? "new"}"><b>{mistake("title") ?? ""}</b>
+    <input name="email" value="{sent("email") ?? ""}"><b>{mistake("email") ?? ""}</b>
+    <input name="password" value="{sent("password") ?? ""}"><i>{mistake() ?? ""}</i>
+  </form>""")
+}
+page "/plain" () allow public { heading("Plain") }
+api POST "/save" (title: string min 3 max 20, email: string email, password: string = "", phone: string?) fails allow public {
+  if email == "used@example.com" { fail PublicError("This email is already used", field: "email") }
+  if title == "nothing" { fail PublicError("Not today") }
+  if title == "private" { fail "the secret reason" }
+  goTo("/form")
+}
+
+api POST "/made" (): string allow public {
+  status(201)
+  header("X-Kind", "test")
+  return "made"
+}
+page "/gone" () fails allow public {
+  status(410)
+  fail PublicError("This was removed")
+}
+page "/quiet" () allow public {
+  status(404)
+  heading("Nothing here")
+}
+class Person {
+  name: string
+  private code: string = "hidden"
+}
+fn two(): string fails { return "two" }
+fn broken(on: bool): string fails {
+  if on { fail PublicError("Not now") }
+  return "fine"
+}
+api GET "/test" (): json allow public {
+  return {
+    "text": "hello <b>",
+    "count": 5,
+    "tags": ["a", 2, null, true, [], {}],
+    "deep": { "price": 2.5, "who": Person("Ali"), "all": [Person("Sara")], "map": {"x": 1} }
+  }
+}
+api GET "/json/{kind}" (kind: string, on: bool = false): json fails allow public {
+  if kind == "list" { return [1, "two", try two()] }
+  if kind == "one" { return Person("Ali") }
+  if kind == "none" { return null }
+  if kind == "text" { return "a \"b\"" }
+  let maybe: int? = null
+  return { "{kind}": kind.length, "made {kind}": try broken(on), "maybe": maybe, "color": Color.red }
+}
+api GET "/head" (value: string) allow public {
+  header("X-Value", value)
+  header("Cache-Control", "max-age=60")
+  cookie.set("a", "b")
+  sendText(value)
+}
+api GET "/status" (code: int) allow public { status(code) }
+api GET "/text" (type: string = "text/calendar") allow public { sendText("Hello <b>", type: type) }
+api GET "/csv" (name: string = "notes.csv") allow public {
+  sendCsv([
+    Row(id: 1, name: "Ali, \"the\" best", price: 2.5, done: true),
+    Row(id: 2, name: "=cmd()", price: null, done: false),
+    Row(id: 3, name: "+92 300 123", price: 1, done: false),
+    Row(id: 4, name: "-1+A1", price: 1, done: false)
+  ], name: name)
+}
+
+api GET "/cookie" (name: string = "color"): string? allow public { return cookie.get(name) }
+api POST "/cookie" (value: string, name: string = "color", days: int = 30) allow public {
+  cookie.set(name, "old")
+  cookie.set(name, value, days: days)
+}
+api DELETE "/cookie" () allow public { cookie.remove("color") }
+
+api GET "/me" (): string allow public { return "{visitor.address()} {visitor.header("X-Test") ?? "none"}" }
+api GET "/limited" (): string allow public limit 3 per minute { return "ok" }
+
+api POST "/any" (n: int): string? allow public from any limit 100 per second { return "{n} {cookie.get("color") ?? "null"}" }
+api POST "/shop" (n: int): int allow public from "https://shop.example.com", "http://localhost:3000" { return n }
+api GET "/stop" (n: int): int allow public { return 5 % n }

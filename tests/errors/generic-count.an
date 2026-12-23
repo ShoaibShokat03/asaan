@@ -1,0 +1,4 @@
+// expect: `P` needs 1 type in < >, but 2 were given
+class P<T> { x: T }
+fn f(p: P<int, int>): int { return 1 }
+fn main() { print(1) }

@@ -1,0 +1,2 @@
+// expect: Use `match`, like: match status
+switch 5 { }

@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it may be `null`
+let a: string = env("A")

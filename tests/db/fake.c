@@ -4,7 +4,7 @@
 #include "check.h"
 
 static const an_db_field f[] = {{.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "name", .type = AN_DB_TEXT}, {.name = "price", .type = AN_DB_DECIMAL, .nullable = true}};
-static const an_db_table items = {"items", 3, f};
+static const an_db_table items = {.name = "items", .count = 3, .fields = f};
 static char last_sql[1000];
 static int connection_status, open_things; // results and statements that were not freed
 static an_db_rows r;

@@ -1,0 +1,2 @@
+// expect: `messages.listen` can only be used inside an `api`
+page "/" () allow public { messages.listen("a") }

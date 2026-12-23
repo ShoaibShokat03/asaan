@@ -1,0 +1,3 @@
+// expect: The style `a` already exists
+style a { gap: 1 }
+style a { gap: 2 }

@@ -1,0 +1,7 @@
+layout (content: html) { fail "layout never works" }
+page "/" () allow public { heading("Hi") }
+page 404 () allow public { fail "also broken" }
+page 500 () allow public {
+  let list = [1]
+  text("{list[7]}")
+}

@@ -1,0 +1,10 @@
+// expect: A line with `if` does not always fit
+enum Pay {
+  card(name: string)
+  cash
+}
+let p = Pay.cash
+match p {
+  card(name) if name != "" => print(name)
+  cash => print("cash")
+}

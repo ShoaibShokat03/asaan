@@ -1,0 +1,77 @@
+// `match` on numbers, text, true and false, and on values that may be null.
+fn about(status: int): string {
+  return match status {
+    200 => "OK"
+    400..499 => "Your mistake"
+    500, 503 => "Server problem"
+    -1 => "Never sent"
+    else => "Unknown"
+  }
+}
+
+fn size(price: decimal): string {
+  return match price {
+    0 => "free"
+    0.01..9.99 => "cheap"
+    else => "normal"
+  }
+}
+
+fn greet(name: string?): string {
+  return match name {
+    null => "Hello, visitor"
+    "Ali", "Sara" => "Welcome back, {name}"
+    else => "Hello, {name}"
+  }
+}
+
+fn stars(count: int?): string {
+  return match count {
+    1..5 => "good"
+    null => "none"
+    else => "wrong"
+  }
+}
+
+fn word(ready: bool): string {
+  return match ready {
+    true => "ready"
+    false => "not ready"
+  }
+}
+
+fn cost(kind: string): float {
+  return match kind {
+    "small" => 1
+    "large" => 2.5
+    else => { return 9.0 }
+  }
+}
+
+fn seven(): int {
+  print("asked once")
+  return 7
+}
+
+for status in [200, 400, 404, 499, 500, 503, -1, 7] { print(about(status)) }
+for amount in [0.0, 5.25, 9.99, 10.0] { print(size(decimal(amount))) }
+print(greet(null))
+print(greet("Sara"))
+print(greet("Omar"))
+print(stars(null))
+print(stars(3))
+print(stars(9))
+print(word(true))
+print(word(false))
+print(cost("small"))
+print(cost("large"))
+print(cost("other"))
+match seven() {
+  1, 2,
+  3 => print("low")
+  4..9 => {
+    let text = "high"
+    print(text)
+  }
+  else => print("other")
+}

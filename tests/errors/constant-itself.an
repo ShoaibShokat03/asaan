@@ -1,0 +1,4 @@
+// expect: The constant `a` needs itself, so it can never be worked out
+const a = b
+const b = a
+print(a)

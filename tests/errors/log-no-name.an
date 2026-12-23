@@ -1,0 +1,4 @@
+// expect: Use it like: log.info
+fn main() {
+  log.info("a", 5)
+}

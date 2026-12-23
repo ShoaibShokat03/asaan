@@ -1,0 +1,5 @@
+// expect: `area` already exists in `Box`
+class Box {
+  area: int
+  static fn area(): int { return 1 }
+}

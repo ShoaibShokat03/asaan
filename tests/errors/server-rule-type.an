@@ -1,0 +1,2 @@
+// expect: `min` and `max` are for text, numbers and lists
+api GET "/a" (n: bool max 3) allow public { }

@@ -1,0 +1,2 @@
+// expect: `file.writeBytes` is for bytes, but this is `string`
+try await file.writeBytes("a.bin", "abc")

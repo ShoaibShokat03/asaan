@@ -1,0 +1,3 @@
+// expect: It is in parts/lib.an. Add it to an `import`
+import { open } from "./parts/lib.an"
+fn f(a: Shown) { }

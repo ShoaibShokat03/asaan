@@ -1,0 +1,4 @@
+// expect: start and end the text with """
+print("{if true {
+  1
+} else { 2 }}")

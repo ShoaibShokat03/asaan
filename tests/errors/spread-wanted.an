@@ -1,0 +1,6 @@
+// expect: This must be `[string]`, but it is `[int]`
+fn main() {
+  let a = [1]
+  let b: [string] = [...a]
+  print(b)
+}

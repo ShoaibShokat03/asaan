@@ -1,0 +1,2 @@
+// expect: Nothing here takes time, so `await` is not needed
+socket "/chat" (message: string) allow public { message { await send(message) } }

@@ -1,0 +1,2 @@
+// expect: must be a whole word
+page "/" (a: int = 1) allow public { stylesheet(css".b { color: a{{a}} }") }

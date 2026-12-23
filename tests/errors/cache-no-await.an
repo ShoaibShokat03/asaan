@@ -1,0 +1,2 @@
+// expect: `cache.get` takes time, so it needs `await`
+let a = try cache.get("a", minutes: 1, () => 5)

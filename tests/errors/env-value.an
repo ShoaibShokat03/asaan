@@ -1,0 +1,2 @@
+// expect: `env` is not a value
+let a = env

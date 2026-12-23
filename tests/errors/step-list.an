@@ -1,0 +1,4 @@
+// expect: `step` is only for counting with `..`
+fn main() {
+  for i in [1, 2] step 2 { print(i) }
+}

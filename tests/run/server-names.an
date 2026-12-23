@@ -1,0 +1,8 @@
+// The words of websites stay free as names.
+fn status(code: int): int { return code + 1 }
+fn sent(email: string, max: int): string { return "{email} {max}" }
+let cookie = [1, 2]
+let visitor = "Ali"
+let limit = 3
+let from = "home"
+print("{status(1)} {sent("a", max: 2)} {cookie.length} {visitor.length} {limit} {from}")

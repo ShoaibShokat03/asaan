@@ -1,0 +1,14 @@
+// expect: so it never goes to the browser
+class A {
+  private name: string = "x"
+  id: int
+
+  fn show(): string { return this.name }
+}
+server fn get(): [A] allow public { return [A(1)] }
+page "/" () allow public {
+  load a = get()
+  state b = ""
+  button("Go", onClick: () => { b = a[0].show() })
+  text(b)
+}

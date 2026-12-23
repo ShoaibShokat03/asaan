@@ -1,0 +1,10 @@
+// expect: is saved as JSON
+class Note {
+  id: int
+  text: string
+  tags: [string]
+}
+table notes of Note {
+  id: auto
+  tags: index
+}

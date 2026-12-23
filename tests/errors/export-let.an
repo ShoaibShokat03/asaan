@@ -1,0 +1,2 @@
+// expect: cannot be exported
+export let a = 5

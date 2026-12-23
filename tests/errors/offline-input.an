@@ -1,0 +1,3 @@
+// expect: The address of an offline page cannot have values in it
+offline "/notes/{id}"
+page "/notes/{id}" (id: int) allow public { text("{id}") }

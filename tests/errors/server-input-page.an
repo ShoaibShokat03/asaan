@@ -1,0 +1,3 @@
+// expect: `Item` cannot be written in an address
+class Item { name: string }
+page "/" (n: Item) allow public { }

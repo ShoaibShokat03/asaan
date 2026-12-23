@@ -1,0 +1,3 @@
+// expect: `status` can only be used inside
+page "/" () allow public { }
+every 5 minutes { status(404) }

@@ -1,0 +1,3 @@
+// expect: items.length > 0
+let items = [1]
+if items { print("a") }

@@ -1,0 +1,80 @@
+class Shop {
+  var stock: {string: int} = {"book": 2}
+  fn sell(name: string): int fails {
+    let left = this.stock[name] ?? 0
+    if left == 0 { fail "No {name} left" }
+    this.stock[name] = left - 1
+    return left - 1
+  }
+}
+
+fn count(list: [string]): int {
+  var total = 0
+  for text in list {
+    try {
+      let n = int.parse(text)
+      if n == 0 { continue }
+      if n < 0 { break }
+      if n > 100 { fail "{n} is too big" }
+      total += n
+    } catch err {
+      print("skip: {err.message}")
+      total += 1000
+    }
+  }
+  return total
+}
+
+fn pick(text: string): string {
+  try {
+    let n = int.parse(text)
+    return "number {n}"
+  } catch err {
+    return "text {text}"
+  }
+}
+
+fn again(text: string) fails {
+  try {
+    print(int.parse(text))
+  } catch err {
+    fail "again: {text}"
+  }
+}
+
+async fn slow(ok: bool): string fails {
+  await sleep(1)
+  if !ok { fail "slow failed" }
+  return "slow done"
+}
+
+let shop = Shop()
+try {
+  print(shop.sell("book"))
+  print(shop.sell("book"))
+  print(shop.sell("book"))
+  print("never")
+} catch err {
+  print(err.message)
+}
+
+print(count(["1", "0", "5", "500", "7", "-1", "9"]))
+print(pick("12"))
+print(pick("twelve"))
+again("x") catch err { print(err.message) }
+
+try {
+  let words = ["a", "b"].map((x) => "{x}{x}")
+  try {
+    print(await slow(true))
+    print(await slow(false))
+  } catch inner {
+    print("inner: {inner.message}, {words.join("-")}")
+    fail "from inside"
+  }
+  print("never")
+}
+catch err {
+  print("outer: {err.message}")
+}
+print(int.parse("z") catch 5)

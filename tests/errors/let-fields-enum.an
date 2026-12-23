@@ -1,0 +1,4 @@
+// expect: but this is `Size`
+enum Size { small }
+let { small } = Size.small
+print(small)

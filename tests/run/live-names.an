@@ -1,0 +1,13 @@
+// The words of sockets, groups, streams and tokens are still normal names. The .out file was written by hand.
+fn main() {
+  let socket = 1
+  let group = 2
+  let stream = 3
+  let token = 4
+  let open = 5
+  let close = 6
+  let message = "names"
+  let send = (n: int) => n * 2
+  print("{message}: {send(socket + group + stream + token + open + close)}")
+}
+

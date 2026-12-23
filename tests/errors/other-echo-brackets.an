@@ -1,0 +1,2 @@
+// expect: Use print(...) to show something
+echo("hi")

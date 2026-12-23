@@ -1,0 +1,2 @@
+// expect: To write a real bracket in text
+print("Use { to open")

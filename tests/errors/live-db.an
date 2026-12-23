@@ -1,0 +1,6 @@
+// expect: only works on the server, but this code runs in the browser
+page "/" () allow public {
+  state a = ""
+  button("Go", onClick: () => { a = env("KEY") ?? "" })
+  text(a)
+}

@@ -1,0 +1,2 @@
+// expect: `send` takes time, so it needs `await`
+api GET "/numbers" (): stream allow public { send("1") }

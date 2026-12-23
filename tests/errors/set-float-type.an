@@ -1,0 +1,5 @@
+// expect: A set can hold `string`, `int`, `bool`, or an enum without data, not `float`
+fn show(a: Set<float>) { print(a) }
+fn main() {
+  print(1)
+}

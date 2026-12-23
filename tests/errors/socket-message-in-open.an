@@ -1,0 +1,5 @@
+// expect: `message` does not exist here
+socket "/chat" (message: string) allow public {
+  open { send(message) }
+  message { send(message) }
+}

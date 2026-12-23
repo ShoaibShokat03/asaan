@@ -1,12 +1,18 @@
-// An HTTP/1.1 server. One thread waits for all connections at once, so a slow visitor
-// does not hold up the others. HTTPS is not included: put a trusted HTTPS server in front.
+// An HTTP/1.1 server. One thread waits for all connections at once, and every request runs in its own
+// task, so slow visitors and slow handlers do not hold up the others. HTTPS is not included: put a trusted HTTPS server in front.
 // Programs that use this must be linked with -lws2_32.
 #ifndef AN_HTTP_H
 #define AN_HTTP_H
 #ifndef AN_JSON_H // already there when the compiler joins the files into one
 #include "json.h"
 #endif
+#ifndef AN_TASK_H
+#include "task.h"
+#endif
 #include <time.h>
+#ifdef _WIN32
+__declspec(dllimport) int __cdecl rand_s(unsigned *); // only declared by Windows' own headers on request
+#endif
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 
@@ -22,8 +28,9 @@ typedef struct {
   int header_ms;        // the whole first line and headers must arrive in this time
   int body_ms, send_ms; // plus one second for every 4 KB that was really moved
   int idle_ms;          // how long an unused connection stays open
+  an_limits work;       // for each handler
 } an_http_limits;
-static const an_http_limits an_http_normal = {8192, 100, 32768, 1 << 20, 1000, 256 << 20, 10000, 20000, 20000, 15000};
+static const an_http_limits an_http_normal = {8192, 100, 32768, 1 << 20, 1000, 256 << 20, 10000, 20000, 20000, 15000, {.memory = 128 << 20, .time_ms = 30000, .run_ms = 5000}};
 
 // ---------- Small helpers ----------
 
@@ -180,6 +187,9 @@ typedef struct {
   int count, room;
   an_bytes body;
   int64_t left;       // of the body, or of this chunk
+  // For fetch.h, which reads answers with the same code:
+  bool answer, no_body, until_closed;
+  int answer_status;
 } an_http_parser;
 
 static void an_http_parser_start(an_http_parser *p, const an_http_limits *limits) {
@@ -192,7 +202,10 @@ static void an_http_parser_free(an_http_parser *p) {
   if (p->path) an_release(p->path);
   an_http_pairs_free(&p->query);
   free(p->headers);
+  bool answer = p->answer, no_body = p->no_body;
   an_http_parser_start(p, &p->limits);
+  p->answer = answer;
+  p->no_body = no_body;
 }
 
 static bool an_http_bad(an_http_parser *p, int status, const char *reason) {
@@ -242,6 +255,20 @@ static bool an_http_first_line(an_http_parser *p, an_view line) {
   p->path = an_http_decode(path, false);
   if (!p->path || !an_http_path_ok(path, p->path)) return an_http_bad(p, 400, "The address is not correct");
   if (!an_http_read_pairs(query, &p->query)) return an_http_bad(p, 400, "The part of the address after ? is not correct");
+  p->state = AN_HTTP_HEADERS;
+  return true;
+}
+
+static bool an_http_status_line(an_http_parser *p, an_view line) {
+  const char *s = line.data;
+  bool ok = line.len >= 12 && !memcmp(s, "HTTP/1.", 7) && (s[7] == '0' || s[7] == '1') && s[8] == ' ' && (line.len == 12 || s[12] == ' ') && an_http_is_value(line);
+  int status = 0;
+  for (int i = 9; ok && i < 12; i++) {
+    ok = s[i] >= '0' && s[i] <= '9';
+    status = status * 10 + (s[i] - '0');
+  }
+  if (!ok || status < 100 || status > 599) return an_http_bad(p, 400, "The first line is not correct");
+  p->answer_status = status;
   p->state = AN_HTTP_HEADERS;
   return true;
 }
@@ -308,14 +335,24 @@ static bool an_http_headers_done(an_http_parser *p) {
     } else if (an_view_is(name, "connection")) {
       while (an_view_next(&value, ',', &word))
         if (an_view_is(an_view_trim(word), "close")) p->keep_alive = false;
-    } else if (an_view_is(name, "expect")) {
+    } else if (an_view_is(name, "expect") && !p->answer) {
       if (!an_view_is(value, "100-continue")) return an_http_bad(p, 417, "The Expect header asks for something unknown");
       p->expects_continue = !p->old_version;
     }
   }
-  if (!hosts && !p->old_version) return an_http_bad(p, 400, "The Host header is missing");
+  if (!hosts && !p->old_version && !p->answer) return an_http_bad(p, 400, "The Host header is missing");
   if (codings && (lengths || p->old_version)) return an_http_bad(p, 400, "The length of the body is not clear");
   if (codings && !chunked) return an_http_bad(p, 501, "Only the chunked Transfer-Encoding works here");
+  if (p->answer && (p->no_body || p->answer_status < 200 || p->answer_status == 204 || p->answer_status == 304)) {
+    p->state = AN_HTTP_DONE;
+    return true;
+  }
+  if (p->answer && !codings && !lengths) {
+    p->until_closed = true;
+    p->left = p->limits.max_body + 1;
+    p->state = AN_HTTP_BODY;
+    return true;
+  }
   if (length > p->limits.max_body) return an_http_bad(p, 413, "The request is too big");
   p->left = length;
   p->state = codings ? AN_HTTP_CHUNK_SIZE : length ? AN_HTTP_BODY : AN_HTTP_DONE;
@@ -340,7 +377,8 @@ static bool an_http_chunk_size(an_http_parser *p, an_view line) {
 static void an_http_line(an_http_parser *p) {
   an_view line = {p->head.data + p->line, p->head.len - p->line}, name, value;
   if (p->state == AN_HTTP_FIRST_LINE) {
-    if (line.len) an_http_first_line(p, line);
+    if (line.len && p->answer) an_http_status_line(p, line);
+    else if (line.len) an_http_first_line(p, line);
     else if (p->skipped_empty) an_http_bad(p, 400, "The first line is empty");
     else p->skipped_empty = true;
   } else if (p->state == AN_HTTP_HEADERS) {
@@ -369,7 +407,8 @@ static int64_t an_http_feed(an_http_parser *p, const char *data, int64_t len) {
       if (!an_grow_add(&p->body, data + i, n)) { an_http_no_memory(p); break; }
       i += n;
       p->left -= n;
-      if (!p->left) p->state = p->state == AN_HTTP_BODY ? AN_HTTP_DONE : AN_HTTP_CHUNK_END;
+      if (!p->left && p->until_closed) an_http_bad(p, 413, "The answer is too big");
+      else if (!p->left) p->state = p->state == AN_HTTP_BODY ? AN_HTTP_DONE : AN_HTTP_CHUNK_END;
       continue;
     }
     char c = data[i++];
@@ -442,12 +481,213 @@ static bool an_http_form(const an_http_request *r, an_http_pairs *out) {
   return an_view_is(an_view_trim(first), "application/x-www-form-urlencoded") && an_http_read_pairs(r->body, out);
 }
 
+// ---------- File uploads: multipart forms ----------
+
+typedef struct {
+  an_str *name;
+  an_str *filename; // NULL for a normal field. Safe to use as a file name; empty when no file was chosen
+  an_view type;     // what the visitor says it is, which proves nothing
+  an_view data;     // inside the body of the request
+} an_http_part;
+typedef struct { an_http_part *items; int count, room; } an_http_parts;
+typedef struct { int max_parts, max_files; int64_t max_file; } an_http_upload_limits;
+static const an_http_upload_limits an_http_upload_normal = {100, 20, 10 << 20}; // `max_body` also counts
+
+static void an_http_parts_free(an_http_parts *p) {
+  for (int i = 0; i < p->count; i++) {
+    an_release(p->items[i].name);
+    if (p->items[i].filename) an_release(p->items[i].filename);
+  }
+  free(p->items);
+  *p = (an_http_parts){0};
+}
+
+// Takes one `; name=value` or `; name="value"` off the front of `rest`. 1: found, 0: nothing left, -1: wrong.
+static int an_http_param(an_view *rest, an_view *name, an_view *value) {
+  an_view v = an_view_trim(*rest);
+  if (!v.len) return 0;
+  if (*v.data != ';') return -1;
+  v = an_view_trim((an_view){v.data + 1, v.len - 1});
+  const char *equal = v.len ? memchr(v.data, '=', (size_t)v.len) : NULL;
+  if (!equal) return -1;
+  *name = (an_view){v.data, equal - v.data};
+  v = (an_view){equal + 1, v.len - name->len - 1};
+  if (!an_http_is_name(*name)) return -1;
+  bool quoted = v.len && *v.data == '"';
+  if (quoted) v.data++, v.len--;
+  const char *end = v.len ? memchr(v.data, quoted ? '"' : ';', (size_t)v.len) : NULL;
+  if (quoted && !end) return -1;
+  *value = (an_view){v.data, end ? end - v.data : v.len};
+  if (!quoted) *value = an_view_trim(*value);
+  if (!quoted && !an_http_is_name(*value)) return -1;
+  int64_t used = end ? end - v.data + quoted : v.len;
+  *rest = (an_view){v.data + used, v.len - used};
+  return 1;
+}
+
+// Browsers write a quote and line breaks in names as %22, %0D and %0A, and nothing else.
+static an_str *an_http_part_name(an_view v) {
+  an_str *s = an_view_text(v);
+  if (!s) return NULL;
+  int64_t to = 0;
+  for (int64_t i = 0; i < s->len; i++) {
+    const char *c = s->data + i;
+    bool code = *c == '%' && s->len - i >= 3;
+    if (code && !memcmp(c, "%22", 3)) s->data[to++] = '"', i += 2;
+    else if (code && (!memcmp(c, "%0D", 3) || !memcmp(c, "%0A", 3))) s->data[to++] = c[2] == 'D' ? '\r' : '\n', i += 2;
+    else s->data[to++] = *c;
+  }
+  s->len = to;
+  return s;
+}
+
+// Keeps the last part of a path, without letters and names that mean something special to Windows.
+static an_str *an_http_safe_filename(an_view v) {
+  static const char *const devices[] = {"con", "prn", "aux", "nul", "conin$", "conout$"};
+  for (int64_t i = v.len; i--;)
+    if (v.data[i] == '/' || v.data[i] == '\\') { v = (an_view){v.data + i + 1, v.len - i - 1}; break; }
+  while (v.len && (*v.data == '.' || *v.data == ' ')) v.data++, v.len--;
+  while (v.len && (v.data[v.len - 1] == '.' || v.data[v.len - 1] == ' ')) v.len--;
+  an_view base = v;
+  an_view_next(&base, '.', &base);
+  const char *dot = v.len ? memchr(v.data, '.', (size_t)v.len) : NULL;
+  base = an_view_trim((an_view){v.data, dot ? dot - v.data : v.len});
+  bool device = false;
+  for (size_t i = 0; i < sizeof devices / sizeof *devices; i++) device = device || an_view_is(base, devices[i]);
+  // COM1 and LPT1; also with the small raised digits, which Windows treats the same.
+  device = device || (base.len > 3 && (an_view_is((an_view){base.data, 3}, "com") || an_view_is((an_view){base.data, 3}, "lpt")) && base.len < 6);
+  if (!v.len) return an_from_c("file");
+  an_str *s = an_new_text(v.len + device);
+  char *to = s->data;
+  if (device) *to++ = '_';
+  for (int64_t i = 0; i < v.len; i++) {
+    unsigned char c = (unsigned char)v.data[i];
+    *to++ = c < 0x20 || c == 0x7F || strchr("<>:\"|?*", c) ? '_' : (char)c;
+  }
+  return s;
+}
+
+// Reads the header lines of one part. NULL when they are right, otherwise what is wrong.
+static const char *an_http_part_headers(an_view head, an_http_part *part) {
+  static const char wrong[] = "A header in the form is not correct";
+  bool found = false;
+  for (int lines = 0; head.len; lines++) {
+    const char *end = memchr(head.data, '\r', (size_t)head.len); // `head` ends with \r\n
+    if (lines == 10 || !end || end == head.data || end + 1 == head.data + head.len || end[1] != '\n') return wrong;
+    an_view value = {head.data, end - head.data}, name, key, text;
+    head = (an_view){end + 2, head.len - value.len - 2};
+    an_view_next(&value, ':', &name);
+    if (!value.data || !an_http_is_name(name) || !an_http_is_value(value)) return wrong;
+    value = an_view_trim(value);
+    if (an_view_is(name, "content-type")) part->type = value;
+    if (an_view_is(name, "content-transfer-encoding") && !an_view_is(value, "binary") && !an_view_is(value, "8bit") && !an_view_is(value, "7bit")) return wrong;
+    if (!an_view_is(name, "content-disposition")) continue;
+    if (found || value.len < 9 || !an_view_is((an_view){value.data, 9}, "form-data")) return wrong;
+    found = true;
+    value = (an_view){value.data + 9, value.len - 9};
+    for (int more; (more = an_http_param(&value, &key, &text));) {
+      if (more < 0 || text.len > 255) return wrong;
+      if (an_view_is(key, "name") && !part->name) {
+        if (!(part->name = an_http_part_name(text))) return wrong;
+      } else if (an_view_is(key, "filename") && !part->filename) {
+        an_str *plain = an_http_part_name(text);
+        if (!plain) return wrong;
+        part->filename = text.len ? an_http_safe_filename((an_view){plain->data, plain->len}) : an_from_c("");
+        an_release(plain);
+      } else return wrong; // also `filename*`, which forms may not use
+    }
+  }
+  return part->name ? NULL : "A part of the form has no name";
+}
+
+// Where `line` starts in `from`, or NULL.
+static const char *an_http_find(an_view from, an_view line) {
+  while (from.len >= line.len) {
+    const char *at = memchr(from.data, *line.data, (size_t)(from.len - line.len + 1));
+    if (!at) return NULL;
+    if (!memcmp(at, line.data, (size_t)line.len)) return at;
+    from = (an_view){at + 1, from.len - (at + 1 - from.data)};
+  }
+  return NULL;
+}
+
+static const char *an_http_parts_read(an_view body, an_view boundary, const an_http_upload_limits *limits, an_http_parts *out) {
+  static const char cut[] = "The form is not complete, or not correct";
+  char mark[80]; // the line between two parts
+  int64_t len = 4 + boundary.len;
+  if (!boundary.len || boundary.len > 70) return cut;
+  for (int64_t i = 0; i < boundary.len; i++)
+    if (!an_http_is_name((an_view){boundary.data + i, 1}) && !strchr("(),/:=? ", boundary.data[i])) return cut;
+  memcpy(mark, "\r\n--", 4);
+  memcpy(mark + 4, boundary.data, (size_t)boundary.len);
+  if (body.len < len - 2 || memcmp(body.data, mark + 2, (size_t)len - 2)) return cut;
+  body = (an_view){body.data + len - 2, body.len - len + 2};
+  int files = 0;
+  for (;;) { // `body` is just after a boundary
+    if (body.len >= 2 && !memcmp(body.data, "--", 2)) return body.len == 2 || (body.len == 4 && !memcmp(body.data + 2, "\r\n", 2)) ? NULL : cut;
+    if (body.len < 2 || memcmp(body.data, "\r\n", 2)) return cut;
+    if (out->count == limits->max_parts) return "The form has too many parts";
+    if (out->count == out->room) {
+      int room = out->room ? out->room * 2 : 8;
+      an_http_part *items = realloc(out->items, (size_t)room * sizeof *items);
+      if (!items) return "The server is busy";
+      out->items = items;
+      out->room = room;
+    }
+    // The headers end at the first empty line. Its own \r\n belongs to the last header.
+    an_view head = {body.data, body.len < 4096 ? body.len : 4096};
+    const char *end = an_http_find(head, (an_view){"\r\n\r\n", 4});
+    if (!end) return cut;
+    an_http_part part = {.type = {"text/plain", 10}};
+    const char *problem = an_http_part_headers((an_view){body.data + 2, end - body.data}, &part);
+    if (problem || !part.name) {
+      if (part.name) an_release(part.name);
+      if (part.filename) an_release(part.filename);
+      return problem ? problem : cut;
+    }
+    out->items[out->count] = part;
+    out->count++;
+    body = (an_view){end + 4, body.len - (end + 4 - body.data)};
+    end = an_http_find(body, (an_view){mark, len});
+    if (!end) return cut;
+    out->items[out->count - 1].data = (an_view){body.data, end - body.data};
+    if (part.filename && end - body.data > limits->max_file) return "A file is too big";
+    if (part.filename && part.filename->len && ++files > limits->max_files) return "There are too many files";
+    body = (an_view){end + len, body.len - (end + len - body.data)};
+  }
+}
+
+// Reads a form with files. NULL when it is right; otherwise what to tell the visitor, with status 400.
+// `limits` can be NULL. The parts are only valid as long as the request; free them with an_http_parts_free.
+static const char *an_http_multipart(const an_http_request *r, const an_http_upload_limits *limits, an_http_parts *out) {
+  an_view type, name, value, boundary = {0};
+  *out = (an_http_parts){0};
+  if (!an_http_header(r, "content-type", &type) || type.len < 19 || !an_view_is((an_view){type.data, 19}, "multipart/form-data")) return "This is not a form with files";
+  type = (an_view){type.data + 19, type.len - 19};
+  for (int more; (more = an_http_param(&type, &name, &value));) {
+    if (more < 0 || (an_view_is(name, "boundary") && boundary.data)) return "The Content-Type header is not correct";
+    if (an_view_is(name, "boundary")) boundary = value;
+  }
+  const char *problem = an_http_parts_read(r->body, boundary, limits ? limits : &an_http_upload_normal, out);
+  if (problem) an_http_parts_free(out);
+  return problem;
+}
+
+// The first part with this name, or NULL.
+static const an_http_part *an_http_parts_get(const an_http_parts *p, const char *name) {
+  for (int i = 0; i < p->count; i++)
+    if (p->items[i].name->len == (int64_t)strlen(name) && !memcmp(p->items[i].name->data, name, strlen(name))) return &p->items[i];
+  return NULL;
+}
+
 // ---------- The answer ----------
 
 typedef struct {
   int status;
   an_http_pairs headers;
   an_bytes body;
+  struct an_http_conn *conn; // for answers in pieces
+  char note[160];            // see `nicer` in an_http_server
 } an_http_response;
 
 static void an_http_response_free(an_http_response *r) {
@@ -542,7 +782,7 @@ static const char *an_http_status_name(int status) {
       {200, "OK"}, {201, "Created"}, {202, "Accepted"}, {204, "No Content"}, {206, "Partial Content"}, {301, "Moved Permanently"}, {302, "Found"}, {303, "See Other"},
       {304, "Not Modified"}, {307, "Temporary Redirect"}, {308, "Permanent Redirect"}, {400, "Bad Request"}, {401, "Unauthorized"}, {403, "Forbidden"},
       {404, "Not Found"}, {405, "Method Not Allowed"}, {408, "Request Timeout"}, {409, "Conflict"}, {410, "Gone"}, {413, "Content Too Large"}, {414, "URI Too Long"},
-      {415, "Unsupported Media Type"}, {417, "Expectation Failed"}, {422, "Unprocessable Content"}, {429, "Too Many Requests"},
+      {415, "Unsupported Media Type"}, {417, "Expectation Failed"}, {422, "Unprocessable Content"}, {426, "Upgrade Required"}, {429, "Too Many Requests"},
       {431, "Request Header Fields Too Large"}, {500, "Internal Server Error"}, {501, "Not Implemented"}, {503, "Service Unavailable"}, {505, "HTTP Version Not Supported"}};
   for (size_t i = 0; i < sizeof names / sizeof *names; i++)
     if (names[i].status == status) return names[i].name;
@@ -556,8 +796,10 @@ static void an_http_put_header(an_bytes *out, const char *name, const char *valu
   an_grow_add(out, "\r\n", 2);
 }
 
-// Writes the whole answer. False when there is not enough memory.
-static bool an_http_answer_bytes(const an_http_response *r, bool only_headers, bool keep_alive, an_bytes *out) {
+enum { AN_HTTP_IN_CHUNKS = -1, AN_HTTP_UNTIL_CLOSED = -2 }; // when the length is not known
+
+// Writes the status and headers. False when there is not enough memory.
+static bool an_http_head_bytes(const an_http_response *r, int64_t length, bool keep_alive, an_bytes *out) {
   static const char *const safe[][2] = {
       {"Content-Type", "text/plain; charset=utf-8"},
       {"Cache-Control", "no-store"},
@@ -567,7 +809,6 @@ static bool an_http_answer_bytes(const an_http_response *r, bool only_headers, b
       {"Content-Security-Policy", "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"}};
   static const char days[] = "SunMonTueWedThuFriSat", months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
   char b[128];
-  if (r->body.failed) return false;
   an_grow_add(out, b, snprintf(b, sizeof b, "HTTP/1.1 %d %s\r\n", r->status, an_http_status_name(r->status)));
   time_t now = time(NULL);
   struct tm *t = gmtime(&now);
@@ -576,10 +817,10 @@ static bool an_http_answer_bytes(const an_http_response *r, bool only_headers, b
     an_http_put_header(out, "Date", b);
   }
   bool no_body = r->status == 204 || r->status == 304;
-  if (!no_body) {
-    snprintf(b, sizeof b, "%lld", (long long)r->body.len);
+  if (!no_body && length >= 0) {
+    snprintf(b, sizeof b, "%lld", (long long)length);
     an_http_put_header(out, "Content-Length", b);
-  }
+  } else if (!no_body && length == AN_HTTP_IN_CHUNKS) an_http_put_header(out, "Transfer-Encoding", "chunked");
   an_http_put_header(out, "Connection", keep_alive ? "keep-alive" : "close");
   for (size_t i = 0; i < sizeof safe / sizeof *safe; i++) {
     bool replaced = no_body && !i;
@@ -594,58 +835,18 @@ static bool an_http_answer_bytes(const an_http_response *r, bool only_headers, b
     an_grow_add(out, h->value->data, h->value->len);
     an_grow_add(out, "\r\n", 2);
   }
-  an_grow_add(out, "\r\n", 2);
-  if (!only_headers && !no_body) an_grow_add(out, r->body.data, r->body.len);
-  return !out->failed;
+  return an_grow_add(out, "\r\n", 2);
 }
 
-// ---------- Sockets: the only part that knows the operating system ----------
+// Writes the whole answer. False when there is not enough memory.
+static bool an_http_answer_bytes(const an_http_response *r, bool only_headers, bool keep_alive, an_bytes *out) {
+  if (r->body.failed || !an_http_head_bytes(r, r->body.len, keep_alive, out)) return false;
+  return only_headers || r->status == 204 || r->status == 304 || an_grow_add(out, r->body.data, r->body.len);
+}
+
+// ---------- Sockets that visitors connect to ----------
 
 #ifdef _WIN32
-// runtime.h declares this one in its own way, so hide the official one.
-#define SetUnhandledExceptionFilter an_hidden_SetUnhandledExceptionFilter
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#undef SetUnhandledExceptionFilter
-#ifndef WSA_FLAG_NO_HANDLE_INHERIT
-#define WSA_FLAG_NO_HANDLE_INHERIT 0x80
-#endif
-
-typedef SOCKET an_net;
-typedef WSAPOLLFD an_net_wait; // .fd, .events and .revents, as on Linux
-#define AN_NO_NET INVALID_SOCKET
-#define AN_NET_LATER (-2) // nothing can be moved right now
-
-static int64_t an_net_ms(void) { return (int64_t)GetTickCount64(); }
-static void an_net_close(an_net s) { closesocket(s); }
-static void an_net_end(an_net s) { shutdown(s, SD_SEND); } // says that nothing more will be sent
-
-static int an_net_read(an_net s, char *to, int len) {
-  int n = recv(s, to, len, 0);
-  return n >= 0 ? n : WSAGetLastError() == WSAEWOULDBLOCK ? AN_NET_LATER : -1;
-}
-
-static int an_net_write(an_net s, const char *from, int64_t len) {
-  int n = send(s, from, len > 65536 ? 65536 : (int)len, 0);
-  return n >= 0 ? n : WSAGetLastError() == WSAEWOULDBLOCK ? AN_NET_LATER : -1;
-}
-
-static void an_net_poll(an_net_wait *list, int count, int ms) {
-  bool any = false;
-  for (int i = 0; i < count; i++) any = any || list[i].fd != AN_NO_NET;
-  if (!any) Sleep((DWORD)ms); // WSAPoll refuses to wait for nothing
-  else if (WSAPoll(list, (ULONG)count, ms) < 0) {
-    for (int i = 0; i < count; i++) list[i].revents = 0;
-    Sleep(10);
-  }
-}
-
 static an_net an_net_accept(an_net listener, char address[46]) {
   struct sockaddr_storage from;
   int size = sizeof from;
@@ -663,28 +864,23 @@ static an_net an_net_accept(an_net listener, char address[46]) {
 
 // Port 0 picks a free one; *port then says which.
 static an_net an_net_listen(const char *address, int *port, const char **reason) {
-  static bool started;
-  WSADATA data;
-  if (!started && WSAStartup(MAKEWORD(2, 2), &data)) return *reason = "The network does not work on this computer", AN_NO_NET;
-  started = true;
+  if (!an_net_start()) return *reason = "The network does not work on this computer", AN_NO_NET;
   char number[16];
   snprintf(number, sizeof number, "%d", *port);
   struct addrinfo hints = {.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV, .ai_socktype = SOCK_STREAM}, *found;
   if (*port < 0 || *port > 65535 || getaddrinfo(address, number, &hints, &found)) return *reason = "This address or port is not correct", AN_NO_NET;
+  BOOL yes = 1;
+  struct sockaddr_storage at;
+  int size = sizeof at, code;
   an_net s;
   bool ok, exclusive = true;
-  int code;
   // With "exclusive", no other program on this computer can take over the port. But then a port
   // with old, closed connections is refused for some minutes, so a stopped website could not start
   // again. The normal way allows that, and still refuses a port that is really in use.
 again:
-  s = WSASocketW(found->ai_family, SOCK_STREAM, IPPROTO_TCP, NULL, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
-  BOOL yes = 1;
-  u_long on = 1;
-  struct sockaddr_storage at;
-  int size = sizeof at;
-  ok = s != AN_NO_NET && (!exclusive || !setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&yes, sizeof yes)) && !ioctlsocket(s, FIONBIO, &on) &&
-       !bind(s, found->ai_addr, (int)found->ai_addrlen) && !listen(s, SOMAXCONN) && !getsockname(s, (struct sockaddr *)&at, &size);
+  s = an_net_new(found->ai_family, SOCK_STREAM);
+  ok = s != AN_NO_NET && (!exclusive || !setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&yes, sizeof yes)) &&
+       !bind(s, found->ai_addr, (int)found->ai_addrlen) && !listen(s, -1000) && !getsockname(s, (struct sockaddr *)&at, &size);
   code = ok ? 0 : WSAGetLastError();
   if (code == WSAEADDRINUSE && exclusive) {
     closesocket(s);
@@ -700,17 +896,20 @@ again:
   if (s != AN_NO_NET) closesocket(s);
   return AN_NO_NET;
 }
-#else
-#error "Add the socket calls for this system here"
 #endif
 
 // ---------- The server ----------
 
+// Runs in its own task, so it may wait. A mistake in it ends only this request.
 typedef void (*an_http_handler)(const an_http_request *request, an_http_response *response, void *data);
 
-typedef enum { AN_CONN_READING, AN_CONN_SENDING, AN_CONN_ENDING } an_conn_state;
+// Makes the answer after a mistake, and writes the reason down for the owner of the site. Does not wait.
+typedef void (*an_http_mistake)(const an_http_request *request, an_http_response *response, void *data, int status, const char *reason, int line);
 
-typedef struct {
+typedef enum { AN_CONN_READING, AN_CONN_WORKING, AN_CONN_SENDING, AN_CONN_ENDING } an_conn_state;
+
+typedef struct an_http_conn {
+  struct an_http_server *server;
   an_net net;
   an_conn_state state;
   an_http_parser parser;
@@ -721,17 +920,29 @@ typedef struct {
   int answers;
   bool busy;         // a request has started to arrive
   bool in_body, said_continue, keep, dead;
+  int seen;          // what the last wait found
+  an_root *task;     // the handler, while it runs
+  an_http_request request;
+  an_http_response response;
+  an_http_response plain; // from `mistake`, while `nicer` runs
+  bool nicer;
+  bool only_headers, streaming, chunked;
+  int64_t stream_left; // -1: not known
   char address[46];
 } an_http_conn;
 
-typedef struct {
+typedef struct an_http_server {
+  an_source source; // must be first
   an_http_limits limits;
   an_http_handler handler;
+  an_http_mistake mistake;
+  an_http_handler nicer; // can be NULL. Runs in a task when `mistake` left a note, for a better answer that may fail too
   void *data;
   int port;
   volatile bool stopping;
+  int64_t stop_at;  // when open requests are cancelled
+  an_task *runner;  // waits in an_http_run
   an_net listener;
-  an_net_wait *waits;
   an_http_conn **conns;
   int count;
   int64_t memory;
@@ -746,7 +957,7 @@ static void an_http_reply(an_http_server *s, an_http_conn *c, const an_http_resp
   }
   an_http_parser_free(&c->parser);
   c->state = AN_CONN_SENDING;
-  c->sent = 0;
+  c->sent = c->not_before = 0;
   c->since = an_net_ms();
 }
 
@@ -757,19 +968,175 @@ static void an_http_reply_error(an_http_server *s, an_http_conn *c, int status, 
   an_http_response_free(&r);
 }
 
-static void an_http_run_handler(an_http_server *s, an_http_conn *c) {
-  an_http_request request = an_http_request_of(&c->parser, c->address);
-  an_http_response r = {.status = 200};
-  s->handler(&request, &r, s->data);
-  bool head = request.method.len == 4 && !memcmp(request.method.data, "HEAD", 4);
-  if (r.status < 200 || r.status > 599 || r.body.failed) {
-    an_http_response_free(&r);
-    r = (an_http_response){0};
-    an_http_send(&r, 500, "text/plain; charset=utf-8", an_view_of("Something went wrong"));
-  }
-  an_http_reply(s, c, &r, head, c->parser.keep_alive);
-  an_http_response_free(&r);
+// ---------- When something goes wrong ----------
+
+// Where the reasons go, one line each. A program can put its own function here.
+static void an_http_log_normal(const char *line) { fprintf(stderr, "%s\n", line), fflush(stderr); }
+static void (*an_http_log)(const char *line) = an_http_log_normal;
+
+// The visitor only sees that something went wrong, and an id. The log has the same id and the reason.
+static void an_http_went_wrong(const an_http_request *q, an_http_response *r, void *data, int status, const char *reason, int line) {
+  (void)data;
+  const char *file = an_file_at(&line);
+  unsigned a = 0, b = 0;
+  char id[20], text[700], where[300] = "";
+  rand_s(&a), rand_s(&b);
+  snprintf(id, sizeof id, "%08x%08x", a, b);
+  time_t now = time(NULL);
+  struct tm *t = gmtime(&now);
+  if (line) snprintf(where, sizeof where, " in %.200s, line %d", file, line);
+  an_view target = q->target, path = {0}; // what comes after ? can be secret
+  an_view_next(&target, '?', &path);
+  int len = t ? (int)strftime(text, sizeof text, "%Y-%m-%d %H:%M:%SZ ", t) : 0;
+  snprintf(text + len, sizeof text - (size_t)len, "error %s: %.200s%s (%.*s %.*s)", id, reason, where, (int)q->method.len, q->method.data, (int)(path.len < 200 ? path.len : 200), path.data);
+  for (char *c = text; *c; c++)
+    if ((unsigned char)*c < 0x20 || *c == 0x7F) *c = ' '; // one line each, also with strange reasons
+  an_http_log(text);
+  an_view accept;
+  bool html = an_http_header(q, "accept", &accept) && an_http_find(accept, an_view_of("text/html"));
+  snprintf(text, sizeof text, html ? "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><title>Something went wrong</title>\n<h1>Something went wrong</h1>\n<p>Error id: %s</p>\n</html>\n"
+                                   : "Something went wrong\nError id: %s\n", id);
+  an_http_pairs_free(&r->headers);
+  an_http_send(r, status, html ? "text/html; charset=utf-8" : "text/plain; charset=utf-8", an_view_of(text));
 }
+
+// ---------- Answers that are sent in pieces, while the handler works ----------
+
+// Sends everything, and lets other tasks work meanwhile. Too slow visitors are cut off, as with other answers.
+static bool an_conn_put(an_http_conn *c, const char *data, int64_t len) {
+  int64_t start = an_net_ms();
+  for (int64_t sent = 0; sent < len && !c->dead;) {
+    int64_t until = start + c->server->limits.send_ms + sent / 4;
+    int n = an_net_write(c->net, data + sent, len - sent);
+    if (n >= 0) sent += n;
+    else if (n != AN_NET_LATER || an_net_ms() >= until) c->dead = true;
+    // The visitor stopped sending but still reads. Without a rest, this would use a whole core.
+    else if ((n = an_wait_net(c->net, POLLOUT, until)) && !(n & POLLOUT)) an_sleep(20);
+  }
+  return !c->dead;
+}
+
+// Sends the status and headers now. After this, only an_http_stream_write adds to the answer. `length` is
+// the size of all pieces together, or -1. A mistake after this cannot show an error page any more: the
+// connection just breaks, so that the visitor knows that the answer is not complete.
+static bool an_http_stream(an_http_response *r, int64_t length) {
+  an_http_conn *c = r->conn;
+  if (!c || c->streaming || r->status < 200 || r->status > 599) return false;
+  bool no_body = r->status == 204 || r->status == 304;
+  c->chunked = length < 0 && !c->parser.old_version;
+  c->keep = c->parser.keep_alive && (length >= 0 || c->chunked) && !c->server->stopping;
+  c->only_headers = c->only_headers || no_body;
+  c->stream_left = length < 0 ? -1 : length;
+  an_bytes head = {0};
+  bool ok = an_http_head_bytes(r, length >= 0 ? length : c->chunked ? AN_HTTP_IN_CHUNKS : AN_HTTP_UNTIL_CLOSED, c->keep, &head);
+  if (ok) c->streaming = true;
+  else r->status = 0; // so that the visitor gets an error, and not an empty answer
+  ok = ok && an_conn_put(c, head.data, head.len);
+  an_grow_free(&head);
+  return ok;
+}
+
+// Sends one piece. False when the visitor is gone: then the handler can stop.
+static bool an_http_stream_write(an_http_response *r, an_view piece) {
+  an_http_conn *c = r->conn;
+  if (!c || !c->streaming || c->dead) return false;
+  if (c->stream_left >= 0) {
+    if (piece.len > c->stream_left) return c->dead = true, false; // more than was promised
+    c->stream_left -= piece.len;
+  }
+  if (c->only_headers || !piece.len) return true;
+  if (!c->chunked) return an_conn_put(c, piece.data, piece.len);
+  char size[24];
+  an_bytes g = {0};
+  an_grow_add(&g, size, snprintf(size, sizeof size, "%llx\r\n", (unsigned long long)piece.len));
+  an_grow_add(&g, piece.data, piece.len);
+  an_grow_add(&g, "\r\n", 2);
+  if (g.failed) c->dead = true;
+  bool ok = !g.failed && an_conn_put(c, g.data, g.len);
+  an_grow_free(&g);
+  return ok;
+}
+
+// ---------- Running the handler ----------
+
+static bool an_http_task(void *data) {
+  an_http_conn *c = data;
+  (c->nicer ? c->server->nicer : c->server->handler)(&c->request, &c->response, c->server->data);
+  if (!c->streaming) return true;
+  if (c->stream_left > 0 && !c->only_headers) c->dead = true;
+  return !c->chunked || c->only_headers || an_conn_put(c, "0\r\n\r\n", 5);
+}
+
+// The handler may have kept these texts, and a mistake then never gives them back.
+static void an_http_take_back(an_http_parser *p) {
+  p->path->count = 1;
+  for (int i = 0; i < p->query.count; i++) p->query.items[i].name->count = p->query.items[i].value->count = 1;
+}
+
+static void an_conn_go(an_http_server *s, an_http_conn *c);
+
+static void an_http_task_done(an_root *task, void *data) {
+  an_http_conn *c = data;
+  an_http_server *s = c->server;
+  an_http_response r = c->response; // belongs to the task, and is gone after this function
+  c->task = NULL;
+  c->response = (an_http_response){0};
+  an_http_take_back(&c->parser);
+  bool ok = task->job.state == AN_JOB_OK && !c->dead;
+  if (c->streaming && ok) {
+    c->streaming = false;
+    an_http_parser_free(&c->parser);
+    c->state = AN_CONN_SENDING; // with nothing left to send
+    c->sent = c->not_before = 0;
+  } else if (c->streaming || c->dead) {
+    if (task->stopped) {
+      an_http_response none = {0}; // only for the log
+      s->mistake(&c->request, &none, s->data, 500, task->message, task->line);
+      an_http_response_free(&none);
+    }
+    c->dead = true;
+    return;
+  } else {
+    bool wrong = r.status < 200 || r.status > 599 || r.body.failed;
+    if (!ok || wrong) {
+      if (ok) an_http_response_free(&r);
+      r = (an_http_response){0};
+      s->mistake(&c->request, &r, s->data, task->late ? 503 : 500, task->stopped ? task->message : ok ? "The answer is not correct, or too big" : "The request was cancelled", task->line);
+      if (c->nicer) {
+        an_http_response_free(&r);
+        r = c->plain;
+        c->plain = (an_http_response){0};
+      } else if (s->nicer && *r.note && !s->stopping) {
+        c->plain = r;
+        c->nicer = true;
+        c->response = (an_http_response){.status = 200, .conn = c};
+        c->task = an_root_start(&s->limits.work, an_http_task, c, an_http_task_done);
+        if (c->task) return;
+        c->plain = (an_http_response){0};
+      }
+    }
+    c->nicer = false;
+    an_http_response_free(&c->plain);
+    c->plain = (an_http_response){0};
+    an_http_reply(s, c, &r, c->only_headers, c->parser.keep_alive);
+    an_http_response_free(&r);
+  }
+  an_conn_go(s, c);
+}
+
+static void an_http_run_handler(an_http_server *s, an_http_conn *c) {
+  c->request = an_http_request_of(&c->parser, c->address);
+  c->response = (an_http_response){.status = 200, .conn = c};
+  an_view method = c->request.method;
+  c->only_headers = method.len == 4 && !memcmp(method.data, "HEAD", 4);
+  c->streaming = c->chunked = false;
+  c->state = AN_CONN_WORKING;
+  c->not_before = 0;
+  c->task = an_root_start(&s->limits.work, an_http_task, c, an_http_task_done);
+  if (!c->task) an_http_reply_error(s, c, 503, "The server is busy");
+}
+
+// ---------- Connections ----------
 
 // Moves a connection as far as it can go without waiting.
 static void an_conn_go(an_http_server *s, an_http_conn *c) {
@@ -791,7 +1158,7 @@ static void an_conn_go(an_http_server *s, an_http_conn *c) {
       // Closing at once could destroy the answer before the visitor has read it.
       if (!c->keep) an_net_end(c->net);
     }
-    if (c->state == AN_CONN_ENDING || !c->input_len) return;
+    if (c->state != AN_CONN_READING || !c->input_len) return;
     if (!c->busy && c->answers) c->since = an_net_ms();
     c->busy = true;
     int used = (int)an_http_feed(&c->parser, c->input + c->input_at, c->input_len);
@@ -831,24 +1198,26 @@ static void an_conn_read(an_http_server *s, an_http_conn *c) {
 }
 
 static void an_conn_count_memory(an_http_server *s, an_http_conn *c) {
-  int64_t now = c->input_at + c->input_len + c->parser.head.room + c->parser.body.room + c->output.room;
+  int64_t now = c->input_at + c->input_len + c->parser.head.room + c->parser.body.room + c->output.room + (c->task ? c->task->memory.bytes : 0);
   s->memory += now - c->memory;
   c->memory = now;
 }
 
 static int64_t an_conn_deadline(const an_http_server *s, const an_http_conn *c) {
   const an_http_limits *l = &s->limits;
+  if (c->state == AN_CONN_WORKING) return INT64_MAX; // the task has its own limit
   if (c->state == AN_CONN_ENDING) return c->since + 2000;
   if (c->state == AN_CONN_SENDING) return c->since + l->send_ms + c->sent / 4;
   if (c->in_body) return c->since + l->body_ms + c->parser.body.len / 4;
   return c->since + (c->busy || !c->answers ? l->header_ms : l->idle_ms);
 }
 
-static void an_conn_free(an_http_server *s, int i) {
+static void an_conn_free(an_http_server *s, int i) { // never while its handler runs
   an_http_conn *c = s->conns[i];
   an_net_close(c->net);
   s->memory -= c->memory;
   an_http_parser_free(&c->parser);
+  an_http_response_free(&c->plain);
   an_grow_free(&c->output);
   free(c->input);
   free(c);
@@ -877,86 +1246,287 @@ static void an_http_accept_all(an_http_server *s) {
     if (unused >= 0) an_conn_free(s, unused);
     an_http_conn *c = malloc(sizeof *c);
     if (!c) { an_net_close(net); return; }
-    *c = (an_http_conn){.net = net, .since = an_net_ms()};
+    *c = (an_http_conn){.server = s, .net = net, .since = an_net_ms()};
     memcpy(c->address, address, sizeof address);
     an_http_parser_start(&c->parser, &s->limits);
     s->conns[s->count++] = c;
   }
 }
 
-// Waits up to `ms` for something to happen, and handles it.
-static void an_http_step(an_http_server *s, int ms) {
-  int64_t now = an_net_ms(), until = now + ms;
+// Tells the loop what this server waits for.
+static int an_http_fill(an_source *source, an_net_wait *list, int64_t now, int64_t *until) {
+  an_http_server *s = (an_http_server *)source;
   int count = s->count;
-  bool room = count < s->limits.max_connections || an_http_oldest_unused(s) >= 0;
-  s->waits[count] = (an_net_wait){.fd = room ? s->listener : AN_NO_NET, .events = POLLIN};
+  bool room = !s->stopping && (count < s->limits.max_connections || an_http_oldest_unused(s) >= 0);
+  if (s->stopping && (!s->stop_at || !count)) *until = now;
+  else if (s->stopping && s->stop_at < *until) *until = s->stop_at;
+  list[0] = (an_net_wait){.fd = room ? s->listener : AN_NO_NET, .events = POLLIN};
   for (int i = 0; i < count; i++) {
     an_http_conn *c = s->conns[i];
-    bool rest = c->not_before > now;
-    s->waits[i] = (an_net_wait){.fd = rest ? AN_NO_NET : c->net, .events = c->state == AN_CONN_SENDING ? POLLOUT : POLLIN};
-    int64_t next = rest ? c->not_before : an_conn_deadline(s, c);
-    if (next < until) until = next;
+    bool rest = c->not_before > now, skip = rest || c->dead || c->streaming; // a streaming task waits itself
+    short events = c->state == AN_CONN_WORKING ? 0 : c->state == AN_CONN_SENDING ? POLLOUT : POLLIN; // 0: only errors
+    list[1 + i] = (an_net_wait){.fd = skip ? AN_NO_NET : c->net, .events = events};
+    int64_t next = c->dead && !c->task ? now : rest ? c->not_before : an_conn_deadline(s, c);
+    if (next < *until) *until = next;
   }
-  an_net_poll(s->waits, count + 1, until > now ? (int)(until - now) : 0);
-  now = an_net_ms();
-  for (int i = count - 1; i >= 0; i--) { // backwards, because removing one moves the last one here
-    an_http_conn *c = s->conns[i];
-    int seen = s->waits[i].revents;
-    if (seen && c->state == AN_CONN_SENDING) {
+  return 1 + count;
+}
+
+static void an_conn_seen(an_http_server *s, int i, int64_t now, bool cut) {
+  an_http_conn *c = s->conns[i];
+  if (c->task) {
+    if (c->seen & (POLLERR | POLLNVAL)) c->dead = true;
+    else if (c->seen) c->not_before = now + 200; // no more requests will come, but the visitor may still read
+    if (cut) c->dead = true;
+    if (c->dead) an_cancel(c->task->task); // nobody needs the answer
+    an_conn_count_memory(s, c);
+    return;
+  }
+  if (c->seen && !c->dead && c->state == AN_CONN_SENDING) {
+    an_conn_go(s, c);
+    // The visitor stopped sending but still reads. Without a rest, this would use a whole core.
+    if (c->state == AN_CONN_SENDING && !(c->seen & POLLOUT)) c->not_before = now + 20;
+  } else if (c->seen && !c->dead) an_conn_read(s, c);
+  an_conn_count_memory(s, c);
+  if (!c->dead && c->state == AN_CONN_READING && c->busy) {
+    if (s->memory > s->limits.max_memory) an_http_reply_error(s, c, 503, "The server is busy");
+    else if (now >= an_conn_deadline(s, c)) an_http_reply_error(s, c, 408, "The request took too long");
+    if (c->state == AN_CONN_SENDING) {
+      // What is left of this request must not be read as a new one.
+      c->input_len = 0;
       an_conn_go(s, c);
-      // The visitor stopped sending but still reads. Without a rest, this would use a whole core.
-      if (c->state == AN_CONN_SENDING && !(seen & POLLOUT)) c->not_before = now + 20;
-    } else if (seen) an_conn_read(s, c);
-    an_conn_count_memory(s, c);
-    if (!c->dead && c->state == AN_CONN_READING && c->busy) {
-      if (s->memory > s->limits.max_memory) an_http_reply_error(s, c, 503, "The server is busy");
-      else if (now >= an_conn_deadline(s, c)) an_http_reply_error(s, c, 408, "The request took too long");
-      if (c->state == AN_CONN_SENDING) {
-        // What is left of this request must not be read as a new one.
-        c->input_len = 0;
-        an_conn_go(s, c);
-      }
-    } else if (now >= an_conn_deadline(s, c) || (s->stopping && c->state == AN_CONN_READING)) c->dead = true;
-    an_conn_count_memory(s, c);
-    if (c->dead) an_conn_free(s, i);
+    }
+  } else if (now >= an_conn_deadline(s, c) || (s->stopping && c->state == AN_CONN_READING)) c->dead = true;
+  an_conn_count_memory(s, c);
+  if ((c->dead || cut) && !c->task) an_conn_free(s, i);
+}
+
+static void an_http_seen(an_source *source, const an_net_wait *list, int count) {
+  an_http_server *s = (an_http_server *)source;
+  bool visitors = list[0].revents;
+  for (int i = 0; i < s->count; i++) s->conns[i]->seen = i + 1 < count ? list[1 + i].revents : 0;
+  int64_t now = an_net_ms();
+  if (s->stopping && !s->stop_at) {
+    s->stop_at = now + 5000;
+    an_net_close(s->listener);
+    s->listener = AN_NO_NET;
   }
-  if (s->waits[count].revents) an_http_accept_all(s);
+  for (int i = s->count - 1; i >= 0; i--) an_conn_seen(s, i, now, s->stopping && now >= s->stop_at); // backwards, because removing one moves the last one here
+  if (visitors && !s->stopping) an_http_accept_all(s);
+  if (s->stop_at && !s->count && s->runner) an_wake(s->runner);
+}
+
+// Waits up to `ms` for something to happen, and handles it. Not for use inside a task.
+static void an_http_step(an_http_server *s, int ms) {
+  (void)s;
+  an_loop_step(ms);
 }
 
 // Gives a server that is ready for an_http_run, or NULL and a reason. `address` and `limits` can be
 // NULL: then only programs on this computer can connect. Port 0 picks a free port, see `port`.
 static an_http_server *an_http_listen(const char *address, int port, const an_http_limits *limits, an_http_handler handler, void *data, const char **reason) {
   *reason = "There is not enough memory to start the server";
-  an_http_server *s = malloc(sizeof *s);
+  an_http_server *s = an_shared_realloc(NULL, sizeof *s); // it can live longer than the task that starts it
   if (!s) return NULL;
   memset(s, 0, sizeof *s);
   s->limits = limits ? *limits : an_http_normal;
+  if (!s->limits.work.memory) s->limits.work = an_limits_normal;
   s->handler = handler;
+  s->mistake = an_http_went_wrong;
   s->data = data;
   s->port = port;
-  s->waits = malloc(((size_t)s->limits.max_connections + 1) * sizeof *s->waits);
-  s->conns = malloc((size_t)s->limits.max_connections * sizeof *s->conns);
-  s->listener = s->waits && s->conns ? an_net_listen(address ? address : "127.0.0.1", &s->port, reason) : AN_NO_NET;
-  if (s->listener != AN_NO_NET) return s;
-  free(s->waits);
+  s->source = (an_source){.most = 1 + s->limits.max_connections, .fill = an_http_fill, .seen = an_http_seen};
+  s->conns = an_shared_realloc(NULL, (size_t)s->limits.max_connections * sizeof *s->conns);
+  s->listener = s->conns ? an_net_listen(address ? address : "127.0.0.1", &s->port, reason) : AN_NO_NET;
+  if (s->listener != AN_NO_NET && an_source_add(&s->source)) return s;
+  if (s->listener != AN_NO_NET) an_net_close(s->listener);
   free(s->conns);
   free(s);
+  if (!an_task_now && !an_loop.tasks && !an_loop.sources) an_loop_end(0);
   return NULL;
 }
 
-// Works until an_http_stop is called, gives open requests 5 seconds to finish, and frees the server.
-static void an_http_run(an_http_server *s) {
-  while (!s->stopping) an_http_step(s, 250);
-  an_net_close(s->listener);
-  s->listener = AN_NO_NET;
-  for (int64_t end = an_net_ms() + 5000; s->count && an_net_ms() < end;) an_http_step(s, 50);
-  while (s->count) an_conn_free(s, s->count - 1);
-  free(s->waits);
-  free(s->conns);
-  free(s);
+// ---------- Stopping ----------
+
+static an_lock an_http_console_lock;
+static an_http_server *an_http_console; // the server that Ctrl+C stops
+
+// Also from another thread. Open requests get 5 seconds to finish; then they are cancelled.
+static void an_http_stop(an_http_server *s) {
+  s->stopping = true;
+  an_ring();
 }
 
-static void an_http_stop(an_http_server *s) { s->stopping = true; } // also from another thread
+static BOOL WINAPI an_http_on_console(DWORD what) {
+  an_lock_take(&an_http_console_lock);
+  bool ours = an_http_console;
+  if (ours) an_http_stop(an_http_console);
+  an_lock_give(&an_http_console_lock);
+  // When the window closes, Windows ends the program as soon as this function returns.
+  if (ours && what != CTRL_C_EVENT && what != CTRL_BREAK_EVENT) Sleep(10000);
+  return ours;
+}
+
+// Ctrl+C and closing the window then stop this server cleanly.
+static bool an_http_stop_on_ctrl_c(an_http_server *s) {
+  an_lock_take(&an_http_console_lock);
+  an_http_console = s;
+  an_lock_give(&an_http_console_lock);
+  return SetConsoleCtrlHandler(an_http_on_console, TRUE);
+}
+
+// Works until an_http_stop is called, waits for the open requests, and frees the server. In a task, other
+// tasks go on meanwhile.
+static void an_http_run(an_http_server *s) {
+  s->runner = an_task_now;
+  while (!s->stop_at || s->count) {
+    if (!s->runner) { an_loop_step(1000); continue; }
+    if (s->runner->cancelled && !s->runner->ending) s->stopping = true;
+    an_park(an_net_ms() + 1000, false);
+  }
+  an_lock_take(&an_http_console_lock);
+  if (an_http_console == s) an_http_console = NULL, SetConsoleCtrlHandler(an_http_on_console, FALSE);
+  an_lock_give(&an_http_console_lock);
+  an_source_remove(&s->source);
+  free(s->conns);
+  free(s);
+  if (an_task_now) an_stop_if_cancelled();
+  else if (!an_loop.tasks && !an_loop.sources) an_loop_end(0);
+}
+
+// ---------- A folder of files for everyone ----------
+
+#ifdef _WIN32
+#define AN_FILE_ROOM 1200
+typedef struct {
+  wchar_t folder[AN_FILE_ROOM], path[AN_FILE_ROOM], real[AN_FILE_ROOM + 4];
+  HANDLE file;
+  int64_t size;
+  uint64_t changed;
+  int got;
+  char buffer[65536];
+} an_http_open_file;
+
+// On a worker. Names are joined to the real name of the folder, which starts with \\?\ : then Windows
+// does not read anything special into them. The result must be exactly the name that was asked for, so
+// links, junctions and short names like PROGRA~1 lead nowhere.
+static void an_http_file_open(void *data) {
+  an_http_open_file *f = data;
+  BY_HANDLE_FILE_INFORMATION info;
+  wchar_t *full = f->real, name[AN_FILE_ROOM];
+  HANDLE folder = CreateFileW(f->folder, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  if (folder == INVALID_HANDLE_VALUE) return;
+  DWORD len = GetFinalPathNameByHandleW(folder, name, AN_FILE_ROOM, FILE_NAME_NORMALIZED);
+  CloseHandle(folder);
+  size_t more = wcslen(f->path);
+  if (!len || len + more + 2 > AN_FILE_ROOM) return;
+  if (name[len - 1] == L'\\') len--; // a whole disk
+  memcpy(full, name, len * sizeof *name);
+  full[len] = L'\\';
+  memcpy(full + len + 1, f->path, (more + 1) * sizeof *name);
+  HANDLE file = CreateFileW(full, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+  if (file == INVALID_HANDLE_VALUE) return;
+  len = GetFinalPathNameByHandleW(file, name, AN_FILE_ROOM, FILE_NAME_NORMALIZED);
+  if (len && len < AN_FILE_ROOM && CompareStringOrdinal(name, -1, full, -1, TRUE) == CSTR_EQUAL && GetFileType(file) == FILE_TYPE_DISK &&
+      GetFileInformationByHandle(file, &info) && !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) {
+    f->size = (int64_t)info.nFileSizeHigh << 32 | info.nFileSizeLow;
+    f->changed = (uint64_t)info.ftLastWriteTime.dwHighDateTime << 32 | info.ftLastWriteTime.dwLowDateTime;
+    f->file = file;
+  } else CloseHandle(file);
+}
+
+static void an_http_file_read(void *data) {
+  an_http_open_file *f = data;
+  DWORD n = 0;
+  f->got = ReadFile(f->file, f->buffer, sizeof f->buffer, &n, NULL) ? (int)n : -1;
+}
+
+static void an_http_file_close(void *data) {
+  an_http_open_file *f = data;
+  if (f->file != INVALID_HANDLE_VALUE) CloseHandle(f->file);
+  free(f);
+}
+#endif
+
+static const char *an_http_type_of(an_view name) {
+  static const char *const types[][2] = {
+      {"html", "text/html; charset=utf-8"}, {"htm", "text/html; charset=utf-8"}, {"css", "text/css; charset=utf-8"}, {"js", "text/javascript; charset=utf-8"},
+      {"mjs", "text/javascript; charset=utf-8"}, {"json", "application/json"}, {"map", "application/json"}, {"txt", "text/plain; charset=utf-8"},
+      {"md", "text/plain; charset=utf-8"}, {"csv", "text/csv; charset=utf-8"}, {"xml", "application/xml"}, {"svg", "image/svg+xml"}, {"png", "image/png"},
+      {"jpg", "image/jpeg"}, {"jpeg", "image/jpeg"}, {"gif", "image/gif"}, {"webp", "image/webp"}, {"avif", "image/avif"}, {"ico", "image/x-icon"},
+      {"woff", "font/woff"}, {"woff2", "font/woff2"}, {"ttf", "font/ttf"}, {"otf", "font/otf"}, {"pdf", "application/pdf"}, {"wasm", "application/wasm"},
+      {"mp3", "audio/mpeg"}, {"wav", "audio/wav"}, {"ogg", "audio/ogg"}, {"mp4", "video/mp4"}, {"webm", "video/webm"}, {"webmanifest", "application/manifest+json"}};
+  int64_t dot = name.len;
+  while (dot && name.data[dot - 1] != '.' && name.data[dot - 1] != '/') dot--;
+  an_view end = {name.data + dot, name.len - dot};
+  for (size_t i = 0; dot && name.data[dot - 1] == '.' && i < sizeof types / sizeof *types; i++)
+    if (an_view_is(end, types[i][0])) return types[i][1];
+  return "application/octet-stream"; // browsers then save it, and do not guess
+}
+
+// Only plain names. Names that start with a dot, like .env and .git, are never given.
+static bool an_http_file_path_ok(an_view path) {
+  an_view part;
+  for (int64_t i = 0; i < path.len; i++)
+    if ((unsigned char)path.data[i] < 0x20 || strchr("\\:*?\"<>|", path.data[i])) return false;
+  for (bool first = true; an_view_next(&path, '/', &part); first = false)
+    if (!part.len || (*part.data == '.' && !(first && an_view_is(part, ".well-known")))) return false;
+  return true;
+}
+
+static bool an_http_same_etag(an_view list, an_view tag) {
+  an_view one;
+  while (an_view_next(&list, ',', &one)) {
+    one = an_view_trim(one);
+    if (one.len > 2 && !memcmp(one.data, "W/", 2)) one.data += 2, one.len -= 2;
+    if (an_view_is(one, "*") || (one.len == tag.len && !memcmp(one.data, tag.data, (size_t)tag.len))) return true;
+  }
+  return false;
+}
+
+// Answers with the file `path` in `folder`: "" and "a/" mean index.html. False when there is no such file,
+// or the request is not GET or HEAD; then the answer is not changed. `path` has no / in front.
+static bool an_http_file(const an_http_request *q, an_http_response *r, const char *folder, an_view path) {
+  bool head = an_view_is(q->method, "HEAD");
+  if ((!head && !an_view_is(q->method, "GET")) || path.len > 1000) return false;
+  char name[1020];
+  memcpy(name, path.data, (size_t)path.len);
+  if (!path.len || path.data[path.len - 1] == '/') memcpy(name + path.len, "index.html", 10), path.len += 10;
+  path.data = name;
+  if (!an_http_file_path_ok(path)) return false;
+  an_http_open_file *f = malloc(sizeof *f);
+  if (!f) return false;
+  f->file = INVALID_HANDLE_VALUE;
+  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, (int)path.len, f->path, AN_FILE_ROOM - 1);
+  bool ok = n > 0 && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, folder, -1, f->folder, AN_FILE_ROOM);
+  an_end *close = ok ? an_on_end(an_http_file_close, f) : NULL;
+  if (!close) return free(f), false;
+  f->path[n] = 0;
+  for (wchar_t *c = f->path; *c; c++) if (*c == L'/') *c = L'\\';
+  an_off_thread(an_http_file_open, f);
+  if (f->file == INVALID_HANDLE_VALUE) return an_end_done(close, true), false;
+
+  char tag[48];
+  an_view known, etag = {tag, snprintf(tag, sizeof tag, "\"%llx-%llx\"", (unsigned long long)f->size, (unsigned long long)f->changed)};
+  r->status = 200;
+  an_grow_free(&r->body);
+  ok = an_http_set_header(r, an_view_of("ETag"), etag) && an_http_set_header(r, an_view_of("Cache-Control"), an_view_of("no-cache")) && // keep it, but ask every time
+       an_http_set_header(r, an_view_of("Content-Type"), an_view_of(an_http_type_of(path)));
+  if (ok && an_http_header(q, "if-none-match", &known) && an_http_same_etag(known, etag)) r->status = 304;
+  else if (ok) {
+    bool pieces = head || f->size > 262144;
+    int64_t left = head ? 0 : f->size;
+    if (pieces) ok = an_http_stream(r, f->size);
+    for (; ok && left; left -= f->got) {
+      an_off_thread(an_http_file_read, f);
+      ok = f->got > 0 && f->got <= left;
+      if (ok) ok = pieces ? an_http_stream_write(r, (an_view){f->buffer, f->got}) : an_http_write(r, (an_view){f->buffer, f->got});
+    }
+  }
+  an_end_done(close, true);
+  if (!ok && r->conn && !r->conn->streaming) r->conn->server->mistake(q, r, r->conn->server->data, 500, "A file could not be read", 0);
+  return true;
+}
 
 #pragma GCC diagnostic pop
 #endif

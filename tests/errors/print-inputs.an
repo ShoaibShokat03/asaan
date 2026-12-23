@@ -1,0 +1,2 @@
+// expect: Use it like: print(value)
+print()

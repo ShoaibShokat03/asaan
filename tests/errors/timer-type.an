@@ -1,0 +1,7 @@
+// expect: This must be `int`, but it is `string`
+page "/" () allow public {
+  state n = 0
+  let wait = "a"
+  timer wait { n += 1 }
+  text("{n}")
+}

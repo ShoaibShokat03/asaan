@@ -1,0 +1,101 @@
+# Commands
+
+You type these in a terminal, in the folder of your program. On Windows, open the folder, click in the address bar, type
+`powershell` and press **Enter**.
+
+| Command | What it does |
+|---|---|
+| `asaan run hello.an` | Runs the program |
+| `asaan test hello.an` | Runs the [tests](tests.md) in it |
+| `asaan check hello.an` | Finds mistakes without running, and shows warnings |
+| `asaan build hello.an` | Makes a finished program, `hello.exe` |
+| `asaan build hello.an -o shop.exe` | The same, with another name |
+| `asaan show-c hello.an` | Shows the C code that Asaan makes. Only for people who are curious |
+| `asaan version` | Shows the version |
+
+You can also right-click an `.an` file and choose **Run with Asaan**.
+
+Asaan always gets the main file. Files that it [imports](imports.md) are found by themselves.
+
+## Run
+
+`asaan run` checks the file, makes a program from it, and starts it. The first run after an update takes some seconds longer. After you
+change the file, save it and run it again.
+
+**Ctrl+C** stops a running program.
+
+## Check
+
+`asaan check` only looks for mistakes. It also warns about things that are allowed, but are probably not what you want:
+
+```js
+let count = 1
+let _later = 2
+
+fn price(): int {
+  return 5
+  print("done")
+}
+print(price())
+```
+
+```check
+Warning: This line never runs, because the code before it always leaves
+  in hello.an, line 6, column 3
+
+    6 |   print("done")
+      |   ^^^^^^^^^^^^^
+
+  Help: Remove it, or move it up.
+
+Warning: `count` is never used
+  in hello.an, line 1, column 5
+
+    1 | let count = 1
+      |     ^^^^^
+
+  Help: Remove it, or start its name with `_` to keep it.
+
+No errors found
+```
+
+With warnings, the program still runs. Start a name with `_` to keep it without a warning. `asaan build` shows the same warnings.
+`asaan run` does not.
+
+## Build
+
+`asaan build` makes one `.exe` file. It is faster than `asaan run`, because more time is used to make it fast. It runs on other PCs
+with 64-bit Windows, without Asaan. Files that your program reads, such as `.env`, are not in it, so copy them too.
+
+The `.an` file is not in the `.exe`, but every text that you wrote in your code is, and other people can find it there. So keep passwords in
+[`.env`](env.md), and not in the code.
+
+If a program with this name is running, stop it first. Windows does not replace a running program.
+
+## Words behind the command
+
+Give a program some words when you start it:
+
+```text
+asaan run copy.an one.txt two.txt
+```
+
+`program.args` is the list of these words, here `["one.txt", "two.txt"]`:
+
+```js check
+for word in program.args { print(word) }
+```
+
+## Exit codes
+
+A command gives a number to the system when it ends. Other tools can use it.
+
+| Code | Meaning |
+|---|---|
+| 0 | Everything was fine |
+| 1 | A mistake in the code, a failed test, or the program stopped with an error |
+| 2 | A wrong command, or a file that cannot be read or written |
+
+## If `asaan` is not recognized
+
+Close the terminal and open a new one. A terminal that was open during the installation does not know the command yet.

@@ -1,0 +1,61 @@
+// The examples of docs/live.md, as they are written there.
+
+class Task {
+  id: int
+  title: string
+  var done: bool = false
+}
+
+server fn getTasks(): [Task] allow public {
+  return [Task(1, "Buy milk"), Task(2, "Call Sara", done: true)]
+}
+
+server fn addTask(title: string): Task fails allow public {
+  if title.trim() == "" { fail PublicError("Write a title first") }
+  return Task(3, title.trim())
+}
+
+view TaskRow(task: Task, onRemove: fn()) {
+  row(gap: 2) {
+    checkbox(label: task.title, bind: task.done)
+    button("Remove", kind: "plain", onClick: onRemove)
+  }
+}
+
+page "/" () allow public {
+  load tasks = getTasks()
+  state title = ""
+  state problem = ""
+  computed left = tasks.filter((t) => !t.done).length
+
+  async fn add() {
+    let task = await addTask(title) catch err {
+      problem = err.message
+      return
+    }
+    tasks.add(task)
+    title = ""
+    problem = ""
+  }
+
+  heading("{left} left")
+  form(onSubmit: add) {
+    input(label: "New task", bind: title)
+    button("Add")
+  }
+  if problem != "" { alert(problem, kind: "bad") }
+  for task in tasks by task.id {
+    TaskRow(task, onRemove: () => tasks = tasks.filter((t) => t.id != task.id))
+  }
+  link("Counter", to: "/counter")
+}
+
+page "/counter" () allow public {
+  state count = 0
+
+  watch count { print("It is now {count}") }
+
+  heading("Count: {count}")
+  button("Add", onClick: () => count += 1)
+  button("Home", onClick: () => goTo("/"))
+}

@@ -1,0 +1,2 @@
+// expect: `program` has nothing called `name`
+print(program.name)

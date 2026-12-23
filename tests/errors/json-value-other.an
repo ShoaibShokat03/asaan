@@ -1,0 +1,3 @@
+// expect: `Json` has nothing called `name`
+let a = try json.read("1")
+print(a.name)

@@ -1,0 +1,85 @@
+// A website that asks itself. That only works when it serves more than one visitor at the same time.
+class City {
+  name: string
+  degrees: float
+}
+class Sent {
+  type: string
+  city: City
+}
+
+api GET "/city" (name: string, wait: int = 0): City allow public {
+  await sleep(wait)
+  return City(name, 21.5)
+}
+api POST "/city" (name: string, degrees: float): City allow public { return City(name, degrees + 1) }
+api GET "/slow" (): string allow public {
+  await sleep(20000)
+  return "late"
+}
+api GET "/forever" (): int allow public {
+  var n = 0
+  while true { n = n + 1 - 1 }
+}
+fn endless(n: int): int { return endless(n + 1) + 1 }
+api GET "/endless" (): int allow public { return endless(0) }
+// Visits share the last pattern. It must live longer than the visit that made it.
+api GET "/words" (text: string, pattern: string = "[a-z]+"): string allow public {
+  let before = text.findAll(pattern)
+  await sleep(1)
+  let after = text.findAll(pattern).sort(descending: true)
+  return "{before.join("+")} {after.join("+")} {time.now().year() > 2000}"
+}
+api GET "/memory" (): int allow public {
+  var all = ["a"]
+  while true { all.add("{all.length} is a longer text that needs its own memory") }
+}
+
+async fn ask(name: string, wait: int): City fails {
+  let reply = try await http.get("http://localhost:PORT/city", query: {"name": name, "wait": "{wait}"}, timeoutMs: 5000)
+  if reply.status != 200 { fail "status {reply.status}" }
+  return try reply.json<City>()
+}
+page "/two" () allow public {
+  let (a, b) = try await all(ask("Lahore & more", 400), ask("London", 400))
+  heading("{a.name}, {b.name}, {a.degrees}")
+}
+// The visitor chooses the address, so nothing on this computer may answer.
+api GET "/any" (url: string): string fails allow public {
+  let reply = await http.get(url) catch err { fail PublicError(err.message) }
+  return reply.text
+}
+
+// This server sends us on to another address on this computer.
+api GET "/moved" (): string fails allow public {
+  let reply = await http.get("http://localhost:MOVED/") catch err { fail PublicError(err.message) }
+  return reply.text
+}
+
+async fn main() {
+  if (env("CLIENT") ?? "") == "" { return }
+  let made = await http.post("http://localhost:PORT/city", City("Multan", 40), headers: {"X-Test": "1"}) catch err {
+    print(err.message)
+    return
+  }
+  let city = made.json<City>() catch City("none", 0)
+  print("{made.status} {city.name} {city.degrees} {made.headers.get("content-type") ?? "none"}")
+  let missing = await http.get("http://localhost:PORT/nothing#part") catch err {
+    print(err.message)
+    return
+  }
+  print(missing.status)
+  let text = await http.post("http://localhost:PORT/city", "plain") catch err {
+    print(err.message)
+    return
+  }
+  print(text.status)
+  await http.get("http://localhost:PORT/slow", timeoutMs: 200) catch err { print(err.message) }
+  await http.get("ftp://localhost/") catch err { print(err.message) }
+  await http.get("http://localhost:1/") catch err { print(err.message) }
+  let (a, b) = await all(ask("one", 100), ask("two", 1)) catch err {
+    print(err.message)
+    return
+  }
+  print("{a.name} {b.name}")
+}

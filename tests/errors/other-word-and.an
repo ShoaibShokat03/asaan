@@ -1,0 +1,3 @@
+// expect: Write && for "and"
+let a = true
+if a and a { print("x") }

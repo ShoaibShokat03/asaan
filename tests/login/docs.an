@@ -1,0 +1,55 @@
+// The examples of docs/login.md, so that they always compile.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+page "/notes" () allow user { heading("Notes of {user.email}") }
+page "/admin" () allow role("admin") { heading("Admin") }
+api GET "/api/me" (): User allow user { return user }
+api POST "/signup" (email: string, password: string) fails allow public {
+  let hash = try await auth.hash(password)
+  let user = try await db.insert<User>(email: email, passwordHash: hash)
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/login" (email: string, password: string) fails allow public {
+  let user = try await db.one<User>(sql"select * from users where email = {email}")
+  let right = try await auth.check(password, user?.passwordHash, login: email)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/logout" () fails allow public {
+  try await auth.signOut()
+  goTo("/login")
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+page "/login" () allow public { }
+api POST "/d" (id: int) fails allow user {
+try await db.run(sql"delete from notes where id = {id} and user_id = {user.id}")
+}
+api POST "/password" (old: string, password: string) fails allow user {
+  if !(try await auth.check(old, user.passwordHash, login: user.email)) { fail PublicError("The old password is wrong") }
+  let hash = try await auth.hash(password)
+  try await db.run(sql"update users set password_hash = {hash} where id = {user.id}")
+  try await auth.signIn(user, goTo: "/")
+}
+api POST "/r" (code: string) fails allow public {
+let user = try await auth.userOfCode(code)
+if user == null { fail PublicError("This link is too old. Ask for a new one") }
+}
+test "x" { expect(true) }

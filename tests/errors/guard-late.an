@@ -1,0 +1,11 @@
+// expect: is handled twice
+enum Pay {
+  card(name: string)
+  cash
+}
+let p = Pay.cash
+match p {
+  card(name) => print(name)
+  card(name) if name != "" => print(name)
+  cash => print("cash")
+}

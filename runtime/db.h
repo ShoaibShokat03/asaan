@@ -1,5 +1,7 @@
 // The database layer. It is the same for SQLite, MySQL and PostgreSQL.
 // One connection may be used by one thread at a time.
+// Commands can run on a worker thread. So the drivers never touch counted texts of the program:
+// they make their own with an_db_own, and the reading functions at the end copy them.
 #ifndef AN_DB_H
 #define AN_DB_H
 #include "runtime.h"
@@ -45,10 +47,22 @@ typedef struct {
   an_str *message;
 } an_db_error;
 
-static int64_t an_live_dbs, an_live_statements; // the tests check these
+static _Atomic int64_t an_live_dbs, an_live_statements, an_live_owned; // the tests check these
+
+// Text that belongs to the database layer. It is safe on every thread, and is not counted.
+static an_str *an_db_own(const char *data, int64_t len) {
+  an_str *s = malloc(sizeof(an_str) + (size_t)len);
+  if (!s) an_stop(0, "The computer is out of memory");
+  s->count = -1;
+  s->len = len;
+  if (data && len) memcpy(s->data, data, (size_t)len);
+  an_live_owned++;
+  return s;
+}
+static void an_db_disown(an_str *s) { if (s) free(s), an_live_owned--; }
 
 static void an_db_error_free(an_db_error *e) {
-  if (e->message) an_release(e->message);
+  an_db_disown(e->message);
   *e = (an_db_error){0};
 }
 
@@ -83,7 +97,7 @@ static __attribute__((format(gnu_printf, 3, 4))) bool an_db_fail(an_db_error *e,
     for (int i = 0; i < n; i++) if ((unsigned char)b[i] > 127) b[i] = '?';
   an_db_error_free(e);
   e->kind = kind;
-  e->message = an_from_c(b);
+  e->message = an_db_own(b, n);
   return false;
 }
 
@@ -118,7 +132,7 @@ static inline an_db_value an_db_text(an_str *s) { return (an_db_value){.type = A
 static inline an_db_value an_db_bytes(an_str *s) { return (an_db_value){.type = AN_DB_BYTES, .s = s}; }
 
 static bool an_db_has_text(const an_db_value *v) { return v->type == AN_DB_TEXT || v->type == AN_DB_BYTES; }
-static void an_db_value_free(an_db_value *v) { if (an_db_has_text(v)) an_release(v->s); v->type = AN_DB_NULL; }
+static void an_db_value_free(an_db_value *v) { if (an_db_has_text(v)) an_db_disown(v->s); v->type = AN_DB_NULL; } // of a result
 
 static an_str *an_db_copy(const char *data, int64_t len) {
   an_str *s = an_new_text(len);
@@ -157,6 +171,23 @@ static bool an_db_parse_dec(const char *p, int64_t len, bool round, an_dec *out)
   return true;
 }
 
+// The same as an_text_dec, for the drivers.
+static an_str *an_db_dec_text(an_dec d) {
+  char b[48], *p = b + sizeof b;
+  an_big size = d < 0 ? -(an_big)d : (an_big)d;
+  uint64_t after = (uint64_t)(size % AN_ONE);
+  size /= AN_ONE;
+  int digits = 12;
+  for (; after && after % 10 == 0; after /= 10) digits--;
+  if (after) {
+    for (; digits; digits--, after /= 10) *--p = (char)('0' + after % 10);
+    *--p = '.';
+  }
+  do *--p = (char)('0' + (int)(size % 10)); while (size /= 10);
+  if (d < 0) *--p = '-';
+  return an_db_own(p, b + sizeof b - p);
+}
+
 static bool an_db_check_value(const an_db_value *v, an_db_error *e) {
   if (v->type == AN_DB_FLOAT && !isfinite(v->f)) return an_db_fail(e, AN_DB_BAD_USE, "This number is not a normal number, so it cannot be saved");
   if (!an_db_has_text(v)) return true;
@@ -180,7 +211,7 @@ typedef struct {
 
 static void an_db_rows_free(an_db_rows *r) {
   for (int64_t i = 0; i < r->used; i++) an_db_value_free(&r->cells[i]);
-  for (int i = 0; i < r->columns; i++) if (r->names[i]) an_release(r->names[i]);
+  for (int i = 0; i < r->columns; i++) an_db_disown(r->names[i]);
   free(r->cells);
   free(r->names);
   *r = (an_db_rows){0};
@@ -197,7 +228,7 @@ static void an_db_set_columns(an_db_rows *r, int columns) {
   r->columns = columns;
 }
 
-static void an_db_set_name(an_db_rows *r, int i, const char *name) { r->names[i] = an_from_c(name ? name : ""); }
+static void an_db_set_name(an_db_rows *r, int i, const char *name) { r->names[i] = an_db_own(name ? name : "", name ? (int64_t)strlen(name) : 0); }
 
 static bool an_db_new_row(an_db_rows *r, an_db_error *e) {
   if (r->count >= r->max_rows) {
@@ -297,7 +328,7 @@ static bool an_db_read_text(const an_db_rows *r, int64_t row, int column, an_str
   if (!v) return false;
   if (v->type != AN_DB_TEXT) return an_db_wrong(r, column, v, "string", e);
   if (!an_db_utf8(v->s->data, v->s->len)) return an_db_fail(e, AN_DB_FAILED, "The database has text here that is not valid UTF-8");
-  *out = an_keep(v->s);
+  *out = an_db_copy(v->s->data, v->s->len);
   return true;
 }
 
@@ -305,7 +336,7 @@ static bool an_db_read_bytes(const an_db_rows *r, int64_t row, int column, an_st
   const an_db_value *v = an_db_cell(r, row, column, e);
   if (!v) return false;
   if (v->type != AN_DB_BYTES) return an_db_wrong(r, column, v, "bytes", e);
-  *out = an_keep(v->s);
+  *out = an_db_copy(v->s->data, v->s->len);
   return true;
 }
 
@@ -415,12 +446,26 @@ typedef struct {
   int64_t max;            // most letters in a string, or bytes; 0 means no limit
   const char *references; // another table, or NULL
   const char *references_field; // its automatic field; NULL means "id"
+  bool now;               // gets the time when the row is made
+  bool index;             // makes searching by this field fast
+  const char *was;        // the old name of this column, or NULL
+  an_db_value (*fallback)(void); // the value for old rows, or NULL. The caller releases its text
 } an_db_field;
+
+typedef struct {
+  bool unique;
+  int count;
+  const int *fields;
+} an_db_index;
 
 typedef struct {
   const char *name;
   int count;
   const an_db_field *fields;
+  int index_count;
+  const an_db_index *indexes;      // over more than one field
+  int removed_count;
+  const char *const *removed;      // old columns that may be deleted
 } an_db_table;
 
 // These limits are the strictest of the three databases.
@@ -474,13 +519,47 @@ static bool an_db_check_table(const an_db_table *t, int *id, an_db_error *e) {
   return true;
 }
 
-// The `create table` command, or NULL. It is made to be read by people, too.
-static an_str *an_db_table_sql(an_db_kind kind, const an_db_table *t, an_db_error *e) {
+// A column, as `create table` and `alter table` need it.
+static void an_db_put_column(an_db_buf *b, an_db_kind kind, const an_db_field *f) {
   static const char *const types[3][7] = {
     {"", "integer", "integer", "real", "text collate an_decimal", "text", "blob"},
     {"", "boolean", "bigint", "double", "decimal(39,12)", "longtext", "longblob"},
     {"", "boolean", "bigint", "double precision", "numeric(39,12)", "text", "bytea"},
   };
+  an_db_put_name(b, kind, f->name);
+  an_db_puts(b, " ");
+  if (f->automatic) {
+    an_db_puts(b, kind == AN_DB_SQLITE ? "integer primary key autoincrement"
+      : kind == AN_DB_MYSQL ? "bigint not null auto_increment primary key"
+      : "bigint generated always as identity primary key");
+    return;
+  }
+  bool sized = kind == AN_DB_MYSQL && f->max && f->max <= 768;
+  if (sized) {
+    an_db_puts(b, f->type == AN_DB_TEXT ? "varchar(" : "varbinary(");
+    an_db_put_int(b, f->max);
+    an_db_puts(b, ")");
+  } else an_db_puts(b, types[kind][f->type]);
+  // Without this, MySQL says that 'Ali' and 'ali' are the same.
+  if (kind == AN_DB_MYSQL && f->type == AN_DB_TEXT) an_db_puts(b, " character set utf8mb4 collate utf8mb4_bin");
+  if (!f->nullable) an_db_puts(b, " not null");
+  if (f->unique) an_db_puts(b, " unique");
+  if (kind == AN_DB_SQLITE && f->type == AN_DB_BOOL) {
+    an_db_puts(b, " check (");
+    an_db_put_name(b, kind, f->name);
+    an_db_puts(b, " in (0, 1))");
+  }
+  if (f->max && !sized) {
+    an_db_puts(b, kind == AN_DB_SQLITE ? " check (length(" : f->type == AN_DB_TEXT ? " check (char_length(" : " check (octet_length(");
+    an_db_put_name(b, kind, f->name);
+    an_db_puts(b, ") <= ");
+    an_db_put_int(b, f->max);
+    an_db_puts(b, ")");
+  }
+}
+
+// The `create table` command, or NULL. It is made to be read by people, too.
+static an_str *an_db_table_sql(an_db_kind kind, const an_db_table *t, an_db_error *e) {
   int id;
   if (!an_db_check_table(t, &id, e)) return NULL;
   an_db_buf b = {0};
@@ -488,38 +567,8 @@ static an_str *an_db_table_sql(an_db_kind kind, const an_db_table *t, an_db_erro
   an_db_put_name(&b, kind, t->name);
   an_db_puts(&b, " (");
   for (int i = 0; i < t->count; i++) {
-    const an_db_field *f = &t->fields[i];
     an_db_puts(&b, i ? ",\n  " : "\n  ");
-    an_db_put_name(&b, kind, f->name);
-    an_db_puts(&b, " ");
-    if (f->automatic) {
-      an_db_puts(&b, kind == AN_DB_SQLITE ? "integer primary key autoincrement"
-        : kind == AN_DB_MYSQL ? "bigint not null auto_increment primary key"
-        : "bigint generated always as identity primary key");
-      continue;
-    }
-    bool sized = kind == AN_DB_MYSQL && f->max && f->max <= 768;
-    if (sized) {
-      an_db_puts(&b, f->type == AN_DB_TEXT ? "varchar(" : "varbinary(");
-      an_db_put_int(&b, f->max);
-      an_db_puts(&b, ")");
-    } else an_db_puts(&b, types[kind][f->type]);
-    // Without this, MySQL says that 'Ali' and 'ali' are the same.
-    if (kind == AN_DB_MYSQL && f->type == AN_DB_TEXT) an_db_puts(&b, " character set utf8mb4 collate utf8mb4_bin");
-    if (!f->nullable) an_db_puts(&b, " not null");
-    if (f->unique) an_db_puts(&b, " unique");
-    if (kind == AN_DB_SQLITE && f->type == AN_DB_BOOL) {
-      an_db_puts(&b, " check (");
-      an_db_put_name(&b, kind, f->name);
-      an_db_puts(&b, " in (0, 1))");
-    }
-    if (f->max && !sized) {
-      an_db_puts(&b, kind == AN_DB_SQLITE ? " check (length(" : f->type == AN_DB_TEXT ? " check (char_length(" : " check (octet_length(");
-      an_db_put_name(&b, kind, f->name);
-      an_db_puts(&b, ") <= ");
-      an_db_put_int(&b, f->max);
-      an_db_puts(&b, ")");
-    }
+    an_db_put_column(&b, kind, &t->fields[i]);
   }
   // MySQL ignores `references` when it is written next to the column.
   for (int i = 0; i < t->count; i++) {
@@ -781,6 +830,27 @@ static bool an_db_one_of(const char *word, const char *list) {
   return false;
 }
 
+// Runs a slow command, and lets others work meanwhile. With tasks, this uses a worker thread.
+static void an_db_here(void (*run)(void *), void *data) { run(data); }
+static void (*an_db_away)(void (*run)(void *), void *data) = an_db_here;
+
+typedef struct { an_db *db; const an_str *sql; const an_query *q; an_db_rows *rows; int64_t *changed, *new_id; an_db_error *e; bool ok; } an_db_job;
+static void an_db_job_run(void *data) {
+  an_db_job *j = data;
+  j->ok = j->db->driver->query(j->db, j->sql, j->q->count, j->q->values, j->rows, j->changed, j->new_id, j->e);
+}
+
+typedef struct { an_db *db; const char *command; an_db_error *e; bool ok; } an_db_order;
+static void an_db_order_run(void *data) {
+  an_db_order *o = data;
+  o->ok = o->db->driver->exec(o->db, o->command, o->e);
+}
+static bool an_db_exec(an_db *db, const char *command, an_db_error *e) {
+  an_db_order o = {db, command, e, false};
+  an_db_away(an_db_order_run, &o);
+  return o.ok;
+}
+
 static bool an_db_do(an_db *db, const an_query *q, an_db_rows *rows, int64_t max_rows, int64_t *changed, int64_t *new_id, an_db_error *e) {
   if (rows) *rows = (an_db_rows){.max_rows = max_rows};
   if (changed) *changed = 0;
@@ -794,7 +864,11 @@ static bool an_db_do(an_db *db, const an_query *q, an_db_rows *rows, int64_t max
   else if (db->in_transaction && db->kind == AN_DB_MYSQL && an_db_one_of(word, " create alter drop truncate rename "))
     ok = an_db_fail(e, AN_DB_BAD_USE, "MySQL cannot undo `%s`, so it is not allowed in a transaction", word);
   for (int i = 0; ok && i < q->count; i++) ok = an_db_check_value(&q->values[i], e);
-  if (ok) ok = db->driver->query(db, sql, q->count, q->values, rows, changed, new_id, e);
+  if (ok) {
+    an_db_job job = {db, sql, q, rows, changed, new_id, e, false};
+    an_db_away(an_db_job_run, &job);
+    ok = job.ok;
+  }
   if (sql) an_release(sql);
   if (ok) return true;
   if (rows) an_db_rows_free(rows);
@@ -814,7 +888,7 @@ static bool an_db_run(an_db *db, const an_query *q, int64_t *changed, an_db_erro
 static bool an_db_begin(an_db *db, an_db_error *e) {
   if (!an_db_ready(db, e)) return false;
   if (db->in_transaction) return an_db_fail(e, AN_DB_BAD_USE, "A transaction is already open. One cannot start inside another");
-  if (!db->driver->exec(db, db->driver->begin, e)) return false;
+  if (!an_db_exec(db, db->driver->begin, e)) return false;
   db->in_transaction = true;
   return true;
 }
@@ -823,7 +897,7 @@ static bool an_db_rollback(an_db *db, an_db_error *e) {
   if (!db->in_transaction) return an_db_fail(e, AN_DB_BAD_USE, "There is no open transaction");
   db->in_transaction = db->failed = false;
   if (db->lost) return true; // the server undoes it by itself
-  if (db->driver->exec(db, "rollback", e)) return true;
+  if (an_db_exec(db, "rollback", e)) return true;
   db->lost = true; // nobody knows what is still open, so do not use it again
   return false;
 }
@@ -833,7 +907,7 @@ static bool an_db_rollback(an_db *db, an_db_error *e) {
 static bool an_db_commit(an_db *db, an_db_error *e) {
   if (!db->in_transaction) return an_db_fail(e, AN_DB_BAD_USE, "There is no open transaction");
   an_db_error second = {0};
-  bool ok = an_db_ready(db, e) && db->driver->exec(db, "commit", e);
+  bool ok = an_db_ready(db, e) && an_db_exec(db, "commit", e);
   if (ok) db->in_transaction = false;
   else an_db_rollback(db, &second);
   an_db_error_free(&second);
@@ -845,6 +919,15 @@ static int64_t an_db_letters(const an_str *s) {
   int64_t n = 0;
   for (int64_t i = 0; i < s->len; i++) n += (s->data[i] & 0xC0) != 0x80;
   return n;
+}
+
+// Can this value go into this field?
+static bool an_db_check_field(const an_db_field *f, const an_db_value *v, an_db_error *e) {
+  if (v->type == AN_DB_NULL) return f->nullable || an_db_fail(e, AN_DB_REQUIRED, "Field `%s` needs a value", f->name);
+  if (v->type != f->type) return an_db_fail(e, AN_DB_BAD_USE, "Field `%s` is %s, but it was given %s", f->name, an_db_type_names[f->type], an_db_type_names[v->type]);
+  if (f->max && (f->type == AN_DB_TEXT ? an_db_letters(v->s) : v->s->len) > f->max)
+    return an_db_fail(e, AN_DB_REFUSED, "Field `%s` can have at most %lld %s", f->name, (long long)f->max, f->type == AN_DB_TEXT ? "characters" : "bytes");
+  return true;
 }
 
 // Adds a row and gives it back, with its new id, in one row of `out` (which may be NULL).
@@ -866,14 +949,8 @@ static bool an_db_insert(an_db *db, const an_db_table *t, int count, const int *
     else if (f == id) ok = an_db_fail(e, AN_DB_BAD_USE, "The database chooses `%s` by itself. Do not give it a value", t->fields[f].name);
     else row[f] = values[i], given[f] = true;
   }
-  for (int i = 0; ok && i < t->count; i++) {
-    const an_db_field *f = &t->fields[i];
-    if (i == id) continue;
-    if (row[i].type == AN_DB_NULL) { if (!f->nullable) ok = an_db_fail(e, AN_DB_REQUIRED, "Field `%s` needs a value", f->name); }
-    else if (row[i].type != f->type) ok = an_db_fail(e, AN_DB_BAD_USE, "Field `%s` is %s, but it was given %s", f->name, an_db_type_names[f->type], an_db_type_names[row[i].type]);
-    else if (f->max && (f->type == AN_DB_TEXT ? an_db_letters(row[i].s) : row[i].s->len) > f->max)
-      ok = an_db_fail(e, AN_DB_REFUSED, "Field `%s` can have at most %lld %s", f->name, (long long)f->max, f->type == AN_DB_TEXT ? "characters" : "bytes");
-  }
+  for (int i = 0; ok && i < t->count; i++)
+    if (i != id) ok = an_db_check_field(&t->fields[i], &row[i], e);
 
   int64_t new_id = 0;
   if (ok) {
@@ -915,8 +992,9 @@ static bool an_db_insert(an_db *db, const an_db_table *t, int count, const int *
     an_db_set_columns(out, t->count);
     for (int i = 0; i < t->count; i++) {
       an_db_set_name(out, i, t->fields[i].name);
-      if (an_db_has_text(&row[i])) an_keep(row[i].s);
-      an_db_add(out, row[i]);
+      an_db_value v = row[i];
+      if (an_db_has_text(&v)) v.s = an_db_own(v.s->data, v.s->len);
+      an_db_add(out, v);
     }
     out->count = 1;
   }

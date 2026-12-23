@@ -1,0 +1,2 @@
+// expect: `HttpReply` cannot be made from JSON
+let a = json.parse<HttpReply>("") catch err { return }

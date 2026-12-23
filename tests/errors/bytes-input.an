@@ -1,0 +1,2 @@
+// expect: An input cannot be `bytes`
+api POST "/photo" (photo: bytes) allow public { print(photo.length) }

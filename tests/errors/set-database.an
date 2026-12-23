@@ -1,0 +1,10 @@
+// expect: A set cannot be saved. Keep a list in the class
+class Note {
+  id: int
+  tags: Set<string>
+}
+table notes of Note {
+}
+fn main() {
+  print(1)
+}

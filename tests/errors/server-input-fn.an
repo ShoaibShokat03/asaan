@@ -1,0 +1,2 @@
+// expect: An input cannot be `fn(int): int`
+api POST "/a" (n: fn(int): int) allow public { }

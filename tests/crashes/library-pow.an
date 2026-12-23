@@ -1,0 +1,4 @@
+// expect: too big for `int`
+fn main() {
+  print(math.pow(10, 19))
+}

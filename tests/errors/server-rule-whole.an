@@ -1,0 +1,2 @@
+// expect: This must be a whole number
+api GET "/a" (n: string max 2.5) allow public { }

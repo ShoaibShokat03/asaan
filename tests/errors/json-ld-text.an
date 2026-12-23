@@ -1,0 +1,2 @@
+// expect: is not used correctly
+page "/" () allow public { jsonLd("a") }

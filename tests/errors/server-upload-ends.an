@@ -1,0 +1,2 @@
+// expect: These are not the ends of file names
+api POST "/a" (photo: Upload only "jpg") allow public { }

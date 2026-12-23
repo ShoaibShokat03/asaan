@@ -1,0 +1,32 @@
+// Sample 18: fixed values, and `match` on numbers and text.
+
+const taxRate: decimal = 0.17
+const freeFrom: decimal = 50
+const cities = ["Lahore", "London"]
+
+fn tax(price: decimal): decimal { return price * taxRate }
+
+fn delivery(price: decimal, city: string): decimal {
+  if price >= freeFrom { return 0 }
+  return match city {
+    "Lahore" => 2
+    "London", "Paris" => 8
+    else => 15
+  }
+}
+
+fn describe(status: int): string {
+  return match status {
+    200 => "OK"
+    400..499 => "Your mistake"
+    500, 503 => "Server problem"
+    else => "Unknown"
+  }
+}
+
+fn main() {
+  let price: decimal = 20
+  print("Tax: {tax(price)}")
+  for city in cities { print("{city}: {delivery(price, city)}") }
+  for status in [200, 404, 503, 700] { print("{status}: {describe(status)}") }
+}

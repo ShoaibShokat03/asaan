@@ -1,0 +1,49 @@
+interface Shape { fn area(): float }
+class Square implements Shape {
+  side: float
+  fn area(): float { return this.side * this.side }
+}
+class Page<T> {
+  items: [T]
+  total: int
+  var seen: int = 0
+  fn first(): T? { return this.items.get(0) }
+  fn has(item: T): bool { return this.items.contains(item) }
+}
+class Node<T> {
+  value: T
+  next: Node<T>? = null
+}
+fn firstOr<T>(items: [T], other: T): T { return items.get(0) ?? other }
+fn change<T, U>(items: [T], work: fn(T): U): [U] {
+  var out: [U] = []
+  for item in items { out.add(work(item)) }
+  return out
+}
+fn largest<T: Shape>(shapes: [T]): float {
+  var best = 0.0
+  for shape in shapes { if shape.area() > best { best = shape.area() } }
+  return best
+}
+fn count<T>(node: Node<T>?): int {
+  if node == null { return 0 }
+  return 1 + count(node.next)
+}
+fn show(page: Page<string>) { print("{page.first() ?? "-"} of {page.total}") }
+
+fn main() {
+  print(firstOr([5, 8], 0))
+  print(firstOr<string>([], "none"))
+  print(firstOr([1.5], 2))
+  let page = Page<string>(["a", "b"], 2)
+  show(page)
+  page.seen += 1
+  print(page.seen)
+  print(page.has("b"))
+  let numbers = Page([1, 2, 3], total: 3)
+  print(numbers.first() ?? 0)
+  print(change([1, 2], (n) => "n{n}"))
+  print(change(["a", "bb"], (text) => text.length))
+  print(largest([Square(2), Square(3)]))
+  print(count(Node(1, Node(2, Node(3)))))
+}

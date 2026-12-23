@@ -1,0 +1,3 @@
+// expect: There is no function called `closed`
+import { open } from "./parts/lib.an"
+print(closed())

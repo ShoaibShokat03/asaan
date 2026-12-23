@@ -1,4 +1,4 @@
-// expect: `match` has no line for "everything else"
+// expect: A `match` on an enum has no `else`
 enum Pay {
   cash
   card(last4: string)

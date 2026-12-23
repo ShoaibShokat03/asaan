@@ -1,0 +1,3 @@
+// expect: `all` has 2 calls, but there are 3 names
+async fn f(): int { return 1 }
+let (a, b, c) = await all(f(), f())

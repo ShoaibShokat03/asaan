@@ -1,0 +1,544 @@
+// The ready parts of the screen, as HTML. The list with their inputs is in src/style.c, and the
+// compiler calls an_part_<name>(page, classes, the inputs in that order), and an_part_<name>_end
+// after what is inside. An input that was not given is NULL. Texts are borrowed.
+#ifndef AN_PARTS_H
+#define AN_PARTS_H
+#include "icons.h"
+
+#define an_ui (&an_web_now->parts) // where parts are written. Each part goes to `body` at once
+
+static void an_part_done(an_page *p) {
+  if (!an_web_now || p != an_ui) return; // only in tests
+  if (p->body.failed || p->style.failed) an_stop(0, "There is not enough memory");
+  if (p->body.len) an_put(&an_web_now->body, p->body.data, p->body.len);
+  p->body.len = p->style.len = 0;
+  an_web_now->styled |= p->styled;
+  p->styled = false;
+}
+
+static void an_part_put(an_page *p, const char *html) { an_page_put(&p->body, html); }
+static void an_part_safe(an_page *p, const an_str *s) { an_page_safe(&p->body, s->data, s->len); }
+
+static void an_part_close(an_page *p, const char *html) {
+  an_part_put(p, html);
+  an_part_done(p);
+}
+
+// <tag class="kind look">text</tag>
+static void an_part_text_in(an_page *p, const char *tag, const char *kind, const an_str *text) {
+  an_ui_whole(p, tag, kind, NULL, text);
+}
+
+static void an_part_address(an_page *p, const char *name, const an_str *to) {
+  static an_str none = {-1, 1, "#"};
+  an_ui_attribute(p, name, an_web_link_ok(to) ? to : &none);
+}
+
+// `kind` when it is one of the words in `all`, such as " good bad ". Otherwise `normal`.
+static const char *an_part_kind(const an_str *kind, const char *all, const char *normal) {
+  static char word[16];
+  if (!kind || kind->len < 1 || kind->len > 10) return normal;
+  snprintf(word, sizeof word, " %.*s ", (int)kind->len, kind->data);
+  if (strchr(word + 1, ' ') != word + kind->len + 1 || !strstr(all, word)) return normal;
+  word[kind->len + 1] = 0;
+  return word + 1;
+}
+
+static void an_part_icon_svg(an_page *p, const char *name, const char *look, const an_str *label) {
+  const char *path = "";
+  bool turn = !strcmp(name, "arrow") || !strcmp(name, "back"); // points the other way in Arabic and Urdu
+  for (int i = 0; i < AN_ICON_COUNT; i++)
+    if (!strcmp(an_icons[i].name, name)) path = an_icons[i].path;
+  an_ui_start(p, "svg", turn ? "an-icon an-turn" : "an-icon", look);
+  an_part_put(p, " viewBox=\"0 0 24 24\"");
+  if (label && label->len) an_part_put(p, " role=\"img\""), an_ui_attribute(p, "aria-label", label);
+  else an_part_put(p, " aria-hidden=\"true\"");
+  an_part_put(p, "><path d=\"");
+  an_part_put(p, path);
+  an_part_put(p, "\"/></svg>");
+}
+
+// Our own words, for people who hear the page.
+static const char *an_part_word(const char *english) {
+  static const char *const words[][3] = {{"Menu", "مینو", "القائمة"}, {"Close", "بند کریں", "إغلاق"}, {"Dark mode", "گہرا رنگ", "الوضع الداكن"}};
+  int column = !strncmp(an_web_now->language, "ur", 2) ? 1 : !strncmp(an_web_now->language, "ar", 2) ? 2 : 0;
+  for (int i = 0; i < 3; i++)
+    if (!strcmp(words[i][0], english)) return words[i][column];
+  return english;
+}
+
+static bool an_part_same(const an_str *a, const an_str *b) { return b && a->len == b->len && !memcmp(a->data, b->data, (size_t)a->len); }
+
+static int an_part_id(void) { return ++an_web_now->ids; }
+
+static __attribute__((format(printf, 2, 3))) void an_part_format(an_page *p, const char *format, ...) {
+  char b[400];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(b, sizeof b, format, args);
+  va_end(args);
+  an_part_put(p, b);
+}
+
+static void an_part_group(an_page *p, const char *tag, const char *kind, const char *look) {
+  an_ui_start(p, tag, kind, look);
+  an_part_put(p, ">");
+}
+
+static void an_part_image_tag(an_page *p, const char *kind, const char *look, const an_str *src, const an_str *label) {
+  an_ui_start(p, "img", kind, look);
+  an_part_address(p, "src", src);
+  an_ui_attribute(p, "alt", label);
+  an_part_put(p, " loading=\"lazy\" decoding=\"async\">");
+}
+
+// ---------- Places ----------
+
+#define AN_PLACE(name, tag, kind)                                                                              \
+  static void an_part_##name(an_page *p, const char *look) { an_part_group(p, tag, kind, look), an_part_done(p); } \
+  static void an_part_##name##_end(an_page *p) { an_part_close(p, "</" tag ">\n"); }
+AN_PLACE(column, "div", "an-column")
+AN_PLACE(row, "div", "an-row")
+static void an_part_box(an_page *p, const char *look, bool can_drag, bool can_drop, bool has_key) {
+  (void)can_drop;
+  an_ui_start(p, "div", "an-box", look);
+  if (can_drag) an_part_put(p, " draggable=\"true\"");
+  if (has_key) an_part_put(p, " tabindex=\"0\""); // so that it can have the focus
+  an_part_put(p, ">");
+  an_part_done(p);
+}
+static void an_part_box_end(an_page *p) { an_part_close(p, "</div>\n"); }
+AN_PLACE(footer, "footer", "an-footer")
+
+static void an_part_grid(an_page *p, const char *look, int64_t columns) {
+  char kind[24];
+  snprintf(kind, sizeof kind, "an-grid an-n%d", (int)(columns < 1 ? 1 : columns > 6 ? 6 : columns));
+  an_part_group(p, "div", kind, look);
+  an_part_done(p);
+}
+static void an_part_grid_end(an_page *p) { an_part_close(p, "</div>\n"); }
+
+static void an_part_section(an_page *p, const char *look, const an_str *title, const an_str *text, const an_str *id) {
+  an_ui_start(p, "section", "an-section", look);
+  if (id) an_ui_attribute(p, "id", id); // for links such as /#prices
+  an_part_put(p, ">");
+  if (title || text) an_part_put(p, "<div class=\"an-section-head\">");
+  if (title) an_part_text_in(p, "h2", "an-heading", title);
+  if (text) an_part_text_in(p, "p", "an-text", text);
+  if (title || text) an_part_put(p, "</div>");
+  an_part_done(p);
+}
+static void an_part_section_end(an_page *p) { an_part_close(p, "</section>\n"); }
+
+static void an_part_card(an_page *p, const char *look, const an_str *title, const an_str *image, const an_str *label) {
+  an_part_group(p, "article", "an-card", look);
+  if (image) an_part_image_tag(p, "an-image an-cover", NULL, image, label);
+  if (title) an_part_text_in(p, "h3", "an-heading", title);
+  an_part_done(p);
+}
+static void an_part_card_end(an_page *p) { an_part_close(p, "</article>\n"); }
+
+static void an_part_first_title(const an_str *text) { // the title of the page, unless it gives one
+  if (!an_web_now->head.title) an_web_title((an_str *)(uintptr_t)text);
+}
+
+static void an_part_hero(an_page *p, const char *look, const an_str *title, const an_str *text, const an_str *image, const an_str *label) {
+  an_part_first_title(title);
+  an_part_group(p, "section", "an-hero", look);
+  if (image) an_part_image_tag(p, "an-image", NULL, image, label);
+  an_part_put(p, "<div class=\"an-hero-text\">");
+  an_part_text_in(p, "h1", "an-heading", title);
+  if (text) an_part_text_in(p, "p", "an-text", text);
+  an_part_put(p, "<div class=\"an-row\">");
+  an_part_done(p);
+}
+static void an_part_hero_end(an_page *p) { an_part_close(p, "</div></div></section>\n"); }
+
+// On a phone, the browser opens and closes the list by itself (popover).
+static void an_part_menu(an_page *p, const char *look, const an_str *name, const an_str *to) {
+  static an_str home = {-1, 1, "/"};
+  int id = an_part_id();
+  an_part_group(p, "header", "an-menu", look);
+  an_part_put(p, "<a class=\"an-brand\"");
+  an_part_address(p, "href", to ? to : &home);
+  an_part_put(p, ">");
+  an_part_safe(p, name);
+  an_part_format(p, "</a><button class=\"an-button an-menu-button\" type=\"button\" popovertarget=\"an%d\" aria-label=\"%s\">", id, an_part_word("Menu"));
+  an_part_icon_svg(p, "menu", NULL, NULL);
+  an_part_format(p, "</button><nav id=\"an%d\" popover aria-label=\"%s\">", id, an_part_word("Menu"));
+  an_part_done(p);
+}
+static void an_part_menu_end(an_page *p) { an_part_close(p, "</nav></header>\n"); }
+
+// Tabs are radio buttons, so they work with the arrow keys and without JavaScript.
+static void an_part_tabs(an_page *p, const char *look) {
+  int depth = an_web_now->tab_depth++, id = an_part_id();
+  if (depth < 8) an_web_now->tabs[depth] = id;
+  an_part_group(p, "div", "an-tabs", look);
+  an_part_done(p);
+}
+static void an_part_tabs_end(an_page *p) {
+  an_web_now->tab_depth--;
+  an_part_close(p, "</div>\n");
+}
+
+static void an_part_tab(an_page *p, const char *look, const an_str *title) {
+  int depth = an_web_now->tab_depth - 1, *group = &an_web_now->tabs[depth < 0 ? 0 : depth > 7 ? 7 : depth], id = an_part_id();
+  bool first = *group > 0;
+  if (first) *group = -*group;
+  an_part_format(p, "<input class=\"an-tab\" type=\"radio\" name=\"an%d\" id=\"an%d\"%s><label for=\"an%d\">", -*group, id, first ? " checked" : "", id);
+  an_part_safe(p, title);
+  an_part_put(p, "</label>");
+  an_part_group(p, "div", "an-panel", look);
+  an_part_done(p);
+}
+static void an_part_tab_end(an_page *p) { an_part_close(p, "</div>\n"); }
+
+static void an_part_accordion(an_page *p, const char *look, const an_str *title, bool open) {
+  an_ui_start(p, "details", "an-accordion", look);
+  an_part_put(p, open ? " open><summary><span>" : "><summary><span>");
+  an_part_safe(p, title);
+  an_part_put(p, "</span>");
+  an_part_icon_svg(p, "plus", NULL, NULL);
+  an_part_put(p, "</summary><div class=\"an-panel\">");
+  an_part_done(p);
+}
+static void an_part_accordion_end(an_page *p) { an_part_close(p, "</div></details>\n"); }
+
+static void an_part_dialog(an_page *p, const char *look, const an_str *button, const an_str *title) {
+  int id = an_part_id();
+  an_ui_start(p, "button", "an-button", look);
+  an_part_format(p, " type=\"button\" popovertarget=\"an%d\">", id);
+  an_part_safe(p, button);
+  an_part_format(p, "</button><dialog class=\"an-dialog\" id=\"an%d\" popover aria-labelledby=\"an%d-title\"><div class=\"an-dialog-head\"><h2 class=\"an-heading\" id=\"an%d-title\">", id, id, id);
+  an_part_safe(p, title ? title : button);
+  an_part_format(p, "</h2><button class=\"an-button an-close\" type=\"button\" popovertarget=\"an%d\" popovertargetaction=\"hide\" aria-label=\"%s\">", id, an_part_word("Close"));
+  an_part_icon_svg(p, "close", NULL, NULL);
+  an_part_put(p, "</button></div><div class=\"an-panel\">");
+  an_part_done(p);
+}
+static void an_part_dialog_end(an_page *p) { an_part_close(p, "</div></dialog>\n"); }
+
+static void an_part_form(an_page *p, const char *look, const an_str *to, const an_str *method, bool has_submit) {
+  an_ui_start(p, "form", "an-form", look);
+  if (to) an_part_address(p, "action", to);
+  an_part_format(p, " method=\"%s\">", has_submit ? "dialog" : an_part_kind(method, " get post ", "post"));
+  an_part_done(p);
+}
+static void an_part_form_end(an_page *p) { an_part_close(p, "</form>\n"); }
+
+// ---------- Content ----------
+
+static void an_part_heading(an_page *p, const char *look, const an_str *text, int64_t level) {
+  char tag[3] = {'h', (char)('0' + (level < 1 ? 1 : level > 6 ? 6 : level)), 0};
+  an_part_first_title(text);
+  an_ui_whole(p, tag, "an-heading", look, text);
+  an_part_close(p, "\n");
+}
+
+static void an_part_text(an_page *p, const char *look, const an_str *text) {
+  an_ui_whole(p, "p", "an-text", look, text);
+  an_part_close(p, "\n");
+}
+
+static void an_part_link(an_page *p, const char *look, const an_str *text, const an_str *to, const an_str *kind) {
+  const char *k = an_part_kind(kind, " main button ", "");
+  an_ui_start(p, "a", !*k ? "an-link" : !strcmp(k, "main") ? "an-link an-button an-main" : "an-link an-button", look);
+  an_part_address(p, "href", to);
+  if (an_part_same(to, an_web_now->request->path)) an_part_put(p, " aria-current=\"page\"");
+  an_part_put(p, ">");
+  an_part_safe(p, text);
+  an_part_close(p, "</a>\n");
+}
+
+static void an_part_button(an_page *p, const char *look, const an_str *text, const an_str *kind, bool disabled, bool has_click) {
+  const char *k = an_part_kind(kind, " main plain danger ", "");
+  an_ui_start(p, "button", !*k ? "an-button" : !strcmp(k, "main") ? "an-button an-main" : !strcmp(k, "plain") ? "an-button an-plain" : "an-button an-danger", look);
+  an_part_format(p, " type=\"%s\"%s>", has_click ? "button" : "submit", disabled ? " disabled=\"\"" : "");
+  an_part_safe(p, text);
+  an_part_close(p, "</button>\n");
+}
+
+static void an_part_image(an_page *p, const char *look, const an_str *src, const an_str *label) {
+  an_part_image_tag(p, "an-image", look, src, label);
+  an_part_close(p, "\n");
+}
+
+static void an_part_video(an_page *p, const char *look, const an_str *src, const an_str *label) {
+  an_ui_start(p, "video", "an-video", look);
+  an_part_address(p, "src", src);
+  an_ui_attribute(p, "aria-label", label);
+  an_part_close(p, " controls playsinline preload=\"metadata\"></video>\n");
+}
+
+static void an_part_icon(an_page *p, const char *look, const an_str *name, const an_str *label) {
+  char word[16];
+  snprintf(word, sizeof word, "%.*s", (int)(name->len > 15 ? 15 : name->len), name->data);
+  an_part_icon_svg(p, word, look, label);
+  an_part_close(p, "\n");
+}
+
+#define AN_MOODS " info good warning bad "
+static const char *an_part_mood(char out[32], const char *kind, const an_str *mood) {
+  snprintf(out, 32, "%s an-%s", kind, an_part_kind(mood, AN_MOODS, "info"));
+  return out;
+}
+
+static void an_part_badge(an_page *p, const char *look, const an_str *text, const an_str *kind) {
+  char b[32];
+  an_ui_whole(p, "span", an_part_mood(b, "an-badge", kind), look, text);
+  an_part_close(p, "\n");
+}
+
+static void an_part_alert(an_page *p, const char *look, const an_str *text, const an_str *kind) {
+  char b[32];
+  const char *mood = an_part_kind(kind, AN_MOODS, "info");
+  const char *icon = !strcmp(mood, "good") ? "check" : !strcmp(mood, "info") ? "info" : "warning";
+  an_ui_start(p, "div", an_part_mood(b, "an-alert", kind), look);
+  an_part_format(p, " role=\"%s\">", *icon == 'w' ? "alert" : "status");
+  an_part_icon_svg(p, icon, NULL, NULL);
+  an_part_put(p, "<span>");
+  an_part_safe(p, text);
+  an_part_close(p, "</span></div>\n");
+}
+
+// A picture, or the first letters of the name.
+static void an_part_avatar(an_page *p, const char *look, const an_str *name, const an_str *image) {
+  if (image) {
+    an_part_image_tag(p, "an-avatar", look, image, name);
+    an_part_close(p, "\n");
+    return;
+  }
+  int64_t starts[2] = {0, -1};
+  while (starts[0] < name->len && name->data[starts[0]] == ' ') starts[0]++;
+  for (int64_t i = starts[0] + 1; i < name->len; i++)
+    if (name->data[i - 1] == ' ' && name->data[i] != ' ') starts[1] = i;
+  an_ui_start(p, "span", "an-avatar", look);
+  an_part_put(p, " role=\"img\"");
+  an_ui_attribute(p, "aria-label", name);
+  an_part_put(p, ">");
+  for (int i = 0; i < 2; i++)
+    if (starts[i] >= 0 && starts[i] < name->len) {
+      int size = an_utf8_size(name->data + starts[i], name->len - starts[i]);
+      an_page_safe(&p->body, name->data + starts[i], size ? size : 1);
+    }
+  an_part_close(p, "</span>\n");
+}
+
+static void an_part_progress(an_page *p, const char *look, double value, const an_str *label, double max) {
+  if (!(max > 0)) max = 100;
+  if (!(value > 0)) value = 0;
+  if (value > max) value = max;
+  an_ui_start(p, "label", "an-progress", look);
+  an_part_put(p, "><span class=\"an-label\">");
+  an_part_safe(p, label);
+  an_part_format(p, "</span><progress max=\"%.10g\" value=\"%.10g\"></progress></label>\n", max, value);
+  an_part_done(p);
+}
+
+static const an_str *const *an_part_texts(const an_list *l) { return (const an_str *const *)(const void *)l->data; }
+
+static bool an_part_is_number(const an_str *s) {
+  bool digit = false;
+  for (int64_t i = 0; i < s->len; i++) {
+    digit |= s->data[i] >= '0' && s->data[i] <= '9';
+    if (!s->data[i] || !strchr("0123456789.,-+% ", s->data[i])) return false;
+  }
+  return digit;
+}
+
+// A column is on the other side when all its values are numbers.
+static bool an_part_number_column(const an_list *rows, int64_t column) {
+  const an_list *const *all = (const an_list *const *)(const void *)rows->data;
+  for (int64_t i = 0; i < rows->len; i++)
+    if (column < all[i]->len && !an_part_is_number(an_part_texts(all[i])[column])) return false;
+  return rows->len > 0;
+}
+
+static void an_part_table(an_page *p, const char *look, const an_list *columns, const an_list *rows, const an_str *label) {
+  const an_list *const *all = (const an_list *const *)(const void *)rows->data;
+  an_part_group(p, "div", "an-table", look);
+  an_part_put(p, "<table>");
+  if (label) an_part_put(p, "<caption>"), an_part_safe(p, label), an_part_put(p, "</caption>");
+  an_part_put(p, "<thead><tr>");
+  for (int64_t k = 0; k < columns->len; k++) {
+    an_part_put(p, an_part_number_column(rows, k) ? "<th scope=\"col\" class=\"an-number\">" : "<th scope=\"col\">");
+    an_part_safe(p, an_part_texts(columns)[k]);
+    an_part_put(p, "</th>");
+  }
+  an_part_put(p, "</tr></thead><tbody>");
+  for (int64_t i = 0; i < rows->len; i++) {
+    an_part_put(p, "<tr>");
+    for (int64_t k = 0; k < all[i]->len; k++) {
+      const an_str *s = an_part_texts(all[i])[k];
+      an_part_put(p, an_part_is_number(s) ? "<td class=\"an-number\">" : "<td>");
+      an_part_safe(p, s);
+      an_part_put(p, "</td>");
+    }
+    an_part_put(p, "</tr>");
+  }
+  an_part_close(p, "</tbody></table></div>\n");
+}
+
+static void an_part_number(an_page *p, double n) {
+  an_str *s = an_text_float(n);
+  an_part_safe(p, s);
+  an_release(s);
+}
+
+// Bars are a table with a line in each row, so that everyone can read the numbers.
+static void an_part_chart(an_page *p, const char *look, const an_list *names, const an_list *values, const an_str *label, const an_str *kind) {
+  const double *v = (const double *)(const void *)values->data;
+  int64_t count = names->len < values->len ? names->len : values->len;
+  double most = 0, least = 0;
+  for (int64_t i = 0; i < count; i++) {
+    if (v[i] > most) most = v[i];
+    if (v[i] < least) least = v[i];
+  }
+  double size = most - least > 0 ? most - least : 1;
+  an_part_group(p, "figure", "an-chart", look);
+  an_part_put(p, "<figcaption>");
+  an_part_safe(p, label);
+  an_part_put(p, "</figcaption>");
+  if (count > 1 && !strcmp(an_part_kind(kind, " bar line ", "bar"), "line")) {
+    an_part_put(p, "<svg class=\"an-line\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"");
+    for (int64_t i = 0; i < count; i++) {
+      an_part_safe(p, an_part_texts(names)[i]);
+      an_part_put(p, " ");
+      an_part_number(p, v[i]);
+      an_part_put(p, i + 1 < count ? ", " : "\"><polyline points=\"");
+    }
+    for (int64_t i = 0; i < count; i++) an_part_format(p, "%.2f,%.2f ", 100.0 * (double)i / (double)(count - 1), 96 - 92 * ((v[i] - least) / size));
+    an_part_put(p, "\"/></svg><div class=\"an-ends\" aria-hidden=\"true\">");
+    for (int64_t i = 0; i < count; i += count - 1) {
+      an_part_put(p, "<span>");
+      an_part_safe(p, an_part_texts(names)[i]);
+      an_part_put(p, ": ");
+      an_part_number(p, v[i]);
+      an_part_put(p, "</span>");
+    }
+    an_part_put(p, "</div>");
+  } else {
+    an_part_put(p, "<table>");
+    for (int64_t i = 0; i < count; i++) {
+      an_part_put(p, "<tr><th scope=\"row\">");
+      an_part_safe(p, an_part_texts(names)[i]);
+      an_part_format(p, "</th><td><svg class=\"an-bar\" height=\"14\" aria-hidden=\"true\"><rect width=\"%.2f%%\" height=\"14\" rx=\"4\"/></svg></td><td>", v[i] > 0 ? 100 * v[i] / (most > 0 ? most : 1) : 0.0);
+      an_part_number(p, v[i]);
+      an_part_put(p, "</td></tr>");
+    }
+    an_part_put(p, "</table>");
+  }
+  an_part_close(p, "</figure>\n");
+}
+
+// ---------- Inputs ----------
+
+static void an_part_flags(an_page *p, const an_str *name, bool required, bool disabled) {
+  if (name) an_ui_attribute(p, "name", name);
+  if (required) an_part_put(p, " required");
+  if (disabled) an_part_put(p, " disabled=\"\"");
+}
+
+static void an_part_field(an_page *p, const char *tag, const char *look, const an_str *label) {
+  an_part_group(p, tag, "an-field", look);
+  if (*tag == 'f') an_part_text_in(p, "legend", "an-label", label);
+  else an_part_text_in(p, "span", "an-label", label);
+}
+
+static void an_part_input(an_page *p, const char *look, const an_str *label, const an_str *name, const an_str *type, const an_str *value, const an_str *placeholder, bool required, bool disabled, bool has_key) {
+  (void)has_key;
+  const char *t = an_part_kind(type, " text email password search tel url number date time ", "text");
+  bool secret = !strcmp(t, "password");
+  an_part_field(p, "label", look, label);
+  an_part_format(p, "<input class=\"an-input\" type=\"%s\"%s", t, !strcmp(t, "number") ? " step=\"any\"" : "");
+  an_part_flags(p, name, required, disabled);
+  if (placeholder) an_ui_attribute(p, "placeholder", placeholder);
+  if (value && !secret) an_ui_attribute(p, "value", value);
+  an_part_close(p, "></label>\n");
+}
+
+static void an_part_textarea(an_page *p, const char *look, const an_str *label, const an_str *name, const an_str *value, const an_str *placeholder, int64_t rows, bool required, bool disabled, bool has_key) {
+  (void)has_key;
+  an_part_field(p, "label", look, label);
+  an_part_format(p, "<textarea class=\"an-input\" rows=\"%d\"", (int)(rows < 1 ? 1 : rows > 50 ? 50 : rows));
+  an_part_flags(p, name, required, disabled);
+  if (placeholder) an_ui_attribute(p, "placeholder", placeholder);
+  an_part_put(p, ">\n"); // browsers skip this first new line, and not one of the value
+  if (value) an_part_safe(p, value);
+  an_part_close(p, "</textarea></label>\n");
+}
+
+static void an_part_select(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_str *value, bool required, bool disabled) {
+  an_part_field(p, "label", look, label);
+  an_part_put(p, "<select class=\"an-input\"");
+  an_part_flags(p, name, required, disabled);
+  an_part_put(p, required && !value ? "><option value=\"\"></option>" : ">"); // then the visitor must choose
+  for (int64_t i = 0; i < options->len; i++) {
+    const an_str *s = an_part_texts(options)[i];
+    an_part_put(p, an_part_same(s, value) ? "<option selected>" : "<option>");
+    an_part_safe(p, s);
+    an_part_put(p, "</option>");
+  }
+  an_part_close(p, "</select></label>\n");
+}
+
+static void an_part_radio(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_str *value, bool required, bool disabled) {
+  char own[24];
+  snprintf(own, sizeof own, "an%d", name ? 0 : an_part_id()); // without a name, more than one could be picked
+  an_str *group = name ? NULL : an_from_c(own);
+  an_part_field(p, "fieldset", look, label);
+  an_part_put(p, "<div class=\"an-options\">");
+  for (int64_t i = 0; i < options->len; i++) {
+    const an_str *s = an_part_texts(options)[i];
+    an_part_put(p, "<label class=\"an-check\"><input class=\"an-checkbox\" type=\"radio\"");
+    an_part_flags(p, name ? name : group, required, disabled);
+    an_ui_attribute(p, "value", s);
+    an_part_put(p, an_part_same(s, value) ? " checked><span>" : "><span>");
+    an_part_safe(p, s);
+    an_part_put(p, "</span></label>");
+  }
+  if (group) an_release(group);
+  an_part_close(p, "</div></fieldset>\n");
+}
+
+static void an_part_check(an_page *p, const char *kind, const char *look, const char *input, const an_str *label, const an_str *name, bool checked, bool required, bool disabled) {
+  an_part_group(p, "label", kind, look);
+  an_part_put(p, input);
+  an_part_flags(p, name, required, disabled);
+  an_part_put(p, checked ? " checked=\"\"><span>" : "><span>");
+  an_part_safe(p, label);
+  an_part_close(p, "</span></label>\n");
+}
+static void an_part_checkbox(an_page *p, const char *look, const an_str *label, const an_str *name, bool checked, bool required, bool disabled) {
+  an_part_check(p, "an-check", look, "<input class=\"an-checkbox\" type=\"checkbox\"", label, name, checked, required, disabled);
+}
+static void an_part_switch(an_page *p, const char *look, const an_str *label, const an_str *name, bool checked, bool disabled) {
+  an_part_check(p, "an-check an-switch", look, "<input type=\"checkbox\" role=\"switch\"", label, name, checked, false, disabled);
+}
+
+// ---------- The page ----------
+
+static void an_part_darkMode(an_page *p, const char *look, const an_str *label) {
+  an_ui_start(p, "button", "an-button an-dark", look);
+  an_part_put(p, " type=\"button\" aria-label=\"");
+  if (label) an_part_safe(p, label);
+  else an_part_put(p, an_part_word("Dark mode"));
+  an_part_put(p, "\">");
+  an_part_icon_svg(p, "moon", "an-moon", NULL);
+  an_part_icon_svg(p, "sun", "an-sun", NULL);
+  an_part_close(p, "</button>\n");
+}
+
+// The language of the page, such as "ur". Then Arabic, Urdu and others go from right to left.
+static void an_part_language(an_page *p, const char *look, const an_str *code) {
+  (void)look;
+  p->style.len = 0;
+  if (an_web_now->language_chosen) return; // with setLanguage. What the browser asks for counts less than what the page says
+  bool ok = code->len >= 2 && code->len < (int64_t)sizeof an_web_now->language;
+  for (int64_t i = 0; i < code->len && ok; i++) ok = (code->data[i] >= 'a' && code->data[i] <= 'z') || (code->data[i] >= 'A' && code->data[i] <= 'Z') || (code->data[i] >= '0' && code->data[i] <= '9') || (code->data[i] == '-' && i);
+  if (ok) snprintf(an_web_now->language, sizeof an_web_now->language, "%.*s", (int)code->len, code->data);
+  if (ok) an_web_now->translated = an_language_find(an_str_view(code)) + 1; // for t"..."
+}
+
+#endif

@@ -1,0 +1,6 @@
+// expect: must come before what the page shows
+page "/" () allow public {
+  text("a")
+  state a = 5
+  text("{a}")
+}

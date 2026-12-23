@@ -1,0 +1,4 @@
+// expect: `offline "/"` is there twice
+offline "/"
+offline "/"
+page "/" () allow public { text("a") }

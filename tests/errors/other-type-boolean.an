@@ -1,0 +1,3 @@
+// expect: Write: bool
+let x: boolean = true
+print(x)

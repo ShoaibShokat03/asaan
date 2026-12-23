@@ -1,0 +1,2 @@
+// expect: null
+page "/" (a: string?) allow public { stylesheet(css".b { color: {{a}} }") }

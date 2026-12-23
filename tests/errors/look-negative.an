@@ -1,0 +1,2 @@
+// expect: `margin` must be from 0 to 10000
+style a { margin: -2 }

@@ -1,0 +1,2 @@
+// expect: `status` cannot be used in a `socket`
+socket "/chat" (message: string) allow public { message { status(201) } }

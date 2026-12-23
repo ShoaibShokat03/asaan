@@ -1,0 +1,3 @@
+// expect: `all` gives more than one value
+async fn f(): int { return 1 }
+let a = await all(f(), f())

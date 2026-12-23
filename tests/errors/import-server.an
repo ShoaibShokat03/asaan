@@ -1,0 +1,2 @@
+// expect: must start with `./`
+import { a } from "//server/share/a.an"

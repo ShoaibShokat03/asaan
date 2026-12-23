@@ -1,0 +1,8 @@
+// expect: times
+enum Size {
+  small
+  large
+  fn label(times: int): string { return match this { small => "S"
+    large => "L" } }
+}
+print(Size.small.label())

@@ -1,0 +1,9 @@
+// expect: There is no table called `note`
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(sql"select * from note") catch []

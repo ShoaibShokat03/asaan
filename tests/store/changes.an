@@ -1,0 +1,30 @@
+// Used by the fuzzer: every kind of line in a table, and changes.
+class Team {
+  id: int
+  name: string
+}
+class Task {
+  id: int
+  teamId: int
+  title: string
+  done: bool = false
+  madeAt: string
+}
+table teams of Team { id: auto }
+table tasks of Task {
+  id: auto
+  teamId: references teams
+  title: was name, max 50
+  madeAt: now, index, max 30
+  notes: removed
+  index(teamId, done)
+  unique(teamId, title)
+}
+change "1 no empty titles" {
+  try await db.run(sql"update tasks set title = {"?"} where title = ''")
+}
+let tasks = await db.all<Task>(sql"""
+  select t.* from tasks t join teams on teams.id = t.team_id
+  where teams.name = {"a"} and t.id in {[1, 2]}
+""", sort: "-title", sortable: ["title", "id"], page: 1, size: 10) catch []
+print(tasks.length)

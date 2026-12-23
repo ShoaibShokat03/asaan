@@ -1,0 +1,4 @@
+// expect: `page 404` is for the whole website
+group "/admin" allow public {
+  page 404 () { heading("Not here") }
+}

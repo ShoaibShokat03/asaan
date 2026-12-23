@@ -1,0 +1,4 @@
+// expect: A page cannot be in a group with `allow token`
+group "/v1" allow token {
+  page "/" () { heading("Hello") }
+}

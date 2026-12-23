@@ -1,0 +1,3 @@
+// expect: Write it in a page: page "/" () allow public
+fn show() { heading("Hi") }
+show()

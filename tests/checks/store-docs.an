@@ -1,0 +1,71 @@
+// The examples of docs/store.md.
+class Person {
+  id: int
+  name: string
+}
+class Bill {
+  id: int
+  personId: int
+  title: string
+  price: decimal
+  tags: [string] = []
+  createdAt: string
+}
+class Line {
+  title: string
+  personName: string
+}
+table people of Person { id: auto }
+table bills of Bill {
+  id: auto
+  personId: references people
+  title: max 100
+  createdAt: now, index, max 30
+  unique(personId, title)
+}
+change "2026-03 no empty titles" {
+  try await db.run(sql"update bills set title = {"?"} where title = ''")
+}
+async fn seed() fails {
+  try await db.insert<Person>(name: "Ali")
+}
+test "people" {
+  try await seed()
+  expect(try await db.count<Person>() == 1)
+}
+test "everyday" {
+  let ali = try await db.insert<Person>(name: "Ali")
+  try await db.insert<Bill>(personId: ali.id, title: "Desk", price: 99.5)
+  let bill = try await db.one<Bill>(1)
+  expect(bill?.title == "Desk")
+  let all = try await db.all<Bill>()
+  let some = try await db.all<Bill>(sql"select * from bills where price > {50} order by id")
+  expect(all.length == 1 && some.length == 1)
+  let changed = try await db.update<Bill>(1, price: 80)
+  expect(changed == 1)
+  try await db.update<Bill>(sql"person_id = {ali.id}", tags: ["home"])
+  let many = try await db.count<Bill>(sql"person_id = {ali.id}")
+  let total = try await db.sum<Bill>("price")
+  expect(many == 1 && total == 80)
+  let sort = "-price"
+  let page = 1
+  let id = ali.id
+  let bills = try await db.all<Bill>(sql"select * from bills where person_id = {id}",
+    sort: sort, sortable: ["createdAt", "price"], page: page, size: 20)
+  let ids = bills.map((b) => b.personId)
+  let people = try await db.all<Person>(sql"select * from people where id in {ids}")
+  expect(people.length == 1)
+  let lines = try await db.all<Line>(sql"""
+    select bills.title, people.name as person_name
+    from bills join people on people.id = bills.person_id
+  """)
+  expect(lines[0].personName == "Ali")
+  try await db.delete<Bill>(1)
+}
+test "transaction" {
+  let bill = try await db.transaction {
+    let ali = try await db.insert<Person>(name: "Ali")
+    try await db.insert<Bill>(personId: ali.id, title: "Desk", price: 99.5)
+  }
+  expect(bill.title == "Desk")
+}

@@ -1,0 +1,2 @@
+// expect: `http` has nothing called `remove`
+let a = await http.remove("http://a.example/") catch err { return }

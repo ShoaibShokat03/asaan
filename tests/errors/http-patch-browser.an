@@ -1,0 +1,9 @@
+// expect: `http` only works on the server
+page "/" () allow public {
+  state name = ""
+  button("Send", onClick: async () => {
+    let reply = await http.patch("http://a.example/", "x") catch err { return }
+    name = reply.text
+  })
+  text(name)
+}

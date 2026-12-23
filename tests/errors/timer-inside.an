@@ -1,0 +1,8 @@
+// expect: `timer` can only be used directly inside a `page` or `view`
+page "/" () allow public {
+  state n = 0
+  if n == 0 {
+    timer 1000 { n += 1 }
+  }
+  text("{n}")
+}

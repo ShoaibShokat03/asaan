@@ -1,0 +1,4 @@
+// expect: Say who can use this, with `allow`
+group "/admin" {
+  page "/" () { heading("Hello") }
+}

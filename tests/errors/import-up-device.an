@@ -1,0 +1,2 @@
+// expect: Windows does not allow
+import { a } from "./con/../x.an"

@@ -1,0 +1,9 @@
+// expect: `page` and `size` belong together
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(page: 1) catch []

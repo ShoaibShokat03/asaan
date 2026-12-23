@@ -1,0 +1,4 @@
+// expect: This must be `int`, but it is `string`
+fn main() {
+  print(Set([1]).joined(Set(["a"])))
+}

@@ -1,0 +1,5 @@
+// a comment
+export fn stops(n: int): int {
+  return div(1, n)
+}
+export fn fails(): int fails { fail "from the other file" }

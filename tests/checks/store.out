@@ -1,0 +1,12 @@
+ok    insert, time, json and enum
+ok    count and sum
+ok    lists, joins and many
+ok    sort and pages
+ok    update and delete
+ok    transaction
+ok    a transaction in a transaction
+  line 155: stopped with an error: Position 5 is not in this list. Its positions are 0 to 0
+FAIL  stops in a transaction
+ok    undone after the stop
+
+8 passed, 1 failed

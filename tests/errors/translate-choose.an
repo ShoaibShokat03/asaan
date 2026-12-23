@@ -1,0 +1,6 @@
+// expect: `setLanguage` can only be used in an event or an `api`
+translate "ur" { "Welcome" => "a" }
+page "/" () allow public {
+  setLanguage("ur")
+  text(t"Welcome")
+}

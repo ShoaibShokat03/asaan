@@ -1,0 +1,2 @@
+// expect: is in the path, so it cannot be `[int]`
+api GET "/a/{n}" (n: [int]) allow public { }

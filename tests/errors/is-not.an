@@ -1,0 +1,5 @@
+// expect: `is not` cannot be used here
+class Animal { name: string }
+class Dog extends Animal { tricks: int }
+fn f(a: Animal) { if a is not Dog { print("x") } }
+f(Animal("Tom"))

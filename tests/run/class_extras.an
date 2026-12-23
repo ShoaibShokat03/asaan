@@ -1,0 +1,132 @@
+// `with`, let { }, functions in enums, conditions in match, get, static fn and type.
+type UserId = int
+type Names = [string]
+
+class User {
+  name: string
+  age: int = 30
+  var tags: Names = []
+  private visits: int = 0
+
+  get adult: bool { return this.age >= 18 }
+  get label: string { return "{this.name} ({this.age})" }
+
+  fn visited(): User { return this with { visits: this.visits + 1 } }
+  fn count(): int { return this.visits }
+  static fn guest(id: UserId = 7): User { return User("Guest {id}") }
+}
+
+class Admin extends User {
+  level: int = 1
+  override get label: string { return "admin {this.name}" }
+}
+
+interface Shape {
+  get area: int
+}
+
+class Box implements Shape {
+  width: int
+  height: int
+  get area: int { return this.width * this.height }
+  static fn square(size: int): Box { return Box(size, size) }
+  static fn unit(): Box { return Box.square(1) }
+}
+
+enum Size {
+  small
+  large
+  fn label(): string { return match this { small => "S"
+    large => "L" } }
+  fn repeated(times: int, end: string = "!"): string { return "{this.label().repeat(times)}{end}" }
+}
+
+enum Payment {
+  card(name: string)
+  cash
+  fn text(): string {
+    return match this {
+      card(name) if name != "" && name.length < 10 => "card of {name}"
+      card(name) if name != "" => "card of a long name"
+      card(name) => "No name"
+      cash => "Cash"
+    }
+  }
+}
+
+fn grade(points: int, extra: bool): string {
+  return match points {
+    10 if extra => "best"
+    10 => "ten"
+    7, 8 if extra => "good and more"
+    7, 8 => "good"
+    else => "other"
+  }
+}
+
+fn long(name: string?): string {
+  return match name {
+    null => "none"
+    "Ali" if name.length == 3 => "Ali!"
+    else => name
+  }
+}
+
+fn show(s: Shape) { print(s.area) }
+
+let user = User("Sara", tags: ["a"])
+let older = user with { age: 31, name: "Zara" }
+print(user.label)
+print(older.label)
+older.tags.add("b")
+print(user.tags.length)
+print(older.tags.length)
+print(user.visited().visited().count())
+print(user.adult)
+
+let admin: User = Admin("Omar", level: 5)
+let changed = admin with {
+  age: 12
+}
+print(changed.label)
+print(changed.adult)
+if changed is Admin { print(changed.level) }
+
+let { name, age } = older
+print("{name} {age}")
+var { width, height } = Box.square(3)
+width += 1
+print(width * height)
+print(User.guest().label)
+print(User.guest(9).count())
+show(Box.unit())
+print(Box(2, 5).area)
+
+for size in Size.all { print(size.label()) }
+print(Size.large.repeated(3))
+print(Size.small.repeated(2, end: "?"))
+print(Payment.card("Ali").text())
+print(Payment.card("A very long name").text())
+print(Payment.card("").text())
+print(Payment.cash.text())
+print(grade(10, true))
+print(grade(10, false))
+print(grade(8, true))
+print(grade(7, false))
+print(grade(1, true))
+print(long(null))
+print(long("Ali"))
+print(long("Omar"))
+
+match Payment.card("x") {
+  card(holder) if holder == "y" => print("y")
+  card(holder) => print("not y")
+  cash => print("Cash")
+}
+
+// These words are still normal names.
+let type = "t"
+let with = "w"
+let get = "g"
+let static = "s"
+print("{type}{with}{get}{static}")

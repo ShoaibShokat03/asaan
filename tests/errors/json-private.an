@@ -1,0 +1,7 @@
+// expect: its field `key` is private
+class A {
+  id: int
+  private key: string
+  fn show(): string { return this.key }
+}
+let a = try json.parse<A>("")

@@ -1,0 +1,6 @@
+// expect: name ?? ...
+fn f(name: string?) {
+  let b = name || "x"
+  print("{b}")
+}
+f("a")

@@ -1,0 +1,7 @@
+// expect: `match` cannot be used with `[int]`
+fn main() {
+  match [1, 2] {
+    1 => print("OK")
+    else => print("Other")
+  }
+}

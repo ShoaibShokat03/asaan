@@ -1,0 +1,10 @@
+// expect: A field with `now` must be a `time`, a `string` or an `int`
+class Note {
+  id: int
+  text: string
+  tags: [string]
+}
+table notes of Note {
+  id: auto
+  tags: now
+}

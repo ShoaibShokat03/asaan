@@ -1,0 +1,2 @@
+// expect: Did you mean `columns`?
+page "/" () allow public { grid(colums: 3) { } }

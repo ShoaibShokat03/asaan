@@ -1,0 +1,2 @@
+// expect: "red" is not a color
+style a { color: "red" }

@@ -1,0 +1,8 @@
+// expect: This value is not used
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+api POST "/a" (p: string) fails allow public { try await auth.check(p, null, login: p) }

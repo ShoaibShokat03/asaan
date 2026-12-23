@@ -1,0 +1,9 @@
+// expect: Pages need rows in a fixed order
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(sql"select * from notes", page: 1, size: 10) catch []

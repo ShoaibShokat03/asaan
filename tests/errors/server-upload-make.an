@@ -1,0 +1,2 @@
+// expect: There is no function called `Upload`
+let a = Upload("a", 1)

@@ -1,0 +1,5 @@
+// expect: This must be `string`, but it is `int`
+page "/" () allow public {
+  state last = ""
+  box(draggable: 5, onDrop: (id) => { last = id }) { text(last) }
+}

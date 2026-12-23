@@ -1,0 +1,332 @@
+// cache.get("top", minutes: 10, () => loadTop()): keeps a value for all visitors.
+// Every request has its own memory, which is freed at its end. So the value is written into one block of
+// bytes that belongs to nobody, and every reader makes new values from it. All of this runs on one thread.
+#ifndef AN_CACHE_H
+#define AN_CACHE_H
+#include "values.h"
+#include "task.h"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+
+#define AN_CACHE_ALL (64 << 20) // for everything together. When it is full, the oldest values go
+#define AN_CACHE_ONE (16 << 20) // a bigger value is given, but not kept
+#define AN_CACHE_DEEP 1000
+#define AN_CACHE_PLACES 4096
+
+typedef struct an_cache_item {
+  struct an_cache_item *next;           // with the same place in an_cache.places
+  struct an_cache_item *newer, *older;  // only when it has a value
+  const an_type *type;
+  an_task *loader;                      // this task is making the value now. NULL: it is there
+  bool forget;                          // cache.remove or cache.clear was called while it was being made
+  int64_t until, size;
+  int minutes;
+  char *data;
+  uint64_t hash;
+  int64_t key_len;
+  char key[];
+} an_cache_item;
+
+typedef struct an_cache_wait { // a task that waits until another has made the value
+  struct an_cache_wait *next;
+  an_task *task;
+  const an_cache_item *item;
+} an_cache_wait;
+
+static struct {
+  an_cache_item *places[AN_CACHE_PLACES], *newest, *oldest;
+  int64_t size;
+  an_cache_wait *waits;
+} an_cache;
+
+// ---------- A value as bytes ----------
+
+// False: it is too big or too deep to keep. The type of an object is that of the object itself, which can be a child class.
+static bool an_cache_write(an_bytes *b, const an_type *t, const void *place, int depth, int line) {
+  bool here = !an_is_null(t, place), ok = true;
+  if (depth > AN_CACHE_DEEP || b->len > AN_CACHE_ONE || !an_grow_add(b, &here, sizeof here)) return false;
+  if (!here) return true;
+  place = an_inside(t, place);
+  const void *p = t->kind >= AN_TEXT ? *(void *const *)place : NULL;
+  switch (t->kind) {
+    case AN_BOOL: return an_grow_add(b, place, sizeof(bool));
+    case AN_INT: case AN_TIME: return an_grow_add(b, place, sizeof(int64_t));
+    case AN_FLOAT: return an_grow_add(b, place, sizeof(double));
+    case AN_DECIMAL: return an_grow_add(b, place, sizeof(an_dec));
+    case AN_TEXT: {
+      const an_str *s = p;
+      return s->len <= AN_CACHE_ONE && an_grow_add(b, &s->len, sizeof s->len) && an_grow_add(b, s->data, s->len);
+    }
+    case AN_LIST: {
+      const an_list *l = p;
+      ok = an_grow_add(b, &l->len, sizeof l->len);
+      for (int64_t i = 0; ok && i < l->len; i++) ok = an_cache_write(b, t->item, l->data + (size_t)i * t->item->size, depth + 1, line);
+      return ok;
+    }
+    case AN_MAP: {
+      const an_map *m = p;
+      ok = an_grow_add(b, &m->len, sizeof m->len);
+      for (int64_t i = 0; ok && i < m->used; i++)
+        if (m->hashes[i]) ok = an_cache_write(b, t->key, &m->keys[i], depth + 1, line) && an_cache_write(b, t->item, m->values + (size_t)i * t->item->size, depth + 1, line);
+      return ok;
+    }
+    case AN_ENUM: {
+      const an_enum *e = p;
+      const an_choice *c = &t->choices[e->choice];
+      ok = an_grow_add(b, &e->choice, sizeof e->choice);
+      for (int i = 0; ok && i < c->field_count; i++) ok = an_cache_write(b, c->fields[i].type, (const char *)e + c->fields[i].offset, depth + 1, line);
+      return ok;
+    }
+    case AN_OBJECT: {
+      const an_type *own = ((const an_head *)p)->type;
+      ok = an_grow_add(b, &own, sizeof own);
+      if (own->missing == an_json_mark) { // only its own part of the text
+        const an_json_part *j = p;
+        int64_t len = j->text ? j->len : -1;
+        return ok && len <= AN_CACHE_ONE && an_grow_add(b, &len, sizeof len) && (len < 0 || an_grow_add(b, j->text->data + j->from, len));
+      }
+      for (int i = 0; ok && i < own->field_count; i++) ok = an_cache_write(b, own->fields[i].type, (const char *)p + own->fields[i].offset, depth + 1, line);
+      return ok;
+    }
+    default: an_stop(line, "A function cannot be kept with `cache.get`"); // inside an object of a child class
+  }
+}
+
+static void an_cache_take(const char **from, void *to, size_t size) {
+  memcpy(to, *from, size);
+  *from += size;
+}
+
+static an_str *an_cache_take_text(const char **from, int64_t len) {
+  an_str *s = an_new_text(len);
+  if (len) an_cache_take(from, s->data, (size_t)len);
+  return s;
+}
+
+// `place` must be filled with zeros. What was written is always complete.
+static void an_cache_read(const char **from, const an_type *t, void *place) {
+  bool here;
+  an_cache_take(from, &here, sizeof here);
+  if (!here) return;
+  void *inside = (void *)an_inside(t, place);
+  if (t->maybe && t->kind < AN_TEXT) *(bool *)place = true;
+  switch (t->kind) {
+    case AN_BOOL: an_cache_take(from, inside, sizeof(bool)); break;
+    case AN_INT: case AN_TIME: an_cache_take(from, inside, sizeof(int64_t)); break;
+    case AN_FLOAT: an_cache_take(from, inside, sizeof(double)); break;
+    case AN_DECIMAL: an_cache_take(from, inside, sizeof(an_dec)); break;
+    case AN_TEXT: {
+      int64_t len;
+      an_cache_take(from, &len, sizeof len);
+      *(an_str **)place = an_cache_take_text(from, len);
+      break;
+    }
+    case AN_LIST: {
+      int64_t len;
+      size_t size = t->item->size;
+      an_cache_take(from, &len, sizeof len);
+      an_list *l = an_new_list(t, len);
+      if (len) memset(l->data, 0, (size_t)len * size);
+      for (; l->len < len; l->len++) an_cache_read(from, t->item, l->data + (size_t)l->len * size);
+      *(an_list **)place = l;
+      break;
+    }
+    case AN_MAP: {
+      int64_t len;
+      an_cache_take(from, &len, sizeof len);
+      an_map *m = an_new_map(t);
+      void *item = an_get(t->item->size);
+      while (len--) {
+        an_key key = {0};
+        an_cache_read(from, t->key, &key);
+        memset(item, 0, t->item->size);
+        an_cache_read(from, t->item, item);
+        an_map_set(&m, key, item);
+      }
+      free(item);
+      *(an_map **)place = m;
+      break;
+    }
+    case AN_ENUM: {
+      int64_t choice;
+      an_cache_take(from, &choice, sizeof choice);
+      const an_choice *c = &t->choices[choice];
+      an_enum *e = c->only;
+      if (!e) {
+        e = an_new(t, c->size);
+        e->choice = choice;
+        for (int i = 0; i < c->field_count; i++) an_cache_read(from, c->fields[i].type, (char *)e + c->fields[i].offset);
+      }
+      *(an_enum **)place = e;
+      break;
+    }
+    case AN_OBJECT: {
+      const an_type *own;
+      an_cache_take(from, &own, sizeof own);
+      if (own->missing == an_json_mark) {
+        int64_t len;
+        an_cache_take(from, &len, sizeof len);
+        an_str *text = len < 0 ? NULL : an_cache_take_text(from, len);
+        *(an_head **)place = an_json_part_new(own, text, text ? text->data : NULL, text ? text->data + len : NULL);
+        an_release(text);
+        break;
+      }
+      an_head *h = an_new(own, an_object_size(own));
+      for (int i = 0; i < own->field_count; i++) an_cache_read(from, own->fields[i].type, (char *)h + own->fields[i].offset);
+      *(an_head **)place = h;
+      break;
+    }
+    default: break;
+  }
+}
+
+// ---------- What is kept ----------
+
+// The compiler can describe the same type more than once, so the address does not say enough.
+static bool an_cache_same_type(const an_type *a, const an_type *b) {
+  if (!a || !b || a == b) return a == b;
+  return a->kind == b->kind && a->maybe == b->maybe && a->id == b->id && a->size == b->size && a->field_count == b->field_count && !strcmp(a->name, b->name) &&
+         an_cache_same_type(a->key, b->key) && an_cache_same_type(a->item, b->item) && (a->kind != AN_ENUM || a->maybe || a->choices == b->choices);
+}
+
+static uint64_t an_cache_hash(const an_str *key) {
+  uint64_t hash = 14695981039346656037u;
+  for (int64_t i = 0; i < key->len; i++) hash = (hash ^ (unsigned char)key->data[i]) * 1099511628211u;
+  return hash ^ hash >> 32;
+}
+
+static an_cache_item *an_cache_at(const an_str *key, uint64_t hash) {
+  an_cache_item *i = an_cache.places[hash % AN_CACHE_PLACES];
+  while (i && (i->hash != hash || i->key_len != key->len || memcmp(i->key, key->data, (size_t)key->len))) i = i->next;
+  return i;
+}
+
+static int64_t an_cache_size(const an_cache_item *i) { return (int64_t)sizeof *i + i->key_len + i->size; }
+
+static void an_cache_drop(an_cache_item *i) {
+  an_cache_item **link = &an_cache.places[i->hash % AN_CACHE_PLACES];
+  while (*link != i) link = &(*link)->next;
+  *link = i->next;
+  if (!i->loader) {
+    an_cache.size -= an_cache_size(i);
+    if (i->newer) i->newer->older = i->older; else an_cache.newest = i->older;
+    if (i->older) i->older->newer = i->newer; else an_cache.oldest = i->newer;
+  }
+  free(i->data);
+  free(i);
+}
+
+static void an_cache_wake(const an_cache_item *i) {
+  for (an_cache_wait *w = an_cache.waits; w; w = w->next) if (w->item == i) an_wake(w->task);
+}
+
+static void an_cache_wait_end(void *data) {
+  an_cache_wait **link = &an_cache.waits;
+  while (*link != data) link = &(*link)->next;
+  *link = (*link)->next;
+  free(data);
+}
+
+static void an_cache_wait_for(const an_cache_item *i) {
+  an_cache_wait *w = malloc(sizeof *w);
+  if (!w) an_no_memory();
+  *w = (an_cache_wait){an_cache.waits, an_task_now, i};
+  an_end *end = an_on_end(an_cache_wait_end, w); // also when this visitor is gone in the meantime
+  if (!end) free(w), an_no_memory();
+  an_cache.waits = w;
+  an_park(0, true);
+  an_end_done(end, true);
+}
+
+// The value was not made: the task was stopped, or it failed. One of those that wait tries it now.
+static void an_cache_give_up(void *data) {
+  an_cache_wake(data);
+  an_cache_drop(data);
+}
+
+typedef struct { an_cache_item *item; an_end *end; } an_cache_load; // between an_cache_find and an_cache_loaded
+
+// True: `out` is filled. False: the caller must make the value now, and then call an_cache_loaded with `load`.
+static bool an_cache_find(const an_type *t, const an_str *key, int64_t minutes, void *out, void **load, int line) {
+  if (minutes < 1 || minutes > 525600) an_stop(line, "`minutes` must be from 1 to 525600 (one year)");
+  uint64_t hash = an_cache_hash(key);
+  for (an_cache_item *i; (i = an_cache_at(key, hash));) {
+    if (!an_cache_same_type(i->type, t)) {
+      char b[200];
+      snprintf(b, sizeof b, "The cache already has this key for a value of another type: `%.60s` and `%.60s`. Use another key", i->type->name, t->name);
+      an_stop(line, b);
+    }
+    if (i->loader) {
+      for (an_task *task = an_task_now; task; task = task->parent)
+        if (task == i->loader) an_stop(line, "This value needs itself: `cache.get` is called with the same key while it is being made");
+      an_cache_wait_for(i);
+    } else if (i->until <= an_net_ms()) {
+      an_cache_drop(i);
+    } else {
+      const char *from = i->data;
+      an_cache_read(&from, t, out);
+      return true;
+    }
+  }
+  an_cache_load *l = malloc(sizeof *l);
+  an_owner *owner = an_owner_use(NULL);
+  an_cache_item *i = malloc(sizeof *i + (size_t)key->len);
+  an_owner_use(owner);
+  if (!l || !i) free(i), free(l), an_no_memory();
+  *i = (an_cache_item){.type = t, .loader = an_task_now, .minutes = (int)minutes, .hash = hash, .key_len = key->len, .next = an_cache.places[hash % AN_CACHE_PLACES]};
+  memcpy(i->key, key->data, (size_t)key->len);
+  an_cache.places[hash % AN_CACHE_PLACES] = i;
+  l->item = i;
+  l->end = an_on_end(an_cache_give_up, i);
+  if (!l->end) an_cache_drop(i), free(l), an_no_memory();
+  *load = l;
+  return false;
+}
+
+static void an_cache_loaded(void *load, const an_type *t, const void *value, int line) {
+  an_cache_load *l = load;
+  an_cache_item *i = l->item;
+  an_bytes b = {0};
+  bool keep = false;
+  if (!an_failure && !i->forget) {
+    keep = an_cache_write(&b, t, value, 0, line) && b.len <= AN_CACHE_ONE;
+    if (keep) { // the first copy belongs to this task, because an_stop can end it. The second belongs to nobody
+      an_owner *owner = an_owner_use(NULL);
+      i->data = malloc((size_t)b.len);
+      an_owner_use(owner);
+      keep = i->data != NULL;
+    }
+    if (keep) memcpy(i->data, b.data, (size_t)b.len), i->size = b.len;
+    an_grow_free(&b);
+  }
+  if (!keep) {
+    an_end_done(l->end, true);
+    free(l);
+    return;
+  }
+  an_end_done(l->end, false);
+  free(l);
+  i->until = an_net_ms() + (int64_t)i->minutes * 60000;
+  i->loader = NULL;
+  i->older = an_cache.newest;
+  if (i->older) i->older->newer = i; else an_cache.oldest = i;
+  an_cache.newest = i;
+  an_cache.size += an_cache_size(i);
+  an_cache_wake(i);
+  while (an_cache.size > AN_CACHE_ALL && an_cache.oldest != i) an_cache_drop(an_cache.oldest);
+}
+
+static void an_cache_remove(const an_str *key) {
+  an_cache_item *i = an_cache_at(key, an_cache_hash(key));
+  if (i && i->loader) i->forget = true;
+  else if (i) an_cache_drop(i);
+}
+
+static void an_cache_clear(void) {
+  while (an_cache.newest) an_cache_drop(an_cache.newest);
+  for (int k = 0; k < AN_CACHE_PLACES; k++)
+    for (an_cache_item *i = an_cache.places[k]; i; i = i->next) i->forget = true;
+}
+
+#pragma GCC diagnostic pop
+#endif

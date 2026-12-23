@@ -1,0 +1,3 @@
+// expect: only works on the server
+job send(to: string) { print(to) }
+page "/" () allow public { button("Go", onClick: () => { send.add("a") }) }

@@ -1,0 +1,5 @@
+// expect: `with` cannot be used with an error
+error Lost { place: string }
+let a = Lost("x", place: "y")
+let b = a with { place: "z" }
+print(b.place)

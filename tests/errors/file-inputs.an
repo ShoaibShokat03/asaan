@@ -1,0 +1,2 @@
+// expect: `file.write` is not used correctly
+try await file.write("a")

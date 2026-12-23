@@ -1,0 +1,3 @@
+// expect: `text` is not a function
+let a = try json.read("1")
+print(a.text())

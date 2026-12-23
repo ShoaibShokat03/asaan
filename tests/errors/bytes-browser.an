@@ -1,0 +1,5 @@
+// expect: `toBytes`
+page "/" () allow public {
+  state size = 0
+  button("Count {size}", onClick: () => { size = "abc".toBytes().length })
+}

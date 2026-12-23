@@ -1,0 +1,2 @@
+// expect: `HttpReply` is already part of the language
+class HttpReply { a: int }

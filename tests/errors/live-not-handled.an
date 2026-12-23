@@ -1,0 +1,8 @@
+// expect: asks the server, so it
+server fn get(): int allow public { return 5 }
+page "/" () allow public {
+  state a = 0
+  async fn go() { a = await get() }
+  button("Go", onClick: go)
+  text("{a}")
+}

@@ -1,0 +1,2 @@
+// expect: `json.read` is not used correctly
+let a = try json.read("1", 2)

@@ -1,0 +1,4 @@
+// expect: time.parse
+fn main() {
+  print(time.parse("2026-01-01"))
+}

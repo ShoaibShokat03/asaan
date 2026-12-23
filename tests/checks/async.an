@@ -1,0 +1,27 @@
+// Each test is a task of its own.
+class Error2 { why: string }
+async fn slow(n: int): int fails {
+  await sleep(n)
+  if n > 5 { fail "too slow" }
+  return n
+}
+test "together" {
+  let (a, b) = try await all(slow(1), slow(2))
+  expect(a + b == 3)
+}
+test "a failure in all" {
+  let (a, b) = try await all(slow(1), slow(20))
+  expect(a == b)
+}
+test "a mistake" {
+  let list = [Error2("x")]
+  await sleep(1)
+  print(div(1, list.length - 1))
+}
+test "after a mistake" {
+  let (a, b) = await all(slow(9), slow(2)) catch err {
+    expect(err.message == "too slow")
+    return
+  }
+  expect(a == b)
+}

@@ -1,0 +1,3 @@
+// expect: A webhook can always fail
+class Payment { id: int }
+webhook "/a" (event: Payment) fails secret env("KEY") { print(event.id) }

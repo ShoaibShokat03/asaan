@@ -6,7 +6,8 @@ Type type_error = {.kind = TY_ERROR, .name = "?"}, type_nothing = {.kind = TY_NO
      type_never = {.kind = TY_NEVER, .name = "never"}, type_null = {.kind = TY_NULL, .name = "null"},
      type_bool = {.kind = TY_BOOL, .name = "bool"}, type_int = {.kind = TY_INT, .name = "int"},
      type_float = {.kind = TY_FLOAT, .name = "float"}, type_decimal = {.kind = TY_DECIMAL, .name = "decimal"},
-     type_string = {.kind = TY_STRING, .name = "string"}, type_html = {.kind = TY_HTML, .name = "html"};
+     type_time = {.kind = TY_TIME, .name = "time"},
+     type_string = {.kind = TY_STRING, .name = "string"}, type_html = {.kind = TY_HTML, .name = "html"}, type_bytes = {.kind = TY_BYTES, .name = "bytes"};
 
 static Type **types;
 static int type_count, type_cap;
@@ -37,7 +38,7 @@ static Type *find_or_add(Type want) {
   unsigned slot = (unsigned)((h * 0x9E3779B97F4A7C15u) >> 40) % TABLE_SIZE;
   for (struct Slot *s = table[slot]; s; s = s->next) {
     Type *t = s->type;
-    if (t->kind != want.kind || t->item != want.item || t->key != want.key || t->result != want.result || t->fails != want.fails || t->input_count != want.input_count) continue;
+    if (t->kind != want.kind || t->item != want.item || t->key != want.key || t->result != want.result || t->fails != want.fails || t->is_async != want.is_async || t->input_count != want.input_count) continue;
     bool same = true;
     for (int k = 0; same && k < want.input_count; k++) same = t->inputs[k] == want.inputs[k];
     if (same) return t;
@@ -51,26 +52,54 @@ Type *map_of(Type *key, Type *item) {
   return find_or_add((Type){.kind = TY_MAP, .name = text_format("{%s: %s}", key->name, item->name), .key = key, .item = item});
 }
 
+Type *set_of(Type *item) { return find_or_add((Type){.kind = TY_SET, .name = text_format("Set<%s>", item->name), .item = item}); }
+
 Type *optional_of(Type *item) {
   if (item->kind == TY_OPTIONAL || item->kind == TY_ERROR || item->kind == TY_NULL) return item;
   return find_or_add((Type){.kind = TY_OPTIONAL, .name = text_format(item->kind == TY_FN ? "(%s)?" : "%s?", item->name), .item = item});
 }
 
-Type *fn_type(Type **inputs, int input_count, Type *result, bool fails) {
+static Type *any_fn_type(Type **inputs, int input_count, Type *result, bool fails, bool is_async) {
   Buf name = {0};
-  buf_text(&name, "fn(");
+  buf_text(&name, is_async ? "async fn(" : "fn(");
   for (int i = 0; i < input_count; i++) buf_format(&name, "%s%s", i ? ", " : "", inputs[i]->name);
   buf_text(&name, ")");
   if (result->kind != TY_NOTHING) buf_format(&name, ": %s", result->name);
   if (fails) buf_text(&name, " fails");
-  return find_or_add((Type){.kind = TY_FN, .name = name.data, .inputs = inputs, .input_count = input_count, .result = result, .fails = fails});
+  return find_or_add((Type){.kind = TY_FN, .name = name.data, .inputs = inputs, .input_count = input_count, .result = result, .fails = fails, .is_async = is_async});
 }
 
-Type *named_type(const char *name, Loc loc) {
+Type *fn_type(Type **inputs, int input_count, Type *result, bool fails) { return any_fn_type(inputs, input_count, result, fails, false); }
+Type *async_fn_type(Type **inputs, int input_count, Type *result, bool fails) { return any_fn_type(inputs, input_count, result, fails, true); }
+
+Type *named_type(const char *name, Loc loc, int file) {
   unsigned slot = hash_text(name) % TABLE_SIZE;
   for (struct Slot *s = table[slot]; s; s = s->next)
-    if (s->type->kind == TY_NAMED && !strcmp(s->type->name, name)) return s->type;
-  return add_type((Type){.kind = TY_NAMED, .name = name, .loc = loc}, slot);
+    if (s->type->kind == TY_NAMED && s->type->file == file && !strcmp(s->type->name, name)) return s->type;
+  return add_type((Type){.kind = TY_NAMED, .name = name, .loc = loc, .file = file}, slot);
+}
+
+// The types with < > are looked up by their parts, because their kind changes when their class is made.
+Type *generic_type(const char *base, Loc loc, int file, Type **given, int count) {
+  for (int i = 0; i < type_count; i++) {
+    Type *t = types[i];
+    if (!t->base || t->file != file || t->input_count != count || strcmp(t->base, base)) continue;
+    bool same = true;
+    for (int k = 0; same && k < count; k++) same = t->inputs[k] == given[k];
+    if (same) return t;
+  }
+  Buf name = {0};
+  buf_format(&name, "%s<", base);
+  for (int i = 0; i < count; i++) buf_format(&name, "%s%s", i ? ", " : "", given[i]->name);
+  buf_text(&name, ">");
+  return add_type((Type){.kind = TY_GENERIC, .name = name.data, .base = base, .loc = loc, .file = file, .inputs = given, .input_count = count}, hash_text(base) % TABLE_SIZE);
+}
+
+bool has_param(const Type *t) {
+  if (!t) return false;
+  if (t->kind == TY_PARAM || has_param(t->item) || has_param(t->key) || has_param(t->result)) return true;
+  for (int i = 0; i < t->input_count; i++) if (has_param(t->inputs[i])) return true;
+  return false;
 }
 
 bool is_counted(const Type *t) { return t->kind == TY_OPTIONAL ? is_counted(t->item) : t->kind >= TY_STRING; }
@@ -95,7 +124,7 @@ static bool same_shape(const Type *from, const Type *to) {
     case TY_LIST: return same_shape(from->item, to->item);
     case TY_MAP: return from->key == to->key && same_shape(from->item, to->item);
     case TY_FN:
-      if (from->input_count != to->input_count || (from->fails && !to->fails) || !same_shape(from->result, to->result)) return false;
+      if (from->input_count != to->input_count || (from->fails && !to->fails) || (from->is_async && !to->is_async) || !same_shape(from->result, to->result)) return false;
       for (int i = 0; i < to->input_count; i++)
         if (!same_shape(to->inputs[i], from->inputs[i])) return false;
       return true;
@@ -145,7 +174,7 @@ static bool every_part(Type *t, bool (*test)(const Type *)) {
   return ok;
 }
 
-static bool is_shown(const Type *t) { return t->kind != TY_CLASS && t->kind != TY_FN && t->kind != TY_HTML; }
+static bool is_shown(const Type *t) { return t->kind != TY_CLASS && t->kind != TY_FN && t->kind != TY_HTML && t->kind != TY_BYTES; }
 static bool is_compared(const Type *t) { return t->kind != TY_FN; }
 
 bool can_show(Type *t) { return t->kind != TY_OPTIONAL && every_part(t, is_shown); }

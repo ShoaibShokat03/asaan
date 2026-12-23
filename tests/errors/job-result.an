@@ -1,0 +1,3 @@
+// expect: A job does not give a value back
+job send(): int { return 1 }
+page "/" () allow public { text("a") }

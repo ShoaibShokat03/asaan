@@ -1,0 +1,2 @@
+// expect: `kind` cannot be "nice"
+page "/" () allow public { alert("a", kind: if 1 < 2 { "good" } else { "nice" }) }

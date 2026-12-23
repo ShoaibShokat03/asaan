@@ -1,0 +1,2 @@
+// expect: All files of the program can use it
+export style card { gap: 1 }

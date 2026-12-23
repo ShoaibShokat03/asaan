@@ -1,0 +1,4 @@
+// expect: `catch` has no ( )
+try {
+  print(int.parse("1"))
+} catch (e) { }

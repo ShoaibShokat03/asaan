@@ -1,0 +1,9 @@
+// expect: A list in SQL can only come after `in`
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(sql"select * from notes where id = {[1]}") catch []

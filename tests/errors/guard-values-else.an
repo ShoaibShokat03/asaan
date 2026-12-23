@@ -1,0 +1,6 @@
+// expect: else
+let n = 2
+match n {
+  1 => print("a")
+  2 if n > 1 => print("b")
+}

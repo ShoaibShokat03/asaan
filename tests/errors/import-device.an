@@ -1,0 +1,2 @@
+// expect: Windows does not allow a file with this name
+import { a } from "./con.an"

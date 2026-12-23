@@ -1,0 +1,7 @@
+// expect: Cannot divide by zero
+async fn f(n: int): int {
+  await sleep(n)
+  return div(1, n - 3)
+}
+let (a, b) = await all(f(3), f(50))
+print(a + b)

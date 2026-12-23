@@ -1,0 +1,4 @@
+// expect: Everything is public
+class User {
+  public name: string
+}

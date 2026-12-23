@@ -1,0 +1,30 @@
+// Names from other files. Private names there can be the same as names here.
+import { total, Product, Kind, Priced } from "./parts/shop.an"
+import {
+  Box,
+  helper,
+} from "./parts/box.an"
+
+class Item implements Priced {
+  name: string
+  fn price(): decimal { return 1.5 }
+}
+class Secret { here: int }
+fn hidden(): string { return "main" }
+fn main() {
+  print(total([Product("Milk", 2.5), Product("Tea", 1)]))
+  print(hidden())
+  let kind = Kind.big(3)
+  let size = match kind {
+    big(n) => n
+    small => 0
+  }
+  print(size)
+  print(Item("x").price())
+  let box: Box = Box(Product("Pen", 7))
+  print(box.product.name)
+  print(helper(box))
+  print([1, 2].map((n) => n + Secret(1).here))
+  let f = helper
+  print(f(box))
+}

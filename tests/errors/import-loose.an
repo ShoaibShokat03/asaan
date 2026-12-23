@@ -1,0 +1,2 @@
+// expect: Only the file that is started can have code outside functions
+import { a } from "./parts/loose.an"

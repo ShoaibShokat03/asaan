@@ -1,0 +1,5 @@
+// expect: it is always needed and gives nothing back
+view Card(work: fn(): int) { text("a") }
+page "/" () allow public {
+  Card(() => 5)
+}

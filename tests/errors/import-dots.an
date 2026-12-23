@@ -1,0 +1,2 @@
+// expect: This path is not correct
+import { a } from "./.../x.an"

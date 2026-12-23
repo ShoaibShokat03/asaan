@@ -1,0 +1,5 @@
+// expect: All items must have the same type
+fn main() {
+  let a = [1]
+  print(["x", ...a])
+}

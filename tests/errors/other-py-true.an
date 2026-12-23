@@ -1,0 +1,3 @@
+// expect: Write: true
+let a = True
+print(a)

@@ -1,0 +1,7 @@
+// shop.an and this file import each other.
+import { Product, name } from "./shop.an"
+
+export class Box { product: Product }
+fn hidden(): string { return "box" }
+export fn open(): bool { return true }
+export fn helper(box: Box): string { return "{hidden()} {name()} {box.product.price()} {box.product.name}" }

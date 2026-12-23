@@ -1,0 +1,5 @@
+// expect: `try { }` needs a `catch` part
+try {
+  print(int.parse("1"))
+}
+print("after")

@@ -1,0 +1,3 @@
+// expect: `fn(): int` cannot become JSON
+fn one(): int { return 1 }
+api GET "/test" (): json allow public { return {"a": [one]} }

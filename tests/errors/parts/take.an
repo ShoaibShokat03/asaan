@@ -1,0 +1,2 @@
+import { Shown } from "./lib.an"
+export fn take(a: Shown) { }

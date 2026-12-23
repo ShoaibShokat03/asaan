@@ -1,0 +1,5 @@
+// expect: This may be `null`, so it cannot be used like this
+fn some(): [int]? { return null }
+fn main() {
+  print([...some(), 1])
+}

@@ -1,0 +1,2 @@
+// expect: `http.get` can fail, and that is not handled here
+let a = await http.get("http://a.example/")

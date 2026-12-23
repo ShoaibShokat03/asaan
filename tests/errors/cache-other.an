@@ -1,0 +1,2 @@
+// expect: `cache` has nothing called `set`
+cache.set("a", 5)

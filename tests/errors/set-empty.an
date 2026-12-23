@@ -1,0 +1,5 @@
+// expect: An empty set does not say what it holds
+fn main() {
+  let a = Set([])
+  print(a)
+}

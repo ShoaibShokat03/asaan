@@ -1,0 +1,6 @@
+// expect: `break` can only be used inside a loop
+fn h(): int fails { fail "x" }
+async fn f(n: int): int { return n }
+while true {
+  let (a, b) = await all(f(h() catch err { break }), f(1))
+}

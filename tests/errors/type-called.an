@@ -1,0 +1,5 @@
+// expect: `Person` is another name for a type, not a function
+type Person = User
+class User { a: int }
+let a = Person(1)
+print(a.a)

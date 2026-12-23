@@ -1,0 +1,3 @@
+// expect: This is not a time
+job send() every "daily" { print("a") }
+page "/" () allow public { text("a") }

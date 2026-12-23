@@ -1,0 +1,2 @@
+// expect: It has: to, subject, text, html, from and replyTo.
+try await email.send(to: "a@b.c", subject: "a", text: "b", cc: "c")

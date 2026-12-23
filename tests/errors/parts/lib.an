@@ -1,0 +1,9 @@
+export fn open(n: int): int { return div(10, n) }
+fn closed(): int { return 1 }
+export class Shown { id: int }
+class Own { id: int }
+export async fn slow(n: int): int fails {
+  if n == 0 { fail "nothing" }
+  return n
+}
+type Hidden = int

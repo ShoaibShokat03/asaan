@@ -1,0 +1,2 @@
+// expect: are hard to read on `background`
+theme { background: "#101010" }

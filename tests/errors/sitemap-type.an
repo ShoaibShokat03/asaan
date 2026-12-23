@@ -1,0 +1,3 @@
+// expect: must be `string`
+sitemap { return [1] }
+page "/" () allow public { }

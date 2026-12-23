@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it is `bytes`
+api POST "/a" (photo: Upload only ".jpg"): string allow public { return photo.bytes }

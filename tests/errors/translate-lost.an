@@ -1,0 +1,4 @@
+// expect: The value `name` is missing in this translation
+translate "ur" { "Hello {name}" => "salam" }
+let name = "Sara"
+print(t"Hello {name}")

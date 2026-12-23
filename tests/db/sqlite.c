@@ -7,11 +7,11 @@ static const an_db_field user_fields[] = {
   {.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "email", .type = AN_DB_TEXT, .unique = true, .max = 255},
   {.name = "password_hash", .type = AN_DB_TEXT}, {.name = "age", .type = AN_DB_INT, .nullable = true}, {.name = "score", .type = AN_DB_FLOAT, .nullable = true},
   {.name = "balance", .type = AN_DB_DECIMAL, .nullable = true}, {.name = "active", .type = AN_DB_BOOL, .nullable = true}, {.name = "photo", .type = AN_DB_BYTES, .nullable = true}};
-static const an_db_table users = {"users", 8, user_fields};
+static const an_db_table users = {.name = "users", .count = 8, .fields = user_fields};
 static const an_db_field note_fields[] = {{.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "user_id", .type = AN_DB_INT, .references = "users"}, {.name = "text", .type = AN_DB_TEXT}};
-static const an_db_table notes = {"notes", 3, note_fields};
+static const an_db_table notes = {.name = "notes", .count = 3, .fields = note_fields};
 static const an_db_field odd_fields[] = {{.name = "select", .type = AN_DB_INT, .automatic = true}, {.name = "a\"b; drop table users; --", .type = AN_DB_TEXT}, {.name = "naïve ação", .type = AN_DB_DECIMAL, .unique = true}};
-static const an_db_table odd = {"order \"x\" ' ` ;", 3, odd_fields};
+static const an_db_table odd = {.name = "order \"x\" ' ` ;", .count = 3, .fields = odd_fields};
 static const an_db_field only_id[] = {{.name = "id", .type = AN_DB_INT, .automatic = true}};
 
 static an_db *db;
@@ -96,7 +96,7 @@ static void names_and_text(void) {
   done();
   // The same number written in another way is still the same number.
   FAILS(an_db_run(db, Q("insert into \"order \"\"x\"\" ' ` ;\" (\"a\"\"b; drop table users; --\", \"naïve ação\") values ('x', '1.50')"), NULL, &err), AN_DB_UNIQUE);
-  static const an_db_table empty = {"empty", 1, only_id};
+  static const an_db_table empty = {.name = "empty", .count = 1, .fields = only_id};
   WORKS(create(&empty));
   WORKS(an_db_insert(db, &empty, 0, NULL, NULL, &r, &err)); CHECK(r.cells && r.cells[0].i == 1);
   done();
@@ -128,7 +128,7 @@ static void names_and_text(void) {
 
 static void decimals(void) {
   static const an_db_field f[] = {{.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "price", .type = AN_DB_DECIMAL, .nullable = true}};
-  static const an_db_table items = {"items", 2, f};
+  static const an_db_table items = {.name = "items", .count = 2, .fields = f};
   WORKS(create(&items));
   static const char *const in[] = {"10", "9.5", "-3", "0.1", "0.2", "100000000000000000000.000000000001", "-20.25", "100000000000000000000"};
   static const char *const sorted[] = {"-20.25", "-3", "0.1", "0.2", "9.5", "10", "100000000000000000000", "100000000000000000000.000000000001"};

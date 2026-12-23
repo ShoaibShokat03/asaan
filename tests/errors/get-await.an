@@ -1,0 +1,5 @@
+// expect: A `get` cannot wait
+async fn load(): int { return 1 }
+class Box {
+  get area: int { return await load() }
+}

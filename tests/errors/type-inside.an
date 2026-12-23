@@ -1,0 +1,4 @@
+// expect: type
+fn a() {
+  type UserId = int
+}

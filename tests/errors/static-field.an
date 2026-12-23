@@ -1,0 +1,4 @@
+// expect: Only a function can be `static`
+class Box {
+  static size: int = 3
+}

@@ -1,0 +1,2 @@
+// expect: `max` is written twice
+api GET "/a" (n: string max 3 max 4) allow public { }

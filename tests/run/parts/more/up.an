@@ -1,0 +1,5 @@
+import { factor } from "../factor.an"
+import { discount } from "../../parts/more/prices.an"
+
+export fn twice(price: int): int { return price * factor() }
+export fn less(): decimal { return discount() }

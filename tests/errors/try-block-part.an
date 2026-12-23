@@ -1,0 +1,6 @@
+// expect: cannot be inside `try { }`
+page "/" () allow public {
+  try {
+    text("{int.parse("1")}")
+  } catch err { print(err.message) }
+}

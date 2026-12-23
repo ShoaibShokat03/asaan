@@ -1,0 +1,6 @@
+// expect: Make a set of it: Set(b)
+fn show(a: Set<int>) { print(a) }
+fn main() {
+  let b = [1]
+  show(b)
+}

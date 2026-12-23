@@ -1,0 +1,4 @@
+// expect: The separator of CSV must be one sign
+fn main() {
+  print(csv.write([["a"]], ""))
+}

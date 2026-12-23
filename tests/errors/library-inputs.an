@@ -1,0 +1,4 @@
+// expect: Use it like: text.padStart(length, fill)
+fn main() {
+  print("a".padStart())
+}

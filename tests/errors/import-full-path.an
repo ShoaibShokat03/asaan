@@ -1,0 +1,2 @@
+// expect: `:` cannot be used in a path
+import { a } from "./C:/Windows/a.an"

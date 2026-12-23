@@ -1,0 +1,2 @@
+// expect: `cache.get` is not used correctly
+let a = try await cache.get("a", () => 5)

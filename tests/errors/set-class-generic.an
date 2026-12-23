@@ -1,0 +1,6 @@
+// expect: A set can hold `string`, `int`, `bool`, or an enum without data, not `Dog`
+class Dog { name: string }
+fn only<T>(a: [T]): Set<T> { return Set(a) }
+fn main() {
+  print(only([Dog(name: "Rex")]).length)
+}

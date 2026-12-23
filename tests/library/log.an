@@ -1,0 +1,10 @@
+class Visitor { password: string }
+
+fn main() {
+  log.info("Server started")
+  let nobody: string? = null
+  let count: int? = 5
+  log.warn("Slow page", path: "/a\n\"b\"", milliseconds: 1500, price: 2.5, late: true, user: nobody, tries: count)
+  let v = Visitor("hunter2")
+  log.error("Login failed", password: v.password, accessToken: "abc", api_key: "abc", at: time.fromMilliseconds(0))
+}

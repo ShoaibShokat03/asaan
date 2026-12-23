@@ -1,0 +1,6 @@
+// expect: is a view, not a value
+view Card(title: string) { text(title) }
+page "/" () allow public {
+  let a = Card
+  text("a")
+}

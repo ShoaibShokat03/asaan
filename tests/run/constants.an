@@ -1,0 +1,36 @@
+const taxRate: decimal = 0.17
+const maxItems = 50
+const half = maxItems / 2
+const greeting = "Salam"
+const days = ["Mon", "Tue"]
+const prices: {string: decimal} = { "pen": 1.5, "book": 3 }
+const none: string? = null
+const lowest = -10
+const line = "{greeting}, up to {maxItems}"
+enum Kind {
+  cash
+  card(name: string)
+}
+const kind = Kind.card("Visa")
+
+fn tax(price: decimal): decimal { return price * taxRate }
+
+fn main() {
+  print(tax(100))
+  print(maxItems + 1)
+  print(half)
+  print(line)
+  for day in days { print(day) }
+  print(days.length)
+  print(prices["book"] ?? 0)
+  print(none ?? "nothing")
+  print(lowest)
+  let size: float = maxItems
+  print(size / 4)
+  let twice = [1, 2].map((n) => n * maxItems)
+  print(twice)
+  match kind {
+    cash => print("cash")
+    card(name) => print(name)
+  }
+}

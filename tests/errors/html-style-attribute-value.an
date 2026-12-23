@@ -1,0 +1,3 @@
+// expect: could run harmful code
+let c = "red"
+let h = html"<p style='color:{c}'>a</p>"

@@ -1,0 +1,4 @@
+// expect: The first text has no value called `nam`
+translate "ur" { "Hello {name}" => "{nam} salam {name}" }
+let name = "Sara"
+print(t"Hello {name}")

@@ -1,0 +1,5 @@
+// expect: `[ .. ]` is for lists and text, but this is `{int: int}`
+fn main() {
+  let a = { 1: 2 }
+  print(a[0..1])
+}

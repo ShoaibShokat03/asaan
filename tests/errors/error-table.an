@@ -1,0 +1,4 @@
+// expect: `Bad` is an error, so it cannot be used with the database
+error Bad { id: int }
+table bads of Bad { id: auto }
+print("x")

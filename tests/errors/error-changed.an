@@ -1,0 +1,4 @@
+// expect: The field `message` cannot change
+error Bad { code: int }
+let bad = Bad("no", 4)
+bad.message = "yes"

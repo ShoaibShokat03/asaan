@@ -1,0 +1,4 @@
+// expect: `Bad` needs the input `code`
+error Bad { code: int }
+fn f() fails { fail Bad("no") }
+f() catch err { print(err.message) }

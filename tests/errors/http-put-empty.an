@@ -1,0 +1,2 @@
+// expect: `http.put` is not used correctly
+let a = await http.put("http://a.example/") catch err { return }

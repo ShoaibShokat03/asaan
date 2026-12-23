@@ -7,26 +7,98 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <malloc.h> // must be read before `malloc` gets a new meaning, below
+#endif
+#include "dates.h"
 
 static const char *an_file; // the name of the program's source file
+static const char *const *an_files; // all source files, when there are more
 static bool an_check_memory; // set by the compiler's own tests, to find memory that was never freed
-static size_t an_root_limit = 10000; // how many objects wait before an_collect looks at them
+
+// ---------- Who owns the memory ----------
+// While a task runs, `an_now` is the owner of all memory it asks for. When a web request ends, also by a
+// mistake, everything it still owns is freed. Outside tasks `an_now` is NULL. A program without tasks
+// is made with AN_NO_OWNERS, and then pays nothing for this.
+
+struct an_head;
+typedef struct {
+  struct an_head **items;
+  size_t count, cap;
+} an_stack;
+
+typedef struct { // see "Freeing"
+  an_stack roots, work, garbage;
+  struct an_head *pending;
+  bool freeing;
+  size_t seen;  // how many objects the last an_collect looked at
+  size_t limit; // how many objects wait before an_collect looks at them
+} an_cleaner;
+
+typedef struct an_block { // stands in front of every block of memory; 32 bytes, so the block stays aligned
+  struct an_block *before, *next;
+  struct an_owner *owner;
+  size_t size;
+} an_block;
+
+typedef struct an_owner {
+  an_block blocks;           // a ring; this one is only its start
+  int64_t bytes, most, texts, live[12];
+  an_cleaner cleaner;
+  void *visit;               // the web request that this is for, or NULL
+  int browser_line;          // see values.h
+  bool untidy;               // a task was broken off, so not everything was given back
+  void (*stop)(int line, const char *message); // never returns. NULL: a mistake ends the program
+} an_owner;
+
+static an_cleaner an_main_cleaner = {.limit = 10000};
+#ifdef AN_NO_OWNERS
+#define an_now ((an_owner *)NULL)
+#define an_owner_of(p) ((an_owner *)NULL)
+#define an_text_memory(size) malloc(size)
+#else
+static an_owner *an_now;
+#define an_owner_of(p) (((an_block *)(p) - 1)->owner)
+#endif
+static char *an_stack_end;    // functions may not use the stack below this. NULL: not checked
+static int64_t an_run_until;  // when code that never waits must stop. 0: never
+static unsigned an_ticks;
+#ifdef _WIN32
+__declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+__declspec(dllimport) unsigned long long __stdcall GetTickCount64(void);
+static unsigned long an_main_thread; // 0 until an_start
+static bool an_on_main(void) { return !an_main_thread || GetCurrentThreadId() == an_main_thread; }
+#endif
 
 // ---------- Stopping with an error ----------
 
 static void *an_test_end[5]; // where to go on when a test stops
 static bool an_in_test, an_test_stopped;
-static void (*an_on_stop)(int line, const char *message); // the web server uses it to stop only one visit
+
+// A line number also says in which file it is. Gives the file, and leaves only the line.
+static const char *an_file_at(int *line) {
+  int file = *line >> 21;
+  *line &= (1 << 21) - 1;
+  return file ? an_files[file] : an_file;
+}
+
+static void an_test_place(int line) {
+  const char *file = an_file_at(&line);
+  if (file == an_file) printf("  line %d: ", line);
+  else printf("  %s, line %d: ", file, line);
+}
 
 static _Noreturn __attribute__((cold, noinline)) void an_stop(int line, const char *message) {
+  if (an_now && an_now->stop && an_on_main()) an_now->stop(line, message);
   if (an_in_test && line) {
-    printf("  line %d: stopped with an error: %s\n", line, message);
+    an_test_place(line);
+    printf("stopped with an error: %s\n", message);
     __builtin_longjmp(an_test_end, 1);
   }
-  if (an_on_stop) an_on_stop(line, message);
   fflush(stdout);
-  if (line) fprintf(stderr, "Error: %s\n  in %s, line %d\n", message, an_file, line);
-  else fprintf(stderr, "Error: %s\n  in %s\n", message, an_file);
+  const char *file = an_file_at(&line);
+  if (line) fprintf(stderr, "Error: %s\n  in %s, line %d\n", message, file, line);
+  else fprintf(stderr, "Error: %s\n  in %s\n", message, file);
   exit(1);
 }
 
@@ -42,7 +114,12 @@ static unsigned an_old_code_page;
 static void an_restore_console(void) { if (an_old_code_page) SetConsoleOutputCP(an_old_code_page); }
 
 static long __stdcall an_on_crash(void **info) {
+#ifndef AN_NO_OWNERS
+  an_now = NULL; // there is no stack left to end only this task
+#endif
   if (*(unsigned *)info[0] == 0xC00000FDu) an_stop(0, "A function called itself too many times");
+  fflush(stdout);
+  fprintf(stderr, "Error: The program ended because of a mistake in Asaan itself (%08X). Please tell us: github.com/ShoaibShokat03/asaan/issues\n", *(unsigned *)info[0]);
   return 0;
 }
 #endif
@@ -50,8 +127,9 @@ static long __stdcall an_on_crash(void **info) {
 static void an_start(const char *file) {
   an_file = file;
   an_check_memory = getenv("ASAAN_CHECK_MEMORY") != NULL;
-  if (an_check_memory) an_root_limit = 20; // clean up often, to find mistakes sooner
+  if (an_check_memory) an_main_cleaner.limit = 20; // clean up often, to find mistakes sooner
 #ifdef _WIN32
+  an_main_thread = GetCurrentThreadId();
   unsigned long spare = 65536;
   SetThreadStackGuarantee(&spare);
   SetUnhandledExceptionFilter((void *)an_on_crash);
@@ -61,6 +139,118 @@ static void an_start(const char *file) {
   SetConsoleOutputCP(65001);
   atexit(an_restore_console);
 #endif
+}
+
+#ifdef AN_NO_OWNERS
+#define an_tick(line) ((void)(line))
+#define an_enter(line) ((void)0) // the system sees when the stack is full
+static inline an_owner *an_owner_use(an_owner *o) { return o; }
+#else
+// Every turn of a loop in the program calls this.
+static inline void an_tick(int line) {
+  if (__builtin_expect(!(++an_ticks & 1023), 0) && an_run_until && (int64_t)GetTickCount64() > an_run_until) an_stop(line, "This ran too long without a pause");
+}
+
+// Every function of the program calls this first.
+static inline void an_enter(int line) {
+  if (__builtin_expect((char *)__builtin_frame_address(0) < an_stack_end, 0)) an_stop(line, "A function called itself too many times");
+  an_tick(line);
+}
+
+// ---------- Memory ----------
+
+static void an_link(an_block *b, an_owner *o) {
+  b->owner = o;
+  if (!o) return;
+  b->before = &o->blocks;
+  b->next = o->blocks.next;
+  b->next->before = o->blocks.next = b;
+  o->bytes += (int64_t)b->size;
+}
+
+// `raw` has room for an an_block in front. Gives the part after it.
+static void *an_own(void *raw, size_t size, an_owner *o) {
+  an_block *b = raw;
+  if (!b) return NULL;
+  *b = (an_block){.size = size + sizeof *b};
+  an_link(b, o);
+  return b + 1;
+}
+
+static an_block *an_disown(void *p) {
+  an_block *b = (an_block *)p - 1;
+  if (b->owner) {
+    b->before->next = b->next;
+    b->next->before = b->before;
+    b->owner->bytes -= (int64_t)b->size;
+  }
+  return b;
+}
+
+static bool an_too_much(const an_owner *o, size_t more) { return more > INT64_MAX / 2 || (o && (int64_t)(more + sizeof(an_block)) > o->most - o->bytes); }
+
+// Like malloc, realloc and free. On another thread the memory has no owner.
+static void *an_malloc(size_t size) {
+  an_owner *o = an_now && an_on_main() ? an_now : NULL;
+  return an_too_much(o, size) ? NULL : an_own(malloc(sizeof(an_block) + size), size, o);
+}
+
+// The same for text, under its own name: only here a lack of memory ends the work, and the tests must know that.
+static void *an_text_memory(size_t size) {
+  an_owner *o = an_now && an_on_main() ? an_now : NULL;
+  return an_too_much(o, size) ? NULL : an_own(malloc(sizeof(an_block) + size), size, o);
+}
+
+static void *an_calloc(size_t count, size_t size) {
+  size_t all;
+  an_owner *o = an_now && an_on_main() ? an_now : NULL;
+  if (__builtin_mul_overflow(count, size, &all) || an_too_much(o, all)) return NULL;
+  return an_own(calloc(1, sizeof(an_block) + all), all, o);
+}
+
+static void an_free(void *p) {
+  if (p) free(an_disown(p));
+}
+
+static void *an_realloc(void *p, size_t size) {
+  if (!p) return an_malloc(size);
+  an_block *b = (an_block *)p - 1;
+  an_owner *o = b->owner;
+  size_t old = b->size - sizeof *b;
+  if (size > INT64_MAX / 2 || (size > old && an_too_much(o, size - old))) return NULL;
+  an_disown(p);
+  an_block *moved = realloc(b, sizeof *b + size);
+  if (moved) return an_own(moved, size, o);
+  an_link(b, o); // the old block is still there
+  return NULL;
+}
+
+// From here on, all code (the other modules and the program) uses memory with an owner.
+#undef malloc
+#undef calloc
+#undef realloc
+#undef free
+#define malloc(size) an_malloc(size)
+#define calloc(count, size) an_calloc(count, size)
+#define realloc(old, size) an_realloc(old, size)
+#define free(old) an_free(old)
+
+// For what must live longer than this request, such as an open database: an_owner_use(NULL), ask for the
+// memory, and give the old owner back at once. In between, do not wait, and do not run program code.
+static inline an_owner *an_owner_use(an_owner *o) {
+  an_owner *old = an_now;
+  an_now = o;
+  return old;
+}
+
+// Gives memory without an owner to the task that runs now.
+static void an_adopt(void *p) {
+  if (p && an_now && !an_owner_of(p)) an_link((an_block *)p - 1, an_now);
+}
+#endif
+
+static _Noreturn __attribute__((cold, noinline)) void an_no_memory(void) {
+  an_stop(0, an_now && an_now->stop ? "This used too much memory" : "The computer is out of memory");
 }
 
 // ---------- Text ----------
@@ -74,10 +264,11 @@ typedef struct {
 static int64_t an_live_texts;
 
 static an_str *an_new_text(int64_t len) {
-  an_str *s = malloc(sizeof(an_str) + (size_t)len);
-  if (!s) an_stop(0, "The computer is out of memory");
+  an_str *s = an_text_memory(sizeof(an_str) + (size_t)len);
+  if (!s) an_no_memory();
   s->count = 1;
   s->len = len;
+  if (an_owner_of(s)) an_owner_of(s)->texts++;
   an_live_texts++;
   return s;
 }
@@ -89,6 +280,7 @@ static inline an_str *an_keep(an_str *s) {
 
 static inline void an_release(an_str *s) {
   if (s && s->count > 0 && --s->count == 0) {
+    if (an_owner_of(s)) an_owner_of(s)->texts--;
     free(s);
     an_live_texts--;
   }
@@ -171,8 +363,8 @@ static inline double an_divide_float(double a, double b, int line) {
 static an_big an_size(an_dec a) { return a < 0 ? -(an_big)a : (an_big)a; }
 
 static an_dec an_with_sign(an_big size, bool minus, int line) {
-  if (size >> 127) an_stop(line, AN_DEC_TOO_BIG);
-  return minus ? -(an_dec)size : (an_dec)size;
+  if (size > ((an_big)1 << 127) - !minus) an_stop(line, AN_DEC_TOO_BIG); // the lowest number has no positive twin
+  return minus ? (an_dec)-size : (an_dec)size;
 }
 
 // Rounds to the nearest. An exact half goes to the even digit, as banks do.
@@ -207,7 +399,7 @@ static an_dec an_mul_dec(an_dec a, an_dec b, int line) {
     r[i] = (uint64_t)(t / AN_ONE);
     rest = (uint64_t)(t % AN_ONE);
   }
-  if (r[3] || r[2] || r[1] >> 63) an_stop(line, AN_DEC_TOO_BIG);
+  if (r[3] || r[2]) an_stop(line, AN_DEC_TOO_BIG);
   return an_with_sign(an_round(((an_big)r[1] << 64) | r[0], rest, AN_ONE), minus, line);
 }
 
@@ -231,7 +423,7 @@ static an_dec an_divide_dec(an_dec a, an_dec b, int line) {
 // ---------- What a value looks like ----------
 // The compiler writes one an_type for each type that a program uses.
 
-typedef enum { AN_BOOL, AN_INT, AN_FLOAT, AN_DECIMAL, AN_TEXT, AN_LIST, AN_MAP, AN_OBJECT, AN_ENUM, AN_FN, AN_KINDS } an_kind;
+typedef enum { AN_BOOL, AN_INT, AN_FLOAT, AN_DECIMAL, AN_TIME, AN_TEXT, AN_LIST, AN_MAP, AN_OBJECT, AN_ENUM, AN_FN, AN_KINDS } an_kind;
 
 typedef struct an_type an_type;
 
@@ -246,6 +438,8 @@ typedef struct {
   const char *name;
   int field_count;
   const an_field *fields;
+  size_t size;
+  void *only; // the one value of a choice without data
 } an_choice;
 
 struct an_type {
@@ -253,16 +447,18 @@ struct an_type {
   an_kind kind;
   bool maybe; // can be null. Counted values use NULL. Others are {bool has; value v;}
   bool loops; // a value of this type can lead back to itself
+  bool is_set; // an AN_MAP where every value is true
   int id;     // of a class
   size_t size;
   const an_type *key, *item;
-  int field_count; // of a class, or what a short function remembers
+  int field_count; // of a class, or what a short function remembers. For an enum: its choices
   const an_field *fields;
   const an_choice *choices;
+  bool (*missing)(void *object, int field); // gives a field its default value. False when it has none
 };
 
 typedef struct { bool has; bool v; } an_maybe_bool;
-typedef struct { bool has; int64_t v; } an_maybe_int;
+typedef struct { bool has; int64_t v; } an_maybe_int, an_maybe_time;
 typedef struct { bool has; double v; } an_maybe_float;
 typedef struct { bool has; an_dec v; } an_maybe_dec;
 
@@ -308,14 +504,14 @@ static int64_t an_live[AN_KINDS];
 
 static void *an_get(size_t size) {
   void *p = calloc(1, size ? size : 1);
-  if (!p) an_stop(0, "The computer is out of memory");
+  if (!p) an_no_memory();
   return p;
 }
 
 static void *an_grow(void *old, size_t count, size_t size) {
   size_t bytes;
   void *p = __builtin_mul_overflow(count, size, &bytes) ? NULL : realloc(old, bytes ? bytes : 1);
-  if (!p) an_stop(0, "The computer is out of memory");
+  if (!p) an_no_memory();
   return p;
 }
 
@@ -324,6 +520,7 @@ static void *an_new(const an_type *type, size_t size) {
   h->count = 1;
   h->type = type;
   an_live[type->kind]++;
+  if (an_owner_of(h)) an_owner_of(h)->live[type->kind]++;
   return h;
 }
 
@@ -364,6 +561,7 @@ static void an_visit(an_head *h, void (*each)(const an_type *, void *)) {
 
 static void an_free_parts(an_head *h) {
   an_live[h->type->kind]--;
+  if (an_owner_of(h)) an_owner_of(h)->live[h->type->kind]--;
   if (h->type->kind == AN_LIST) free(((an_list *)h)->data);
   if (h->type->kind == AN_MAP) {
     an_map *m = (an_map *)h;
@@ -385,15 +583,15 @@ static void an_free_parts(an_head *h) {
 
 enum { AN_NORMAL, AN_GRAY, AN_WHITE, AN_GARBAGE };
 
-typedef struct {
-  an_head **items;
-  size_t count, cap;
-} an_stack;
-
-static an_stack an_roots, an_work, an_garbage;
-static an_head *an_pending;
-static bool an_freeing;
-static size_t an_seen; // how many objects the last an_collect looked at
+_Static_assert(AN_KINDS <= sizeof ((an_owner *)NULL)->live / sizeof(int64_t), "make `live` longer");
+#define AN_CLEANER (an_now ? &an_now->cleaner : &an_main_cleaner)
+#define an_roots (AN_CLEANER->roots)
+#define an_to_do (AN_CLEANER->work)
+#define an_garbage (AN_CLEANER->garbage)
+#define an_pending (AN_CLEANER->pending)
+#define an_freeing (AN_CLEANER->freeing)
+#define an_seen (AN_CLEANER->seen)
+#define an_root_limit (AN_CLEANER->limit)
 
 static void an_push(an_stack *s, an_head *h) {
   if (s->count == s->cap) {
@@ -424,6 +622,14 @@ static void an_keep_part(const an_type *t, void *place) {
   else an_share(*(void **)place);
 }
 
+// A new object with the same fields. `size` is that of its real class.
+static inline void *an_copy_object(void *from, size_t size) {
+  an_head *o = from, *made = an_new(o->type, size);
+  memcpy((char *)made + sizeof *made, (char *)o + sizeof *o, size - sizeof *o);
+  an_visit(made, an_keep_part);
+  return made;
+}
+
 static void an_free_pending(void) {
   while (an_pending) {
     an_head *h = an_pending;
@@ -443,19 +649,19 @@ static void an_make_gray(const an_type *t, void *place) {
   an_head *h = an_loop_part(t, place);
   if (!h) return;
   h->count--;
-  if (h->color != AN_GRAY) h->color = AN_GRAY, an_seen++, an_push(&an_work, h);
+  if (h->color != AN_GRAY) h->color = AN_GRAY, an_seen++, an_push(&an_to_do, h);
 }
 
 static void an_make_normal(const an_type *t, void *place) {
   an_head *h = an_loop_part(t, place);
   if (!h) return;
   h->count++;
-  if (h->color != AN_NORMAL) h->color = AN_NORMAL, an_push(&an_work, h);
+  if (h->color != AN_NORMAL) h->color = AN_NORMAL, an_push(&an_to_do, h);
 }
 
 static void an_look_later(const an_type *t, void *place) {
   an_head *h = an_loop_part(t, place);
-  if (h && h->color == AN_GRAY) an_push(&an_work, h);
+  if (h && h->color == AN_GRAY) an_push(&an_to_do, h);
 }
 
 static void an_find_garbage(const an_type *t, void *place) {
@@ -482,13 +688,13 @@ static __attribute__((noinline)) void an_collect(void) {
     if (an_roots.items[i]->color == AN_GRAY) continue;
     an_roots.items[i]->color = AN_GRAY;
     an_seen++;
-    an_push(&an_work, an_roots.items[i]);
-    while (an_work.count) an_visit(an_work.items[--an_work.count], an_make_gray);
+    an_push(&an_to_do, an_roots.items[i]);
+    while (an_to_do.count) an_visit(an_to_do.items[--an_to_do.count], an_make_gray);
   }
   for (size_t i = 0; i < n; i++) {
-    an_push(&an_work, an_roots.items[i]);
-    while (an_work.count) {
-      an_head *h = an_work.items[--an_work.count];
+    an_push(&an_to_do, an_roots.items[i]);
+    while (an_to_do.count) {
+      an_head *h = an_to_do.items[--an_to_do.count];
       if (h->color != AN_GRAY) continue;
       if (!h->count) {
         h->color = AN_WHITE;
@@ -496,10 +702,10 @@ static __attribute__((noinline)) void an_collect(void) {
         continue;
       }
       // Something outside uses it, so everything it leads to stays.
-      size_t start = an_work.count;
+      size_t start = an_to_do.count;
       h->color = AN_NORMAL;
-      an_push(&an_work, h);
-      while (an_work.count > start) an_visit(an_work.items[--an_work.count], an_make_normal);
+      an_push(&an_to_do, h);
+      while (an_to_do.count > start) an_visit(an_to_do.items[--an_to_do.count], an_make_normal);
     }
   }
   for (size_t i = 0; i < n; i++) {
@@ -542,34 +748,96 @@ static inline void an_drop(void *p) {
 
 // Used for every counted variable: C calls these when the variable goes away.
 static inline void an_end_text(void *variable) { an_release(*(void **)variable); }
-static inline void an_end(void *variable) { an_drop(*(void **)variable); }
+static inline void an_end_value(void *variable) { an_drop(*(void **)variable); }
 #define AN_TEXT_NAME __attribute__((cleanup(an_end_text)))
-#define AN_NAME __attribute__((cleanup(an_end)))
+#define AN_NAME __attribute__((cleanup(an_end_value)))
+
+#ifndef AN_NO_OWNERS
+static void an_owner_start(an_owner *o, int64_t most) {
+  *o = (an_owner){.most = most, .cleaner.limit = an_check_memory ? 20 : 10000};
+  o->blocks.before = o->blocks.next = &o->blocks;
+}
+
+// Frees everything that is left.
+static void an_owner_free(an_owner *o) {
+  for (an_block *b = o->blocks.next, *next; b != &o->blocks; b = next) next = b->next, b->owner = NULL, an_free(b + 1);
+  an_live_texts -= o->texts;
+  for (int i = 0; i < AN_KINDS; i++) an_live[i] -= o->live[i];
+  an_owner_start(o, o->most);
+}
+
+// Like an_adopt, for a text.
+static void an_adopt_text(an_str *s) {
+  if (s && s->count > 0 && an_now && !an_owner_of(s)) an_now->texts++, an_adopt(s);
+}
+#endif
+
+static const char *const an_kind_names[AN_KINDS] = {[AN_TEXT] = "texts", [AN_LIST] = "lists", [AN_MAP] = "maps", [AN_OBJECT] = "objects", [AN_ENUM] = "choices", [AN_FN] = "functions"};
+static bool an_leaked;
+
+// Only for our own tests: says what the task that runs now did not give back, except `texts` texts.
+static void an_check_owner(int64_t texts) {
+  if (!an_check_memory || !an_now || an_now->untidy) return;
+  an_collect();
+  an_now->live[AN_TEXT] = an_now->texts - texts;
+  for (int i = AN_TEXT; i < AN_KINDS; i++)
+    if (an_now->live[i]) fprintf(stderr, "Memory: %lld %s were not freed by a task\n", (long long)an_now->live[i], an_kind_names[i]), an_leaked = true;
+  an_now->live[AN_TEXT] = 0;
+}
 
 // ---------- Errors that a program handles ----------
 
 static an_str *an_failure; // the message, until something handles it
 static bool an_failure_public;
 static int an_failure_line;
+static const char *an_failure_about; // its kind: public, badInput, signedOut, notAllowed, network or server
+static an_head *an_failure_object;   // the object of `fail OutOfStock(...)`, or NULL. Only there together with an_failure
 
 static void an_fail(an_str *message, bool is_public, int line) {
   an_failure = message;
+  an_failure_object = NULL;
   an_failure_public = is_public;
   an_failure_line = line;
+  an_failure_about = is_public ? "public" : "server";
 }
 
+static void an_fail_as(const char *kind, an_str *message, int line) {
+  an_fail(message, false, line);
+  an_failure_about = kind;
+}
+
+// `fail` with an object, which it takes over. `kind` is the text in its field.
+static void an_fail_with(an_head *object, an_str *message, const an_str *kind, int line) {
+  an_fail(message, kind->len == 6 && !memcmp(kind->data, "public", 6), line);
+  an_failure_object = object;
+}
+
+// Gives only the message, for code that needs no object.
 static an_str *an_take_failure(void) {
   an_str *s = an_failure;
+  an_head *object = an_failure_object;
   an_failure = NULL;
+  an_failure_object = NULL;
+  an_drop(object);
   return s;
 }
 
-static an_str *an_failure_kind(void) { return an_from_c(an_failure_public ? "PublicError" : "Error"); }
+// Gives the object, for `catch err`. NULL when there is none: then the message is still there.
+static an_head *an_take_error(void) {
+  an_head *object = an_failure_object;
+  if (!object) return NULL;
+  an_failure_object = NULL;
+  an_release(an_take_failure());
+  return object;
+}
+
+static an_str *an_failure_kind(void) { return an_from_c(an_failure_about); }
 
 static void an_end_main(void) {
   if (!an_failure) return;
   fflush(stdout);
-  fprintf(stderr, "Error: %.*s\n  in %s, line %d\n", (int)an_failure->len, an_failure->data, an_file, an_failure_line);
+  const char *file = an_file_at(&an_failure_line);
+  fprintf(stderr, "Error: %.*s\n  in %s, line %d\n", (int)an_failure->len, an_failure->data, file, an_failure_line);
   exit(1);
 }
 
@@ -640,6 +908,13 @@ static an_str *an_text_dec(an_dec d) {
   do *--p = (char)('0' + (int)(size % 10)); while (size /= 10);
   if (d < 0) *--p = '-';
   return an_from_c(p);
+}
+
+// A `time` is milliseconds since the start of 1970, UTC.
+static an_str *an_text_time(int64_t t) {
+  char b[AN_TIME_TEXT];
+  an_time_write(t, b);
+  return an_from_c(b);
 }
 
 // ---------- Changing number types ----------
@@ -744,6 +1019,7 @@ static void an_put_value(an_buf *b, const an_type *t, const void *place) {
     case AN_INT: text = an_text_int(*(const int64_t *)place); break;
     case AN_FLOAT: text = an_text_float(*(const double *)place); break;
     case AN_DECIMAL: text = an_text_dec(*(const an_dec *)place); break;
+    case AN_TIME: text = an_text_time(*(const int64_t *)place); break;
     case AN_TEXT: an_put_quoted(b, p); return;
     case AN_LIST: {
       const an_list *l = p;
@@ -757,15 +1033,16 @@ static void an_put_value(an_buf *b, const an_type *t, const void *place) {
     }
     case AN_MAP: {
       const an_map *m = p;
-      an_put_c(b, "{");
+      an_put_c(b, t->is_set ? "Set([" : "{");
       for (int64_t i = 0, shown = 0; i < m->used; i++) {
         if (!m->hashes[i]) continue;
         if (shown++) an_put_c(b, ", ");
         an_put_value(b, t->key, &m->keys[i]);
+        if (t->is_set) continue;
         an_put_c(b, ": ");
         an_put_value(b, t->item, m->values + (size_t)i * t->item->size);
       }
-      an_put_c(b, "}");
+      an_put_c(b, t->is_set ? "])" : "}");
       return;
     }
     case AN_ENUM: {
@@ -807,7 +1084,7 @@ static bool an_equal(const an_type *t, const void *a, const void *b) {
   }
   switch (t->kind) {
     case AN_BOOL: return *(const bool *)a == *(const bool *)b;
-    case AN_INT: return *(const int64_t *)a == *(const int64_t *)b;
+    case AN_INT: case AN_TIME: return *(const int64_t *)a == *(const int64_t *)b;
     case AN_FLOAT: return *(const double *)a == *(const double *)b;
     case AN_DECIMAL: return *(const an_dec *)a == *(const an_dec *)b;
     case AN_TEXT: return an_same(a, b);
@@ -918,7 +1195,7 @@ static bool an_list_contains(const an_list *l, const void *item) {
 static int an_compare(const an_type *t, const char *a, const char *b) {
 #define AN_COMPARE(type) return (*(const type *)a > *(const type *)b) - (*(const type *)a < *(const type *)b)
   switch (t->kind) {
-    case AN_INT: AN_COMPARE(int64_t);
+    case AN_INT: case AN_TIME: AN_COMPARE(int64_t);
     case AN_FLOAT: AN_COMPARE(double);
     case AN_DECIMAL: AN_COMPARE(an_dec);
     default: {
@@ -927,32 +1204,6 @@ static int an_compare(const an_type *t, const char *a, const char *b) {
       return c ? c : (x->len > y->len) - (x->len < y->len);
     }
   }
-}
-
-// Gives a new list in the order of `keys`. Items with equal keys keep their order.
-static an_list *an_list_sort(const an_list *l, const an_list *keys) {
-  const an_type *t = l->head.type->item, *k = keys->head.type->item;
-  int64_t n = l->len, *from = an_grow(NULL, (size_t)n, sizeof *from), *to = an_grow(NULL, (size_t)n, sizeof *to);
-  for (int64_t i = 0; i < n; i++) from[i] = i;
-  for (int64_t width = 1; width < n; width *= 2) {
-    for (int64_t start = 0; start < n; start += width * 2) {
-      int64_t middle = start + width < n ? start + width : n, end = middle + width < n ? middle + width : n;
-      for (int64_t a = start, b = middle, i = start; i < end; i++) {
-        bool first = b == end || (a < middle && an_compare(k, keys->data + (size_t)from[a] * k->size, keys->data + (size_t)from[b] * k->size) <= 0);
-        to[i] = from[first ? a++ : b++];
-      }
-    }
-    int64_t *swap = from;
-    from = to;
-    to = swap;
-  }
-  an_list *result = an_new_list(l->head.type, n);
-  for (int64_t i = 0; i < n; i++) memcpy(result->data + (size_t)i * t->size, l->data + (size_t)from[i] * t->size, t->size);
-  result->len = n;
-  an_visit(&result->head, an_keep_part);
-  free(from);
-  free(to);
-  return result;
 }
 
 static an_str *an_list_join(const an_list *l, const an_str *between) {
@@ -1154,12 +1405,29 @@ static an_str *an_part(const an_str *s, int64_t start, int64_t end) {
 
 static bool an_is_space(char c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
 
-static an_str *an_trim(const an_str *s) {
+// How many bytes the space at the start of `p` takes. 0 when it is something else. People often paste
+// spaces that are not the normal one, such as U+00A0.
+static int an_space_size(const char *p, int64_t left) {
+  if (left > 0 && an_is_space(*p)) return 1;
+  if (left > 1 && !memcmp(p, "\xC2\xA0", 2)) return 2;
+  if (left < 3) return 0;
+  const unsigned char *u = (const unsigned char *)p;
+  if (u[0] == 0xE2 && u[1] == 0x80 && ((u[2] >= 0x80 && u[2] <= 0x8A) || u[2] == 0xA8 || u[2] == 0xA9 || u[2] == 0xAF)) return 3;
+  return !memcmp(p, "\xE3\x80\x80", 3) || !memcmp(p, "\xEF\xBB\xBF", 3) || !memcmp(p, "\xE2\x81\x9F", 3) ? 3 : 0;
+}
+
+static an_str *an_trim_sides(const an_str *s, bool left, bool right) {
   int64_t start = 0, end = s->len;
-  while (start < end && an_is_space(s->data[start])) start++;
-  while (end > start && an_is_space(s->data[end - 1])) end--;
+  for (int n; left && (n = an_space_size(s->data + start, end - start)); start += n) {}
+  while (right && end > start) {
+    int64_t at = end - 1;
+    while (at > start && ((unsigned char)s->data[at] & 0xC0) == 0x80) at--;
+    if (an_space_size(s->data + at, end - at) != end - at) break;
+    end = at;
+  }
   return an_part(s, start, end);
 }
+static an_str *an_trim(const an_str *s) { return an_trim_sides(s, true, true); }
 
 // Where `part` starts in `s`, at or after `from`. -1 when it is not there.
 static int64_t an_find(const an_str *s, const an_str *part, int64_t from) {
@@ -1254,7 +1522,7 @@ static void an_not_a_number(const an_str *s, const char *problem, int line) {
   an_put(&b, s->data, len);
   an_put_c(&b, len < s->len ? "...\" " : "\" ");
   an_put_c(&b, problem);
-  an_fail(an_buf_text(&b), false, line);
+  an_fail_as("badInput", an_buf_text(&b), line);
 }
 
 static const char *an_skip_digits(const char *p, const char *end) {
@@ -1328,13 +1596,29 @@ static int an_failed_checks, an_failed_tests, an_tests;
 
 static void an_expect_failed(int line, const char *op, const an_str *left, const an_str *right) {
   an_failed_checks++;
-  printf("  line %d: expected %.*s %s %.*s\n", line, (int)left->len, left->data, op, (int)right->len, right->data);
+  an_test_place(line);
+  printf("expected %.*s %s %.*s\n", (int)left->len, left->data, op, (int)right->len, right->data);
 }
 
 static void an_expect(bool ok, int line) {
   if (ok) return;
   an_failed_checks++;
-  printf("  line %d: expected true, but it was false\n", line);
+  an_test_place(line);
+  printf("expected true, but it was false\n");
+}
+
+static void an_test_failure(void) {
+  if (!an_failure) return;
+  an_failed_checks++;
+  an_test_place(an_failure_line);
+  printf("stopped with an error: %.*s\n", (int)an_failure->len, an_failure->data);
+  an_release(an_take_failure());
+}
+
+static void an_test_done(const char *name) {
+  an_tests++;
+  an_failed_tests += an_failed_checks > 0;
+  printf("%s  %s\n", an_failed_checks ? "FAIL" : "ok  ", name);
 }
 
 static void an_run_test(const char *name, void (*test)(void)) {
@@ -1347,25 +1631,18 @@ static void an_run_test(const char *name, void (*test)(void)) {
     an_test_stopped = true; // what it was using is not freed
   }
   an_in_test = false;
-  if (an_failure) {
-    an_failed_checks++;
-    printf("  line %d: stopped with an error: %.*s\n", an_failure_line, (int)an_failure->len, an_failure->data);
-    an_release(an_take_failure());
-  }
-  an_tests++;
-  an_failed_tests += an_failed_checks > 0;
-  printf("%s  %s\n", an_failed_checks ? "FAIL" : "ok  ", name);
+  an_test_failure();
+  an_test_done(name);
 }
 
 static int an_finish(void) {
   if (fflush(stdout) || ferror(stdout)) return 1;
   if (!an_check_memory) return 0;
-  static const char *const kinds[] = {[AN_TEXT] = "texts", [AN_LIST] = "lists", [AN_MAP] = "maps", [AN_OBJECT] = "objects", [AN_ENUM] = "choices", [AN_FN] = "functions"};
-  int result = 0;
+  int result = an_leaked ? 3 : 0;
   an_collect();
   an_live[AN_TEXT] = an_live_texts;
   for (int i = AN_TEXT; i < AN_KINDS; i++)
-    if (an_live[i]) fprintf(stderr, "Memory: %lld %s were not freed\n", (long long)an_live[i], kinds[i]), result = 3;
+    if (an_live[i]) fprintf(stderr, "Memory: %lld %s were not freed\n", (long long)an_live[i], an_kind_names[i]), result = 3;
   return result;
 }
 

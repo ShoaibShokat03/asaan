@@ -1,0 +1,2 @@
+// expect: A webhook has one input: the whole message
+webhook "/a" (id: string, name: string) secret env("KEY") { print(id) }

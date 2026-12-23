@@ -1,0 +1,8 @@
+ok    together
+  line 5: stopped with an error: too slow
+FAIL  a failure in all
+  line 19: stopped with an error: Cannot divide by zero
+FAIL  a mistake
+ok    after a mistake
+
+2 passed, 2 failed

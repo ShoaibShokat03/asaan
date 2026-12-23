@@ -1,0 +1,9 @@
+// expect: `User` has nothing called `nam`
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+let { nam } = user
+print(nam)

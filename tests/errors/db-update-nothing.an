@@ -1,0 +1,9 @@
+// expect: needs at least one new value
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.update<Note>(1) catch err { }

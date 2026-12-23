@@ -1,0 +1,4 @@
+// expect: too big for `int`
+fn main() {
+  print(math.abs(-9223372036854775808))
+}

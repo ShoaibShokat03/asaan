@@ -1,0 +1,2 @@
+// expect: `tab` can only be used directly inside `tabs`
+page "/" () allow public { tab("a") { } }

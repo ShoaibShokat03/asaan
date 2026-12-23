@@ -1,0 +1,2 @@
+// expect: `sendAll` is only for a `socket`
+api GET "/numbers" (): stream allow public { sendAll("1") }

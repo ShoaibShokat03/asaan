@@ -1,0 +1,2 @@
+// expect: cannot be inside another `form`
+page "/" () allow public { form(to: "/a") { form(to: "/b") { } } }

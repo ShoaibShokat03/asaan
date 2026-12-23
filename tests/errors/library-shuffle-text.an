@@ -1,0 +1,4 @@
+// expect: This must be a list, but it is `string`
+fn main() {
+  print(random.shuffle("abc"))
+}

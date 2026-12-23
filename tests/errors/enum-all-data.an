@@ -1,0 +1,6 @@
+// expect: `Pay.all` cannot be made, because the choice `card` holds data
+enum Pay {
+  cash
+  card(name: string)
+}
+print(Pay.all)

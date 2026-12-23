@@ -1,0 +1,3 @@
+// expect: `map` cannot wait
+async fn load(n: int): int { return n }
+print([1].map(load))

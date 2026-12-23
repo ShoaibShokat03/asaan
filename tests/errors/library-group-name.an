@@ -1,0 +1,4 @@
+// expect: `math` has: round, floor, ceil, abs, min, max, pow and sqrt
+fn main() {
+  print(math.cube(2))
+}

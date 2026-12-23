@@ -1,0 +1,4 @@
+// expect: write: () => a.hi(...)
+class A { fn hi() { } }
+let a = A()
+let f = a.hi

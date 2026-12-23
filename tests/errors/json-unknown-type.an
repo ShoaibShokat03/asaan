@@ -1,0 +1,2 @@
+// expect: `Nothing`
+let a = try json.parse<Nothing>("1")

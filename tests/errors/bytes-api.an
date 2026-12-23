@@ -1,0 +1,2 @@
+// expect: This `api` cannot answer with `bytes`
+api GET "/photo" (): bytes allow public { return "abc".toBytes() }

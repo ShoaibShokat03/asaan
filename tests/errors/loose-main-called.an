@@ -1,0 +1,3 @@
+// expect: There is no function called `main`
+print("a")
+fn again() { main() }

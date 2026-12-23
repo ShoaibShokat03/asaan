@@ -1,0 +1,2 @@
+// expect: Use it like: expect(condition)
+test "a" { expect() }

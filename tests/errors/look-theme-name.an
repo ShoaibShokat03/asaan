@@ -1,0 +1,2 @@
+// expect: Did you mean `theme.primary`?
+page "/" () allow public { text("a", color: theme.primry) }

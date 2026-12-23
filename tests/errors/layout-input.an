@@ -1,0 +1,3 @@
+// expect: is not an input that a layout can have
+layout (content: html, user: string) { raw(content) }
+page "/" () allow public { }

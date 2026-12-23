@@ -94,7 +94,7 @@ static bool an_pg_exec(an_db *db, const char *sql, an_db_error *e) {
 static an_str *an_pg_bytes(const char *p, int len) {
   if (len < 2 || len % 2 || p[0] != '\\' || p[1] != 'x') return NULL;
   for (int i = 2; i < len; i++) if (an_db_hex(p[i]) < 0) return NULL;
-  an_str *s = an_new_text(len / 2 - 1);
+  an_str *s = an_db_own(NULL, len / 2 - 1);
   for (int i = 0; i < s->len; i++) s->data[i] = (char)(an_db_hex(p[2 + i * 2]) * 16 + an_db_hex(p[3 + i * 2]));
   return s;
 }
@@ -123,7 +123,7 @@ static bool an_pg_cell(an_db_rows *rows, const void *r, int row, int c, an_db_er
       v = an_db_bytes(s);
     }
   }
-  if (v.type == AN_DB_NULL) v = an_db_text(an_db_copy(p, len));
+  if (v.type == AN_DB_NULL) v = an_db_text(an_db_own(p, len));
   an_db_add(rows, v);
   return true;
 }
@@ -143,10 +143,10 @@ static bool an_pg_query(an_db *db, const an_str *sql, int count, const an_db_val
       case AN_DB_INT: types[i] = 20; snprintf(numbers[i], sizeof *numbers, "%lld", (long long)v->i); break;
       case AN_DB_FLOAT: types[i] = 701; snprintf(numbers[i], sizeof *numbers, "%.17g", v->f); break;
       case AN_DB_DECIMAL: {
-        an_str *t = an_text_dec(v->d);
+        an_str *t = an_db_dec_text(v->d);
         types[i] = 1700;
         memcpy(numbers[i], t->data, (size_t)t->len);
-        an_release(t);
+        an_db_disown(t);
         break;
       }
       // Sent as raw bytes with a length, so nothing in them can have a special meaning.

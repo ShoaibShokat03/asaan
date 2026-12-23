@@ -1,0 +1,3 @@
+// expect: `Json` cannot be made from JSON
+let a = try json.parse<[Json]>("[1]")
+print(a.length)

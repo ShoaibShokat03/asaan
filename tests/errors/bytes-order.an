@@ -1,0 +1,2 @@
+// expect: `<` cannot be used with `bytes`
+print("a".toBytes() < "b".toBytes())

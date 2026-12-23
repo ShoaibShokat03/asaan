@@ -1,0 +1,77 @@
+// A small shop with its own design: HTML, CSS and JavaScript in one file.
+// Put pictures and other files in a folder with the name `public` next to this file.
+
+class Offer {
+  type: string
+  price: decimal
+  priceCurrency: string
+}
+
+class Product {
+  type: string
+  name: string
+  offers: Offer
+}
+
+fn products(): [Product] {
+  return [
+    Product("Product", "Red shoes", Offer("Offer", 4500, "PKR")),
+    Product("Product", "Blue shoes", Offer("Offer", 3900, "PKR")),
+  ]
+}
+
+// Every page goes inside this.
+layout (content: html, title: string, path: string) {
+  title("{title} - Ali's shop")
+  stylesheet(css"""
+    body { max-width: 60rem }
+    header { display: flex; gap: 1rem }
+    [aria-current] { font-weight: bold }
+    """)
+  let home = if path == "/" { "page" } else { null }
+  raw(html"""
+    <header><a href="/" aria-current={home}>Shop</a> <a href="/about">About</a></header>
+    <main>{content}</main>
+    <footer>Made with Asaan</footer>
+    """)
+}
+
+fn card(product: Product): html {
+  return html"""
+    <article class="card">
+      <h2>{product.name}</h2>
+      <p>Rs {product.offers.price}</p>
+      <button data-name="{product.name}">Buy</button>
+    </article>
+    """
+}
+
+page "/" (color: string = "tomato") allow public {
+  title("Shoes")
+  description("Good shoes at a fair price, sent to your door.")
+  let all = products()
+  raw(html"<h1>Shoes</h1><div class=\"cards\">{all.map((p) => card(p))}</div>")
+  stylesheet(css"""
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem }
+    .card { border-top: 4px solid {{color}}; padding: 1rem }
+    """)
+  script(js"""
+    const count = {{all.length}}
+    for (const button of document.querySelectorAll('.card button')) {
+      button.onclick = () => { button.textContent = `${button.dataset.name}: 1 of ${count} kinds` }
+    }
+    """)
+  for product in all { jsonLd(product) }
+}
+
+page "/about" () allow public {
+  heading("About us")
+  text("We sell shoes in Lahore.")
+}
+
+page "/shop" () allow public { goTo("/", permanent: true) }
+
+page 404 () allow public {
+  heading("This page is not here")
+  link("See all shoes", to: "/")
+}

@@ -1,0 +1,2 @@
+// expect: `http` is not a value
+print(http)

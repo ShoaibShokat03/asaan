@@ -1,0 +1,2 @@
+// expect: `email.send` takes time, so it needs `await`
+try email.send(to: "a@b.c", subject: "a", text: "b")

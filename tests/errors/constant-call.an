@@ -1,0 +1,4 @@
+// expect: The value of the constant `a` must be known before the program runs
+fn f(): int { return 1 }
+const a = f()
+print(a)

@@ -1,0 +1,2 @@
+// expect: parts/wrong.an, line 2
+import { a } from "./parts/wrong.an"

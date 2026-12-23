@@ -1,2 +1,0 @@
-// expect: `allow user` is planned for stage 4
-page "/" () allow user { }

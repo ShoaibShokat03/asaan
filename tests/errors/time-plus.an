@@ -1,0 +1,4 @@
+// expect: Use functions, like: start.addDays(7)
+fn main() {
+  print(time.now() + 1)
+}

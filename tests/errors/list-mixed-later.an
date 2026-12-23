@@ -1,0 +1,3 @@
+// expect: but this is `int` and the items before it are `string`
+let a = ["x", 1]
+print(a.length)

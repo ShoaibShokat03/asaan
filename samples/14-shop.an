@@ -1,0 +1,56 @@
+// Sample 12: a website for a small shop, without any HTML or CSS.
+// It works on phones, in dark mode, on paper, and with the keyboard.
+
+theme { primary: "#b4451f", background: "#fbf7f2", radius: 3 }
+
+style soft {
+  background: "#f3e4d6"
+  padding: 8
+  radius: 5
+  when width < 600 { padding: 5 }
+}
+
+page "/" () allow public {
+  title("Noor Bakery: fresh bread in Lahore")
+
+  menu("Noor Bakery") {
+    link("Our bread", to: "/#bread")
+    link("Questions", to: "/#questions")
+    link("Call us", to: "tel:03001234567", kind: "main")
+    darkMode()
+  }
+
+  hero("Fresh bread, every morning", text: "We bake at 5 o'clock, so your breakfast is still warm. Call us, and we bring it to your door.") {
+    link("Call and order", to: "tel:03001234567", kind: "main")
+    link("See our bread", to: "/#bread", kind: "button")
+  }
+
+  grid(columns: 3) {
+    for item in [["clock", "Baked at 5", "Never from yesterday."], ["leaf", "Only real flour", "Flour, water, salt and time."], ["truck", "At your door", "Free from 1,000 rupees."]] {
+      card(item[1]) {
+        icon(item[0], color: theme.primary)
+        text(item[2], color: theme.muted)
+      }
+    }
+  }
+
+  section("Our bread", text: "All prices are in rupees.", id: "bread") {
+    table(["Bread", "Weight", "Price"], [["Naan", "120 g", "40"], ["Sourdough", "700 g", "650"], ["Milk rusk", "300 g", "280"]])
+  }
+
+  box(style: soft) {
+    heading("A box for the whole family", level: 2)
+    text("Ten naan, one sourdough and a bag of rusk, every Friday.")
+    link("Order the family box", to: "tel:03001234567", kind: "main")
+  }
+
+  section("Questions", id: "questions") {
+    accordion("When do you bring the bread?") { text("Between 6 and 8 in the morning, every day but Sunday.") }
+    accordion("How do I pay?") { text("In cash at the door, or with JazzCash.") }
+  }
+
+  footer {
+    text("Noor Bakery, 12 Mall Road, Lahore")
+    link("0300 1234567", to: "tel:03001234567")
+  }
+}

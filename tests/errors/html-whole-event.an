@@ -1,0 +1,3 @@
+// expect: could run harmful code
+let a = "x"
+let h = html"<p onclick={a}>x</p>"

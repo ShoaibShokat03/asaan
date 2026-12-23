@@ -1,0 +1,2 @@
+// expect: `input` needs `label`
+page "/" () allow public { input(name: "a") }

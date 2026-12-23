@@ -1,0 +1,6 @@
+import { Note, count } from "./parts/notes.an"
+
+test "tables in another file" {
+  try await db.insert<Note>(text: "a")
+  expect(try await count() == 1)
+}

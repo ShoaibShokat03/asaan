@@ -1,0 +1,61 @@
+// Sample 26: keys, drag and drop, a timer, and a page in two languages. No JavaScript written by hand.
+
+class Task {
+  id: string
+  title: string
+}
+
+translate "ur" {
+  "Tasks" => "کام"
+  "New task" => "نیا کام"
+  "Drag a task onto another one to move it" => "کام کو دوسرے کام پر لے جائیں"
+}
+
+view TaskList() {
+  state tasks = [Task("a", "Buy milk"), Task("b", "Call Sara"), Task("c", "Write a letter")]
+  state title = ""
+  state seconds = 0
+
+  // Puts the task `from` in the place of the task `to`
+  fn move(from: string, to: string) {
+    let task = tasks.find((t) => t.id == from)
+    if task == null || from == to { return }
+    var others = tasks.filter((t) => t.id != from)
+    let place = others.findIndex((t) => t.id == to) ?? 0
+    others.insert(place, task)
+    tasks = others
+  }
+
+  fn add() {
+    if title.trim() == "" { return }
+    tasks.add(Task("task {seconds} {tasks.length}", title.trim()))
+    title = ""
+  }
+
+  timer 1000 { seconds += 1 }
+
+  column(gap: 2, padding: 4) {
+    heading(t"Tasks")
+    text("{seconds}")
+    input(t"New task", bind: title, onKey: (key) => { if key == "Enter" { add() } })
+    text(t"Drag a task onto another one to move it")
+    for task in tasks by task.id {
+      box(draggable: task.id, onDrop: (id) => move(id, task.id)) { text(task.title) }
+    }
+  }
+}
+
+page "/" () allow public {
+  title("Tasks")
+  TaskList()
+  link("اردو", to: "/ur")
+}
+
+page "/ur" () allow public {
+  language("ur")
+  title("کام")
+  TaskList()
+  link("English", to: "/")
+}
+
+offline "/"

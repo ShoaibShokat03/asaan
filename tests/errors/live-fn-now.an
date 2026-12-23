@@ -1,0 +1,6 @@
+// expect: This would run now, and not when something happens
+page "/" () allow public {
+  state a = 5
+  fn add() { a += 1 }
+  button("Add", onClick: add())
+}

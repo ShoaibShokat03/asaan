@@ -1,0 +1,4 @@
+// expect: `A` would need too many copies
+class A<T> { x: A<[T]>? = null }
+fn main() { let a = A<int>()
+print(1) }

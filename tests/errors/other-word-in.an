@@ -1,0 +1,3 @@
+// expect: list.contains(item)
+let a = [1]
+if 1 in a { print("x") }

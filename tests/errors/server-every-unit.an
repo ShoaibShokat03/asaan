@@ -1,0 +1,3 @@
+// expect: Expected seconds, minutes, hours or days
+every 5 weeks { }
+page "/" () allow public { }

@@ -1,0 +1,3 @@
+// expect: `json` is not used correctly
+let a = await http.get("http://a.example/") catch err { return }
+print(a.json())

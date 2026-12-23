@@ -1,0 +1,8 @@
+// expect: This `match` is on `int`, so it cannot have `string` here
+fn main() {
+  let status = 200
+  match status {
+    "200" => print("OK")
+    else => print("Other")
+  }
+}

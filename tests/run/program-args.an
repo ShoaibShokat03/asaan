@@ -1,0 +1,14 @@
+// The tests start programs without words. `program`, `cache`, `email` and `Json` are still normal names.
+class Json {
+  cache: int
+}
+
+fn main() {
+  print(program.args.length)
+  for word in program.args { print(word) }
+  let cache = {"a": 1}
+  let email = "x@example.com"
+  print(cache["a"] ?? 0)
+  print(email.length)
+  print(Json(cache: 3).cache)
+}

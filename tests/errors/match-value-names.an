@@ -1,0 +1,7 @@
+// expect: `card(...)` is only for a choice of an enum, but this is `int`
+fn main() {
+  match 5 {
+    card(a) => print("yes")
+    else => print("no")
+  }
+}

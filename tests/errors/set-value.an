@@ -1,0 +1,5 @@
+// expect: `Set` is not a value
+fn main() {
+  let a = Set
+  print(1)
+}

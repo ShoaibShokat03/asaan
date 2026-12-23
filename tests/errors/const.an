@@ -1,4 +1,4 @@
-// expect: Use `let` for a value that does not change.
+// expect: `const` is not used like this
 fn main() {
   const x = 1
 }

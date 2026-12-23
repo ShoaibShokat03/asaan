@@ -1,0 +1,4 @@
+// expect: A group can only have `page`, `api`, `socket` and other groups in it
+group "/admin" allow public {
+  fn add(a: int): int { return a + 1 }
+}

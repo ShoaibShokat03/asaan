@@ -1,0 +1,9 @@
+// expect: `Json` only works on the server
+page "/" () allow public {
+  state name = ""
+  button("Read", onClick: () => {
+    let data = json.read("1") catch err { return }
+    name = data["a"].text ?? ""
+  })
+  text(name)
+}

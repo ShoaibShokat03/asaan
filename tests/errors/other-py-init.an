@@ -1,0 +1,5 @@
+// expect: A class has no constructor to write
+class User {
+  name: string
+  fn __init__(name: string) { }
+}

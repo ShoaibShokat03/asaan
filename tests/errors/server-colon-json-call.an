@@ -1,0 +1,4 @@
+// expect: The `:` before the result type is missing
+api GET "/test" () json allow public {
+    return json({"text":"hello"})
+}

@@ -1,0 +1,4 @@
+// expect: `Error` has nothing called `code`
+error Bad { code: int }
+fn f() fails { fail Bad("no", 5) }
+f() catch err { print(err.code) }

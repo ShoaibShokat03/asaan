@@ -1,0 +1,3 @@
+// expect: Compare it, like: name != ""
+let name = "a"
+if name { print(name) }

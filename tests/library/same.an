@@ -1,0 +1,51 @@
+// Prints what the C functions give. same.mjs does the same with library.js, and both must be equal.
+fn main() {
+  let texts = ["", "hello", "  Ünï  cödé \u{a0}", "سلام دنیا، یہ ہے", "a😀b\r\nc\n\nd\r", "Crème Brûlée, 2 kg! ÆŒß þ", "Don't -- stop\u{2014}now 🚀", " 42 ", "-1.50", "1e5", "a@b.co", "x..y@b.co", "https://a.com:80/x?y#z", "http://a.com:0", "aGVsbG8=", "aGVsbG9=", "2LPZhNin2YU", "%C3%A9%20", "%zz", "/w==", "a+b!'()*"]
+  for s in texts {
+    print([s.trimStart(), s.trimEnd(), s.capitalize(), s.slug(), s.slice(1, 4), s.slice(-3), s.slice(2, -1), s.padStart(7, "ab"), s.padEnd(6), s.repeat(2)])
+    print([s.indexOf("l"), s.indexOf("l", 3), s.indexOf("b"), s.indexOf(""), s.indexOf("", 100), s.toInt()])
+    print("{s.lines()} {s.toFloat() ?? 0.0} {s.toDecimal() ?? 0} {s.isEmail()} {s.isUrl()}")
+    print([base64.encode(s), base64.decode(s) catch "wrong", url.encode(s), url.decode(s) catch "wrong"])
+  }
+  let floats = [0.0, 0.5, 1.5, -2.5, 1.005, -0.001, 1234567.891, 999.995, 0.000001234, 123456789012345680.0, 1.0, 1000000000000000000000000.0]
+  for x in floats {
+    for n in 0..4 { print([x.format(n), x.toFixed(n), x.percent(n), x.money("Rs ", n), "{math.round(x, n)}"]) }
+    print([math.floor(x), math.ceil(x), math.abs(x), math.min(x, 1.0), math.max(x, 1.0), math.pow(x, 2.0), math.sqrt(math.abs(x))])
+  }
+  let decimals: [decimal] = [0, 0.5, -2.5, 1.005, 1234567.891, -0.000000000001, 99999999999999.999999999999]
+  for x in decimals {
+    for n in 0..13 { print([x.format(n), x.toFixed(n), x.percent(n), x.money("$", n), "{math.round(x, n)}"]) }
+    print([math.floor(x), math.ceil(x), math.abs(x), math.min(x, 1), math.max(x, 1), math.pow(x, 1), math.pow(x, 0)])
+  }
+  let rate: decimal = 1.05
+  print([math.pow(rate, 10), math.pow(rate, -3), math.pow(rate, 100)])
+  for x in [0, 7, -12, 1234567, 9007199254740991] { print([x.format(), x.format(2), x.money("$"), x.toFixed(1), "{math.round(x)} {math.abs(x)} {math.pow(x, 1)} {math.max(x, 5)}"]) }
+  print([math.pow(2, 52), math.pow(-1, 7), math.pow(-3, 3), math.pow(0, 0), math.pow(0, 5)])
+
+  let numbers = [5, 3, 9, 3, -1]
+  let words = ["b", "é", "a", "😀", "\u{ffff}", "ab", "a"]
+  print([numbers.first(), numbers.last(), numbers.find((n) => n > 5), numbers.find((n) => n > 50), numbers.findIndex((n) => n == 3), numbers.indexOf(9), numbers.indexOf(8), numbers.min(), numbers.max(), numbers.min((n) => -n)])
+  print("{numbers.any((n) => n < 0)} {numbers.all((n) => n < 0)} {numbers.count((n) => n == 3)} {numbers.sum()} {numbers.sum((n) => 0.5)} {decimals.sum()}")
+  print([numbers.sort(), numbers.sort(descending: true), numbers.sort((n) => n % 3), numbers.sort((n) => n % 3, descending: true), numbers.reverse(), numbers.slice(1, 3), numbers.slice(-2), numbers.slice(3, 1), numbers.unique(), numbers.unique((n) => n % 2)])
+  print([words.sort(), words.sort(descending: true), words.unique(), words.reverse()])
+  print([[1, 2], [2, 1], [1, 2]].unique())
+  print([[1], [], [2, 3]].flat())
+  print(numbers.groupBy((n) => n % 2))
+  var list = ["a"]
+  list.insert(0, "x")
+  list.insert(2, "y")
+  list.addAll(["1", "2"])
+  print(list)
+  let map = { "a": 1, "b": 2 }
+  print("{map.values()} {map.merge({ "b": 3, "c": 4 })} {map}")
+
+  let times = [time.of(2026, 1, 31, 9, 5, 7), time.of(1, 1, 1), time.of(9997, 12, 31, 23, 59, 59), time.of(1969, 12, 31, 12), time.of(2024, 2, 29), time.of(50, 6, 1)]
+  for t in times {
+    print("{t} {t.addDays(30)} {t.addHours(5)} {t.addMinutes(61)} {t.addSeconds(3601)} {t.addMonths(1)} {t.addMonths(13)} {t.addYears(1)}")
+    print([t.toMilliseconds(), t.daysUntil(times[0]), t.hoursUntil(times[0]), t.minutesUntil(times[0]), t.secondsUntil(times[0])])
+    print([t.year(), t.month(), t.day(), t.hour("+05:30"), t.minute("+05:30"), t.second(), t.weekday(), t.weekday("+14:00")])
+    print("{t.startOfDay()} {t.addDays(2).startOfDay("+05:00")} {t.format("yyyy/M/d MM dd MMM MMMM EEE EEEE H HH h hh:mm:ss.SSS a 'at' ''")}")
+  }
+  print(time.of(2026, 7, 1, 10, zone: "-03:30"))
+  print(time.fromMilliseconds(-1))
+}

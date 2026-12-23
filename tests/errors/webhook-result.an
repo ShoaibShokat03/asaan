@@ -1,0 +1,2 @@
+// expect: A webhook does not give a value back
+webhook "/a" (id: string): string secret env("KEY") { return id }

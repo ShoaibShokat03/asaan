@@ -1,0 +1,2 @@
+// expect: `file.read` takes time
+fn main() fails { print(try file.read("a")) }

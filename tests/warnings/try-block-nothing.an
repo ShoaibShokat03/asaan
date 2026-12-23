@@ -1,0 +1,6 @@
+// expect: Nothing in this `try { }` can fail
+try {
+  print("a")
+} catch err {
+  print(err.message)
+}

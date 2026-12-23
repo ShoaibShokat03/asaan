@@ -1,0 +1,4 @@
+// expect: `toInt` is not used correctly
+fn main() {
+  print("a".toInt(1) ?? 0)
+}

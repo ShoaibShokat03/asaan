@@ -1,0 +1,2 @@
+// expect: `card` needs { }
+page "/" () allow public { card("a") }

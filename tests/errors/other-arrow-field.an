@@ -1,0 +1,4 @@
+// expect: Use a dot for a field
+class A { x: int }
+let a = A(1)
+print(a->x)

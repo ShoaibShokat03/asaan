@@ -1,0 +1,58 @@
+// Many signed-in visitors at the same time. Each must only ever see their own account.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+page "/login" () allow public { heading("Sign in") }
+page "/quick" () allow public { heading("Quick") }
+api POST "/signup" (email: string, password: string) fails allow public {
+  let user = try await db.insert<User>(email: email, passwordHash: try await auth.hash(password))
+  try await auth.signIn(user)
+}
+api POST "/login" (email: string, password: string): string fails allow public {
+  let user = try await db.one<User>(sql"select * from users where email = {email}")
+  let right = try await auth.check(password, user?.passwordHash, login: email)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user)
+  let now = try await auth.user()
+  return "{email}|{user.email}|{now?.email ?? "nobody"}"
+}
+async fn again(id: int, ms: int): string fails {
+  await sleep(ms)
+  let user = try await db.one<User>(sql"select * from users where id = {id}")
+  return user?.email ?? "nobody"
+}
+// Who the visitor says to be, and who the server sees: before a wait, after it, and in calls that run together.
+api GET "/me" (who: string, wait: int): string fails allow user {
+  await sleep(wait)
+  let now = try await auth.user()
+  let (a, b) = try await all(again(user.id, wait), again(user.id, 1))
+  return "{who}|{user.email}|{now?.email ?? "nobody"}|{a}|{b}"
+}
+page "/page" (who: string, wait: int) allow user {
+  heading("{who}|{user.email}")
+  await sleep(wait)
+  text("{who}|{user.email}")
+}
+api POST "/note" (who: string, wait: int): string fails allow user {
+  await sleep(wait)
+  try await db.insert<Note>(text: who)
+  let notes = try await db.all<Note>(sql"select * from notes where user_id = {user.id}")
+  let other = notes.filter((note) => note.text != who)
+  return "{who}|{user.email}|{other.length}"
+}

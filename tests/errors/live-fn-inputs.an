@@ -1,0 +1,6 @@
+// expect: its name alone is not enough here
+page "/" () allow public {
+  state a = 5
+  fn add(n: int) { a += n }
+  button("Add", onClick: add)
+}

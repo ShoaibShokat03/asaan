@@ -1,0 +1,2 @@
+// expect: `file.write` is for text, but this is `bytes`
+try await file.write("a.bin", "abc".toBytes())

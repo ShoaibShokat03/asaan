@@ -1,0 +1,2 @@
+// expect: Visitors can use it without that
+export page "/" () allow public { }

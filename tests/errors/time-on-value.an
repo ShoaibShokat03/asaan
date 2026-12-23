@@ -1,0 +1,4 @@
+// expect: Call it on a value, like: time.now().addDays(1)
+fn main() {
+  print(time.addDays(1))
+}

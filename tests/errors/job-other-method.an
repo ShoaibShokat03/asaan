@@ -1,0 +1,3 @@
+// expect: is a job. It has only `add`
+job send(to: string) { print(to) }
+page "/" () allow public { send.start("a") }

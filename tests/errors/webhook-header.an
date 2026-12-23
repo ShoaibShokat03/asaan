@@ -1,0 +1,3 @@
+// expect: This is not the name of a header
+class Payment { id: int }
+webhook "/a" (event: Payment) from "X Shop" secret env("KEY") { print(event.id) }

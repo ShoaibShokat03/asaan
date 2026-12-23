@@ -1,0 +1,4 @@
+// expect: There is no such date: year 2026, month 2, day 30
+fn main() {
+  print(time.of(2026, 2, 30))
+}

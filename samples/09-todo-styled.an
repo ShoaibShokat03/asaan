@@ -57,7 +57,7 @@ page "/" () allow public {
 
     // Only when you want it:
     raw(html"<p class='note'>Made with <b>plain HTML</b></p>")
-    stylesheet(css".note \{ font-style: italic; \}")
+    stylesheet(css".note { font-style: italic; }")
     script(js"console.log('Plain JavaScript works too')")
   }
 }

@@ -1,0 +1,5 @@
+// expect: No class is both `Dog` and `Shape`
+interface Shape { fn area(): float }
+class Dog { name: string }
+let a = Dog("Rex")
+if a is Shape { print("x") }

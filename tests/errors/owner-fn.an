@@ -1,0 +1,18 @@
+// expect: uses the rows of everyone
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+async fn drop(id: int) fails { try await db.run(sql"delete from notes where id = {id}") }
+fn main() { }

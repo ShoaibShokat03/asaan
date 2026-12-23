@@ -1,0 +1,5 @@
+// expect: `url` is your own name
+fn main() {
+  let url = "a"
+  print(url.encode("b"))
+}

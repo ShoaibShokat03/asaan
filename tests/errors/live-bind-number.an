@@ -1,0 +1,5 @@
+// expect: `bind` needs a `string` here, but this is `int`
+page "/" () allow public {
+  state a = 5
+  input(label: "A", bind: a)
+}

@@ -1,0 +1,9 @@
+// expect: Did you mean `user_id`?
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(sql"select * from notes where userId = {1}") catch []

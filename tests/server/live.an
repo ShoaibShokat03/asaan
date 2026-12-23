@@ -1,0 +1,78 @@
+// Tokens, groups, answers in pieces and sockets. The words of these are also normal names: see tests/run/live-names.an.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+class ChatMessage {
+  room: string
+  text: string
+}
+
+class Answer {
+  from: string
+  message: ChatMessage
+}
+
+page "/login" () allow public { heading("Sign in") }
+
+api POST "/token" (email: string, password: string): string fails allow public limit 10 per minute {
+  return try await auth.token(email, password, days: 30)
+}
+api POST "/token/short" (email: string, password: string): string fails allow public {
+  return try await auth.token(email, password)
+}
+api GET "/me" (): User allow token { return user }
+api DELETE "/token" () fails allow token {
+  try await auth.endToken()
+}
+
+socket "/chat" (message: string max 500) allow user {
+  open { send("Welcome {user.email}") }
+  message { sendAll("{user.email}: {message}") }
+  close { log.info("Left") }
+}
+
+page "/chat" () allow user { heading("Chat") }
+
+socket "/rooms" (message: ChatMessage) allow token limit 60 per minute {
+  message {
+    let count = try await db.count<User>()
+    if count == 0 { return }
+    if message.text == "" { fail PublicError("Write something") }
+    sendAll(Answer(from: user.email, message: message))
+  }
+}
+
+socket "/echo" (message: [int]) allow public from "https://shop.example.com" {
+  message { send(message) }
+}
+
+group "/admin" allow role("admin") {
+  page "/" () { title("Admin of {user.email}") }
+  page "/orders" () { title("Orders") }
+  api POST "/orders/{id}" (id: int) limit 5 per minute { status(202) }
+  socket "/news" (message: string) { message { sendAll(message) } }
+  group "/reports" {
+    page "/{year}" (year: int) { title("Report of {year}") }
+  }
+}
+
+group "/v1" allow token {
+  api GET "/me" (): string { return user.email }
+}
+
+api GET "/numbers" (): stream allow public {
+  for i in 1..1000 { await send("{i}\n") }
+}
+
+api GET "/events" (): stream fails allow user {
+  header("Content-Type", "text/event-stream")
+  for u in try await db.all<User>(sql"select * from users") { await send("data: {u.email}\n\n") }
+}

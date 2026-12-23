@@ -1,0 +1,11 @@
+// expect: The saved password must be a `secret` field
+class User {
+  id: int
+  email: string
+  passwordHash: string
+}
+table users of User { id: auto }
+api POST "/a" (p: string) fails allow public {
+  let user = try await db.one<User>(sql"select * from users")
+  let ok = try await auth.check(p, user?.passwordHash, login: "a")
+}

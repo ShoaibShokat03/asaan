@@ -1,0 +1,2 @@
+// expect: has a `)` too much
+page "/" () allow public { script(js"let b = [1)") }

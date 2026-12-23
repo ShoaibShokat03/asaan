@@ -10,6 +10,7 @@
 //   that they leave behind.
 // - A borrowed value owns nothing. It is safe because something else keeps it alive.
 #include "asaan.h"
+#include "library.h"
 #include <string.h>
 
 typedef enum {
@@ -47,7 +48,9 @@ static Held *held;
 static int held_count, held_cap;
 static Loop loop;
 static Catcher *catcher;
+static Catcher *transaction; // the block of `db.transaction` or `try { }` that the code is in
 static const Fn *current;     // NULL in a default value
+static bool on_screen;        // between the parts of a page with JavaScript
 static const Type *result_type;
 static Type **used_types;     // each has a C variable that describes it
 static int used_count, used_cap;
@@ -56,9 +59,11 @@ static Dispatch *dispatches; // functions of a class that are picked when the pr
 static int dispatch_count, dispatch_cap;
 
 static void block(Node *n);
+static void start_code(const Fn *fn, const Type *result);
 static void statement(Node *n);
 static Value value(Node *n);
 static Value look(Node *n);
+static int count_values(const Node *n);
 
 #define EMIT(...) buf_format(out, __VA_ARGS__)
 
@@ -69,6 +74,7 @@ static const char *short_type(const Type *t) {
     case TY_INT: return "int";
     case TY_FLOAT: return "float";
     case TY_DECIMAL: return "dec";
+    case TY_TIME: return "time";
     default: return "bool";
   }
 }
@@ -78,26 +84,41 @@ static const char *c_type(const Type *t) {
   switch (plain(t)->kind) {
     case TY_NOTHING: return "void";
     case TY_BOOL: return "bool";
-    case TY_INT: return "int64_t";
+    case TY_INT: case TY_TIME: return "int64_t";
     case TY_FLOAT: return "double";
     case TY_DECIMAL: return "an_dec";
-    case TY_STRING: case TY_HTML: return "an_str *";
+    case TY_STRING: case TY_HTML: case TY_BYTES: return "an_str *";
     case TY_LIST: return "an_list *";
-    case TY_MAP: return "an_map *";
+    case TY_MAP: case TY_SET: return "an_map *"; // a set is a map where every value is true
+    case TY_GROUP: return text_format("group%d", t->id);
     default: return "an_head *";
   }
 }
 
-static bool is_text(const Type *t) { return plain(t)->kind == TY_STRING || plain(t)->kind == TY_HTML; }
+// Is it kept as an an_str?
+static bool is_text(const Type *t) { return plain(t)->kind == TY_STRING || plain(t)->kind == TY_HTML || plain(t)->kind == TY_BYTES; }
 
 static const char *new_name(void) { return text_format("t%d", next_id++); }
 static const char *var_name(const Var *v) { return text_format("v%d_%s", v->id, v->name); }
 
+// Two files can each have a function with the same name.
+static const char *own_name(const Fn *fn) {
+  int file = file_of(fn->loc.pos);
+  if (fn->owner || fn->of_enum) { // Box.square
+    const char *dot = strrchr(fn->name, '.');
+    return text_format("o%d_%.*s$%s", file, (int)(dot - fn->name), fn->name, dot + 1);
+  }
+  if (fn->copy) return text_format("c%d_%d_%s", fn->copy, file, fn->name);
+  return file ? text_format("%d_%s", file, fn->name) : text_format("_%s", fn->name);
+}
+
 static const char *fn_name(const Fn *fn) {
   if (fn->is_short) return text_format("l%d", fn->id);
+  if (fn->is_socket) return text_format("route%d_%s", fn->id, fn->socket_part);
   if (fn->is_page || fn->is_api) return text_format("route%d", fn->id);
+  if (fn->is_local) return text_format("s%d_%s", fn->id, fn->name);
   if (fn->class) return text_format("m%d_%s", fn->class->id, fn->name);
-  return text_format("f_%s", fn->name);
+  return text_format("f%s", own_name(fn));
 }
 
 static const char *type_ref(Type *t) {
@@ -238,7 +259,8 @@ static const char *convert(const char *c, const Type *from, const Type *to) {
 static Value to_text(Value v, Type *t) {
   if (t->kind == TY_STRING || t->kind == TY_HTML) return v;
   const char *name = new_name();
-  if (t->kind == TY_BOOL || t->kind == TY_INT || t->kind == TY_FLOAT || t->kind == TY_DECIMAL) EMIT("an_str *%s = an_text_%s(%s);\n", name, short_type(t), v.c);
+  if (t->kind == TY_BOOL || t->kind == TY_INT || t->kind == TY_FLOAT || t->kind == TY_DECIMAL || t->kind == TY_TIME) EMIT("an_str *%s = an_text_%s(%s);\n", name, short_type(t), v.c);
+  else if (t->kind == TY_BYTES) EMIT("an_str *%s = an_bytes_shown(%s);\n", name, v.c); // only for a failed `expect`
   else EMIT("an_str *%s = an_text_of(%s, (%s[]){%s});\n", name, type_ref(t), c_type(t), v.c);
   done_with(v, t);
   return hold(name, &type_string);
@@ -279,8 +301,8 @@ static void comparison(const Node *n, const char *name, Value a, Value b) {
   Type *t = n->a->type;
   const char *no = n->op == T_NE ? "!" : "";
   if (is_null(n->a) || is_null(n->b)) EMIT("bool %s = %s(%s);\n", name, n->op == T_EQ ? "!" : "", has_value(is_null(n->a) ? b.c : a.c, t));
-  else if (t->kind == TY_STRING || t->kind == TY_HTML) EMIT("bool %s = %san_same(%s, %s);\n", name, no, a.c, b.c);
-  else if (t->kind == TY_LIST || t->kind == TY_MAP || t->kind == TY_ENUM || t->kind == TY_OPTIONAL)
+  else if (t->kind == TY_STRING || t->kind == TY_HTML || t->kind == TY_BYTES) EMIT("bool %s = %san_same(%s, %s);\n", name, no, a.c, b.c);
+  else if (t->kind == TY_LIST || t->kind == TY_MAP || t->kind == TY_SET || t->kind == TY_ENUM || t->kind == TY_OPTIONAL)
     EMIT("bool %s = %san_equal(%s, (%s[]){%s}, (%s[]){%s});\n", name, no, type_ref(t), c_type(t), a.c, c_type(t), b.c);
   else EMIT("bool %s = %s %s %s;\n", name, a.c, c_operator(n->op), b.c);
 }
@@ -305,7 +327,7 @@ static Value binary(Node *n) {
   const Type *t = n->a->type;
   const char *op = n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
   if (n->op == '/' && t->kind == TY_INT) t = &type_float;
-  EMIT("%s %s = an_%s_%s(%s, %s, %d);\n", c_type(n->type), name, op, short_type(t), a.c, b.c, line_of(n->loc.pos));
+  EMIT("%s %s = an_%s_%s(%s, %s, %d);\n", c_type(n->type), name, op, short_type(t), a.c, b.c, place_of(n->loc.pos));
   return (Value){name, PLAIN};
 }
 
@@ -341,22 +363,71 @@ static Value if_value(Node *n) {
 
 static const char *choice_type(const Enum *e, int choice) { return text_format("e%d_%s", e->type->id, e->choices[choice].name); }
 
+static void match_values(Node *n, const char *target) {
+  Value v = value(n->a);
+  n->c->name = v.c;
+  int open = 0;
+  for (int i = 0; i < n->arm_count; i++) {
+    Arm *arm = &n->arms[i];
+    if (arm->test) {
+      int start = held_count;
+      const char *fits = new_name();
+      Value test = value(arm->test);
+      EMIT("bool %s = %s;\n", fits, test.c);
+      release_down_to(start);
+      held_count = start;
+      EMIT("if (%s) ", fits);
+    }
+    EMIT("{\n");
+    if (target) value_block(arm->body, target); else block(arm->body);
+    EMIT("}\n");
+    if (!arm->test) break;
+    EMIT("else {\n");
+    open++;
+  }
+  while (open--) EMIT("}\n");
+  done_with(v, n->a->type);
+}
+
 // `target` is NULL when no value is needed.
+static bool has_guards(const Node *n) {
+  for (int i = 0; i < n->arm_count; i++) if (n->arms[i].guard) return true;
+  return false;
+}
+
 static void match(Node *n, const char *target) {
+  if (n->c) {
+    match_values(n, target);
+    return;
+  }
+  const char *done = has_guards(n) ? new_name() : NULL; // has a line been used?
+  if (done) EMIT("bool %s = false;\n", done);
   Value v = value(n->a);
   const Enum *e = n->a->type->choices;
   type_ref(e->type);
   for (int i = 0; i < n->arm_count; i++) {
     Arm *arm = &n->arms[i];
     // The checker made sure that every choice is here, so the last one needs no test.
-    if (i < n->arm_count - 1) EMIT("if (((an_enum *)%s)->choice == %d) {\n", v.c, arm->choice);
+    if (done) EMIT("if (!%s && ((an_enum *)%s)->choice == %d) {\n", done, v.c, arm->choice);
+    else if (i < n->arm_count - 1) EMIT("if (((an_enum *)%s)->choice == %d) {\n", v.c, arm->choice);
     else EMIT("{\n");
     for (int k = 0; k < arm->name_count; k++) {
       Var *var = arm->vars[k];
       if (var) EMIT("%s %s = ((%s *)%s)->f_%s;\n", c_type(var->type), var_name(var), choice_type(e, arm->choice), v.c, e->choices[arm->choice].make.inputs[k].name);
     }
+    if (arm->guard) {
+      int start = held_count;
+      const char *fits = new_name();
+      Value test = value(arm->guard);
+      EMIT("bool %s = %s;\n", fits, test.c);
+      release_down_to(start);
+      held_count = start;
+      EMIT("if (%s) {\n", fits);
+    }
+    if (done) EMIT("%s = true;\n", done);
     if (target) value_block(arm->body, target); else block(arm->body);
-    EMIT("}%s\n", i < n->arm_count - 1 ? " else" : "");
+    if (arm->guard) EMIT("}\n");
+    EMIT("}%s\n", i < n->arm_count - 1 && !done ? " else" : "");
   }
   done_with(v, n->a->type);
 }
@@ -400,6 +471,29 @@ static Value safe_value(Node *n) {
   return gives ? hold(name, n->type) : (Value){"", PLAIN};
 }
 
+// The error as an object with the name after `catch`.
+static void declare_error(const Var *var) {
+  const char *object = new_name(), *type = text_format("c%d", error_class.id);
+  EMIT("an_head *%s = an_take_error(); // from `fail` with an own error\nif (!%s) {\n%s = an_new(%s, sizeof(%s));\n", object, object, object, type_ref(error_class.type), type);
+  EMIT("((%s *)%s)->f_kind = an_failure_kind();\n((%s *)%s)->f_message = an_take_failure();\n}\n", type, object, type, object);
+  declare(var, object);
+}
+
+// try { b } catch name { c }
+static void try_block(Node *n) {
+  Catcher here = {next_id++, held_count}, *outer = catcher, *outer_block = transaction;
+  catcher = transaction = &here;
+  block(n->b);
+  catcher = outer;
+  transaction = outer_block;
+  EMIT("goto done%d;\ncatch%d: __attribute__((unused));\n{\n", here.id, here.id);
+  declare_error(n->var);
+  block(n->c);
+  release_down_to(here.held_start);
+  held_count = here.held_start;
+  EMIT("}\ndone%d:;\n", here.id);
+}
+
 static Value catch_value(Node *n) {
   Catcher here = {next_id++, held_count}, *outer = catcher;
   bool gives = n->type->kind != TY_NOTHING;
@@ -414,10 +508,7 @@ static Value catch_value(Node *n) {
   EMIT("}\ngoto done%d;\ncatch%d:;\n{\n", here.id, here.id);
   int start = held_count;
   if (n->flag) {
-    const char *object = new_name(), *type = text_format("c%d", error_class.id);
-    EMIT("an_head *%s = an_new(%s, sizeof(%s));\n", object, type_ref(error_class.type), type);
-    EMIT("((%s *)%s)->f_kind = an_failure_kind();\n((%s *)%s)->f_message = an_take_failure();\n", type, object, type, object);
-    declare(n->var, object);
+    declare_error(n->var);
     block(n->b);
   } else {
     EMIT("an_release(an_take_failure());\n");
@@ -463,7 +554,7 @@ static const char *use_place(Place *p) {
   if (p->n->kind == N_NAME) return var_name(p->n->var);
   if (p->n->kind == N_FIELD) return field_place(p->v.c, p->n->a->type->class, p->n->name);
   const char *list = use_place(p->base);
-  EMIT("an_own_list(&%s);\nan_check_position(%s, %s, %d);\n", list, list, p->v.c, line_of(p->n->loc.pos));
+  EMIT("an_own_list(&%s);\nan_check_position(%s, %s, %d);\n", list, list, p->v.c, place_of(p->n->loc.pos));
   return text_format("((%s *)%s->data)[%s]", c_type(p->n->a->type->item), list, p->v.c);
 }
 
@@ -560,7 +651,7 @@ static Value read_index(Node *n, bool loose) {
   Value from = simple ? look(n->a) : value(n->a);
   if (n->a->type->kind == TY_MAP) return map_get(from, n->a->type, n->b, n->type);
   Value i = value(n->b);
-  EMIT("an_check_position(%s, %s, %d);\n", from.c, i.c, line_of(n->loc.pos));
+  EMIT("an_check_position(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
   return read_part(text_format("((%s *)%s->data)[%s]", c_type(n->type), from.c, i.c), n->type, from, n->a->type, true, loose);
 }
 
@@ -620,10 +711,15 @@ static Value default_of(const Default *d) {
   return hold(name, d->type);
 }
 
+// A function that is given to a view is for the browser.
+static bool is_view_event(const Fn *fn, int input) { return fn->is_view && fn->inputs[input].type->kind == TY_FN; }
+
 // Works out the inputs, in the order they are written.
 static Value *inputs_of(Node *n, const Fn *fn) {
   Value *inputs = mem(sizeof *inputs * (size_t)(fn->input_count + 1));
-  for (int i = 0; i < n->arg_count; i++) inputs[n->args[i].input] = value(n->args[i].value);
+  for (int i = 0; i < fn->input_count; i++) if (is_view_event(fn, i)) inputs[i] = (Value){"", PLAIN};
+  for (int i = 0; i < n->arg_count; i++)
+    if (!is_view_event(fn, n->args[i].input)) inputs[n->args[i].input] = value(n->args[i].value);
   for (int i = 0; i < fn->input_count; i++)
     if (!inputs[i].c) inputs[i] = default_of(fn->inputs[i].fallback);
   return inputs;
@@ -642,7 +738,9 @@ static Value call_fn(Node *n, const char *function, const Fn *fn, Value self, co
   const char *name = new_name();
   if (fn->result->kind != TY_NOTHING) EMIT("%s %s = ", c_type(fn->result), name);
   EMIT("%s(%s", function, self.c ? self.c : "");
-  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i || self.c ? ", " : "", inputs[i].c);
+  const char *comma = self.c ? ", " : "";
+  for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) EMIT("%s%s", comma, inputs[i].c), comma = ", ";
+  for (int i = 0; fn->is_local && i < fn->capture_count; i++) EMIT("%s%s", comma, var_name(fn->captures[i])), comma = ", ";
   EMIT(");\n");
   return after_call(n, name, fn->result, inputs, fn, self, self_type);
 }
@@ -683,22 +781,139 @@ static Value call_value(Node *n) {
   return after_call(n, name, t->result, NULL, NULL, f, t);
 }
 
+// stylesheet(...), script(...) and others that need more than text.
+static Value new_part(Node *n) {
+  Node *first = n->arg_count ? n->args[0].value : NULL;
+  int line = place_of(n->loc.pos);
+  bool css = n->builtin == B_STYLESHEET;
+  if (n->builtin == B_NO_INDEX) EMIT("an_web_no_index();\n");
+  else if (n->builtin == B_GO_TO) {
+    Value to = value(first), forever = {"false", PLAIN};
+    if (n->arg_count == 2) forever = value(n->args[1].value);
+    EMIT("an_web_go_to(%s, %s, %d);\n", to.c, forever.c, line);
+    done_with(to, &type_string);
+  } else if (n->builtin == B_JSON_LD) {
+    Value v = value(first);
+    EMIT("an_web_json_ld(%s, (%s[]){%s}, %d);\n", type_ref(first->type), c_type(first->type), v.c, line);
+    done_with(v, first->type);
+  } else if (first->kind == N_STRING) {
+    EMIT("an_web_%s(%s);\n", css ? "stylesheet" : "script_file", constant_text(first->items[0]->name).c);
+  } else {
+    int count = count_values(first), k = 0;
+    Value *values = mem(sizeof *values * (size_t)(count + 1));
+    Node **nodes = mem(sizeof *nodes * (size_t)(count + 1));
+    for (int i = 0; i < first->item_count; i++) {
+      Node *item = first->items[i];
+      if (item->kind == N_TEXT) continue;
+      nodes[k] = item;
+      values[k] = value(item);
+      if (css) values[k] = to_text(values[k], item->type);
+      k++;
+    }
+    const char *file = constant_text(text_format("/_an/%s", first->name)).c;
+    if (css) {
+      EMIT("an_web_stylesheet(%s);\n", file);
+      for (k = 0; k < count; k++) EMIT("an_web_css_value(%d, %s);\n", first->op + k, values[k].c);
+    } else {
+      EMIT("an_web_script(%s, %d, (const an_type *[]){", file, count);
+      for (k = 0; k < count; k++) EMIT("%s, ", type_ref(nodes[k]->type));
+      EMIT("NULL}, (const void *[]){");
+      for (k = 0; k < count; k++) EMIT("(%s[]){%s}, ", c_type(nodes[k]->type), values[k].c);
+      EMIT("NULL}, %d);\n", line);
+    }
+    for (k = count - 1; k >= 0; k--) done_with(values[k], css ? &type_string : nodes[k]->type);
+  }
+  return (Value){"", PLAIN};
+}
+
 static Value page_part(Node *n) {
-  static const char *const names[] = {"title", "heading", "text", "link", "raw", "go_to"};
-  Value a = value(n->args[0].value), b = {"", PLAIN};
-  if (n->builtin == B_LINK) b = value(n->args[1].value);
+  if (n->builtin == B_GO_TO || n->builtin == B_NO_INDEX || n->builtin >= B_JSON_LD) return new_part(n);
+  static const char *const names[] = {"title", "raw", "go_to", "description", "canonical", "share_image"};
+  Value a = value(n->args[0].value);
   EMIT("an_web_%s(%s", names[n->builtin - B_TITLE], a.c);
-  if (n->builtin == B_LINK) EMIT(", %s", b.c);
-  if (n->builtin == B_GO_TO) EMIT(", %d", line_of(n->loc.pos));
   EMIT(");\n");
-  done_with(b, &type_string);
   done_with(a, &type_string);
   return (Value){"", PLAIN};
 }
 
+// row(gap: 2) { ... } and others: a function of parts.h for the start, and one for the end.
+static Value screen_part(Node *n) {
+  const ScreenPart *part = &screen_parts[n->op];
+  const char *inputs[12] = {0}, *bound = NULL;
+  Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
+  for (int i = 0; i < n->arg_count; i++) {
+    const Arg *a = &n->args[i];
+    if (a->input == LOOK_FIXED) continue;
+    PartKind kind = a->input >= 0 ? part->inputs[a->input].kind : PART_TEXT;
+    if (kind == PART_EVENT || kind >= PART_KEY) {
+      inputs[a->input] = "";
+      continue;
+    }
+    all[i] = value(a->value);
+    if (kind == PART_BIND) bound = all[i].c;
+    else if (a->input >= 0) inputs[a->input] = all[i].c;
+  }
+  for (int i = 0; i < n->arg_count; i++) {
+    const Arg *a = &n->args[i];
+    if (a->input != LOOK_LATER) continue;
+    const char *word = !strcmp(a->name, "color") && !strcmp(n->name, "button") ? "fill" : a->name;
+    EMIT("an_ui_%s(an_ui, \"%s\", %s);\n", a->value->type->kind == TY_STRING ? "word" : "number", word, all[i].c);
+  }
+  EMIT("an_part_%s(an_ui, ", part->name);
+  if (n->look) EMIT("\"%s\"", n->look);
+  else EMIT("NULL");
+  for (int i = 0; part->inputs[i].name; i++) {
+    const PartInput *in = &part->inputs[i];
+    if (bound && (!strcmp(in->name, "value") || !strcmp(in->name, "checked"))) inputs[i] = bound;
+    if (in->kind == PART_EVENT || in->kind >= PART_KEY) EMIT(", %s", inputs[i] ? "true" : "false"); // does it have one?
+    else if (in->kind != PART_BIND) EMIT(", %s", inputs[i] ? inputs[i] : in->normal ? in->normal : "NULL");
+  }
+  EMIT(");\n");
+  for (int i = n->arg_count - 1; i >= 0; i--)
+    if (all[i].c) done_with(all[i], n->args[i].value->type);
+  if (n->b) block(n->b);
+  if (part->block) EMIT("an_part_%s_end(an_ui);\n", part->name);
+  return (Value){"", PLAIN};
+}
+
+// The files for the browser. Their address changes when they change, so browsers can keep them.
+// browser.js without the spaces and comments at the start of lines. It has no text over many lines.
+static void short_js(Buf *b, const char *s) {
+  while (*s) {
+    size_t n = strcspn(s, "\n");
+    while (n && (*s == ' ' || *s == '\r')) s++, n--;
+    if (n && s[n - 1] == '\r') buf_format(b, "%.*s\n", (int)n - 1, s);
+    else if (n && strncmp(s, "//", 2)) buf_format(b, "%.*s\n", (int)n, s);
+    s += n;
+    if (*s) s++;
+  }
+}
+
+static void screen_files(void) {
+  Buf all[7] = {0};
+  const char *names[7] = {"style.css", "app.css"};
+  int count = 2;
+  bool can_switch = screen_uses("darkMode");
+  uint64_t hash = 14695981039346656037u;
+  screen_css(&all[0], &all[1]);
+  if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
+  if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
+  if (uses_browser) {
+    names[count] = "browser.js", short_js(&all[count++], browser_js_text);
+    if (uses_library_js) names[count] = "library.js", short_js(&all[count++], library_js_text);
+    names[count] = "app.js", buf_text(&all[count++], app_js());
+  }
+  for (int i = 0; i < count; i++)
+    for (size_t k = 0; k < all[i].len; k++) hash = (hash ^ (unsigned char)all[i].data[k]) * 1099511628211u;
+  for (int i = 0; i < count; i++)
+    LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s};\n", (unsigned long long)hash, can_switch ? "true" : "false");
+}
+
 static Value call_builtin(Node *n) {
-  int line = line_of(n->loc.pos);
-  Node *first = n->args[0].value;
+  int line = place_of(n->loc.pos);
+  Node *first = n->arg_count ? n->args[0].value : NULL; // noIndex() has none
+  if (n->builtin == B_PART) return screen_part(n);
   if (n->builtin >= B_TITLE) return page_part(n);
   const char *name = new_name();
   switch (n->builtin) {
@@ -707,6 +922,20 @@ static Value call_builtin(Node *n) {
       EMIT("an_print(%s);\n", v.c);
       done_with(v, &type_string);
       return (Value){"", PLAIN};
+    }
+    case B_ENV: {
+      Value v = value(first);
+      const char *setting = new_name();
+      EMIT("an_str *%s = an_env(%s);\n", setting, v.c);
+      done_with(v, &type_string);
+      return hold(setting, n->type);
+    }
+    case B_ASK: {
+      Value v = value(first);
+      const char *answer = new_name();
+      EMIT("an_str *%s = an_ask_person(%s, %d);\n", answer, v.c, line);
+      done_with(v, &type_string);
+      return hold(answer, n->type);
     }
     case B_EXPECT: expect(first, line); return (Value){"", PLAIN};
     case B_DIV: {
@@ -721,6 +950,29 @@ static Value call_builtin(Node *n) {
       return (Value){name, PLAIN};
     }
   }
+}
+
+// t"Hello {name}", in the language of the visitor
+static Value translated(Node *n) {
+  Value *values = mem(sizeof *values * (size_t)(n->item_count + 1));
+  int count = 0;
+  for (int i = 0; i < n->item_count; i++) if (n->items[i]->kind != N_TEXT) values[count++] = to_text(value(n->items[i]), n->items[i]->type);
+  const char *name = new_name();
+  EMIT("an_str *%s = an_translated(", name);
+  c_string(out, translated_text(n->name, -1));
+  EMIT(", ");
+  if (program->language_count) EMIT("(const char *const[]){");
+  for (int i = 0; i < program->language_count; i++) {
+    const char *s = translated_text(n->name, i);
+    if (i) EMIT(", ");
+    if (s) c_string(out, s); else EMIT("NULL");
+  }
+  EMIT(program->language_count ? "}, " : "NULL, ");
+  if (count) EMIT("(an_str *[]){");
+  for (int i = 0; i < count; i++) EMIT("%s%s", i ? ", " : "", values[i].c);
+  EMIT(count ? "});\n" : "NULL);\n");
+  for (int i = count - 1; i >= 0; i--) done_with(values[i], &type_string);
+  return hold(name, &type_string);
 }
 
 // The plain pieces of text around `count` values, as a C array. There is one more piece.
@@ -741,6 +993,17 @@ static int count_values(const Node *n) {
   return count;
 }
 
+// The value of <button disabled={busy}>, or NULL when the attribute is left out.
+static Value attribute(Value v, Type *t) {
+  Type *in = t->kind == TY_OPTIONAL ? t->item : t;
+  if (is_counted(in)) return v; // null is NULL already
+  const char *name = new_name();
+  EMIT("an_str *%s = NULL;\n", name);
+  if (in->kind == TY_BOOL) EMIT("if (%s) %s = %s;\n", t == in ? v.c : text_format("%s.has && %s.v", v.c, v.c), name, constant_text("").c);
+  else EMIT("if (%s.has) %s = an_text_%s(%s.v);\n", v.c, name, short_type(in), v.c);
+  return hold(name, &type_html);
+}
+
 static Value html(Node *n) {
   int count = count_values(n);
   if (!count) return constant_text(n->items[0]->name);
@@ -754,6 +1017,10 @@ static Value html(Node *n) {
       EMIT("an_str *%s = an_list_join(%s, %s);\n", all, v.c, constant_text("").c);
       done_with(v, item->type);
       v = hold(all, &type_html);
+    } else if (strchr("AU", n->name[k]) && (item->type->kind == TY_OPTIONAL || item->type->kind == TY_BOOL)) {
+      v = attribute(v, item->type);
+    } else if (n->name[k] == 'W' && item->type->kind == TY_OPTIONAL) {
+      v = attribute(v, item->type);
     } else {
       v = to_text(v, item->type);
     }
@@ -767,56 +1034,170 @@ static Value html(Node *n) {
   return hold(name, &type_html);
 }
 
-// ---------- Database ----------
+// ---------- Files and JSON ----------
 
-static void put_db_value(Buf *b, const char *c, Type *t) {
-  buf_format(b, "%san_sql_value(%s, (%s[]){%s})", b->len ? ", " : "", type_ref(t), c_type(t), c);
+static Value call_file(Node *n) {
+  static const char *const names[] = {NULL, "read", "write", "append", "exists", "list", "remove", "make_folder", "read_bytes", "write"};
+  Value path = value(n->args[0].value), text = {"", PLAIN};
+  if (n->arg_count == 2) text = value(n->args[1].value);
+  const char *name = new_name();
+  if (n->type->kind != TY_NOTHING) EMIT("%s %s = ", c_type(n->type), name);
+  EMIT("an_std_%s(", names[n->op]);
+  if (n->op == FILE_LIST) EMIT("%s, ", type_ref(n->type));
+  EMIT("%s", path.c);
+  if (n->arg_count == 2) EMIT(", %s", text.c);
+  if (n->op != FILE_EXISTS) EMIT(", %d", place_of(n->loc.pos));
+  EMIT(");\n");
+  if (n->arg_count == 2) done_with(text, &type_string);
+  done_with(path, &type_string);
+  if (n->op == FILE_EXISTS) return (Value){name, PLAIN};
+  check_failure();
+  return n->type->kind == TY_NOTHING ? (Value){"", PLAIN} : hold(name, n->type);
 }
 
-static Value insert(Node *n) {
-  const Class *c = n->declared->class;
-  Value *values = mem(sizeof *values * (size_t)c->field_count);
-  for (int i = 0; i < n->arg_count; i++) values[n->args[i].input] = value(n->args[i].value);
-  Buf places = {0}, list = {0};
-  int count = 0;
-  for (int i = 0; i < c->field_count; i++) {
-    if (!values[i].c && c->fields[i]->fallback && i != n->table->auto_field) values[i] = default_of(c->fields[i]->fallback);
-    if (!values[i].c) continue; // the database fills it in: a new number, or null
-    buf_format(&places, "%s%d", count++ ? ", " : "", i);
-    put_db_value(&list, values[i].c, c->fields[i]->type);
+// ---------- Waiting for more than one thing ----------
+
+static Buf jobs; // the functions that run the calls of `all`, as tasks
+
+static void job(const Fn *fn) {
+  buf_format(&jobs, "\nstatic bool job%d(void *data) {\nan_call *call = data;\n", fn->id);
+  if (fn->result->kind != TY_NOTHING) buf_format(&jobs, "*(%s *)call->result = ", c_type(fn->result));
+  buf_format(&jobs, "%s(call->fn);\nreturn an_call_ended(call);\n}\n", fn_name(fn));
+}
+
+static Value call_all(Node *n) {
+  int id = next_id++, count = n->item_count;
+  Value *fns = mem(sizeof *fns * (size_t)count);
+  for (int i = 0; i < count; i++) {
+    const Fn *fn = n->items[i]->fn;
+    job(fn);
+    fns[i] = value(n->items[i]);
+    if (fn->result->kind != TY_NOTHING) EMIT("%s r%d_%d = {0};\n", c_type(fn->result), id, i);
   }
+  EMIT("an_call_all(%d, (an_call[]){", count);
+  for (int i = 0; i < count; i++) {
+    EMIT("{.fn = %s", fns[i].c);
+    if (n->items[i]->fn->result->kind != TY_NOTHING) EMIT(", .result = &r%d_%d", id, i);
+    EMIT("}, ");
+  }
+  EMIT("}, (bool (*const[])(void *)){");
+  for (int i = 0; i < count; i++) EMIT("job%d, ", n->items[i]->fn->id);
+  EMIT("});\n");
+  for (int i = count - 1; i >= 0; i--) done_with(fns[i], n->items[i]->type);
+  // After a failure, the calls that did work have results that nobody will see.
+  if (n->fails || n->flag) {
+    if (!n->flag) EMIT("if (an_failure) {\n");
+    for (int i = 0; i < count; i++) {
+      const Type *t = n->items[i]->fn->result;
+      if (is_counted(t)) release((Held){text_format("r%d_%d", id, i), is_text(t)});
+    }
+    if (!n->flag) EMIT("}\n");
+  }
+  if (n->fails) check_failure();
+  if (n->type->kind == TY_NOTHING) return (Value){"", PLAIN};
+  buf_format(&definitions, "typedef struct {");
   const char *name = new_name();
-  EMIT("an_head *%s = an_data_insert(%s, &table%d, %d, ", name, type_ref(n->declared), n->table->id, count);
-  if (count) EMIT("(int[]){%s}, (an_db_value[]){%s}", places.data, list.data);
-  else EMIT("NULL, NULL");
-  EMIT(", %d);\n", line_of(n->loc.pos));
-  for (int i = c->field_count - 1; i >= 0; i--)
-    if (values[i].c) done_with(values[i], c->fields[i]->type);
+  EMIT("%s %s = {", c_type(n->type), name);
+  for (int i = 0; i < count; i++) {
+    const Type *t = n->items[i]->fn->result;
+    if (t->kind == TY_NOTHING) continue;
+    buf_format(&definitions, " %s f%d;", c_type(t), i);
+    EMIT(".f%d = r%d_%d, ", i, id, i);
+  }
+  buf_format(&definitions, " } %s;\n", c_type(n->type));
+  EMIT("};\n");
+  return (Value){name, PLAIN};
+}
+
+static void send(Var *var);
+
+static void let_group(Node *n) {
+  const char *group = take(value(n->a), n->a->type);
+  const Type *t = n->a->type;
+  for (int i = 0; i < n->item_count; i++) {
+    const char *part = text_format("%s.f%d", group, i);
+    if (n->items[i]->var) declare(n->items[i]->var, part), send(n->items[i]->var);
+    else if (is_counted(t->inputs[i])) release((Held){part, is_text(t->inputs[i])});
+  }
+}
+
+static Value call_http(Node *n) {
+  static const char *const fields[] = {"url", "body", "query", "headers", "timeout_ms"};
+  Value v[HTTP_INPUTS] = {0};
+  static const char *const methods[][2] = {{"get", "GET"}, {"post", "POST"}, {"put", "PUT"}, {"patch", "PATCH"}, {"delete", "DELETE"}};
+  const char *ask = new_name(), *made = NULL, *method = NULL;
+  for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) if (!strcmp(methods[i][0], n->name)) method = methods[i][1];
+  int line = place_of(n->loc.pos);
+  Node *body = n->args[HTTP_BODY].value;
+  for (int i = 0; i < HTTP_INPUTS; i++)
+    if (n->args[i].value) v[i] = value(n->args[i].value);
+  if (body && !is_text(body->type)) {
+    made = new_name();
+    EMIT("an_str *%s = an_value_to_json(%s, (%s[]){%s}, %d);\n", made, type_ref(body->type), c_type(body->type), v[HTTP_BODY].c, line);
+  }
+  EMIT("an_ask %s = {.method = \"%s\", .is_json = %s, .known_host = %s, .timeout_ms = 30000};\n", ask, method, made ? "true" : "false", n->flag ? "true" : "false");
+  for (int i = 0; i < HTTP_INPUTS; i++)
+    if (n->args[i].value) EMIT("%s.%s = %s;\n", ask, fields[i], made && i == HTTP_BODY ? made : v[i].c);
+  Type *map = reply_class.fields[2]->type;
+  const char *status = new_name(), *text = new_name(), *headers = new_name(), *object = new_name(), *type = text_format("c%d", reply_class.id);
+  EMIT("int64_t %s = 0;\nan_str *%s = NULL;\nan_map *%s = NULL;\nan_ask_server(&%s, &%s, &%s, &%s, %s, %d);\n", status, text, headers, ask, status, text, headers, type_ref(map), line);
+  if (made) EMIT("an_release(%s);\n", made);
+  for (int i = HTTP_INPUTS - 1; i >= 0; i--)
+    if (n->args[i].value) done_with(v[i], n->args[i].value->type);
   check_failure();
+  EMIT("an_head *%s = an_new(%s, sizeof(%s));\n", object, type_ref(reply_class.type), type);
+  EMIT("((%s *)%s)->f_status = %s;\n((%s *)%s)->f_text = %s;\n((%s *)%s)->f_headers = %s;\n", type, object, status, type, object, text, type, object, headers);
+  return hold(object, n->type);
+}
+
+static Value call_json(Node *n) {
+  Node *input = n->args[0].value;
+  Value v = value(input);
+  const char *name = new_name();
+  int line = place_of(n->loc.pos);
+  if (n->flag) {
+    EMIT("%s %s;\nmemset(&%s, 0, sizeof %s);\nan_value_from_json(%s, %s, &%s, %d);\n", c_type(n->type), name, name, name, type_ref(n->type), v.c, name, line);
+    done_with(v, &type_string);
+    check_failure();
+  } else {
+    EMIT("an_str *%s = an_value_to_json(%s, (%s[]){%s}, %d);\n", name, type_ref(input->type), c_type(input->type), v.c, line);
+    done_with(v, input->type);
+  }
   return hold(name, n->type);
 }
 
-static Value call_db(Node *n) {
-  if (n->op == DB_INSERT) return insert(n);
-  Node *sql = n->args[0].value;
-  int count = count_values(sql);
-  Value *values = mem(sizeof *values * (size_t)(count + 1));
-  Type **types = mem(sizeof *types * (size_t)(count + 1));
-  for (int i = 0, k = 0; i < sql->item_count; i++)
-    if (sql->items[i]->kind != N_TEXT) types[k] = sql->items[i]->type, values[k++] = value(sql->items[i]);
-  Buf list = {0};
-  for (int i = 0; i < count; i++) put_db_value(&list, values[i].c, types[i]);
-  const char *query = new_name(), *name = new_name(), *pieces = pieces_of(sql, count);
-  EMIT("an_query %s = {%d, %s, ", query, count, pieces);
-  if (count) EMIT("(an_db_value[]){%s}, 0};\n", list.data); else EMIT("NULL, 0};\n");
-  int line = line_of(n->loc.pos);
-  if (n->op == DB_RUN) EMIT("an_data_run(&%s, %d);\n", query, line);
-  else if (n->op == DB_ALL) EMIT("an_list *%s = an_data_all(%s, &%s, %d);\n", name, type_ref(n->type), query, line);
-  else EMIT("an_head *%s = an_data_one(%s, &%s, %d);\n", name, type_ref(n->declared), query, line);
-  for (int i = count - 1; i >= 0; i--) done_with(values[i], types[i]);
-  check_failure();
-  return n->op == DB_RUN ? (Value){"", PLAIN} : hold(name, n->type);
+#include "store-generate.h"
+
+#include "server_generate.h"
+#include "generate_login.h"
+
+// user with { age: 31 }: a copy, which can be of a child of the class.
+static Value changed_copy(Node *n) {
+  const Class *c = n->class;
+  Value from = value(n->a);
+  Value *inputs = mem(sizeof *inputs * (size_t)(n->arg_count + 1));
+  for (int i = 0; i < n->arg_count; i++) inputs[i] = value(n->args[i].value);
+  const char *name = new_name();
+  Buf size = {0};
+  for (int i = 0; i < program->class_count; i++) {
+    const Class *child = program->classes[i];
+    if (child != c && !child->is_interface && is_same_class(child, c)) buf_format(&size, "((an_head *)%s)->type->id == %d ? sizeof(c%d) : ", from.c, child->id, child->id);
+  }
+  buf_format(&size, "sizeof(c%d)", c->id);
+  EMIT("an_head *%s = an_copy_object(%s, %s);\n", name, from.c, size.data);
+  for (int i = n->arg_count - 1; i >= 0; i--) {
+    const Field *f = c->fields[n->args[i].input];
+    const char *v = take(inputs[i], f->type), *place = text_format("((c%d *)%s)->f_%s", f->class->id, name, f->name);
+    if (is_counted(f->type)) {
+      const char *old = new_name();
+      EMIT("%s %s = %s;\n%s = %s;\n", c_type(f->type), old, place, place, v);
+      release((Held){old, is_text(f->type)});
+    } else EMIT("%s = %s;\n", place, v);
+  }
+  done_with(from, n->a->type);
+  return hold(name, c->type);
 }
+#include "generate_more.h"
 
 static Value new_object(Node *n) {
   const Class *c = n->class;
@@ -825,13 +1206,31 @@ static Value new_object(Node *n) {
   // Fields that are private and have a value are not inputs.
   Value *fields = mem(sizeof *fields * (size_t)(c->field_count + 1));
   for (int i = 0, input = 0; i < c->field_count; i++)
-    fields[i] = c->fields[i]->is_private && c->fields[i]->fallback ? default_of(c->fields[i]->fallback) : inputs[input++];
+    fields[i] = c->fields[i]->is_private && c->fields[i]->fallback ? default_of(c->fields[i]->fallback) : c->is_error && i == 1 ? constant_text(c->name) : inputs[input++]; // 1: `kind`
   EMIT("an_head *%s = an_new(%s, sizeof(c%d));\n", name, type_ref(c->type), c->id);
   for (int i = c->field_count - 1; i >= 0; i--) {
     const char *v = take(fields[i], c->fields[i]->type);
     EMIT("((c%d *)%s)->f_%s = %s;\n", c->fields[i]->class->id, name, c->fields[i]->name, v);
   }
   return hold(name, c->type);
+}
+
+// shape is Circle: is the class of the object one of the classes that are a Circle?
+static Value is_value(Node *n) {
+  Value v = value(n->a);
+  const char *name = new_name();
+  bool always = is_same_class(plain(n->a->type)->class, n->class), any = false;
+  EMIT("bool %s = %s", name, always ? "" : text_format("%s != NULL && (", v.c));
+  if (always) EMIT("%s != NULL", v.c);
+  for (int i = 0; !always && i < program->class_count; i++) {
+    const Class *c = program->classes[i];
+    if (c->is_interface || !is_same_class(c, n->class)) continue;
+    EMIT("%s%s->type->id == %d", any ? " || " : "", v.c, c->id);
+    any = true;
+  }
+  EMIT("%s;\n", always ? "" : any ? ")" : "false)");
+  done_with(v, n->a->type);
+  return (Value){name, PLAIN};
 }
 
 static Value new_choice(Node *n) {
@@ -859,7 +1258,28 @@ static Value new_function(Node *n) {
   return hold(name, n->type);
 }
 
+// A list with `...items` in it.
+static Value joined_list(Node *n) {
+  const char *name = new_name();
+  Type *item = n->type->item;
+  EMIT("an_list *%s = an_new_list(%s, 0);\n", name, type_ref(n->type));
+  Value list = hold(name, n->type);
+  for (int i = 0; i < n->item_count; i++) {
+    Node *one = n->items[i];
+    if (one->kind == N_SPREAD) {
+      Value v = value(one->a);
+      EMIT("an_add_all(&%s, %s);\n", name, v.c);
+      done_with(v, one->a->type);
+    } else {
+      const char *taken = take(value(one), item);
+      EMIT("an_list_add(&%s, (%s[]){%s});\n", name, c_type(item), taken);
+    }
+  }
+  return list;
+}
+
 static Value new_list(Node *n) {
+  for (int i = 0; i < n->item_count; i++) if (n->items[i]->kind == N_SPREAD) return joined_list(n);
   Value *items = mem(sizeof *items * (size_t)(n->item_count + 1));
   const char **taken = mem(sizeof *taken * (size_t)(n->item_count + 1)), *name = new_name();
   Type *item = n->type->item;
@@ -881,6 +1301,12 @@ static Value new_map(Node *n) {
   EMIT("an_map *%s = an_new_map(%s);\n", name, type_ref(n->type));
   Value map = hold(name, n->type);
   for (int i = 0; i < n->item_count; i += 2) {
+    if (n->items[i]->kind == N_SPREAD) {
+      Value other = value(n->items[i]->a);
+      EMIT("an_put_all(&%s, %s);\n", name, other.c);
+      done_with(other, n->items[i]->a->type);
+      continue;
+    }
     Value key = value(n->items[i]), v = value(n->items[i + 1]);
     const char *taken = take(v, item), *k = take(key, n->type->key);
     EMIT("an_map_set(&%s, %s, (%s[]){%s});\n", name, key_of(k, n->type->key), c_type(item), taken);
@@ -888,9 +1314,21 @@ static Value new_map(Node *n) {
   return map;
 }
 
+static Value new_set(Node *n) {
+  const char *name = new_name();
+  if (!n->a) {
+    EMIT("an_map *%s = an_new_map(%s);\n", name, type_ref(n->type));
+    return hold(name, n->type);
+  }
+  Value list = value(n->a);
+  EMIT("an_map *%s = an_set_of(%s, %s);\n", name, type_ref(n->type), list.c);
+  done_with(list, n->a->type);
+  return hold(name, n->type);
+}
+
 // ---------- Functions of text, lists and maps ----------
 
-// map, filter and sort by a function: a loop that calls it for each item.
+// map and filter: a loop that calls it for each item.
 static Value each_item(Node *n) {
   Node *arg = n->args[0].value;
   Type *list_type = n->a->type, *item = list_type->item;
@@ -905,12 +1343,6 @@ static Value each_item(Node *n) {
   EMIT("%s %s = (%s((an_fn *)%s)->code)(%s, %s);\n", c_type(f->result), y, function_cast(f), function.c, function.c, x);
   if (n->method == M_FILTER) EMIT("if (%s) ((%s *)%s->data)[%s->len++] = %s;\n}\n", y, c_type(item), name, name, is_counted(item) ? share(x, item) : x);
   else EMIT("((%s *)%s->data)[%s->len++] = %s;\n}\n", c_type(f->result), name, name, y);
-  if (n->method == M_SORT) {
-    const char *sorted = new_name();
-    EMIT("an_list *%s = an_list_sort(%s, %s);\n", sorted, list.c, name);
-    done_with(made, new_type);
-    made = hold(sorted, list_type);
-  }
   done_with(function, f);
   done_with(list, list_type);
   return made;
@@ -927,8 +1359,11 @@ static Value change(Node *n) {
     EMIT("an_list_add(&%s, (%s[]){%s});\n", place, c_type(t->item), item);
   } else if (n->method == M_LIST_REMOVE) {
     const char *place = use_place(p);
-    EMIT("an_list_remove(&%s, %s, %d);\n", place, a.c, line_of(n->loc.pos));
-  } else if (n->method == M_MAP_REMOVE) {
+    EMIT("an_list_remove(&%s, %s, %d);\n", place, a.c, place_of(n->loc.pos));
+  } else if (n->method == M_SET_ADD) {
+    const char *key = take(a, first->type), *place = use_place(p);
+    EMIT("an_map_set(&%s, %s, (bool[]){true});\n", place, key_of(key, t->item));
+  } else if (n->method == M_MAP_REMOVE || n->method == M_SET_REMOVE) {
     const char *place = use_place(p);
     EMIT("an_map_remove(&%s, %s);\n", place, key_of(a.c, first->type));
     done_with(a, first->type);
@@ -942,9 +1377,9 @@ static Value change(Node *n) {
 }
 
 static Value builtin_method(Node *n) {
-  int line = line_of(n->loc.pos);
-  if (n->method == M_ADD || n->method == M_LIST_REMOVE || n->method == M_SET || n->method == M_MAP_REMOVE) return change(n);
-  if (n->method == M_EACH || n->method == M_FILTER || (n->method == M_SORT && n->arg_count)) return each_item(n);
+  int line = place_of(n->loc.pos);
+  if (n->method == M_ADD || n->method == M_LIST_REMOVE || n->method == M_SET || n->method == M_MAP_REMOVE || n->method == M_SET_ADD || n->method == M_SET_REMOVE) return change(n);
+  if (n->method == M_EACH || n->method == M_FILTER) return each_item(n);
   if (n->method == M_PARSE) {
     Value v = value(n->args[0].value);
     const char *name = new_name();
@@ -970,16 +1405,15 @@ static Value builtin_method(Node *n) {
     case M_UPPER: case M_LOWER: c = text_format("an_change_case(%s, %s)", s, n->method == M_UPPER ? "true" : "false"); break;
     case M_STARTS_WITH: c = text_format("an_starts_with(%s, %s)", s, a); break;
     case M_ENDS_WITH: c = text_format("an_ends_with(%s, %s)", s, a); break;
-    case M_LIST_LENGTH: case M_MAP_LENGTH: c = text_format("%s->len", s); break;
+    case M_BYTES_LENGTH: case M_LIST_LENGTH: case M_MAP_LENGTH: c = text_format("%s->len", s); break;
     case M_LIST_GET: {
       const char *place = text_format("((%s *)%s->data)[%s]", c_type(t->item), s, a);
       c = text_format("%s >= 0 && %s < %s->len ? %s : %s", a, a, s, is_counted(t->item) ? share(place, t->item) : convert(place, t->item, n->type), null_of(n->type));
       break;
     }
     case M_LIST_CONTAINS: c = text_format("an_list_contains(%s, (%s[]){%s})", s, c_type(t->item), a); break;
-    case M_SORT: c = text_format("an_list_sort(%s, %s)", s, s); break;
     case M_JOIN: c = text_format("an_list_join(%s, %s)", s, a); break;
-    case M_HAS: c = text_format("an_find_key(%s, %s) >= 0", s, key_of(a, t->key)); break;
+    case M_HAS: c = text_format("an_find_key(%s, %s) >= 0", s, key_of(a, t->kind == TY_SET ? t->item : t->key)); break;
     default: c = text_format("an_map_keys(%s, %s)", type_ref(n->type), s); break;
   }
   const char *name = new_name();
@@ -987,6 +1421,116 @@ static Value builtin_method(Node *n) {
   for (int i = n->arg_count - 1; i >= 0; i--) done_with(args[i], n->args[i].value->type);
   done_with(self, t);
   return hold(name, n->type);
+}
+
+// ---------- Ready functions, see library.h ----------
+
+// Calls the function `f` for each item of a list. Gives a list of what it gave, or the position of the
+// first item where it gave true (or false, with L_NOT).
+static Value each_key(const LibFn *f, Value list, Type *item, Value function, const Type *type) {
+  const char *name = new_name(), *x = new_name(), *y = new_name();
+  int i = next_id++;
+  Type *keys = list_of(type->result);
+  bool first = f->flags & L_FIRST;
+  if (first) EMIT("int64_t %s = -1;\n", name);
+  else EMIT("an_list *%s = an_new_list(%s, %s->len);\n", name, type_ref(keys), list.c);
+  Value made = first ? (Value){name, PLAIN} : hold(name, keys);
+  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n%s %s = ((%s *)%s->data)[i%d];\n", i, i, list.c, i, c_type(item), x, c_type(item), list.c, i);
+  EMIT("%s %s = (%s((an_fn *)%s)->code)(%s, %s);\n", c_type(type->result), y, function_cast(type), function.c, function.c, x);
+  if (first) EMIT("if (%s%s) { %s = i%d; break; }\n}\n", f->flags & L_NOT ? "!" : "", y, name, i);
+  else EMIT("((%s *)%s->data)[%s->len++] = %s;\n}\n", c_type(type->result), name, name, y);
+  return made;
+}
+
+static Value call_library(Node *n) {
+  const LibFn *f = n->lib;
+  int count, line = place_of(n->loc.pos);
+  LibInput *inputs = library_inputs(f, &count);
+  Type *self_type = n->a ? n->a->type : NULL, *item = self_type ? self_type->item : NULL, *keys_type = self_type;
+  Place *place = f->flags & L_CHANGES ? find_place(n->a) : NULL;
+  Value self = n->a && !place ? value(n->a) : (Value){"", PLAIN}, keys = {self.c, PLAIN};
+  Value *values = mem(sizeof *values * (size_t)(count + 1));
+  Node **nodes = mem(sizeof *nodes * (size_t)(count + 1));
+  for (int i = 0; i < n->arg_count; i++) {
+    int k = n->args[i].input;
+    nodes[k] = n->args[i].value;
+    values[k] = value(nodes[k]);
+  }
+  bool by_function = f->flags & (L_KEYS | L_FIRST);
+  if (by_function && nodes[0]) {
+    keys = each_key(f, self, item, values[0], nodes[0]->type);
+    keys_type = list_of(nodes[0]->type->result);
+  }
+  if (!item && f->flags & L_PLACE) item = nodes[0]->type->item;
+
+  Buf call = {0};
+  buf_format(&call, f->c, short_type(plain(n->type)));
+  buf_text(&call, "(");
+#define PASS(...) (buf_text(&call, call.data[call.len - 1] == '(' ? "" : ", "), buf_format(&call, __VA_ARGS__))
+  if (f->flags & L_TYPE) PASS("%s", type_ref(n->type));
+  if (place) {
+    for (int i = 0; i < count; i++)
+      if (!strcmp(inputs[i].type, "T")) values[i] = (Value){take(values[i], item), PLAIN};
+    PASS("&%s", use_place(place));
+  } else if (n->a) PASS("%s", self.c);
+  if (by_function) PASS("%s", keys.c);
+  for (int i = by_function; i < count; i++) {
+    if (!strcmp(inputs[i].type, "T")) PASS("(%s[]){%s}", c_type(item), values[i].c);
+    else PASS("%s", values[i].c);
+  }
+  if (f->flags & L_LINE) PASS("%d", line);
+  buf_text(&call, ")");
+#undef PASS
+
+  const char *name = new_name();
+  if (!f->result) EMIT("%s;\n", call.data);
+  else if (f->flags & L_PLACE) {
+    const char *at = new_name(), *inner = text_format("*%s", at);
+    EMIT("%s *%s = (%s *)%s;\n", c_type(item), at, c_type(item), call.data);
+    EMIT("%s %s = %s ? %s : %s;\n", c_type(n->type), name, at, is_counted(item) ? share(inner, item) : convert(inner, item, n->type), null_of(n->type));
+  } else EMIT("%s %s = %s;\n", c_type(n->type), name, call.data);
+  if (by_function && nodes[0]) done_with(keys, keys_type);
+  for (int i = count - 1; i >= 0; i--) if (nodes[i]) done_with(values[i], nodes[i]->type);
+  if (place) end_place(place); else if (n->a) done_with(self, self_type);
+  if (f->flags & L_FAILS) check_failure();
+  return f->result ? hold(name, n->type) : (Value){"", PLAIN};
+}
+
+// Fields with such a name never show their value in the log.
+static bool is_private_name(const char *name) {
+  static const char *const words[] = {"password", "passwd", "passcode", "secret", "token", "apikey", "authorization", "cookie", "credential", "cardnumber", "cvv", "cvc", "privatekey"};
+  char low[64];
+  size_t n = 0;
+  for (; *name && n < sizeof low - 1; name++)
+    if (*name != '_') low[n++] = *name >= 'A' && *name <= 'Z' ? (char)(*name + 32) : *name;
+  low[n] = 0;
+  for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+    if (strstr(low, words[i])) return true;
+  return !strcmp(low, "pin") || !strcmp(low, "otp");
+}
+
+static Value call_log(Node *n) {
+  Value *values = mem(sizeof *values * (size_t)n->arg_count);
+  Buf names = {0}, list = {0};
+  for (int i = 0; i < n->arg_count; i++) {
+    Node *arg = n->args[i].value;
+    Value v = value(arg);
+    if (i && is_private_name(n->args[i].name)) {
+      done_with(v, arg->type);
+      v = constant_text("[hidden]");
+    } else if (arg->type->kind == TY_OPTIONAL && arg->type->item->kind == TY_STRING) {
+      const char *shown = new_name();
+      EMIT("an_str *%s = an_keep(%s ? %s : %s);\n", shown, v.c, v.c, constant_text("null").c);
+      done_with(v, arg->type);
+      v = hold(shown, &type_string);
+    } else v = to_text(v, arg->type);
+    values[i] = v;
+    if (i) buf_format(&names, "%s\"%s\"", i > 1 ? ", " : "", n->args[i].name), buf_format(&list, "%s%s", i > 1 ? ", " : "", v.c);
+  }
+  EMIT("an_log_write(%d, %s, %d, ", n->op, values[0].c, n->arg_count - 1);
+  if (n->arg_count > 1) EMIT("(const char *[]){%s}, (an_str *[]){%s});\n", names.data, list.data); else EMIT("NULL, NULL);\n");
+  for (int i = n->arg_count - 1; i >= 0; i--) done_with(values[i], &type_string);
+  return (Value){"", PLAIN};
 }
 
 static Value value(Node *n) {
@@ -997,20 +1541,39 @@ static Value value(Node *n) {
     case N_NULL: return (Value){"NULL", PLAIN};
     case N_TEXT: return constant_text(n->name);
     case N_STRING: return text(n);
-    case N_TEMP: return (Value){n->name, is_counted(n->type) ? STABLE : PLAIN};
+    case N_TRANSLATE: return translated(n);
+    case N_TEMP: return (Value){n->c ? inside(n->c->name, n->c->type) : n->name, is_counted(n->type) ? STABLE : PLAIN};
     case N_NAME: return read_name(n, false);
     case N_FIELD: return n->method ? builtin_method(n) : read_field(n, false);
     case N_INDEX: return read_index(n, false);
     case N_HTML: return html(n);
     case N_DB: return call_db(n);
+    case N_AUTH: return call_auth(n);
+    case N_FILE: return call_file(n);
+    case N_ALL: return call_all(n);
+    case N_HTTP: return call_http(n);
+    case N_SLEEP: {
+      Value ms = value(n->args[0].value);
+      EMIT("an_sleep(%s);\n", ms.c);
+      return (Value){"", PLAIN};
+    }
+    case N_JSON: return call_json(n);
+    case N_MORE: return call_more(n);
+    case N_SERVER: return call_server(n);
+    case N_ANSWER: return json_answer(n);
+    case N_LIBRARY: return call_library(n);
+    case N_LOG: return call_log(n);
+    case N_QUEUE: return add_job(n);
     case N_LIST: return new_list(n);
     case N_MAP: return new_map(n);
-    case N_CALL: return n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, (Value){NULL, PLAIN}, &type_nothing);
+    case N_NEW_SET: return new_set(n);
+    case N_CALL: return n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
     case N_CALL_VALUE: return call_value(n);
     case N_NEW: return new_object(n);
+    case N_WITH: return changed_copy(n);
     case N_CHOICE: return new_choice(n);
     case N_LAMBDA: return new_function(n);
-    case N_FN_VALUE: return (Value){text_format("((an_head *)&g_%s)", n->fn->name), PLAIN};
+    case N_FN_VALUE: return (Value){text_format("((an_head *)&g%s)", own_name(n->fn)), PLAIN};
     case N_SUPER: return call_fn(n, fn_name(n->fn), n->fn, (Value){var_name(n->var), STABLE}, n->var->type);
     case N_METHOD: {
       if (!n->fn) return builtin_method(n);
@@ -1031,6 +1594,7 @@ static Value value(Node *n) {
       EMIT("%s %s;\n", c_type(n->type), name);
       match(n, name);
       return hold(name, n->type);
+    case N_IS: return is_value(n);
     case N_NOT: {
       Value v = value(n->a);
       name = new_name();
@@ -1042,7 +1606,7 @@ static Value value(Node *n) {
       Value v = value(n->a);
       name = new_name();
       if (n->type->kind == TY_FLOAT) EMIT("double %s = -%s;\n", name, v.c);
-      else EMIT("%s %s = an_sub_%s(0, %s, %d);\n", c_type(n->type), name, short_type(n->type), v.c, line_of(n->loc.pos));
+      else EMIT("%s %s = an_sub_%s(0, %s, %d);\n", c_type(n->type), name, short_type(n->type), v.c, place_of(n->loc.pos));
       return (Value){name, PLAIN};
     }
     case N_BINARY: return binary(n);
@@ -1052,6 +1616,9 @@ static Value value(Node *n) {
 
 // ---------- Statements ----------
 
+// The browser finds the parts that come and go with a comment before and after them.
+static void mark(const char *place) { if (on_screen) EMIT("an_live_%s();\n", place); }
+
 static void for_each(Node *n) {
   Loop outer = loop;
   int id = next_id++;
@@ -1060,6 +1627,7 @@ static void for_each(Node *n) {
   // The loop has its own count of the list, so it does not see later changes to it.
   Value v = value(n->a);
   loop = (Loop){true, id, held_count};
+  mark("open");
   if (t->kind == TY_LIST) {
     Var *item = n->var2 ? n->var2 : n->var;
     EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n", id, id, v.c, id);
@@ -1067,14 +1635,24 @@ static void for_each(Node *n) {
     if (n->var2) EMIT("int64_t %s = i%d;\n", var_name(n->var), id);
   } else {
     EMIT("for (int64_t i%d = 0; i%d < %s->used; i%d++) {\nif (!%s->hashes[i%d]) continue;\n", id, id, v.c, id, v.c, id);
-    EMIT("%s %s = %s->keys[i%d].%s;\n", c_type(t->key), var_name(n->var), v.c, id, t->key->kind == TY_STRING ? "s" : t->key->kind == TY_ENUM ? "h" : "i");
-    EMIT("%s %s = ((%s *)%s->values)[i%d];\n", c_type(t->item), var_name(n->var2), c_type(t->item), v.c, id);
+    const Type *key = t->kind == TY_SET ? t->item : t->key;
+    EMIT("%s %s = %s->keys[i%d].%s;\n", c_type(key), var_name(n->var), v.c, id, key->kind == TY_STRING ? "s" : key->kind == TY_ENUM ? "h" : "i");
+    if (t->kind == TY_MAP) EMIT("%s %s = ((%s *)%s->values)[i%d];\n", c_type(t->item), var_name(n->var2), c_type(t->item), v.c, id);
   }
+  EMIT("an_tick(%d);\n", place_of(n->loc.pos));
+  mark("open");
   block(n->c);
+  mark("close");
   EMIT("next%d:;\n}\n", id);
+  mark("close");
   done_with(v, t);
   EMIT("}\n");
   loop = outer;
+}
+
+// Gives a value to the JavaScript of this page.
+static void send(Var *var) {
+  if (var->sent) EMIT("an_live_send(\"%s\", %s, &%s, %d);\n", var->name, type_ref(var->type), var_name(var), place_of(var->loc.pos));
 }
 
 static void statement(Node *n) {
@@ -1082,11 +1660,14 @@ static void statement(Node *n) {
     case N_LET: {
       const char *c = take(value(n->a), n->a->type);
       declare(n->var, c);
+      send(n->var);
       break;
     }
+    case N_LET_GROUP: let_group(n); break;
     case N_SET: set(n); break;
     case N_EXPR:
       if (n->a->kind == N_IF) {
+        mark("open");
         Value condition = value(n->a->a);
         EMIT("if (%s) ", condition.c);
         block(n->a->b);
@@ -1094,16 +1675,20 @@ static void statement(Node *n) {
           EMIT("else ");
           block(n->a->c);
         }
+        mark("close");
       } else if (n->a->kind == N_MATCH) {
+        mark("open");
         match(n->a, NULL);
+        mark("close");
       } else {
         done_with(value(n->a), n->a->type);
       }
       break;
+    case N_TRY_BLOCK: try_block(n); break;
     case N_WHILE: {
       Loop outer = loop;
       loop = (Loop){false, 0, held_count};
-      EMIT("for (;;) {\n");
+      EMIT("for (;;) {\nan_tick(%d);\n", place_of(n->loc.pos));
       Value condition = value(n->a);
       EMIT("if (!%s) break;\n", condition.c);
       block(n->b);
@@ -1120,14 +1705,25 @@ static void statement(Node *n) {
       int id = next_id++;
       loop = (Loop){true, id, held_count};
       EMIT("{\n");
-      Value from = value(n->a), to = value(n->b);
+      mark("open");
+      Value from = value(n->a), to = value(n->b), step = n->by ? value(n->by) : (Value){"", PLAIN};
       EMIT("int64_t end%d = %s;\n", id, to.c);
       EMIT("int64_t i%d = %s;\n", id, from.c);
-      EMIT("if (i%d <= end%d) for (;; i%d++) {\n", id, id, id);
-      EMIT("int64_t %s = i%d;\n(void)%s;\n", var_name(n->var), id, var_name(n->var));
+      if (n->by) {
+        EMIT("int64_t step%d = %s;\n", id, step.c);
+        if (n->by->kind != N_INT) EMIT("if (!step%d) an_stop(%d, \"The `step` of a loop cannot be 0\");\n", id, place_of(n->by->loc.pos));
+        EMIT("if (step%d > 0 ? i%d <= end%d : i%d >= end%d) for (;; i%d += step%d) {\n", id, id, id, id, id, id, id);
+      } else EMIT("if (i%d <= end%d) for (;; i%d++) {\n", id, id, id);
+      EMIT("an_tick(%d);\nint64_t %s = i%d;\n(void)%s;\n", place_of(n->loc.pos), var_name(n->var), id, var_name(n->var));
+      mark("open");
       block(n->c);
+      mark("close");
       // Stops before going past the end, so the count can never overflow.
-      EMIT("next%d:;\nif (i%d == end%d) break;\n}\n}\n", id, id, id);
+      EMIT("next%d:;\n", id);
+      if (n->by) EMIT("if (step%d > 0 ? (uint64_t)end%d - (uint64_t)i%d < (uint64_t)step%d : (uint64_t)i%d - (uint64_t)end%d < -(uint64_t)step%d) break;\n}\n", id, id, id, id, id, id, id);
+      else EMIT("if (i%d == end%d) break;\n}\n", id, id);
+      mark("close");
+      EMIT("}\n");
       loop = outer;
       break;
     }
@@ -1141,9 +1737,18 @@ static void statement(Node *n) {
       else EMIT("continue;\n");
       break;
     case N_FAIL: {
+      if (n->a->type->kind == TY_CLASS) {
+        const char *error = take(value(n->a), n->a->type);
+        EMIT("an_fail_with(%s, an_keep(((c%d *)%s)->f_message), ((c%d *)%s)->f_kind, %d);\n", error, error_class.id, error, error_class.id, error, place_of(n->loc.pos));
+        if (transaction) release_down_to(transaction->held_start), EMIT("goto catch%d;\n", transaction->id);
+        else leave_with_nothing();
+        break;
+      }
       const char *message = take(value(n->a), &type_string);
-      EMIT("an_fail(%s, %s, %d);\n", message, n->flag ? "true" : "false", line_of(n->loc.pos));
-      leave_with_nothing();
+      if (n->name) EMIT("an_web_fail_at(%s, %s, %d);\n", message, constant_text(n->name).c, place_of(n->loc.pos));
+      else EMIT("an_fail(%s, %s, %d);\n", message, n->flag ? "true" : "false", place_of(n->loc.pos));
+      if (transaction) release_down_to(transaction->held_start), EMIT("goto catch%d;\n", transaction->id);
+      else leave_with_nothing();
       break;
     }
     case N_RETURN:
@@ -1161,8 +1766,13 @@ static void statement(Node *n) {
 
 static void block(Node *n) {
   int start = held_count;
+  bool page = current && current->is_live && n == current->body;
   EMIT("{\n");
-  for (int i = 0; i < n->item_count; i++) statement(n->items[i]);
+  for (int i = 0; i < n->item_count; i++) {
+    if (page) on_screen = i >= first_part(current);
+    statement(n->items[i]);
+  }
+  if (page) on_screen = false;
   release_down_to(start);
   held_count = start;
   EMIT("}\n");
@@ -1172,25 +1782,36 @@ static void block(Node *n) {
 
 static void fn_start(const Fn *fn) {
   EMIT("static %s %s(", c_type(fn->result), fn_name(fn));
-  bool first = !fn->class && !fn->is_short;
-  if (!first) EMIT("an_head *%s", fn->is_short ? "self" : var_name(fn->this_var));
-  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s %s", i || !first ? ", " : "", c_type(fn->inputs[i].type), var_name(fn->inputs[i].var));
-  EMIT("%s)", fn->input_count || !first ? "" : "void");
+  bool first = !fn->class && !fn->is_short && !fn->user_var;
+  if (!first) EMIT("an_head *%s", fn->is_short ? "self" : var_name(fn->user_var ? fn->user_var : fn->this_var));
+  for (int i = 0; i < fn->input_count; i++) {
+    if (is_view_event(fn, i)) continue;
+    EMIT("%s%s %s", first ? "" : ", ", c_type(fn->inputs[i].type), var_name(fn->inputs[i].var));
+    first = false;
+  }
+  for (int i = 0; fn->is_local && i < fn->capture_count; i++) {
+    EMIT("%s%s %s", first ? "" : ", ", c_type(fn->captures[i]->type), var_name(fn->captures[i]));
+    first = false;
+  }
+  EMIT("%s)", first ? "void" : "");
 }
 
 static void start_code(const Fn *fn, const Type *result) {
   current = fn;
   result_type = result;
   held_count = 0;
-  catcher = NULL;
+  catcher = transaction = NULL;
 }
 
 static void function(const Fn *fn) {
   start_code(fn, fn->result);
   EMIT("\n");
   fn_start(fn);
-  EMIT(" {\n");
-  for (int i = 0; i < fn->capture_count; i++) {
+  EMIT(" {\nan_enter(%d);\n", place_of(fn->loc.pos));
+  if (fn->page_number) EMIT("an_live_start(%d);\n", fn->page_number);
+  if (fn->is_page && fn->user_var) send(fn->user_var);
+  for (int i = 0; fn->is_page && i < fn->input_count; i++) send(fn->inputs[i].var);
+  for (int i = 0; !fn->is_local && i < fn->capture_count; i++) {
     const Var *var = fn->captures[i];
     EMIT("%s %s = ((l%d_data *)self)->%s;\n", c_type(var->type), var_name(var), fn->id, var_name(var));
   }
@@ -1204,74 +1825,91 @@ static void visit(const Route *r, int id) {
   Fn *fn = r->fn;
   if (fn->input_count) {
     EMIT("\nstatic const an_web_input visit%d_inputs[] = {", id);
-    for (int i = 0; i < fn->input_count; i++) EMIT("\n  {\"%s\", %s},", fn->inputs[i].name, type_ref(fn->inputs[i].type));
+    for (int i = 0; i < fn->input_count; i++) EMIT("\n  {\"%s\", %s%s},", fn->inputs[i].name, type_ref(fn->inputs[i].type), input_rules(fn->inputs[i].rules));
     EMIT("\n};\n");
   }
   start_code(NULL, &type_nothing);
-  EMIT("\nstatic void visit%d(an_web_call *call) {\n(void)call;\n", id);
+  EMIT("\nstatic void visit%d(an_web_call *call) {\n", id);
+  if (fn->user_var) need_user(fn);
+  if (r->is_call) EMIT("an_browser_line = %d;\n", place_of(r->loc.pos));
+  EMIT("bool ok = an_web_start(call);\n");
   for (int i = 0; i < fn->input_count; i++) {
     const Input *input = &fn->inputs[i];
     const char *name = var_name(input->var), *end = !is_counted(input->type) ? "" : is_text(input->type) ? " AN_TEXT_NAME" : " AN_NAME";
     EMIT("%s %s%s = {0};\n", c_type(input->type), name, end);
     bool may_miss = input->fallback || input->type->kind == TY_OPTIONAL;
     if (may_miss) EMIT("if (an_web_has(call, %d)) {\n", i);
-    EMIT("if (!an_web_read(call, %d, &%s)) return;\n", i, name);
+    EMIT("ok = an_web_read(call, %d, &%s) && ok;\n", i, name);
     if (may_miss && input->fallback) EMIT("} else {\n%s = d%d();\n}\n", name, input->fallback->id);
     else if (may_miss) EMIT("}\n");
   }
+  if (r->is_call) EMIT("an_browser_line = 0;\n");
+  EMIT("if (!ok) return;\n");
   bool gives = fn->result->kind != TY_NOTHING;
   if (gives) EMIT("%s answer%s = ", c_type(fn->result), !is_counted(fn->result) ? "" : is_text(fn->result) ? " AN_TEXT_NAME" : " AN_NAME");
-  EMIT("%s(", fn_name(fn));
-  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i ? ", " : "", var_name(fn->inputs[i].var));
+  EMIT("%s(%s", fn_name(fn), fn->user_var ? var_name(fn->user_var) : "");
+  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i || fn->user_var ? ", " : "", var_name(fn->inputs[i].var));
   EMIT(");\n");
-  if (fn->is_api) {
+  if (!fn->is_page) {
     EMIT("if (an_failure) return;\n");
-    if (gives) EMIT("an_web_answer(call, %s, &answer);\n", type_ref(fn->result));
+    if (r->is_call) EMIT("an_browser_line = %d;\n", place_of(r->loc.pos));
+    if (fn->gives_json) EMIT("call->answer = an_keep(answer);\n");
+    else if (gives) EMIT("an_web_answer(call, %s, &answer);\n", type_ref(fn->result));
     else EMIT("an_web_answer(call, NULL, NULL);\n");
   }
   EMIT("}\n");
 }
+
+#include "generate_socket.h"
 
 static void route_list(void) {
   EMIT("\nstatic const an_web_route routes[] = {");
   for (int i = 0; i < program->route_count; i++) {
     const Route *r = program->routes[i];
     EMIT("\n  {\"%s\", ", r->method);
-    c_string(out, r->path);
+    c_string(out, r->is_call ? text_format("/_an/call/%s", call_name(r->fn)) : r->path);
     EMIT(", %s, %d, ", r->fn->is_page ? "true" : "false", r->fn->input_count);
     if (r->fn->input_count) EMIT("visit%d_inputs", i); else EMIT("NULL");
-    EMIT(", visit%d},", i);
+    if (r->is_socket) EMIT(", an_socket_serve"); else EMIT(", visit%d", i);
+    EMIT(", %d, %s", r->special, r->no_index ? "true" : "false");
+    if (r->is_socket) EMIT(", .socket = &visit%d_socket", i);
+    if (r->is_call) EMIT(", .is_call = true");
+    route_options(r);
+    EMIT("},");
   }
   EMIT("\n};\n");
 }
 
-static void describe_table(const Table *t) {
-  static const char *const types[] = {[TY_BOOL] = "AN_DB_BOOL", [TY_INT] = "AN_DB_INT", [TY_FLOAT] = "AN_DB_FLOAT", [TY_DECIMAL] = "AN_DB_DECIMAL", [TY_STRING] = "AN_DB_TEXT"};
-  EMIT("static const an_db_table table%d = {\"%s\", %d, (const an_db_field[]){", t->id, t->name, t->field_count);
-  for (int i = 0; i < t->field_count; i++) {
-    const TableField *f = &t->fields[i];
-    const Type *type = t->class->fields[i]->type;
-    EMIT("\n  {.name = \"%s\", .type = %s", column_name(f->name), types[plain(type)->kind]);
-    if (f->is_auto) EMIT(", .automatic = true");
-    if (f->is_unique) EMIT(", .unique = true");
-    if (type->kind == TY_OPTIONAL) EMIT(", .nullable = true");
-    if (f->max) EMIT(", .max = %d", f->max);
-    if (f->references) {
-      const Table *other = NULL;
-      for (int k = 0; k < program->table_count; k++)
-        if (!strcmp(program->tables[k]->name, f->references)) other = program->tables[k];
-      EMIT(", .references = \"%s\", .references_field = \"%s\"", f->references, column_name(other->fields[other->auto_field].name));
-    }
-    EMIT("},");
-  }
-  EMIT("\n}};\n");
-}
-
 static void start_program(bool is_test) {
+  if (file_count > 1) {
+    EMIT("\nstatic const char *const files[] = {");
+    for (int i = 0; i < file_count; i++) c_string(out, files[i].path), EMIT(", ");
+    EMIT("};\n");
+  }
   EMIT("\nint main(void) {\nan_start(");
   c_string(out, source.path);
   EMIT(");\n");
-  if (program->uses_db) EMIT("an_data_start(%s, %d, %s);\n", program->table_count ? "tables" : "NULL", program->table_count, is_test ? "true" : "false");
+  if (file_count > 1) EMIT("an_files = files;\n");
+  if (program->uses_env || uses_web) EMIT("an_env_start();\n");
+  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", program->table_count || program->job_count || program->hook_count ? "tables" : "NULL", program->table_count + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
+  if (uses_ask && is_test) EMIT("an_no_person = true;\n");
+  if (uses_login) start_login();
+}
+
+static void end_program(void) {
+  if (uses_login) EMIT("an_login_end();\n");
+  if (program->uses_db) EMIT("an_data_end();\n");
+  if (program->uses_env || uses_web) EMIT("an_env_end();\n");
+}
+
+// Gives a field that is not in the JSON its default value.
+static void missing_fields(const Class *c) {
+  EMIT("\nstatic bool missing%d(void *object, int field) {\n(void)object;\nswitch (field) {\n", c->id);
+  for (int i = 0; i < c->field_count; i++) {
+    const Field *f = c->fields[i];
+    if (f->fallback) EMIT("case %d: ((c%d *)object)->f_%s = d%d(); return true;\n", i, f->class->id, f->name, f->fallback->id);
+  }
+  EMIT("}\nreturn false;\n}\n");
 }
 
 // The function that an object of this class runs.
@@ -1361,7 +1999,7 @@ static void field_list(const char *name, const char *owner, const Class *c, cons
   for (int i = 0; i < count; i++) {
     const char *field = c ? c->fields[i]->name : inputs[i].name;
     const char *in = c ? text_format("c%d", c->fields[i]->class->id) : owner;
-    buf_format(&b, "\n  {\"%s\", %s, offsetof(%s, f_%s)%s},", field, type_ref(c ? c->fields[i]->type : inputs[i].type), in, field, c && c->fields[i]->is_private ? ", true" : "");
+    buf_format(&b, "\n  {\"%s\", %s, offsetof(%s, f_%s)%s},", field, type_ref(c ? c->fields[i]->type : inputs[i].type), in, field, c && (c->fields[i]->is_private || c->fields[i]->is_secret) ? ", true" : "");
   }
   buf_text(&b, "\n};\n");
   buf_add(&definitions, b.data, b.len);
@@ -1369,7 +2007,7 @@ static void field_list(const char *name, const char *owner, const Class *c, cons
 
 // Writes what the runtime needs to know about a type.
 static void describe_type(Type *t, Buf *structs) {
-  static const char *const kinds[] = {[TY_BOOL] = "AN_BOOL", [TY_INT] = "AN_INT", [TY_FLOAT] = "AN_FLOAT", [TY_DECIMAL] = "AN_DECIMAL", [TY_STRING] = "AN_TEXT", [TY_HTML] = "AN_TEXT", [TY_LIST] = "AN_LIST", [TY_MAP] = "AN_MAP", [TY_CLASS] = "AN_OBJECT", [TY_ENUM] = "AN_ENUM", [TY_FN] = "AN_FN"};
+  static const char *const kinds[] = {[TY_BOOL] = "AN_BOOL", [TY_INT] = "AN_INT", [TY_FLOAT] = "AN_FLOAT", [TY_DECIMAL] = "AN_DECIMAL", [TY_TIME] = "AN_TIME", [TY_STRING] = "AN_TEXT", [TY_HTML] = "AN_TEXT", [TY_BYTES] = "AN_TEXT", [TY_LIST] = "AN_LIST", [TY_MAP] = "AN_MAP", [TY_SET] = "AN_MAP", [TY_CLASS] = "AN_OBJECT", [TY_ENUM] = "AN_ENUM", [TY_FN] = "AN_FN"};
   int id = t->id;
   Type *in = t->kind == TY_OPTIONAL ? t->item : t;
   Buf b = {0};
@@ -1378,12 +2016,15 @@ static void describe_type(Type *t, Buf *structs) {
   buf_format(&b, ", .kind = %s, .maybe = %s, .size = sizeof(%s)", kinds[in->kind], t == in ? "false" : "true", c_type(t));
   if (is_counted(in) && loops(in)) buf_text(&b, ", .loops = true");
   if (in->key) buf_format(&b, ", .key = %s", type_ref(in->key));
-  if (in->item) buf_format(&b, ", .item = %s", type_ref(in->item));
+  if (in->kind == TY_SET) buf_format(&b, ", .is_set = true, .key = %s, .item = %s", type_ref(in->item), type_ref(&type_bool));
+  else if (in->item) buf_format(&b, ", .item = %s", type_ref(in->item));
   if (in->kind == TY_CLASS) {
     const Class *c = in->class;
     field_list(text_format("ty%d_fields", id), NULL, c, NULL, c->field_count);
     buf_format(&b, ", .id = %d", c->id);
     if (c->field_count) buf_format(&b, ", .field_count = %d, .fields = ty%d_fields", c->field_count, id);
+    if (c == &json_class) buf_text(&b, ", .missing = an_json_mark");
+    else if (c->from_json) buf_format(&b, ", .missing = missing%d", c->id);
   }
   if (in->kind == TY_ENUM) {
     const Enum *e = in->choices;
@@ -1401,11 +2042,11 @@ static void describe_type(Type *t, Buf *structs) {
       }
       const char *fields = text_format("ty%d_fields%d", id, i);
       field_list(fields, type, NULL, make->inputs, make->input_count);
-      buf_format(&list, "\n  {\"%s\", %d, %s},", e->choices[i].name, make->input_count, make->input_count ? fields : "NULL");
+      buf_format(&list, "\n  {\"%s\", %d, %s, sizeof(%s), %s},", e->choices[i].name, make->input_count, make->input_count ? fields : "NULL", type, make->input_count ? "NULL" : text_format("&%s_only", type));
     }
     buf_text(&list, "\n};\n");
     buf_add(&definitions, list.data, list.len);
-    buf_format(&b, ", .choices = ty%d_choices", id);
+    buf_format(&b, ", .field_count = %d, .choices = ty%d_choices", e->choice_count, id);
   }
   buf_text(&b, "};\n");
   buf_add(&definitions, b.data, b.len);
@@ -1443,11 +2084,11 @@ static void capture_struct(Buf *b, const Fn *fn) {
 
 // Lets a normal function be used as a value.
 static void function_value(const Fn *fn) {
-  EMIT("\nstatic %s w_%s(an_head *self", c_type(fn->result), fn->name);
+  EMIT("\nstatic %s w%s(an_head *self", c_type(fn->result), own_name(fn));
   for (int i = 0; i < fn->input_count; i++) EMIT(", %s a%d", c_type(fn->inputs[i].type), i);
-  EMIT(") {\n(void)self;\n%sf_%s(", fn->result->kind == TY_NOTHING ? "" : "return ", fn->name);
+  EMIT(") {\n(void)self;\n%sf%s(", fn->result->kind == TY_NOTHING ? "" : "return ", own_name(fn));
   for (int i = 0; i < fn->input_count; i++) EMIT("%sa%d", i ? ", " : "", i);
-  EMIT(");\n}\nstatic an_fn g_%s = {{.count = -1, .type = &an_plain_fn}, w_%s};\n", fn->name, fn->name);
+  EMIT(");\n}\nstatic an_fn g%s = {{.count = -1, .type = &an_plain_fn}, w%s};\n", own_name(fn), own_name(fn));
 }
 
 static void number_classes(void) {
@@ -1456,9 +2097,18 @@ static void number_classes(void) {
   error_class.family = NULL;
   error_class.members = &error_class;
   error_class.next_member = NULL;
+  upload_class.id = p->class_count + 100;
+  upload_class.family = upload_class.next_member = NULL;
+  upload_class.members = &upload_class;
+  reply_class.id = 2;
+  reply_class.family = reply_class.next_member = NULL;
+  reply_class.members = &reply_class;
+  json_class.id = p->class_count + 101;
+  json_class.family = json_class.next_member = NULL;
+  json_class.members = &json_class;
   for (int i = 0; i < p->class_count; i++) {
     Class *c = p->classes[i];
-    c->id = i + 2;
+    c->id = i + 3;
     if (c->parent) join_families(c, c->parent);
     for (int k = 0; k < c->interface_count; k++) join_families(c, c->interfaces[k]);
   }
@@ -1469,39 +2119,65 @@ static void number_classes(void) {
   }
 }
 
+// Leaves out what only the browser runs.
+static int for_server(Fn **fns, int count) {
+  int kept = 0;
+  for (int i = 0; i < count; i++) if (!only_in_browser(fns[i])) fns[kept++] = fns[i];
+  return kept;
+}
+
 void generate(Program *p, Mode mode, Buf *result) {
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
-  Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_string, &type_html};
+  Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html};
   program = p;
-  constants = definitions = (Buf){0};
+  constants = definitions = jobs = (Buf){0};
   next_id = held_count = held_cap = used_count = used_cap = dispatch_count = dispatch_cap = 0;
   held = NULL;
   used_types = NULL;
   dispatches = NULL;
   for (size_t i = 0; i < sizeof basic / sizeof *basic; i++) basic[i]->id = 0;
   number_classes();
+  on_screen = false;
+  p->lambda_count = for_server(p->lambdas, p->lambda_count);
+  p->local_count = for_server(p->locals, p->local_count);
   for (int i = 0; i < p->lambda_count; i++) p->lambdas[i]->id = i;
+  for (int i = 0; i < p->local_count; i++) p->locals[i]->id = i;
 
   out = &starts;
   for (int i = 0; i < p->fn_count; i++) fn_start(p->fns[i]), EMIT(";\n");
+  for (int i = 0; i < p->view_count; i++) fn_start(p->views[i]), EMIT(";\n");
+  for (int i = 0; i < p->local_count; i++) fn_start(p->locals[i]), EMIT(";\n");
   for (int i = 0; i < p->class_count; i++)
     for (int k = 0; k < p->classes[i]->method_count; k++)
       if (p->classes[i]->methods[k]->body) fn_start(p->classes[i]->methods[k]), EMIT(";\n");
   for (int i = 0; i < p->lambda_count; i++) fn_start(p->lambdas[i]), EMIT(";\n");
-  for (int i = 0; i < p->route_count; i++) fn_start(p->routes[i]->fn), EMIT(";\n");
+  for (int i = 0; i < p->route_count; i++) {
+    if (!p->routes[i]->is_call) fn_start(p->routes[i]->fn), EMIT(";\n");
+    if (p->routes[i]->open) fn_start(p->routes[i]->open), EMIT(";\n");
+    if (p->routes[i]->close) fn_start(p->routes[i]->close), EMIT(";\n");
+  }
   for (int i = 0; i < p->default_count; i++) EMIT("static %s d%d(void);\n", c_type(p->defaults[i]->type), p->defaults[i]->id);
+  if (p->job_count) EMIT("static const an_queue_job queue[%d];\n", p->job_count);
   out = &values;
   for (int i = 0; i < p->fn_count; i++)
     if (p->fns[i]->used_as_value) function_value(p->fns[i]);
 
   out = &body;
   for (int i = 0; i < p->fn_count; i++) function(p->fns[i]);
+  for (int i = 0; i < p->view_count; i++) function(p->views[i]);
+  for (int i = 0; i < p->local_count; i++) function(p->locals[i]);
   for (int i = 0; i < p->class_count; i++)
     for (int k = 0; k < p->classes[i]->method_count; k++)
       if (p->classes[i]->methods[k]->body) function(p->classes[i]->methods[k]);
   for (int i = 0; i < p->lambda_count; i++) function(p->lambdas[i]);
-  for (int i = 0; i < p->route_count; i++) function(p->routes[i]->fn), visit(p->routes[i], i);
-  if (p->route_count) route_list();
+  for (int i = 0; i < p->route_count; i++) {
+    if (!p->routes[i]->is_call) function(p->routes[i]->fn);
+    if (p->routes[i]->open) function(p->routes[i]->open);
+    if (p->routes[i]->close) function(p->routes[i]->close);
+    if (p->routes[i]->is_socket) visit_socket(p->routes[i], i); else visit(p->routes[i], i);
+  }
+  if (p->route_count) route_list(), screen_files();
+  for (int i = 0; i < p->class_count; i++) if (p->classes[i]->from_json) missing_fields(p->classes[i]);
   for (int i = 0; i < p->default_count; i++) {
     Default *d = p->defaults[i];
     start_code(NULL, d->type);
@@ -1510,6 +2186,8 @@ void generate(Program *p, Mode mode, Buf *result) {
     release_down_to(0);
     EMIT("return %s;\n}\n", c);
   }
+  change_list();
+  queue_list();
   if (mode == MODE_TEST) {
     for (int i = 0; i < p->test_count; i++) {
       start_code(p->tests[i], &type_nothing);
@@ -1518,19 +2196,27 @@ void generate(Program *p, Mode mode, Buf *result) {
     }
     start_program(true);
     for (int i = 0; i < p->test_count; i++) {
-      EMIT("an_run_test(");
+      EMIT(uses_task ? "an_run_task_test(" : "an_run_test(");
       c_string(out, p->tests[i]->name);
       EMIT(", test%d);\n", i);
     }
-    if (p->uses_db) EMIT("an_data_end();\n");
+    end_program();
     EMIT("return an_finish_tests();\n}\n");
   } else {
+    bool has_main = false;
+    for (int i = 0; i < p->fn_count; i++) has_main |= !strcmp(p->fns[i]->name, "main") && !file_of(p->fns[i]->loc.pos);
+    if (uses_task && has_main) EMIT("\nstatic bool main_task(void *data) {\n(void)data;\nf_main();\nan_end_main();\nan_check_owner(0);\nreturn true;\n}\n");
+    timed_jobs();
     start_program(false);
-    for (int i = 0; i < p->fn_count; i++)
-      if (!strcmp(p->fns[i]->name, "main")) EMIT("f_main();\n");
-    EMIT("an_end_main();\n");
-    if (p->route_count) EMIT("an_web_serve(routes, %d);\n", p->route_count);
-    if (p->uses_db) EMIT("an_data_end();\n");
+    if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
+    if (p->timed_count) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count);
+    if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
+    if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
+    if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
+    if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
+    if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
+    if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
+    end_program();
     EMIT("return an_finish();\n}\n");
   }
   for (int i = 0; i < dispatch_count; i++) {
@@ -1542,23 +2228,45 @@ void generate(Program *p, Mode mode, Buf *result) {
   }
 
   out = &tables;
+  if (p->language_count) EMIT("static const char *const languages[] = {");
+  for (int i = 0; i < p->language_count; i++) EMIT("%s\"%s\"", i ? ", " : "", p->languages[i].code);
+  if (p->language_count) EMIT("};\n");
+  if (p->offline_count) EMIT("static const char *const offline_pages[] = {");
+  for (int i = 0; i < p->offline_count; i++) {
+    if (i) EMIT(", ");
+    c_string(out, p->offline[i].path);
+  }
+  if (p->offline_count) EMIT("};\n");
+  if (p->code_count) EMIT("static const an_site_code code_files[] = {");
+  for (int i = 0; i < p->code_count; i++) {
+    EMIT("\n  {\"%s\", %zu, ", p->codes[i].name, strlen(p->codes[i].text));
+    c_string(out, p->codes[i].text);
+    EMIT("},");
+  }
+  if (p->code_count) EMIT("\n};\n");
   for (int i = 0; i < p->table_count; i++) describe_table(p->tables[i]);
-  if (p->table_count) {
+  if (p->table_count || p->job_count || p->hook_count) {
     EMIT("static const an_db_table *const tables[] = {");
-    for (int i = 0; i < p->table_count; i++) EMIT("%s&table%d", i ? ", " : "", i);
+    for (int i = 0; i < p->table_count; i++) EMIT("&table%d, ", i);
+    if (p->job_count) EMIT("&an_queue_table, ");
+    if (p->hook_count) EMIT("&an_webhook_table");
     EMIT("};\n");
   }
   out = &body;
 
+  for (int i = 0; i < p->class_count; i++) if (p->classes[i]->from_json) buf_format(&structs, "static bool missing%d(void *object, int field);\n", p->classes[i]->id);
   class_struct(&structs, &error_class);
+  if (uses_web) class_struct(&structs, &upload_class);
+  if (uses_http) class_struct(&structs, &reply_class);
   for (int i = 0; i < p->class_count; i++) class_struct(&structs, p->classes[i]);
   Buf captures = {0};
   for (int i = 0; i < p->lambda_count; i++) capture_struct(&captures, p->lambdas[i]);
   // Describing one type can lead to others, so the count grows on the way.
   for (int i = 0; i < used_count; i++) describe_type(used_types[i], &choices);
+  if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);
-  const Buf *const parts[] = {&constants, &structs, &choices, &captures, &definitions, &tables, &starts, &values, &body};
+  const Buf *const parts[] = {&constants, &structs, &choices, &captures, &definitions, &tables, &starts, &jobs, &values, &body};
   for (size_t i = 0; i < sizeof parts / sizeof *parts; i++)
     if (parts[i]->len) buf_add(result, parts[i]->data, parts[i]->len);
   out = NULL;

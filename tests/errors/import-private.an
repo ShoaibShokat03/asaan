@@ -1,0 +1,2 @@
+// expect: `closed` is private in parts/lib.an
+import { closed } from "./parts/lib.an"

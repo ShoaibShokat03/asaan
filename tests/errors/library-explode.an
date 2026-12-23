@@ -1,0 +1,4 @@
+// expect: Write: text.split
+fn main() {
+  print(explode(",", "a,b"))
+}

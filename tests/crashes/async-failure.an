@@ -1,0 +1,9 @@
+// expect: no luck
+async fn f(): int fails {
+  await sleep(1)
+  fail "no luck"
+}
+async fn main() fails {
+  let (a, b) = try await all(f(), f())
+  print(a + b)
+}

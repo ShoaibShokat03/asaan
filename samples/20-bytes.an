@@ -1,0 +1,20 @@
+// Sample 20: raw data, such as a photo or a zip file.
+
+async fn copyFile(from: string, to: string): int fails {
+  let data: bytes = try await file.readBytes(from)
+  try await file.writeBytes(to, data)
+  return data.length
+}
+
+async fn main() fails {
+  let data = "Salam, é".toBytes()
+  print("{data.length} bytes") // é is 2 bytes
+  print(try data.toText())
+
+  try await file.writeBytes("first.bin", data)
+  let size = try await copyFile("first.bin", "second.bin")
+  print("Copied {size} bytes")
+
+  try await file.remove("first.bin")
+  try await file.remove("second.bin")
+}

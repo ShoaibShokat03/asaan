@@ -1,0 +1,2 @@
+// expect: `file.write` can fail
+await file.write("a", "b")

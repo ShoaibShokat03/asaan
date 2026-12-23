@@ -1,0 +1,4 @@
+// expect: The `step` of a loop cannot be 0
+fn main() {
+  for i in 0..10 step -0 { print(i) }
+}

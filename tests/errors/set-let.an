@@ -1,0 +1,5 @@
+// expect: `a` cannot change
+fn main() {
+  let a = Set([1])
+  a.add(2)
+}

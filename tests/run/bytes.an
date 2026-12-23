@@ -1,0 +1,40 @@
+class Photo {
+  name: string
+  data: bytes
+}
+
+fn size(data: bytes?): int { return data?.length ?? -1 }
+
+fn read(data: bytes): string {
+  return data.toText() catch err { return err.message }
+}
+
+async fn main() fails {
+  let word = "Salām".toBytes()
+  print("{"Salām".length} {word.length} {read(word)}")
+  print("{word == "Salām".toBytes()} {word == "x".toBytes()} {word != "x".toBytes()}")
+  print("".toBytes().length)
+
+  let raw = try base64.toBytes("/wD+AAE=")
+  print("{raw.length} {raw.toBase64()}")
+  print(read(raw))
+
+  var parts: [bytes] = []
+  parts.add("one".toBytes())
+  parts.add("three".toBytes())
+  let photos = {"a": Photo("a.jpg", parts[0])}
+  print("{parts.length} {parts[1].length} {parts.contains("one".toBytes())} {size(photos["a"]?.data)} {size(photos["b"]?.data)} {size(null)}")
+
+  let top = "build/test-files"
+  try await file.makeFolder(top)
+  try await file.writeBytes("{top}/raw.bin", raw)
+  print(try await file.readBytes("{top}/raw.bin") == raw)
+  print(await file.exists("{top}/raw.bin"))
+  try await file.remove("{top}/raw.bin")
+
+  let wrong = base64.toBytes("a") catch err {
+    print(err.message)
+    return
+  }
+  print(wrong.length)
+}

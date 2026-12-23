@@ -1,0 +1,4 @@
+// expect: Write: set.has(value)
+fn main() {
+  print(Set([1]).contains(1))
+}

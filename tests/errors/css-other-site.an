@@ -1,0 +1,2 @@
+// expect: only load files of this website
+page "/" () allow public { stylesheet("https://bad.example/a.css") }

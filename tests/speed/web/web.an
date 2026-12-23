@@ -1,0 +1,27 @@
+// The same three answers as web.js, web.php and web.go. run.ps1 checks that every byte is the same.
+class Numbers {
+  name: string
+  numbers: [int]
+  ok: bool
+}
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+page "/" () allow public {
+  title("Speed")
+  heading("Hello")
+  for i in 1..5 { text("Line {i}: 1 < 2 & more") }
+}
+api GET "/json" (): Numbers allow public { return Numbers("Asaan", [1, 2, 3, 4, 5], true) }
+page "/rows" () allow public {
+  title("Speed")
+  heading("Notes")
+  for note in try await db.all<Note>(sql"select id, text from notes order by id limit 20") { text("{note.id}: {note.text}") }
+}
+
+async fn main() fails {
+  for i in 1..20 { try await db.insert<Note>(text: "Note {i} <with> signs & words") }
+}

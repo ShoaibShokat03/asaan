@@ -1,0 +1,6 @@
+// expect: There is no `finally`
+try {
+  print(int.parse("1"))
+} catch err {
+  print(err.message)
+} finally { print("end") }

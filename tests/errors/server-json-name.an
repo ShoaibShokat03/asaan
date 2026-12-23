@@ -1,0 +1,2 @@
+// expect: A name in JSON is text, but this is `int`
+api GET "/test" (): json allow public { return {"a": {1: "hello"}} }

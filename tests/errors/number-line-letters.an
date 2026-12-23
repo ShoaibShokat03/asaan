@@ -1,0 +1,4 @@
+// expect: This number has letters in it
+fn main() {
+  print(1_abc)
+}

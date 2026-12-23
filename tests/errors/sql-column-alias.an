@@ -1,0 +1,9 @@
+// expect: The table `notes` has no column `body`
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+let n = await db.all<Note>(sql"select n.* from notes n where n.body = {1}") catch []

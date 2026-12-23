@@ -1,0 +1,2 @@
+// expect: `json.parse` can fail
+let a = json.parse<int>("1")

@@ -1,0 +1,5 @@
+// expect: `small` already exists in `Size`
+enum Size {
+  small
+  fn small(): int { return 1 }
+}

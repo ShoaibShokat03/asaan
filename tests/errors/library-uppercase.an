@@ -1,0 +1,4 @@
+// expect: Write: text.upper()
+fn main() {
+  print("a".toUpperCase())
+}

@@ -1,0 +1,2 @@
+// expect: Unexpected `sendAll`
+socket "/chat" (message: string) allow public { sendAll(message) }

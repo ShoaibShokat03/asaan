@@ -1,0 +1,11 @@
+// expect: `auth.token` needs the fields `email` and `passwordHash` in `User`
+class User {
+  id: int
+  name: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+}
+page "/login" () allow public { heading("Sign in") }
+api POST "/token" (email: string, password: string): string fails allow public { return try await auth.token(email, password) }

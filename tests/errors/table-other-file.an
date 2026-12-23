@@ -1,0 +1,10 @@
+// expect: Write `export` before it there
+import { b } from "./parts/people.an"
+class A {
+  id: int
+  personId: int
+}
+table a of A {
+  id: auto
+  personId: references people
+}

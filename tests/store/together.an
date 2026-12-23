@@ -1,0 +1,100 @@
+// Many signed-in visitors use the database at the same time. together.ps1 visits it.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+// These also read the database, outside of the page itself.
+layout (content: html) {
+  let people = try await db.count<User>()
+  raw(html"<p>{people} people</p>{content}")
+}
+page 404 () allow public { text("Not one of {try await db.count<Note>(anyUser: true)} notes") }
+sitemap {
+  let users = try await db.all<User>(sql"select * from users where id < 3 order by id")
+  return users.map((one) => "/people/{one.id}")
+}
+
+page "/login" () allow public { heading("Sign in") }
+page "/quick" () allow public { heading("Quick") }
+// The account and the session are saved together, or not at all.
+api POST "/signup" (email: string, password: string, stop: bool = false) fails allow public {
+  let hash = try await auth.hash(password)
+  try await db.transaction {
+    let user = try await db.insert<User>(email: email, passwordHash: hash)
+    try await auth.signIn(user)
+    if stop { fail PublicError("stopped") }
+  }
+}
+api POST "/login" (email: string, password: string) fails allow public {
+  let user = try await db.one<User>(sql"select * from users where email = {email}")
+  let right = try await auth.check(password, user?.passwordHash, login: email)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user)
+}
+api GET "/me" (): string fails allow user { return user.email }
+
+// Adds, reads, changes and removes, with other visits in between. Gives everything that it saw.
+api POST "/work" (wait: int): [string] fails allow user {
+  let (one, two) = try await all(db.insert<Note>(text: "{user.email} a"), db.insert<Note>(text: "{user.email} b"))
+  await sleep(wait)
+  try await db.transaction {
+    try await db.update<Note>(one.id, text: "{user.email} c")
+    await sleep(wait)
+    try await all(db.insert<Note>(text: "{user.email} d"), db.delete<Note>(two.id))
+  }
+  let (notes, mine, now) = try await all(
+    db.all<Note>(),
+    db.all<Note>(sql"select * from notes where user_id = {user.id}"),
+    auth.user()
+  )
+  var seen = [user.email, now?.email ?? "nobody"]
+  for note in notes { seen.add(note.text) }
+  for note in mine { seen.add(note.text) }
+  return seen
+}
+// Tries to reach the notes of everybody else.
+api POST "/steal" (most: int): int fails allow user {
+  var reached = 0
+  for id in 1..most {
+    if (try await db.one<Note>(id)) != null { reached += 1 }
+    reached += try await db.update<Note>(id, text: "stolen")
+    reached += try await db.delete<Note>(id)
+  }
+  return reached
+}
+
+// Keeps a transaction open.
+api POST "/hold" (name: string, ms: int) fails allow user {
+  try await db.transaction {
+    try await db.insert<Note>(text: name)
+    await sleep(ms)
+  }
+}
+api POST "/break" (): int fails allow user {
+  let list = [1]
+  return try await db.transaction {
+    try await db.insert<Note>(text: "broken")
+    list[7]
+  }
+}
+api GET "/count" (text: string): int fails allow public {
+  return try await db.count<Note>(sql"text = {text}", anyUser: true)
+}
+api GET "/people" (): int fails allow public {
+  return try await db.count<User>()
+}

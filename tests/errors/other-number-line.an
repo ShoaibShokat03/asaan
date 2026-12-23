@@ -1,0 +1,2 @@
+// expect: Write a number with only digits
+print(1_000x)

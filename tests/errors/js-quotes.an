@@ -1,0 +1,2 @@
+// expect: inside quotes or a comment of js
+page "/" (a: string = "") allow public { script(js"let b = '{{a}}'") }

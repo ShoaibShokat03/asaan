@@ -1,0 +1,2 @@
+// expect: `http.get` is not used correctly
+let a = await http.get("http://a.example/", "x") catch err { return }

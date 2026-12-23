@@ -1,0 +1,5 @@
+// expect: Write: ...a.toList()
+fn main() {
+  let a = Set([1])
+  print([...a])
+}

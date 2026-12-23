@@ -1,0 +1,4 @@
+// expect: `timer` can only be used directly inside a `page` or `view`
+fn main() {
+  timer 1000 { print("a") }
+}

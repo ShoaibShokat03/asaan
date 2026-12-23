@@ -1,0 +1,3 @@
+// expect: This path leaves the folder of the main file
+import { up } from "./parts/up.an"
+print(up())

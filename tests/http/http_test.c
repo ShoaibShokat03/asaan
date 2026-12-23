@@ -514,7 +514,7 @@ static void test_real(void) {
   CHECK(ASK(a, 200, "abc"));
   CHECK(ASK(a, 200, "Hello "));
   say(a, "GET /wrong HTTP/1.1\r\n" H "\r\n");
-  CHECK(ASK(a, 500, "Something went wrong"));
+  CHECK(hear(a, &body) == 500 && body.len == 48 && !memcmp(body.data, "Something went wrong\nError id: ", 31)); // and 16 letters
   say(a, "POST /echo HTTP/1.1\r\n" H "Transfer-Encoding: chunked\r\nExpect: 100-continue\r\n\r\n");
   CHECK(hear(a, &body) == 100);
   say(a, "2\r\nhi\r\n0\r\n\r\n");

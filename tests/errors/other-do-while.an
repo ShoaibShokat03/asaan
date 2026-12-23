@@ -1,0 +1,4 @@
+// expect: Use `while condition { }`
+do {
+  print("a")
+} while (true)

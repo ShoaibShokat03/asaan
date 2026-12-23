@@ -1,0 +1,3 @@
+// expect: Only a name can go inside { } of a text that is translated
+let n = 5
+print(t"You have {n + 1} notes")

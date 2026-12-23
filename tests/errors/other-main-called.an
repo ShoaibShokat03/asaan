@@ -1,0 +1,3 @@
+// expect: `main` starts by itself
+fn main() { print("a") }
+main()

@@ -1,0 +1,2 @@
+// expect: A socket does not give a value back
+socket "/chat" (message: string): string allow public { message { send(message) } }

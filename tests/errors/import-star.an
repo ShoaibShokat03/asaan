@@ -1,0 +1,2 @@
+// expect: Expected `{`
+import lib from "./parts/lib.an"

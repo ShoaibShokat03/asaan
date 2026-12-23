@@ -1,0 +1,2 @@
+// expect: `sleep` needs the time in milliseconds
+await sleep()

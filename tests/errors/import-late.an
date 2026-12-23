@@ -1,0 +1,3 @@
+// expect: `import` must be at the top
+fn f() { }
+import { open } from "./parts/lib.an"

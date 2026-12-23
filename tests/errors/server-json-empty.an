@@ -1,0 +1,2 @@
+// expect: This `return` needs a value for the JSON
+api GET "/test" (): json allow public { return }

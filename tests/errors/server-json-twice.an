@@ -1,0 +1,2 @@
+// expect: `text` is in this object twice
+api GET "/test" (): json allow public { return {"text": "hello", "text": 1} }

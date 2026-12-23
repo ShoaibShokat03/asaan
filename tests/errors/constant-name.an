@@ -1,0 +1,4 @@
+// expect: `a` is already the name of a constant
+const a = 5
+fn main() { let a = 6
+print(a) }

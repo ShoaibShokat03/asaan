@@ -1,9 +1,17 @@
 # Builds the compiler and runs every test. Two at a time, to stay light on small PCs.
-param([int]$FuzzSeconds = 15)
+# -Part files: the many small programs. -Part others: everything else. Both can run side by side, with -NoBuild.
+param([int]$FuzzSeconds = 15, [ValidateSet('all', 'files', 'others')][string]$Part = 'all', [switch]$NoBuild)
 $ErrorActionPreference = 'Continue'
 Set-Location $PSScriptRoot
-cmd /c build.bat
-if ($LASTEXITCODE) { exit 1 }
+# The kept runtime of the tests stays here, away from the one of an installed Asaan.
+$local = $env:LOCALAPPDATA; $env:LOCALAPPDATA = "$PSScriptRoot\build\local"
+New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+if (-not $NoBuild) {
+  cmd /c .\build.bat
+  if ($LASTEXITCODE) { exit 1 }
+}
+$failed = 0
+if ($Part -ne 'others') {
 
 $worker = {
   param($root, $files)
@@ -28,8 +36,13 @@ $worker = {
       $ok = $r.Code -eq 0 -and $r.Out -ceq $want -and $r.Err -eq ''
     } elseif ($kind -eq 'checks') {
       $r = Invoke-Asaan "test `"$f`""
+      $r.Out = $r.Out.Replace("$root\", '')
       $want = [IO.File]::ReadAllText(($f -replace '\.an$', '.out')).Replace("`r", '')
       $ok = $r.Code -eq [int]$want.Contains('FAIL') -and $r.Out -ceq $want -and $r.Err -eq ''
+    } elseif ($kind -eq 'warnings') {
+      $want = ([IO.File]::ReadAllLines($f)[0]) -replace '^// expect: ', ''
+      $r = Invoke-Asaan "check `"$f`""
+      $ok = $r.Code -eq 0 -and $r.Err.Contains($want) -and [regex]::Matches($r.Err, 'Warning: ').Count -eq 1
     } else {
       $want = ([IO.File]::ReadAllLines($f)[0]) -replace '^// expect: ', ''
       $r = Invoke-Asaan "run `"$f`""
@@ -39,8 +52,9 @@ $worker = {
     else { "FAIL $kind/$(Split-Path $f -Leaf) (exit $($r.Code))`n  wanted: $want`n  output: $($r.Out)`n  errors: $($r.Err)" }
   }
 }
-$files = @(Get-ChildItem tests\run, tests\checks, tests\errors, tests\crashes -Filter *.an | ForEach-Object FullName)
+$files = @(Get-ChildItem tests\run, tests\checks, tests\errors, tests\crashes, tests\warnings -Filter *.an | ForEach-Object FullName)
 $files += @(Get-ChildItem tests\samples -Filter *.out | ForEach-Object { "$PSScriptRoot\samples\$($_.BaseName).an" })
+Remove-Item settings.json, build\test-files -Recurse -Force -ErrorAction SilentlyContinue
 $half = @{ 0 = @(); 1 = @() }
 for ($i = 0; $i -lt $files.Count; $i++) { $half[$i % 2] += $files[$i] }
 $jobs = 0, 1 | ForEach-Object { Start-Job $worker -ArgumentList $PSScriptRoot, $half[$_] }
@@ -52,15 +66,59 @@ $passed = @($lines | Where-Object { $_ -like 'ok *' }).Count
 "$passed of $($files.Count) tests passed"
 if ($passed -ne $files.Count) { $failed++ }
 
+# The second visit finds the file of the first one.
+$text = (& build\asaan.exe run samples\06-files-and-json.an | Out-String).Trim()
+if ($text -cne 'Welcome Guest, visit number 2') { "FAIL sample 6, second visit: $text"; $failed++ }
+Remove-Item settings.json -ErrorAction SilentlyContinue
+}
+if ($Part -eq 'files') { $env:LOCALAPPDATA = $local; if ($failed) { exit 1 }; 'All good'; exit }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\folder.ps1
+if ($LASTEXITCODE) { $failed++ }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\words-doc.ps1
+if ($LASTEXITCODE) { $failed++ }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\ask.ps1
+if ($LASTEXITCODE) { $failed++ }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\cache.ps1
+if ($LASTEXITCODE) { $failed++ }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\std\run.ps1
+if ($LASTEXITCODE) { $failed++ }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\library\run.ps1
+if ($LASTEXITCODE) { $failed++ }
+
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\site\run.ps1
 if ($LASTEXITCODE) { $failed++ }
 
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\server\run.ps1
+if ($LASTEXITCODE) { $failed++ }
+
+foreach ($name in 'async', 'db', 'store', 'auth', 'login', 'tools', 'look', 'pages', 'screens') {
+  powershell -NoProfile -ExecutionPolicy Bypass -File "tests\$name\run.ps1"
+  if ($LASTEXITCODE) { $failed++ }
+}
+
+if (Get-Command node -ErrorAction SilentlyContinue) {
+  node tests\live\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\check-guide.mjs
+  if ($LASTEXITCODE) { $failed++ }
+} else { 'skip  live tests and guide: Node.js is not installed' }
+
+powershell -NoProfile -ExecutionPolicy Bypass -File installer\test-kept-runtime.ps1
+if ($LASTEXITCODE) { $failed++ }
+
 if ($FuzzSeconds) {
-  gcc -std=gnu11 -O1 -fsanitize=undefined -fsanitize-trap=undefined '-Wl,--stack,67108864' -o build\fuzz.exe tests\fuzz.c src\util.c src\lexer.c src\parser.c src\types.c src\check.c src\html.c src\generate.c
-  $programs = @(Get-ChildItem tests\run -Filter *.an | Where-Object Name -ne 'decimals-random.an' | ForEach-Object FullName) + @(Get-ChildItem samples\0[2-5]*.an, tests\site\site.an, tests\checks\database.an | ForEach-Object FullName)
+  gcc -std=gnu11 -O1 -fsanitize=undefined -fsanitize-trap=undefined '-Wl,--stack,67108864' -o build\fuzz.exe tests\fuzz.c (Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c | ForEach-Object { "src\$($_.Name)" })
+  $programs = @(Get-ChildItem tests\run -Filter *.an | Where-Object Name -ne 'decimals-random.an' | ForEach-Object FullName) + @(Get-ChildItem samples\0[2-5]*.an, tests\site\site.an, tests\server\server.an, tests\server\files.an, tests\login\site.an, tests\pages\site\site.an, samples\15-shop-website.an, samples\12-private-notes.an, tests\checks\database.an, tests\checks\store.an, tests\store\changes.an, samples\14-shop.an, tests\look\look.an, samples\08-counter.an, tests\screens\app.an | ForEach-Object FullName)
   $seed = Get-Random
   & .\build\fuzz.exe $FuzzSeconds $seed $programs
   if ($LASTEXITCODE) { "FAIL fuzz (exit $LASTEXITCODE). Seed $seed. The program should be in build\fuzz-last.an"; $failed++ }
 }
+$env:LOCALAPPDATA = $local
 if ($failed) { exit 1 }
 'All good'

@@ -1,0 +1,33 @@
+// t"..." gives the text in the code when there is no visitor. The new words are still normal names.
+translate "ur" {
+  "Welcome" => "خوش آمدید"
+  "Hello {name}, you have {count} notes" => "{name}، آپ کے پاس {count} نوٹ ہیں"
+  "{user.name} \{ok}" => "{user.name} ٹھیک"
+}
+translate "de" {
+  "Welcome" => "Willkommen", "{user.name} \{ok}" => "{user.name} gut"
+  "Hello {name}, you have {count} notes" => "Du hast {count} Notizen, {name}"
+}
+
+class User {
+  name: string
+}
+
+fn timer(offline: int): int {
+  let translate = offline + 1
+  return translate
+}
+
+fn setLanguage(t: string): string { return "set {t}" }
+
+fn main() {
+  let name = "Sara"
+  let count = 3
+  let user = User("Ali")
+  print(t"Welcome")
+  print(t"Hello {name}, you have {count} notes")
+  print(t"{user.name} \{ok}")
+  let t = timer(4)
+  print("{t} {setLanguage("a")}")
+  print("{t"Welcome"}!")
+}

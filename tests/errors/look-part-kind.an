@@ -1,0 +1,2 @@
+// expect: Did you mean "good"?
+page "/" () allow public { alert("a", kind: "god") }

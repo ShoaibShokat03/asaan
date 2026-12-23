@@ -1,0 +1,5 @@
+// expect: This value is not used
+fn main() {
+  let a = [1, 2]
+  a[0..1]
+}

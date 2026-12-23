@@ -1,0 +1,4 @@
+// expect: `return` cannot be used inside `all`
+fn h(): int fails { fail "x" }
+async fn f(n: int): int { return n }
+let (a, b) = await all(f(h() catch err { return }), f(1))

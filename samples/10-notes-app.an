@@ -21,7 +21,7 @@ table users of User {
 
 table notes of Note {
   id: auto
-  userId: references users
+  userId: owner // a query that forgets whose notes these are does not compile
 }
 
 // ---------- Server ----------
@@ -32,23 +32,23 @@ server fn signUp(email: string, password: string) fails allow public {
 
   let hash = try await auth.hash(password)
   let account = await db.insert<User>(email: email, passwordHash: hash) catch err {
-    log.error(err)
+    print(err.message) // for you, not for the visitor
     fail PublicError("Could not create this account")
   }
-  auth.signIn(account)
+  try await auth.signIn(account)
 }
 
 server fn signIn(email: string, password: string) fails allow public {
   let account = try await db.one<User>(
     sql"select id, email, password_hash from users where email = {email}"
   )
-  let correct = await auth.check(password, account?.passwordHash)
+  let correct = try await auth.check(password, account?.passwordHash, login: email)
   if account == null || !correct { fail PublicError("Wrong email or password") }
-  auth.signIn(account)
+  try await auth.signIn(account)
 }
 
-server fn signOut() allow user {
-  auth.signOut()
+server fn signOut() fails allow user {
+  try await auth.signOut()
 }
 
 server fn getNotes(): [Note] fails allow user {
@@ -59,7 +59,7 @@ server fn getNotes(): [Note] fails allow user {
 
 server fn addNote(text: string) fails allow user {
   if text.trim() == "" { fail PublicError("Write something first") }
-  try await db.insert<Note>(userId: user.id, text: text)
+  try await db.insert<Note>(text: text) // it belongs to `user` by itself
 }
 
 // "and user_id" makes sure people can only delete their own notes.

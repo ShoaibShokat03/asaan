@@ -1,0 +1,2 @@
+// expect: Say who can use this, with `allow`
+socket "/chat" (message: string) { message { sendAll(message) } }

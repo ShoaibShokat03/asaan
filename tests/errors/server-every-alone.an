@@ -1,0 +1,2 @@
+// expect: `every` needs a website
+every 5 minutes { print("a") }

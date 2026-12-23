@@ -1,0 +1,4 @@
+// expect: Write: text.length
+fn main() {
+  print(strlen("a"))
+}

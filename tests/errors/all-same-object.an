@@ -1,0 +1,5 @@
+// expect: Two calls in one `all` cannot use the same `c`
+class Counter { var count: int = 0 }
+async fn f(c: Counter): int { return c.count }
+let c = Counter()
+let (a, b) = await all(f(c), f(c))

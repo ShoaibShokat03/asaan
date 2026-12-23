@@ -1,0 +1,43 @@
+// Messages from the systems of other companies. Put the secrets that they show you in the file .env:
+//   PAYMENT_SECRET=...
+//   STRIPE_SECRET=whsec_...
+//   GITHUB_SECRET=...
+
+class Payment {
+  orderId: int
+  amount: decimal
+  note: string?
+}
+
+class StripeEvent {
+  id: string
+  type: string
+}
+
+job markPaid(orderId: int) retry 3 {
+  print("Order {orderId} is paid")
+}
+
+// Only runs when the signature is right, and once for each message.
+webhook "/payment" (event: Payment) secret env("PAYMENT_SECRET") {
+  markPaid.add(event.orderId)
+}
+
+webhook "/stripe" (event: StripeEvent) from stripe secret env("STRIPE_SECRET") {
+  if event.type == "checkout.session.completed" { print("Stripe: {event.id}") }
+}
+
+// `string` is the message as it was sent.
+webhook "/github" (body: string) from github secret env("GITHUB_SECRET") limit 60 per minute {
+  let kind = visitor.header("X-GitHub-Event") ?? "unknown"
+  print("GitHub: {kind}, {body.length} letters")
+}
+
+webhook "/shop" (event: Payment) from "X-Shop-Signature" secret env("PAYMENT_SECRET") {
+  if event.amount <= 0 { fail "The amount is wrong" }
+  markPaid.add(event.orderId)
+}
+
+page "/" () allow public {
+  heading("Webhooks")
+}

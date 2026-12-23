@@ -104,9 +104,9 @@ static void an_sqlite_sum_end(void *context) {
   an_sqlite_sum *sum = an_sqlite.aggregate_context(context, 0);
   if (!sum || !sum->state) an_sqlite.result_null(context);
   else if (sum->state == 1) {
-    an_str *s = an_text_dec(AN_DEC(sum->high, sum->low));
+    an_str *s = an_db_dec_text(AN_DEC(sum->high, sum->low));
     an_sqlite.result_text(context, s->data, (int)s->len, (void *)-1); // -1: SQLite makes its own copy
-    an_release(s);
+    an_db_disown(s);
   } else an_sqlite.result_error(context, sum->state == 2 ? "decimal_sum: the result is too big" : "decimal_sum: a value is not a decimal", -1);
 }
 
@@ -149,9 +149,9 @@ static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db
       case AN_DB_INT: r = an_sqlite.bind_int64(s, i + 1, v->i); break;
       case AN_DB_FLOAT: r = an_sqlite.bind_double(s, i + 1, v->f); break;
       case AN_DB_DECIMAL: {
-        an_str *t = an_text_dec(v->d);
+        an_str *t = an_db_dec_text(v->d);
         r = an_sqlite.bind_text(s, i + 1, t->data, (int)t->len, (void *)-1);
-        an_release(t);
+        an_db_disown(t);
         break;
       }
       // NULL as the last input: the text stays in place until the statement is closed.
@@ -185,7 +185,7 @@ static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db
       int len = an_sqlite.column_bytes(s, c);
       if (len && !data) ok = an_db_fail(e, AN_DB_FAILED, "SQLite: out of memory");
       if (!ok || !(ok = an_db_fits(rows, len, e))) break;
-      an_str *t = an_db_copy(data, len);
+      an_str *t = an_db_own(data, len);
       an_db_add(rows, type == 3 ? an_db_text(t) : an_db_bytes(t));
     }
   }
@@ -201,21 +201,16 @@ static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db
 static bool an_sqlite_setting(an_db *db, const char *command, const char *check, const char *wanted, an_db_error *e) {
   if (!an_sqlite_exec(db, command, e)) return false;
   an_db_rows rows = {.max_rows = 1};
-  an_str *sql = an_from_c(check), *got = NULL;
-  an_str *with_end = an_db_copy(sql->data, sql->len + 1);
-  with_end->data[sql->len] = 0;
-  with_end->len--;
-  bool ok = an_sqlite_query(db, with_end, 0, NULL, &rows, NULL, NULL, e);
+  an_str *sql = an_db_own(check, (int64_t)strlen(check) + 1);
+  sql->len--;
+  bool ok = an_sqlite_query(db, sql, 0, NULL, &rows, NULL, NULL, e);
   if (ok) {
-    an_db_value *v = rows.count ? rows.cells : NULL;
-    got = !v ? an_new_text(0) : v->type == AN_DB_INT ? an_text_int(v->i) : v->type == AN_DB_TEXT ? an_keep(v->s) : an_new_text(0);
-    if ((size_t)got->len != strlen(wanted) || memcmp(got->data, wanted, (size_t)got->len))
-      ok = an_db_fail(e, AN_DB_FAILED, "SQLite could not turn on a needed setting (%s). The file must be on a normal local disk", check);
-    an_release(got);
+    const an_db_value *v = rows.count ? rows.cells : NULL;
+    bool right = v && (v->type == AN_DB_INT ? v->i == atoi(wanted) : v->type == AN_DB_TEXT && (size_t)v->s->len == strlen(wanted) && !memcmp(v->s->data, wanted, (size_t)v->s->len));
+    if (!right) ok = an_db_fail(e, AN_DB_FAILED, "SQLite could not turn on a needed setting (%s). The file must be on a normal local disk", check);
   }
   an_db_rows_free(&rows);
-  an_release(sql);
-  an_release(with_end);
+  an_db_disown(sql);
   return ok;
 }
 

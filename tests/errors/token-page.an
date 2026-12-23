@@ -1,0 +1,2 @@
+// expect: A browser does not send a token when it opens a page
+page "/" () allow token { heading("Hello") }

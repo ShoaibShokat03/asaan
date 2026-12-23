@@ -1,0 +1,2 @@
+// expect: `cache.get` can fail, and that is not handled here
+let a = await cache.get("a", minutes: 1, () => 5)

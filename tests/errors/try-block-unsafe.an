@@ -1,0 +1,14 @@
+// expect: This must be `string`, but it may be `null`
+fn show(text: string) { print(text) }
+fn f() {
+  var name: string? = "Ali"
+  if name == null { return }
+  try {
+    name = null
+    print(int.parse("x"))
+    name = "Sara"
+  } catch err {
+    show(name)
+  }
+}
+f()

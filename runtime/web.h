@@ -3,283 +3,19 @@
 #ifndef AN_WEB_H
 #define AN_WEB_H
 #include "runtime.h"
-#include "json.h"
+#include "values.h"
+#include "task.h"
+#include "std.h"
 #include "http.h"
 #include "db.h"
+#include "store.h"
+#include "screen.h"
+#ifdef AN_DEV // only with `asaan dev`
+#include "dev.h"
+#endif
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
-
-// ---------- Rows and objects ----------
-
-static an_db *an_data; // the database of this program
-
-static void an_data_fail(an_db_error *e, int line) {
-  an_fail(e->message ? e->message : an_from_c("The database did not answer"), false, line);
-  e->message = NULL;
-}
-
-// The value stays with its owner until the command has finished.
-static an_db_value an_sql_value(const an_type *t, const void *place) {
-  if (an_is_null(t, place)) return an_db_null();
-  place = an_inside(t, place);
-  switch (t->kind) {
-    case AN_BOOL: return an_db_bool(*(const bool *)place);
-    case AN_INT: return an_db_int(*(const int64_t *)place);
-    case AN_FLOAT: return an_db_float(*(const double *)place);
-    case AN_DECIMAL: return an_db_decimal(*(const an_dec *)place);
-    case AN_TEXT: return an_db_text(*(an_str *const *)place);
-    default: an_stop(0, "This kind of value cannot be saved in a database");
-  }
-}
-
-// passwordHash is password_hash in the database.
-static void an_data_name(const char *name, char *out, size_t room) {
-  size_t n = 0;
-  for (; *name && n + 2 < room; name++) {
-    if (*name >= 'A' && *name <= 'Z') out[n++] = '_', out[n++] = (char)(*name + 32);
-    else out[n++] = *name;
-  }
-  out[n] = 0;
-}
-
-static size_t an_object_size(const an_type *t) {
-  size_t size = sizeof(an_head);
-  for (int i = 0; i < t->field_count; i++) {
-    size_t end = t->fields[i].offset + t->fields[i].type->size;
-    if (end > size) size = end;
-  }
-  return (size + 15) & ~(size_t)15;
-}
-
-static bool an_data_read(const an_type *t, void *place, const an_db_rows *r, int64_t row, int column, an_db_error *e) {
-  if (t->maybe && an_db_is_null(r, row, column)) return true; // the memory is already empty
-  void *inside = (void *)an_inside(t, place);
-  bool ok;
-  switch (t->kind) {
-    case AN_BOOL: ok = an_db_read_bool(r, row, column, inside, e); break;
-    case AN_INT: ok = an_db_read_int(r, row, column, inside, e); break;
-    case AN_FLOAT: ok = an_db_read_float(r, row, column, inside, e); break;
-    case AN_DECIMAL: ok = an_db_read_decimal(r, row, column, inside, e); break;
-    case AN_TEXT: ok = an_db_read_text(r, row, column, inside, e); break;
-    default: return an_db_fail(e, AN_DB_BAD_USE, "A field of type %s cannot be read from a database", t->name);
-  }
-  if (ok && t->maybe && t->kind != AN_TEXT) *(bool *)place = true;
-  return ok;
-}
-
-static void *an_data_object(const an_type *t, const an_db_rows *r, int64_t row, an_db_error *e) {
-  char name[256];
-  char *object = an_new(t, an_object_size(t));
-  for (int i = 0; i < t->field_count; i++) {
-    const an_field *f = &t->fields[i];
-    an_data_name(f->name, name, sizeof name);
-    int column = an_db_column(r, name);
-    if (column < 0) an_db_fail(e, AN_DB_BAD_USE, "The result has no column `%s`, but %s needs it. Add it to the `select`", name, t->name);
-    if (column < 0 || !an_data_read(f->type, object + f->offset, r, row, column, e)) {
-      an_drop(object);
-      return NULL;
-    }
-  }
-  return object;
-}
-
-static an_list *an_data_all(const an_type *list, const an_query *q, int line) {
-  an_db_rows rows;
-  an_db_error e = {0};
-  if (!an_db_all(an_data, q, &rows, &e)) return an_data_fail(&e, line), NULL;
-  an_list *l = an_new_list(list, rows.count);
-  for (int64_t i = 0; i < rows.count; i++) {
-    void *object = an_data_object(list->item, &rows, i, &e);
-    if (!object) {
-      an_drop(l);
-      an_db_rows_free(&rows);
-      return an_data_fail(&e, line), NULL;
-    }
-    ((void **)l->data)[l->len++] = object;
-  }
-  an_db_rows_free(&rows);
-  return l;
-}
-
-static void *an_data_one(const an_type *object, const an_query *q, int line) {
-  an_db_rows rows;
-  an_db_error e = {0};
-  void *result = NULL;
-  if (!an_db_one(an_data, q, &rows, &e)) return an_data_fail(&e, line), NULL;
-  if (rows.count && !(result = an_data_object(object, &rows, 0, &e))) an_data_fail(&e, line);
-  an_db_rows_free(&rows);
-  return result;
-}
-
-static void an_data_run(const an_query *q, int line) {
-  an_db_error e = {0};
-  if (!an_db_run(an_data, q, NULL, &e)) an_data_fail(&e, line);
-}
-
-static void *an_data_insert(const an_type *object, const an_db_table *table, int count, const int *fields, const an_db_value *values, int line) {
-  an_db_rows rows;
-  an_db_error e = {0};
-  if (!an_db_insert(an_data, table, count, fields, values, &rows, &e)) return an_data_fail(&e, line), NULL;
-  void *result = an_data_object(object, &rows, 0, &e);
-  if (!result) an_data_fail(&e, line);
-  an_db_rows_free(&rows);
-  return result;
-}
-
-// ---------- Opening the database ----------
-
-// Does the database have this table, with all the fields that the program uses?
-static bool an_data_has_table(const an_db_table *t, an_db_error *e) {
-  an_db_buf b = {0};
-  an_db_puts(&b, "select ");
-  for (int i = 0; i < t->count; i++) {
-    if (i) an_db_puts(&b, ", ");
-    an_db_put_name(&b, an_data->kind, t->name);
-    an_db_puts(&b, ".");
-    an_db_put_name(&b, an_data->kind, t->fields[i].name);
-  }
-  an_db_puts(&b, " from ");
-  an_db_put_name(&b, an_data->kind, t->name);
-  an_db_puts(&b, " where 1 = 0");
-  an_str *sql = an_db_finish(&b);
-  an_query q = {0, &sql, NULL, 0};
-  bool ok = an_db_run(an_data, &q, NULL, e);
-  an_release(sql);
-  return ok;
-}
-
-static bool an_data_make_table(const an_db_table *t, an_db_error *e) {
-  an_str *sql = an_db_table_sql(an_data->kind, t, e);
-  if (!sql) return false;
-  an_query q = {0, &sql, NULL, 0};
-  bool ok = an_db_run(an_data, &q, NULL, e);
-  an_release(sql);
-  return ok;
-}
-
-static _Noreturn void an_data_stop(an_db_error *e) {
-  char b[1200];
-  snprintf(b, sizeof b, "%.*s", e->message ? (int)(e->message->len > 1100 ? 1100 : e->message->len) : 0, e->message ? e->message->data : "");
-  an_stop(0, b);
-}
-
-// Opens the database from the setting DATABASE_URL, or the file app.db, and makes missing
-// tables. Tests get their own empty database, so they cannot change real data.
-static void an_data_start(const an_db_table *const *tables, int count, bool is_test) {
-  an_db_error e = {0};
-  an_str *url = is_test ? an_from_c("sqlite::memory:") : an_db_env(L"DATABASE_URL");
-  if (!url->len) an_release(url), url = an_from_c("sqlite:app.db");
-  an_str *password = is_test ? NULL : an_db_env(L"DATABASE_PASSWORD");
-  an_data = an_db_open(url, password, &e);
-  an_db_wipe(url->data, (size_t)url->len);
-  an_release(url);
-  if (password) an_db_wipe(password->data, (size_t)password->len), an_release(password);
-  if (!an_data) an_data_stop(&e);
-
-  // A table can point to another one that comes later, so this goes around until nothing changes.
-  bool *done = an_db_zeroed(count, sizeof *done);
-  for (int left = count, before = count + 1; left && left < before;) {
-    before = left;
-    for (int i = 0; i < count; i++) {
-      if (done[i]) continue;
-      done[i] = an_data_has_table(tables[i], &e) || an_data_make_table(tables[i], &e);
-      an_db_error_free(&e);
-      left -= done[i];
-    }
-  }
-  for (int i = 0; i < count; i++) {
-    if (done[i]) continue;
-    char b[400];
-    snprintf(b, sizeof b, "The table `%s` could not be made, or it already exists with other fields than in the program", tables[i]->name);
-    an_db_close(an_data);
-    an_stop(0, b);
-  }
-  free(done);
-}
-
-static void an_data_end(void) {
-  if (an_data) an_db_close(an_data);
-  an_data = NULL;
-}
-
-// ---------- JSON from any value ----------
-
-#define AN_WEB_DEPTH 60
-
-static void an_web_put_name(an_json_out *o, const char *name) {
-  an_str *s = an_from_c(name);
-  an_json_put_text(o, s);
-  an_release(s);
-}
-
-// False when it is too deep, which also happens when a value leads back to itself.
-static bool an_web_json(an_json_out *o, const an_type *t, const void *place, int depth) {
-  if (depth > AN_WEB_DEPTH) return false;
-  if (an_is_null(t, place)) return an_json_put_null(o), true;
-  place = an_inside(t, place);
-  const void *p = t->kind >= AN_TEXT ? *(void *const *)place : NULL;
-  bool ok = true;
-  switch (t->kind) {
-    case AN_BOOL: an_json_put_bool(o, *(const bool *)place); break;
-    case AN_INT: an_json_put_int(o, *(const int64_t *)place); break;
-    case AN_FLOAT: an_json_put_float(o, *(const double *)place); break;
-    case AN_DECIMAL: an_json_put_dec(o, *(const an_dec *)place); break;
-    case AN_TEXT: an_json_put_text(o, p); break;
-    case AN_LIST: {
-      const an_list *l = p;
-      an_json_open(o, '[');
-      for (int64_t i = 0; ok && i < l->len; i++) ok = an_web_json(o, t->item, l->data + (size_t)i * t->item->size, depth + 1);
-      an_json_close(o, ']');
-      break;
-    }
-    case AN_MAP: {
-      const an_map *m = p;
-      an_json_open(o, '{');
-      for (int64_t i = 0; ok && i < m->used; i++) {
-        if (!m->hashes[i]) continue;
-        an_buf name = {0};
-        if (t->key->kind == AN_TEXT) an_put(&name, m->keys[i].s->data, m->keys[i].s->len);
-        else an_put_value(&name, t->key, &m->keys[i]);
-        an_json_put_name(o, name.len ? name.data : "", name.len);
-        free(name.data);
-        ok = an_web_json(o, t->item, m->values + (size_t)i * t->item->size, depth + 1);
-      }
-      an_json_close(o, '}');
-      break;
-    }
-    case AN_ENUM: {
-      const an_enum *e = p;
-      const an_choice *c = &t->choices[e->choice];
-      if (!c->field_count) {
-        an_web_put_name(o, c->name);
-        break;
-      }
-      an_json_open(o, '{');
-      an_json_put_name(o, c->name, (int64_t)strlen(c->name));
-      an_json_open(o, '{');
-      for (int i = 0; ok && i < c->field_count; i++) {
-        an_json_put_name(o, c->fields[i].name, (int64_t)strlen(c->fields[i].name));
-        ok = an_web_json(o, c->fields[i].type, (const char *)e + c->fields[i].offset, depth + 1);
-      }
-      an_json_close(o, '}');
-      an_json_close(o, '}');
-      break;
-    }
-    case AN_OBJECT: // only what the declared type has, so a child class cannot show more by accident
-      an_json_open(o, '{');
-      for (int i = 0; ok && i < t->field_count; i++) {
-        const an_field *f = &t->fields[i];
-        if (f->is_private) continue;
-        an_json_put_name(o, f->name, (int64_t)strlen(f->name));
-        ok = an_web_json(o, f->type, (const char *)p + f->offset, depth + 1);
-      }
-      an_json_close(o, '}');
-      break;
-    default: return false;
-  }
-  return ok;
-}
 
 // ---------- Safe HTML ----------
 
@@ -326,13 +62,27 @@ static void an_web_put_part(an_buf *b, const an_str *s) { // of an address: ever
   }
 }
 
+// Takes the ` name=` of an attribute away from the end, with one space.
+static void an_web_leave_out(an_buf *b) {
+  const char *stop = "\t\n\f\r \"'";
+  while (b->len && strchr("= \t\n\r\f", b->data[b->len - 1])) b->len--;
+  while (b->len && !strchr(stop, b->data[b->len - 1])) b->len--;
+  if (b->len && strchr(stop, b->data[b->len - 1]) && b->data[b->len - 1] != '"' && b->data[b->len - 1] != '\'') b->len--;
+}
+
 // html"..." with n values between n + 1 pieces. The compiler found the place of each value.
 static an_str *an_html(int n, an_str *const *pieces, const char *places, an_str *const *values) {
   an_buf b = {0};
   for (int i = 0; i <= n; i++) {
     an_put(&b, pieces[i]->data, pieces[i]->len);
     if (i == n) break;
-    if (places[i] == 'h') an_put(&b, values[i]->data, values[i]->len);
+    if (places[i] <= 'Z') { // attr={value}: the whole attribute
+      if (!values[i]) { an_web_leave_out(&b); continue; }
+      an_put_c(&b, "\"");
+      if (places[i] == 'U') an_web_put_link(&b, values[i]);
+      else an_web_escape(&b, values[i]->data, values[i]->len);
+      an_put_c(&b, "\"");
+    } else if (places[i] == 'h') an_put(&b, values[i]->data, values[i]->len);
     else if (places[i] == 'u') an_web_put_link(&b, values[i]);
     else if (places[i] == 'p') an_web_put_part(&b, values[i]);
     else an_web_escape(&b, values[i]->data, values[i]->len);
@@ -342,8 +92,23 @@ static an_str *an_html(int n, an_str *const *pieces, const char *places, an_str 
 
 // ---------- One visit ----------
 
+#include "pages.h"
+
 typedef struct an_web_call an_web_call;
-typedef struct { const char *name; const an_type *type; } an_web_input;
+typedef struct {
+  bool email, has_min, has_max;
+  an_dec min, max;    // for text and lists: their length
+  const char *only;   // for a file: ".jpg .png", or "*"
+  int64_t max_bytes;
+} an_web_rules;
+typedef struct { const char *name; const an_type *type; const an_web_rules *rules; } an_web_input;
+
+typedef enum { AN_WEBHOOK_ANY, AN_WEBHOOK_STRIPE, AN_WEBHOOK_GITHUB } an_webhook_kind;
+typedef struct {
+  an_webhook_kind kind;
+  const char *header; // that has the signature, or NULL
+  const char *secret; // the name of the setting
+} an_webhook;
 
 typedef struct {
   const char *method, *path; // the path can have parts such as {id}
@@ -351,7 +116,20 @@ typedef struct {
   int input_count;
   const an_web_input *inputs;
   void (*run)(an_web_call *call);
+  int special;   // not for visitors: AN_WEB_LAYOUT, AN_WEB_SITEMAP, or the status of an error page
+  bool no_index; // not in the sitemap
+  bool shows_mistakes; // a page with a form
+  int limit, limit_seconds;
+  const char *from; // other websites that may use it
+  bool is_call; // a `server fn`, for the JavaScript of a page
+  const an_webhook *hook; // or NULL
+  bool by_token;  // `allow token`: the cookie does not count here
+  bool is_stream; // see stream.h
+  const struct an_web_socket *socket; // see socket.h, or NULL
 } an_web_route;
+typedef struct { const an_web_route *routes; int count; } an_web_site;
+static an_web_site an_web_all;
+enum { AN_WEB_LAYOUT = 1, AN_WEB_SITEMAP };
 
 struct an_web_call {
   const an_http_request *request;
@@ -361,24 +139,54 @@ struct an_web_call {
   bool has_form, has_json, wants_page;
   int status;            // 0 while everything is fine
   char problem[400];     // for the visitor, when `status` is set
-  an_str *title, *go_to, *answer;
+  an_str *go_to, *answer;
+  bool go_for_ever;
+  an_site_head head;
   an_buf body;
+  an_page parts;         // see parts.h
+  char language[24];     // such as "ur", or empty
+  bool language_chosen;  // by the visitor, with setLanguage
+  int translated;        // the number of the language for t"...", from 1. 0: the text in the code
+  bool styled;           // has a style value that was not known before
+  int ids;               // how many parts got an id
+  int live;              // the number of a page with JavaScript, or 0
+  an_json_out data;      // the values that its JavaScript needs
+  an_str *data_text;     // the same, when they are ready to send
+  int tabs[8], tab_depth; // the ids of the `tabs` around this place. Negative: it has a first tab
+  an_str *content;    // for `layout`: the page itself
+  const char *message; // for `page 404`
+  int64_t message_len;
+  an_http_response *response; // for cookies
+  void *login;                // see login.h
+  // For server.h:
+  const an_web_site *site;
+  char address[46];
+  bool from_other;       // another website asks, and it may
+  int answer_status;     // what the program chose
+  an_http_pairs mistakes; // the input, and what is wrong with it
+  an_buf mistake_text;
+  an_str *sent;          // sendText and others
+  char sent_type[100];
+  const struct an_web_form_note *note;
+  void *note_now;
+  an_http_parts files;
+  an_str *folder, *file; // sendFile
+  an_str *room;          // messages.listen
+  an_http_pairs row_mistakes; // see server_rows.h
+  an_str *row_message;   // only to compare
+  int row_line;
+  an_str *hook_message;  // see webhook.h
+  int64_t hook_until;
+  bool hook_taken, hook_repeated;
+  struct an_socket *socket; // see socket.h
 };
+static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
-typedef struct { const an_web_route *routes; int count; } an_web_site;
+// `home` is the folder of style.css, app.js and others. It changes when they change.
+typedef struct { const char *home; bool can_switch; } an_web_look;
+static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
-static an_web_call *an_web_now;
-static void *an_web_end[5]; // where to go on when a visit stops with an error
-static char an_web_stop_message[1024];
-static int an_web_stop_line;
-static bool an_web_stopped;
-
-static void an_web_on_stop(int line, const char *message) {
-  if (!an_web_now || !line) return; // line 0: something is wrong with the whole program
-  snprintf(an_web_stop_message, sizeof an_web_stop_message, "%s", message);
-  an_web_stop_line = line;
-  __builtin_longjmp(an_web_end, 1);
-}
+#define an_web_now ((an_web_call *)(an_now ? an_now->visit : NULL)) // each visit has its own
 
 static __attribute__((format(gnu_printf, 3, 4))) void an_web_refuse(an_web_call *c, int status, const char *format, ...) {
   va_list args;
@@ -428,24 +236,6 @@ static bool an_web_path_value(const an_web_call *c, const char *name, an_view *v
 
 static bool an_web_reads_body(const an_web_call *c) { return strcmp(c->route->method, "GET") != 0; }
 
-static an_str *an_web_text_value(const an_web_call *c, const char *name) {
-  if (!an_web_reads_body(c)) return an_http_pairs_get(c->request->query, name);
-  return c->has_form ? an_http_pairs_get(&c->form, name) : NULL;
-}
-
-// False: this input was not sent. A form sends empty text for a number field that was left empty.
-static bool an_web_has(an_web_call *c, int input) {
-  const an_web_input *in = &c->route->inputs[input];
-  an_view value;
-  if (an_web_path_value(c, in->name, &value)) return true;
-  if (c->has_json) {
-    const an_json *v = an_json_find(&c->json, in->name, (int64_t)strlen(in->name));
-    return v && (v->kind != AN_JSON_NULL || in->type->maybe);
-  }
-  const an_str *s = an_web_text_value(c, in->name);
-  return s && (s->len || in->type->kind == AN_TEXT);
-}
-
 static bool an_web_is_word(const an_str *s, const char *a, const char *b, const char *c) {
   an_view v = an_view_trim(an_str_view(s));
   return an_view_is(v, a) || an_view_is(v, b) || an_view_is(v, c);
@@ -458,6 +248,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
     *(an_str **)place = copy;
     return true;
   }
+  if (t->kind == AN_TIME) return an_time_read(s->data, s->len, place);
   if (t->kind == AN_BOOL) {
     *(bool *)place = an_web_is_word(s, "true", "on", "1");
     return *(bool *)place || an_web_is_word(s, "false", "off", "0");
@@ -472,53 +263,23 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
   return false;
 }
 
-static bool an_web_read_json(const an_type *t, const an_json *v, void *place) {
-  switch (t->kind) {
-    case AN_BOOL: return an_json_to_bool(v, place);
-    case AN_INT: return an_json_to_int(v, place);
-    case AN_FLOAT: return an_json_to_float(v, place);
-    case AN_DECIMAL: return an_json_to_dec(v, place);
-    case AN_TEXT: return v->kind == AN_JSON_TEXT && an_web_read_text(t, v->text, place);
-    default: return false;
-  }
-}
-
-// Gives the program its own value. False when it is missing or wrong; the visitor is told.
-static bool an_web_read(an_web_call *c, int input, void *place) {
-  static const char *const wanted[] = {"true or false", "a whole number", "a number", "a number", "text"};
-  const an_web_input *in = &c->route->inputs[input];
-  const an_type *t = in->type;
-  an_view part;
-  memset(place, 0, t->size);
-  if (!an_web_has(c, input)) {
-    if (!t->maybe) an_web_refuse(c, 400, "`%s` is missing", in->name);
-    return t->maybe;
-  }
-  void *inside = (void *)an_inside(t, place);
-  bool ok, from_path = an_web_path_value(c, in->name, &part);
-  if (from_path) {
-    an_str *s = an_new_text(part.len);
-    memcpy(s->data, part.data, (size_t)part.len);
-    ok = an_web_read_text(t, s, inside);
-    an_release(s);
-  } else if (c->has_json) {
-    const an_json *v = an_json_find(&c->json, in->name, (int64_t)strlen(in->name));
-    if (v->kind == AN_JSON_NULL) return true;
-    ok = an_web_read_json(t, v, inside);
-  } else ok = an_web_read_text(t, an_web_text_value(c, in->name), inside);
-  if (ok && t->maybe && t->kind != AN_TEXT) *(bool *)place = true;
-  if (!ok) {
-    memset(place, 0, t->size);
-    if (from_path) an_web_refuse(c, 404, "This page does not exist");
-    else an_web_refuse(c, 400, "`%s` must be %s", in->name, wanted[t->kind]);
-  }
-  return ok;
-}
+#include "server.h"
+#include "server_more.h"
+#include "translate.h"
+#include "offline.h"
+#include "server_rows.h"
+#include "queue.h"
+#include "webhook.h"
 
 // ---------- What a program does during a visit ----------
 
 static void an_web_answer(an_web_call *c, const an_type *t, const void *place) {
   if (!t) return; // this address only does something
+  if (c->route->special == AN_WEB_SITEMAP) {
+    const an_list *l = *(an_list *const *)place;
+    for (int64_t i = 0; i < l->len; i++) an_site_put_address(&c->body, c->request, an_str_view(((an_str **)l->data)[i]));
+    return;
+  }
   an_json_out o = {0};
   const char *reason;
   bool ok = an_web_json(&o, t, place, 0);
@@ -532,10 +293,68 @@ static void an_web_answer(an_web_call *c, const an_type *t, const void *place) {
   if (!an_failure) an_fail(an_from_c(ok ? reason : "This answer leads back to itself, or it is too deep, so it cannot be sent"), false, 0);
 }
 
-static void an_web_title(an_str *s) {
-  an_str *old = an_web_now->title;
-  an_web_now->title = an_keep(s);
-  if (old) an_release(old);
+static void an_web_title(an_str *s) { an_site_set(&an_web_now->head.title, s); }
+static void an_web_description(an_str *s) { an_site_set(&an_web_now->head.description, s); }
+static void an_web_canonical(an_str *s) { an_site_set(&an_web_now->head.canonical, s); }
+static void an_web_share_image(an_str *s) { an_site_set(&an_web_now->head.image, s); }
+static void an_web_no_index(void) { an_web_now->head.hidden = true; }
+static void an_web_stylesheet(const an_str *address) { an_site_put_file(&an_web_now->head.css, "<link rel=\"stylesheet\" href=\"", address, "\">\n"); }
+static void an_web_script_file(const an_str *address) { an_site_put_file(&an_web_now->head.code, "<script defer src=\"", address, "\"></script>\n"); }
+
+// A value that is not a number, size or color is left out. Then the browser uses its normal look.
+static void an_web_css_value(int number, const an_str *value) {
+  char name[20];
+  if (!an_site_css_ok(value->data, value->len)) return;
+  snprintf(name, sizeof name, "%sx%d=", an_web_now->head.values.len ? "&" : "", number);
+  an_put_c(&an_web_now->head.values, name);
+  an_web_put_part(&an_web_now->head.values, value);
+}
+
+static an_str *an_web_value_json(const an_type *t, const void *place, int line) {
+  an_json_out o = {0};
+  const char *reason;
+  bool ok = an_web_json(&o, t, place, 0);
+  an_str *text = an_json_done(&o, &reason);
+  if (ok && text) return text;
+  if (text) an_release(text);
+  an_stop(line, ok ? reason : "This value leads back to itself, or it is too deep, so it cannot be sent");
+}
+
+// The values of js"..." wait in an attribute as JSON, so they are never read as code.
+static void an_web_script(const an_str *address, int count, const an_type *const *types, const void *const *places, int line) {
+  an_buf *b = &an_web_now->head.code;
+  if (!count) {
+    an_web_script_file(address);
+    return;
+  }
+  an_put_c(b, "<script defer src=\"");
+  an_put(b, address->data, address->len);
+  an_put_c(b, "\" data-values=\"[");
+  for (int i = 0; i < count; i++) {
+    an_str *text = an_web_value_json(types[i], places[i], line);
+    if (i) an_put_c(b, ",");
+    an_web_escape(b, text->data, text->len);
+    an_release(text);
+  }
+  an_put_c(b, "]\"></script>\n");
+}
+
+// For search engines. A field called `type` becomes @type, because a name cannot have an @.
+static void an_web_json_ld(const an_type *t, const void *place, int line) {
+  static const char key[] = "\"type\":";
+  an_buf *b = &an_web_now->head.code;
+  an_str *text = an_web_value_json(t, place, line);
+  const char *s = text->data, *end = s + text->len;
+  an_put_c(b, "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\"");
+  if (text->len > 2) an_put_c(b, ",");
+  for (s++; s < end; s++) {
+    // A quote inside a text always has a \ before it, so this can only be a name.
+    if (*s == '"' && (s[-1] == '{' || s[-1] == ',') && end - s >= 7 && !memcmp(s, key, 7)) an_put_c(b, "\"@type\":"), s += 6;
+    else if (*s == '<' || *s == '>' || *s == '&') an_put_c(b, *s == '<' ? "\\u003c" : *s == '>' ? "\\u003e" : "\\u0026");
+    else an_put(b, s, 1);
+  }
+  an_put_c(b, "</script>\n");
+  an_release(text);
 }
 
 static void an_web_put_tag(const char *open, const an_str *s, const char *close) {
@@ -544,73 +363,219 @@ static void an_web_put_tag(const char *open, const an_str *s, const char *close)
   an_put_c(&an_web_now->body, close);
 }
 
-static void an_web_heading(an_str *s) {
-  if (!an_web_now->title) an_web_title(s);
-  an_web_put_tag("<h1>", s, "</h1>\n");
-}
-
-static void an_web_text(an_str *s) { an_web_put_tag("<p>", s, "</p>\n"); }
-
-static void an_web_link(an_str *s, an_str *to) {
-  an_put_c(&an_web_now->body, "<p><a href=\"");
-  an_web_put_link(&an_web_now->body, to);
-  an_web_put_tag("\">", s, "</a></p>\n");
-}
-
 static void an_web_raw(an_str *html) {
+  bool alone = an_web_now->route->special == AN_WEB_LAYOUT; // a layout is the page itself, with nothing around it
+  if (!alone) an_put_c(&an_web_now->body, "<div class=\"an-raw\">");
   an_put(&an_web_now->body, html->data, html->len);
-  an_put_c(&an_web_now->body, "\n");
+  an_put_c(&an_web_now->body, alone ? "\n" : "</div>\n");
 }
 
-static void an_web_go_to(an_str *path, int line) {
+static void an_web_go_to(an_str *path, bool for_ever, int line) {
   an_http_response r = {0};
   bool ok = an_http_go_to(&r, an_str_view(path));
   an_http_response_free(&r);
   if (!ok) an_stop(line, "goTo needs a page of this site, such as \"/notes\"");
   if (an_web_now->go_to) an_release(an_web_now->go_to);
   an_web_now->go_to = an_keep(path);
+  an_web_now->go_for_ever = for_ever;
+}
+
+// ---------- Pages with JavaScript ----------
+
+static void an_live_start(int page) {
+  an_json_out *o = &an_web_now->data;
+  an_web_now->live = page;
+  an_json_open(o, '{');
+  an_json_put_name(o, "page", 4);
+  an_json_put_int(o, page);
+  an_json_put_name(o, "home", 4);
+  an_web_put_name(o, an_web_site_look->home);
+  an_json_put_name(o, "values", 6);
+  an_json_open(o, '{');
+}
+
+static void an_live_send(const char *name, const an_type *t, const void *place, int line) {
+  an_json_put_name(&an_web_now->data, name, (int64_t)strlen(name));
+  an_browser_line = line;
+  bool ok = an_web_json(&an_web_now->data, t, place, 0);
+  an_browser_line = 0;
+  if (!ok) an_stop(line, "This value leads back to itself, or it is too deep, so it cannot go to the browser");
+}
+
+// Around everything that comes and goes: `if`, `match`, `for`, and each item of a `for`.
+static void an_live_open(void) { an_put_c(&an_web_now->body, "<!--[-->"); }
+static void an_live_close(void) { an_put_c(&an_web_now->body, "<!--]-->"); }
+
+// A call to a `server fn`. Only our own JavaScript sends this header: a browser asks before another
+// website may send it, and the answer is always no. The value shows that the page is not an old one.
+static void an_web_check_call(an_web_call *c) {
+  an_view home;
+  if (!an_http_header(c->request, "x-an-home", &home)) an_web_refuse(c, 403, "This can only be used by the pages of this website");
+  else if (!an_view_same(home, an_view_of(an_web_site_look->home))) an_web_refuse(c, 409, "This page is old");
+  else if (!c->has_json) an_web_refuse(c, 400, "Send JSON");
+}
+
+static void an_web_send_result(const an_web_call *c, an_http_response *out) {
+  an_buf b = {0};
+  an_put_c(&b, "{\"ok\":");
+  if (c->answer) an_put(&b, c->answer->data, c->answer->len);
+  else an_put_c(&b, "null");
+  an_put_c(&b, "}");
+  an_http_send(out, 200, "application/json; charset=utf-8", (an_view){b.data, b.len});
+  free(b.data);
 }
 
 // ---------- Answering ----------
 
-static const char an_web_style[] =
-  ":root{color-scheme:light dark;--line:#8884;--main:#2563eb}*{box-sizing:border-box}"
-  "body{max-width:44rem;margin:0 auto;padding:2rem 1rem;font:1.0625rem/1.6 system-ui,sans-serif}"
-  "h1,h2,h3{line-height:1.25}a{color:var(--main)}img{max-width:100%}"
-  "form{display:grid;gap:.75rem;margin:1rem 0}input,textarea,select,button{font:inherit;padding:.55rem .75rem;border:1px solid var(--line);border-radius:.5rem}"
-  "input[type=checkbox],input[type=radio]{width:1.1rem;height:1.1rem;padding:0}"
-  "button{background:var(--main);color:#fff;border-color:transparent;cursor:pointer;justify-self:start}"
-  "table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.5rem;border-bottom:1px solid var(--line)}"
-  "@media(prefers-color-scheme:dark){a{color:#7aa7ff}}";
-
-static void an_web_send_page(an_http_response *out, int status, const an_str *title, const an_buf *body) {
-  an_buf b = {0};
-  an_put_c(&b, "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>");
-  if (title) an_web_escape(&b, title->data, title->len);
-  an_put_c(&b, "</title>\n<style>");
-  an_put_c(&b, an_web_style);
-  an_put_c(&b, "</style>\n</head>\n<body>\n");
-  an_put(&b, body->data, body->len);
-  an_put_c(&b, "</body>\n</html>\n");
-  an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of(
-    "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
-    "media-src 'self' https:; font-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"));
-  an_http_send(out, status, "text/html; charset=utf-8", (an_view){b.data, b.len});
-  free(b.data);
+static void an_web_put_file(an_buf *b, const char *open, const char *name, const char *close) {
+  an_put_c(b, open);
+  an_put_c(b, an_web_site_look->home);
+  an_put_c(b, name);
+  an_put_c(b, close);
 }
 
-static void an_web_send_problem(const an_web_call *c, an_http_response *out, int status, const char *message, int64_t len) {
+// The place that browser.js works in, with the values that it needs.
+static void an_web_put_main(an_web_call *c, bool alone) {
+  an_buf b = {0};
+  an_put_c(&b, alone ? "<main id=\"an\"" : "<div id=\"an\""); // a layout has its own <main>
+  if (c->translated) an_put_c(&b, " data-language=\""), an_put_c(&b, c->language), an_put_c(&b, "\""); // for browser.js
+  an_put_c(&b, c->data_text ? " tabindex=\"-1\">\n" : ">\n");
+  an_put(&b, c->body.data, c->body.len);
+  an_put_c(&b, alone ? "</main>\n" : "</div>\n");
+  if (c->data_text) {
+    an_put_c(&b, "<script type=\"application/json\" id=\"an-data\">");
+    an_put(&b, c->data_text->data, c->data_text->len); // json.h writes < > and & as \\u codes
+    an_put_c(&b, "</script>\n");
+  }
+  free(c->body.data);
+  c->body = b;
+}
+
+static void an_web_send_page(an_web_call *c, an_http_response *out, int status) {
+  an_buf *b = &c->head.start;
+  if (c->login || c->note_now) c->head.personal = true; // the page or its layout
+  an_web_put_file(b, "<link rel=\"stylesheet\" href=\"", "style.css", "\">\n");
+  an_web_put_file(b, "<link rel=\"stylesheet\" href=\"", "app.css", "\">\n");
+  // Before the page is drawn, so that it does not flash in the other color.
+  if (an_web_site_look->can_switch) an_web_put_file(b, "<script src=\"", "look.js", "\"></script>\n");
+  if (c->data_text) an_web_put_file(b, "<script type=\"module\" src=\"", "app.js", "\"></script>\n");
+  if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
+  an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
+}
+
+static void an_web_send_go_to(const an_web_call *c, an_http_response *out) {
+  if (an_http_go_to(out, an_str_view(c->go_to)) && c->go_for_ever) out->status = 301;
+}
+
+// The visitor sees a number, and the full problem goes to the program's window.
+static unsigned long long an_web_log_mistake(const an_http_request *r, int line, const char *message, int64_t len) {
+  static unsigned count;
+  unsigned long long id = (unsigned long long)time(NULL) * 1000 + ++count % 1000;
+  const char *file = an_file_at(&line);
+  fflush(stdout);
+  fprintf(stderr, "Error %llu: %.*s\n  in %s", id, (int)(len > 2000 ? 2000 : len), message, file);
+  if (line) fprintf(stderr, ", line %d", line);
+  fprintf(stderr, ", for %.*s %.*s\n", (int)r->method.len, r->method.data, (int)(r->target.len > 200 ? 200 : r->target.len), r->target.data);
+  return id;
+}
+
+static void an_web_note(char out[160], unsigned long long id) {
+  snprintf(out, 160, "Something went wrong. The number of this problem is %llu.", id);
+}
+
+#include "stream.h"
+#include "socket.h"
+
+static void an_web_run(an_web_call *c, const an_web_route *route) {
+  c->route = route;
+  an_now->visit = c;
+  route->run(c);
+  an_now->visit = NULL;
+}
+
+static const an_web_route *an_web_special(int special) {
+  for (int i = 0; i < an_web_all.count; i++)
+    if (an_web_all.routes[i].special == special) return &an_web_all.routes[i];
+  return NULL;
+}
+
+// Runs a `layout`, `sitemap` or `page 404`. A mistake in it is only for the log.
+static bool an_web_run_special(an_web_call *c, int special) {
+  const an_web_route *before = c->route, *route = an_web_special(special);
+  if (!route) return false;
+  an_web_run(c, route);
+  bool ok = !an_failure;
+  if (!ok) {
+    int line = an_failure_line;
+    an_str *m = an_take_failure();
+    an_web_log_mistake(c->request, line, m->data, m->len);
+    an_release(m);
+  }
+  c->route = before;
+  return ok;
+}
+
+static void an_web_clear(an_web_call *c) {
+  an_site_head_free(&c->head);
+  free(c->body.data);
+  c->body = (an_buf){0};
+  an_grow_free(&c->parts.body);
+  an_grow_free(&c->parts.style);
+  if (c->live) an_grow_free(&c->data.bytes); // not sent, because of an error or goTo
+  c->live = 0;
+  if (c->data_text) an_release(c->data_text);
+  c->data_text = NULL;
+  c->styled = false;
+}
+
+// Puts the page inside the layout. False when that went wrong.
+static bool an_web_put_layout(an_web_call *c) {
+  bool alone = !an_web_special(AN_WEB_LAYOUT);
+  an_web_put_main(c, alone);
+  if (alone) return true;
+  an_str *go_to = c->go_to;
+  c->go_to = NULL; // a layout cannot send people away
+  c->content = an_buf_text(&c->body);
+  c->body = (an_buf){0};
+  bool ok = an_web_run_special(c, AN_WEB_LAYOUT);
+  an_release(c->content);
+  c->content = NULL;
+  if (c->go_to) an_release(c->go_to);
+  c->go_to = go_to;
+  return ok;
+}
+
+static void an_web_plain_problem(an_web_call *c, int status, const char *message, int64_t len) {
+  an_web_clear(c);
+  c->head.title = an_from_c(an_http_status_name(status));
+  an_put_c(&c->body, "<h1 class=\"an-heading\">");
+  an_put(&c->body, c->head.title->data, c->head.title->len);
+  an_put_c(&c->body, "</h1>\n<p class=\"an-text\">");
+  an_web_escape(&c->body, message, len);
+  an_put_c(&c->body, "</p>\n<a class=\"an-link\" href=\"/\">Home</a>\n");
+}
+
+// First the page of the program for this status, then a simple one, and without the layout when that is broken.
+static void an_web_send_problem(an_web_call *c, an_http_response *out, int status, const char *message, int64_t len) {
+  if (c->route && c->route->is_call) {
+    an_str *text = an_new_text(len);
+    if (len) memcpy(text->data, message, (size_t)len);
+    an_call_fail(out, status == 401 ? AN_FAIL_SIGNED_OUT : status == 409 ? AN_FAIL_OLD_PAGE : status == 403 ? AN_FAIL_NOT_ALLOWED : status == 500 ? AN_FAIL_SERVER : c->status ? AN_FAIL_BAD_INPUT : AN_FAIL_PUBLIC, text);
+    an_release(text);
+    return;
+  }
   if (c->wants_page) {
-    an_buf b = {0};
-    an_str *title = an_from_c(an_http_status_name(status));
-    an_put_c(&b, "<h1>");
-    an_put(&b, title->data, title->len);
-    an_put_c(&b, "</h1>\n<p>");
-    an_web_escape(&b, message, len);
-    an_put_c(&b, "</p>\n");
-    an_web_send_page(out, status, title, &b);
-    an_release(title);
-    free(b.data);
+    an_web_clear(c);
+    if (c->go_to) an_release(c->go_to), c->go_to = NULL;
+    c->message = message, c->message_len = len;
+    bool own = an_web_run_special(c, status == 503 ? 500 : status);
+    if (own && c->go_to) {
+      an_web_send_go_to(c, out);
+      return;
+    }
+    if (!own) an_web_plain_problem(c, status, message, len);
+    if (!an_web_put_layout(c)) an_web_plain_problem(c, status, message, len), an_web_put_main(c, true);
+    an_web_send_page(c, out, status);
     return;
   }
   an_json_out o = {0};
@@ -621,24 +586,54 @@ static void an_web_send_problem(const an_web_call *c, an_http_response *out, int
   an_json_put_name(&o, "error", 5);
   an_json_put_text(&o, text);
   an_release(text);
+  an_web_put_mistakes(&o, c);
   an_json_close(&o, '}');
   an_str *json = an_json_done(&o, &reason);
   if (json) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(json)), an_release(json);
   else out->status = 500;
 }
 
-// The visitor sees a number, and the full problem goes to the program's window.
-static void an_web_send_mistake(const an_web_call *c, an_http_response *out, int line, const char *message, int64_t len) {
-  static unsigned count;
+// The answer after a mistake in the program, without running any code of the program.
+static void an_web_send_plain(an_web_call *c, an_http_response *out, int status, const char *message, int64_t len) {
+  if (!c->wants_page) return an_web_send_problem(c, out, status, message, len);
+  an_web_plain_problem(c, status, message, len);
+  an_web_put_main(c, true);
+  an_web_send_page(c, out, status);
+}
+
+static void an_web_send_mistake(an_web_call *c, an_http_response *out, int line, const char *message, int64_t len) {
   char b[160];
-  unsigned long long id = (unsigned long long)time(NULL) * 1000 + ++count % 1000;
-  const an_http_request *r = c->request;
-  fflush(stdout);
-  fprintf(stderr, "Error %llu: %.*s\n  in %s", id, (int)(len > 2000 ? 2000 : len), message, an_file);
-  if (line) fprintf(stderr, ", line %d", line);
-  fprintf(stderr, ", for %.*s %.*s\n", (int)r->method.len, r->method.data, (int)(r->target.len > 200 ? 200 : r->target.len), r->target.data);
-  int n = snprintf(b, sizeof b, "Something went wrong. The number of this problem is %llu.", id);
-  an_web_send_problem(c, out, 500, b, n);
+  an_web_note(b, an_web_log_mistake(c->request, line, message, len));
+  an_web_send_problem(c, out, 500, b, (int64_t)strlen(b));
+}
+
+// Pages without inputs, and what the `sitemap` of the program adds. A page can be left out with noIndex().
+static void an_web_send_sitemap(an_web_call *c, an_http_response *out) {
+  an_put_c(&c->body, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+  for (int i = 0; i < an_web_all.count; i++) {
+    const an_web_route *r = &an_web_all.routes[i];
+    if (r->is_page && !r->special && !r->no_index && !strchr(r->path, '{')) an_site_put_address(&c->body, c->request, an_view_of(r->path));
+  }
+  an_web_run_special(c, AN_WEB_SITEMAP);
+  an_put_c(&c->body, "</urlset>\n");
+  an_http_send(out, 200, "application/xml; charset=utf-8", (an_view){c->body.data, c->body.len});
+}
+
+// Addresses that no page has: automatic files, and /about/ for /about.
+static bool an_web_send_extra(an_web_call *c, an_http_response *out) {
+  const an_str *path = c->request->path;
+  if (an_view_is(an_str_view(path), "/robots.txt")) return an_site_send_robots(c->request, out), true;
+  if (an_view_is(an_str_view(path), "/sitemap.xml")) return an_web_send_sitemap(c, out), true;
+  if (path->len < 2 || path->data[path->len - 1] != '/') return false;
+  for (int i = 0; i < an_web_all.count; i++) {
+    const an_web_route *r = &an_web_all.routes[i];
+    if (strcmp(r->method, "GET") || !an_web_matches(r, (an_view){path->data, path->len - 1})) continue;
+    const char *end = memchr(c->request->target.data, '?', (size_t)c->request->target.len);
+    int64_t len = end ? end - c->request->target.data : c->request->target.len;
+    if (c->request->target.data[len - 1] != '/') return false;
+    return an_site_moved(c->request, out, c->request->target.data, len - 1), true;
+  }
+  return false;
 }
 
 // A form or script on another website may not change anything here.
@@ -656,6 +651,12 @@ static void an_web_read_body(an_web_call *c) {
   an_view type = {0}, first = {0};
   if (!an_web_reads_body(c) || !c->request->body.len) return;
   if (an_http_header(c->request, "content-type", &type)) an_view_next(&type, ';', &first), first = an_view_trim(first);
+  bool files = false;
+  for (int i = 0; i < c->route->input_count; i++) files |= c->route->inputs[i].rules && c->route->inputs[i].rules->only;
+  if (!files && c->request->body.len > an_web_setup.max_body) {
+    an_web_refuse(c, 413, "The request is too big");
+    return;
+  }
   if (an_view_is(first, "application/json")) {
     an_json_error e;
     c->has_json = an_json_parse_bytes(c->request->body.data, c->request->body.len, NULL, &c->json, &e);
@@ -664,105 +665,242 @@ static void an_web_read_body(an_web_call *c) {
   } else if (an_view_is(first, "application/x-www-form-urlencoded")) {
     c->has_form = an_http_form(c->request, &c->form);
     if (!c->has_form) an_web_refuse(c, 400, "The form is not correct");
+  } else if (an_view_is(first, "multipart/form-data")) {
+    const char *problem = an_http_multipart(c->request, &(an_http_upload_limits){200, 50, INT64_MAX}, &c->files); // max_body is the limit
+    if (problem) an_web_refuse(c, 400, "%s", problem);
+    else c->has_form = an_web_form_of_parts(c);
   } else an_web_refuse(c, 415, "Send a form or JSON");
 }
 
-// In its own function, because names in the function that waits for a jump are not safe to use after it.
-static an_http_server *an_web_server;
-
-static __attribute__((noinline)) bool an_web_run_route(void) {
-  if (__builtin_setjmp(an_web_end)) return false;
-  an_web_now->route->run(an_web_now);
-  return true;
+static void an_web_free(an_web_call *c) {
+  an_web_clear(c);
+  if (c->go_to) an_release(c->go_to);
+  if (c->answer) an_release(c->answer);
+  free(c->login);
+  an_http_pairs_free(&c->form);
+  if (c->has_json) an_json_free(&c->json);
+  an_web_free_visit(c);
 }
 
-static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
-  const an_web_site *site = data;
-  an_web_call c = {.request = r};
+// Finds the route. When there is none, `allowed` gets the methods that this address does have.
+static an_web_call an_web_find(const an_http_request *r, const an_web_site *site, char allowed[200]) {
+  an_web_call c = {.request = r, .site = site};
+  an_web_find_address(&c);
   an_view accept, method = r->method;
-  char allowed[200] = "";
+  *allowed = 0;
   if (an_view_is(method, "HEAD")) method = an_view_of("GET");
-  if (an_http_header(r, "accept", &accept))
-    for (int64_t i = 0; i + 9 <= accept.len && !c.wants_page; i++) c.wants_page = !memcmp(accept.data + i, "text/html", 9);
+  if (an_http_header(r, "accept", &accept)) c.wants_page = an_http_find(accept, an_view_of("text/html"));
   for (int i = 0; i < site->count; i++) {
     const an_web_route *route = &site->routes[i];
+    if (route->socket && !an_view_is(method, "SOCKET")) continue; // a page can have the same address
     if (!an_web_matches(route, an_str_view(r->path))) continue;
     if (method.len != (int64_t)strlen(route->method) || memcmp(method.data, route->method, (size_t)method.len)) {
       size_t n = strlen(allowed);
-      if (!strstr(allowed, route->method)) snprintf(allowed + n, sizeof allowed - n, "%s%s", n ? ", " : "", route->method);
+      if (!strstr(allowed, route->method)) snprintf(allowed + n, 200 - n, "%s%s", n ? ", " : "", route->method);
     } else if (!c.route || an_web_better(route, c.route)) c.route = route;
   }
+  c.wants_page |= c.route && c.route->is_page;
+  return c;
+}
+
+// A visit was stopped by a mistake, such as dividing by zero. All that it was using is freed already.
+// The answer is a simple page. When the program has its own page for this, an_web_nicer makes that one.
+static void an_web_mistake(const an_http_request *r, an_http_response *out, void *data, int status, const char *reason, int line) {
+  char allowed[200], note[160];
+  an_web_call c = an_web_find(r, data, allowed);
+  an_web_note(note, an_web_log_mistake(r, line, reason, (int64_t)strlen(reason)));
+  if (c.wants_page && (an_web_special(500) || an_web_special(AN_WEB_LAYOUT))) memcpy(out->note, note, sizeof note);
+  if (c.route) an_web_allow_other(&c, c.route->from, out);
+  an_web_send_plain(&c, out, status, note, (int64_t)strlen(note));
+  an_web_log(&c, status, an_net_ms());
+  an_web_free(&c);
+}
+
+// In a new task. When a mistake stops this too, the visitor gets the simple page.
+static void an_web_nicer(const an_http_request *r, an_http_response *out, void *data) {
+  char allowed[200];
+  an_web_call c = an_web_find(r, data, allowed);
+  const an_http_response *plain = &out->conn->plain;
+  c.response = out;
+  an_web_send_problem(&c, out, plain->status, plain->note, (int64_t)strlen(plain->note));
+  an_web_free(&c);
+  an_check_owner(2 * out->headers.count);
+}
+
+// The browser asks if another website may use this address.
+static void an_web_answer_question(an_web_call *c, an_http_response *out) {
+  if (!c->from_other) { out->status = 403; return; }
+  an_http_set_header(out, an_view_of("Access-Control-Allow-Methods"), an_view_of(c->route->method));
+  an_http_set_header(out, an_view_of("Access-Control-Allow-Headers"), an_view_of("Content-Type, Authorization"));
+  an_http_set_header(out, an_view_of("Access-Control-Max-Age"), an_view_of("600"));
+  out->status = 204;
+}
+
+static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
+  bool is_public = an_failure_public;
+  int line = an_failure_line;
+  an_str *m = an_take_failure();
+  if (is_public && c->route->is_call) an_web_send_problem(c, out, 400, m->data, m->len); // before a mistake sets the status
+  else if (is_public) {
+    bool at_field = an_web_failed.message == m && an_web_failed.line == line;
+    char field[101] = "";
+    if (at_field) snprintf(field, sizeof field, "%.*s", (int)an_web_failed.field->len, an_web_failed.field->data);
+    if (c->row_message == m && c->row_line == line) {
+      for (int i = 0; i < c->row_mistakes.count; i++) an_http_pairs_add(&c->mistakes, an_keep(c->row_mistakes.items[i].name), an_keep(c->row_mistakes.items[i].value));
+    } else an_web_wrong_text(c, field, an_keep(m));
+    if (!an_web_send_back(c, out)) an_web_send_problem(c, out, c->answer_status >= 400 ? c->answer_status : 400, m->data, m->len);
+  } else { // nothing that the program said about its answer counts now
+    an_http_pairs_free(&out->headers);
+    an_web_allow_other(c, c->route->from, out);
+    an_web_send_mistake(c, out, line, m->data, m->len);
+  }
+  an_release(m);
+}
+
+// Runs in its own task, so other visitors go on while this one waits.
+static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
+  const an_web_site *site = data;
+  int64_t started = an_net_ms();
+  char allowed[200];
+  an_http_request asked = *r;
+  bool question = an_view_is(r->method, "OPTIONS") && an_http_header(r, "access-control-request-method", &asked.method);
+  bool socket = an_socket_asked(r) && an_socket_is_at(site, r);
+  if (socket) asked.method = an_view_of("SOCKET");
+  else if (an_view_is(r->method, "SOCKET")) asked.method = an_view_of("-"); // only this server says that
+  an_web_call c = an_web_find(&asked, site, allowed);
+  c.request = r;
+  c.response = out;
+  an_language_choose(&c);
+#ifdef AN_DEV
+  if (an_dev_answer(r, out)) return;
+#endif
   if (an_check_memory && an_view_is(an_str_view(r->path), "/-stop")) an_http_stop(an_web_server); // only for our own tests
-  if (!c.route) {
-    if (*allowed) an_http_set_header(out, an_view_of("Allow"), an_view_of(allowed));
-    const char *m = *allowed ? "This address cannot be used in this way" : "This page does not exist";
-    an_web_send_problem(&c, out, *allowed ? 405 : 404, m, (int64_t)strlen(m));
+  bool get = an_view_is(r->method, "GET") || an_view_is(r->method, "HEAD");
+  if (get && (an_site_send_code(r, out) || an_offline_answer(r, out))) return;
+  // A file is chosen before a page such as /{name}, but after a page with exactly this address.
+  if (get && !(c.route && !strchr(c.route->path, '{')) && an_site_send_public(r, out)) {
+    an_web_log(&c, out->status, started);
+    an_web_free(&c);
     return;
   }
-  c.wants_page |= c.route->is_page;
-  if (an_web_reads_body(&c) && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
-  if (!c.status) an_web_read_body(&c);
-
-  bool finished = true;
-  if (!c.status) {
-    an_web_now = &c;
-    finished = an_web_run_route();
-    an_web_now = NULL;
+  if (get && !c.route && !*allowed && an_web_send_extra(&c, out)) {
+    an_web_log(&c, out->status, started);
+    an_web_free(&c);
+    return;
   }
-  if (!finished) {
-    an_web_stopped = true; // what the visit was using is not freed
-    if (an_failure) an_release(an_take_failure());
-    an_web_send_mistake(&c, out, an_web_stop_line, an_web_stop_message, (int64_t)strlen(an_web_stop_message));
-  } else if (an_failure) {
-    bool is_public = an_failure_public;
-    int line = an_failure_line;
-    an_str *m = an_take_failure();
-    if (is_public) an_web_send_problem(&c, out, 400, m->data, m->len);
-    else an_web_send_mistake(&c, out, line, m->data, m->len);
-    an_release(m);
-  } else if (c.status) an_web_send_problem(&c, out, c.status, c.problem, (int64_t)strlen(c.problem));
-  else if (c.go_to) an_http_go_to(out, an_str_view(c.go_to));
-  else if (c.route->is_page) an_web_send_page(out, 200, c.title, &c.body);
-  else if (c.answer) an_http_send(out, 200, "application/json; charset=utf-8", an_str_view(c.answer));
-  else out->status = 204;
+  if (!c.route) {
+    if (!*allowed && an_view_is(r->method, "GET") && an_view_is(an_str_view(r->path), "/-health")) {
+      an_http_send(out, 200, "text/plain; charset=utf-8", an_view_of("ok"));
+      return;
+    }
+    if (*allowed) an_http_set_header(out, an_view_of("Allow"), an_view_of(allowed));
+    bool only_socket = !*allowed && an_socket_is_at(site, r);
+    const char *m = *allowed ? "This address cannot be used in this way" : only_socket ? "This address is only for a WebSocket" : "This page does not exist";
+    an_web_send_problem(&c, out, *allowed ? 405 : only_socket ? 400 : 404, m, (int64_t)strlen(m));
+    an_web_log(&c, out->status, started);
+    an_web_free(&c);
+    return;
+  }
+  c.from_other = an_web_allow_other(&c, c.route->from, out);
+  if (question) {
+    an_web_answer_question(&c, out);
+    an_web_log(&c, out->status, started);
+    an_web_free(&c);
+    return;
+  }
+  int wait = an_web_over_limit(&c, (int)(c.route - site->routes));
+  if (wait) {
+    char seconds[16];
+    snprintf(seconds, sizeof seconds, "%d", wait);
+    an_http_set_header(out, an_view_of("Retry-After"), an_view_of(seconds));
+    an_web_refuse(&c, 429, "Too many requests. Try again in %d second%s", wait, wait == 1 ? "" : "s");
+  }
+  if (!c.route->hook && !c.route->by_token && an_web_reads_body(&c) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
+  if (!c.status && c.route->hook) an_webhook_open(&c);
+  else if (!c.status) an_web_read_body(&c);
+  if (c.route->is_call) an_web_check_call(&c);
+  if (c.route->is_stream && !c.status) an_web_hold(&c);
+  an_browser_line = 0;
 
-  if (c.title) an_release(c.title);
-  if (c.go_to) an_release(c.go_to);
-  if (c.answer) an_release(c.answer);
-  free(c.body.data);
-  an_http_pairs_free(&c.form);
-  if (c.has_json) an_json_free(&c.json);
+  if (!c.status && !c.hook_repeated) an_web_run(&c, c.route);
+  bool worked = !an_failure && !c.status;
+  int status = c.answer_status ? c.answer_status : 200;
+  if (c.route->socket && an_stream_started(&c)) {} // it has said everything
+  else if (c.route->is_stream && !c.go_to && an_stream_end(&c)) {}
+  else if (an_failure) an_web_answer_failure(&c, out);
+  else if (c.status == 400 && c.mistakes.count) {
+    if (c.route->is_call || !an_web_send_back(&c, out)) an_web_send_problem(&c, out, 400, c.mistake_text.data, c.mistake_text.len);
+  } else if (c.status) an_web_send_problem(&c, out, c.status, c.problem, (int64_t)strlen(c.problem));
+  else if (c.go_to) an_web_send_go_to(&c, out);
+  else if (c.route->is_call) an_web_send_result(&c, out);
+  else if (c.route->is_page) {
+    const char *reason = NULL;
+    if (c.live) an_json_close(&c.data, '}'), an_json_close(&c.data, '}'), c.data_text = an_json_done(&c.data, &reason), c.live = 0;
+    if (reason) an_web_send_mistake(&c, out, 0, reason, (int64_t)strlen(reason));
+    else if (an_web_put_layout(&c)) an_web_send_page(&c, out, status);
+    else an_web_send_problem(&c, out, 500, "Something went wrong", 20);
+  }
+  else if (c.room) an_web_answer_live(&c);
+  else if (c.file) an_web_answer_file(&c);
+  else if (c.sent) {
+    an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of("default-src 'none'; sandbox"));
+    an_http_send(out, status, c.sent_type, an_str_view(c.sent));
+  } else if (c.answer) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(c.answer));
+  else out->status = c.answer_status ? c.answer_status : 204;
+  if (c.route->hook) an_webhook_close(&c, worked && out->status < 300);
+  an_web_log(&c, out->status, started);
+
+  an_web_free(&c);
+  an_check_owner(2 * out->headers.count);
 }
 
 // ---------- The server ----------
 
-static int __stdcall an_web_on_close(unsigned long event) { // Ctrl+C: finish what is running, then stop
-  (void)event;
-  if (an_web_server) an_http_stop(an_web_server);
-  return 1;
-}
-
 static void an_web_serve(const an_web_route *routes, int count) {
-  an_web_site site = {routes, count};
-  const char *reason, *port_text = getenv("PORT"), *host = getenv("HOST");
-  char *end = NULL, message[300];
-  long port = port_text && *port_text ? strtol(port_text, &end, 10) : 8080;
-  if (port < 1 || port > 65535 || (end && *end)) an_stop(0, "The setting PORT must be a number from 1 to 65535");
-  if (host && !*host) host = NULL;
-  an_web_server = an_http_listen(host, (int)port, NULL, an_web_handle, &site, &reason);
+  an_web_all = (an_web_site){routes, count};
+  const char *reason;
+  char message[300], host[100];
+  an_web_setup_start();
+  long port = (long)an_web_setting_number("PORT", 8080, 1, 65535);
+  an_str *host_text = an_web_setting("HOST");
+  snprintf(host, sizeof host, "%.*s", host_text ? (int)host_text->len : 0, host_text ? host_text->data : "");
+  if (host_text) an_release(host_text);
+  an_http_limits limits = an_http_normal;
+  limits.max_body = an_web_most_body(&an_web_all);
+  if (limits.max_memory < limits.max_body * 2) limits.max_memory = limits.max_body * 2;
+  limits.work.time_ms = (int)an_web_setting_number("MAX_SECONDS", 30, 1, 3600) * 1000;
+  if (limits.work.memory < limits.max_body * 3) limits.work.memory = limits.max_body * 3;
+  an_site_start();
+#ifdef AN_DEV
+  an_str *port_text = an_web_setting("PORT");
+  bool is_chosen = port_text != NULL;
+  if (port_text) an_release(port_text);
+  if (!is_chosen) an_web_server = an_dev_listen(*host ? host : NULL, &port, &limits, an_web_handle, &an_web_all, &reason);
+  else
+#endif
+  an_web_server = an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
   if (!an_web_server) {
-    snprintf(message, sizeof message, "The website could not start on port %ld: %s\nTo use another port, set PORT. For example: $env:PORT = 8081", port, reason);
+    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, set PORT. For example: $env:PORT = 8081", (long long)port, reason);
     an_stop(0, message);
   }
-  an_on_stop = an_web_on_stop;
-  SetConsoleCtrlHandler((void *)an_web_on_close, 1);
-  printf("Your website is ready: http://localhost:%ld\nPress Ctrl+C to stop it.\n", port);
+  an_web_server->mistake = an_web_mistake;
+  an_web_server->nicer = an_web_nicer;
+  an_http_stop_on_ctrl_c(an_web_server);
+  an_web_jobs_end = false;
+  an_webhook_look(&an_web_all);
+  an_queue_start();
+  printf("Your website is ready: http://localhost:%lld\nPress Ctrl+C to stop it.\n", (long long)port);
   fflush(stdout);
+  an_web_jobs_start();
   an_http_run(an_web_server);
   an_web_server = NULL;
-  an_on_stop = NULL;
-  if (an_web_stopped) an_check_memory = false;
+  an_web_jobs_end = true;
+  if (!an_loop_end(10000)) an_stop(0, "Some work did not stop in time");
+  an_queue_end();
+  an_web_setup_end();
 }
+
+#include "parts.h"
 
 #pragma GCC diagnostic pop
 #endif

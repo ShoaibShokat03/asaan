@@ -1,0 +1,6 @@
+// expect: `ur` has no translation for: "Bye", "Hello {name}"
+translate "ur" { "Welcome" => "a" }
+let name = "Sara"
+print(t"Welcome")
+print(t"Bye")
+print(t"Hello {name}")

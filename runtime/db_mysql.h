@@ -171,20 +171,20 @@ static bool an_my_read_rows(an_db *db, void *s, void *meta, an_db_rows *rows, an
         an_db_add(rows, binds[c].is_unsigned && cells[c].i < 0 ? an_db_decimal((an_dec)(uint64_t)cells[c].i * AN_ONE) : an_db_int(cells[c].i));
         continue;
       }
-      an_str *t = an_new_text(len);
+      an_str *t = an_db_own(NULL, (int64_t)len);
       if (len) {
         unsigned long got = 0;
         char null = 0, error = 0;
         an_my_bind one = {.buffer = t->data, .buffer_length = len, .length = &got, .is_null = &null, .error = &error, .buffer_type = binds[c].buffer_type};
         if (an_my.m_stmt_fetch_column(s, &one, (unsigned)c, 0) || got != len) {
-          an_release(t);
+          an_db_disown(t);
           ok = an_db_fail(e, AN_DB_FAILED, "MySQL did not send a whole value");
           break;
         }
       }
       an_dec d;
       if (type == AN_DB_DECIMAL && an_db_parse_dec(t->data, t->len, true, &d)) {
-        an_release(t);
+        an_db_disown(t);
         an_db_add(rows, an_db_decimal(d));
       } else an_db_add(rows, type == AN_DB_BYTES ? an_db_bytes(t) : an_db_text(t));
     }
@@ -216,7 +216,7 @@ static bool an_my_query(an_db *db, const an_str *sql, int count, const an_db_val
       case AN_DB_INT: b->buffer_type = AN_MY_LONGLONG; cells[i].i = v->i; break;
       case AN_DB_FLOAT: b->buffer_type = AN_MY_DOUBLE; cells[i].f = v->f; break;
       // Sent as a decimal, not as text: MySQL compares a number with text as floats.
-      case AN_DB_DECIMAL: b->buffer_type = AN_MY_NEWDECIMAL; t = texts[i] = an_text_dec(v->d); break;
+      case AN_DB_DECIMAL: b->buffer_type = AN_MY_NEWDECIMAL; t = texts[i] = an_db_dec_text(v->d); break;
       case AN_DB_TEXT: b->buffer_type = AN_MY_STRING; t = v->s; break;
       case AN_DB_BYTES: b->buffer_type = AN_MY_BLOB; t = v->s;
     }
@@ -239,7 +239,7 @@ static bool an_my_query(an_db *db, const an_str *sql, int count, const an_db_val
   }
   an_my.m_stmt_close(s);
   an_live_statements--;
-  for (int i = 0; i < count; i++) if (texts[i]) an_release(texts[i]);
+  for (int i = 0; i < count; i++) if (texts[i]) an_db_disown(texts[i]);
   free(texts);
   free(binds);
   free(cells);

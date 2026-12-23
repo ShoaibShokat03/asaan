@@ -1,0 +1,2 @@
+// expect: `async` can only come before a function
+let x = async 5

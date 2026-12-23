@@ -1,0 +1,9 @@
+// expect: needs a field `role`
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+page "/login" () allow public { }
+page "/" () allow role("admin") { }

@@ -1,0 +1,3 @@
+// expect: For different kinds, make a class with fixed fields: class Person { ... }
+let a = {"name": "Ali", "age": 30}
+print(a.length)

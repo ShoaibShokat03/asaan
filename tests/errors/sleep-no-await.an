@@ -1,0 +1,2 @@
+// expect: `sleep` takes time, so it needs `await`
+sleep(5)

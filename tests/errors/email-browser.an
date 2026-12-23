@@ -1,0 +1,9 @@
+// expect: `email` only works on the server
+page "/" () allow public {
+  state name = ""
+  button("Send", onClick: async () => {
+    await email.send(to: "a@b.c", subject: "a", text: "b") catch err { return }
+    name = "sent"
+  })
+  text(name)
+}

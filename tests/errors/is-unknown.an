@@ -1,0 +1,4 @@
+// expect: `Cta` is not a type
+class Cat { name: string }
+let a = Cat("Tom")
+if a is Cta { print("x") }

@@ -1,0 +1,10 @@
+// expect: is not an old name
+class Note {
+  id: int
+  text: string
+  tags: [string]
+}
+table notes of Note {
+  id: auto
+  text: was id
+}

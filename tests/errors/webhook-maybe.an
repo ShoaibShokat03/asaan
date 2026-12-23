@@ -1,0 +1,2 @@
+// expect: There is always a message
+webhook "/a" (id: string?) secret env("KEY") { print(id ?? "") }

@@ -1,0 +1,5 @@
+// expect: Position 3 is not in this list
+fn main() {
+  var a = [1]
+  a.insert(3, 2)
+}

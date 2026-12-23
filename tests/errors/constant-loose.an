@@ -1,0 +1,4 @@
+// expect: `rate` does not exist here
+let rate = 5
+fn f(): int { return rate }
+print(f())

@@ -1,0 +1,2 @@
+// expect: inside <svg> do not work
+let h = html"<svg><path style='fill:red'></path></svg>"

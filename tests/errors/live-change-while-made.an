@@ -1,0 +1,9 @@
+// expect: changes a `state`, so it cannot run while the page is made
+page "/" () allow public {
+  state a = 5
+  fn add(): int {
+    a += 1
+    return a
+  }
+  text("{add()}")
+}

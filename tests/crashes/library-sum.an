@@ -1,0 +1,4 @@
+// expect: too big for `int`
+fn main() {
+  print([9223372036854775807, 1].sum())
+}

@@ -1,0 +1,4 @@
+// expect: `sum` needs numbers, but this is `string`
+fn main() {
+  print(["a"].sum())
+}

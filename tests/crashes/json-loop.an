@@ -1,0 +1,5 @@
+// expect: line 5
+class Loop { var next: Loop? }
+let a = Loop(null)
+a.next = a
+print(json.text(a))

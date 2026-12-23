@@ -61,7 +61,7 @@ static void tables(void) {
     {.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "email", .type = AN_DB_TEXT, .unique = true, .max = 255},
     {.name = "user_id", .type = AN_DB_INT, .references = "users"}, {.name = "price", .type = AN_DB_DECIMAL, .nullable = true},
     {.name = "done", .type = AN_DB_BOOL}, {.name = "order", .type = AN_DB_FLOAT}, {.name = "a\"b`c", .type = AN_DB_TEXT, .max = 5000}, {.name = "photo", .type = AN_DB_BYTES}};
-  an_db_table t = {"notes", 8, f};
+  an_db_table t = {.name = "notes", .count = 8, .fields = f};
   static const char *const want[3] = {
     "create table \"notes\" (\n  \"id\" integer primary key autoincrement,\n  \"email\" text not null unique check (length(\"email\") <= 255),\n  \"user_id\" integer not null,\n"
     "  \"price\" text collate an_decimal,\n  \"done\" integer not null check (\"done\" in (0, 1)),\n  \"order\" real not null,\n  \"a\"\"b`c\" text not null check (length(\"a\"\"b`c\") <= 5000),\n"
@@ -85,10 +85,10 @@ static void tables(void) {
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
     clear();
     an_db_field two[] = {f[0], bad[i].f};
-    CHECK(!an_db_table_sql(AN_DB_MYSQL, &(an_db_table){"t", 2, two}, &err) && has(bad[i].say));
+    CHECK(!an_db_table_sql(AN_DB_MYSQL, &(an_db_table){.name = "t", .count = 2, .fields = two}, &err) && has(bad[i].say));
   }
   clear();
-  CHECK(!an_db_table_sql(AN_DB_MYSQL, &(an_db_table){"t", 1, f + 1}, &err) && has("needs one `auto`"));
+  CHECK(!an_db_table_sql(AN_DB_MYSQL, &(an_db_table){.name = "t", .count = 1, .fields = f + 1}, &err) && has("needs one `auto`"));
   clear();
 }
 

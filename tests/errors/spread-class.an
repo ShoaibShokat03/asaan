@@ -1,0 +1,7 @@
+// expect: An object has fixed fields, so it is not a map
+class Dog { name: string }
+fn main() {
+  let a = Dog(name: "Rex")
+  let b = { ...a, "x": "1" }
+  print(b)
+}

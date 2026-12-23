@@ -1,0 +1,4 @@
+// expect: must not be more than the second
+fn main() {
+  print(random.int(2, 1))
+}

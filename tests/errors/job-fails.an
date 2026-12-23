@@ -1,0 +1,3 @@
+// expect: A job can always fail
+job send() fails { print("a") }
+page "/" () allow public { text("a") }

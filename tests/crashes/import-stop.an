@@ -1,0 +1,3 @@
+// expect: parts/stops.an, line 3
+import { stops } from "./parts/stops.an"
+print(stops(0))

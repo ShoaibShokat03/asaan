@@ -1,0 +1,2 @@
+// expect: `longest` is not a rule for an input
+api GET "/a" (n: string longest 3) allow public { }

@@ -1,0 +1,2 @@
+// expect: cannot be made from JSON
+let a = try json.parse<fn(int): int>("1")

@@ -1,0 +1,8 @@
+// expect: can only be used in an `api` that is not GET
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+page "/a" () allow public { try await auth.signOut() }

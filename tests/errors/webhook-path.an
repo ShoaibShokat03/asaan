@@ -1,0 +1,2 @@
+// expect: The path of a webhook cannot have inputs
+webhook "/a/{id}" (id: string) secret env("KEY") { print(id) }

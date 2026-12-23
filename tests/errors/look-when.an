@@ -1,0 +1,2 @@
+// expect: Expected `width`, but found `height`
+style a { when height < 600 { gap: 1 } }

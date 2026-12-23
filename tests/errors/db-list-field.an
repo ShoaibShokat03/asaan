@@ -1,6 +1,6 @@
 // expect: because of the type of its field `tags`
 class A {
   id: int
-  tags: [string]
+  tags: fn(int): int
 }
 let a = await db.all<A>(sql"select 1") catch []

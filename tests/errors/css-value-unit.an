@@ -1,0 +1,2 @@
+// expect: `string` cannot be used here in css
+page "/" (a: string = "") allow public { stylesheet(css".b { width: {{a}}px }") }

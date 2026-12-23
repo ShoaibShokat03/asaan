@@ -1,0 +1,4 @@
+// expect: Did you mean `padStart`
+fn main() {
+  print("a".padstart(2))
+}

@@ -1,0 +1,8 @@
+// expect: `..` is only for numbers, but this is `string`
+fn main() {
+  let letter = "b"
+  match letter {
+    "a".."f" => print("first")
+    else => print("Other")
+  }
+}

@@ -1,0 +1,4 @@
+// expect: In a number, `_` can only be between two digits
+fn main() {
+  print(1__000)
+}

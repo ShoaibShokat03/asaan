@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it is `int`
+api GET "/numbers" (): stream allow public { await send(1) }

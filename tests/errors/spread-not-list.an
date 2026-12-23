@@ -1,0 +1,5 @@
+// expect: `...` inside [ ] needs a list, but this is `int`
+fn main() {
+  let a = 5
+  print([...a, 1])
+}

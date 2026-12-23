@@ -1,0 +1,2 @@
+// expect: `http.post` is not used correctly
+let a = await http.post("http://a.example/") catch err { return }

@@ -1,0 +1,2 @@
+// expect: Put all values in one text
+print("a", 5)

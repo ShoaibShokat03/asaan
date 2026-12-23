@@ -1,0 +1,8 @@
+// expect: await
+server fn save(text: string) fails allow public { print(text) }
+page "/" () allow public {
+  state a = ""
+  async fn go() { save("x") catch err { a = err.message } }
+  button("Go", onClick: go)
+  text(a)
+}

@@ -1,0 +1,2 @@
+// expect: This socket does nothing with its messages
+socket "/chat" (message: string) allow public { open { send("a") } }

@@ -1,0 +1,2 @@
+// expect: To put texts in order, use: names.sort()
+print("a" < "b")

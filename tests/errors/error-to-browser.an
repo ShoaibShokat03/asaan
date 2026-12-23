@@ -1,0 +1,11 @@
+// expect: `Bad` cannot go to the browser, because it is an error
+error Bad { code: int }
+server fn last(): Bad allow public { return Bad("no", 4) }
+page "/" () allow public {
+  state code = 0
+  button("Get", onClick: () => {
+    let bad = await last() catch err { return }
+    code = bad.code
+  })
+  text("{code}")
+}

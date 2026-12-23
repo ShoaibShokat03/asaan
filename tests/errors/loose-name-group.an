@@ -1,0 +1,4 @@
+// expect: It is made outside all functions
+async fn f(): int { return 1 }
+fn show() { print(total) }
+let (total, _) = await all(f(), f())

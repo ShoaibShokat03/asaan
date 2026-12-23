@@ -1,0 +1,5 @@
+// expect: use a list or a class
+fn f(): int {
+  return 1, 2
+}
+print(f())

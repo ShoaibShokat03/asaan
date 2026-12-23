@@ -1,13 +1,22 @@
 {
   "name": "asaan",
   "displayName": "Asaan",
-  "description": "Colors and brackets for Asaan (.an) files",
-  "version": "0.1.0",
+  "description": "Asaan (.an) files: colors, errors while you type, help, suggestions and formatting",
+  "version": "0.4.0",
   "publisher": "asaan",
-  "engines": { "vscode": "^1.60.0" },
-  "categories": ["Programming Languages"],
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:asaan"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true, "restrictedConfigurations": ["asaan.path"] } },
   "contributes": {
     "languages": [{ "id": "asaan", "aliases": ["Asaan"], "extensions": [".an"], "configuration": "./language-configuration.json" }],
-    "grammars": [{ "language": "asaan", "scopeName": "source.asaan", "path": "./syntaxes/asaan.tmLanguage.json" }]
+    "grammars": [{ "language": "asaan", "scopeName": "source.asaan", "path": "./syntaxes/asaan.tmLanguage.json" }],
+    "configuration": {
+      "title": "Asaan",
+      "properties": {
+        "asaan.path": { "type": "string", "default": "", "scope": "machine", "description": "The full path of asaan.exe. Leave it empty to find it in PATH." }
+      }
+    }
   }
 }

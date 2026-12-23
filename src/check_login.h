@@ -1,0 +1,302 @@
+// Part of check.c: logins, `allow user`, `secret` fields, and rows that belong to someone.
+
+// Finds the account type: the class called User that has a table.
+static bool need_users(Loc loc) {
+  static const char *const help = "Write: class User { id: int, email: string, secret passwordHash: string } with one field on each line, and: table users of User { id: auto }";
+  if (program->users) return true;
+  for (int i = 0; i < program->table_count && !program->users; i++) {
+    Table *t = program->tables[i];
+    int outer = here;
+    here = file_of(t->loc.pos);
+    Class *c = !strcmp(t->class_name.name, "User") ? find_class("User") : NULL;
+    here = outer;
+    if (!c) continue;
+    // This can run before the table itself is checked.
+    for (int k = 0; k < t->field_count; k++)
+      if (t->fields[k].is_auto && fits_database(c, t->class_name.loc)) t->class = c, program->users = t;
+  }
+  if (!program->users) return error_at(loc, help, "This needs a class called `User` with a table, to know who can sign in"), false;
+  return uses_login = uses_web = uses_std = program->uses_db = true;
+}
+
+static const Fn *outer_fn(void) {
+  const Fn *fn = current;
+  while (fn && fn->outer) fn = fn->outer;
+  return fn;
+}
+
+// ---------- allow user, allow role ----------
+
+static void check_allow(const Route *r) {
+  const Fn *fn = r->fn;
+  if (!fn->needs_user || !need_users(fn->allow_loc)) return;
+  if (fn->role) {
+    const Class *c = program->users->class;
+    const Field *role = find_field(c, "role");
+    if (!role || role->type != &type_string || role->is_secret) error_at(fn->allow_loc, "Add to the class User: role: string = \"user\"", "`allow role(...)` needs a field `role` of type `string` in `User`");
+  }
+  if (!fn->is_page) return;
+  for (int i = 0; i < program->route_count; i++) {
+    const Route *login = program->routes[i];
+    if (!login->fn->is_page || strcmp(login->path, "/login")) continue;
+    if (login->fn->needs_user) error_at(login->fn->allow_loc, "Write: allow public", "The page \"/login\" is for people who are not signed in yet");
+    for (int k = 0; k < login->fn->input_count; k++)
+      if (!login->fn->inputs[k].fallback && login->fn->inputs[k].type->kind != TY_OPTIONAL) error_at(login->fn->inputs[k].loc, "Give it a default value.", "Visitors are sent to \"/login\" without inputs, so `%s` cannot be needed", login->fn->inputs[k].name);
+    return;
+  }
+  error_at(fn->allow_loc, "Add: page \"/login\" () allow public { }", "Visitors who are not signed in go to \"/login\", but there is no such page");
+}
+
+// The page or api that calls such a `server fn` already asked who the visitor is, so it gives that user along.
+static void give_user(Node *n, const Fn *fn) {
+  const Fn *from = outer_fn();
+  const char *allow = fn->role ? text_format("allow role(\"%s\")", fn->role) : "allow user";
+  if (!from || !from->needs_user || (fn->role && (!from->role || strcmp(fn->role, from->role)))) {
+    error_at(n->loc, text_format("Write `%s` here too, or call it from an event.", allow), "`%s` is only for `%s`, and this code can run for others", fn->name, allow);
+    return;
+  }
+  if (!from->user_var) return; // there is an error about User
+  n->a = new_node(N_NAME, n->loc);
+  n->a->name = "user";
+  check_value(n->a, NULL);
+  if (n->a->var != from->user_var) error_at(n->loc, "Choose another name for your own `user`.", "`%s` needs the signed-in `user`, but here that name is something else", fn->name);
+}
+
+// ---------- Rows that belong to someone ----------
+
+#define OWNER_HELP "Only the id of a `User` can say whose it is, such as user.id."
+
+// Is this the id of an account, such as user.id?
+static bool is_user_id(const Node *n) {
+  while (n->kind == N_CONVERT) n = n->a;
+  const Table *t = program->users;
+  return t && n->kind == N_FIELD && n->a && n->a->type && n->a->type->kind == TY_CLASS && n->a->type->class == t->class && t->auto_field >= 0 && !strcmp(n->name, t->class->fields[t->auto_field]->name);
+}
+
+// Tests, and code that only the owner of the website starts, can use everything.
+static bool is_free_code(void) {
+  const Fn *fn = outer_fn();
+  return !fn || fn->is_test || fn->is_change || fn->is_loose || (!fn->class && !fn->is_page && !fn->is_api && !strcmp(fn->name, "main"));
+}
+
+// Inside `allow user`, a new row belongs to that user, without writing it.
+static void fill_owner(Node *n, const Class *c) {
+  const Table *t = n->table;
+  const Fn *fn = outer_fn();
+  for (int k = 0; t && fn && fn->user_var && k < t->field_count; k++) {
+    if (!t->fields[k].is_owner) continue;
+    for (int i = 0; i < n->arg_count; i++) if (n->args[i].name && !strcmp(n->args[i].name, c->fields[k]->name)) return;
+    Node *id = new_node(N_FIELD, n->loc), *name = new_node(N_NAME, n->loc);
+    name->name = "user";
+    id->name = program->users->class->fields[program->users->auto_field]->name;
+    id->loc2 = n->loc;
+    id->a = name;
+    Arg *args = mem(sizeof *args * (size_t)(n->arg_count + 1));
+    for (int i = 0; i < n->arg_count; i++) args[i] = n->args[i];
+    args[n->arg_count++] = (Arg){.name = c->fields[k]->name, .loc = n->loc, .value = id};
+    n->args = args;
+  }
+}
+
+static void check_given_owner(const Arg *arg) {
+  if (!is_free_code() && !has_error(arg->value->type) && !is_user_id(arg->value))
+    error_at(arg->value->loc, "Inside `allow user`, leave it out: the row then belongs to `user`. " OWNER_HELP, "`%s` says who owns this row, so it cannot be any number", arg->name);
+}
+
+// db.all<Note>(sql"...", anyUser: true)
+static bool take_any_user(Node *n) {
+  if (n->arg_count < 1 || !n->args[n->arg_count - 1].name || strcmp(n->args[n->arg_count - 1].name, "anyUser")) return false;
+  const Arg *arg = &n->args[--n->arg_count];
+  if (arg->value->kind != N_BOOL || !arg->value->flag) error_at(arg->loc, "Leave it out to use only the rows of one user.", "Only `anyUser: true` can be written here");
+  return true;
+}
+
+// Owned rows can only be used with `owner = {user.id}` after `where`, and an `or` may not go around it.
+// `condition`: the SQL is only the part after `where`, about this table.
+static void check_owner(const Node *n, const Node *sql, const Table *condition) {
+  const Table *owned = NULL;
+  const char *column = NULL;
+  bool ok = false, after_where = condition != NULL;
+  int state = 0, depth = 0, found_at = 0, or_at = 1000; // state: 1 after the column, 2 after its =
+  char in = 0;
+  if (is_free_code()) return;
+  for (int f = 0; condition && f < condition->field_count; f++) if (condition->fields[f].is_owner) owned = condition, column = column_name(condition->fields[f].name);
+  // First the table, as it can come after the column.
+  for (int round = 0; round < 2; round++) {
+    state = depth = 0, in = 0;
+    for (int i = 0; i < sql->item_count; i++) {
+      Node *part = sql->items[i];
+      if (part->kind != N_TEXT) {
+        if (state == 2 && after_where && !ok && is_user_id(part)) ok = true, found_at = depth;
+        state = 0;
+        continue;
+      }
+      for (const char *p = part->name; *p;) {
+        if (in) {
+          if (in == '-' ? *p == '\n' : in == '*' ? *p == '*' && p[1] == '/' : *p == in) p += in == '*', in = 0;
+          p++;
+          continue;
+        }
+        if (*p == '\'' || (*p == '-' && p[1] == '-') || (*p == '/' && p[1] == '*')) {
+          in = *p == '/' ? '*' : *p;
+          p += in == '\'' ? 1 : 2;
+          continue;
+        }
+        size_t len = 0;
+        while ((p[len] | 32) >= 'a' && (p[len] | 32) <= 'z' ? true : (p[len] >= '0' && p[len] <= '9') || p[len] == '_' || (unsigned char)p[len] >= 0x80) len++;
+        if (!len) {
+          if (*p == '(') depth++;
+          if (*p == ')') depth--;
+          if (*p == '=' && state == 1) state = 2;
+          else if (*p != ' ' && *p != '\n' && *p != '\t' && *p != '\r' && *p != '"' && *p != '`') state = 0;
+          p++;
+          continue;
+        }
+        char *word = text_copy(p, len);
+        for (char *c = word; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+        p += len;
+        state = 0;
+        if (!round) {
+          for (int k = 0; k < program->table_count; k++) {
+            const Table *t = program->tables[k];
+            if (t->class && !strcasecmp(t->name, word))
+              for (int f = 0; f < t->field_count; f++) if (t->fields[f].is_owner) owned = t, column = column_name(t->fields[f].name);
+          }
+          continue;
+        }
+        if (!strcmp(word, "where")) after_where = true;
+        if (after_where && (!strcmp(word, "or") || !strcmp(word, "not") || !strcmp(word, "union") || !strcmp(word, "except")) && depth < or_at) or_at = depth;
+        if (column && !strcasecmp(word, column)) state = 1;
+      }
+    }
+    if (!owned) return;
+  }
+  if (ok && or_at > found_at) return;
+  error_at(n->loc, ok ? text_format("Put the other part in ( ), like: where %s = {user.id} and (a = 1 or b = 2)", column) : text_format(condition ? "Add to the condition: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true" : "Add after `where`: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true", column),
+           ok ? "Because of the `or`, `not` or `union`, this can also use rows of `%s` that belong to others" : "Every row of `%s` belongs to one user, but this uses the rows of everyone", owned->name);
+}
+
+// Without SQL, as in db.one<Note>(id) or db.all<Note>(), only the rows of `user` are used. Gives the id of the user.
+static Node *own_rows(Node *n) {
+  const Table *t = n->table;
+  const Fn *fn = outer_fn();
+  for (int k = 0; t && !is_free_code() && k < t->field_count; k++) {
+    if (!t->fields[k].is_owner) continue;
+    if (!fn->user_var) {
+      error_at(n->loc, "Use it inside `allow user`, or write the owner yourself: sql\"... = {user.id}\". If everyone may use these rows, add: anyUser: true", "Every row of `%s` belongs to one user, but this uses the rows of everyone", t->name);
+      return NULL;
+    }
+    Node *id = new_node(N_FIELD, n->loc), *name = new_node(N_NAME, n->loc);
+    name->name = "user";
+    id->name = program->users->class->fields[program->users->auto_field]->name;
+    id->loc2 = n->loc;
+    id->a = name;
+    check_needed(id, &type_int);
+    if (!is_user_id(id)) error_at(n->loc, "Give the other variable another name.", "`user` is not the visitor here, so the owner of the rows is not known"); // hidden by another name
+    return id;
+  }
+  return NULL;
+}
+
+// ---------- auth. ----------
+
+static bool is_secret_field(const Node *n) {
+  while (n->kind == N_CONVERT || n->kind == N_SAFE) n = n->kind == N_SAFE ? n->b : n->a;
+  if (n->kind == N_NULL) return true;
+  const Field *f = n->kind == N_FIELD && n->a && n->a->type && n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
+  return f && f->is_secret;
+}
+
+// For auth.token: where the class User has the email and the saved password. Gives false after an error.
+static bool find_login_fields(Loc loc) {
+  const Table *t = program->users;
+  const Class *c = t->class;
+  int email = -1, password = -1, secrets = 0;
+  for (int i = 0; i < c->field_count; i++) {
+    const Field *f = c->fields[i];
+    if (!strcmp(f->name, "email") && f->type == &type_string && !f->is_secret) email = i;
+    if (!f->is_secret || plain(f->type)->kind != TY_STRING) continue;
+    if (!secrets++ || !strcmp(f->name, "passwordHash")) password = i;
+  }
+  if (secrets > 1 && strcmp(c->fields[password]->name, "passwordHash")) password = -1;
+  if (email < 0 || password < 0) return error_at(loc, "Add to the class User: email: string, and: secret passwordHash: string", "`auth.token` needs the fields `email` and `passwordHash` in `User`"), false;
+  bool unique = email < t->field_count && t->fields[email].is_unique;
+  for (int i = 0; i < t->index_count; i++) unique |= t->indexes[i].is_unique && t->indexes[i].count == 1 && !strcmp(t->indexes[i].names[0].name, "email");
+  if (!unique) return error_at(loc, "Add to the table of User: email: unique", "`auth.token` finds the account by its email, so two accounts cannot have the same one"), false;
+  program->login_email = email + 1;
+  program->login_password = password + 1;
+  return true;
+}
+
+static Type *check_auth(Node *n) {
+  static const struct { const char *name; const char *inputs[4]; const char *usage; } calls[] = {
+    {NULL, {0}, NULL},
+    {"hash", {"password"}, "let hash = try await auth.hash(password)"},
+    {"check", {"password", "hash", "login"}, "try await auth.check(password, user?.passwordHash, login: email)"},
+    {"signIn", {"user", "goTo"}, "try await auth.signIn(user, goTo: \"/\")"},
+    {"signOut", {"everywhere"}, "try await auth.signOut()"},
+    {"user", {0}, "let user = try await auth.user()"},
+    {"resetCode", {"user"}, "let code = try await auth.resetCode(user)"},
+    {"userOfCode", {"code"}, "let user = try await auth.userOfCode(code)"},
+    {"token", {"email", "password", "days"}, "return try await auth.token(email, password, days: 30)"},
+    {"endToken", {0}, "try await auth.endToken()"},
+  };
+  int call = sizeof calls / sizeof *calls - 1;
+  while (call && strcmp(calls[call].name, n->name)) call--;
+  bool right = call && n->kind == N_METHOD && !n->flag && !n->declared;
+  if (!right || !need_users(n->loc)) {
+    check_args_only(n);
+    if (!call) error_at(n->loc2, "`auth` has: hash, check, signIn, signOut, user, resetCode, userOfCode, token and endToken.", "`auth` has nothing called `%s`", n->name);
+    else if (!right) error_at(n->loc, text_format("Use it like: %s", calls[call].usage), "`auth.%s` is not used correctly", n->name);
+    if (awaited == n) awaited = NULL;
+    fail_seen = true;
+    return &type_error;
+  }
+  Type *user = program->users->class->type;
+  takes_time(n, text_format("auth.%s", n->name));
+  const Fn *fn = outer_fn();
+  if ((call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT) && !(fn && (fn->is_server || (fn->is_api && strncmp(fn->name, "GET ", 4)))))
+    error_at(n->loc, "Send a form with method=\"post\" to it. Other websites can make a browser open a page or a GET address.", "`auth.%s` can only be used in an `api` that is not GET, or in a `server fn`", n->name);
+  if (call == AUTH_USER && !(fn && (fn->is_api || fn->is_page || fn->is_server))) error_at(n->loc, NULL, "`auth.user` can only be used inside an `api`, a `page` or a `server fn`");
+
+  if (fn && (fn->needs_token || fn->is_socket) && (call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT))
+    error_at(n->loc, fn->is_socket ? "Use it in an `api` that is not GET." : "To end the token, use: try await auth.endToken()", "`auth.%s` needs an answer with a cookie, and here there is none", n->name);
+  if (call == AUTH_TOKEN && !(fn && fn->is_api && !fn->is_socket && strncmp(fn->name, "GET ", 4)))
+    error_at(n->loc, "Write it like: api POST \"/token\" (email: string, password: string): string fails allow public { ... }. A password in a GET address can be seen by others.", "`auth.token` can only be used in an `api` that is not GET");
+  else if (call == AUTH_TOKEN) find_login_fields(n->loc);
+  if (call == AUTH_END_TOKEN && !(fn && fn->needs_token)) error_at(n->loc, "It ends the token that the request came with.", "`auth.endToken` can only be used directly in an `api` with `allow token`");
+
+  Fn *make = mem(sizeof *make);
+  *make = (Fn){.name = text_format("auth.%s", n->name), .loc = n->loc, .result = &type_nothing, .fails = true, .inputs = mem(sizeof(Input) * 4)};
+  for (; make->input_count < 4 && calls[call].inputs[make->input_count]; make->input_count++) {
+    const char *name = calls[call].inputs[make->input_count];
+    Type *t = !strcmp(name, "user") ? user : !strcmp(name, "everywhere") ? &type_bool : !strcmp(name, "days") ? &type_int : !strcmp(name, "hash") || !strcmp(name, "goTo") ? optional_of(&type_string) : &type_string;
+    make->inputs[make->input_count] = (Input){.name = name, .loc = n->loc, .type = t};
+  }
+  // An input that can be left out is written here, as null or false.
+  const char *extra = call == AUTH_SIGN_IN ? "goTo" : call == AUTH_SIGN_OUT ? "everywhere" : call == AUTH_TOKEN ? "days" : NULL;
+  bool given = n->arg_count >= make->input_count;
+  for (int i = 0; i < n->arg_count; i++) given |= extra && n->args[i].name && !strcmp(n->args[i].name, extra);
+  if (call == AUTH_SIGN_IN && given && fn && fn->is_server) error_at(n->loc, "Use goTo(\"/\") in the page, after the call.", "A `server fn` cannot go to another page");
+  if (extra && !given) {
+    Arg *args = mem(sizeof *args * (size_t)(n->arg_count + 1));
+    for (int i = 0; i < n->arg_count; i++) args[i] = n->args[i];
+    args[n->arg_count++] = (Arg){.name = extra, .loc = n->loc, .value = new_node(call == AUTH_SIGN_IN ? N_NULL : call == AUTH_TOKEN ? N_INT : N_BOOL, n->loc)};
+    if (call == AUTH_TOKEN) args[n->arg_count - 1].value->name = "30";
+    n->args = args;
+  }
+  Node *hash = NULL;
+  for (int i = 0; call == AUTH_CHECK && i < n->arg_count; i++)
+    if (n->args[i].name ? !strcmp(n->args[i].name, "hash") : i == 1) hash = n->args[i].value;
+  secret_ok = hash;
+  int errors = mistakes();
+  check_inputs(n, make);
+  if (hash && mistakes() == errors && !is_secret_field(hash))
+    error_at(hash->loc, "In the class User, write: secret passwordHash: string. Then it can never be shown or sent by mistake.", "The saved password must be a `secret` field");
+  n->kind = N_AUTH;
+  n->op = call;
+  n->a = NULL;
+  n->fn = make;
+  can_fail(n, text_format("`auth.%s`", n->name));
+  return make->result = call == AUTH_HASH || call == AUTH_RESET_CODE || call == AUTH_TOKEN ? &type_string : call == AUTH_CHECK ? &type_bool : call == AUTH_USER || call == AUTH_USER_OF_CODE ? optional_of(user) : &type_nothing;
+}

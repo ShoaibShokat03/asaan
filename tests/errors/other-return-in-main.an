@@ -1,0 +1,4 @@
+// expect: Write only `return` to end the program
+fn main() {
+  return 0
+}

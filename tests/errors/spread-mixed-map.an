@@ -1,0 +1,6 @@
+// expect: All items must have the same type
+fn main() {
+  let a = { "x": 1 }
+  let b = { ...a, "y": "z" }
+  print(b)
+}

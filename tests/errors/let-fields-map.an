@@ -1,0 +1,3 @@
+// expect: but this is `{string: int}`
+let { first } = { "first": 1 }
+print(first)

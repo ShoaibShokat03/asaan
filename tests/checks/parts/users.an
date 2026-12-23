@@ -1,0 +1,2 @@
+class User { id: int }
+export table users of User { id: auto }

@@ -1,0 +1,9 @@
+// expect: `db.delete` must say which rows
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.delete<Note>() catch err { }

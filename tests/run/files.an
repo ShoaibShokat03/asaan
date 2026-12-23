@@ -1,0 +1,28 @@
+async fn read(path: string): string {
+  return await file.read(path) catch err {
+    return err.message
+  }
+}
+async fn main() fails {
+  let top = "build/test-files"
+  try await file.makeFolder("{top}/a/b")
+  try await file.makeFolder("{top}/a/b/")
+  try await file.write("{top}/a/b/two.txt", "2")
+  try await file.write("{top}/a/b/one.txt", "first {1 + 1}")
+  try await file.append("{top}/a/b/one.txt", " and é")
+  try await file.append("{top}/a/b/three.txt", "")
+  print(try await file.read("{top}/a/b/one.txt"))
+  print(try await file.list("{top}/a/b"))
+  print("{await file.exists("{top}/a/b/one.txt")} {await file.exists("{top}/a/b/no.txt")}")
+  try await file.remove("{top}/a/b/one.txt")
+  print(await file.exists("{top}/a/b/one.txt"))
+  print(await read("{top}/a/b/one.txt"))
+  await file.remove("{top}/a/b") catch err { print(err.message) }
+  await file.remove("{top}/a/b/one.txt") catch err { print(err.message) }
+  await file.makeFolder("{top}/a/b/two.txt") catch err { print(err.message) }
+  await file.makeFolder("{top}/a/b/two.txt/c") catch err { print("no folder in a file") }
+  await file.write("{top}/none/a.txt", "x") catch err { print(err.message) }
+  await file.write("", "x") catch err { print(err.message) }
+  await file.makeFolder("") catch err { print(err.message) }
+  print(try await file.read("{top}/a/b/two.txt"))
+}

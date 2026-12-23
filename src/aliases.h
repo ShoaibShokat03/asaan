@@ -1,0 +1,97 @@
+// type UserId = int: another name for a type. Part of parser.c.
+// A type can be used above the line that makes its name, and in a file that is read earlier. So the first use of a name
+// looks through the tokens of its file for the line, and reads the type there.
+
+typedef struct { const char *name; Loc loc; int file, at; bool is_busy; Type *type; } OtherName;
+static OtherName *other_names;
+static int other_count, other_cap;
+typedef struct { Token *tokens; int count; bool is_scanned; } Scan;
+static Scan *scans; // for each file
+static int scan_count;
+
+static void forget_aliases(void) {
+  other_names = NULL;
+  scans = NULL;
+  other_count = other_cap = scan_count = 0;
+}
+
+static Scan *scan(int number) {
+  if (number >= scan_count) {
+    Scan *more = mem(sizeof *more * (size_t)(file_count + 8));
+    if (scan_count) memcpy(more, scans, sizeof *more * (size_t)scan_count);
+    scans = more;
+    scan_count = file_count + 8;
+  }
+  Scan *s = &scans[number];
+  if (s->is_scanned) return s;
+  s->is_scanned = true;
+  s->tokens = lex(files[number].start, files[number].end, false, &s->count);
+  int level = 0;
+  for (int i = 0; i + 2 < s->count; i++) {
+    const Token *t = &s->tokens[i];
+    if (t->kind == '{' || t->kind == '(' || t->kind == '[') level++;
+    if (t->kind == '}' || t->kind == ')' || t->kind == ']') level--;
+    if (level || !is_word(t, "type") || t[1].kind != T_NAME || t[2].kind != '=' || (i && t[-1].kind != T_NEWLINE && !is_word(&t[-1], "export"))) continue;
+    LIST_ADD(other_names, other_count, other_cap, ((OtherName){.name = t[1].text, .loc = t[1].loc, .file = number, .at = i + 3}));
+  }
+  return s;
+}
+
+// Does this file make its own type with the name `Json`?
+static bool makes_json(const Token *t, int count) {
+  for (int i = 1; i < count; i++)
+    if (is_word(&t[i], "Json") && (is_word(&t[i - 1], "class") || is_word(&t[i - 1], "enum") || is_word(&t[i - 1], "interface") || is_word(&t[i - 1], "error") || is_word(&t[i - 1], "type"))) return true;
+  return false;
+}
+
+// The file that a name in `file` comes from, when its imports are not read yet.
+static int scanned_file(const char *name) {
+  Scan s = *scan(file);
+  for (int i = 0; i < s.count; i++) {
+    if (!is_word(&s.tokens[i], "import") || (i && s.tokens[i - 1].kind != T_NEWLINE)) continue;
+    bool found = false;
+    for (i++; i < s.count && s.tokens[i].kind != T_STRING && s.tokens[i].kind != '}'; i++) found |= is_word(&s.tokens[i], name);
+    if (found && i + 2 < s.count && s.tokens[i + 2].kind == T_STRING) return find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc);
+  }
+  if (!strcmp(name, "Json") && !makes_json(s.tokens, s.count)) return JSON_FILE;
+  return !strcmp(name, "Error") || !strcmp(name, "HttpReply") || !strcmp(name, "Upload") ? 0 : file;
+}
+
+static Type *alias_called(const char *name, Loc loc) {
+  int from = file_with(name), i = 0;
+  if (from < 0) return NULL; // `Json`
+  scan(from);
+  while (i < other_count && (other_names[i].file != from || strcmp(other_names[i].name, name))) i++;
+  if (i == other_count) return NULL;
+  if (other_names[i].type) return other_names[i].type;
+  if (other_names[i].is_busy) fatal_at(loc, NULL, "The type `%s` needs itself, so it can never be worked out", name);
+  other_names[i].is_busy = true;
+  Token *outer_tokens = tokens;
+  int outer_count = token_count, outer_now = now, outer_file = file, outer_params = param_count;
+  const char *outer_from = imported_from;
+  tokens = scan(from)->tokens;
+  token_count = scan(from)->count;
+  now = other_names[i].at;
+  file = from;
+  param_count = 0;
+  imported_from = name;
+  Type *type = parse_type();
+  imported_from = outer_from;
+  tokens = outer_tokens;
+  token_count = outer_count;
+  now = outer_now;
+  file = outer_file;
+  param_count = outer_params;
+  return other_names[i].type = type;
+}
+
+static Alias *parse_alias(void) {
+  next();
+  Token *name = next();
+  Alias *alias = mem(sizeof *alias);
+  *alias = (Alias){.name = name->text, .loc = name->loc};
+  next(); // =
+  if (!alias_called(name->text, name->loc)) fatal_at(name->loc, "Choose another name.", "`%s` cannot be the name of a type", name->text);
+  parse_type(); // the same type again, to go on after it
+  return alias;
+}

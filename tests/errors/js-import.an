@@ -1,0 +1,2 @@
+// expect: `import` and `export` cannot be used
+page "/" () allow public { script(js"import a from './a.js'") }

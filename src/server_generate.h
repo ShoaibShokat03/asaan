@@ -1,0 +1,161 @@
+// Part of generate.c: calls from server_check.h, and what the web server must know about a route.
+
+static Value call_server(Node *n) {
+  Value values[3];
+  for (int i = 0; i < n->item_count; i++) values[i] = value(n->items[i]);
+  bool gives = n->type->kind != TY_NOTHING;
+  const char *name = new_name();
+  if (gives) EMIT("an_str *%s = ", name);
+  EMIT("an_server_%s(", n->name);
+  if (n->declared) EMIT("%s, ", type_ref(n->declared));
+  for (int i = 0; i < n->item_count; i++) EMIT("%s, ", values[i].c);
+  EMIT("%d);\n", place_of(n->loc.pos));
+  for (int i = n->item_count - 1; i >= 0; i--) done_with(values[i], n->items[i]->type);
+  if (n->fails) check_failure();
+  return gives ? hold(name, n->type) : (Value){"", PLAIN};
+}
+
+static const char *rule_value(const char *digits, bool minus) {
+  unsigned __int128 d = 0;
+  parse_decimal(digits, &d);
+  return text_format("%sAN_DEC(0x%llxu, 0x%llxu)", minus ? "-" : "", (unsigned long long)(d >> 64), (unsigned long long)d);
+}
+
+static const char *input_rules(const Rules *r) {
+  if (!r) return "";
+  Buf b = {0};
+  buf_text(&b, ", &(const an_web_rules){");
+  if (r->email) buf_text(&b, ".email = true, ");
+  if (r->only) {
+    buf_text(&b, ".only = ");
+    c_string(&b, r->only);
+    buf_format(&b, ", .max_bytes = %lld, ", r->max_bytes ? r->max_bytes : 5LL << 20);
+  }
+  if (r->min) buf_format(&b, ".has_min = true, .min = %s, ", rule_value(r->min, r->min_minus));
+  if (r->max) buf_format(&b, ".has_max = true, .max = %s, ", rule_value(r->max, r->max_minus));
+  buf_text(&b, "}");
+  return b.data;
+}
+
+static void route_options(const Route *r) {
+  if (r->fn->shows_mistakes) EMIT(", .shows_mistakes = true");
+  if (r->limit) EMIT(", .limit = %d, .limit_seconds = %d", r->limit, r->limit_seconds);
+  if (r->from) EMIT(", .from = "), c_string(out, r->from);
+  if (r->fn->needs_token) EMIT(", .by_token = true");
+  if (r->fn->gives_stream) EMIT(", .is_stream = true");
+  if (!r->is_hook) return;
+  const char *from = r->hook_from;
+  bool header = from && *from == '"';
+  EMIT(", .hook = &(const an_webhook){%s, ", !from || header ? "AN_WEBHOOK_ANY" : !strcmp(from, "stripe") ? "AN_WEBHOOK_STRIPE" : "AN_WEBHOOK_GITHUB");
+  if (header) c_string(out, from + 1); else EMIT("NULL");
+  EMIT(", ");
+  c_string(out, r->hook_secret);
+  EMIT("}");
+}
+
+// ---------- An api that gives `json` ----------
+
+// First all values, in the order in which they are written, because one of them can fail or stop.
+static bool is_open(const Node *n) { return (n->kind == N_LIST || n->kind == N_MAP) && n->type->kind == TY_NULL; } // see check_answer_part
+
+static int answer_values(Node *n, Value **values, int *cap, int count) {
+  if (is_open(n)) {
+    for (int i = 0; i < n->item_count; i++) count = answer_values(n->items[i], values, cap, count);
+    return count;
+  }
+  Value v = n->type->kind == TY_NULL ? (Value){"", PLAIN} : value(n);
+  LIST_ADD(*values, count, *cap, v);
+  return count;
+}
+
+static int answer_part(Node *n, const Value *values, int at, const char *out_name) {
+  if (is_open(n)) {
+    EMIT("an_json_open(&%s, '%c');\n", out_name, n->kind == N_MAP ? '{' : '[');
+    for (int i = 0; i < n->item_count; i++) {
+      if (n->kind == N_MAP && i % 2 == 0) {
+        EMIT("an_json_put_name(&%s, %s->data, %s->len);\n", out_name, values[at].c, values[at].c);
+        at++;
+      } else at = answer_part(n->items[i], values, at, out_name);
+    }
+    EMIT("an_json_close(&%s, '%c');\n", out_name, n->kind == N_MAP ? '}' : ']');
+    return at;
+  }
+  if (n->type->kind == TY_NULL) EMIT("an_json_put_null(&%s);\n", out_name);
+  else EMIT("%s_ok &= an_web_json(&%s, %s, (%s[]){%s}, 0);\n", out_name, out_name, type_ref(n->type), c_type(n->type), values[at].c);
+  return at + 1;
+}
+
+static int answer_done(Node *n, const Value *values, int at) { // backwards, like everywhere
+  if (is_open(n)) {
+    for (int i = n->item_count - 1; i >= 0; i--) at = answer_done(n->items[i], values, at);
+    return at;
+  }
+  if (n->type->kind != TY_NULL) done_with(values[at], n->type);
+  return at - 1;
+}
+
+static Value json_answer(Node *n) {
+  Value *values = NULL;
+  int cap = 0, count = answer_values(n->a, &values, &cap, 0);
+  const char *json = new_name(), *name = new_name();
+  EMIT("an_json_out %s = {0};\nbool %s_ok = true;\n", json, json);
+  answer_part(n->a, values, 0, json);
+  EMIT("an_str *%s = an_json_ended(&%s, %s_ok, %d);\n", name, json, json, place_of(n->loc.pos));
+  answer_done(n->a, values, count - 1);
+  return hold(name, &type_string);
+}
+
+static void start_code(const Fn *fn, const Type *result);
+static void block(Node *n);
+
+// name.add(...)
+static Value add_job(Node *n) {
+  const Fn *fn = n->fn;
+  int line = place_of(n->loc.pos);
+  Value *inputs = inputs_of(n, fn);
+  const char **places = mem(sizeof *places * (size_t)(fn->input_count + 1));
+  for (int i = 0; i < fn->input_count; i++) {
+    places[i] = new_name();
+    EMIT("%s %s = %s;\n", c_type(fn->inputs[i].type), places[i], inputs[i].c);
+  }
+  EMIT("an_queue_add(&queue[%d], (an_str *[]){", fn->queue - 1);
+  for (int i = 0; i < fn->input_count; i++) EMIT("an_value_to_json(%s, &%s, %d), ", type_ref(fn->inputs[i].type), places[i], line);
+  EMIT("NULL}, %d);\n", line);
+  for (int i = fn->input_count - 1; i >= 0; i--) done_with(inputs[i], fn->inputs[i].type);
+  return (Value){"", PLAIN};
+}
+
+// job name(inputs) { }: reads the inputs from the queue
+static void queue_list(void) {
+  if (!program->job_count) return;
+  Buf list = {0};
+  for (int k = 1; k <= program->job_count; k++) {
+    const Fn *fn = NULL;
+    for (int i = 0; i < program->fn_count; i++) if (program->fns[i]->queue == k) fn = program->fns[i];
+    start_code(NULL, &type_nothing);
+    EMIT("\nstatic void queue%d(an_str *const *saved) {\n(void)saved;\n", k);
+    for (int i = 0; i < fn->input_count; i++) {
+      const Input *input = &fn->inputs[i];
+      const char *name = var_name(input->var), *end = !is_counted(input->type) ? "" : is_text(input->type) ? " AN_TEXT_NAME" : " AN_NAME";
+      EMIT("%s %s%s = {0};\nan_value_from_json(%s, saved[%d], &%s, %d);\nif (an_failure) return;\n", c_type(input->type), name, end, type_ref(input->type), i, name, place_of(fn->loc.pos));
+    }
+    EMIT("%s(", fn_name(fn));
+    for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i ? ", " : "", var_name(fn->inputs[i].var));
+    EMIT(");\n}\n");
+    buf_format(&list, "\n  {\"%s\", queue%d, %d, %d, %d, %d},", fn->name, k, fn->input_count, fn->retries, fn->seconds, place_of(fn->loc.pos));
+  }
+  EMIT("\nstatic const an_queue_job queue[%d] = {%s\n};\n", program->job_count, list.data);
+}
+
+// every 1 hour { }
+static void timed_jobs(void) {
+  for (int i = 0; i < program->timed_count; i++) {
+    start_code(program->timed[i], &type_nothing);
+    EMIT("\nstatic void timed%d(void) ", i);
+    block(program->timed[i]->body);
+  }
+  if (!program->timed_count) return;
+  EMIT("\nstatic const an_web_job jobs[] = {");
+  for (int i = 0; i < program->timed_count; i++) EMIT("{timed%d, %d, %d}, ", i, program->timed[i]->seconds, place_of(program->timed[i]->loc.pos));
+  EMIT("};\n");
+}

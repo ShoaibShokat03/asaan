@@ -1,0 +1,5 @@
+// expect: All items must have the same type, but this is `int` and the items before it are `string`
+api GET "/test" (): json allow public {
+  let a = {"text": "hello", "count": 5}
+  return a
+}

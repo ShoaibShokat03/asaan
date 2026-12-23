@@ -11,8 +11,31 @@ exit /b %RESULT%
 :build
 if not exist build mkdir build
 set FLAGS=%EXTRA_FLAGS% -std=gnu11 -O2 -Wall -Wextra -Wshadow -Wl,--stack,67108864
+rem A folder with headers that a small gcc does not have.
+if defined ASAAN_HEADERS set FLAGS=%FLAGS% -I"%ASAAN_HEADERS%"
 gcc -O1 -o build\embed.exe tools\embed.c || exit /b 1
-build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h web_text runtime\web.h || exit /b 1
-gcc %FLAGS% -s -o build\asaan.exe src\main.c src\util.c src\lexer.c src\parser.c src\types.c src\check.c src\generate.c src\html.c build\runtime_text.c -lshell32 || exit /b 1
+build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
+  library_text runtime\library.h ^
+  values_text runtime\values.h ^
+  task_text runtime\task.h ^
+  std_text runtime\std.h ^
+  library_std_text runtime\library_std.h ^
+  http_text runtime\http.h ^
+  web_text runtime\web.h ^
+  style_css runtime\style.css ^
+  look_js runtime\look.js ^
+  browser_js runtime\browser.js ^
+  library_js runtime\library.js ^
+  login_text runtime\login.h ^
+  client_text runtime\client.h ^
+  keyboard_text runtime\keyboard.h ^
+  args_text runtime\args.h ^
+  cache_text runtime\cache.h ^
+  email_text runtime\email.h ^
+  website_text templates\website.an ^
+  api_text templates\api.an ^
+  accounts_text samples\12-private-notes.an ^
+  program_text templates\program.an || exit /b 1
+gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c -lshell32 || exit /b 1
 echo Built build\asaan.exe
 exit /b 0

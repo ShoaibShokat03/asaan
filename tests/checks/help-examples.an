@@ -1,0 +1,10 @@
+// The examples that error messages give for pages must work.
+fn card(name: string): html { return html"<b>{name}</b>" }
+page "/" () allow public {
+  stylesheet(css"h1 { color: green }")
+  script(js"alert('Hello')")
+  raw(html"<form method='post' action='/save'><button>Save</button></form>")
+  raw(html"<img src='/photo.jpg' alt='A photo'>")
+  raw(card("Ali"))
+}
+test "a card" { expect("{["b", "a"].sort()}" == "[\"a\", \"b\"]") }

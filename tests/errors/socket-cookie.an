@@ -1,0 +1,2 @@
+// expect: `cookie.set` cannot be used in a `socket`
+socket "/chat" (message: string) allow public { message { cookie.set("a", message) } }

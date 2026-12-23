@@ -1,3 +1,0 @@
-// expect: Code outside functions cannot pass an error on
-let x = try int.parse("5")
-print(x)

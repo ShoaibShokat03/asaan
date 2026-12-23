@@ -1,0 +1,2 @@
+// expect: This must be `int`
+await sleep("a")

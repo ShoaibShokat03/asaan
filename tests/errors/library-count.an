@@ -1,0 +1,4 @@
+// expect: Write: list.length
+fn main() {
+  print(count([1]))
+}

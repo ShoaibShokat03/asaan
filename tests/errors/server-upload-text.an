@@ -1,0 +1,2 @@
+// expect: `only` is only for `Upload`
+api POST "/a" (name: string only ".jpg") allow public { }

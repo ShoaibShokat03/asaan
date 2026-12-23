@@ -1,0 +1,4 @@
+// expect: This must be a number, but it is `string`
+fn main() {
+  print(math.round("2"))
+}

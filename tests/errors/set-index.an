@@ -1,0 +1,5 @@
+// expect: To see if a value is in it, write: a.has(value)
+fn main() {
+  let a = Set([1])
+  print(a[0])
+}

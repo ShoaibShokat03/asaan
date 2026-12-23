@@ -1,0 +1,26 @@
+// A small program. Run it with `asaan run main.an`, and its tests with `asaan test main.an`.
+
+class Item {
+  name: string
+  price: decimal
+  var count: int = 1
+
+  fn total(): decimal { return this.price * decimal(this.count) }
+}
+
+// Adds up everything in the basket.
+fn sum(items: [Item]): decimal {
+  var all: decimal = 0
+  for item in items { all += item.total() }
+  return all
+}
+
+fn main() {
+  let basket = [Item("Tea", 2.5, count: 2), Item("Bread", 1.2)]
+  for item in basket { print("{item.count} x {item.name}: {item.total()}") }
+  print("Together: {sum(basket)}")
+}
+
+test "the sum is right" {
+  expect(sum([Item("Tea", 2.5, count: 2)]) == 5)
+}

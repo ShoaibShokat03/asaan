@@ -1,0 +1,2 @@
+// expect: must start with `./` or `../`
+import { a } from "parts/../../x.an"

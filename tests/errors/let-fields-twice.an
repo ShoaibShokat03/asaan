@@ -1,0 +1,9 @@
+// expect: `name` already exists
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+let { name, name } = user
+print(name)

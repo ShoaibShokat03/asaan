@@ -1,0 +1,19 @@
+import { users } from "./users.an"
+export class Note {
+  id: int
+  userId: int?
+  text: string
+}
+class Count { total: int }
+table notes of Note {
+  id: auto
+  userId: references users
+}
+export async fn count(): int fails {
+  return (try await db.one<Count>(sql"select count(*) as total from notes"))?.total ?? 0
+}
+page "/notes" () allow public { text("{try await count()}") }
+fn stop(n: int): int { return div(1, n) }
+test "in the imported file" { expect(1 + 1 == 3) }
+test "stops there" { stop(0) }
+test "fails there" { let n = try int.parse("x") }

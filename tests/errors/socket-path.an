@@ -1,0 +1,2 @@
+// expect: The path of a socket cannot have inputs
+socket "/chat/{room}" (message: string) allow public { message { sendAll(message) } }

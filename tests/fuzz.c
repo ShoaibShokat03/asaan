@@ -1,6 +1,6 @@
 // Gives the compiler thousands of broken programs. It must never crash on any of them.
 // Usage: fuzz seconds seed file...
-#include "../src/asaan.h"
+#include "../src/editor.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,15 +22,28 @@ static unsigned pick(unsigned n) {
   return (unsigned)((state >> 33) % n);
 }
 
+// Gives the same small file for every import, so that wrong imports are tried too.
+static const char *read_import_file(const char *name, int *len, const char **problem) {
+  static const char text[] = "import { total } from \"./main.an\"\nexport fn total(n: int): int { return n }\nclass Hidden { id: int }\nexport class Product { id: int }\nexport enum Kind {\n  small\n  big(size: int)\n}\n";
+  if (strstr(name, "missing")) return *problem = "it is not there", NULL;
+  *len = (int)sizeof text - 1;
+  return text;
+}
+
 int main(int argc, char **argv) {
   static const char *const pieces[] = {"{", "}", "(", ")", "\"", "\"\"\"", "if ", "else ", "\n", "\\", "let x = ", "var ", "fn f(", "return ",
                                        "1", "9223372036854775808", "0.1", " + ", " / ", "-", "!", "&&", "for i in 1..3 {", "while true {", "break", "continue",
                                        ": decimal", ": string", "/*", "//", "=", "+=", ",", "\\u{", "expect(", "test \"t\" {", "\xC3",
                                        "null", "??", "?.", "?", "=>", "[", "]", ".", ":", "[1, 2]", "{ 1: 2 }", "(x) => x", "() => {", "match x {", "enum E {", "a(b: int)", "_", "class C {",
                                        "class C extends ", " implements ", "interface I {", "override ", "private ", "super.", "this", "this.", "fails", "fail ", "try ", " catch 0", " catch err {",
-                                       "for a, b in ", ".map(", ".add(", ".sort()", ".length", "[0]", "int.parse(\"5\")", "fn(int): int", ": [int]", ": {string: int}", "string?", "PublicError(", "async ", "await ", "sql\"a {1}\"", "html\"<b>{1}</b>\"", "'", "<", ">", "</", "db.", "db.run(", "db.all<Note>(", "db.insert<Note>(", "table t of Note {", "id: auto", "unique, max 5", "references users",
-                                       "api GET \"/a/{id}\" (id: int)", "page \"/\" (", "allow public ", "text(", "raw(", "goTo(", "title: ", "\xF0\x9F\x98\x80", "print("};
+                                       "for a, b in ", ".map(", ".add(", ".sort()", ".length", "[0]", "int.parse(\"5\")", "fn(int): int", ": [int]", ": {string: int}", "string?", "PublicError(", "async ", "await ", "file.read(", "file.write(a, b)", "file.list(\".\")", "json.text(", "json.parse<", "json.parse<Product>(", "env(\"A\")", "let (a, b) = ", "try await all(f(1), f(2))", "all(", "await sleep(1)", "sleep(", "http.get(\"http://a.b/{c}\")", "http.post(a, b)", "query: {\"a\": \"b\"}", "timeoutMs: 5", ".json<Product>()", ".json<", "file", "json", "import { total, Product } from \"./a.an\"\n", "import { Hidden } from \"./b/c.an\"\n", "from ", "export ", "./missing.an", "Product(1)", "total(1)", "sql\"a {1}\"", "html\"<b>{1}</b>\"", "'", "<", ">", "</", "db.", "db.run(", "db.all<Note>(", "db.insert<Note>(", "table t of Note {", "id: auto", "unique, max 5", "references users",
+                                       "api GET \"/a/{id}\" (id: int)", "page \"/\" (", "allow public ", "allow user ", "allow role(\"a\") ", "user.id", "owner", "secret ", "auth.", "await auth.hash(a)", "try await auth.check(a, b, login: c)", "auth.signIn(user", "user_id = ", " where ", ", anyUser: true", "text(", "raw(", "goTo(", "title: ", "\xF0\x9F\x98\x80", "print(", "ask(\"a\")", "async () => ", "async (x) => ", "await f()", ": async fn(int): int fails", "() => ", "f(", "a.b = ",
+
+                                       "math.round(", "math.max(1, ", "time.now()", "time.parse(", ".addDays(1)", ": time", "random.pick(", "log.info(\"a\", b: 1)", "log", "csv.read(", ".first()", ".sort((x) => x, descending: true)", ".groupBy(", ".sum()", ".find((x) => ", ".insert(0, ", ".values()", ".slice(1)", ".format(2)", ".toInt()", ".strlen()", "strlen(",
+                                       "style: card", "style card {", "theme { primary: \"#2456e6\" }", "theme.primary", "hover {", "when width < 600 {", "row(gap: 2) {", "tabs {", "tab(\"a\") {", "color: \"#abc\"", "padding: ", "grid(columns: 2) {", "icon(\"cart\")", "state a = 0\n", "computed b = a\n", "load c = f()\n", "watch a {", "view V(", "server fn ", "bind: a", "onClick: () => ", " by a.id"};
+
   if (argc < 4) return 2;
+  read_import = read_import_file;
   signal(SIGSEGV, on_crash);
   signal(SIGILL, on_crash);
   signal(SIGABRT, on_crash);
@@ -64,6 +77,19 @@ int main(int argc, char **argv) {
       bool ok = compile("fuzz", copy, n, MODE_TEST, &out);
       if (ok != (error_count == 0)) return printf("Wrong error count\n"), 1;
       good += ok;
+      // What editors do with broken programs.
+      if (pick(4) == 0) {
+        int count, at = (int)pick((unsigned)n + 1);
+        editor_about(at);
+        editor_suggest("fuzz", copy, n, at, &count);
+        Buf first = {0}, second = {0};
+        if (compile("fuzz", copy, n, MODE_FORMAT, &first)) {
+          if (!compile("fuzz", first.data, (int)first.len, MODE_FORMAT, &second) || first.len != second.len || memcmp(first.data, second.data, first.len)) {
+            printf("Formatting twice is different\n");
+            on_crash(99);
+          }
+        } else if (strstr(error_text.data, "could not be formatted")) on_crash(98);
+      }
       mem_free_all();
     }
   }

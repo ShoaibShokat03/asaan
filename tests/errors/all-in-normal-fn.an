@@ -1,0 +1,3 @@
+// expect: `await` can only be used in
+async fn f(): int { return 1 }
+fn g() { await all(f(), f()) }

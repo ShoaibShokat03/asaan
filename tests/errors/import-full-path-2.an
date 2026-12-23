@@ -1,0 +1,2 @@
+// expect: must start with `./`
+import { a } from "C:/Windows/a.an"

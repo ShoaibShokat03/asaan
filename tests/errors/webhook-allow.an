@@ -1,0 +1,3 @@
+// expect: The signature decides who can use a webhook
+class Payment { id: int }
+webhook "/a" (event: Payment) secret env("KEY") allow public { print(event.id) }

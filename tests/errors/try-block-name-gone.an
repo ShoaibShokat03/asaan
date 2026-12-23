@@ -1,0 +1,5 @@
+// expect: `n` does not exist here
+try {
+  let n = int.parse("1")
+} catch err { print(err.message) }
+print(n)

@@ -1,0 +1,5 @@
+// expect: GET /admin/orders already exists
+group "/admin" allow public {
+  page "/orders" () { heading("Hello") }
+}
+page "/admin/orders" () allow public { heading("Home") }

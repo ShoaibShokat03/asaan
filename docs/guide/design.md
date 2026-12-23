@@ -1,0 +1,329 @@
+# Design
+
+Your pages can look good without HTML and CSS. You put ready **parts** on the page, and give them colours and spaces in Asaan. Everything works
+on phones and big screens, in light and dark mode, on paper, with the keyboard and with a screen reader.
+
+Do you know CSS already? See [Coming from CSS](from-css.md) for the words side by side.
+
+## A first page
+
+```js website
+page "/" () allow public {
+  menu("Noor Bakery") {
+    link("Prices", to: "/#prices")
+    darkMode()
+  }
+  hero("Fresh bread", text: "Every morning at 6.") {
+    link("Call us", to: "tel:03001234567", kind: "main")
+  }
+  section("Prices", id: "prices") {
+    grid(columns: 3) {
+      card("Naan") { text("40 rupees") }
+      card("Rusk") { text("280 rupees") }
+      card("Cake") { text("900 rupees") }
+    }
+  }
+  footer { text("Mall Road, Lahore") }
+}
+```
+
+```visit
+GET /
+200 text/html
+Fresh bread
+Every morning at 6.
+40 rupees
+Mall Road, Lahore
+```
+
+On a phone, the cards are below each other and the menu is behind a button. You did not write anything for that.
+
+A part with `{ }` has other parts inside it. A part without `{ }`, such as `text`, is one thing.
+
+## Places
+
+| Part | What it is |
+|---|---|
+| `column { }` | things below each other |
+| `row { }` | things next to each other. They go to the next line when there is no space |
+| `box { }` | a plain box, for a colour or a border |
+| `grid(columns: 3) { }` | at most 3 next to each other, fewer on a small screen |
+| `section("Prices", text: "...", id: "prices") { }` | a piece of the page with a title. A link goes to it with `/#prices` |
+| `card("Tea", image: "/tea.jpg", label: "A cup of tea") { }` | a card. The image is optional |
+| `hero("Title", text: "...", image: "...", label: "...") { }` | the big start of a page |
+| `menu("My shop") { }` | the menu at the top. On a phone it is behind a button |
+| `footer { }` | the end of the page |
+| `tabs { tab("One") { } tab("Two") { } }` | tabs. Only `tab` can be directly inside `tabs` |
+| `accordion("A question") { }` | opens and closes. `open: true` starts open |
+| `dialog("Open", title: "Are you sure?") { }` | a button that opens a small window |
+| `form(to: "/order") { }` | a form that sends to your `api` |
+
+## Content
+
+| Part | Good to know |
+|---|---|
+| `heading("Tea", level: 2)` | the level is 1 to 6. Without it: 1 |
+| `text("Hello")` | |
+| `link("Order", to: "/order", kind: "main")` | with `main` or `button` it looks like a button |
+| `button("Delete", kind: "danger")` | `main`, `plain` or `danger` |
+| `image("/tea.jpg", label: "A cup of tea")` | the label is for people who cannot see it. Write `""` when it is only decoration |
+| `video("/film.mp4", label: "How we bake")` | |
+| `icon("cart")` | with a wrong name, the compiler tells you the right ones |
+| `badge("New", kind: "good")` | `info`, `good`, `warning` or `bad` |
+| `alert("Saved", kind: "good")` | the same kinds |
+| `avatar("Sara Khan")` | the first letters, or a picture with `image:` |
+| `progress(40, label: "Done")` | 40 of 100, or give `max:` |
+| `table(["Tea", "Price"], [["Mint", "95"]])` | all cells are text |
+| `chart(["May", "June"], [120, 150], label: "Sales")` | bars. `kind: "line"` makes a line |
+
+```js website
+page "/" () allow public {
+  heading("Our week")
+  row {
+    badge("Open", kind: "good")
+    avatar("Sara Khan")
+    icon("cart")
+  }
+  alert("Closed on Sunday", kind: "warning")
+  tabs {
+    tab("Prices") { table(["Tea", "Price"], [["Mint", "95"], ["Black", "120"]]) }
+    tab("Sales") { chart(["May", "June"], [120, 150], label: "Cups sold") }
+  }
+  accordion("Do you deliver?") { text("Yes, in the whole city.") }
+}
+```
+
+```visit
+GET /
+200 text/html
+Our week
+Closed on Sunday
+Cups sold
+Yes, in the whole city.
+```
+
+Tabs, menus, dialogs and accordions work without JavaScript.
+
+## Inputs
+
+Every input needs a `label`, and in a normal form also a `name`. The `name` becomes the input of your [`api`](api.md).
+
+```js website
+page "/" () allow public {
+  heading("Order")
+  form(to: "/order") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    select(label: "Size", name: "size", options: ["Small", "Big"])
+    radio(label: "Pay", name: "pay", options: ["Cash", "Card"], value: "Cash")
+    textarea(label: "Message", name: "message", rows: 3)
+    switch(label: "Send me news", name: "news")
+    button("Send")
+  }
+}
+
+api POST "/order" (email: string, size: string, pay: string, message: string = "", news: bool = false): string allow public {
+  return "{size}, {pay}, news: {news}"
+}
+```
+
+```visit
+POST /order email=ali@example.com&size=Big&pay=Cash&message=&news=on
+200 application/json
+"Big, Cash, news: true"
+```
+
+The inputs are `input`, `textarea`, `select`, `radio`, `checkbox` and `switch`. The types of `input` are `text`, `email`, `password`, `search`,
+`tel`, `url`, `number`, `date` and `time`. See [Forms](forms.md) for the server side. A page can also react while the visitor types: see
+[Live screens](live-screens.md).
+
+## Colours and spaces
+
+Every part takes values for its look:
+
+```js website
+page "/" () allow public {
+  column(gap: 2, padding: 4) {
+    text("Big and bold", fontSize: 6, weight: "bold")
+    text("Red", color: "#b42318")
+    row(justify: "between") {
+      text("Left")
+      text("Right")
+    }
+  }
+}
+```
+
+```visit
+GET /
+200 text/html
+Big and bold
+Right
+```
+
+| Words | Values |
+|---|---|
+| `padding`, `paddingX`, `paddingY`, `margin`, `gap`, `radius` | a number. **One step is 4 pixels**: `padding: 4` is 16 pixels |
+| `width`, `minWidth`, `maxWidth`, `height`, `minHeight`, `maxHeight` | the same |
+| `fontSize` | the same: normal text is 4 |
+| `color`, `background`, `border` | a colour such as `"#b42318"`, or one of the theme |
+| `shadow` | 0, 1, 2 or 3 |
+| `weight` | `"normal"`, `"medium"` or `"bold"` |
+| `align`, `justify` | `"start"`, `"center"` or `"end"`. Also `align: "stretch"` and `justify: "between"` |
+| `textAlign` | `"start"`, `"center"` or `"end"` |
+| `ratio` | the shape of an image: `"1:1"`, `"4:3"`, `"3:2"`, `"16:9"`, `"21:9"`, `"3:4"`, `"2:3"` or `"9:16"` |
+
+`X` means left and right, and `Y` means above and below.
+
+## `style`: a look with a name
+
+Do you write the same values again and again? Give them a name:
+
+```js website
+style soft {
+  background: "#f3e4d6"
+  padding: 6
+  radius: 4
+  hover { shadow: 2 }
+  when width < 600 { padding: 3 }
+}
+
+page "/" () allow public {
+  box(style: soft) {
+    heading("A box for the family")
+    text("Every Friday.")
+  }
+}
+```
+
+```visit
+GET /
+200 text/html
+s-soft
+A box for the family
+```
+
+- `hover { }` is for when the mouse is on it.
+- `when width < 600 { }` is for screens smaller than 600 pixels, such as phones. `>`, `<=` and `>=` work too.
+- Write `style: soft`, without quotes. All files of the program can use it, without `import`.
+
+A wrong word does not compile:
+
+```js
+style soft {
+  paddin: 4
+}
+```
+
+```error
+Error: A style has no value called `paddin`
+  in hello.an, line 2, column 3
+
+    2 |   paddin: 4
+      |   ^^^^^^
+
+  Help: Did you mean `padding`?
+```
+
+## `theme`: your colours in one place
+
+```js website
+theme { primary: "#b4451f", background: "#fbf7f2", radius: 3, font: "serif", sale: "#7a1f5c" }
+
+page "/" () allow public {
+  heading("Our shop")
+  text("Half price today", color: theme.sale)
+  text("Only this week", color: theme.muted)
+}
+```
+
+```visit
+GET /
+200 text/html
+Half price today
+```
+
+| Name | For |
+|---|---|
+| `primary` | links and main buttons |
+| `background` | the page |
+| `surface` | cards, inputs and tables |
+| `text`, `muted` | letters, and quiet letters |
+| `danger` | buttons that delete |
+| `border` | lines |
+| `radius` | round corners, 0 to 8 |
+| `font` | `"system"`, `"serif"`, `"rounded"` or `"mono"` |
+| any other name | your own colour, here `sale` |
+
+Leave out what you do not want to change. A program has one theme.
+
+**Letters stay readable:** when letters and background are too much alike, the program does not compile. When you give only a `background`, you
+get letters that fit.
+
+## Dark mode
+
+Pages follow the phone or computer of the visitor. You write colours for light mode only, and Asaan makes the dark ones from them.
+
+`darkMode()` adds a button to change it. The browser remembers the choice.
+
+## The same menu on every page
+
+For all pages at once, use a [layout](layout.md). For some pages, put it in a `view`:
+
+```js website
+view TopMenu() {
+  menu("My shop") {
+    link("Home", to: "/")
+    link("About", to: "/about")
+  }
+}
+
+page "/" () allow public {
+  TopMenu()
+  heading("Welcome")
+}
+
+page "/about" () allow public {
+  TopMenu()
+  heading("About us")
+}
+```
+
+```visit
+GET /about
+200 text/html
+My shop
+About us
+```
+
+## Urdu, Arabic and other languages
+
+```js website
+page "/" () allow public {
+  language("ur")
+  heading("تازہ روٹی")
+  text("ہر صبح")
+}
+```
+
+```visit
+GET /
+200 text/html
+dir="rtl"
+تازہ روٹی
+```
+
+The whole page goes from right to left, with a font and space between the lines that fit. This is why the words are `start` and `end`, not left
+and right.
+
+## Common mistakes
+
+| Wrong | Right |
+|---|---|
+| `padding: "16px"` | `padding: 4` |
+| `color: "red"` | `color: "#ff0000"` |
+| `backgroundColor: "#fff"` | `background: "#fff"` |
+| `box(style: "soft")` | `box(style: soft)` |
+| `card("Tea")` | `card("Tea") { }` |
+| `image("/tea.jpg")` | `image("/tea.jpg", label: "A cup of tea")` |
+
+**Next:** make a whole page in the tutorial [A page with your own design](../tutorials/11-design.md).

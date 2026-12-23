@@ -1,0 +1,2 @@
+// expect: This address is not correct
+api GET "/a" () allow public from "https://a.b/c" { }

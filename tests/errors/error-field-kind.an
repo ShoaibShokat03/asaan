@@ -1,0 +1,3 @@
+// expect: Every error already has `kind`
+error Bad { kind: int }
+print("x")

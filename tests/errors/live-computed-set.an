@@ -1,0 +1,7 @@
+// expect: computed
+page "/" () allow public {
+  state a = 0
+  computed b = a * 2
+  button("Go", onClick: () => b = 5)
+  text("{b}")
+}

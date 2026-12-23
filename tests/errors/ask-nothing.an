@@ -1,0 +1,3 @@
+// expect: Help: Write it like: let name = ask("Your name? ")
+let name = ask()
+print(name)

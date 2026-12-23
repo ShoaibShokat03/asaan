@@ -1,0 +1,8 @@
+// expect: `good` is not a constant
+fn main() {
+  let good = 200
+  match 5 {
+    good => print("OK")
+    else => print("Other")
+  }
+}

@@ -1,0 +1,2 @@
+// expect: on the disk, its name is `parts\lib.an`
+import { open } from "./parts/LIB.an"

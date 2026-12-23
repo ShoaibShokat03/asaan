@@ -1,0 +1,3 @@
+// expect: cannot wait in the queue
+job send(part: html) { print("a") }
+page "/" () allow public { text("a") }

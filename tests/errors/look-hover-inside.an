@@ -1,0 +1,2 @@
+// expect: `hover` cannot be inside
+style a { hover { hover { gap: 1 } } }

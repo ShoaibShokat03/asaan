@@ -1,0 +1,3 @@
+// expect: needs the input `word`, so it cannot open without it
+offline "/find"
+page "/find" (word: string) allow public { text(word) }

@@ -1,0 +1,4 @@
+// expect: A loop over a set has only one name
+fn main() {
+  for i, x in Set([1]) { print("{i} {x}") }
+}

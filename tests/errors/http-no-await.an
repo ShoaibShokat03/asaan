@@ -1,0 +1,2 @@
+// expect: `http.get` takes time, so it needs `await`
+let a = try http.get("http://a.example/")

@@ -1,0 +1,5 @@
+// expect: `math` is not a value
+fn main() {
+  let m = math
+  print(m)
+}

@@ -1,0 +1,3 @@
+// expect: SOCKET /chat already exists
+socket "/chat" (message: string) allow public { message { send(message) } }
+socket "/chat" (message: string) allow public { message { send(message) } }

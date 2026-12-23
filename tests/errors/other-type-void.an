@@ -1,0 +1,3 @@
+// expect: Leave it out
+fn f(): void { print("a") }
+f()

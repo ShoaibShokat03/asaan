@@ -1,0 +1,5 @@
+// expect: `Photo` cannot be used with the database, because of the type of its field `data`
+class Photo { id: int
+  data: bytes }
+table photos of Photo { id: auto }
+page "/" () allow public { }

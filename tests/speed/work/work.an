@@ -1,0 +1,169 @@
+// The work without the web. WORK picks the part and N its size, as in the other languages.
+class Node {
+  left: Node?
+  right: Node?
+}
+class Body {
+  var x: float
+  var y: float
+  var z: float
+  var vx: float
+  var vy: float
+  var vz: float
+  mass: float
+}
+class Item {
+  id: int
+  name: string
+  price: float
+  tags: [string]
+}
+
+fn primes(n: int): string {
+  var count = 0
+  var sum = 0
+  for i in 2..n {
+    var isPrime = true
+    var d = 2
+    while d * d <= i {
+      if i % d == 0 {
+        isPrime = false
+        break
+      }
+      d += 1
+    }
+    if isPrime {
+      count += 1
+      sum += i
+    }
+  }
+  return "{count} {sum}"
+}
+
+fn words(n: int): string {
+  var x = 42
+  var parts: [string] = []
+  for i in 1..n {
+    x = x * 16807 % 2147483647
+    parts.add("w{x % 5000}")
+  }
+  let text = parts.join(" ")
+  var counts: {string: int} = {}
+  for word in text.split(" ") { counts.set(word, (counts.get(word) ?? 0) + 1) }
+  return "{text.length} {counts.length} {counts.get("w7") ?? 0}"
+}
+
+fn sorting(n: int): string {
+  var x = 42
+  var list: [int] = []
+  for i in 1..n {
+    x = x * 16807 % 2147483647
+    list.add(x)
+  }
+  let sorted = list.sort()
+  var sum = 0
+  for i, item in sorted { sum += item % 1000 * (i % 1000) }
+  return "{sorted[0]} {sorted[n - 1]} {sum}"
+}
+
+fn tree(depth: int): Node {
+  if depth == 0 { return Node(null, null) }
+  return Node(tree(depth - 1), tree(depth - 1))
+}
+fn countNodes(node: Node): int {
+  var count = 1
+  let left = node.left
+  let right = node.right
+  if left != null { count += countNodes(left) }
+  if right != null { count += countNodes(right) }
+  return count
+}
+fn objects(n: int): string {
+  var sum = 0
+  for i in 1..n { sum += countNodes(tree(14)) }
+  return "{sum}"
+}
+
+// Not every language here has a square root built in, so all of them use this one.
+fn root(x: float): float {
+  var r = x / 2.0 + 0.5
+  for i in 1..12 { r = (r + x / r) / 2.0 }
+  return r
+}
+fn energy(bodies: [Body]): float {
+  var e = 0.0
+  for i, a in bodies {
+    e += 0.5 * a.mass * (a.vx * a.vx + a.vy * a.vy + a.vz * a.vz)
+    var j = i + 1
+    while j < bodies.length {
+      let b = bodies[j]
+      let dx = a.x - b.x
+      let dy = a.y - b.y
+      let dz = a.z - b.z
+      e -= a.mass * b.mass / root(dx * dx + dy * dy + dz * dz)
+      j += 1
+    }
+  }
+  return e
+}
+fn nbody(n: int): string {
+  let bodies = [
+    Body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 39.5),
+    Body(4.8, -1.2, -0.1, 0.6, 2.8, -0.02, 0.037),
+    Body(8.3, 4.1, -0.4, -1.0, 1.8, 0.008, 0.011),
+    Body(12.9, -15.1, -0.2, 1.1, 0.9, -0.01, 0.0017),
+    Body(15.4, -25.9, 0.2, 0.9, 0.6, -0.03, 0.002)
+  ]
+  for step in 1..n {
+    for i, a in bodies {
+      var j = i + 1
+      while j < bodies.length {
+        let b = bodies[j]
+        let dx = a.x - b.x
+        let dy = a.y - b.y
+        let dz = a.z - b.z
+        let square = dx * dx + dy * dy + dz * dz
+        let force = 0.01 / (square * root(square))
+        a.vx -= dx * b.mass * force
+        a.vy -= dy * b.mass * force
+        a.vz -= dz * b.mass * force
+        b.vx += dx * a.mass * force
+        b.vy += dy * a.mass * force
+        b.vz += dz * a.mass * force
+        j += 1
+      }
+    }
+    for a in bodies {
+      a.x += 0.01 * a.vx
+      a.y += 0.01 * a.vy
+      a.z += 0.01 * a.vz
+    }
+  }
+  return "{int(energy(bodies) * 1000000000.0)}"
+}
+
+fn jsonWork(n: int): string fails {
+  var items: [Item] = []
+  for i in 1..n { items.add(Item(i, "item {i}", float(i) + 0.5, ["a{i % 10}", "b"])) }
+  let text = json.text(items)
+  var ids = 0
+  var price = 0.0
+  var tags = 0
+  for item in try json.parse<[Item]>(text) {
+    ids += item.id
+    price += item.price
+    tags += item.tags.length + item.name.length
+  }
+  return "{text.length} {ids} {int(price)} {tags}"
+}
+
+fn main() fails {
+  let n = try int.parse(env("N") ?? "10")
+  let work = env("WORK") ?? "primes"
+  if work == "primes" { print(primes(n)) }
+  if work == "words" { print(words(n)) }
+  if work == "sort" { print(sorting(n)) }
+  if work == "objects" { print(objects(n)) }
+  if work == "nbody" { print(nbody(n)) }
+  if work == "json" { print(try jsonWork(n)) }
+}

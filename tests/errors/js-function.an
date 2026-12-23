@@ -1,0 +1,3 @@
+// expect: cannot be sent to the browser
+page "/" () allow public { let f = (n: int) => n
+  script(js"let b = {{f}}") }

@@ -1,0 +1,8 @@
+// expect: This goes from high to low, so it can never fit
+fn main() {
+  let status = 200
+  match status {
+    499..400 => print("Your mistake")
+    else => print("Other")
+  }
+}

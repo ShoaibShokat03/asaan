@@ -1,0 +1,4 @@
+// expect: cannot be below 0
+fn main() {
+  print(math.pow(2, -1))
+}

@@ -1,0 +1,18 @@
+// Other names for types, also from other files that import each other.
+import { UserId, Bill, Item, next } from "./parts/types.an"
+
+type Check = fn(UserId): bool
+type Maybe = Item?
+
+fn count(ids: [UserId], check: Check): int { return ids.filter(check).length }
+fn show(item: Maybe): string {
+  if item == null { return "none" }
+  return "item {item.id}"
+}
+
+let bill: Bill = { 1: 2.5, 2: 4 }
+print(bill[2] ?? 0)
+print(next(4))
+print(count([1, 2, 3], (id) => id > 1))
+print(show(Item(7)))
+print(show(null))

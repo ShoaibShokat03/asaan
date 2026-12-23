@@ -1,0 +1,10 @@
+// expect: There are two changes with this name
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+change "a" { }
+change "a" { }

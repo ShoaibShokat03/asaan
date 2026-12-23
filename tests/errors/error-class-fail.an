@@ -1,0 +1,4 @@
+// expect: `Note` is not an error, so `fail` cannot use it
+class Note { text: string }
+fn f() fails { fail Note("no") }
+f() catch err { print(err.message) }

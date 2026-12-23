@@ -1,0 +1,5 @@
+// expect: This would run now, and not when something happens
+fn found(key: string) { }
+page "/" () allow public {
+  input("Search", name: "word", onKey: found("a"))
+}

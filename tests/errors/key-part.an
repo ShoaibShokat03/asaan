@@ -1,0 +1,4 @@
+// expect: `text` has nothing called `onKey`
+page "/" () allow public {
+  text("a", onKey: (key) => { })
+}

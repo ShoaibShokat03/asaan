@@ -1,0 +1,3 @@
+// expect: The type of `a` is not known
+const a = null
+print(1)

@@ -1,0 +1,5 @@
+// expect: Write: list.add(item)
+fn main() {
+  var a = [1]
+  a.push(2)
+}

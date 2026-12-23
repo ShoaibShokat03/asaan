@@ -1,0 +1,9 @@
+// expect: This `match` is on the enum `Pay`, so it cannot have this value
+enum Pay { cash
+  card }
+fn main() {
+  match Pay.cash {
+    5 => print("a")
+    card => print("c")
+  }
+}

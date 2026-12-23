@@ -1,0 +1,37 @@
+// Sample 13: ready functions. Reads orders from CSV text and prints a report. See docs/library.md.
+
+class Order {
+  customer: string
+  day: time
+  total: decimal
+}
+
+fn readOrders(text: string): [Order] fails {
+  var orders: [Order] = []
+  for row in (try csv.read(text)).slice(1) {
+    if row.length != 3 { fail "This row needs 3 values: {row}" }
+    let total = row[2].toDecimal()
+    if total == null { fail "\"{row[2]}\" is not a price" }
+    orders.add(Order(row[0], try time.parse(row[1]), total))
+  }
+  return orders
+}
+
+fn main() fails {
+  let orders = try readOrders("""
+    customer,day,total
+    Ali Khan,2026-01-31,1250.5
+    "Sara, the baker",2026-02-02,90
+    Ali Khan,2026-02-14,3000
+    """)
+
+  print("All together: {orders.sum((o) => o.total).money("Rs ")}")
+  for o in orders.sort((o) => o.total, descending: true) {
+    print("{o.day.format("d MMM yyyy").padEnd(12)} {o.customer.padEnd(16)} {o.total.format().padStart(9)}")
+  }
+  for customer, list in orders.groupBy((o) => o.customer) {
+    print("{customer.slug()}: {list.length}, average {math.round(list.sum((o) => o.total) / decimal(list.length), 2)}")
+  }
+  let first = orders.min((o) => o.day)
+  if first != null { print("First order: {first.day.format("EEEE")}. Pay before {first.day.addMonths(1).format("d MMMM")}") }
+}

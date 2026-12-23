@@ -22,6 +22,7 @@ if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Force $payload, "$payload\samples", (Split-Path $Output) | Out-Null
 Copy-Item "$root\build\asaan.exe" $payload
 Copy-Item "$root\GUIDE.md", "$root\AI-GUIDE.md", "$root\RULES.md" $payload
+Copy-Item "$root\docs" "$payload\docs" -Recurse
 # Only samples that this version can run.
 foreach ($s in Get-ChildItem "$root\samples" -Filter *.an) {
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
@@ -65,6 +66,6 @@ if ("$address$key" -match '["\\\r\n]') { throw 'The update settings have charact
 $options = '/nologo', '/warn:4', '/optimize+', '/target:winexe', "/out:$Output", "/win32icon:$work\asaan.ico", "/win32manifest:$PSScriptRoot\setup.manifest",
   "/resource:$work\payload.bin,payload.bin", '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
 if ($Testing) { $options += '/define:TESTING' }
-& $csc $options "$PSScriptRoot\Setup.cs" "$PSScriptRoot\Small.cs" "$work\Config.cs"
+& $csc $options "$PSScriptRoot\Setup.cs" "$PSScriptRoot\Small.cs" "$PSScriptRoot\KeptRuntime.cs" "$work\Config.cs"
 if ($LASTEXITCODE) { throw 'The setup program did not build' }
 "Made $Output, version $Version, $([Math]::Round((Get-Item $Output).Length / 1MB, 1)) MB"

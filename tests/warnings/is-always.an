@@ -1,0 +1,5 @@
+// expect: so `is Dog` is always true
+class Animal { name: string }
+class Dog extends Animal { tricks: int }
+let a = Dog("Rex", 2)
+if a is Dog { print(a.tricks) }

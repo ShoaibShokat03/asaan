@@ -1,0 +1,4 @@
+// expect: This text is too long
+fn main() {
+  print("a".padStart(9223372036854775807).length)
+}

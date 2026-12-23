@@ -1,0 +1,37 @@
+// Sample 24: a chat. Everybody who has the page open sees each message at once.
+// Run it, and open http://localhost:8080 in two windows.
+
+socket "/chat" (message: string) allow public {
+  open { send("Welcome to the chat") }
+  message {
+    let clean = message.trim()
+    if clean != "" && clean.length <= 300 { sendAll(clean) }
+  }
+  close { log.info("Somebody left") }
+}
+
+page "/" () allow public {
+  title("Chat")
+  heading("Chat")
+  raw(html"""
+    <ul id="list"></ul>
+    <form id="form">
+      <input id="text" aria-label="Message" maxlength="300" placeholder="Write a message" autocomplete="off">
+      <button>Send</button>
+    </form>
+    """)
+  script(js"""
+    const chat = new WebSocket(location.origin.replace("http", "ws") + "/chat")
+    const text = document.getElementById("text")
+    chat.onmessage = (event) => {
+      const line = document.createElement("li")
+      line.textContent = event.data
+      document.getElementById("list").append(line)
+    }
+    document.getElementById("form").onsubmit = (event) => {
+      event.preventDefault()
+      chat.send(text.value)
+      text.value = ""
+    }
+    """)
+}

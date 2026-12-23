@@ -1,0 +1,7 @@
+// expect: Two calls in one `all` cannot use the same `c`
+class Counter { var count: int = 0 }
+class Box { counters: [Counter] }
+async fn f(c: Counter): int { return c.count }
+async fn g(c: Box): int { return c.counters.length }
+let c = Box([Counter()])
+let (a, b) = await all(f(c.counters[0]), g(c))

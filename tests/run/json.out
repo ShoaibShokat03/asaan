@@ -1,0 +1,27 @@
+[1,2] "a\"b" {"a":1.5} true
+null
+{"id":1,"name":"Pen","price":"2.5","note":null,"shape":"dot","tags":["new"]}
+["dot",{"circle":{"size":1.5}},{"named":{"name":"x","tag":null}}]
+7 Tea 1.5 - dot ["new"] hidden
+3 Cup 0.1 n circle(2) [] hidden
+[1, null, 3]
+{"a": [true], "b": []}
+{1: 0.1, -2: null}
+{blue: 1}
+[dot, circle(2), named("n", null)]
+0
+5
+x
+-
+{"value":1,"children":[{"value":2,"children":[{"value":3,"children":[]}]},{"value":4,"children":[]}]}
+`name` is missing
+`id` must be a whole number, but it is text
+`id` must be a whole number, but it is a number that does not fit
+`name` must be text, but it is null
+`tags[1]` must be text, but it is a whole number
+`shape` must be a choice of `Shape`
+`shape` must be a choice of `Shape`
+`shape.circle.size` is missing
+The JSON must be an object, but it is a list
+true
+`[1].children[0].value` is missing

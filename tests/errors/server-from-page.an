@@ -1,0 +1,2 @@
+// expect: `from` is only for an `api`
+page "/a" () allow public from any { }

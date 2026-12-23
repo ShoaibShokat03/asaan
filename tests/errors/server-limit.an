@@ -1,0 +1,2 @@
+// expect: Expected `per`
+api GET "/a" () allow public limit 10 minutes { }

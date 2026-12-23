@@ -1,3 +1,0 @@
-// expect: cannot be used as a value yet
-async fn load(): int { return 1 }
-let f = load

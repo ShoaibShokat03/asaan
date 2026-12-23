@@ -1,0 +1,4 @@
+// expect: string
+fn main() {
+  print("a".padStart("2"))
+}

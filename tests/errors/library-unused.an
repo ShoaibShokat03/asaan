@@ -1,0 +1,5 @@
+// expect: `reverse` gives a new list
+fn main() {
+  let a = [1]
+  a.reverse()
+}

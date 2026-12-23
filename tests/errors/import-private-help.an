@@ -1,0 +1,2 @@
+// expect: Write `export` before it on line 2 of parts/lib.an
+import { closed } from "./parts/lib.an"

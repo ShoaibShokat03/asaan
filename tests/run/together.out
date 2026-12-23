@@ -1,0 +1,18 @@
+start slow
+start fast
+ready fast
+ready slow
+slow 80 fast
+start t5
+ready t5
+12 t5 6
+a
+b
+start lost
+ready lost
+c
+public: one is not good
+6
+32
+never shown 0
+one is not good!

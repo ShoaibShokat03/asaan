@@ -1,0 +1,10 @@
+// expect: `Json` cannot go to the browser
+server fn load(): Json fails allow public { return try json.read("1") }
+page "/" () allow public {
+  state name = ""
+  button("Load", onClick: async () => {
+    let data = await load() catch err { return }
+    name = "x"
+  })
+  text(name)
+}

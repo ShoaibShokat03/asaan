@@ -1,0 +1,2 @@
+// expect: `bytes` cannot be shown as text
+print("Salam".toBytes())

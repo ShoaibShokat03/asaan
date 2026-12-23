@@ -1,0 +1,4 @@
+// expect: The pattern `a(b` is not correct: a `(` is not closed
+fn main() {
+  print("a".matches("a(b"))
+}

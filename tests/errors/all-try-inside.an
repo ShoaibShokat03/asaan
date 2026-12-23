@@ -1,0 +1,3 @@
+// expect: Write only the call here
+async fn f(): int fails { return 1 }
+let (a, b) = try await all(try f(), f())

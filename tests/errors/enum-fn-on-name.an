@@ -1,0 +1,8 @@
+// expect: `label` is a function of the choices of `Size`
+enum Size {
+  small
+  large
+  fn label(times: int): string { return match this { small => "S"
+    large => "L" } }
+}
+print(Size.label(1))

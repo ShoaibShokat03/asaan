@@ -1,0 +1,9 @@
+ok    at the same time
+ok    transactions wait for each other
+ok    a failed one is undone, and stops the others
+ok    all in a transaction
+  line 56: stopped with an error: Position 4 is not in this list. Its positions are 0 to 0
+FAIL  a mistake in one of them
+ok    nothing is left of it
+
+5 passed, 1 failed

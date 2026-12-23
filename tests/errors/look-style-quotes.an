@@ -1,0 +1,3 @@
+// expect: Write it without quotes: style: card
+style card { gap: 1 }
+page "/" () allow public { box(style: "card") { } }

@@ -1,0 +1,6 @@
+// expect: `y` is never used
+let f = (x: int) => {
+  let y = x
+  return x
+}
+print(f(1))

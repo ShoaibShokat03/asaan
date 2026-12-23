@@ -1,0 +1,3 @@
+class Person { id: int }
+table people of Person { id: auto }
+export fn b() { }

@@ -12,8 +12,12 @@ easier to read, and easier for AI tools to write correctly.
 - Using a name that was never declared is an error, so typing mistakes are caught.
 - A name can only be declared once in the same place, and inner blocks cannot reuse it.
 - Code outside functions runs from top to bottom, so `print("Hello")` alone is a full program.
+  `try` works there too: an error that nobody handles stops the program with its message and line.
   Bigger programs can start at `fn main()` instead, but not both. Functions do not see names made
-  outside them; give them as inputs. Web apps have pages.
+  outside them, except constants; give them as inputs. Web apps have pages.
+- `const maxItems = 50` outside functions is a fixed value that every function in the file can use. Write `export const` to use
+  it in other files. It holds only plain values: numbers, text, lists, maps, choices of an `enum`, sums of these, and other
+  constants. It cannot call a function.
 
 ```js
 let name = "Ali"
@@ -33,11 +37,14 @@ You must write them for function inputs, function results and class fields.
 | `decimal` | Exact number, for money. Keeps 12 digits after the point |
 | `bool` | `true` or `false` |
 | `string` | Text (UTF-8) |
-| `bytes` | Raw data |
+| `time` | One moment, such as `time.now()` |
+| `bytes` | Raw data, such as a photo |
 | `[int]` | List of int |
+| `Set<int>` | Set of int: each value is in it once |
 | `{string: int}` | Map from string to int |
 | `string?` | Text or `null` |
 | `fn(int): string` | A function |
+| `Page<string>` | A class made for one type, see 8 |
 
 - No hidden conversion. `"5" + 1` is an error. Use `"{5 + 1}"` or `int.parse("5")`.
 - To change number types, write it: `decimal(count)`, `float(count)`.
@@ -46,12 +53,20 @@ You must write them for function inputs, function results and class fields.
 - `7 / 2` is `3.5`. For whole numbers use `div(7, 2)`, which is `3`.
 - `int(9.7)` drops the part after the point and gives `9`. `%` gives the remainder of two ints.
 - Dividing by zero is an error, for every number type.
+- `1_000_000` is the same number as `1000000`.
+- `type UserId = int` outside functions gives a type another name. It is not a new type: a `UserId` is still an `int`.
+- `bytes` is not text. `data.length` counts bytes, `"Salam".toBytes()` makes bytes from text, and `try data.toText()` makes text
+  and fails when it is not real text. Read and save them with `file.readBytes` and `file.writeBytes`. They cannot be shown,
+  and they cannot go into JSON, the database or the browser.
 - `div(-7, 2)` is `-3`, and `-7 % 2` is `-1`.
 - A `decimal` holds up to about 170000000000000000000000000. Results round to 12 digits, and an
   exact half goes to the even digit. In JSON a decimal is text, so it stays exact.
 - A `float` result that is too big, or not a number, is an error.
 - In the browser, an `int` can only be exact up to 9007199254740991. A bigger one is an error
   there, never a wrong number.
+- `math.round`, `format` and `money` round an exact half away from zero: `2.5` gives `3`, as people expect.
+- A `time` is the same moment everywhere. Its year, day and hour are in UTC, unless you give a `zone`.
+  Times can be compared. To change one, use functions such as `start.addDays(7)`.
 - Conditions must be `bool`. Operators are `&&`, `||` and `!`.
 - `==` compares text, lists and maps by content. Two class objects are equal only if they
   are the same object.
@@ -64,7 +79,7 @@ You must write them for function inputs, function results and class fields.
 - `"""` starts and ends text with many lines. The spaces before the closing `"""` are removed
   from every line.
 - A word before the text gives it a special, safe meaning: `sql"..."`, `html"..."`,
-  `css"..."`, `js"..."`. Values put inside are made safe for that language.
+  `css"..."`, `js"..."`. Values put inside are made safe for that language. `t"..."` gives the text in the language of the page, see 15.
 
 ## 4. Functions
 
@@ -80,8 +95,16 @@ greet("Ali", polite: true)
 - Short functions: `(x) => x * 2`, or `() => { ... }` for many lines.
 - A short function gets its own copy of the `let` names around it. It cannot change a `var`
   outside, except `state` on a page.
-- `async` and `fails` are part of a function type: `async fn(int): string fails`.
+- `async` and `fails` are part of a function type: `async fn(int): string fails`. A normal function
+  can be used where an async or failing one is wanted, but not the other way round.
+- Functions are values: keep them in a name, a field or a list, and give them to other functions. A
+  short function that waits starts with `async`, like `async () => { ... }`. One that is kept in a
+  name fails when it uses `try`. The values that it uses stay alive as long as it does.
+- To remember something that changes, use a `var` field of an object, which is shared.
 - `if` and `match` can give a value. There is no `a ? b : c`.
+- A function can work for many types: `fn firstOr<T>(items: [T], other: T): T { ... }`. `T` is worked out from the inputs, or
+  written: `firstOr<int>([], 0)`. The name starts with a capital letter, and there can be more: `<K, V>`.
+- `<T: Shape>` allows only types that have the interface or class `Shape`, so its functions can be used.
 
 ## 5. Lists, maps and loops
 
@@ -91,7 +114,14 @@ greet("Ali", polite: true)
 - `text.length` counts characters, not bytes, everywhere.
 - A loop goes over the list as it was at the start.
 - `for x in list`, `for i, x in list`, `for key, value in map`, `for i in 1..10` (includes 10).
+- `for i in 0..100 step 5` takes bigger steps.
+- `items[1..3]` is a new list with the items at positions 1, 2 and 3.
+- `[...first, ...second]` makes a new list from others. Single items can stand between them: `[...first, 5]`.
+- `Set([1, 2, 2])` keeps each value once. It has `add`, `has` and `length`, and it works in a loop.
 - `while condition { }`, `break`, `continue`.
+- Ready functions such as `sort`, `find`, `groupBy`, `slug` and `format` are in docs/library.md. There is
+  one name for one thing. A name from PHP or JavaScript that is not used here gives an error with the right one.
+- `sort`, `reverse`, `slice`, `unique` give a new list. `add`, `insert`, `addAll`, `remove` change it.
 - `break` and `continue` cannot be used in a loop's own condition or range.
 
 ## 6. Null
@@ -115,6 +145,12 @@ it to a `let` first. To see if a map has a key, use `map.has(key)`.
   - `f() catch 0` uses another value.
   - `f() catch err { ... }` handles it. If a value was needed, the block must end with
     `return`, `fail`, `break` or `continue`.
+- An own error can carry values: `error OutOfStock { product: string  left: int }`, one field on each line. It is made with
+  `fail OutOfStock("Not enough pens", product: "Pen", left: 2)`. The message always comes first.
+- `if err is OutOfStock { ... }` asks which error it is. Inside the `{ }`, `err.product` and `err.left` can be used.
+- Visitors never see the message of an own error. Only `PublicError` is shown to them.
+- `try { ... } catch err { ... }` handles every error of the lines inside, also of `fail`. These lines need no `try` of
+  their own. There is no `finally`: write that code after the block. Parts of a page cannot be inside it.
 - Ignoring a possible error does not compile.
 - Every error has a `message` and a `kind`: `public`, `badInput`, `signedOut`, `notAllowed`, `network`
   or `server`. `network` means the work may or may not have happened.
@@ -135,20 +171,46 @@ let user = User("Ali")
 ```
 
 - The inputs of `User(...)` come from its fields, in order. There is no constructor to write.
+- `user with { name: "Ali" }` is a new object with the same fields, except the ones that you write.
+- `let { name, age } = user` takes fields out of an object. The names must be names of fields.
+- `get area: int { return this.width * this.height }` is a field that is worked out when it is read: `box.area`, without `( )`.
+  It cannot be set, and it is not an input of the class.
+- `static fn square(size: int): Box { ... }` is called on the class: `Box.square(3)`. It has no `this`.
 - Fields cannot change unless marked `var`.
 - `private` fields and functions are only for use inside the class.
   A private field without a default is still given when the object is made.
-- `secret` is part of the type. Anything made from a secret is also secret. It cannot go into
-  normal text, logs, JSON or the browser. Only functions such as `auth.check` accept it, or
-  `reveal(x)`, which works only on the server.
+- A `secret` field can only go to `auth.check` and to the database. It cannot be copied, compared or
+  shown, and JSON leaves it out.
 - `extends` takes one parent, whose fields come first. `override` is required to replace a
   parent's function, and `super.name()` calls the parent's one.
 - `interface` lists functions a class must have. A class can use many: `implements A, B`.
+- `if shape is Circle { ... }` asks if an object is of this class. Inside the `{ }`, the fields of `Circle` can be used.
+- A class can hold any type: `class Page<T> { ... }` with a field `items: [T]`. Then `Page<string>` and `Page<int>` are two different
+  types. Interfaces, enums, errors and parents cannot have types in `< >`.
 
 ## 9. Choices
 
-`enum` is one of several choices, and a choice can carry data. `match` must handle every
-choice, so adding a new one shows you every place to update.
+`enum` is one of several choices, and a choice can carry data. For an enum, `match` must handle every
+choice and has no `else`, so adding a new one shows you every place to update.
+
+A choice can have a condition: `card(name) if name != "" => ...`. The choice still needs a line without a condition after it,
+for all other values. An enum can have functions after its choices, with `match this { ... }` inside, and `Size.all` is the
+list of its choices when none of them carries data.
+
+`match` also works with numbers, text and other plain values:
+
+```js
+let message = match status {
+  200 => "OK"
+  400..499 => "Your mistake"
+  500, 503 => "Server problem"
+  else => "Unknown"
+}
+```
+
+- `else` is required here, and it is the last line.
+- `400..499` includes both ends. A line can have more values, with `,` between them, and names of constants.
+- The same value in two lines is an error.
 
 ## 10. Memory
 
@@ -171,12 +233,28 @@ choice, so adding a new one shows you every place to update.
   be given the same object if it has `var` fields.
 - A cancelled task stops at its next `await`, and its open database changes are undone.
 - Starting async work and forgetting to await it does not compile.
+- `sleep(ms)`, `http.get`, `http.post`, `http.put` and `http.delete` wait without holding up other visitors.
+- While serving a visitor, `http` refuses this computer and private networks, unless the code itself
+  names the server.
+- `map`, `filter` and `sort` do not wait. Use a loop for work that needs `await`.
 
 ## 12. Files and modules
 
-- `export` shares something from a file. `import { User } from "./user"` uses it.
-- Always available: `print`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`.
+- `export` shares something from a file. `import { User } from "./user.an"` uses it.
+- A path starts with `./` (the folder of this file) or `../` (the folder above it). It can never
+  leave the folder of the main file, also not through a link.
+- Always available: `print`, `ask`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
+  `random`, `hash`, `base64`, `url`, `csv`, `cache`, `email`, `program`.
+- `program.args` is the list of words after the name of the program when it was started.
+- `try json.parse<Settings>(text)` reads JSON into a class. `try json.read(text)` reads JSON of any shape:
+  `data["user"]["name"].text` is the text, or `null` when it is not there.
+- `ask("Your name? ")` shows a question and gives one line from the keyboard, a file or another
+  program, as text. When the input has ended, the program stops with an error. Not for a `page`, an
+  `api` or a test.
 - `test "name" { expect(1 + 1 == 2) }` can be written in any file.
+
+- `asaan check` and `asaan build` also show warnings: names that are never used, and code that never
+  runs. A name that starts with `_` gives no warning.
 
 ## 13. Web: who can use it
 
@@ -187,20 +265,55 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 | `allow public` | Anyone |
 | `allow user` | Signed-in people. The code gets `user` |
 | `allow role("admin")` | People with that role. The code gets `user` |
+| `allow token` | Programs that send a login token. The code gets `user`. Only for an `api` |
 
 - A signed-out visitor to a protected page goes to `/login`.
 - The app marks one class as its account type by naming it `User`.
   To use `allow role(...)`, that class needs a `role` field.
-- `allow` checks who the person is. The code must still check that the data belongs to them.
-- An `api` uses a token in the `Authorization` header, not cookies, unless it says so.
+- After signing in, the visitor comes back to the page they wanted. An `api` answers 401, and 403 for a wrong role.
+- `allow` checks who the person is. A table can say who owns each row: `userId: owner`. Then every SQL
+  command on that table must have `user_id = {user.id}` after `where`, or say `anyUser: true`, and
+  `db.insert` fills in the owner. Otherwise it does not compile.
+- An `api` with `allow user` uses the login cookie. Calls that change something must come from a page of
+  this site.
+- Mobile apps and other programs use a token. `try await auth.token(email, password, days: 30)` checks the password and gives one,
+  and the program sends it as `Authorization: Bearer ...` to an `api` with `allow token`.
+- `group "/admin" allow role("admin") { ... }` gives one rule to every page and api inside it. Their addresses start with `/admin`,
+  and they leave out `allow`.
 
 ## 14. Web: server and browser
 
 - `page "/notes/{id}" (id: int) allow user { ... }` is a page.
 - `api GET "/api/notes" (): [Note] fails allow user { ... }` is for other programs. It sends JSON.
+- Decided by the user: for a small object that is written at once, the result type is `json`:
+  `api GET "/test" (): json allow public { return { "text": "hello", "count": 5 } }`. This is the only form:
+  there is no `json(...)` function, and the `:` is always needed. The values may have different types, but `json`
+  is not a type for variables or functions. Private fields stay out. Named classes stay the recommended way.
+- Inputs of an `api` can have rules after the type: `name: string min 2 max 50`, `email: string email`. The visitor
+  gets all mistakes at once, and a form can show them with `mistake("name")` and `sent("name")`.
+- After `allow public`: `limit 10 per minute`, and `from "https://shop.example.com"` for scripts of another website.
+- A file from a visitor is an input of type `Upload`. It must say which kinds are allowed: `photo: Upload max 5 mb only ".jpg .png"`.
+  `try await photo.save("uploads")` picks a random name. `sendFile("uploads", file)` can only reach files inside that folder.
+- `messages.listen("room")` keeps the connection open, and `messages.send("room", text)` sends to all who listen.
+- `socket "/chat" (message: string) allow user { open { } message { } close { } }` is a WebSocket: messages go both ways while the
+  page is open. `send(text)` answers this visitor, and `sendAll(text)` goes to everybody on this address.
+- `api GET "/numbers" (): stream allow public { await send("1") }` sends its answer in parts, while it is still working.
+- `try await email.send(to: ..., subject: ..., text: ...)` sends an email through your own mail server.
+- `try await cache.get("top", minutes: 10, () => loadTop())` works something out once, and gives the same answer for 10 minutes.
+  The cache is in memory and all visitors share it: never keep the data of one person under a name that others use too.
+- `job name(inputs) retry 3 { }` is work for the background. `name.add(...)` puts it in the queue, a table in the database.
+  It needs a website. A job can run twice when the program stops in the middle. `job name() every "1 day" { }` starts by itself.
+- `webhook "/path" (event: Payment) secret env("NAME") { }` gets messages from other systems. The signature is checked first, and a
+  message that comes twice runs once. `from stripe`, `from github` or `from "X-Header"` says how it is signed. It has no `allow` and no result.
+- `every 1 hour { }` runs in the website itself. It cannot answer a visitor, and its errors go to the window.
+- `status(...)`, `header(...)`, `sendText(...)`, `sendCsv(...)`, `cookie` and `visitor` work only inside a visit.
 - `server fn` runs on the server, but browser code can call it with `await`. It is always async.
-  From the browser the call can always fail, because the internet can drop, so it needs `try` or `catch`.
-  Such a call is never repeated by itself.
+  From the browser the call can always fail, because the internet can drop, so it needs `catch`.
+  Such a call is never repeated by itself. `err.kind` is `PublicError`, `Error`, `network`, `signedOut`,
+  `notAllowed`, `badInput` or `oldPage`.
+- Code on the server can only call a `server fn` with `allow user` from a page or api with the same rule.
+- Only pages of this website can call a `server fn`. Each call carries a header that other websites cannot send.
+- A page sends the browser only the values that its code there uses, and never `private` or `secret` fields.
 - Before a `server fn` or `api` runs, the server checks the size, where the request came from,
   `allow`, and every input: missing or extra values, wrong types, numbers out of range, broken
   text, and lists or text that are too long. An object from the browser proves nothing: its `id`
@@ -223,19 +336,28 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 
 - Changing a list or map in `state`, at any depth, updates the screen. Copies made before keep the
   old values, and changing a copy does not change the state.
+- They come at the top of a `page` or `view`, before the first part of the screen.
+- A page without `state` and events has no JavaScript at all.
+- An `int` in the browser goes up to 9007199254740991. A larger one is an error, never a wrong number.
 - `computed` cannot change state or wait. `load` waits by itself. If it fails, the page shows the
   error page, unless you write `catch`.
 - While an async event is running, the same event is ignored, so a double click is safe.
 - Screen parts such as `text` and `input` are only special inside `page` and `view`.
-
 - Changing a `var` field of an object held in state also updates the screen.
 - `for item in items by item.id { }` tells the screen how to follow each item.
 - Built-in screen parts: `column`, `row`, `box`, `heading`, `text`, `button`, `link`,
   `input`, `checkbox`, `image`, `form`.
 - `input`, `checkbox` and `image` must have a `label`, for people who use screen readers.
 - `bind: x` connects an input to a state both ways.
-- Events such as `onClick` take a normal or an async function.
+- Events such as `onClick` take the name of a function, or `() => ...`. `onClick: add()` does not compile.
+- A `layout` cannot have `state` or events. The pages inside it can.
 - `goTo("/path")` opens another page.
+- `onKey: (key) => { ... }` runs for each key in an input, with names such as `"Enter"` and `"Escape"`.
+- `box(draggable: item.id, onDrop: (id) => move(id))` can be dragged, and gets the `id` of what is dropped on it.
+- `timer 1000 { ... }` in a page or view runs every 1000 milliseconds while the page is open.
+- `translate "ur" { "Welcome" => "خوش آمدید" }` holds the words of one language, and `t"Welcome"` shows the one for the language of the
+  page. A text without a translation is shown as it is written.
+- `offline "/notes"` keeps that page in the browser, so it also opens without internet.
 
 ## 16. Web: styling
 
@@ -253,11 +375,30 @@ style card {
 
 - Use it with `box(style: card)`, or give single values such as `column(gap: 2)`.
 - Size numbers are steps of 4 pixels, so `padding: 4` is 16 pixels.
+- Themes and styles belong to the whole program, so they are not exported or imported.
+- Colors are written for light mode, and the dark ones are made from them. Letters that are hard to
+  read on their background do not compile.
+- Every page uses the same ready parts, such as `card`, `grid`, `menu`, `tabs`, `dialog`, `table` and
+  `chart`. They need no JavaScript. The list is in `docs/look.md`.
+- `language("ur")` sets the language of the page, and with it the direction. `darkMode()` is a switch.
 - Plain web code still works: `raw(html"...")`, `stylesheet(css"...")`, `script(js"...")`.
 - In `html"..."`, a value can only be normal text or inside a quoted attribute. Links allow only
   `https`, `http`, `mailto` and your own pages. Values inside `<script>`, `<style>` or `onclick` do
-  not compile. In `js"..."` a value becomes safe JSON. In `css"..."` it can only be a number, size
+  not compile. Without quotes, `disabled={busy}` leaves the attribute out for `null` and `false`.
+- Fixed code in `<script>`, `<style>` and `style="..."` works as it was pasted: `{ }` is normal there, and
+  Asaan moves it to a file. `onclick="..."` does not compile: use an `id` and `.onclick = `.
+- In `css` and `js`, `{ }` and `\` are normal, so code can be pasted. A value is `{{x}}`.
+  In `js"..."` a value becomes safe JSON. In `css"..."` it can only be a number, size
   or color.
+
+## 16b. Web: around the pages
+
+- `layout (content: html, title: string, path: string) { }` goes around every page. Only `content` is needed.
+- Files in the folder `public` are sent to visitors, never `.env`, `.an` or a database. `asaan build` puts them
+  inside the program. A page with exactly that address comes first, then a file, then a page with `{inputs}`.
+- In a page or layout: `description`, `canonical`, `shareImage`, `language`, `noIndex()`, `jsonLd(object)`.
+- `sitemap { return ["/notes/1"] }` adds addresses to the automatic `/sitemap.xml`.
+- `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500).
 
 ## 17. Security by default
 
@@ -269,9 +410,11 @@ style card {
 - `auth.hash` and `auth.check` use a strong, slow password method. `auth.check` accepts
   `null` and takes the same time, so sign-in does not reveal which emails exist. Repeated wrong
   sign-ins are slowed down.
-- `env.secret("KEY")` gives a value that cannot be printed, logged or sent to the browser.
+- The saved password must be a `secret` field. When it changes, all older sessions of that user end.
+- `auth.signIn` and `auth.signOut` work only in a `server fn`, or in an `api` that is not GET.
+- Planned: `env.secret("KEY")` gives a value that cannot be printed, logged or sent to the browser. Until then, use `env("KEY")`.
 - Encryption uses a trusted library such as OpenSSL, never our own.
-- Packages are locked and checked, and must ask to use files or the network.
+- Planned: packages are locked and checked, and must ask to use files or the network.
 
 ## 18. Databases: SQLite, MySQL and PostgreSQL
 
@@ -283,7 +426,9 @@ DATABASE_URL=mysql://user@host/app
 DATABASE_URL=postgres://user@host/app
 ```
 
-- The password comes from `env.secret`, never from the code.
+- The password comes from `env`, never from the code.
+- `DATABASE_URL`, `DATABASE_PASSWORD`, `PORT` and `HOST` may also be in the file `.env`. A value of the
+  system wins.
 - A `table` says how a class is stored. The compiler writes the right SQL for each database:
 
 ```js
@@ -293,20 +438,39 @@ table users of User {
 }
 ```
 
-- Every table has exactly one `auto` field, its id. Text that is `unique` needs a `max` of 768 or less.
+- Every table has exactly one `auto` field, its id. Text that is `unique` needs a `max` of 768 or less. When an insert breaks the `max` or `unique`,
+  the visitor gets 400 with the name of the input; in a visit without inputs it is a mistake of the program (500).
 - Field `passwordHash` becomes column `password_hash`.
 - `db.insert<User>(email: email, ...)` adds a row and returns it, with its new id. A wrong
   field name does not compile.
 - `db.one<User>(sql"...")` gives one row or `null`. More than one row is an error. `db.all` gives a list. `db.run` gives nothing back.
-- `db.transaction` runs several changes together: all of them happen, or none.
-  A transaction cannot start inside another one.
+- `db.one<User>(id)` finds a row by its id. `db.update<User>(id, name: name)` and `db.delete<User>(id)`
+  give the number of rows. Instead of the id, a condition is possible: `sql"done = {true}"`. One of
+  them is always needed, so nobody changes every row by mistake. `db.run` refuses `update` and
+  `delete` without `where`.
+- `db.count<User>()` and `db.sum<Order>("price", sql"user_id = {id}")` give one number.
+- `db.all<Item>(sql"...", sort: sort, sortable: ["name", "price"], page: page, size: 20)` sorts by what a
+  visitor chose, but only by the fields in `sortable`.
+- For a table with an `owner`, commands without SQL use only the rows of `user`. Conditions must name the
+  owner themselves, and `anyUser: true` is the only way around it.
+- `where id in {ids}` takes a list, so related rows need one command and not one for each row.
+- `db.transaction { ... }` runs several changes together: all of them happen, or none. It is undone
+  when something in it fails or stops. A transaction inside another one joins it: when the inner one
+  fails, the outer one cannot be saved.
+- Commands of different visitors run at the same time, on up to 4 connections. An open transaction keeps its
+  connection, also for the calls in `await all` inside it, and is undone when the visit is stopped.
+- Lists, maps, classes and enums in a table are saved as JSON. An enum with only names is saved as its name.
+- A field with `now` is filled with the time when the row is made.
+- The names of tables and columns in `sql"..."` are compared with the tables while compiling. A name
+  in double quotes is not checked.
 - Add up decimals with `db.sum`, which is exact on all three. SQLite cannot compare decimals that
   are calculated inside SQL, such as `price * qty > 10`, so do that calculation in your program.
-- Changes to tables are saved as numbered files that you can read before they run. Nothing
-  that deletes data runs without your approval.
+- When a class changes, its table changes at the next start: new fields, new names (`was`), rules and
+  indexes. A change that could lose data stops the start and says what to write.
+- `change "name" { ... }` is a step for the data of an old database. Each runs once, in order.
 - SQL differs a little between databases. Inside `sql"..."`, use the common part. For special
-  features, write `sql.postgres"..."`, and the app will refuse to start on another database.
-- Every release is tested on all three.
+  features, `sql.postgres"..."` is planned. The app will then refuse to start on another database.
+- SQLite is tested with every release. MySQL and PostgreSQL still need tests on real servers.
 
 ## 19. Left out on purpose
 
@@ -316,5 +480,4 @@ Rust's borrowing rules, multiple inheritance, macros, hidden type conversion, `e
 ## 20. Still to decide
 
 1. How to use existing JavaScript packages from our screens.
-2. How requests share data in memory, for things like live chat.
-3. Whether `let` / `var` feels easy enough, or PHP's `$name` is better.
+2. Whether `let` / `var` feels easy enough, or PHP's `$name` is better.

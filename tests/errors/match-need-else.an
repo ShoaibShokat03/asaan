@@ -1,0 +1,8 @@
+// expect: This `match` needs an `else` for all other values
+fn main() {
+  let status = 200
+  match status {
+    200 => print("OK")
+    404 => print("Not found")
+  }
+}

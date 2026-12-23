@@ -1,0 +1,2 @@
+// expect: must be a function without inputs
+let a = try await cache.get("a", minutes: 1, 5)

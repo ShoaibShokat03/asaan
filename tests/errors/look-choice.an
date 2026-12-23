@@ -1,0 +1,2 @@
+// expect: Did you mean "center"?
+style a { align: "centre" }

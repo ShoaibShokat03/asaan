@@ -1,0 +1,3 @@
+// expect: `bytes` cannot be sent between the browser and the server
+server fn save(photo: bytes) allow public { print(photo.length) }
+page "/" () allow public { button("Save", onClick: () => { await save("a".toBytes()) catch err { } }) }

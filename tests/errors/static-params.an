@@ -1,0 +1,4 @@
+// expect: A class with types in < > cannot have a `static fn`
+class Stack<T> {
+  static fn a(): int { return 1 }
+}

@@ -12,7 +12,7 @@ static long live_blocks, fail_in = -1; // the number of requests until one fails
 
 static void *test_realloc(void *old, size_t size, const char *who) {
   // an_new_text stops the whole program when memory runs out, so it is left alone.
-  if (fail_in >= 0 && strcmp(who, "an_new_text") && fail_in-- == 0) return NULL;
+  if (fail_in >= 0 && strcmp(who, "an_new_text") && strcmp(who, "an_text_memory") && fail_in-- == 0) return NULL;
   size_t before = 0;
   char *p = old ? (char *)old - 16 : NULL;
   if (p) memcpy(&before, p, sizeof before);
@@ -42,6 +42,12 @@ static void test_free(void *old) {
   live_blocks--;
 }
 
+static void *test_calloc(size_t count, size_t size, const char *who) {
+  void *p = test_realloc(NULL, count * size, who);
+  return p ? memset(p, 0, count * size) : NULL;
+}
+
+#define calloc(count, size) test_calloc(count, size, __func__)
 #define malloc(size) test_realloc(NULL, size, __func__)
 #define realloc(old, size) test_realloc(old, size, __func__)
 #define free(old) test_free(old)

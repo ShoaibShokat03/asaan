@@ -1,0 +1,2 @@
+// expect: `Json` cannot be made from JSON
+api POST "/a" (data: Json) allow public { return data }

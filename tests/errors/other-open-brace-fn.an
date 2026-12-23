@@ -1,0 +1,8 @@
+// expect: This `{` has no matching `}`
+fn a() {
+  if true {
+    print("x")
+}
+
+fn b() { a() }
+b()

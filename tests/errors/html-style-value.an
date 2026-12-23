@@ -1,0 +1,3 @@
+// expect: is not a value inside <style>
+fn f(color: string): html { return html"<style>p { color: {color} }</style>" }
+print(1)

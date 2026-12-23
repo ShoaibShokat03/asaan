@@ -1,0 +1,1 @@
+export fn discount(): decimal { return 0.9 }

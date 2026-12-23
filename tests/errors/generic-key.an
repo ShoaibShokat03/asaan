@@ -1,0 +1,3 @@
+// expect: The keys of a map must be `string`, `int`, `bool`, or an enum without data, not `float`
+class B<T> { m: {T: int} }
+fn main() { print(B<float>({}).m.length) }

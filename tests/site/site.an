@@ -49,6 +49,9 @@ api GET "/api/notes/{id}" (id: int): Note fails allow public {
 api GET "/api/none" (): Note? fails allow public { return try await db.one<Note>(sql"select * from notes where id = 0") }
 api GET "/api/all" (page: int = 1, size: int?): [Note] fails allow public { return try await load("{page}{size ?? 0}") }
 api GET "/api/sum" (a: float, b: decimal, c: bool, d: string?): {string: float} allow public { return { "a{c}": a + float(b), d ?? "no": 1 } }
+api GET "/time" (at: time, end: time?): [time?] allow public { return [at.addDays(1), end] }
+page "/day/{at}" (at: time) allow public { raw(html"<b class=\"{at}\">{at.addDays(1)}</b>") }
+api POST "/time" (at: time): string allow public { return at.format("d MMM") }
 api POST "/add" (text: string, price: decimal? = null) fails allow public {
   let api = 5
   try await db.insert<Note>(text: "{text}{api}", price: price)
@@ -82,7 +85,7 @@ page "/later/{name}" (name: string) allow public {
 let page = 3
 var api = page
 api += 1
-await db.run(sql"delete from users") catch err { print(err.message) }
+await db.run(sql"delete from users where 1 = 1") catch err { print(err.message) }
 print("up {page} {api} {await slow(4)}")
 let first = await db.one<User>(sql"select * from users where id = {page}") catch null
 print(first?.email ?? "none")
@@ -97,12 +100,27 @@ enum Shape {
 }
 api GET "/secret" (): [Secret] allow public { return [Secret("a")] }
 api GET "/shapes" (): {string: Shape?} allow public { return { "a": Shape.circle(1.5), "b": null } }
-api GET "/bad" () fails allow public { try await db.run(sql"delete from nowhere") }
+api GET "/bad" () fails allow public { try await db.run(sql"delete from \"nowhere\" where 1 = 1") }
 page "/bad-page" () allow public {
   heading("before")
-  try await db.run(sql"delete from nowhere")
+  try await db.run(sql"delete from \"nowhere\" where 1 = 1")
 }
 test "site" {
   let n = try await db.insert<Note>(text: "a")
   expect(n.id == 1)
 }
+
+api GET "/file" (path: string): string fails allow public { return try await file.read(path) }
+api GET "/files" (path: string): [string] fails allow public { return try await file.list(path) }
+api GET "/has" (path: string): bool allow public { return await file.exists(path) }
+api POST "/file" (path: string, text: string): string fails allow public {
+  try await file.makeFolder("build/site/up")
+  try await file.write(path, text)
+  return "saved"
+}
+api POST "/remove" (path: string): string fails allow public {
+  try await file.remove(path)
+  return "gone"
+}
+api POST "/json" (text: string): int fails allow public { return (try json.parse<[int]>(text)).length }
+api GET "/env" (): string? allow public { return env("ASAAN_SITE_TEST") }

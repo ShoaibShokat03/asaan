@@ -1,0 +1,2 @@
+// expect: must be plain text
+import { a } from "./{1}.an"

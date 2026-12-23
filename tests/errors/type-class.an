@@ -1,0 +1,3 @@
+// expect: already exists
+type A = int
+class A { x: int }

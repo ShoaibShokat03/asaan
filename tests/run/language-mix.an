@@ -1,0 +1,70 @@
+// Less common mixes of what RULES 1 to 9 promise.
+interface Shape { fn area(): float }
+class Square implements Shape {
+  side: float
+  fn area(): float { return this.side * this.side }
+}
+class Named extends Square {
+  name: string = "square"
+  override fn area(): float { return super.area() + 0.5 }
+}
+enum Payment {
+  cash
+  card(last4: string, limit: decimal)
+}
+class Order {
+  id: int
+  var payment: Payment = Payment.cash
+  var tags: {string: [int]} = {}
+  var note: string? = null
+}
+fn show(p: Payment): string {
+  return match p {
+    cash => "cash"
+    card(last4, _) => "card {last4}"
+  }
+}
+fn find(orders: [Order], id: int): Order? {
+  for order in orders { if order.id == id { return order } }
+  return null
+}
+
+let shapes: [Shape] = [Square(2.0), Named(3.0), Named(1.0, name: "small")]
+print(shapes.map((s) => "{s.area()}").join(" "))
+let orders = [Order(1), Order(2, payment: Payment.card("1234", limit: 9.5))]
+print(orders.map((o) => show(o.payment)).join(", "))
+print(find(orders, 2)?.id ?? 0)
+print(find(orders, 9)?.note ?? "none")
+let order = find(orders, 1)
+if order != null && order.note == null {
+  order.note = "hello"
+  order.tags["a"] = [1]
+  order.tags["a"] = (order.tags["a"] ?? []).filter((n) => n > 5)
+  order.tags.set("b", [2, 3])
+  print("{order.note ?? ""} {order.tags}")
+}
+let copy = orders[0].tags
+orders[0].tags["c"] = []
+print("{copy.length} {orders[0].tags.length}")
+var grid = [[1, 2], [3, 4]]
+grid[1][0] += 10
+print("{grid} {grid == [[1, 2], [13, 4]]}")
+let ready = true
+print(div(-7, 2))
+print(-7 % 2)
+print(int(9.7))
+print(7 / 2)
+print(if ready { decimal(7) / 2 } else { 0.0 })
+let text = """
+  Hello "{"you"}"
+    \{ok}
+  """
+print(text)
+print("\u{41}é😀".length)
+var total: decimal = 0
+for i, price in [0.1, 0.2] { total += decimal(price) * decimal(i + 1) }
+print(total)
+for key, value in { 1: "a", 2: "b" } {
+  if key == 1 { continue }
+  print("{key}{value}")
+}

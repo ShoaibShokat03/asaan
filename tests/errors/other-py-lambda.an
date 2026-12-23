@@ -1,0 +1,2 @@
+// expect: A short function looks like
+let f = lambda x: x

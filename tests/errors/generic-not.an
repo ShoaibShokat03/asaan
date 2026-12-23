@@ -1,0 +1,4 @@
+// expect: `P` has no types in < >
+class P { x: int }
+fn f(p: P<int>): int { return 1 }
+fn main() { print(P<int>(1).x) }

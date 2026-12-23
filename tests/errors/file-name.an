@@ -1,0 +1,2 @@
+// expect: `file` has nothing called `delete`
+try await file.delete("a")

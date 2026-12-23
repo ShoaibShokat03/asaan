@@ -1,0 +1,46 @@
+// Sample 22: sets, easy copies, joining lists, and JSON of any shape.
+
+class Person {
+  name: string
+  age: int
+  city: string = "Karachi"
+}
+
+type Names = [string]
+
+fn main() {
+  // A set keeps each value once
+  var tags = Set(["new", "sale", "new"])
+  tags.add("hot")
+  print("{tags.length} tags, sale: {tags.has("sale")}")
+
+  // A copy with one other value. The first object stays the same
+  let ali = Person("Ali", 30)
+  let older = ali with { age: 31 }
+  print("{ali.age}, then {older.age}")
+
+  // Take the fields out of an object
+  let { name, city } = older
+  print("{name} lives in {city}")
+
+  // Join lists, and take a part of one
+  let first: Names = ["Ali", "Sara"]
+  let second: Names = ["Omar", "Hina"]
+  let all = [...first, ...second, "Zain"]
+  print(all.join(", "))
+  print(all[1..3].join(", ")) // positions 1, 2 and 3
+
+  // Bigger steps, and numbers that are easy to read
+  for i in 0..1_000 step 250 { print(i) }
+
+  // JSON without a class
+  let data = json.read("\{\"user\": \{\"name\": \"Ali\"}}") catch err {
+    print(err.message)
+    return
+  }
+  print(data["user"]["name"].text ?? "no name")
+  print(data["user"]["email"].text ?? "no email")
+
+  // asaan run samples\22-sets-and-copies.an one two
+  for word in program.args { print(word) }
+}

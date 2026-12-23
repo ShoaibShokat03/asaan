@@ -1,0 +1,2 @@
+// expect: The keys of a map must be `string`, `int`, `bool`, or an enum without data, not `bytes`
+fn show(sizes: {bytes: int}) { print(sizes.length) }

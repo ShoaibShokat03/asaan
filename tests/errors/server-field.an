@@ -1,0 +1,2 @@
+// expect: This `api` has no input called `nam`
+api POST "/a" (name: string) fails allow public { fail PublicError("x", field: "nam") }

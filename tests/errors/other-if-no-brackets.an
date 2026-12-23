@@ -1,0 +1,3 @@
+// expect: Put the code of this part between { and }
+let x = 5
+if (x > 1) print(x)

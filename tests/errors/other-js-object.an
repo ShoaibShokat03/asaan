@@ -1,0 +1,3 @@
+// expect: For something with fixed fields, make a `class`
+let user = { name: "Ali", age: 5 }
+print(user.name)

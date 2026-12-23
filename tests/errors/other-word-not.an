@@ -1,0 +1,3 @@
+// expect: Write ! for "not"
+let a = true
+if not a { print("x") }

@@ -1,0 +1,3 @@
+// expect: cannot be made from JSON
+interface I { fn a(): int }
+let a = try json.parse<I>("1")

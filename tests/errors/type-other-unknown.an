@@ -1,0 +1,3 @@
+// expect: Foo
+type UserId = Foo
+fn a(x: UserId) { print(1) }

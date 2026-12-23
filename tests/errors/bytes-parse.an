@@ -1,0 +1,2 @@
+// expect: `bytes` cannot be made from JSON
+let photo = try json.parse<bytes>("1")

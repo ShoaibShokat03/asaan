@@ -1,0 +1,6 @@
+// expect: A function called itself too many times
+async fn f(n: int): int {
+  await sleep(0)
+  return await f(n + 1) + 1
+}
+print(await f(0))

@@ -1,0 +1,12 @@
+// expect: `auth.signIn` needs an answer with a cookie, and here there is none
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+page "/login" () allow public { heading("Sign in") }
+api POST "/in" () fails allow token { try await auth.signIn(user) }

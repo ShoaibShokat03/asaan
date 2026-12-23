@@ -1,0 +1,112 @@
+# The Asaan guide
+
+This is the complete guide to Asaan 0.4.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+
+**New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
+
+**You know PHP or JavaScript?** Start with the [words side by side](words.md).
+
+## The language
+
+1. [Names and values](names.md): `let`, `var`, comments
+2. [Types](types.md): all types, and how to change one to another
+3. [Text](text.md)
+4. [Numbers and decimal](numbers.md): calculating, money
+5. [Choices](choices.md): `if`, `else`, conditions
+6. [Loops](loops.md): `for`, `while`
+7. [Functions](functions.md)
+8. [Return types](return-types.md)
+9. [Lists](lists.md)
+10. [Maps](maps.md)
+11. [Sets](sets.md): each value only once
+12. [Null](null.md): when there is nothing
+13. [Classes](classes.md)
+14. [Copies, and taking values apart](copies.md): `with`, `...`
+15. [Interfaces](interfaces.md), and `is`
+16. [Enums and `match`](enums.md)
+17. [One function or class for many types](generics.md): `<T>`
+18. [Errors](errors.md): `fail`, `try`, `catch`
+19. [Async](async.md): `await`
+
+## Programs
+
+1. [Ready functions](ready-functions.md): text, numbers, lists, random, CSV
+2. [Asking the person at the keyboard](keyboard.md): `ask`
+3. [Files](files.md), and `bytes`
+4. [JSON](json.md)
+5. [Dates and time](time.md)
+6. [Other servers](http.md): `http.get`
+7. [More than one file](imports.md): `import`, `export`
+8. [Settings and secrets](env.md): `env`
+9. [Tests](tests.md)
+10. [Commands](commands.md)
+11. [Asaan in your editor](editor.md)
+
+## Websites
+
+The first steps:
+
+1. [Pages](pages.md)
+2. [Design](design.md): cards, colours, dark mode
+3. [One layout for all pages](layout.md), and search engines
+4. [Forms](forms.md)
+5. [Database](database.md)
+6. [Api](api.md), and [what each return type sends](api.md#what-each-return-type-sends)
+7. [Logins](logins.md)
+8. [Live screens](live-screens.md): pages that change while they are open
+9. [Security](security.md)
+10. [Putting a website online](online.md)
+
+When you need more:
+
+1. [HTML](html.md)
+2. [Pictures, CSS and JavaScript files](own-files.md)
+3. [Uploads](uploads.md)
+4. [Other answers, cookies and limits](server.md)
+5. [Groups](groups.md): many pages with the same rule
+6. [Keys, dragging and timers](keys-and-timers.md)
+7. [More than one language](languages.md)
+8. [Pages without internet](offline.md)
+9. [Settings of a website](settings.md)
+
+Work with others, and in the background:
+
+1. [Jobs](jobs.md)
+2. [Webhooks](webhooks.md)
+3. [Sending email](email.md)
+4. [Cache](cache.md)
+5. [Tokens](tokens.md): logins for phone apps
+6. [Sockets](sockets.md): a chat
+7. [Streams](streams.md): a long answer in pieces
+
+## Coming from HTML, CSS and JavaScript
+
+1. [Coming from HTML](from-html.md)
+2. [Coming from CSS](from-css.md)
+3. [Coming from JavaScript](from-javascript.md)
+
+## Help
+
+- [Error messages and how to fix them](mistakes.md)
+- [PHP and JavaScript words, side by side](words.md)
+
+## How the examples look
+
+Most examples are whole programs. Save one as `hello.an`, and run `asaan run hello.an`. The box after it shows the result.
+
+For websites, a box like this shows what you can visit and what comes back:
+
+```text
+GET /hello/Ali           the method and the address
+200 text/html            the status, and the kind of the answer
+<p>Hello Ali</p>         a part of the page, or the whole JSON
+```
+
+`POST /add text=Milk` means that a form sent this data. The status 200 is good, 303 leads to another page, 400 and 404 are mistakes of
+the visitor, and 500 is a problem in the program.
+
+## What is not ready
+
+- MySQL and PostgreSQL are written, but nobody has used them with a real server.
+- Asaan runs on Windows. Linux and macOS are not possible.
+- Nobody outside the project has checked the security. **Do not use Asaan for a real business yet.** See [Security](security.md#do-not-use-it-for-this-yet).

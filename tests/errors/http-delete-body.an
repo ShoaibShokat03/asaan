@@ -1,0 +1,2 @@
+// expect: `http.delete` is not used correctly
+let a = await http.delete("http://a.example/", "x") catch err { return }

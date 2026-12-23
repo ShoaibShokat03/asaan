@@ -1,0 +1,11 @@
+// expect: This needs a class called `User` with a table
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+fn main() { }

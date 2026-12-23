@@ -1,0 +1,105 @@
+// The parts of logins that sample 12 does not use. run.ps1 visits it.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  secret pin: int? = null
+  role: string = "user"
+}
+table users of User { 
+  id: auto 
+  email: unique, max 255 
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+page "/login" (wrong: bool = false) allow public { heading("Sign in here") }
+page "/" () allow public {
+  let user = try await auth.user()
+  heading("Hello {user?.email ?? "stranger"}")
+}
+page "/secret/{id}" (id: int, tab: string = "") allow user { heading("Secret {id} {tab} for {user.email}") }
+api GET "/api/mixed" (): json allow user { return { "who": user, "all": [user, 1] } }
+api GET "/api/table" () allow user { sendCsv([user], name: "me.csv") }
+api GET "/api/quick" (): string allow user limit 2 per hour { return "quick" }
+api POST "/api/file" (file: Upload only any): string fails allow user { return try await file.save("build/login/files") }
+api GET "/api/file/{name}" (name: string) allow user { sendFile("build/login/files", name) }
+api GET "/api/live" () allow user { messages.listen("user {user.id}") }
+api POST "/api/live" () allow user { messages.send("user {user.id}", json.text(user)) }
+page "/admin" () allow role("admin") { heading("Admin {user.email}") }
+
+api POST "/signup" (email: string, password: string, role: string = "user") fails allow public {
+  let made = try await db.insert<User>(email: email, passwordHash: try await auth.hash(password), role: role, pin: 1234)
+  try await auth.signIn(made)
+}
+api POST "/login" (email: string, password: string) fails allow public {
+  let user = try await db.one<User>(sql"select * from users where email = {email}")
+  let right = try await auth.check(password, user?.passwordHash, login: email)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+api POST "/logout" (all: bool = false) fails allow public { try await auth.signOut(everywhere: all) }
+api GET "/api/me" (): User allow user { return user }
+api GET "/api/admin" (): string allow role("admin") { return "yes" }
+api GET "/api/notes" (): [string] fails allow user {
+  let notes = try await db.all<Note>(sql"select * from notes where user_id = {user.id} and (id > 0 or id < 0)")
+  let names = notes.map((note) => "{user.email}:{note.text}")
+  return names
+}
+api GET "/api/notes/{id}" (id: int): Note? fails allow user {
+  return try await db.one<Note>(sql"select * from notes where id = {id} and user_id = {user.id}")
+}
+api GET "/api/all" (): int fails allow role("admin") {
+  let all = try await db.all<Note>(sql"select * from notes", anyUser: true)
+  return all.length
+}
+api POST "/api/notes" (text: string): int fails allow user {
+  let note = try await db.insert<Note>(text: text)
+  return note.id
+}
+api POST "/api/password" (password: string) fails allow user {
+  let hash = try await auth.hash(password)
+  try await db.run(sql"update users set password_hash = {hash} where id = {user.id}")
+  try await auth.signIn(user)
+}
+// A real program sends the code by email, and never shows it.
+api POST "/forgot" (email: string): string fails allow public {
+  let user = try await db.one<User>(sql"select * from users where email = {email}")
+  if user == null { return "" }
+  return try await auth.resetCode(user)
+}
+api POST "/reset" (code: string, password: string) fails allow public {
+  let user = try await auth.userOfCode(code)
+  if user == null { fail PublicError("This link is too old. Ask for a new one") }
+  let hash = try await auth.hash(password)
+  try await db.run(sql"update users set password_hash = {hash} where id = {user.id}")
+  try await auth.signIn(user)
+}
+api POST "/remove" () fails allow user {
+  try await db.run(sql"delete from notes where user_id = {user.id}")
+  try await db.run(sql"delete from users where id = {user.id}")
+}
+
+test "passwords and codes" {
+  let hash = try await auth.hash("a good password")
+  let user = try await db.insert<User>(email: "a@b.pk", passwordHash: hash)
+  expect(try await auth.check("a good password", user.passwordHash, login: "a@b.pk"))
+  expect(!(try await auth.check("a bad password", user.passwordHash, login: "a@b.pk")))
+  expect(!(try await auth.check("a good password", null, login: "x@b.pk")))
+  let code = try await auth.resetCode(user)
+  let found = try await auth.userOfCode(code)
+  expect(found?.email == "a@b.pk")
+  expect(try await auth.userOfCode("{code}A") == null)
+  try await db.run(sql"update users set password_hash = 'x' where id = {user.id}")
+  expect(try await auth.userOfCode(code) == null)
+  try await db.insert<Note>(userId: user.id, text: "of a")
+  let why = await auth.hash("short") catch "too weak"
+  expect(why == "too weak")
+}

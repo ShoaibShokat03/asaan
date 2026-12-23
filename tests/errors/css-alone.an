@@ -1,0 +1,2 @@
+// expect: `css` can only be used inside stylesheet(...)
+let a = css"a{}"

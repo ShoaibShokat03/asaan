@@ -1,0 +1,9 @@
+// expect: must say which rows
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.update<Note>(text: "a") catch err { }

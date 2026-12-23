@@ -1,0 +1,6 @@
+// expect: `...` inside { } needs a map, but this is `[int]`
+fn main() {
+  let a = [1]
+  let b = { ...a, "x": 1 }
+  print(b)
+}

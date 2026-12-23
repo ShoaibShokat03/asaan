@@ -1,0 +1,2 @@
+// expect: There is no page for 418
+page 418 () allow public { }

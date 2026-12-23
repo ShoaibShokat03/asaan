@@ -1,0 +1,4 @@
+// expect: A time zone is "utc", "local"
+fn main() {
+  print(time.now().hour("Asia/Karachi"))
+}

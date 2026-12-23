@@ -1,0 +1,5 @@
+// expect: `Set` is already part of the language
+class Set<T> { items: [T] }
+fn main() {
+  print(1)
+}

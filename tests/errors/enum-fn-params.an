@@ -1,0 +1,5 @@
+// expect: cannot have types in < >
+enum Size {
+  small
+  fn a<T>(x: T): T { return x }
+}

@@ -1,0 +1,7 @@
+// expect: loose-try.an, line 5
+let name = "{"a"}b"
+let names = [name]
+if names.length > 0 {
+  let x = try int.parse("5x")
+  print(x)
+}

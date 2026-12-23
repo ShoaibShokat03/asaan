@@ -1,0 +1,23 @@
+// A time in a table: saved, sorted and compared.
+class Visit {
+  id: int
+  at: time
+  leftAt: time?
+}
+table visits of Visit { id: auto }
+
+test "times in a table" {
+  let first = time.of(2026, 1, 31, 9)
+  try await db.insert<Visit>(at: first)
+  let second = try await db.insert<Visit>(at: first.addDays(-1), leftAt: first)
+  expect(second.at == first.addDays(-1))
+  expect(second.leftAt == first)
+  let all = try await db.all<Visit>(sql"select * from visits order by at")
+  expect(all.map((v) => v.id) == [2, 1])
+  expect(all[1].leftAt == null)
+  let recent = try await db.all<Visit>(sql"select * from visits where at >= {first}")
+  expect(recent.length == 1)
+  try await db.run(sql"update visits set left_at = {time.of(2027, 1, 1)} where id = {1}")
+  let changed = try await db.one<Visit>(sql"select * from visits where id = {1}")
+  expect(changed?.leftAt == time.of(2027, 1, 1))
+}

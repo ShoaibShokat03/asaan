@@ -1,0 +1,5 @@
+// expect: The first place of this part is missing
+fn main() {
+  let a = [1, 2]
+  print(a[..1])
+}

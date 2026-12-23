@@ -1,0 +1,4 @@
+// expect: Use it like: math.round(number, decimals)
+fn main() {
+  print(math.round(1.5, digits: 2))
+}

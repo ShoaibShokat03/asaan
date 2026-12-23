@@ -1,0 +1,3 @@
+// expect: `slow` takes time
+import { slow } from "./parts/lib.an"
+print(slow(1) catch 0)

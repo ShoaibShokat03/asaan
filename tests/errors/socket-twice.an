@@ -1,0 +1,5 @@
+// expect: `message` is written twice
+socket "/chat" (message: string) allow public {
+  message { sendAll(message) }
+  message { send(message) }
+}

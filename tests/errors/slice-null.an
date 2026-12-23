@@ -1,0 +1,5 @@
+// expect: This may be `null`, so it cannot be used like this
+fn main() {
+  let a: [int]? = null
+  print(a[0..1])
+}

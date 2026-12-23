@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.3.0"
+#define LANG_VERSION "0.4.0"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -54,19 +54,49 @@ typedef struct {
   int pos, len;
 } Loc;
 
+// The text of all files of a program, one after another with a zero between them. So a Loc
+// also says which file it is in.
 typedef struct {
-  const char *path;
+  const char *path; // of the main file
   const char *text;
   int len;
 } Source;
 
+typedef struct {
+  const char *path; // for messages
+  const char *name; // seen from the folder of the main file, such as parts/shop.an
+  int start, end;   // in source.text
+  int *lines, line_count, line_cap; // where each line starts
+} SourceFile;
+
 extern Source source;
+extern SourceFile *files; // the first one is the main file
+extern int file_count;
+int file_of(int pos);
+int add_file(const char *path, const char *name, const char *text, int len);
+
+// Reads a file for `import`. `name` is seen from the folder of the main file. Gives NULL and
+// a `problem` when it cannot be used. The command line sets this.
+typedef const char *(*ReadImport)(const char *name, int *len, const char **problem);
+extern ReadImport read_import;
+extern const char *file_tip; // help for a file that is not there, or NULL. Set by `read_import`
+
 extern Buf error_text;
 extern int error_count;
+extern const char *error_note; // comes after every message, such as "(in firstOr<int>)", or NULL
+// The same errors and warnings one by one, for editors.
+typedef struct { Loc loc; const char *message, *help; bool is_warning; } Problem;
+extern Problem *problems;
+extern int problem_count;
 
-int line_of(int pos);
+int line_of(int pos); // in its own file
+int place_of(int pos); // the line, and which file, in one number for the finished program
 // Reports an error and carries on. `help` may be NULL.
 void error_at(Loc loc, const char *help, const char *fmt, ...) __attribute__((format(AN_PRINTF, 3, 4)));
+// Reports a likely mistake. The program can still run.
+extern Buf warning_text;
+extern int warning_count;
+void warn_at(Loc loc, const char *help, const char *fmt, ...) __attribute__((format(AN_PRINTF, 3, 4)));
 // Reports an error and stops compiling.
 _Noreturn void fatal_at(Loc loc, const char *help, const char *fmt, ...) __attribute__((format(AN_PRINTF, 3, 4)));
 
@@ -76,7 +106,8 @@ enum {
   T_EOF = 256, T_NEWLINE, T_NAME, T_KEYWORD, T_INT, T_FLOAT, T_STRING,
   T_EQ, T_NE, T_LE, T_GE, T_AND, T_OR,
   T_ADD_SET, T_SUB_SET, T_MUL_SET, T_DIV_SET, T_RANGE,
-  T_DEFAULT, T_SAFE, T_ARROW // ?? ?. =>
+  T_DEFAULT, T_SAFE, T_ARROW, // ?? ?. =>
+  T_SPREAD // ...
 };
 
 // Text is a list of parts: plain text, or the place of an expression.
@@ -103,39 +134,53 @@ typedef struct Class Class;
 typedef struct Enum Enum;
 typedef struct Table Table;
 typedef struct Type Type;
+typedef struct LibFn LibFn; // a ready function. See library.h
+typedef struct Constant Constant;
+
+// type UserId = int
+typedef struct { const char *name; Loc loc; bool is_exported; } Alias;
 
 typedef enum {
-  TY_ERROR, TY_NOTHING, TY_NEVER, TY_NULL, TY_BOOL, TY_INT, TY_FLOAT, TY_DECIMAL,
+  TY_ERROR, TY_NOTHING, TY_NEVER, TY_NULL, TY_BOOL, TY_INT, TY_FLOAT, TY_DECIMAL, TY_TIME,
+  TY_GROUP, // what `await all(...)` gives: `inputs` holds the types. Only for: let (a, b) = ...
   // Types from here on are counted, except TY_OPTIONAL when `item` is not.
-  TY_STRING, TY_HTML, TY_LIST, TY_MAP, TY_CLASS, TY_ENUM, TY_FN,
+  TY_STRING, TY_HTML, TY_BYTES, TY_LIST, TY_MAP, TY_SET, TY_CLASS, TY_ENUM, TY_FN,
   TY_OPTIONAL, // `item` or null. Counted when `item` is
-  TY_NAMED     // a name that is not matched with its class or enum yet
+  TY_NAMED,    // a name that is not matched with its class or enum yet
+  TY_PARAM,    // the T of fn first<T>(...). Every copy of the function has a real type in its place
+  TY_GENERIC   // Page<string>, before its class is made. base: "Page". inputs: the types in < >
 } TypeKind;
 
 // There is only one Type for each type, so they can be compared with ==.
 struct Type {
   TypeKind kind;
   const char *name;
-  Type *item, *key; // list and map: what is inside. Optional: the type without `?`
+  Type *item, *key; // list, set and map: what is inside. Optional: the type without `?`
   Type **inputs;    // functions
   int input_count;
   Type *result;
-  bool fails;
+  bool fails, is_async;
   bool visiting;    // stops endless walks through types that contain themselves
   Class *class;     // also for interfaces
   Enum *choices;
   Loc loc;          // where a named type was first used
+  int file;         // of a named type
+  const char *base; // Page<string>: "Page"
   int id;           // used by the generator
 };
 
-extern Type type_error, type_nothing, type_never, type_null, type_bool, type_int, type_float, type_decimal, type_string, type_html;
+extern Type type_error, type_nothing, type_never, type_null, type_bool, type_int, type_float, type_decimal, type_time, type_string, type_html, type_bytes;
 
 void types_start(void);
 Type *list_of(Type *item);
 Type *map_of(Type *key, Type *item);
+Type *set_of(Type *item);
 Type *optional_of(Type *item);
 Type *fn_type(Type **inputs, int input_count, Type *result, bool fails);
-Type *named_type(const char *name, Loc loc);
+Type *async_fn_type(Type **inputs, int input_count, Type *result, bool fails);
+Type *named_type(const char *name, Loc loc, int file); // `file`: where it is made
+Type *generic_type(const char *base, Loc loc, int file, Type **given, int count); // Page<string>
+bool has_param(const Type *t); // is there a T in it?
 Type *each_type(int i); // NULL after the last one
 bool is_counted(const Type *t);
 bool is_same_class(const Class *c, const Class *wanted); // or a child, or has the interface
@@ -145,7 +190,7 @@ bool has_error(const Type *t);
 bool can_show(Type *t);
 bool can_compare(Type *t);
 
-typedef enum { VAR_LET, VAR_VAR, VAR_INPUT, VAR_LOOP } VarKind;
+typedef enum { VAR_LET, VAR_VAR, VAR_INPUT, VAR_LOOP, VAR_STATE, VAR_COMPUTED } VarKind;
 
 typedef struct Var Var;
 struct Var {
@@ -156,6 +201,12 @@ struct Var {
   Loc loc;
   Fn *owner;    // the function it was made in. NULL in a default value
   bool marked;  // used for a moment by the checker
+  bool used;    // its value is read somewhere
+  bool is_optional_name; // must be written, so it is fine when it is not used
+  bool follows; // the screen follows it, so JavaScript reads it as name.v
+  bool here;    // the JavaScript that is written now has it already
+  bool sent;    // the browser needs the value that the server worked out
+  const char *js; // how JavaScript reads it. NULL: by its name
   Var *next;    // with the same place in the table of names
   int place;
 };
@@ -176,13 +227,14 @@ struct Default {
 typedef enum {
   // values
   N_INT, N_FLOAT, N_BOOL, N_NULL, N_TEXT, N_STRING, N_NAME, N_CALL, N_NEGATE, N_NOT, N_BINARY, N_IF,
+  N_IS,         // a is declared. After check: class
   N_LIST,       // items
   N_MAP,        // items: key, value, key, value...
   N_FIELD,      // a.name
   N_METHOD,     // a.name(args)
-  N_INDEX,      // a[b]
+  N_INDEX,      // a[b], or a[b..c]: the checker makes that an N_LIBRARY
   N_SAFE,       // a?.name. `c` stands for the checked value of a, and is used inside b
-  N_TEMP,       // a value the generator already has
+  N_TEMP,       // a value the generator already has. c: the N_TEMP that this is the not-null part of, or NULL
   N_CONVERT,    // a, as the type of this node
   N_DEFAULT,    // a ?? b
   N_LAMBDA,     // fn
@@ -193,28 +245,63 @@ typedef enum {
   N_SUPER,      // super.name(args)
   N_TRY,        // try a
   N_CATCH,      // a catch b, or a catch name { b }
-  N_MATCH,      // match a { arms }
+  N_MATCH,      // match a { arms }. c: for a match on values, the N_TEMP that its tests use
   N_AWAIT,      // await a. The checker replaces it with a
   N_SQL,        // sql"...". items, like N_STRING
   N_HTML,       // html"...". items, like N_STRING. name: one letter for the place of each value
-  N_DB,         // db.all<declared>(...) and others. op: DbCall
+  N_CODE,       // css"..." or js"...". items, like N_STRING. After check: name is the file, name2 what is in it.
+                // op: css, the number of the first value
+  N_JSON,       // json.text(value), or json.parse<declared>(text) when `flag`
+  N_FILE,       // file.read(path) and others. op: FileCall
+  N_ALL,        // all(args). items: an N_LAMBDA for each call. flag: the results are not used
+  N_SLEEP,      // sleep(ms)
+  N_HTTP,       // http.get, http.post and others; `name` says which. args in the order of HttpInput; `value` is NULL when not given. flag: the server is written in the code
+  N_AUTH,       // auth.check(...) and others. op: AuthCall
+  N_DB,         // db.all<declared>(...) and others. op: DbCall. db.transaction: b is its block
+  N_ANSWER,     // the value of `return` in an api that gives `json`. a: the value, or objects and lists with values
+  N_SERVER,     // status(404), cookie.get("a") and others. items: the inputs. See server_check.h
+  N_LIBRARY,    // a.name(args), with `lib`. a: NULL for a group, such as math.round(x). The inputs are complete
+  N_QUEUE,      // name.add(args), where fn is a job. The inputs are complete
+  N_MORE,       // json.read(text), program.args, cache.get(...), email.send(...) and the parts of a Json. op: MoreCall
+  N_LOG,        // log.info(text, name: value). op: 0 info, 1 warn, 2 error
+  N_SPREAD,     // ...a, an item of N_LIST. In N_MAP it is a key, and its value is an N_SPREAD without `a`
+  N_NEW_SET,    // Set(a). a: a list, or NULL
   // statements
-  N_BLOCK, N_LET, N_SET, N_EXPR, N_WHILE, N_FOR, N_BREAK, N_CONTINUE, N_RETURN, N_FAIL
+  N_WITH,       // a with { args }. After check: class, and `input` of each arg is the place of its field
+  N_LET_GROUP,  // let (a, b) = a. items: N_NAME. flag: is `var`
+  N_BLOCK, N_LET, N_SET, N_EXPR, N_WHILE, N_FOR, N_BREAK, N_CONTINUE, N_RETURN, N_FAIL,
+  N_TRY_BLOCK, // try { b } catch name { c }
+  N_LOCAL_FN, // fn, inside a page or view
+  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }
+  N_TRANSLATE // t"Hello {name}". items, like N_STRING. After check: name is the text to look for
 } NodeKind;
 
-typedef enum { B_NONE, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
-  B_TITLE, B_HEADING, B_TEXT, B_LINK, B_RAW, B_GO_TO // only in pages; B_GO_TO also in apis
+typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
+  B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
+  B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT,
+  B_PART // a screen part. op: its number in screen_parts
 } Builtin;
 
-typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT } DbCall;
+typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_LIST, FILE_REMOVE, FILE_MAKE_FOLDER, FILE_READ_BYTES, FILE_WRITE_BYTES } FileCall;
+// MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
+typedef enum {
+  MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL
+} MoreCall;
+typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
+typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN } AuthCall;
+typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_TRANSACTION } DbCall;
 
 typedef enum {
   M_NONE, M_PARSE,
   M_TEXT_LENGTH, M_TRIM, M_TEXT_CONTAINS, M_SPLIT, M_REPLACE, M_UPPER, M_LOWER, M_STARTS_WITH, M_ENDS_WITH,
-  M_LIST_LENGTH, M_ADD, M_LIST_REMOVE, M_LIST_GET, M_EACH, M_FILTER, M_LIST_CONTAINS, M_SORT, M_JOIN,
-  M_MAP_LENGTH, M_MAP_GET, M_SET, M_MAP_REMOVE, M_HAS, M_KEYS
+  M_LIST_LENGTH, M_ADD, M_LIST_REMOVE, M_LIST_GET, M_EACH, M_FILTER, M_LIST_CONTAINS, M_JOIN,
+  M_BYTES_LENGTH,
+  M_MAP_LENGTH, M_MAP_GET, M_SET, M_MAP_REMOVE, M_HAS, M_KEYS,
+  M_SET_ADD, M_SET_REMOVE
 } Method;
 
+typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
 typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP } ForKind;
 
 typedef struct {
@@ -222,6 +309,7 @@ typedef struct {
   Loc loc;
   Node *value;
   int input; // which function input it fills
+  bool checked; // its value was already checked, to find the types in < >
 } Arg;
 
 typedef struct {
@@ -234,6 +322,11 @@ typedef struct {
   int name_count;
   Node *body;
   int choice;
+  bool is_else;
+  Node *guard;      // card(name) if name != "" => ..., or NULL
+  Node **values;    // 200, 400..499 (N_BINARY with T_RANGE), "text" or the name of a constant
+  int value_count;
+  Node *test;       // after check: is it this part? Uses `c` of the match. NULL for an enum and for `else`
 } Arm;
 
 struct Node {
@@ -246,7 +339,8 @@ struct Node {
                     // N_FIELD, N_METHOD: written with `?.`. N_CATCH: b is a block. N_FAIL: is a PublicError
   bool fails;       // this call can fail
   signed char written; // is a number written in the code? 0 not known, 1 no, 2 yes, 3 yes with a point
-  Node *a, *b, *c;  // N_SET: a is the new value, b is what changes, c is the N_TEMP for the old value
+  Node *by;         // N_FOR: what tells the items apart on the screen. FOR_RANGE: the `step`, or NULL
+  Node *a, *b, *c;  // N_CALL: b is the block of a screen part. N_SET: a is the new value, b is what changes, c is the N_TEMP for the old value
   Node **items;
   int item_count;
   Arg *args;
@@ -254,6 +348,9 @@ struct Node {
   Arm *arms;
   int arm_count;
   Type *declared;
+  Type **types;     // the types in < > of a call: firstOr<int>(...)
+  int type_count;
+  const Constant *constant; // this value was the name of a constant
   const char *name2; // N_FOR: the second name
   Loc loc2;
   Var *var, *var2;
@@ -262,7 +359,18 @@ struct Node {
   Table *table;
   Builtin builtin;
   Method method;
+  const LibFn *lib;
+  const char *look; // a screen part: its CSS classes, or NULL
 };
+
+// What an input of an api or page must be: title: string min 3 max 100
+typedef struct {
+  const char *min, *max; // digits, or NULL
+  bool min_minus, max_minus, email;
+  const char *only;      // for an Upload: ".jpg .png", or "*"
+  long long max_bytes;   // for an Upload
+  Loc loc, min_loc, max_loc;
+} Rules;
 
 typedef struct {
   const char *name;
@@ -270,7 +378,15 @@ typedef struct {
   Type *type;
   Default *fallback;
   Var *var;
+  Rules *rules;
 } Input;
+
+// The T of: fn first<T: Shape>(items: [T]): T
+typedef struct {
+  const char *name;
+  Loc loc;
+  Type *type, *limit; // limit: the class or interface that T must have, or NULL
+} Param;
 
 struct Fn {
   const char *name; // for a test: its description
@@ -279,14 +395,41 @@ struct Fn {
   int input_count;
   Type *result;
   Node *body; // NULL in an interface
-  bool is_test, fails, is_async;
-  bool is_page, is_api;
+  bool is_test, fails, is_async, is_exported;
+  bool is_getter; // get area: int { }: a function of a class that is read like a field
+  Class *owner;   // static fn: its class. The name is then Box.square, and it has no `this`
+  Enum *of_enum;  // a function in an enum. The name is then Size.label, and `this` is its first input
+  bool is_change; // change "name" { }: a planned change of the database
+  int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
+  int queue;       // a job: its place in the list of jobs, from 1
+  int retries;     // a job: how often it is tried again
+  bool gives_json; // an api with the result `json`. Its `result` is then the finished text
+  bool shows_mistakes; // a page that uses `mistake` or `sent`
+  bool is_page, is_api, is_view;
+  bool is_server;  // server fn: the browser can call it
+  bool is_local;   // inside a page or view. `captures` are extra inputs
+  bool is_event;   // a short function that runs in the browser
+  bool ready;      // a local one: it was checked
+  bool changes;    // a local one: it, or something that it calls, sets a `state`
+  bool is_live;    // a page or view that needs JavaScript
+  int page_number; // of a live page, from 1
+  const char *js;  // its JavaScript, when the browser needs it
+  signed char reads; // used by browser.c
+  bool needs_user;  // `allow user` or `allow role(...)`
+  const char *role; // NULL without one
+  bool needs_token; // `allow token`. `needs_user` is then true too
+  bool gives_stream; // an api with the result `stream`
+  bool is_socket;   // a part of a socket: open, message or close
+  const char *socket_part;
+  Loc allow_loc;
+  Var *user_var;
   // Functions of a class
   Class *class;
   bool is_private, is_override;
   Var *this_var;
   // Short functions
   bool is_short, is_line; // is_line: without { }
+  bool is_job; // one call inside `await all(...)`
   bool is_loose; // `main` made from code that is outside all functions
   bool open_fails;        // starts to fail when it uses `try`
   Fn *outer;
@@ -294,6 +437,13 @@ struct Fn {
   int capture_count, capture_cap;
   int id;
   bool used_as_value;
+  // Types in < >. The function itself is never made, only its copies
+  Param *params;
+  int param_count;
+  int copy;       // which copy this is, from 1. 0: not a copy. Of the function itself: how many copies it has
+  Type **given;   // of a copy: its types
+  int given_count;
+  Fn *next_copy;  // of the function itself: its copies
 };
 
 typedef struct {
@@ -301,7 +451,7 @@ typedef struct {
   Loc loc;
   Type *type;
   Default *fallback;
-  bool is_var, is_private;
+  bool is_var, is_private, is_secret;
   Class *class;
 } Field;
 
@@ -311,7 +461,9 @@ struct Class {
   const char *name;
   Loc loc;
   Type *type;
-  bool is_interface;
+  bool is_interface, is_exported;
+  Fn **statics;   // static fn square(...). They are in the list of all functions too
+  int static_count, static_cap;
   Name parent_name;
   Class *parent;
   Name *interface_names;
@@ -323,6 +475,13 @@ struct Class {
   int method_count, method_cap;
   Fn make; // only its inputs are used
   int id, order; // order: 0 not checked, 1 busy, 2 ready
+  bool from_json; // json.parse can make objects of it
+  bool in_browser, js_type; // JavaScript needs the class, or also how to read it from JSON
+  bool is_error;  // error OutOfStock { }
+  Param *params;  // class Page<T> { }. Like those of a function
+  int param_count, copy;
+  Type **given;
+  const char *short_name; // of a copy: Page. Its `name` is Page<string>
   // Used by the generator
   Class *family, *members, *next_member;
   int walk;
@@ -341,19 +500,32 @@ struct Enum {
   Type *type;
   Choice *choices;
   int choice_count;
+  bool is_exported, in_browser;
   int walk; // used by the generator
+  Fn **fns; // with `this` as the first input. They are in the list of all functions too
+  int fn_count, fn_cap;
 };
 
 // table notes of Note { id: auto }
 typedef struct {
   const char *name;
   Loc loc;
-  bool is_auto, is_unique;
+  bool is_auto, is_unique, is_now, is_index, is_removed;
+  bool is_owner;   // the id of the User that the row belongs to
+  const char *was; // its old name, or NULL
   int max; // 0: no limit
   Loc max_loc;
   const char *references; // another table, or NULL
   Loc references_loc;
 } TableField;
+
+// index(userId, createdAt) or unique(userId, slug)
+typedef struct {
+  bool is_unique;
+  Name *names;
+  int count;
+  int *fields; // after check: positions in the class
+} TableIndex;
 
 struct Table {
   const char *name;
@@ -362,21 +534,133 @@ struct Table {
   Class *class; // NULL when there is a mistake
   TableField *fields; // after check: one for each field of the class, in the same order
   int field_count;
+  TableIndex *indexes;
+  int index_count;
+  const char **removed; // after check: columns that may be deleted
+  int removed_count;
   int id, auto_field;
+  bool is_exported;
 };
 
-// An `api` or a `page`.
-typedef struct {
-  const char *method, *path;
-  Loc loc, path_loc;
-  Fn *fn; // also has the inputs
-} Route;
+// ---------- Screens (style.c) ----------
+
+typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_NUMBERS, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
+  PART_KEY, // an event that gets the name of a key
+  PART_DRAG, PART_DROP } PartKind; // what a box takes along, and the event that gets it
+
+typedef enum { ROUTE_NORMAL, ROUTE_LAYOUT, ROUTE_SITEMAP } RouteKind; // or a status, for: page 404
 
 typedef struct {
+  const char *name;
+  PartKind kind;
+  bool needed;
+  const char *normal;  // when it is not given, as C code. NULL: no value
+  const char *choices; // PART_CHOICE: such as "post;get;"
+} PartInput;
+
+typedef struct {
+  const char *name, *usage;
+  char block;         // what comes in { }: 0 nothing, 1 it can be left out, 2 needed
+  int in_order;       // how many inputs can be given without their name
+  const char *inside; // the part that it belongs in, or NULL
+  PartInput inputs[12];
+} ScreenPart;
+
+extern const ScreenPart screen_parts[];
+int find_screen_part(const char *name); // -1 when there is none
+
+// What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
+enum { LOOK_FIXED = -1, LOOK_LATER = -2 }; // LOOK_LATER: not known before the program runs
+
+// style card { padding: 4  hover { }  when width < 600 { } }
+typedef struct {
+  int op;     // 0: always, T_NAME: hover, or how the width is compared
+  int pixels;
+  Arg *args;
+  int arg_count;
+} StylePart;
+
+typedef struct {
+  const char *name;
+  Loc loc;
+  StylePart *parts;
+  int part_count;
+} Style;
+
+// An `api`, a `page`, or a `server fn` that the browser can call.
+typedef struct {
+  bool is_call;
+  const char *method, *path;
+  int special; // RouteKind
+  bool no_index; // uses noIndex(), so it is not in the sitemap
+  Loc loc, path_loc;
+  Fn *fn; // also has the inputs
+  int limit, limit_seconds; // 0: no limit
+  bool is_hook; // webhook "/payment" (event: Payment) from stripe secret env("NAME") { }
+  const char *hook_from, *hook_secret; // stripe, github, the name of a header, or NULL; the name of the setting
+  const char *from; // other websites that may use it, with a space between, or *
+  bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
+  Fn *open, *close; // the other parts, or NULL
+} Route;
+
+// One name of: import { total } from "./shop.an"
+typedef struct {
+  const char *name;
+  Loc loc;
+  int file, from; // which file uses it, and which file has it
+} Import;
+
+typedef struct { Fn *from, *to; Loc loc; } LocalCall;
+
+// const taxRate: decimal = 0.17
+struct Constant {
+  const char *name;
+  Loc loc;
+  Node *value; // never checked itself. Each use gets a copy
+  Type *type;  // as written, or NULL. Without a type, each use takes the type that it needs
+  int order;   // 0 not checked, 1 busy, 2 ready
+  int size;    // how many parts the value has, with the constants in it
+  bool is_exported, is_wrong;
+};
+
+// "Welcome" => "...", inside: translate "ur" { }
+typedef struct {
+  Node *from, *to;        // both N_STRING
+  const char *key, *text; // after check
+} Translation;
+
+typedef struct {
+  const char *code;
+  Loc loc;
+  Translation *texts;
+  int text_count, text_cap;
+} Language;
+
+typedef struct { const char *path; Loc loc; } Offline; // offline "/notes"
+
+// Copies of a part of the tree that is not checked yet. `change` gives each written type its new one, or is NULL.
+typedef Type *(*SwapType)(Type *);
+Node *copy_node(const Node *n, SwapType change);
+Fn *copy_fn(const Fn *fn, SwapType change);
+int count_nodes(const Node *n);
+
+typedef struct {
+  Import *imports;
+  int import_count, import_cap;
   Fn **fns;
   int fn_count, fn_cap;
+  Alias **aliases;
+  int alias_count, alias_cap;
+  Constant **constants;
+  int constant_count, constant_cap;
+  Fn **generic_fns; // with types in < >. Their copies are in `fns`
+  int generic_fn_count, generic_fn_cap;
+  Class **generic_classes;
+  int generic_class_count, generic_class_cap;
   Fn **tests;
   int test_count, test_cap;
+  Fn **changes;
+  int change_count, change_cap;
   Default **defaults;
   int default_count, default_cap;
   Fn **lambdas;
@@ -389,23 +673,113 @@ typedef struct {
   int table_count, table_cap;
   Route **routes;
   int route_count, route_cap;
-  bool uses_db;
+  Style **styles;
+  int style_count, style_cap;
+  Arg *theme;
+  int theme_count;
+  Loc theme_loc; // len 0: there is no theme
+  bool uses_db, uses_env;
+  Fn **timed; // every 1 hour { }
+  int timed_count, timed_cap;
+  int hook_count;
+  int job_count; // job name() { }. They are in `fns`
+  Fn **views;
+  int view_count, view_cap;
+  Fn **locals; // functions inside pages and views
+  int local_count, local_cap;
+  LocalCall *local_calls;
+  int local_call_count, local_call_cap;
+  // Files that browsers get: css"...", js"...", and fixed <script>, <style> and style="..." in html
+  struct { const char *name, *text; } *codes;
+  int code_count, code_cap, css_values;
+  Buf html_styles;
+  const char *style_file;
+  Table *users; // of the class User, when logins are used
+  Language *languages; // translate "ur" { }. After check: each language is there once
+  int language_count, language_cap;
+  const char **texts;  // of all t"...", each once
+  int text_count, text_cap;
+  Offline *offline;
+  int offline_count, offline_cap;
+  int login_email, login_password; // for auth.token: their places in the fields of User, plus one
 } Program;
 
+const char *translated_text(const char *key, int language); // see translate.h
+
 extern Class error_class; // what `catch err` gives
+extern Class upload_class; // a file from a visitor
+extern Class reply_class; // what `http.get` gives
+extern Class json_class;  // what `json.read` gives
+#define JSON_FILE (-1)    // the file of the type `Json`, so that a program can have its own class with this name
+void closer(const char *name, const char *candidate, const char **best, int *best_distance);
 Fn *find_method(const Class *c, const char *name);
 unsigned hash_text(const char *s);
+// Help for words from other languages, or NULL.
+const char *help_for_call(const char *name);
+const char *help_for_name(const char *name);
+const char *help_for_member(const char *name, const Type *t);
+const char *help_for_type(const char *name);
+const char *help_for_planned(const char *word); // what to use instead, for now
 int planned_stage(const char *word); // 0 when it is not a planned part of the language
 
-typedef enum { MODE_CHECK, MODE_PROGRAM, MODE_TEST } Mode;
+typedef enum { MODE_CHECK, MODE_PROGRAM, MODE_TEST, MODE_FORMAT } Mode;
+
+// For style.c, made by check.c.
+void check_as(Node *n, Type *want);
+void closer(const char *name, const char *candidate, const char **best, int *best_distance);
+
+void screen_start(Program *program);              // checks `theme` and `style`
+void check_screen_part(Node *n);                  // all but its block
+bool screen_part_inside(const char *name);        // is this part around the one that is checked now?
+void screen_enter(const Node *n);
+void screen_leave(void);
+void screen_css(Buf *style, Buf *app);            // style.css with only the parts that are used, and app.css
+bool screen_uses(const char *part);
+// The files of `runtime` for browsers. The command line sets them.
+extern const char *style_css_text, *look_js_text;
 
 Program *parse(void);
+extern Program *last_program; // of the last `compile`, also when it has errors. NULL when it could not be read
+void format(Buf *out);
+// Names that are built in, one by one, for editors. `on`: after a `.` of this type, or TY_NOTHING for a function.
+bool builtin_name(TypeKind on, int i, const char **name, const char **usage);
 void check(Program *program, Mode mode);
 void generate(Program *program, Mode mode, Buf *out);
+
+// ---------- Pages with JavaScript (browser.c) ----------
+
+// Finds what runs in the browser, writes its JavaScript, and reports what cannot run there.
+void browser(Program *program);
+extern bool uses_browser;           // is there a page that needs JavaScript?
+extern bool uses_library_js;        // does the browser need library.js?
+extern const char *browser_js_text, *library_js_text; // runtime/browser.js and library.js
+const char *app_js(void);
+int first_part(const Fn *fn);          // the first line of a page or view that shows something
+bool only_in_browser(const Fn *fn);    // code of events, which the server never runs
+const char *call_name(const Fn *fn);   // the last part of the address of a `server fn`
+const char *icon_name(int i);             // NULL after the last one
+const char *icon_path(const char *name); // NULL: there is no such icon
+
+// For the screen parts, made by check.c.
+void check_event(Node *n, Type *want);
+Type *input_type_of(const char *fn, const char *input, int at); // of a function with this name, or NULL
+Type *asked_type(const Node *n, const char *name); // what the first function that gets this name takes, or NULL
+void check_bind(Node *n, Type *want);
 char *column_name(const char *field); // passwordHash becomes password_hash
+// Finds wrong names of tables and columns in a complete sql"..." (sql.c). `condition`: only a part, about this table.
+void check_sql_names(const Program *program, const Node *sql, const Table *condition);
+void check_css(Node *n, bool *is_number); // is_number[i]: the value i has a unit, such as px
+void check_js(Node *n);
+const char *add_code_file(const char *text, const char *ending); // gives its name: a hash
+const char *add_style(const char *css); // of a style attribute. Gives the name for data-an-style
+void finish_styles(void);
+extern Program *program_now; // the one that is being checked
 bool parse_decimal(const char *digits, unsigned __int128 *out);
 
-extern bool uses_web; // the program needs the web and database part of the runtime
+// Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
+// http.get, and logins (which also need the first two).
+extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
+extern bool uses_args, uses_cache, uses_email; // program.args, cache.get(...) and email.send(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);

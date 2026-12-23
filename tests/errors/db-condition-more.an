@@ -1,0 +1,9 @@
+// expect: cannot have `;`, `order by` or `limit`
+class Note {
+  id: int
+  userId: int
+  text: string
+  price: decimal? = null
+}
+table notes of Note { id: auto }
+await db.delete<Note>(sql"id = {1} limit 1") catch err { }

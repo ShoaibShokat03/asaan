@@ -1,0 +1,8 @@
+// expect: The field `age` is given twice
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+print((user with { age: 2, age: 3 }).age)

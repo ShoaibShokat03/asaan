@@ -1,0 +1,31 @@
+// A `server fn` for every kind of input. tests/screens/hostile.mjs sends wrong values to them.
+
+enum Size { small, large }
+enum Way {
+  cash
+  card(number: string, sizes: [Size])
+}
+class Tree {
+  name: string
+  children: [Tree]
+  extra: { string: Tree }
+  count: int = 7
+  private owner: string = "nobody"
+}
+
+server fn one(tree: Tree): string allow public { return "{tree.name} {tree.children.length} {tree.count}" }
+server fn list(items: [Tree]): int allow public { return items.length }
+server fn texts(items: [string?]): int allow public { return items.length }
+server fn names(items: { string: string? }): int allow public { return items.length }
+server fn sizes(items: { Size: [Way] }): int allow public { return items.length }
+server fn numbers(items: { int: decimal? }): int allow public { return items.length }
+server fn way(value: Way): string allow public { return "{value}" }
+server fn maybe(tree: Tree?, way: Way?, items: [int]?, map: { bool: float }?): string allow public { return "{tree == null} {way == null} {items == null} {map == null}" }
+server fn simple(yes: bool, whole: int, number: float, price: decimal, words: string): string allow public { return "{yes} {whole} {number} {price} {words}" }
+
+page "/" () allow public {
+  state n = 0
+  async fn go() { n = await list([]) catch 1 }
+  text("{n}")
+  button("Go", onClick: go)
+}

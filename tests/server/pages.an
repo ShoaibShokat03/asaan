@@ -1,0 +1,22 @@
+layout (content: html, title: string) {
+  heading("My site: {title}")
+  raw(content)
+}
+page 400 (message: string) allow public {
+  heading("Please check")
+  text(message)
+}
+page 404 () allow public { heading("Nothing here") }
+page 500 (message: string) allow public {
+  heading("Our mistake")
+  text(message)
+}
+
+page "/form" () allow public {
+  raw(html"""<form method="post" action="/save"><input name="n" value="{sent("n") ?? ""}"><b>{mistake("n") ?? ""}</b></form>""")
+}
+page "/plain" () allow public { text("no form") }
+api POST "/save" (n: int max 5) allow public { goTo("/plain") }
+api GET "/broken" (n: int) fails allow public { fail "secret detail {n}" }
+api GET "/stops" (n: int): int allow public { return 5 % n }
+api GET "/once" (): string allow public limit 1 per day { return "fine" }

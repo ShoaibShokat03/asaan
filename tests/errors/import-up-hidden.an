@@ -1,0 +1,2 @@
+// expect: This path leaves the folder of the main file
+import { a } from "./parts/../../run/import.an"

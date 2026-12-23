@@ -3,7 +3,7 @@
 1 and 2
 bad
 saving true
-could not save PublicError
+could not save public
 skip: "x" is not a whole number
 skip: 3 is odd
 5
@@ -28,4 +28,4 @@ Only 6 left
 "1.0000000000001" has more than 12 digits after the point
 "999999999999999999999999999" is too big for `decimal`
 2
-again: 3 is odd Error
+again: 3 is odd server

@@ -1,0 +1,9 @@
+import { Prices } from "./types2.an"
+
+export type UserId = int
+export type Bill = Prices
+type Own = string
+
+export class Item { id: UserId }
+export fn next(id: UserId): UserId { return id + 1 }
+fn same(name: Own): Own { return name }

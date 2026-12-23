@@ -1,0 +1,4 @@
+// expect: time
+fn main() {
+  print(time.now() == "2026-01-01")
+}

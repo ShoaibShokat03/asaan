@@ -1,0 +1,5 @@
+// expect: `T` must be `S` here, but it is `C`
+interface S { fn a(): int }
+class C { x: int }
+fn f<T: S>(a: T): int { return a.a() }
+fn main() { print(f(C(1))) }

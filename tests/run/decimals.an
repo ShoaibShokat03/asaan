@@ -26,6 +26,8 @@ fn main() {
   print(price > 19 && price < 20)
   let huge: decimal = 100000000000000000000000000
   print(huge)
+  let lowest: decimal = -170141183460469231731687303.715884105727
+  print((lowest - 0.000000000001) * 1)
   print(huge * 1.5)
   print(huge / 3)
 }

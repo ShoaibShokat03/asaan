@@ -1,0 +1,50 @@
+// Sample 25: an api for a mobile app. The app signs in once, keeps the token, and sends it with every call:
+//   POST /signup and POST /token   { "email": "ali@example.com", "password": "..." }
+//   GET /api/notes                   with the header   Authorization: Bearer <token>
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+api POST "/signup" (email: string email, password: string) fails allow public limit 10 per hour {
+  let hash = try await auth.hash(password)
+  try await db.insert<User>(email: email, passwordHash: hash)
+}
+
+// Checks the password, and gives a token that works for 30 days
+api POST "/token" (email: string, password: string): string fails allow public limit 10 per minute {
+  return try await auth.token(email, password, days: 30)
+}
+
+// One rule for the addresses of the app
+group "/api" allow token {
+  api GET "/me" (): User { return user }
+
+  api GET "/notes" (): [Note] fails {
+    return try await db.all<Note>(sql"select * from notes where user_id = {user.id} order by id desc")
+  }
+
+  api POST "/notes" (text: string min 1 max 500): Note fails {
+    return try await db.insert<Note>(text: text) // it belongs to `user` by itself
+  }
+}
+
+page "/" () allow public {
+  heading("Notes api")
+}

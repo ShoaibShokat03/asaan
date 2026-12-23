@@ -1,0 +1,328 @@
+// The ready functions of text, numbers, lists, maps and time, and the groups such as math and random.
+// To add one: write a line here, the C function in runtime/library.h (or library_std.h), and when it can
+// run in the browser, the same function in runtime/library.js (NULL: it cannot run there yet).
+// tests/library/same.an and same.mjs compare the two.
+#include "library.h"
+#include <string.h>
+
+static const LibFn library[] = {
+  // on, name, inputs, result, C, JavaScript, flags, needs
+  {"string", "trimStart", "()", "string", "an_trim_start", "trimStart", 0, 0},
+  {"string", "trimEnd", "()", "string", "an_trim_end", "trimEnd", 0, 0},
+  {"string", "capitalize", "()", "string", "an_capitalize", "capitalize", 0, 0},
+  {"string", "indexOf", "(part: string, from: int = 0)", "int?", "an_text_index", "textIndex", 0, 0},
+  {"string", "slice", "(start: int, end: int? = null)", "string", "an_text_slice", "textSlice", 0, 0},
+  {"string", "padStart", "(length: int, fill: string = \" \")", "string", "an_pad_start", "padStart", L_LINE, 0},
+  {"string", "padEnd", "(length: int, fill: string = \" \")", "string", "an_pad_end", "padEnd", L_LINE, 0},
+  {"string", "repeat", "(times: int)", "string", "an_repeat", "repeat", L_LINE, 0},
+  {"string", "lines", "()", "[string]", "an_lines", "lines", L_TYPE, 0},
+  {"string", "slug", "()", "string", "an_slug", "slug", 0, 0},
+  {"string", "toInt", "()", "int?", "an_to_int", "toInt", 0, 0},
+  {"string", "toFloat", "()", "float?", "an_to_float", "toFloat", 0, 0},
+  {"string", "toDecimal", "()", "decimal?", "an_to_dec", "toDecimal", 0, 0},
+  {"string", "matches", "(pattern: string)", "bool", "an_matches", NULL, L_LINE, 0},
+  {"string", "findAll", "(pattern: string)", "[string]", "an_find_all", NULL, L_TYPE | L_LINE, 0},
+  {"string", "replacePattern", "(pattern: string, new: string)", "string", "an_replace_pattern", NULL, L_LINE, 0},
+  {"string", "isEmail", "()", "bool", "an_is_email", "isEmail", 0, 0},
+  {"string", "isUrl", "()", "bool", "an_is_url", "isUrl", 0, 0},
+  {"string", "toBytes", "()", "bytes", "an_text_to_bytes", NULL, 0, 0},
+
+  {"bytes", "toText", "()", "string", "an_bytes_to_text", NULL, L_FAILS | L_LINE, 0},
+  {"bytes", "toBase64", "()", "string", "an_base64_encode", NULL, 0, 0},
+
+  {"int", "format", "(decimals: int = 0)", "string", "an_format_int", "formatInt", L_LINE, 0},
+  {"float", "format", "(decimals: int = 2)", "string", "an_format_float", "formatFloat", L_LINE, 0},
+  {"decimal", "format", "(decimals: int = 2)", "string", "an_format_dec", "formatDec", L_LINE, 0},
+  {"int", "money", "(sign: string, decimals: int = 2)", "string", "an_money_int", "moneyInt", L_LINE, 0},
+  {"float", "money", "(sign: string, decimals: int = 2)", "string", "an_money_float", "moneyFloat", L_LINE, 0},
+  {"decimal", "money", "(sign: string, decimals: int = 2)", "string", "an_money_dec", "moneyDec", L_LINE, 0},
+  {"int", "toFixed", "(decimals: int)", "string", "an_fixed_int", "fixedInt", L_LINE, 0},
+  {"float", "toFixed", "(decimals: int)", "string", "an_fixed_float", "fixedFloat", L_LINE, 0},
+  {"decimal", "toFixed", "(decimals: int)", "string", "an_fixed_dec", "fixedDec", L_LINE, 0},
+  {"float", "percent", "(decimals: int = 0)", "string", "an_percent_float", "percentFloat", L_LINE, 0},
+  {"decimal", "percent", "(decimals: int = 0)", "string", "an_percent_dec", "percentDec", L_LINE, 0},
+
+  {"list", "first", "()", "T?", "an_first", "first", L_PLACE, 0},
+  {"list", "last", "()", "T?", "an_last", "last", L_PLACE, 0},
+  {"list", "find", "(test: fn(T): bool)", "T?", "an_item_at", "find", L_PLACE | L_FIRST, 0},
+  {"list", "findIndex", "(test: fn(T): bool)", "int?", "an_found_index", "findIndex", L_FIRST, 0},
+  {"list", "any", "(test: fn(T): bool)", "bool", "an_found_any", "any", L_FIRST, 0},
+  {"list", "all", "(test: fn(T): bool)", "bool", "an_found_none", "all", L_FIRST | L_NOT, 0},
+  {"list", "count", "(test: fn(T): bool)", "int", "an_count", "count", L_KEYS, 0},
+  {"list", "sort", "(by: fn(T): U = item, descending: bool = false)", "[T]", "an_sort", "sort", L_KEYS | L_LINE, NEEDS_ORDER},
+  {"list", "reverse", "()", "[T]", "an_reverse", "reverse", 0, 0},
+  {"list", "slice", "(start: int, end: int? = null)", "[T]", "an_list_slice", "listSlice", 0, 0},
+  {"list", "indexOf", "(item: T)", "int?", "an_list_index", "listIndex", 0, NEEDS_EQUAL},
+  {"list", "unique", "(by: fn(T): U = item)", "[T]", "an_unique", "unique", L_KEYS, NEEDS_EQUAL},
+  {"list", "groupBy", "(by: fn(T): U)", "{U: [T]}", "an_group", "groupBy", L_TYPE | L_KEYS, NEEDS_KEY},
+  {"list", "sum", "(by: fn(T): U = item)", "U", "an_sum_%s", "sum", L_KEYS | L_LINE, NEEDS_NUMBER},
+  {"list", "min", "(by: fn(T): U = item)", "T?", "an_least", "least", L_PLACE | L_KEYS, NEEDS_ORDER},
+  {"list", "max", "(by: fn(T): U = item)", "T?", "an_most", "most", L_PLACE | L_KEYS, NEEDS_ORDER},
+  {"list", "flat", "()", "T", "an_flat", "flat", L_TYPE, NEEDS_LIST},
+  {"list", "insert", "(position: int, item: T)", NULL, "an_insert", "insert", L_CHANGES | L_LINE, 0},
+  {"list", "addAll", "(items: [T])", NULL, "an_add_all", "addAll", L_CHANGES, 0},
+
+  {"map", "values", "()", "[T]", "an_map_values", "values", L_TYPE, 0},
+  {"map", "merge", "(other: {K: T})", "{K: T}", "an_merge", "merge", 0, 0},
+
+  {"set", "toList", "()", "[T]", "an_map_keys", "setList", L_TYPE, 0},
+  {"set", "joined", "(other: Set<T>)", "Set<T>", "an_set_joined", "setJoined", 0, 0},
+  {"set", "common", "(other: Set<T>)", "Set<T>", "an_set_common", "setCommon", 0, 0},
+  {"set", "without", "(other: Set<T>)", "Set<T>", "an_set_without", "setWithout", 0, 0},
+
+  {"math", "round", "(number: N, decimals: int = 0)", "N", "an_round_%s", "round", L_LINE, 0},
+  {"math", "floor", "(number: N)", "N", "an_floor_%s", "floor", L_LINE, 0},
+  {"math", "ceil", "(number: N)", "N", "an_ceil_%s", "ceil", L_LINE, 0},
+  {"math", "abs", "(number: N)", "N", "an_abs_%s", "abs", L_LINE, 0},
+  {"math", "min", "(a: N, b: N)", "N", "an_min_%s", "min", 0, 0},
+  {"math", "max", "(a: N, b: N)", "N", "an_max_%s", "max", 0, 0},
+  {"math", "pow", "(number: N, power: N)", "N", "an_pow_%s", "pow", L_LINE, 0},
+  {"math", "sqrt", "(number: float)", "float", "an_sqrt", "sqrt", L_LINE, 0},
+
+  // `zone` is "utc", "local" (of the computer that runs it), or a difference such as "+05:00".
+  {"time", "now", "()", "time", "an_time_now", "now", L_STD, 0},
+  {"time", "of", "(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0, zone: string = \"utc\")", "time", "an_time_of", "timeOf", L_STD | L_LINE, 0},
+  {"time", "parse", "(text: string, pattern: string = \"\", zone: string = \"utc\")", "time", "an_time_parse", NULL, L_STD | L_LINE | L_FAILS, 0},
+  {"time", "fromMilliseconds", "(milliseconds: int)", "time", "an_time_from_ms", "timeFromMs", L_LINE, 0},
+  {"time", "toMilliseconds", "()", "int", "an_time_ms", "timeMs", 0, 0},
+  {"time", "format", "(pattern: string, zone: string = \"utc\")", "string", "an_time_show", "timeFormat", L_STD | L_LINE, 0},
+  {"time", "addSeconds", "(count: int)", "time", "an_add_seconds", "addSeconds", L_LINE, 0},
+  {"time", "addMinutes", "(count: int)", "time", "an_add_minutes", "addMinutes", L_LINE, 0},
+  {"time", "addHours", "(count: int)", "time", "an_add_hours", "addHours", L_LINE, 0},
+  {"time", "addDays", "(count: int)", "time", "an_add_days", "addDays", L_LINE, 0},
+  {"time", "addMonths", "(count: int)", "time", "an_add_months", "addMonths", L_LINE, 0},
+  {"time", "addYears", "(count: int)", "time", "an_add_years", "addYears", L_LINE, 0},
+  {"time", "secondsUntil", "(other: time)", "int", "an_seconds_until", "secondsUntil", 0, 0},
+  {"time", "minutesUntil", "(other: time)", "int", "an_minutes_until", "minutesUntil", 0, 0},
+  {"time", "hoursUntil", "(other: time)", "int", "an_hours_until", "hoursUntil", 0, 0},
+  {"time", "daysUntil", "(other: time)", "int", "an_days_until", "daysUntil", 0, 0},
+  {"time", "year", "(zone: string = \"utc\")", "int", "an_time_year", "timeYear", L_STD | L_LINE, 0},
+  {"time", "month", "(zone: string = \"utc\")", "int", "an_time_month", "timeMonth", L_STD | L_LINE, 0},
+  {"time", "day", "(zone: string = \"utc\")", "int", "an_time_day", "timeDay", L_STD | L_LINE, 0},
+  {"time", "hour", "(zone: string = \"utc\")", "int", "an_time_hour", "timeHour", L_STD | L_LINE, 0},
+  {"time", "minute", "(zone: string = \"utc\")", "int", "an_time_minute", "timeMinute", L_STD | L_LINE, 0},
+  {"time", "second", "()", "int", "an_time_second", "timeSecond", 0, 0},
+  {"time", "weekday", "(zone: string = \"utc\")", "int", "an_time_weekday", "timeWeekday", L_STD | L_LINE, 0},
+  {"time", "startOfDay", "(zone: string = \"utc\")", "time", "an_start_of_day", "startOfDay", L_STD | L_LINE, 0},
+
+  {"random", "int", "(from: int, to: int)", "int", "an_random_int", NULL, L_STD | L_LINE, 0},
+  {"random", "float", "()", "float", "an_random_float", NULL, L_STD, 0},
+  {"random", "text", "(length: int)", "string", "an_random_text", NULL, L_STD | L_LINE, 0},
+  {"random", "uuid", "()", "string", "an_random_uuid", NULL, L_STD, 0},
+  {"random", "pick", "(list: [T])", "T?", "an_random_pick", NULL, L_STD | L_PLACE, 0},
+  {"random", "shuffle", "(list: [T])", "[T]", "an_random_shuffle", NULL, L_STD, 0},
+
+  {"base64", "encode", "(text: string)", "string", "an_base64_encode", "base64Encode", 0, 0},
+  {"base64", "decode", "(text: string)", "string", "an_base64_decode", "base64Decode", L_FAILS | L_LINE, 0},
+  {"base64", "toBytes", "(text: string)", "bytes", "an_base64_to_bytes", NULL, L_FAILS | L_LINE, 0},
+  {"url", "encode", "(text: string)", "string", "an_url_encode", "urlEncode", 0, 0},
+  {"url", "decode", "(text: string)", "string", "an_url_decode", "urlDecode", L_FAILS | L_LINE, 0},
+  {"hash", "sha256", "(text: string)", "string", "an_hash_sha256", NULL, L_STD, 0},
+  {"hash", "hmac", "(text: string, key: string)", "string", "an_hash_hmac", NULL, L_STD, 0},
+  {"hash", "same", "(a: string, b: string)", "bool", "an_hash_same", NULL, L_STD, 0},
+  {"csv", "read", "(text: string, separator: string = \",\")", "[[string]]", "an_csv_read", NULL, L_TYPE | L_FAILS | L_LINE, 0},
+  {"csv", "write", "(rows: [[string]], separator: string = \",\")", "string", "an_csv_write", NULL, L_LINE, 0},
+};
+#define LIBRARY_COUNT (int)(sizeof library / sizeof *library)
+
+// items[1..3] and text[1..3]. They have no name that a program can write, so they are not in the table.
+const LibFn *library_part(const Type *t) {
+  static const LibFn text = {"string", "..", "(start: int, last: int)", "string", "an_text_part", "textPart", 0, 0};
+  static const LibFn list = {"list", "..", "(start: int, last: int)", "[T]", "an_list_part", "listPart", 0, 0};
+  return t->kind == TY_STRING ? &text : t->kind == TY_LIST ? &list : NULL;
+}
+
+const LibFn *library_at(int i) { return i < LIBRARY_COUNT ? &library[i] : NULL; }
+
+const char *library_on(const Type *t) {
+  switch (t->kind) {
+    case TY_STRING: return "string";
+    case TY_BYTES: return "bytes";
+    case TY_LIST: return "list";
+    case TY_MAP: return "map";
+    case TY_SET: return "set";
+    case TY_INT: return "int";
+    case TY_FLOAT: return "float";
+    case TY_DECIMAL: return "decimal";
+    case TY_TIME: return "time";
+    default: return NULL;
+  }
+}
+
+const char *library_group(int i) {
+  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log"};
+  return i < (int)(sizeof groups / sizeof *groups) ? groups[i] : NULL;
+}
+
+bool is_library_group(const char *name) {
+  for (int i = 0; library_group(i); i++)
+    if (!strcmp(library_group(i), name)) return true;
+  return false;
+}
+
+const LibFn *find_library(const char *on, const char *name) {
+  for (int i = 0; on && i < LIBRARY_COUNT; i++)
+    if (!strcmp(library[i].on, on) && !strcmp(library[i].name, name)) return &library[i];
+  return NULL;
+}
+
+// time.now, time.of and others that make a time are written on the word `time`, not on a value.
+bool library_on_value(const LibFn *f) {
+  static const char *const makers[] = {"now", "of", "parse", "fromMilliseconds"};
+  if (strcmp(f->on, "time")) return !is_library_group(f->on);
+  for (size_t i = 0; i < sizeof makers / sizeof *makers; i++)
+    if (!strcmp(makers[i], f->name)) return false;
+  return true;
+}
+
+// ---------- Reading the table ----------
+
+// Copies up to `end` or `,` that is not inside brackets or quotes.
+static const char *piece(const char **at, char end) {
+  const char *p = *at;
+  int depth = 0;
+  bool quoted = false;
+  for (; *p && (depth || quoted || (*p != end && *p != ',')); p++) {
+    if (*p == '"') quoted = !quoted;
+    else if (!quoted) depth += (strchr("([{", *p) != NULL) - (strchr(")]}", *p) != NULL);
+  }
+  const char *start = *at, *stop = p;
+  while (stop > start && stop[-1] == ' ') stop--;
+  *at = p;
+  return text_copy(start, (size_t)(stop - start));
+}
+
+LibInput *library_inputs(const LibFn *f, int *count) {
+  LibInput *inputs = mem(sizeof *inputs * 8);
+  int n = 0;
+  for (const char *p = f->inputs + 1; *p && *p != ')'; n++) {
+    size_t len = strcspn(p, ":");
+    inputs[n].name = text_copy(p, len);
+    p += len + 2;
+    const char *rest = p, *all = piece(&rest, ')'), *equal = strstr(all, " = ");
+    inputs[n].type = equal ? text_copy(all, (size_t)(equal - all)) : all;
+    inputs[n].fallback = equal ? equal + 3 : NULL;
+    p = *rest == ',' ? rest + 2 : rest;
+  }
+  *count = n;
+  return inputs;
+}
+
+static Type *read_type(const char **p, const LibTypes *types) {
+  Type *t = NULL;
+  if (**p == '[') {
+    ++*p;
+    t = list_of(read_type(p, types));
+    ++*p; // ]
+  } else if (**p == '{') {
+    ++*p;
+    Type *key = read_type(p, types);
+    *p += 2; // ": "
+    t = map_of(key, read_type(p, types));
+    ++*p; // }
+  } else if (!strncmp(*p, "Set<", 4)) {
+    *p += 4;
+    t = set_of(read_type(p, types));
+    ++*p; // >
+  } else {
+    const struct { const char *name; Type *type; } names[] = {
+      {"int", &type_int}, {"float", &type_float}, {"decimal", &type_decimal}, {"bool", &type_bool}, {"string", &type_string}, {"bytes", &type_bytes}, {"time", &type_time},
+      {"T", types->t}, {"K", types->k}, {"U", types->u}, {"N", types->n}};
+    size_t len = strcspn(*p, "?]}>: )");
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+      if (strlen(names[i].name) == len && !strncmp(names[i].name, *p, len)) t = names[i].type;
+    *p += len;
+  }
+  if (!t) t = &type_error;
+  if (**p == '?') ++*p, t = optional_of(t);
+  return t;
+}
+
+Type *library_type(const char *text, const LibTypes *types) { return text ? read_type(&text, types) : &type_nothing; }
+
+// Such as: text.padStart(length, fill)
+const char *library_usage(const LibFn *f) {
+  int count;
+  LibInput *inputs = library_inputs(f, &count);
+  Buf b = {0};
+  const char *on = !library_on_value(f) ? f->on : !strcmp(f->on, "string") ? "text" : strstr("int float decimal", f->on) ? "number" : f->on;
+  buf_format(&b, "%s.%s(", on, f->name);
+  for (int i = 0; i < count; i++) {
+    bool is_fn = !strncmp(inputs[i].type, "fn", 2);
+    if (is_fn) buf_format(&b, "%s", strstr(inputs[i].type, "bool") ? "(item) => item > 2" : "(item) => item.name");
+    else if (inputs[i].fallback && !strncmp(inputs[0].type, "fn", 2)) buf_format(&b, "%s%s: %s", i ? ", " : "", inputs[i].name, !strcmp(inputs[i].type, "bool") ? "true" : inputs[i].fallback);
+    else buf_format(&b, "%s%s", i ? ", " : "", inputs[i].name);
+  }
+  buf_text(&b, ")");
+  return b.data;
+}
+
+const char *library_names(const char *group) {
+  Buf b = {0};
+  const char *last = NULL;
+  if (!strcmp(group, "log")) return "info, warn and error";
+  for (int i = 0; i < LIBRARY_COUNT; i++) {
+    if (strcmp(library[i].on, group) || library_on_value(&library[i])) continue;
+    if (last) buf_format(&b, "%s%s", b.len ? ", " : "", last);
+    last = library[i].name;
+  }
+  buf_format(&b, "%s%s", b.len ? " and " : "", last);
+  return b.data;
+}
+
+// ---------- Names of PHP and JavaScript ----------
+
+static const struct { const char *on, *name, *help; } others[] = {
+  {"bytes", "size", "bytes.length"}, {"bytes", "len", "bytes.length"}, {"bytes", "count", "bytes.length"}, {"bytes", "toString", "try bytes.toText()"}, {"bytes", "decode", "try bytes.toText()"},
+  {"string", "encode", "text.toBytes()"},
+  {"string", "size", "text.length"}, {"string", "len", "text.length"}, {"string", "count", "text.length"},
+  {"string", "toUpperCase", "text.upper()"}, {"string", "toLowerCase", "text.lower()"}, {"string", "strtoupper", "text.upper()"}, {"string", "strtolower", "text.lower()"},
+  {"string", "includes", "text.contains(part)"}, {"string", "has", "text.contains(part)"}, {"string", "replaceAll", "text.replace(old, new). It replaces all of them"},
+  {"string", "substring", "text.slice(start, end)"}, {"string", "substr", "text.slice(start, end)"}, {"string", "at", "text.slice(position, position + 1)"}, {"string", "charAt", "text.slice(position, position + 1)"},
+  {"string", "match", "text.matches(pattern)"}, {"string", "test", "text.matches(pattern)"}, {"string", "matchAll", "text.findAll(pattern)"}, {"string", "search", "text.indexOf(part)"},
+  {"string", "concat", "\"{first}{second}\""}, {"string", "explode", "text.split(\",\")"}, {"string", "toNumber", "text.toInt(), text.toFloat() or text.toDecimal()"}, {"string", "parseInt", "text.toInt()"},
+  {"string", "ucfirst", "text.capitalize()"}, {"string", "trimLeft", "text.trimStart()"}, {"string", "trimRight", "text.trimEnd()"}, {"string", "ltrim", "text.trimStart()"}, {"string", "rtrim", "text.trimEnd()"},
+  {"string", "reverse", "text.split(\"\").reverse().join(\"\"). It can break letters that are made of several characters, such as flags"},
+  {"list", "push", "list.add(item)"}, {"list", "append", "list.add(item)"}, {"list", "concat", "list.addAll(items)"}, {"list", "extend", "list.addAll(items)"},
+  {"list", "size", "list.length"}, {"list", "len", "list.length"}, {"list", "pop", "list.last(), and then list.remove(list.length - 1)"}, {"list", "shift", "list.first(), and then list.remove(0)"},
+  {"list", "unshift", "list.insert(0, item)"}, {"list", "prepend", "list.insert(0, item)"}, {"list", "splice", "list.remove(position) or list.insert(position, item)"},
+  {"list", "includes", "list.contains(item)"}, {"list", "has", "list.contains(item)"}, {"list", "some", "list.any((item) => item > 2)"}, {"list", "every", "list.all((item) => item > 2)"},
+  {"list", "forEach", "for item in list { }"}, {"list", "each", "for item in list { }"}, {"list", "reduce", "list.sum((item) => item.price), or a loop: for item in list { }"},
+  {"list", "implode", "list.join(\", \")"}, {"list", "sortBy", "list.sort((item) => item.name)"}, {"list", "toSorted", "list.sort()"}, {"list", "toReversed", "list.reverse()"}, {"list", "at", "list.get(position)"},
+  {"list", "distinct", "list.unique()"}, {"list", "flatten", "list.flat()"}, {"list", "group", "list.groupBy((item) => item.kind)"}, {"list", "where", "list.filter((item) => item > 2)"}, {"list", "delete", "list.remove(position)"},
+  {"map", "size", "map.length"}, {"map", "count", "map.length"}, {"map", "delete", "map.remove(key)"}, {"map", "contains", "map.has(key)"}, {"map", "includes", "map.has(key)"},
+  {"map", "add", "map[key] = value"}, {"map", "put", "map[key] = value"}, {"map", "entries", "for key, value in map { }"}, {"map", "forEach", "for key, value in map { }"}, {"map", "items", "for key, value in map { }"},
+  {"set", "size", "set.length"}, {"set", "count", "set.length"}, {"set", "delete", "set.remove(value)"}, {"set", "contains", "set.has(value)"}, {"set", "includes", "set.has(value)"}, {"set", "forEach", "for value in set { }"},
+  {"set", "union", "set.joined(other)"}, {"set", "intersection", "set.common(other)"}, {"set", "difference", "set.without(other)"}, {"set", "values", "set.toList()"}, {"set", "map", "set.toList().map((item) => item)"}, {"set", "filter", "set.toList().filter((item) => item > 2)"},
+  {"set", "sort", "set.toList().sort()"}, {"set", "join", "set.toList().join(\", \")"}, {"set", "merge", "set.joined(other)"}, {"set", "addAll", "set = set.joined(other)"},
+  {"time", "getTime", "time.toMilliseconds()"}, {"time", "getFullYear", "time.year()"}, {"time", "getMonth", "time.month(). January is 1"}, {"time", "getDate", "time.day()"}, {"time", "getDay", "time.weekday(). Monday is 1"}, {"time", "getHours", "time.hour()"},
+  {"time", "toISOString", "\"{time}\""}, {"time", "modify", "time.addDays(count)"}, {"time", "add", "time.addDays(count)"}, {"time", "diff", "time.daysUntil(other)"}, {"time", "date", "time.of(2026, 12, 31)"},
+  {"int", "toString", "\"{number}\""}, {"float", "toString", "\"{number}\""}, {"decimal", "toString", "\"{number}\""}, {"int", "toLocaleString", "number.format()"}, {"float", "toLocaleString", "number.format()"}, {"decimal", "toLocaleString", "number.format()"},
+  {"int", "round", "math.round(number)"}, {"float", "round", "math.round(number)"}, {"decimal", "round", "math.round(number)"}, {"math", "random", "random.float(), or random.int(1, 6)"}, {"math", "trunc", "int(number)"},
+  {"random", "string", "random.text(20)"}, {"random", "choice", "random.pick(list)"}, {"random", "range", "random.int(from, to)"}, {"log", "warning", "log.warn(\"message\")"}, {"log", "debug", "log.info(\"message\")"},
+
+  {NULL, "strlen", "text.length"}, {NULL, "mb_strlen", "text.length"}, {NULL, "count", "list.length"}, {NULL, "sizeof", "list.length"}, {NULL, "len", "list.length"},
+  {NULL, "explode", "text.split(\",\")"}, {NULL, "implode", "list.join(\", \")"}, {NULL, "join", "list.join(\", \")"}, {NULL, "trim", "text.trim()"}, {NULL, "ltrim", "text.trimStart()"}, {NULL, "rtrim", "text.trimEnd()"},
+  {NULL, "strtoupper", "text.upper()"}, {NULL, "strtolower", "text.lower()"}, {NULL, "ucfirst", "text.capitalize()"}, {NULL, "str_replace", "text.replace(old, new)"}, {NULL, "preg_replace", "text.replacePattern(pattern, new)"},
+  {NULL, "preg_match", "text.matches(pattern)"}, {NULL, "preg_match_all", "text.findAll(pattern)"}, {NULL, "substr", "text.slice(start, end)"}, {NULL, "strpos", "text.indexOf(part)"}, {NULL, "str_contains", "text.contains(part)"},
+  {NULL, "str_starts_with", "text.startsWith(part)"}, {NULL, "str_ends_with", "text.endsWith(part)"}, {NULL, "str_pad", "text.padStart(length, fill)"}, {NULL, "str_repeat", "text.repeat(times)"}, {NULL, "str_split", "text.split(\"\")"},
+  {NULL, "in_array", "list.contains(item)"}, {NULL, "array_push", "list.add(item)"}, {NULL, "array_map", "list.map((item) => item * 2)"}, {NULL, "array_filter", "list.filter((item) => item > 2)"}, {NULL, "array_merge", "list.addAll(items), or map.merge(other)"},
+  {NULL, "array_keys", "map.keys()"}, {NULL, "array_values", "map.values()"}, {NULL, "array_key_exists", "map.has(key)"}, {NULL, "isset", "map.has(key), or value != null"}, {NULL, "array_sum", "list.sum()"}, {NULL, "array_unique", "list.unique()"},
+  {NULL, "array_reverse", "list.reverse()"}, {NULL, "array_slice", "list.slice(start, end)"}, {NULL, "array_search", "list.indexOf(item)"}, {NULL, "sort", "list.sort()"}, {NULL, "usort", "list.sort((item) => item.name)"},
+  {NULL, "round", "math.round(number)"}, {NULL, "floor", "math.floor(number)"}, {NULL, "ceil", "math.ceil(number)"}, {NULL, "abs", "math.abs(number)"}, {NULL, "min", "math.min(a, b), or list.min()"}, {NULL, "max", "math.max(a, b), or list.max()"},
+  {NULL, "pow", "math.pow(number, power)"}, {NULL, "sqrt", "math.sqrt(number)"}, {NULL, "intdiv", "div(a, b)"}, {NULL, "number_format", "number.format(2)"}, {NULL, "intval", "text.toInt(), or: try int.parse(text)"}, {NULL, "floatval", "text.toFloat(), or: try float.parse(text)"},
+  {NULL, "parseInt", "text.toInt(), or: try int.parse(text)"}, {NULL, "parseFloat", "text.toFloat(), or: try float.parse(text)"}, {NULL, "Number", "text.toInt() or text.toDecimal()"}, {NULL, "String", "\"{value}\""}, {NULL, "strval", "\"{value}\""},
+  {NULL, "rand", "random.int(1, 6)"}, {NULL, "mt_rand", "random.int(1, 6)"}, {NULL, "random_int", "random.int(1, 6)"}, {NULL, "uniqid", "random.uuid()"}, {NULL, "shuffle", "random.shuffle(list)"},
+  {NULL, "date", "time.now().format(\"dd MMM yyyy\")"}, {NULL, "Date", "time.now()"}, {NULL, "now", "time.now()"}, {NULL, "strtotime", "time.parse(text)"}, {NULL, "mktime", "time.of(2026, 12, 31)"}, {NULL, "microtime", "time.now()"},
+  {NULL, "base64_encode", "base64.encode(text)"}, {NULL, "base64_decode", "base64.decode(text)"}, {NULL, "urlencode", "url.encode(text)"}, {NULL, "rawurlencode", "url.encode(text)"}, {NULL, "urldecode", "url.decode(text)"},
+  {NULL, "encodeURIComponent", "url.encode(text)"}, {NULL, "decodeURIComponent", "url.decode(text)"}, {NULL, "json_encode", "json.text(value)"}, {NULL, "json_decode", "json.parse<Settings>(text)"},
+  {NULL, "md5", "hash.sha256(text)"}, {NULL, "sha1", "hash.sha256(text)"}, {NULL, "hash", "hash.sha256(text)"}, {NULL, "hash_hmac", "hash.hmac(text, key)"}, {NULL, "hash_equals", "hash.same(a, b)"}, {NULL, "error_log", "log.error(\"message\")"},
+  {NULL, "str_getcsv", "csv.read(text)"}, {NULL, "fgetcsv", "csv.read(text)"}, {NULL, "fputcsv", "csv.write(rows)"}, {NULL, "var_dump", "print(value)"}, {NULL, "print_r", "print(value)"},
+  {NULL, "time", "time.now()"}, {NULL, "log", "log.info(\"message\")"}, {NULL, "random", "random.int(1, 6)"}, {NULL, "slug", "text.slug()"},
+};
+
+const char *other_name_help(const char *on, const char *name) {
+  for (size_t i = 0; i < sizeof others / sizeof *others; i++)
+    if (!strcmp(others[i].name, name) && (on && others[i].on ? !strcmp(on, others[i].on) : on == others[i].on)) return text_format("Write: %s", others[i].help);
+  return NULL;
+}

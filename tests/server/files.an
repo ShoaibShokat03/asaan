@@ -1,0 +1,69 @@
+api POST "/photo" (title: string min 2, photo: Upload max 100 kb only ".jpg .png", more: [Upload] max 2 max 1 mb only any) fails allow public {
+  let name = try await photo.save("build/server-test/files")
+  var names = [name]
+  for file in more { names.add(try await file.save("build/server-test/files/more")) }
+  print("saved {photo.name} {photo.size}")
+  sendText("{photo.name}|{photo.size}|{names.join(",")}")
+}
+api POST "/maybe" (photo: Upload? only ".jpg .png"): json allow public { return { "photo": photo, "none": photo == null } }
+api GET "/files/{name}" (name: string) allow public { sendFile("build/server-test/files", name) }
+api GET "/save/{name}" (name: string) allow public { sendFile("build/server-test/files", name, name: "my \"file\".bin") }
+page "/upload" () allow public {
+  raw(html"""<form method="post" action="/photo" enctype="multipart/form-data"><b>{mistake("photo") ?? ""}</b></form>""")
+}
+
+api GET "/news/{room}" (room: string) allow public { messages.listen(room) }
+api POST "/news/{room}" (room: string, text: string) allow public { messages.send(room, text) }
+
+every 1 second {
+  messages.send("clock", "tick")
+}
+every 1 second {
+  fail PublicError("not this time")
+}
+every 1 second {
+  let zero = 0
+  print("{5 % zero}")
+}
+
+class Member {
+  id: int
+  email: string
+  nickName: string
+  city: string
+}
+table members of Member {
+  id: auto
+  email: unique, max 30
+  nickName: unique, max 5
+  city: max 5
+}
+class Tag {
+  id: int
+  name: string
+}
+table tags of Tag {
+  id: auto
+  name: unique, max 5
+}
+api POST "/member" (email: string, nickName: string, town: string) fails allow public {
+  let member = try await db.insert<Member>(email: email, nickName: nickName, city: town)
+}
+api POST "/tag" (name: string) fails allow public {
+  let tag = try await db.insert<Tag>(name: name)
+}
+api POST "/tag/caught" (name: string): string allow public {
+  let tag = await db.insert<Tag>(name: name) catch err {
+    return "{err.kind}: {err.message}"
+  }
+  return tag.name
+}
+api GET "/tag/own" (): string fails allow public {
+  let tag = try await db.insert<Tag>(name: "much too long")
+  return tag.name
+}
+page "/tags" () allow public {
+  raw(html"""
+    <form method="post" action="/tag"><input name="name" value="{sent("name") ?? ""}"><b>{mistake("name") ?? ""}</b></form>
+  """)
+}

@@ -1,0 +1,3 @@
+// expect: `bool` cannot be used to look in a `Json`
+let a = try json.read("1")
+print(a[true].exists)

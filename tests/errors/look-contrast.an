@@ -1,0 +1,2 @@
+// expect: The letters are hard to read
+style a { color: "#eeeeee", background: "#ffffff" }

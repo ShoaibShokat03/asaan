@@ -1,0 +1,2 @@
+// expect: Here it is called `background`
+style a { backgroundColor: "#fff" }

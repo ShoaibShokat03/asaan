@@ -1,0 +1,94 @@
+// Sets, `...`, parts of lists and text, numbers with `_`, and loops with `step`.
+enum Color {
+  red
+  green
+  blue
+}
+class Shop {
+  tags: Set<string>
+  var seen: Set<int> = Set<int>()
+}
+const BASE = [1, 2]
+const MORE = [...BASE, 3]
+
+fn both<T>(a: [T], b: [T]): [T] { return [...a, ...b] }
+fn only<T>(items: [T]): Set<T> { return Set(items) }
+
+fn main() {
+  // Set
+  var tags = Set(["new", "sale", "new"])
+  print(tags.length)
+  let before = tags
+  tags.add("hot")
+  tags.add("hot")
+  tags.remove("sale")
+  print(tags)
+  print(before)
+  print(tags.has("sale"))
+  for tag in tags { print(tag) }
+  print(tags == Set(["hot", "new"]))
+  print(tags.toList())
+  print(tags.joined(before))
+  print(tags.common(before))
+  print(tags.without(before))
+  let none = Set<string>()
+  let empty: Set<int> = Set([])
+  print("{none} {empty.length}")
+  let colors = Set([Color.red, Color.blue])
+  print(colors.has(Color.green))
+  let shop = Shop(tags: tags)
+  shop.seen.add(5)
+  print(shop.seen)
+  print(json.text({ "tags": tags }))
+  let read = json.parse<Set<int>>("[3, 1, 3]") catch Set<int>()
+  print(read)
+  print(only([true, true]))
+  var rows: {string: Set<int>} = {}
+  rows["a"] = Set([1])
+  print(rows)
+
+  // ...
+  let first = [1, 2]
+  let second = [3]
+  print([...first, 9, ...second])
+  let prices = { "tea": 50, "milk": 90 }
+  print({ ...prices, "tea": 80, "egg": 20 })
+  print({
+    "tea": 1,
+    ...prices,
+  })
+  print(both(["a"], ["b"]))
+  let halves: [float] = [...[0.5], 1]
+  print(halves)
+  print(MORE)
+
+  // Parts
+  let items = [10, 20, 30, 40, 50]
+  print(items[1..3])
+  print(items[3..100])
+  print(items[-2..-1])
+  print(items[3..1])
+  print("Hello world"[0..4])
+  let n = 2
+  print(items[n - 1..n].length)
+
+  // Numbers
+  print(1_000_000)
+  print(1_000.000_5)
+  let price: decimal = 12_500.75
+  print(price)
+
+  // step
+  for i in 0..20 step 5 { print(i) }
+  for i in 10..1 step -4 { print(i) }
+  for i in 1..10 step 100 { print(i) }
+  for i in 5..1 step 1 { print(i) }
+  let step = 3
+  for i in 1..step * 3 step step { print(i) }
+  for i in 9223372036854775800..9223372036854775807 step 5 { print(i) }
+  for i in 0..9 step 2 {
+    if i == 2 { continue }
+    if i == 6 { break }
+    print(i)
+  }
+}

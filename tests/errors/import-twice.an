@@ -1,0 +1,3 @@
+// expect: `open` already exists on line 1 of parts/lib.an
+import { open } from "./parts/lib.an"
+import { open } from "./parts/lib.an"

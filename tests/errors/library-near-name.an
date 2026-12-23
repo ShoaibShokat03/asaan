@@ -1,0 +1,4 @@
+// expect: Did you mean `first`
+fn main() {
+  print([1].firsst() ?? 0)
+}

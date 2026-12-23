@@ -1,0 +1,2 @@
+// expect: A socket cannot get `int`
+socket "/chat" (message: int) allow public { message { sendAll("a") } }

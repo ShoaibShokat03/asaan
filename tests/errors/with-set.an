@@ -1,0 +1,8 @@
+// expect: `=` cannot be used here
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+user with { age: 1 } = user

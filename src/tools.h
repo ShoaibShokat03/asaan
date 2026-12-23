@@ -1,0 +1,33 @@
+// What the commands in tools.c, dev.c and lsp.c share with main.c.
+#ifndef AN_TOOLS_H
+#define AN_TOOLS_H
+#include "asaan.h"
+#include <stdio.h>
+
+_Noreturn void stop(const char *message, const char *detail);
+FILE *open_file(const char *path, const char *how);
+bool make_folder(const char *path); // false when it already exists
+void remove_file(const char *path);
+void remove_folder(const char *path); // only an empty one
+bool file_exists(const char *path);
+bool is_full_path(const char *p);
+const char *plain_name(const char *path);
+#ifdef _WIN32
+wchar_t *wide(const char *s);
+char *narrow(const wchar_t *w);
+#endif
+const char *read_from(const char *folder, const char *name, int *len, const char **problem);
+const char *read_main_file(const char *path, int *len);
+extern const char *main_folder; // with a slash at the end, or empty
+const char *find_c_compiler(void);
+const char *new_temp_folder(void);
+void build(const char *compiler, const char *code, const char *folder, bool fast_program);
+
+// False when it is not one of the commands in these files.
+bool run_tool(int argc, char **argv, int *code);
+int dev(const char *path);
+int language_server(void);
+extern bool is_dev;                 // the program that is built gets the reload helper
+bool was_stopped(void);             // Ctrl+C was pressed in `asaan dev`
+
+#endif

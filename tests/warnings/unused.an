@@ -1,0 +1,4 @@
+// expect: `total` is never used
+let total = 5
+let _kept = 6
+print("a")

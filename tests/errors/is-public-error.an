@@ -1,0 +1,3 @@
+// expect: `PublicError` can only be used with `fail`
+fn f() fails { fail PublicError("no") }
+f() catch err { if err is PublicError { print("x") } }

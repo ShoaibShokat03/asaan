@@ -1,0 +1,6 @@
+// expect: decimal
+fn main() {
+  let a: decimal = 1
+  let b = 2.5
+  print(math.max(a, b))
+}

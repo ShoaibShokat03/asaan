@@ -1,0 +1,5 @@
+// expect: This must be `string`, but it is `int`
+fn main() {
+  var a = Set(["x"])
+  a.add(5)
+}

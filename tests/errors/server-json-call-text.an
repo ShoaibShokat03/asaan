@@ -1,0 +1,2 @@
+// expect: `json(...)` is not needed. Write `return { ... }`
+api GET "/test" (): string allow public { return json({"text": "hello"}) }

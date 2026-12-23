@@ -1,0 +1,9 @@
+// expect: This may be `null`
+class User {
+  name: string
+  age: int = 1
+  private pin: int = 0
+}
+let user = User("a")
+fn older(u: User?): User { return u with { age: 2 } }
+print(older(user).age)

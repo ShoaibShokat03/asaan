@@ -239,6 +239,7 @@ static class Installation
         RemoveFromWindows(folder);
         File.Delete(Path.Combine(folder, FileList));
         RemoveEmptyFolders(folder);
+        KeptRuntime.Remove(Environment.GetEnvironmentVariable("LOCALAPPDATA"));
         progress(100, Directory.Exists(folder) ? "Asaan was removed. Your own files were kept in " + folder : "Asaan was removed.");
     }
 

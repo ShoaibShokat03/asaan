@@ -1,0 +1,94 @@
+// Ready functions of lists and maps.
+enum Kind {
+  fruit
+  other(name: string)
+}
+
+class Item {
+  name: string
+  price: decimal
+  kind: string
+  tags: [string] = []
+}
+
+fn main() {
+  let items = [Item("Pen", 2, "office", ["blue"]), Item("Apple", 1, "food", ["red", "sweet"]), Item("Desk", 90, "office"), Item("Bread", 2, "food")]
+  let numbers = [5, 3, 9, 3, -1]
+  let none: [int] = []
+
+  print(numbers.first() ?? 0)
+  print(numbers.last() ?? 0)
+  print(none.first() == null)
+  print(items.first()?.name ?? "")
+  print(items.find((i) => i.price > 50)?.name ?? "none")
+  print(items.find((i) => i.price > 500)?.name ?? "none")
+  print(numbers.findIndex((n) => n == 3) ?? -1)
+  print(numbers.any((n) => n < 0))
+  print(numbers.all((n) => n < 0))
+  print(none.all((n) => n < 0))
+  print(numbers.count((n) => n == 3))
+
+  print(numbers.sort())
+  print(numbers.sort(descending: true))
+  print(items.sort((i) => i.price).map((i) => i.name))
+  print(items.sort((i) => i.price, descending: true).map((i) => i.name))
+  print(["b", "a longer text", "a longer tex", "", "é"].sort())
+  print(["b", "a longer text", "a longer tex", "", "é"].sort(descending: true))
+  print([0.5, -2.0, 0.0, 100.0, -0.5].sort())
+  let prices: [decimal] = [2.5, -1.25, 2.25, 0]
+  print(prices.sort())
+  print(numbers)
+
+  print(numbers.reverse())
+  print(["a", "b"].reverse())
+  print(numbers.slice(1, 3))
+  print(numbers.slice(-2))
+  print(["a", "b", "c"].slice(1))
+  print(numbers.indexOf(9) ?? -1)
+  print(numbers.indexOf(10) ?? -1)
+  print([[1], [2]].indexOf([2]) ?? -1)
+  print(numbers.unique())
+  print(["a", "b", "a"].unique())
+  print([[1, 2], [1, 2], [2, 1]].unique())
+  print([Kind.fruit, Kind.other("x"), Kind.other("x"), Kind.fruit].unique().length)
+  print([{ "a": 1, "b": 2 }, { "b": 2, "a": 1 }].unique().length)
+  print(items.unique((i) => i.kind).map((i) => i.name))
+  let groups = items.groupBy((i) => i.kind)
+  for kind, group in groups { print("{kind}: {group.map((i) => i.name)}") }
+  print(numbers.groupBy((n) => n > 3))
+  print(numbers.groupBy((n) => n % 2))
+
+  print(numbers.sum())
+  print(none.sum())
+  print(items.sum((i) => i.price))
+  print([0.5, 0.25].sum())
+  print(numbers.min() ?? 0)
+  print(numbers.max() ?? 0)
+  print(none.max() == null)
+  print(items.max((i) => i.price)?.name ?? "")
+  print(items.min(by: (i) => i.name)?.name ?? "")
+  print([[1, 2], [], [3]].flat())
+  print([["a"], ["b", "c"]].flat())
+
+  var names = ["a", "c"]
+  let before = names
+  names.insert(1, "b")
+  names.insert(0, "start")
+  names.insert(names.length, item: "end")
+  names.addAll(["x", "y"])
+  names.addAll(names)
+  print(names)
+  print(before)
+  var maybe: [string?] = ["a", null]
+  print(maybe.first() ?? "nothing")
+  print(maybe.last() ?? "nothing")
+  maybe.insert(0, null)
+  print(maybe)
+
+  let ages = { "Ali": 30, "Sara": 25 }
+  print(ages.values())
+  print(ages.values().sum())
+  print(ages.merge({ "Sara": 26, "Omar": 5 }))
+  print(ages)
+  print({ 1: ["a"] }.merge({ 2: ["b"] }).values())
+}

@@ -1,4 +1,7 @@
-// expect: `match` is for an enum, but this is `int`
+// expect: `a` does not exist here
 fn main() {
-  match 5 { a => print("a") }
+  match 5 {
+    a => print("a")
+    else => print("b")
+  }
 }

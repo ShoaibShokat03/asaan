@@ -1,0 +1,12 @@
+// expect: is only for `allow role("admin")`
+class User {
+  id: int
+  role: string = "user"
+}
+table users of User { id: auto }
+server fn get(): int allow role("admin") { return 5 }
+page "/login" () allow public { text("a") }
+page "/" () allow user {
+  load a = get()
+  text("{a}")
+}

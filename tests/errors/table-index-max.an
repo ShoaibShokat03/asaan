@@ -1,0 +1,10 @@
+// expect: A string in an index needs a `max`
+class Note {
+  id: int
+  text: string
+  tags: [string]
+}
+table notes of Note {
+  id: auto
+  index(id, text)
+}

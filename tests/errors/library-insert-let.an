@@ -1,0 +1,5 @@
+// expect: let
+fn main() {
+  let a = [1]
+  a.insert(0, 2)
+}

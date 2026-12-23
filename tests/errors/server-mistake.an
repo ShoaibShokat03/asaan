@@ -1,0 +1,2 @@
+// expect: `mistake` can only be used inside a `page`
+api GET "/a" (): string? allow public { return mistake("a") }

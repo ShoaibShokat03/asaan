@@ -1,0 +1,2 @@
+// expect: `cache.remove` is not used correctly
+cache.remove()

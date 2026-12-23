@@ -1,0 +1,6 @@
+type Data = Json
+fn name(a: Data, b: [Json]): string { return a["name"].text ?? "none" }
+fn main() fails {
+  print(name(try json.read("\{\"name\": \"Ali\"}"), []))
+  print(name(try json.read("5"), []))
+}

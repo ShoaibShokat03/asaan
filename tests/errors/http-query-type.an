@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it is `int`
+let a = await http.get("http://a.example/", query: {"a": 1}) catch err { return }

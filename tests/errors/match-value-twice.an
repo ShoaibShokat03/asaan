@@ -1,0 +1,9 @@
+// expect: `404` is handled twice
+fn main() {
+  let status = 200
+  match status {
+    400..499 => print("Your mistake")
+    404 => print("Not found")
+    else => print("Other")
+  }
+}

@@ -1,0 +1,5 @@
+// expect: It is not known here what is dropped
+page "/" () allow public {
+  state last = 0
+  box(onDrop: (id) => { last = id }) { text("a") }
+}

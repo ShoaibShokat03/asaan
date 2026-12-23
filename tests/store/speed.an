@@ -1,0 +1,27 @@
+// 10,000 inserts in one transaction, and 10,000 reads by id. tests\store\speed.ps1 measures them.
+class Item {
+  id: int
+  name: string
+  price: decimal
+}
+table items of Item { id: auto }
+
+async fn fill(many: int) fails {
+  try await db.transaction {
+    for i in 1..many { try await db.insert<Item>(name: "Item {i}", price: 9.99) }
+  }
+}
+async fn look(many: int): int fails {
+  var found = 0
+  for i in 1..many {
+    let item = try await db.one<Item>(i)
+    if item != null { found += 1 }
+  }
+  return found
+}
+async fn go() fails {
+  let what = env("PART") ?? "none"
+  if what == "fill" { try await fill(10000) }
+  if what == "look" { print(try await look(10000)) }
+}
+await go() catch err { print(err.message) }

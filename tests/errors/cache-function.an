@@ -1,0 +1,3 @@
+// expect: cannot be kept, because a function belongs to one visitor
+fn make(): fn(int): int { return (n) => n }
+let a = try await cache.get("a", minutes: 1, () => make())

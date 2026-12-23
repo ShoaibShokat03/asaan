@@ -1,0 +1,4 @@
+// expect: pattern
+fn main() {
+  print(time.now().format("QQ"))
+}

@@ -1,0 +1,2 @@
+// expect: gives nothing back, so there is nothing to keep
+let a = try await cache.get("a", minutes: 1, () => print("a"))

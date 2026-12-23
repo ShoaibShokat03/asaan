@@ -1,0 +1,7 @@
+// expect: `else` must be the last line of a `match`
+fn main() {
+  match 5 {
+    else => print("Other")
+    5 => print("five")
+  }
+}

@@ -1,0 +1,20 @@
+// The examples of docs/core.md. The weather server does not exist, so that part is only checked.
+class Weather {
+  city: string
+  degrees: float
+}
+async fn price(shop: string): int fails {
+  await sleep(500)
+  return 20
+}
+async fn weather(city: string): Weather fails {
+  let reply = try await http.get("https://example.com/weather", query: {"city": city}, timeoutMs: 5000)
+  if reply.status != 200 { fail "The weather server said {reply.status}" }
+  return try reply.json<Weather>()
+}
+let (a, b) = await all(price("one"), price("two")) catch err {
+  print(err.message)
+  return
+}
+print(a + b)
+if a == 0 { print((await weather("Lahore") catch Weather("none", 0)).city) }

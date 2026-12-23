@@ -1,0 +1,9 @@
+// expect: can fail, and that is not handled here
+fn f() {
+  try {
+    print(int.parse("1"))
+  } catch err {
+    print(int.parse("2"))
+  }
+}
+f()

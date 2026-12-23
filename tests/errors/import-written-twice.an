@@ -1,0 +1,2 @@
+// expect: `open` is written twice
+import { open, open } from "./parts/lib.an"

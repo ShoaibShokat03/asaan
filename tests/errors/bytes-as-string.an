@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it is `bytes`
+let name: string = "abc".toBytes()

@@ -1,0 +1,4 @@
+// expect: "Welcome" is translated twice for `ur`
+translate "ur" { "Welcome" => "a" }
+translate "ur" { "Welcome" => "b" }
+print(t"Welcome")

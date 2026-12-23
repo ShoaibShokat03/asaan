@@ -1,0 +1,3 @@
+// expect: `is` is for classes and errors, but `int` is not one
+let a = 5
+if a is int { print("x") }

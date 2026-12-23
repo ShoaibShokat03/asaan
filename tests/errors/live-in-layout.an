@@ -1,0 +1,8 @@
+// expect: `state` and events cannot be in `layout`
+layout (content: html) {
+  state a = 0
+  raw(html"<main>{content}</main>")
+  text("{a}")
+  button("Go", onClick: () => a += 1)
+}
+page "/" () allow public { text("a") }

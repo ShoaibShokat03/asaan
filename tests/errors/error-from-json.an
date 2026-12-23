@@ -1,0 +1,4 @@
+// expect: `Bad` cannot be made from JSON
+error Bad { code: int }
+let bad = json.parse<Bad>("...") catch err { return }
+print(bad.code)

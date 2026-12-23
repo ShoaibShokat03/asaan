@@ -1,0 +1,64 @@
+// cache.get keeps a copy, so nobody can change what others get. A load that failed is not kept.
+class Counter {
+  var loads: int = 0
+}
+class Item {
+  var name: string
+  price: decimal
+  sizes: {string: int}
+  kind: Kind
+  note: string? = null
+}
+enum Kind {
+  plain
+  special(reason: string)
+}
+
+async fn load(counter: Counter): [Item] fails {
+  await sleep(20)
+  counter.loads += 1
+  return [Item(name: "Tea", price: 2.50, sizes: {"small": 1, "big": 3}, kind: Kind.special("new")), Item(name: "Milk", price: 1, sizes: {}, kind: Kind.plain, note: "cold")]
+}
+
+async fn top(counter: Counter): [Item] fails {
+  return try await cache.get("top", minutes: 10, () => load(counter))
+}
+
+async fn names(counter: Counter): int fails {
+  let items = try await top(counter)
+  return items.length
+}
+
+fn broken(counter: Counter): int fails {
+  counter.loads += 1
+  fail "no"
+}
+
+async fn main() fails {
+  let counter = Counter()
+  let first = try await top(counter)
+  first[0].name = "changed"
+  let second = try await top(counter)
+  print(second[0].name)
+  print(second[0].price)
+  print(second[0].sizes["big"] ?? 0)
+  match second[0].kind {
+    plain => print("plain")
+    special(reason) => print(reason)
+  }
+  print(second[1].note ?? "none")
+  print(counter.loads)
+  cache.remove("top")
+  let third = try await top(counter)
+  print(third.length)
+  print(counter.loads)
+  cache.clear()
+  let a = await cache.get("broken", minutes: 1, () => broken(counter)) catch 0
+  let b = await cache.get("broken", minutes: 1, () => broken(counter)) catch 0
+  print(a + b)
+  print(counter.loads)
+  let data = try await cache.get("json", minutes: 1, () => json.read("[1, \{\"a\": 5}]"))
+  let again = try await cache.get("json", minutes: 1, () => json.read("[]"))
+  print(data[1]["a"].int ?? 0)
+  print(again[1]["a"].int ?? 0)
+}

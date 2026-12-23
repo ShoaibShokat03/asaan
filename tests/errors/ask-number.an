@@ -1,0 +1,3 @@
+// expect: try int.parse(
+let age = ask("Age? ")
+print(age - 1)

@@ -1,0 +1,2 @@
+// expect: This needs a class called `User` with a table
+page "/" () allow user { }
