@@ -1819,7 +1819,7 @@ static void parse_file(void) {
   if (!file) loose = NULL, loose_cap = 0;
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
-  in_screen = allow_params = false;
+  in_screen = allow_params = in_server_fn = false;
   own_json = makes_json(tokens, token_count);
   group = NULL;
   bool only_imports = true;
@@ -1923,7 +1923,8 @@ Program *parse(void) {
   forget_aliases();
   imported_from = NULL;
   in_guard = false;
-  pending_count = taken_count = 0;
+  pending = NULL; // the memory of the last program is gone
+  pending_count = pending_cap = taken_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
   for (file = 0; file < file_count; file++) parse_file();
   stream_is_class(p);
