@@ -1,5 +1,9 @@
 # What is new
 
+## Asaan 0.7.1
+
+- [`db.connect(...)`](database.md#other-databases) chooses the database in your code, with values from the `.env` file.
+
 ## Asaan 0.7.0
 
 - [MySQL, MariaDB and PostgreSQL](database.md#other-databases) are built in. No other program or file is needed: write the address in `DATABASE_URL`, and the same code uses that database.

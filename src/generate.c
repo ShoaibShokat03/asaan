@@ -2003,6 +2003,14 @@ static void start_program(bool is_test) {
   EMIT(");\n");
   if (file_count > 1) EMIT("an_files = files;\n");
   if (program->uses_env || uses_web) EMIT("an_env_start();\n");
+  if (program->connect[0] && !is_test) { // tests have their own empty database
+    EMIT("an_data_from_code(%d", place_of(program->connect_loc.pos));
+    for (int i = 0; i < 7; i++) {
+      const Default *d = program->connect[i];
+      if (!d) EMIT(", NULL"); else EMIT(d->type == &type_int ? ", an_db_int_text(d%d())" : ", d%d()", d->id);
+    }
+    EMIT(");\n");
+  }
   if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", program->table_count || program->job_count || program->hook_count ? "tables" : "NULL", program->table_count + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_login) start_login();

@@ -21,6 +21,7 @@ static bool is_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c 
 
 // Calls that belong to the language: what is before the point, the name, and how to write it.
 static const char *const parts[][3] = {
+  {"db", "connect", "db.connect(\"mysql\", host: env(\"DB_HOST\"), user: env(\"DB_USER\"), password: env(\"DB_PASSWORD\"), name: env(\"DB_NAME\"))"},
   {"db", "all", "try await db.all<Note>(sql\"...\")"}, {"db", "one", "try await db.one<Note>(sql\"...\")"},
   {"db", "run", "try await db.run(sql\"...\")"}, {"db", "insert", "try await db.insert<Note>(text: \"...\")"},
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},

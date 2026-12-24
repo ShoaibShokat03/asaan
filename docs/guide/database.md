@@ -408,13 +408,34 @@ Make a copy of your data first.
 Your program can also use a database server: MySQL, MariaDB or PostgreSQL. Asaan speaks to it by itself, so you install nothing extra. The code of your program stays the same.
 
 1. Make an empty database, for example `shop` in phpMyAdmin or pgAdmin.
-2. Write its address in the file `.env`, next to your program:
+2. Write its details in the file `.env`, next to your program. You choose the names. Never share this file:
 
 ```ini
-DATABASE_URL=mysql://root@127.0.0.1/shop
+DB_HOST=127.0.0.1
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=shop
 ```
 
-3. Start the program. It makes the tables.
+3. Connect in the main file, on a line of its own, outside of functions:
+
+```js
+db.connect(
+  "mysql",
+  host: env("DB_HOST"),
+  user: env("DB_USER"),
+  password: env("DB_PASSWORD"),
+  name: env("DB_NAME"),
+)
+```
+
+4. Start the program. It connects and makes the tables.
+
+- The first value is `"mysql"`, `"mariadb"` or `"postgres"`. There are also `port:` and `ca:`, the certificate file of the server. Without `host:` it is this computer.
+- The program connects once, when it starts, and stops with a message when that does not work. You never connect in a page or close anything.
+- A password as plain text in the code is refused. A program has one database, and [tests](tests.md#testing-the-database) do not use it.
+
+One whole address is possible too: `db.connect(env("SHOP_DB"))`. Or write no `db.connect` at all, and put the address in the setting `DATABASE_URL`. When there are both, `db.connect` wins.
 
 | Database | Address |
 |---|---|
@@ -422,7 +443,7 @@ DATABASE_URL=mysql://root@127.0.0.1/shop
 | MySQL 8.0.16 or newer, MariaDB 10.3 or newer (also in XAMPP) | `mysql://user@host/name` |
 | PostgreSQL 10 or newer | `postgres://user@host/name` |
 
-- Write the password in a line of its own: `DATABASE_PASSWORD=...`. Never share the file `.env`.
+- With `DATABASE_URL`, write the password in a line of its own: `DATABASE_PASSWORD=...`.
 - Another port: `mysql://user@host:3307/name`.
 - For a server on another computer, the connection is always encrypted (TLS), and its certificate is checked. When the server has a certificate of its own, add its file: `?ca=server.pem`. This works on Windows only for now.
 - The rows of `app.db` are not copied to the server by themselves.

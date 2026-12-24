@@ -629,17 +629,17 @@ static bool an_db_starts(const an_str *s, const char *with) {
 static bool an_db_parse_address(const an_str *url, const an_str *password, an_db_address *a, an_db_error *e) {
   memset(a, 0, sizeof *a);
   const char *p = url->data, *end = p + url->len;
-  if (!url->len) return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL is empty. Example: sqlite:app.db");
+  if (!url->len) return an_db_fail(e, AN_DB_BAD_USE, "The database address is empty. Example: sqlite:app.db");
   if (an_db_starts(url, "sqlite:")) {
     p += 7;
-    if (p == end || (end - p >= 2 && p[0] == '/' && p[1] == '/')) return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL must have a file name after `sqlite:`. Example: sqlite:app.db");
-    if (end - p >= (ptrdiff_t)sizeof a->path || memchr(p, 0, (size_t)(end - p)) || !an_db_utf8(p, end - p)) return an_db_fail(e, AN_DB_BAD_USE, "The file name in DATABASE_URL is too long or has characters that are not allowed");
+    if (p == end || (end - p >= 2 && p[0] == '/' && p[1] == '/')) return an_db_fail(e, AN_DB_BAD_USE, "The database address must have a file name after `sqlite:`. Example: sqlite:app.db");
+    if (end - p >= (ptrdiff_t)sizeof a->path || memchr(p, 0, (size_t)(end - p)) || !an_db_utf8(p, end - p)) return an_db_fail(e, AN_DB_BAD_USE, "The file name in the database address is too long or has characters that are not allowed");
     memcpy(a->path, p, (size_t)(end - p));
     return true;
   }
   if (an_db_starts(url, "mysql://") || an_db_starts(url, "mariadb://")) a->kind = AN_DB_MYSQL, a->port = 3306;
   else if (an_db_starts(url, "postgres://") || an_db_starts(url, "postgresql://")) a->kind = AN_DB_POSTGRES, a->port = 5432;
-  else return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL must start with sqlite: or mysql:// or postgres://");
+  else return an_db_fail(e, AN_DB_BAD_USE, "The database address must start with sqlite: or mysql:// or postgres://");
 
   p = (const char *)memchr(p, '/', (size_t)(end - p)) + 2;
   const char *server_end = p;
@@ -647,15 +647,15 @@ static bool an_db_parse_address(const an_str *url, const an_str *password, an_db
   const char *at = NULL;
   for (const char *c = p; c < server_end; c++)
     if (*c == '@') {
-      if (at) return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL has more than one @. In a user name or password, write @ as %%40");
+      if (at) return an_db_fail(e, AN_DB_BAD_USE, "The database address has more than one @. In a user name or password, write @ as %%40");
       at = c;
     }
-  if (!at || at == p) return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL has no user name. Example: postgres://user@host/app");
+  if (!at || at == p) return an_db_fail(e, AN_DB_BAD_USE, "The database address has no user name. Example: postgres://user@host/app");
   const char *colon = memchr(p, ':', (size_t)(at - p));
-  if (colon == p || !an_db_part(a->user, sizeof a->user, p, colon ? colon : at)) return an_db_fail(e, AN_DB_BAD_USE, "The user name in DATABASE_URL is not written correctly");
-  if (colon && !an_db_part(a->password, sizeof a->password, colon + 1, at)) return an_db_fail(e, AN_DB_BAD_USE, "The password in DATABASE_URL is not written correctly. Write special characters as %%XX, such as %%40 for @");
+  if (colon == p || !an_db_part(a->user, sizeof a->user, p, colon ? colon : at)) return an_db_fail(e, AN_DB_BAD_USE, "The user name in the database address is not written correctly");
+  if (colon && !an_db_part(a->password, sizeof a->password, colon + 1, at)) return an_db_fail(e, AN_DB_BAD_USE, "The password in the database address is not written correctly. Write special characters as %%XX, such as %%40 for @");
   if (password && password->len) {
-    if (a->password[0]) return an_db_fail(e, AN_DB_BAD_USE, "The database password was given twice. Remove it from DATABASE_URL");
+    if (a->password[0]) return an_db_fail(e, AN_DB_BAD_USE, "The database password was given twice. Remove it from the address");
     if (password->len >= (int64_t)sizeof a->password || memchr(password->data, 0, (size_t)password->len)) return an_db_fail(e, AN_DB_BAD_USE, "The database password is too long or has a zero character");
     memcpy(a->password, password->data, (size_t)password->len);
   }
@@ -663,14 +663,14 @@ static bool an_db_parse_address(const an_str *url, const an_str *password, an_db
   const char *host = at + 1, *host_end = server_end, *port = NULL;
   if (host < server_end && *host == '[') {
     host_end = memchr(host, ']', (size_t)(server_end - host));
-    if (!host_end) return an_db_fail(e, AN_DB_BAD_USE, "The server name in DATABASE_URL is not written correctly");
+    if (!host_end) return an_db_fail(e, AN_DB_BAD_USE, "The server name in the database address is not written correctly");
     host++;
     if (host_end + 1 < server_end) {
-      if (host_end[1] != ':') return an_db_fail(e, AN_DB_BAD_USE, "The server name in DATABASE_URL is not written correctly");
+      if (host_end[1] != ':') return an_db_fail(e, AN_DB_BAD_USE, "The server name in the database address is not written correctly");
       port = host_end + 2;
     }
     for (const char *c = host; c < host_end; c++)
-      if (an_db_hex(*c) < 0 && *c != ':' && *c != '.') return an_db_fail(e, AN_DB_BAD_USE, "The server name in DATABASE_URL is not written correctly");
+      if (an_db_hex(*c) < 0 && *c != ':' && *c != '.') return an_db_fail(e, AN_DB_BAD_USE, "The server name in the database address is not written correctly");
   } else {
     const char *c = host;
     while (c < server_end && *c != ':') c++;
@@ -678,26 +678,26 @@ static bool an_db_parse_address(const an_str *url, const an_str *password, an_db
     // Only plain names: a comma or a slash could mean something special.
     for (c = host; c < host_end; c++)
       if (!an_db_is_letter(*c) && !(*c >= '0' && *c <= '9') && *c != '.' && *c != '-' && *c != '_')
-        return an_db_fail(e, AN_DB_BAD_USE, "The server name in DATABASE_URL has a character that is not allowed");
+        return an_db_fail(e, AN_DB_BAD_USE, "The server name in the database address has a character that is not allowed");
   }
-  if (host == host_end || host_end - host >= (ptrdiff_t)sizeof a->host) return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL has no server name, or it is too long");
+  if (host == host_end || host_end - host >= (ptrdiff_t)sizeof a->host) return an_db_fail(e, AN_DB_BAD_USE, "The database address has no server name, or it is too long");
   memcpy(a->host, host, (size_t)(host_end - host));
   a->local = !_stricmp(a->host, "localhost") || !strcmp(a->host, "127.0.0.1") || !strcmp(a->host, "::1");
   if (port) {
     int n = 0;
     bool ok = port < server_end && server_end - port <= 5;
     for (; ok && port < server_end; port++) ok = *port >= '0' && *port <= '9', n = n * 10 + *port - '0';
-    if (!ok || n < 1 || n > 65535) return an_db_fail(e, AN_DB_BAD_USE, "The port in DATABASE_URL must be a number from 1 to 65535. If the password has special characters, write them as %%XX");
+    if (!ok || n < 1 || n > 65535) return an_db_fail(e, AN_DB_BAD_USE, "The port in the database address must be a number from 1 to 65535. If the password has special characters, write them as %%XX");
     a->port = n;
   }
 
   const char *name = server_end < end && *server_end == '/' ? server_end + 1 : server_end, *name_end = name;
   while (name_end < end && !strchr("/?#", *name_end)) name_end++;
-  if (name == name_end || name == server_end) return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL has no database name. Example: postgres://user@host/app");
-  if (!an_db_part(a->name, sizeof a->name, name, name_end)) return an_db_fail(e, AN_DB_BAD_USE, "The database name in DATABASE_URL is not written correctly");
+  if (name == name_end || name == server_end) return an_db_fail(e, AN_DB_BAD_USE, "The database address has no database name. Example: postgres://user@host/app");
+  if (!an_db_part(a->name, sizeof a->name, name, name_end)) return an_db_fail(e, AN_DB_BAD_USE, "The database name in the database address is not written correctly");
   if (name_end == end) return true;
   if (end - name_end < 5 || memcmp(name_end, "?ca=", 4) || memchr(name_end, '&', (size_t)(end - name_end)) || !an_db_part(a->ca, sizeof a->ca, name_end + 4, end))
-    return an_db_fail(e, AN_DB_BAD_USE, "DATABASE_URL has an option that is not known. The only one is ?ca=FILE, the certificate file of the server. TLS is always on for other computers");
+    return an_db_fail(e, AN_DB_BAD_USE, "The database address has an option that is not known. The only one is ?ca=FILE, the certificate file of the server. TLS is always on for other computers");
   return true;
 }
 

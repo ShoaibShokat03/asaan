@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.7.0"
+#define LANG_VERSION "0.7.1"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -709,6 +709,8 @@ typedef struct {
   int style_count, style_cap;
   Arg *theme;
   int theme_count;
+  Default *connect[7]; // db.connect(...): the kind or address, host, port, user, password, name, ca. NULL: not given
+  Loc connect_loc; // len 0: there is none
   Loc theme_loc; // len 0: there is no theme
   bool uses_db, uses_env;
   Fn **timed; // every 1 hour { }

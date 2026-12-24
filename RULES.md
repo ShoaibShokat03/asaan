@@ -478,6 +478,8 @@ DATABASE_URL=postgres://user@host/app
 ```
 
 - The password comes from `env`, never from the code.
+- `db.connect("mysql", host: env("DB_HOST"), user: ..., password: ..., name: ...)`, once, outside of functions, does the
+  same in the code and comes before `DATABASE_URL`. A password as plain text in the code is refused.
 - `DATABASE_URL`, `DATABASE_PASSWORD`, `PORT` and `HOST` may also be in the file `.env`. A value of the
   system wins.
 - `HTTPS_CERT` and `HTTPS_KEY` are the files of a certificate. With them the website uses HTTPS and HTTP/2, only with

@@ -1060,15 +1060,70 @@ static an_str *an_web_setting(const char *name) {
   return value;
 }
 
-// Opens the database from the setting DATABASE_URL, or the file app.db, and makes the tables fit
+// What db.connect(...) in the program says. NULL: there is none.
+static an_str *an_data_code_url, *an_data_code_password;
+
+static an_str *an_db_int_text(int64_t n) {
+  char b[24];
+  snprintf(b, sizeof b, "%lld", (long long)n);
+  return an_from_c(b);
+}
+
+static bool an_data_word(const an_str *s, const char *word) { return (size_t)s->len == strlen(word) && !memcmp(s->data, word, (size_t)s->len); }
+
+// Adds one part of an address. A character with a special meaning, such as @, becomes %40.
+static void an_data_add_part(an_db_buf *b, const an_str *s) {
+  for (int64_t i = 0; i < s->len; i++) {
+    unsigned char c = (unsigned char)s->data[i];
+    char hex[4] = {(char)c};
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strchr("-_.", c)) || !c) snprintf(hex, sizeof hex, "%%%02X", c);
+    an_db_puts(b, hex);
+  }
+}
+
+// db.connect("mysql", host: ..., name: ...) or db.connect("mysql://..."). A value that is not in the .env file is NULL.
+// Takes over all the texts.
+static void an_data_from_code(int line, an_str *first, an_str *host, an_str *port, an_str *user, an_str *password, an_str *name, an_str *ca) {
+  an_str *all[] = {host, port, user, name, ca};
+  if (!first || !first->len) an_stop(line, "db.connect has no kind or address: the first value is missing or empty. Is it in the file .env?");
+  bool whole = memchr(first->data, ':', (size_t)first->len);
+  if (whole) {
+    for (int i = 0; i < 5; i++) if (all[i]) an_stop(line, "db.connect has a whole address, so only `password` can come after it");
+    an_data_code_url = first;
+  } else {
+    bool my = an_data_word(first, "mysql") || an_data_word(first, "mariadb");
+    if (!my && !an_data_word(first, "postgres") && !an_data_word(first, "postgresql"))
+      an_stop(line, "db.connect does not know this kind of database. Use \"mysql\", \"mariadb\" or \"postgres\", or an address such as \"sqlite:app.db\"");
+    if (!user || !user->len) an_stop(line, "db.connect has no `user`, or it is empty. Is it in the file .env?");
+    if (!name || !name->len) an_stop(line, "db.connect has no `name` of a database, or it is empty. Is it in the file .env?");
+    an_db_buf b = {0};
+    an_db_puts(&b, my ? "mysql://" : "postgres://");
+    an_data_add_part(&b, user);
+    an_db_puts(&b, "@");
+    bool six = host && memchr(host->data, ':', (size_t)host->len); // an address such as ::1
+    if (six) an_db_puts(&b, "[");
+    if (host && host->len) an_db_put(&b, host->data, (size_t)host->len); else an_db_puts(&b, "localhost");
+    if (six) an_db_puts(&b, "]");
+    if (port && port->len) an_db_puts(&b, ":"), an_db_put(&b, port->data, (size_t)port->len);
+    an_db_puts(&b, "/");
+    an_data_add_part(&b, name);
+    if (ca && ca->len) an_db_puts(&b, "?ca="), an_data_add_part(&b, ca);
+    an_data_code_url = an_db_finish(&b);
+    an_release(first);
+  }
+  for (int i = 0; i < 5; i++) if (all[i]) an_release(all[i]);
+  an_data_code_password = password ? password : whole ? NULL : an_from_c("");
+}
+
+// Opens the database from db.connect, or from the setting DATABASE_URL, or the file app.db, and makes the tables fit
 // the program. Everything happens in one transaction, and a second program that starts at the same time waits.
 // MySQL cannot undo changes to tables, so there each step is saved alone.
 // Tests get their own empty database, so they cannot change real data.
 static void an_data_start(const an_db_table *const *tables, int count, const an_data_change *changes, int change_count, bool is_test) {
   an_db_error e = {0};
-  an_str *url = is_test ? an_from_c("sqlite::memory:") : an_web_setting("DATABASE_URL");
+  an_str *url = is_test ? an_from_c("sqlite::memory:") : an_data_code_url ? an_data_code_url : an_web_setting("DATABASE_URL");
   if (!url) url = an_from_c("sqlite:app.db");
-  an_str *password = is_test ? NULL : an_web_setting("DATABASE_PASSWORD");
+  an_str *password = is_test ? NULL : an_data_code_password ? an_data_code_password : an_web_setting("DATABASE_PASSWORD");
 #ifdef AN_TASK_H
   an_owner *owner = an_owner_use(NULL);
   an_db_away = an_data_away;

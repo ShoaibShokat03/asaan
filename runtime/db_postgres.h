@@ -330,7 +330,7 @@ static bool an_pg_sign_in(an_pg *p, const an_db_address *a, an_db_error *e) {
     if (what == 0) return true;
     if (proved) return an_db_fail(e, AN_DB_LOST, "Could not connect to PostgreSQL: its answer while signing in is not correct");
     if (what != 3 && what != 5 && what != 10) return an_db_fail(e, AN_DB_LOST, "Could not connect to PostgreSQL: this user signs in in a way that Asaan does not know. Use `scram-sha-256` in pg_hba.conf");
-    if (!a->password[0]) return an_db_fail(e, AN_DB_LOST, "Could not connect to PostgreSQL: this user needs a password. Write it in DATABASE_PASSWORD");
+    if (!a->password[0]) return an_db_fail(e, AN_DB_LOST, "Could not connect to PostgreSQL: this user needs a password. Write it in the file .env");
     if (what == 10) {
       bool found = false;
       while (!v.bad && v.at < v.end && *v.at) found |= !strcmp(an_wire_get_text0(&v), "SCRAM-SHA-256");

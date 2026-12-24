@@ -12,7 +12,7 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 |---|---|---|
 | `PORT` | the port of the website, 1 to 65535 | `8080`, or `443` with `https` |
 | `HOST` | which computers can open it | only this computer |
-| `DATABASE_URL` | another database | `sqlite:app.db` |
+| `DATABASE_URL` | another database. [`db.connect`](database.md#other-databases) in the code comes first | `sqlite:app.db` |
 | `DATABASE_PASSWORD` | the password of a database server | none |
 | `SITE_URL` | the real address, for [search engines](layout.md#search-engines) | the address that the visitor uses |
 | `SECRET_KEY` | signs [cookies](server.md#cookies). At least 16 letters | a new one at each start, so old cookies stop working |

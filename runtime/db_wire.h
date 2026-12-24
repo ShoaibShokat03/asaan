@@ -253,7 +253,7 @@ static bool an_wire_os_start(void) {
 static const char *an_wire_reason(DWORD s) {
   switch (s) {
     case (DWORD)SEC_E_UNTRUSTED_ROOT: case (DWORD)CERT_E_UNTRUSTEDROOT: case (DWORD)CERT_E_CHAINING:
-      return "its certificate is not trusted. Add ?ca=FILE to DATABASE_URL, with the certificate file of the server";
+      return "its certificate is not trusted. Add its certificate file: ca: \"server.pem\" in db.connect, or ?ca=server.pem at the end of the address";
     case (DWORD)SEC_E_WRONG_PRINCIPAL: case (DWORD)CERT_E_CN_NO_MATCH: return "its certificate is for another server name";
     case (DWORD)SEC_E_CERT_EXPIRED: case (DWORD)CERT_E_EXPIRED: return "its certificate has expired";
     case (DWORD)CRYPT_E_REVOKED: return "its certificate was withdrawn";

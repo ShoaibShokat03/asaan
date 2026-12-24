@@ -1838,6 +1838,39 @@ static void parse_theme(void) {
   next();
 }
 
+// db.connect("mysql", host: ..., user: ..., password: ..., name: ...) or db.connect(env("DATABASE_URL"))
+static void parse_connect(void) {
+  static const char *const names[] = {NULL, "host", "port", "user", "password", "name", "ca"};
+  static const char *const help = "Write it like: db.connect(\"mysql\", host: env(\"DB_HOST\"), user: env(\"DB_USER\"), password: env(\"DB_PASSWORD\"), name: env(\"DB_NAME\"))";
+  Token *t = next();
+  if (program->connect_loc.len) fatal_at(t->loc, "Keep only one `db.connect`.", "A program can have one database, and it is already connected");
+  program->connect_loc = t->loc;
+  next(), next(); // . connect
+  Loc open = next()->loc;
+  for (skip_newlines(); !is(')'); skip_newlines()) {
+    Token *name = peek();
+    int at = 0;
+    if (is(T_NAME) && peek_after()->kind == ':') {
+      for (at = 6; at && strcmp(names[at], name->text); at--) {}
+      if (!at) fatal_at(name->loc, "It has: host, port, user, password, name and ca.", "`db.connect` has no `%s`", name->text);
+      next(), next();
+    }
+    if (program->connect[at]) fatal_at(name->loc, help, at ? "`%s` was given twice" : "Only the first value has no name", names[at]);
+    skip_newlines();
+    const Token *value = peek();
+    // A password in the code is seen by everybody who gets the code.
+    if (at == 4 && value->kind == T_STRING && !(value->part_count == 0 || (value->part_count == 1 && value->parts[0].text && !*value->parts[0].text)))
+      fatal_at(value->loc, "Write DB_PASSWORD=... in the file .env, and here: password: env(\"DB_PASSWORD\")", "Do not write a password in the code");
+    Type *type = at == 2 && value->kind == T_INT ? &type_int : optional_of(&type_string);
+    program->connect[at] = parse_default(&(Token){.loc = value->loc, .text = at ? names[at] : "db.connect"}, type);
+    skip_newlines();
+    if (!take(',')) break;
+  }
+  expect_close(')', "`,` or `)`", open);
+  if (!program->connect[0]) fatal_at(t->loc, help, "`db.connect` needs the kind of database first: \"mysql\", \"postgres\", or a whole address");
+  program->uses_db = uses_web = true;
+}
+
 // translate "ur" { "Welcome" => "..." }
 static void parse_translate(void) {
   static const char *const help = "Write it like: translate \"ur\" { \"Welcome\" => \"...\" }";
@@ -2071,6 +2104,7 @@ static void parse_file(void) {
     else if (is_word(t, "style") && after == T_NAME) LIST_ADD(p->styles, p->style_count, p->style_cap, parse_style());
     else if (is_word(t, "theme") && after == '{') parse_theme();
     else if (is_word(t, "translate") && after == T_STRING) parse_translate();
+    else if (is_word(t, "db") && after == '.' && is_word(&tokens[now + 2], "connect") && tokens[now + 3].kind == '(') parse_connect();
     else if (is_word(t, "offline") && after == T_STRING) parse_offline();
     else if ((is_word(t, "sitemap") && after == '{') || (is_word(t, "layout") && after == '(' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == ':'))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());

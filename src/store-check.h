@@ -300,9 +300,14 @@ static Type *check_db(Node *n, Type *want) {
   int call = n->kind == N_METHOD && !n->flag ? DB_BACKUP : DB_NONE;
   if (call && !strcmp(n->name, "transaction") && !n->declared) return check_transaction(n, want);
   while (call && strcmp(calls[call], n->name)) call--;
+  if (!call && !strcmp(n->name, "connect")) {
+    check_args_only(n);
+    error_at(n->loc2, "Write it on a line of its own, outside of { }, in the main file. It connects when the program starts.", "`db.connect` cannot be inside a function");
+    return &type_error;
+  }
   if (!call) {
     check_args_only(n);
-    error_at(n->loc2, "`db` has: all, one, run, insert, update, delete, count, sum, transaction and backup.", "`db` has nothing called `%s`", n->name);
+    error_at(n->loc2, "`db` has: connect, all, one, run, insert, update, delete, count, sum, transaction and backup.", "`db` has nothing called `%s`", n->name);
     return &type_error;
   }
   program->uses_db = uses_web = true;
