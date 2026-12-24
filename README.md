@@ -40,6 +40,7 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 
 ## Learn Asaan
 
+- **[Learn Asaan on one page](LEARN.md)**: from the first variable to a website with logins
 - **[Start here](GUIDE.md)**: install, first program, first website
 - **[The complete guide](docs/guide/README.md)**: every feature, one page for each
 - **[Samples](samples)**: 33 ready programs
