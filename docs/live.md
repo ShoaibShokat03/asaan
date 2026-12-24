@@ -66,7 +66,7 @@ state email = ""
 input(label: "Email", type: "email", bind: email)
 ```
 
-`bind` takes text. For a number, read it later with `int.parse(email)`. `checkbox` and `switch` take a `bool`.
+`bind` takes text. For a number, read it later with `int.parse(email)`. `checkbox` and `switch` take a `bool`, and `checkboxes` takes a `[string]`.
 It also works for a field that is a `var`: `checkbox(label: task.title, bind: task.done)`.
 
 ## A list

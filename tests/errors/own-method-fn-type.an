@@ -1,0 +1,2 @@
+// expect: Expected a function name
+fn (fn(int): int).run() { }

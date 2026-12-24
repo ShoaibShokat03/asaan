@@ -450,7 +450,15 @@ static void an_data_run(const an_query *q, int line) {
 }
 
 // The time in UTC: 2026-12-23T14:30:00.000Z, or milliseconds since 1970 in a `time` or an `int`. As text it also sorts by time.
+#ifdef _WIN32
 void __stdcall an_data_clock(uint64_t *) __asm__("GetSystemTimeAsFileTime");
+#else
+static void an_data_clock(uint64_t *ticks) {
+  FILETIME t;
+  GetSystemTimeAsFileTime(&t);
+  *ticks = (uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime;
+}
+#endif
 static an_db_value an_data_now(an_db_type type) {
   uint64_t ticks;
   an_data_clock(&ticks);

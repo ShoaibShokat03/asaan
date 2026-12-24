@@ -197,8 +197,8 @@ The code must go to the email address of the user. Send it with [`email.send`](e
 
 ## On a real server
 
-- Browsers keep the login only over `https`, or on `http://localhost`. So the website needs [Caddy or another HTTPS server](online.md) in front.
+- Browsers keep the login only over `https`, or on `http://localhost`. So the website needs [`https`](https.md), or [Caddy](online.md) in front.
 - Set `TRUSTED_PROXIES=1` when exactly one such server is in front. Then the limit on wrong tries counts each visitor alone.
-- Asaan makes four tables for itself: `asaan_sessions`, `asaan_tokens`, `asaan_keys` and `asaan_user_tokens`. There are no passwords in them.
+- Asaan makes four tables for itself: `asaan_sessions`, `asaan_user_tokens`, `asaan_keys` and `asaan_codes`. There are no passwords in them.
 
-There is no login with Google or Facebook, and no code by phone.
+There is no login with Google or Facebook, and no code by SMS. For a code from an app on the phone, see [Two-step login](two-step.md).

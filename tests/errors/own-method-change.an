@@ -1,0 +1,3 @@
+// expect: `this` cannot change
+fn [int].fill() { this.add(5) }
+[1].fill()

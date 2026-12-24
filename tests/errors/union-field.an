@@ -1,0 +1,4 @@
+// expect: Help: Check it first: if u is User { ... }
+class User { name: string }
+let u: User | string = "a"
+print(u.name)

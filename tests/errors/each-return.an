@@ -1,0 +1,6 @@
+// expect: gives its values with `yield`
+fn count(): each int {
+  yield 1
+  return 5
+}
+for n in count() { print(n) }

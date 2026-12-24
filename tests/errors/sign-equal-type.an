@@ -1,0 +1,6 @@
+// expect: `==` can only compare with another `Money`
+class Money { 
+  cents: int
+  fn ==(other: int): bool { return true }
+}
+print(Money(1) == Money(1))

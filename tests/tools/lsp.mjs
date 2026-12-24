@@ -69,7 +69,11 @@ fn main() {
   show(first, times: 2)
   let kind = Kind.big
   print(kind)
+  print("a".shout())
 }
+
+// Makes it loud.
+fn string.shout(times: int = 1): string { return this.repeat(times) }
 `
 const s = connect()
 const doc = { textDocument: { uri } }
@@ -94,6 +98,8 @@ try {
   await hover('withTax(2', 1, 'Adds the tax.')
   await hover('times: 2', 1, 'times: int')
   await hover('big\n  print', 1, 'Kind.big')
+  await hover('shout())', 1, 'Makes it loud.')
+  await hover('shout(times', 1, 'fn string.shout(times: int = ...): string')
   await hover('Buyer, times', 1, 'class Buyer')
   await hover('name}"\n', 1, 'Buyer.name')
   const go = async (word, skip, line, character, file = main) => {
@@ -105,6 +111,7 @@ try {
   await go('first, times', 1, 23, 6)
   await go('withTax(2', 1, 1, 10, shop)
   await go('Kind.big', 1, 9, 5)
+  await go('shout())', 1, 31, 10)
   // After emoji and Urdu letters, places are counted as editors do.
   const place = (await s.ask('textDocument/hover', at('buyer.name}', 7))).result.range.start
   check('utf-16 place', place.character === at('buyer.name}', 6).position.character, place)
@@ -118,8 +125,8 @@ try {
   await complete('fields after letters', 'first.vis|', ['visits'])
   await complete('fields in a call', 'print(first.|', ['name'])
   await complete('fields in an if', 'if first.|', ['name'])
-  await complete('text', '"a".|', ['trim', 'length'], ['add'])
-  await complete('list', '[1, 2].|', ['map', 'filter', 'sort', 'groupBy'], ['trim'])
+  await complete('text', '"a".|', ['trim', 'length', 'shout'], ['add'])
+  await complete('list', '[1, 2].|', ['map', 'filter', 'sort', 'groupBy'], ['trim', 'shout'])
   await complete('number', '(1.5).|', ['format', 'money'], ['trim'])
   await complete('ready functions', 'math.|', ['round', 'max'], ['now'])
   await complete('log', 'log.|', ['info', 'error'])
@@ -171,6 +178,40 @@ try {
   change('let one = 1\nprint(two)\n')
   e = await errorsNow()
   check('no warnings next to an error', e?.length === 1 && e[0].severity === 1, e)
+  // ---------- ...numbers, several values, and `as` ----------
+  const more = `import { withTax as taxed } from "./parts/shop.an"
+
+fn sum(...numbers: int): int { return numbers.length }
+fn ends(list: [int]): (int, string) { return (list[0], "end") }
+
+fn main() {
+  let (low, word) = ends([1])
+  print("{low} {word} {sum(1, 2)} {taxed(1)}")
+  fn inner(...all: string): int { return all.length }
+  print(inner("a"))
+}
+`
+  change(more)
+  e = await errorsNow()
+  check('no errors in the new syntax', e?.length === 0, e)
+  const about = async (word, skip, want) => { const r = await s.ask('textDocument/hover', at(word, skip, more)); check(`hover ${want}`, r.result?.contents.value.includes(want), r) }
+  await about('sum(1', 1, 'fn sum(...numbers: int): int')
+  await about('ends([1]', 1, 'fn ends(list: [int]): (int, string)')
+  await about('low, word', 1, 'let low: int')
+  await about('word) =', 1, 'let word: string')
+  await about('word} {sum', 1, 'let word: string')
+  await about('taxed(1)', 1, 'Adds the tax.')
+  await about('taxed }', 1, 'Adds the tax.')
+  await about('withTax as', 1, 'Adds the tax.')
+  await about('inner("a")', 1, 'fn inner(...all: string): int')
+  const from = (await s.ask('textDocument/definition', at('taxed(1)', 1, more))).result
+  check('definition of a new name', from?.range.start.line === 1 && fileURLToPath(from.uri).toLowerCase() === shop.toLowerCase(), from)
+  {
+    const t = more.replace('  fn inner', '  ta\n  fn inner')
+    change(t)
+    const names = (await s.ask('textDocument/completion', at('  ta\n', 4, t))).result.map(i => i.label)
+    check('suggest the new name', names.includes('taxed') && names.includes('low') && names.includes('sum') && !names.includes('withTax') && !names.some(n => n.startsWith('(')), names)
+  }
   const ugly = 'fn main( ){\nprint( "a" )\n}'
   change(ugly)
   const edits = (await s.ask('textDocument/formatting', doc)).result

@@ -1,0 +1,40 @@
+#!/bin/sh
+# Builds the compiler on Linux and macOS: build/asaan
+# CC chooses another compiler, EXTRA_FLAGS adds to its settings.
+set -e
+cd "$(dirname "$0")"
+CC=${CC:-cc}
+command -v "$CC" >/dev/null || { echo "A C compiler is needed. Ubuntu and Debian: sudo apt install gcc libc6-dev. macOS: xcode-select --install" >&2; exit 1; }
+mkdir -p build
+FLAGS="-std=gnu11 -D_GNU_SOURCE -fsigned-char -O2 -Wall -Wextra -Wshadow $EXTRA_FLAGS"
+[ "$(uname)" = Darwin ] && LINK=-Wl,-stack_size,0x4000000 || LINK=
+"$CC" -O1 -o build/embed tools/embed.c
+build/embed build/runtime_text.c runtime_text runtime/runtime.h \
+  library_text runtime/library.h \
+  values_text runtime/values.h \
+  task_text runtime/task.h \
+  std_text runtime/std.h \
+  library_std_text runtime/library_std.h \
+  gzip_text runtime/gzip.h \
+  http_text runtime/http.h \
+  web_text runtime/web.h \
+  style_css runtime/style.css \
+  look_js runtime/look.js \
+  browser_js runtime/browser.js \
+  library_js runtime/library.js \
+  login_text runtime/login.h \
+  client_text runtime/client.h \
+  keyboard_text runtime/keyboard.h \
+  args_text runtime/args.h \
+  cache_text runtime/cache.h \
+  email_text runtime/email.h \
+  image_text runtime/image.h \
+  pdf_text runtime/pdf.h \
+  website_text templates/website.an \
+  api_text templates/api.an \
+  accounts_text samples/12-private-notes.an \
+  package_text templates/package.an \
+  program_text templates/program.an
+# shellcheck disable=SC2086
+"$CC" $FLAGS -o build/asaan src/*.c build/runtime_text.c -lm $LINK
+echo "Built build/asaan"

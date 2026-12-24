@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.5.0"
+#define LANG_VERSION "0.6.0"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -80,6 +80,7 @@ int add_file(const char *path, const char *name, const char *text, int len);
 typedef const char *(*ReadImport)(const char *name, int *len, const char **problem);
 extern ReadImport read_import;
 extern const char *file_tip; // help for a file that is not there, or NULL. Set by `read_import`
+extern int program_top; // the letters of the folder of the program in the path given to `compile`. 0: the folder of the file itself
 
 extern Buf error_text;
 extern int error_count;
@@ -142,6 +143,7 @@ typedef struct { const char *name; Loc loc; bool is_exported; } Alias;
 
 typedef enum {
   TY_ERROR, TY_NOTHING, TY_NEVER, TY_NULL, TY_BOOL, TY_INT, TY_FLOAT, TY_DECIMAL, TY_TIME,
+  TY_EACH,  // each int: what a function with `yield` gives. `item` is the type of the values. Only for a loop
   TY_GROUP, // what `await all(...)` gives: `inputs` holds the types. Only for: let (a, b) = ...
   // Types from here on are counted, except TY_OPTIONAL when `item` is not.
   TY_STRING, TY_HTML, TY_BYTES, TY_LIST, TY_MAP, TY_SET, TY_CLASS, TY_ENUM, TY_FN,
@@ -176,13 +178,23 @@ Type *list_of(Type *item);
 Type *map_of(Type *key, Type *item);
 Type *set_of(Type *item);
 Type *optional_of(Type *item);
+Type *each_of(Type *item);
+Type *union_of(Type **members, int count); // int | string. `null` in it makes it optional
+bool is_union(const Type *t); // not for int | string | null: that is an optional one
+int union_place(const Type *all, const Type *t); // which of the types of `all` holds a value of type `t`, or -1
+bool goes_into(const Type *from, const Type *to); // can `from` be put into the union `to`?
 Type *fn_type(Type **inputs, int input_count, Type *result, bool fails);
 Type *async_fn_type(Type **inputs, int input_count, Type *result, bool fails);
 Type *named_type(const char *name, Loc loc, int file); // `file`: where it is made
 Type *generic_type(const char *base, Loc loc, int file, Type **given, int count); // Page<string>
+#define MANY_BASE "()" // the `base` of (int, int), see many.c
+bool is_many(const Type *t); // several values, as in fn minMax(): (int, int)
 bool has_param(const Type *t); // is there a T in it?
 Type *each_type(int i); // NULL after the last one
 bool is_counted(const Type *t);
+const char *code_name(const char *fn);  // signs.c: + becomes $add, which C and JavaScript allow
+bool is_sign(const char *fn);          // is it the name of a sign, such as + or "-()"?
+enum { SIGN_NONE, SIGN_USED, SIGN_SWAPPED }; // `op` of a N_METHOD that was written as a + b, or as a > b, which is b < a
 bool is_same_class(const Class *c, const Class *wanted); // or a child, or has the interface
 bool fits_type(const Type *from, const Type *to);
 Type *shared_type(Type *a, Type *b); // a type that both fit, or NULL
@@ -207,8 +219,10 @@ struct Var {
   bool here;    // the JavaScript that is written now has it already
   bool sent;    // the browser needs the value that the server worked out
   const char *js; // how JavaScript reads it. NULL: by its name
+  const Fn *made; // of `fn add() { }` inside a function
   Var *next;    // with the same place in the table of names
   int place;
+  const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
 
 // The value of an input or field that was not given. It becomes a small function, so that a
@@ -224,10 +238,12 @@ struct Default {
   int use_count, use_cap;
 };
 
+enum { ARM_NULL = -2 };
+
 typedef enum {
   // values
   N_INT, N_FLOAT, N_BOOL, N_NULL, N_TEXT, N_STRING, N_NAME, N_CALL, N_NEGATE, N_NOT, N_BINARY, N_IF,
-  N_IS,         // a is declared. After check: class
+  N_IS,         // a is declared. After check: class, or flag and op: the number of the type in int | string
   N_LIST,       // items
   N_MAP,        // items: key, value, key, value...
   N_FIELD,      // a.name
@@ -266,11 +282,13 @@ typedef enum {
   N_LOG,        // log.info(text, name: value). op: 0 info, 1 warn, 2 error
   N_SPREAD,     // ...a, an item of N_LIST. In N_MAP it is a key, and its value is an N_SPREAD without `a`
   N_NEW_SET,    // Set(a). a: a list, or NULL
+  N_MANY,       // (1, 9), after `return`. The checker makes it an N_NEW. args: the values
   // statements
   N_WITH,       // a with { args }. After check: class, and `input` of each arg is the place of its field
-  N_LET_GROUP,  // let (a, b) = a. items: N_NAME. flag: is `var`
+  N_LET_GROUP,  // let (a, b) = a. items: N_NAME. flag: is `var`. a: `all`, or a call that gives several values
   N_BLOCK, N_LET, N_SET, N_EXPR, N_WHILE, N_FOR, N_BREAK, N_CONTINUE, N_RETURN, N_FAIL,
   N_DEFER,     // defer { b }
+  N_YIELD,     // yield a
   N_TRY_BLOCK, // try { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
   N_WATCH,    // watch a { }. b is a short function. flag: timer a { }
@@ -279,7 +297,7 @@ typedef enum {
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
-  B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT,
+  B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART // a screen part. op: its number in screen_parts
 } Builtin;
 
@@ -289,7 +307,7 @@ typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
   MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
-  MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
+  MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
@@ -305,7 +323,7 @@ typedef enum {
 } Method;
 
 typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
-typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP } ForKind;
+typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP, FOR_EACH } ForKind; // FOR_EACH: a calls a function with `yield`. b: the most values to take, or NULL
 
 typedef struct {
   const char *name; // NULL when given by position
@@ -313,6 +331,7 @@ typedef struct {
   Node *value;
   int input; // which function input it fills
   bool checked; // its value was already checked, to find the types in < >
+  bool is_packed; // the list with all values of an input like `...numbers`
 } Arg;
 
 typedef struct {
@@ -324,7 +343,7 @@ typedef struct {
   Var **vars;       // NULL for `_`
   int name_count;
   Node *body;
-  int choice;
+  int choice;       // ARM_NULL: for `null`
   bool is_else;
   Node *guard;      // card(name) if name != "" => ..., or NULL
   Node **values;    // 200, 400..499 (N_BINARY with T_RANGE), "text" or the name of a constant
@@ -337,7 +356,7 @@ struct Node {
   Loc loc;
   Type *type;
   const char *name; // name, or the digits of a number
-  int op;           // operator token. N_FOR: ForKind. N_SET: 0 after `x += 1` became `x = old + 1`
+  int op;           // operator token. N_METHOD: a SIGN_... N_FOR: ForKind. N_SET: 0 after `x += 1` became `x = old + 1`
   bool flag;        // N_BOOL: value. N_LET: is `var`. N_WHILE: has a break. N_BLOCK: gives a value.
                     // N_FIELD, N_METHOD: written with `?.`. N_CATCH: b is a block. N_FAIL: is a PublicError
   bool fails;       // this call can fail
@@ -382,6 +401,7 @@ typedef struct {
   Default *fallback;
   Var *var;
   Rules *rules;
+  bool is_rest; // ...numbers: int. `type` is then [int]
 } Input;
 
 // The T of: fn first<T: Shape>(items: [T]): T
@@ -399,9 +419,12 @@ struct Fn {
   Type *result;
   Node *body; // NULL in an interface
   bool is_test, fails, is_async, is_exported;
+  bool has_yield;
   bool is_getter; // get area: int { }: a function of a class that is read like a field
   Class *owner;   // static fn: its class. The name is then Box.square, and it has no `this`
   Enum *of_enum;  // a function in an enum. The name is then Size.label, and `this` is its first input
+  Type *on;       // fn string.shout(): the type that it is for. The name is then string.shout, and `this` is its first input
+  int own_number; // its place in `own_fns`, for a name in C and JavaScript of its own
   bool is_change; // change "name" { }: a planned change of the database
   int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
   int queue;       // a job: its place in the list of jobs, from 1
@@ -482,6 +505,7 @@ struct Class {
   bool from_json; // json.parse can make objects of it
   bool in_browser, js_type; // JavaScript needs the class, or also how to read it from JSON
   bool is_error;  // error OutOfStock { }
+  bool is_many;   // the hidden class of (int, int), see many.c
   Param *params;  // class Page<T> { }. Like those of a function
   int param_count, copy;
   Type **given;
@@ -505,6 +529,7 @@ struct Enum {
   Choice *choices;
   int choice_count;
   bool is_exported, in_browser;
+  bool is_union; // int | string: a type that keeps one of several types. Each choice holds one `value`. See union.h
   int walk; // used by the generator
   Fn **fns; // with `this` as the first input. They are in the list of all functions too
   int fn_count, fn_cap;
@@ -571,6 +596,7 @@ typedef struct {
 } ScreenPart;
 
 extern const ScreenPart screen_parts[];
+enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
@@ -607,10 +633,10 @@ typedef struct {
   Fn *open, *close; // the other parts, or NULL
 } Route;
 
-// One name of: import { total } from "./shop.an"
+// One name of: import { total as shopTotal } from "./shop.an"
 typedef struct {
-  const char *name;
-  Loc loc;
+  const char *name, *own; // in this file (shopTotal), and in the file that has it (total). Mostly the same
+  Loc loc, as_loc; // as_loc: of `name`
   int file, from; // which file uses it, and which file has it
 } Import;
 
@@ -653,6 +679,8 @@ typedef struct {
   int import_count, import_cap;
   Fn **fns;
   int fn_count, fn_cap;
+  Fn **own_fns; // fn string.shout() { }. They are in `fns` too
+  int own_fn_count, own_fn_cap;
   Alias **aliases;
   int alias_count, alias_cap;
   Constant **constants;
@@ -708,6 +736,7 @@ typedef struct {
   int login_email, login_password; // for auth.token: their places in the fields of User, plus one
 } Program;
 
+Type *many_of(Program *p, Type **inputs, int count, Loc loc); // (int, int)
 const char *translated_text(const char *key, int language); // see translate.h
 
 extern Class error_class; // what `catch err` gives
@@ -720,6 +749,7 @@ extern Class picture_class; // what `image.read` gives
 #define JSON_FILE (-1)    // the file of the type `Json`, so that a program can have its own class with this name
 void closer(const char *name, const char *candidate, const char **best, int *best_distance);
 Fn *find_method(const Class *c, const char *name);
+bool has_own_equal(const Program *p, const Type *t); // a class, or a child of it, with fn ==(other: Money): bool
 unsigned hash_text(const char *s);
 // Help for words from other languages, or NULL.
 const char *help_for_call(const char *name);

@@ -1,0 +1,3 @@
+// expect: `string.shout` is not imported here
+import { half } from "./parts/words.an"
+print("abcd".half().shout())

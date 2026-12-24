@@ -1,0 +1,3 @@
+// expect: needs the most values
+fn count(): each int { yield 1 }
+for n in count().take() { print(n) }

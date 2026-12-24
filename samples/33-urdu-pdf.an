@@ -1,0 +1,15 @@
+// A price list in Urdu as a PDF file. Asaan takes a font of this computer that has the letters.
+let prices = [["قلم", "3", "2.50"], ["کتاب (نئی)", "12", "1,250.50"], ["بڑا بستہ", "1", "35.25"]]
+
+let doc = Pdf("قیمتوں کی فہرست")
+// Your own font, for this text and all text after it:
+// try await doc.font("fonts/My.ttf", bold: "fonts/My-Bold.ttf")
+doc.heading("قیمتوں کی فہرست")
+doc.text("تاریخ: 23 مارچ 2026، دکان: Sara Books (Lahore)")
+doc.space(10)
+doc.table(["چیز", "تعداد", "قیمت"], prices)
+doc.space(10)
+doc.text("شکریہ! کوئی سوال ہو تو ہمیں 0421234567 پر فون کریں۔")
+doc.text("The word کتاب means book.")
+try await doc.save("urdu.pdf")
+print("Made urdu.pdf")

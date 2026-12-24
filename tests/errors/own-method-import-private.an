@@ -1,0 +1,3 @@
+// expect: `half2` is private in parts/words.an
+import { half2 } from "./parts/words.an"
+print("abcd".half2())

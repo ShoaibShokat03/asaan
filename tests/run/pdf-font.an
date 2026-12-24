@@ -1,0 +1,38 @@
+// A small font with boxes in place of letters. It is made by tools/pdf_test_font.py
+let small = "AAEAAAAHAEAAAgAwY21hcAPOA8wAAAB8AAAAZGdseWYUiCe6AAAA4AAAAPxoZWFkYWtEBQAAAdwAAAA4aGhlYQMiAZgAAAIUAAAAJGhtdHgSwAMgAAACOAAAACBsb2NhASAA6gAAAlgAAAAUbWF4cAAKAAUAAAJsAAAAIAAAAAEAAwABAAAADAAEAFgAAAASAAAAAAAAACAAQQYoBir+j/6Q/pH+kv//AAAAIABBBigGKv6P/pD+kf6S////4f/B+dv53QF0AXQBdAF0AAEAAAAAAAAAAAAAAAAAAAAAAAAAAQBkAAAB9AEsAAMAAAEBAQEAZAGQAAD+cAAAAAABLAAAAAAAAQBkAAAB9AGQAAMAAAEBAQEAZAGQAAD+cAAAAAABkAAAAAAAAQBkAAAB9AHCAAMAAAEBAQEAZAGQAAD+cAAAAAABwgAAAAAAAQBkAAAB9AH0AAMAAAEBAQEAZAGQAAD+cAAAAAAB9AAAAAAAAQBkAAAB9AImAAMAAAEBAQEAZAGQAAD+cAAAAAACJgAAAAAAAQBkAAAB9AJYAAMAAAEBAQEAZAGQAAD+cAAAAAACWAAAAAAAAQBkAAAB9AKKAAMAAAEBAQEAZAGQAAD+cAAAAAACigAAAAAAAQAAAAEAAAAAAABfDzz1AAAD6AAAAAAAAAAAAAAAAAAAAAAAAAAAAlgDIAAAAAgAAgAAAAAAAAABAAADIP84AAACWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAJYAGQCWABkAlgAZAJYAGQCWABkAlgAZAJYAGQCWABkAAAAEgASACQANgBIAFoAbAB+AAAAAQAAAAgABAABAAAAAAABAAAAAAAAAAAAAAAAAAAAAA=="
+class Bill {
+  title: string
+  async fn make(font: string): bytes fails {
+    let doc = Pdf(this.title)
+    doc.text("Only Helvetica")
+    try await doc.font(font, bold: font)
+    doc.text("A ببب بب ب")
+    doc.text("A ببب", bold: true)
+    return try doc.toBytes()
+  }
+}
+let path = "pdf-test-font.ttf"
+try await file.writeBytes(path, try base64.toBytes(small))
+let made = try await Bill("A").make(path)
+print(made.length > 3000 && made.length < 9000)
+
+let doc = Pdf("B")
+try await doc.font(path)
+doc.text("A تتب")
+fn show(doc: Pdf) {
+  let data = doc.toBytes() catch err {
+    print(err.message)
+    return
+  }
+  print(data.length)
+}
+show(doc)
+
+try await file.writeBytes(path, try base64.toBytes(small[0..399]))
+await doc.font(path) catch err { print(err.message) }
+try await file.write(path, "This is not a font")
+await doc.font(path) catch err { print(err.message) }
+try await file.write(path, "OTTO and more")
+await doc.font(path) catch err { print(err.message) }
+try await file.remove(path)
+await doc.font(path) catch err { print(err.message) }

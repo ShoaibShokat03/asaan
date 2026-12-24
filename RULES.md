@@ -69,7 +69,7 @@ You must write them for function inputs, function results and class fields.
   Times can be compared. To change one, use functions such as `start.addDays(7)`.
 - Conditions must be `bool`. Operators are `&&`, `||` and `!`.
 - `==` compares text, lists and maps by content. Two class objects are equal only if they
-  are the same object.
+  are the same object, unless their class has its own `==`.
 
 ## 3. Text
 
@@ -92,6 +92,11 @@ greet("Ali", polite: true)
 ```
 
 - Inputs can have default values and can be passed by name.
+- The last input can take any number of values: `fn sum(...numbers: int): int`. In the function, `numbers` is a list. Call it
+  with `sum(1, 2)`, `sum()`, `sum(...list)` or `sum(1, ...list)`. This is only for `fn`.
+- A function can give 2 to 5 values: `fn minMax(list: [int]): (int, int) { return (1, 9) }`, then
+  `let (low, high) = minMax(list)`. `_` skips a value. Such a result can only be returned or taken apart like this. It is not a
+  type for fields, lists or inputs: make a class for that.
 - Short functions: `(x) => x * 2`, or `() => { ... }` for many lines.
 - A short function gets its own copy of the `let` names around it. It cannot change a `var`
   outside, except `state` on a page.
@@ -105,6 +110,10 @@ greet("Ali", polite: true)
 - A function can work for many types: `fn firstOr<T>(items: [T], other: T): T { ... }`. `T` is worked out from the inputs, or
   written: `firstOr<int>([], 0)`. The name starts with a capital letter, and there can be more: `<K, V>`.
 - `<T: Shape>` allows only types that have the interface or class `Shape`, so its functions can be used.
+
+- A ready type can get functions of your own: `fn string.shout(): string { return "{this.upper()}!" }`, then `name.shout()`.
+  It works for text, numbers, lists such as `[int]`, maps, enums, and classes from another file. `this` is the value, and it cannot
+  be set. A name that the type already has is refused. Other files need `export` and `import { shout }`.
 
 ## 5. Lists, maps and loops
 
@@ -188,6 +197,10 @@ let user = User("Ali")
 - A class can hold any type: `class Page<T> { ... }` with a field `items: [T]`. Then `Page<string>` and `Page<int>` are two different
   types. Interfaces, enums, errors and parents cannot have types in `< >`.
 
+- A class can have signs: `fn +(other: Money): Money { ... }`. The signs are `+ - * / %`, `==`, `<`, and `fn -(): Money` for `-a`.
+  `!=` follows `==`, and `>`, `<=` and `>=` follow `<`. `a += b` follows `+`. Only the class on the left side decides.
+  `contains`, `indexOf` and `unique` use the `==` of the class. `sort` does not use `<`.
+
 ## 9. Choices
 
 `enum` is one of several choices, and a choice can carry data. For an enum, `match` must handle every
@@ -211,6 +224,32 @@ let message = match status {
 - `else` is required here, and it is the last line.
 - `400..499` includes both ends. A line can have more values, with `,` between them, and names of constants.
 - The same value in two lines is an error.
+
+`int | string` is one of several types. A value of one of them goes in by itself. To take it out, use `if id is int { }` or `match`
+with one line for each type, and `null` when it can be missing:
+
+```js
+fn show(id: int | string): string {
+  return match id {
+    int => "number {id + 1}"
+    string => "text {id.upper()}"
+  }
+}
+```
+
+- The types can be numbers, `bool`, `string`, enums, classes and one list. A class and its parent cannot be in one.
+- Without asking first, only `==` and `"{id}"` work. The second one needs types that can be shown.
+- It can only be used in JSON when the types look different there: `int | string`, but not `int | float` or two classes.
+- It cannot be a column of a table.
+
+## 9b. Values one by one
+
+`fn count(to: int): each int { ... yield i ... }` gives values one by one, for `for n in count(5) { }`.
+
+- A value is only made when the loop asks for it, so `while true` is fine. `count(100).take(5)` gives at most 5.
+- `break`, `return` or an error in the loop ends the function at its `yield`. Its `defer` lines run, and its memory is freed.
+- `return` without a value ends it. An error of a `fails` function comes out at the loop: `for n in try lines() { }`.
+- It is not a value: it can only be used in a `for`. A `server fn`, `api`, `page` and short function cannot use `yield`.
 
 ## 10. Memory
 
@@ -241,13 +280,20 @@ let message = match status {
 ## 12. Files and modules
 
 - `export` shares something from a file. `import { User } from "./user.an"` uses it.
+- `import { total as shopTotal } from "./shop.an"` gives it another name in this file. A `table` keeps its name.
 - A path starts with `./` (the folder of this file) or `../` (the folder above it). It can never
   leave the folder of the main file, also not through a link.
+- `import { total } from "shop"`, without `./`, uses the package `shop`. `asaan add github.com/user/shop` gets it into the folder
+  `packages`, and `asaan.json` says the exact version and the SHA-256 of its content. Other content is refused.
+- A package has functions, classes, enums, constants, styles and views, but never pages, apis, jobs or tables. Nothing in it runs
+  while it is installed. Its imports stay in its own folder. See docs/guide/packages.md.
 - Always available: `print`, `input`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
   `random`, `hash`, `base64`, `url`, `csv`, `cache`, `email`, `program`.
 - `program.args` is the list of words after the name of the program when it was started.
 - `try json.parse<Settings>(text)` reads JSON into a class. `try json.read(text)` reads JSON of any shape:
   `data["user"]["name"].text` is the text, or `null` when it is not there.
+- `Pdf("Title")` makes a PDF file. Text in Urdu, Arabic or Hebrew starts at the right, and its letters join. A letter that
+  no font has makes `save`, `toBytes` and `sendPdf` fail. `try await doc.font("fonts/My.ttf")` sets the font for the text after it.
 - `input("Your name? ")` shows a question and gives one line from the keyboard, a file or another
   program, as text. When the input has ended, the program stops with an error. Not for a `page`, an
   `api` or a test.
@@ -292,6 +338,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - Inputs of an `api` can have rules after the type: `name: string min 2 max 50`, `email: string email`. The visitor
   gets all mistakes at once, and a form can show them with `mistake("name")` and `sent("name")`.
 - After `allow public`: `limit 10 per minute`, and `from "https://shop.example.com"` for scripts of another website.
+- A list input, such as `tags: [string] max 5`, gets all values with this name from a form or an address. Nothing sent is an empty
+  list, and one wrong value is a 400. It can hold simple values and enums without data. `sentAll("tags")` gives them back after a mistake.
 - A file from a visitor is an input of type `Upload`. It must say which kinds are allowed: `photo: Upload max 5 mb only ".jpg .png"`.
   `try await photo.save("uploads")` picks a random name. `sendFile("uploads", file)` can only reach files inside that folder.
 - `messages.listen("room")` keeps the connection open, and `messages.send("room", text)` sends to all who listen.
@@ -346,9 +394,9 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - Changing a `var` field of an object held in state also updates the screen.
 - `for item in items by item.id { }` tells the screen how to follow each item.
 - Built-in screen parts: `column`, `row`, `box`, `heading`, `text`, `button`, `link`,
-  `input`, `checkbox`, `image`, `form`.
-- `input`, `checkbox` and `image` must have a `label`, for people who use screen readers.
-- `bind: x` connects an input to a state both ways.
+  `input`, `checkbox`, `checkboxes`, `image`, `form`.
+- `input`, `checkbox`, `checkboxes` and `image` must have a `label`, for people who use screen readers.
+- `bind: x` connects an input to a state both ways. `checkboxes` binds to a `[string]`.
 - Events such as `onClick` take the name of a function, or `() => ...`. `onClick: add()` does not compile.
 - A `layout` cannot have `state` or events. The pages inside it can.
 - `goTo("/path")` opens another page.
@@ -397,6 +445,8 @@ style card {
 - Files in the folder `public` are sent to visitors, never `.env`, `.an` or a database. `asaan build` puts them
   inside the program. A page with exactly that address comes first, then a file, then a page with `{inputs}`.
 - In a page or layout: `description`, `canonical`, `shareImage`, `language`, `noIndex()`, `jsonLd(object)`.
+- Other lines for `<head>`: `meta("og:type", "article")` and `headLink("alternate", to: "/ur", language: "ur")`. The name is plain text
+  in the code, the values are always escaped. `http-equiv` and names or kinds that change the safety or run code do not compile.
 - `sitemap { return ["/notes/1"] }` adds addresses to the automatic `/sitemap.xml`.
 - `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500).
 
@@ -414,7 +464,8 @@ style card {
 - `auth.signIn` and `auth.signOut` work only in a `server fn`, or in an `api` that is not GET.
 - Planned: `env.secret("KEY")` gives a value that cannot be printed, logged or sent to the browser. Until then, use `env("KEY")`.
 - Encryption uses a trusted library such as OpenSSL, never our own.
-- Planned: packages are locked and checked, and must ask to use files or the network.
+- Packages are locked and checked: a version with other content than in `asaan.json` does not compile. Planned: they must ask to
+  use files or the network. For now, `asaan add` only shows it.
 
 ## 18. Databases: SQLite, MySQL and PostgreSQL
 
@@ -429,6 +480,8 @@ DATABASE_URL=postgres://user@host/app
 - The password comes from `env`, never from the code.
 - `DATABASE_URL`, `DATABASE_PASSWORD`, `PORT` and `HOST` may also be in the file `.env`. A value of the
   system wins.
+- `HTTPS_CERT` and `HTTPS_KEY` are the files of a certificate. With them the website uses HTTPS and HTTP/2, only with
+  TLS 1.2 and 1.3. No code changes. `asaan dev --https` makes a certificate for this computer, for trying.
 - A `table` says how a class is stored. The compiler writes the right SQL for each database:
 
 ```js

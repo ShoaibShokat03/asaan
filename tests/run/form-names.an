@@ -1,0 +1,9 @@
+// Names of new parts can still be used by programs from before them.
+fn meta(a: string, b: int): string { return "{a} {b}" }
+fn headLink(a: string): string { return "link {a}" }
+fn checkboxes(n: int): int { return n * 2 }
+let sentAll = (s: string) => "all {s}"
+print(meta("a", 2))
+print(headLink("b"))
+print("{checkboxes(4)}")
+print(sentAll("x"))

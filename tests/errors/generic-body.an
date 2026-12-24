@@ -1,4 +1,4 @@
-// expect: `<` is only for numbers, but this is `A` (in f<A>)
+// expect: `A` has no `<` (in f<A>)
 fn f<T>(a: T, b: T): bool { return a < b }
 class A { x: int }
 fn main() { print(f(1, 2))

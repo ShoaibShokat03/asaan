@@ -1,0 +1,115 @@
+interface Shape {
+  fn size(): int
+  fn <(other: Shape): bool { return this.size() < other.size() }
+}
+
+class Money {
+  cents: int
+  unit: string = "Rs"
+
+  fn +(other: Money): Money { return Money(this.cents + other.cents, this.unit) }
+  fn -(other: Money): Money { return Money(this.cents - other.cents, this.unit) }
+  fn -(): Money { return Money(-this.cents, this.unit) }
+  fn *(times: int): Money { return Money(this.cents * times, this.unit) }
+  fn /(parts: decimal): decimal { return decimal(this.cents) / parts }
+  fn %(names: [string]): string { return "{names.length}-{this.text()}" }
+  fn ==(other: Money): bool { return this.cents == other.cents && this.unit == other.unit }
+  fn <(other: Money): bool { return this.cents < other.cents }
+  fn text(): string { return "{this.unit} {this.cents}" }
+}
+
+class Coin extends Money {
+  name: string = "coin"
+  override fn +(other: Money): Money { return Coin(this.cents + other.cents + 1) }
+}
+
+class Square implements Shape {
+  side: int
+  fn size(): int { return this.side * this.side }
+}
+class Line implements Shape {
+  long: int
+  fn size(): int { return this.long }
+}
+
+class Vec<T> {
+  items: [T]
+  fn +(other: Vec<T>): Vec<T> { return Vec<T>([...this.items, ...other.items]) }
+  fn ==(other: Vec<T>): bool { return this.items == other.items }
+}
+
+class Plain { n: int }
+
+class Wallet {
+  var total: Money = Money(0)
+  var all: [Money] = []
+  fn add(m: Money) {
+    this.total += m
+    this.all.add(m)
+  }
+}
+
+enum Pay {
+  none
+  some(money: Money)
+}
+
+fn sum<T>(items: [T], start: T): T {
+  var all = start
+  for item in items { all += item }
+  return all
+}
+
+fn say(word: string, m: Money): Money {
+  print(word)
+  return m
+}
+
+fn main() {
+  let a = Money(100)
+  let b = Money(250)
+  print((a + b).text())
+  print((a - b).text())
+  print((-a).text())
+  print((a * 3 + b).text())
+  print(a / 3)
+  print(a / 0.5)
+  print(a % ["x", "y"])
+  print("{a == Money(100)} {a != Money(100)} {a == b} {a != b} {a == Money(100, "USD")}")
+  print("{a < b} {a > b} {a <= b} {a >= b} {a <= Money(100)} {a >= Money(100)}")
+  print("{say("1", a) > say("2", b)} {say("3", a) <= say("4", b)} {say("5", a) >= say("6", b)}")
+  let coin: Money = Coin(5)
+  print((coin + a).text())
+  print((a + coin).text())
+  print("{coin == Money(5)} {Money(5) == coin} {coin < a}")
+  print("{Square(3) < Line(10)} {Line(10) > Square(3)} {Square(4) <= Line(10)}")
+  print("{Vec<int>([1]) + Vec<int>([2]) == Vec<int>([1, 2])}")
+  print(sum([a, b, b], Money(0)).text())
+  print(sum([1, 2], 0))
+  var m = a
+  m += b
+  m -= Money(1)
+  m *= 2
+  print(m.text())
+  print(a.text())
+  var maybe: Money? = a
+  if maybe != null {
+    maybe += b
+    print(maybe.text())
+  }
+  print("{maybe == Money(350)} {Money(350) == maybe} {maybe == null}")
+  let w = Wallet()
+  w.add(a)
+  w.add(b)
+  w.all[0] += Money(1)
+  w.total -= w.all[1]
+  print("{w.total.text()} {w.all[0].text()} {a.text()}")
+  print("{[a, b].contains(Money(250))} {[a, b].contains(Money(251))} {[a, b].indexOf(Money(250)) ?? -1}")
+  print([a, Money(100), b, Money(100), Coin(100)].unique().length)
+  print([1, 2, 3].unique((n) => Money(n % 2)).length)
+  print("{[a, b] == [Money(100), Money(250)]} {{"x": a} == {"x": Money(100)}} {Pay.some(a) == Pay.some(Money(100))} {Pay.some(a) == Pay.none}")
+  let p = Plain(1)
+  print("{p == p} {p == Plain(1)} {[p].contains(Plain(1))}")
+  print([b, a].map((x) => x * 2).map((x) => x.text()))
+  print((if a < b { a } else { b }).text())
+}

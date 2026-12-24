@@ -1,0 +1,2 @@
+// expect: `meta` can only be used inside a `page`
+meta("author", "Ali")

@@ -1,0 +1,2 @@
+// expect: `meta` cannot set `Content-Security-Policy`, because that changes how safe the page is
+page "/" () allow public { meta("Content-Security-Policy", "script-src *") }

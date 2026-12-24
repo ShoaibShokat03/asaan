@@ -9,6 +9,7 @@
 
 // ---------- Time zones ----------
 
+#ifdef _WIN32
 // These two know that the rules for summer time were not the same in every year. The headers of gcc miss them.
 WINBASEAPI BOOL WINAPI TzSpecificLocalTimeToSystemTimeEx(const DYNAMIC_TIME_ZONE_INFORMATION *, const SYSTEMTIME *, LPSYSTEMTIME);
 WINBASEAPI BOOL WINAPI SystemTimeToTzSpecificLocalTimeEx(const DYNAMIC_TIME_ZONE_INFORMATION *, const SYSTEMTIME *, LPSYSTEMTIME);
@@ -25,10 +26,30 @@ static int64_t an_zone_time(const SYSTEMTIME *s) {
   return t;
 }
 
+#else
+static int an_zone_offset(int64_t seconds, bool *ok) { // seconds that this computer's zone is ahead of UTC at that moment
+  time_t when = (time_t)seconds;
+  struct tm parts;
+  *ok = localtime_r(&when, &parts) != NULL;
+  return *ok ? (int)parts.tm_gmtoff : 0;
+}
+#endif
+
 // Minutes that the zone is ahead of UTC. `is_local`: `t` is the time on the clock in that zone.
 static int an_zone(const an_str *zone, int64_t t, bool is_local, int line) {
   if (zone->len == 3 && !memcmp(zone->data, "utc", 3)) return 0;
   if (zone->len == 5 && !memcmp(zone->data, "local", 5)) {
+#ifndef _WIN32
+    int64_t seconds = (t - ((t % 1000) + 1000) % 1000) / 1000;
+    bool ok;
+    int offset = an_zone_offset(seconds, &ok);
+    if (is_local) { // a time that comes twice is the second one. One that is jumped over counts with the difference from before
+      int before = an_zone_offset(seconds - 86400, &ok), after = an_zone_offset(seconds + 86400, &ok);
+      offset = an_zone_offset(seconds - after, &ok) == after ? after : before;
+    }
+    if (!ok) an_stop(line, "The time zone of this computer could not be read");
+    return offset / 60;
+#else
     SYSTEMTIME from, to;
     if (t < -11644387200000) t = -11644387200000; // Windows starts in the year 1601
     if (t > AN_TIME_LAST - 2 * AN_TIME_DAY) t = AN_TIME_LAST - 2 * AN_TIME_DAY;
@@ -36,6 +57,7 @@ static int an_zone(const an_str *zone, int64_t t, bool is_local, int line) {
     bool ok = an_zone_system(t, &from) && (is_local ? TzSpecificLocalTimeToSystemTimeEx(NULL, &from, &to) : SystemTimeToTzSpecificLocalTimeEx(NULL, &from, &to));
     if (!ok) an_stop(line, "The time zone of this computer could not be read");
     return (int)((an_zone_time(&to) - t) / 60000) * (is_local ? -1 : 1);
+#endif
   }
   const char *p = zone->data;
   if (zone->len == 6 && (p[0] == '+' || p[0] == '-') && p[3] == ':') {

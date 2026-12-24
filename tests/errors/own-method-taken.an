@@ -1,0 +1,3 @@
+// expect: `string` already has `upper`
+fn string.upper(): string { return this }
+print("a".upper())

@@ -2,7 +2,7 @@
 //   node tests/check-guide.mjs [words in the file name] [--list file]
 // A block that starts with ```js check later uses a part that is not joined yet: it is only written in the list.
 import fs from 'fs'; import path from 'path'; import { spawn } from 'child_process'
-const root = path.resolve(import.meta.dirname, '..'), asaan = path.join(root, 'build', 'asaan.exe')
+const root = path.resolve(import.meta.dirname, '..'), asaan = path.join(root, 'build', process.platform === 'win32' ? 'asaan.exe' : 'asaan')
 const args = process.argv.slice(2), listAt = args.indexOf('--list'), list = listAt < 0 ? null : args.splice(listAt, 2)[1], only = args[0]
 const work = path.join(root, 'build', 'check-guide'); fs.rmSync(work, { recursive: true, force: true })
 const pages = ['GUIDE.md', 'AI-GUIDE.md', 'README.md', ...['docs/guide', 'docs/tutorials'].flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.md')).map(f => `${d}/${f}`))]

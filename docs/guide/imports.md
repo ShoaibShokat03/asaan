@@ -40,13 +40,38 @@ Run only the main file: `asaan run main.an`. Asaan finds the others.
 ## Rules
 
 - `import` lines stand at the top of the file, before all other code.
-- The path starts with `./`, uses `/`, and ends with `.an`.
-- Only files in the folder of the main file, or in folders inside it, can be used. There is no `..`.
+- The path starts with `./` or `../`, uses `/`, and ends with `.an`.
+- Only files in the folder of the main file, or in folders inside it, can be used. `../` goes one folder up, but
+  never out of the folder of the main file.
 - Write the name as it is on the disk, with the same big and small letters.
-- An imported name cannot be changed. There is no `as`.
+- To give an imported name another name in this file, use `as`. See below.
+- A name without `./`, such as `"shop"`, is a [package](packages.md): code of others.
 - Two files may import from each other.
 
-What can have `export`: `fn`, `async fn`, `class`, `interface`, `enum` and `table`.
+What can have `export`: `fn`, `async fn`, `server fn`, `class`, `interface`, `enum`, `error`, `type`, `const`, `view` and `table`. For `export fn string.shout()`, import only the
+last name: `import { shout }`. See [Your own functions](own-methods.md#in-another-file).
+
+## Another name: `as`
+
+Sometimes two files have the same name, or a name says too little in your file. Give it a new name with `as`:
+
+```js
+import { total as shopTotal, Product } from "./shop.an"
+
+fn total(a: int, b: int): int { return a + b }
+
+print(total(1, 2))
+print(shopTotal([Product("Book", 10)]))
+```
+
+```output
+3
+11
+```
+
+- Write the old name first, then `as`, then the new name.
+- The new name is only for this file. The old name does not work here, unless you import it too.
+- It works for all that can have `export`, but not for a `table`: `sql` uses the name of the table everywhere.
 
 ## Files in folders
 
@@ -147,4 +172,4 @@ Error: `withTax` is private in shop.an
 | `import total from "./shop.an"` | `import { total } from "./shop.an"` |
 | `import { total } from "shop"` | `import { total } from "./shop.an"` |
 | `require("shop.php")` | `import { total } from "./shop.an"` |
-| `import { total as sum }` | `import { total }` |
+| `import { total: sum }` | `import { total as sum }` |

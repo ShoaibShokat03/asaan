@@ -1,0 +1,4 @@
+// expect: cannot be used as one value
+fn f(): (int, int) { return (1, 2) }
+fn id<T>(x: T): T { return x }
+let a = id(f())

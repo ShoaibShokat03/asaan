@@ -44,13 +44,20 @@ static bool makes_type(const Token *t, int count, const char *name) {
   return false;
 }
 
-// The file that a name in `file` comes from, when its imports are not read yet.
-static int scanned_file(const char *name) {
+// The file that a name in `file` comes from, when its imports are not read yet. `name` becomes the name that it has there.
+static int scanned_file(const char **own) {
+  const char *name = *own;
   Scan s = *scan(file);
   for (int i = 0; i < s.count; i++) {
     if (!is_word(&s.tokens[i], "import") || (i && s.tokens[i - 1].kind != T_NEWLINE)) continue;
-    bool found = false;
-    for (i++; i < s.count && s.tokens[i].kind != T_STRING && s.tokens[i].kind != '}'; i++) found |= is_word(&s.tokens[i], name);
+    const char *found = NULL;
+    for (i++; i < s.count && s.tokens[i].kind != T_STRING && s.tokens[i].kind != '}'; i++) {
+      const Token *t = &s.tokens[i];
+      if (t->kind != T_NAME) continue;
+      if (i + 2 < s.count && is_word(&t[1], "as")) i += 2; // total as shopTotal
+      if (is_word(&s.tokens[i], name)) found = t->text;
+    }
+    if (found) *own = found;
     if (found && i + 2 < s.count && s.tokens[i + 2].kind == T_STRING) return find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc);
   }
   if ((!strcmp(name, "Json") || !strcmp(name, "Pdf")) && !makes_type(s.tokens, s.count, name)) return JSON_FILE;
@@ -59,7 +66,7 @@ static int scanned_file(const char *name) {
 }
 
 static Type *alias_called(const char *name, Loc loc) {
-  int from = file_with(name), i = 0;
+  int from = file_with(&name), i = 0;
   if (from < 0) return NULL; // `Json`
   scan(from);
   while (i < other_count && (other_names[i].file != from || strcmp(other_names[i].name, name))) i++;

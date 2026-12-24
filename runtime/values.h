@@ -108,6 +108,15 @@ static bool an_web_json(an_json_out *o, const an_type *t, const void *place, int
     case AN_ENUM: {
       const an_enum *e = p;
       const an_choice *c = &t->choices[e->choice];
+      if (t->is_union) { // only the value. For our own JavaScript: [number of the type, value]
+        if (an_browser_line) {
+          an_json_open(o, '[');
+          an_json_put_int(o, e->choice);
+        }
+        ok = an_web_json(o, c->fields[0].type, (const char *)e + c->fields[0].offset, depth + 1);
+        if (an_browser_line) an_json_close(o, ']');
+        break;
+      }
       if (!c->field_count) {
         an_web_put_name(o, c->name);
         break;
@@ -293,6 +302,44 @@ static void *an_read_map(const an_type *t, const an_json *v, const an_step *step
   return m;
 }
 
+// int | string: the checker made sure that no two of the types look the same in JSON.
+static void *an_read_union(const an_type *t, const an_json *v, const an_step *step, int line) {
+  int at = -1;
+  if (an_browser_line) {
+    int64_t number = -1;
+    if (v->kind == AN_JSON_LIST && v->count == 2 && an_json_to_int(&v->items[0], &number) && number >= 0 && number < t->field_count) at = (int)number, v = &v->items[1];
+  }
+  for (int i = 0; !an_browser_line && at < 0 && i < t->field_count; i++) {
+    const an_type *one = t->choices[i].fields[0].type;
+    bool fits = false;
+    switch (one->kind) {
+      case AN_BOOL: fits = v->kind == AN_JSON_BOOL; break;
+      case AN_INT: case AN_FLOAT: fits = v->kind == AN_JSON_INT || v->kind == AN_JSON_FLOAT; break;
+      case AN_DECIMAL: fits = v->kind == AN_JSON_INT || v->kind == AN_JSON_FLOAT || v->kind == AN_JSON_TEXT; break;
+      case AN_TEXT: fits = v->kind == AN_JSON_TEXT; break;
+      case AN_LIST: fits = v->kind == AN_JSON_LIST; break;
+      case AN_OBJECT: fits = v->kind == AN_JSON_OBJECT; break;
+      case AN_ENUM:
+        for (int k = 0; k < one->field_count; k++) fits |= v->kind == (one->choices[k].field_count ? AN_JSON_OBJECT : AN_JSON_TEXT);
+        break;
+      default: break;
+    }
+    if (fits) at = i;
+  }
+  if (at < 0) {
+    char problem[200];
+    snprintf(problem, sizeof problem, " must be `%.150s`", t->name);
+    an_read_failed(step, problem, an_json_kind_name(v), line);
+    return NULL;
+  }
+  const an_choice *c = &t->choices[at];
+  an_enum *e = an_new(t, c->size);
+  e->choice = at;
+  if (an_read_value(c->fields[0].type, v, (char *)e + c->fields[0].offset, step, line)) return e;
+  an_drop(e);
+  return NULL;
+}
+
 // A choice without data is its name. One with data is {"name": {"input": value}}.
 static void *an_read_choice(const an_type *t, const an_json *v, const an_step *step, int line) {
   bool plain = v->kind == AN_JSON_TEXT;
@@ -353,7 +400,7 @@ static bool an_read_value(const an_type *t, const an_json *v, void *place, const
       if (!made) return false;
       break;
     case AN_ENUM:
-      made = an_read_choice(t, v, step, line);
+      made = t->is_union ? an_read_union(t, v, step, line) : an_read_choice(t, v, step, line);
       if (!made) return false;
       break;
     default: break;

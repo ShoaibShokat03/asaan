@@ -1,0 +1,4 @@
+// expect: To give all values of this list, write: ...list
+fn f(...a: int) { }
+let list = [1, 2]
+f(list)

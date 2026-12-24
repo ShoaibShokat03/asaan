@@ -23,7 +23,7 @@ GET /
 200 text/html
 <title>Noor Bakery</title>
 Fresh bread, every morning
-We bake at 5 o'clock
+We bake at 5
 Call us
 ```
 
@@ -138,7 +138,6 @@ page "/" () allow public {
 ```visit
 GET /
 200 text/html
-s-soft
 A box for the whole family
 ```
 

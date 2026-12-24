@@ -1,0 +1,5 @@
+// expect: the input `x` must have `...` before it
+interface I { fn a(...x: int) }
+class B implements I {
+  fn a(x: [int]) { }
+}

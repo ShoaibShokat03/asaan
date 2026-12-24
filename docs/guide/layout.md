@@ -63,6 +63,8 @@ These words tell Google and other sites about a page. Write them in a page, or i
 | `canonical("/shoes")` | the main address, when a page has more than one |
 | `noIndex()` | keeps the page out of Google |
 | `jsonLd(product)` | facts for Google, from an object. A field `type` becomes `@type` |
+| `meta("author", "Sara Khan")` | any other `<meta>` line |
+| `headLink("alternate", to: "/ur", language: "ur")` | a `<link>` line |
 
 ```js website
 page "/shoes" () allow public {
@@ -72,6 +74,36 @@ page "/shoes" () allow public {
   heading("Shoes")
 }
 ```
+
+### Other lines in `<head>`: `meta` and `headLink`
+
+```js website
+page "/news" () allow public {
+  title("News")
+  meta("author", "Sara Khan")
+  meta("og:type", "article")
+  meta("google-site-verification", "abc123")
+  headLink("alternate", to: "/ur/news", language: "ur")
+  headLink("icon", to: "/news.png", type: "image/png")
+  heading("News")
+}
+```
+
+```visit
+GET /news
+200 text/html
+<meta name="author" content="Sara Khan">
+<meta property="og:type" content="article">
+hreflang="ur"
+```
+
+- The first value is the name. Write it in the code as plain text. The second one can be any text, also from the database. Asaan makes it safe.
+- Names such as `og:type` and `article:author` become `property="..."` by themselves.
+- `headLink` takes `alternate`, `icon`, `apple-touch-icon`, `mask-icon`, `manifest`, `next`, `prev`, `author`, `license`, `me`, `help`, `search`,
+  `preconnect` and `dns-prefetch`. It can also have `type`, `language`, `sizes`, `title` and `media`.
+- When the page and the layout give the same `meta`, the one of the page counts.
+- Your own `og:title`, `twitter:card` or `icon` replaces the one that Asaan makes.
+- `http-equiv` and names that change the safety of the page, such as `referrer`, do not compile. For CSS use `stylesheet`, and for scripts `script`.
 
 Set `SITE_URL` to your real address in [`.env`](env.md), such as `https://shop.pk`. Then the addresses for Google and WhatsApp are complete.
 
@@ -98,7 +130,24 @@ sitemap {
 }
 ```
 
-For your own version, put `robots.txt` or `sitemap.xml` in the folder [`public`](own-files.md).
+For your own version, put `robots.txt` or `sitemap.xml` in the folder [`public`](own-files.md). Or write it with an `api`:
+
+```js website
+page "/" () allow public { heading("Home") }
+
+api GET "/robots.txt" () allow public {
+  sendText("User-agent: *\nDisallow: /cart\n")
+}
+```
+
+```visit
+GET /robots.txt
+200 text/plain
+User-agent: *
+Disallow: /cart
+```
+
+For `/sitemap.xml`, write `sendText(xml, type: "application/xml")`.
 
 ## An address that has moved
 

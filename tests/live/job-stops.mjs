@@ -1,7 +1,7 @@
 // Stops the website many times while jobs wait and run. After the last start, every job must run soon.
 //   node tests/live/test.mjs, and then: node tests/live/job-stops.mjs [site.exe]
 import { spawn } from 'child_process'; import path from 'path'; import { rmSync } from 'fs'
-const work = path.resolve(import.meta.dirname, '..', '..', 'build', 'live'), exe = process.argv[2] ? path.resolve(process.argv[2]) : path.join(work, 'site.exe')
+const work = path.resolve(import.meta.dirname, '..', '..', 'build', 'live'), exe = process.argv[2] ? path.resolve(process.argv[2]) : path.join(work, process.platform === 'win32' ? 'site.exe' : 'site')
 const port = 21000 + Math.floor(Math.random() * 8000), site = `http://localhost:${port}`, wait = ms => new Promise(r => setTimeout(r, ms)), db = `stops${port}.db`
 let server
 const start = async () => { server = spawn(exe, [], { cwd: work, env: { ...process.env, PORT: `${port}`, DATABASE_URL: `sqlite:${db}`, ASAAN_CHECK_MEMORY: '1' } }); server.ended = new Promise(r => server.on('exit', r)); for (let i = 0; i < 100; i++) { try { await fetch(site + '/seen'); return } catch { await wait(50) } } throw new Error('it did not start') }

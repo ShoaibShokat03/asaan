@@ -1,0 +1,3 @@
+// expect: the input `x` must have no `...`
+class P { fn a(x: [int]) { } }
+class B extends P { override fn a(...x: int) { } }

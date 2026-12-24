@@ -1,7 +1,7 @@
 // Builds tests/live/site.an, and visits it as friends, strangers and attackers would. Needs only Node.js.
 //   node tests/live/test.mjs
 import { spawn, spawnSync } from 'child_process'; import fs from 'fs'; import net from 'net'; import path from 'path'; import crypto from 'crypto'
-const root = path.resolve(import.meta.dirname, '..', '..'), work = path.join(root, 'build', process.argv[2] ?? 'live'), asaan = path.join(root, 'build', 'asaan.exe')
+const root = path.resolve(import.meta.dirname, '..', '..'), work = path.join(root, 'build', process.argv[2] ?? 'live'), asaan = path.join(root, 'build', process.platform === 'win32' ? 'asaan.exe' : 'asaan')
 fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true })
 let bad = 0, count = 0
 const check = (name, ok, got) => { count++; if (!ok) { bad++; console.log(`FAIL live: ${name}\n   ${typeof got === 'string' ? got.slice(0, 400) : JSON.stringify(got)?.slice(0, 400)}`) } }
@@ -33,7 +33,7 @@ const env = { ...process.env, PORT: `${port}`, ASAAN_CHECK_MEMORY: '1', DATABASE
 process.on('uncaughtException', e => { console.log('STOPPED after', count, 'checks:', e.cause?.code ?? e, e.stack?.split('\n').filter(l => l.includes('test.mjs')).slice(-1)[0], { ended, out: out.slice(-600), err: err.slice(-1500) }); server?.kill(); process.exit(1) })
 let out = '', err = '', server, ended
 const start = async (more = {}) => {
-  out = err = ''; ended = false; server = spawn(path.join(work, 'site.exe'), [], { cwd: work, env: { ...env, ...more } })
+  out = err = ''; ended = false; server = spawn(path.join(work, process.platform === 'win32' ? 'site.exe' : 'site'), [], { cwd: work, env: { ...env, ...more } })
   server.stdout.on('data', d => out += d); server.stderr.on('data', d => err += d); server.on('exit', c => ended = [c])
   check('start', await until(() => /ready/.test(out) || ended, 15000) && !ended, out + err)
 }

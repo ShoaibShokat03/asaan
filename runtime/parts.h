@@ -502,6 +502,24 @@ static void an_part_radio(an_page *p, const char *look, const an_str *label, con
   an_part_close(p, "</div></fieldset>\n");
 }
 
+// Every box has the same name, so the program gets a list with the ones that are checked.
+static void an_part_checkboxes(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_list *values, bool disabled) {
+  an_part_field(p, "fieldset", look, label);
+  an_part_put(p, "<div class=\"an-options\">");
+  for (int64_t i = 0; i < options->len; i++) {
+    const an_str *s = an_part_texts(options)[i];
+    bool checked = false;
+    for (int64_t k = 0; values && k < values->len && !checked; k++) checked = an_part_same(s, an_part_texts(values)[k]);
+    an_part_put(p, "<label class=\"an-check\"><input class=\"an-checkbox\" type=\"checkbox\"");
+    an_part_flags(p, name, false, disabled);
+    an_ui_attribute(p, "value", s);
+    an_part_put(p, checked ? " checked=\"\"><span>" : "><span>");
+    an_part_safe(p, s);
+    an_part_put(p, "</span></label>");
+  }
+  an_part_close(p, "</div></fieldset>\n");
+}
+
 static void an_part_check(an_page *p, const char *kind, const char *look, const char *input, const an_str *label, const an_str *name, bool checked, bool required, bool disabled) {
   an_part_group(p, "label", kind, look);
   an_part_put(p, input);

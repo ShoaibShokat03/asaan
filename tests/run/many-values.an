@@ -1,0 +1,118 @@
+// Functions that give several values: (int, int)
+class Note { text: string }
+class Page<T> {
+  items: [T]
+  fn ends(): (T, T) { return (this.items[0], this.items[this.items.length - 1]) }
+}
+
+fn minMax(list: [int]): (int, int) {
+  var low = list[0]
+  var high = list[0]
+  for n in list {
+    if n < low { low = n }
+    if n > high { high = n }
+  }
+  return (low, high)
+}
+fn again(list: [int]): (int, int) { return minMax(list) }
+fn five(): (string, [int], {string: int}, Note, float?) { return ("a", [1], { "b": 2 }, Note("c"), null) }
+fn swap<T, U>(a: T, b: U): (U, T) { return (b, a) }
+fn parse(text: string): (int, string) fails {
+  if text == "" { fail "Empty" }
+  let n = try int.parse(text)
+  return (n, "number {text}")
+}
+fn passed(text: string): (int, string) fails { return try parse(text) }
+fn safe(text: string): (int, string) { return parse(text) catch (0, "wrong") }
+fn guarded(text: string): (int, string) {
+  let (n, about) = parse(text) catch err { return (-1, err.message) }
+  return (n * 2, about)
+}
+async fn load(id: int): (string, Note?) fails {
+  await sleep(1)
+  if id == 0 { fail "No id" }
+  return ("user {id}", if id > 1 { Note("n{id}") } else { null })
+}
+async fn loadMore(id: int): (string, Note?) fails { return try await load(id + 1) }
+fn choose(n: int): (int, string) {
+  defer print("done {n}")
+  return match n {
+    1 => (1, "one")
+    else => (n, "many")
+  }
+}
+fn pick(yes: bool): (decimal, float) { return if yes { (1, 2) } else { (3.5, 4) } }
+fn work(): (fn(int): int, (string)) { return ((n) => n + 1, "w") }
+
+interface Shape { fn size(): (int, int) }
+class Box implements Shape {
+  w: int
+  fn size(): (int, int) { return (this.w, this.w * 2) }
+  static fn both(): (Box, Box) { return (Box(1), Box(2)) }
+}
+class Cube extends Box { override fn size(): (int, int) { return super.size() } }
+enum Side {
+  left
+  right
+  fn move(): (int, int) { return match this { left => (-1, 0)
+    right => (1, 0) } }
+}
+
+async fn main() fails {
+  let (low, high) = minMax([5, 2, 9])
+  print("{low} {high}")
+  let (_, top) = again([1, 7])
+  print(top)
+  var (x, y) = minMax([3, 4])
+  x += y
+  print(x)
+  let (a, b, c, d, e) = five()
+  print("{a} {b} {c} {d.text} {e ?? 0.5}")
+  let (word, number) = swap(1, "one")
+  print("{word} {number}")
+  let (n, about) = try passed("12")
+  print("{n} {about}")
+  let (n2, about2) = passed("x") catch (7, "seven")
+  print("{n2} {about2}")
+  print(safe2(""))
+  let (g1, g2) = guarded("")
+  print("{g1} {g2}")
+  let (g3, g4) = guarded("8")
+  print("{g3} {g4}")
+  let (name, note) = try await loadMore(1)
+  print("{name} {note?.text ?? "none"}")
+  let (name1, note1) = await load(0) catch ("nobody", null)
+  print("{name1} {note1 == null}")
+  let (first, last) = Page(["p", "q"]).ends()
+  print("{first}{last}")
+  let (c1, c2) = choose(1)
+  print("{c1} {c2}")
+  let (p1, p2) = pick(false)
+  print("{p1} {p2}")
+  let (add, w) = work()
+  print("{add(1)} {w}")
+  let shape: Shape = Cube(4)
+  let (s1, s2) = shape.size()
+  print("{s1} {s2}")
+  let (b1, _) = Box.both()
+  print(b1.w)
+  let (m1, m2) = Side.left.move()
+  print("{m1} {m2}")
+  minMax([1])
+  fn inner(...all: int): (int, int) { return (all.length, low) }
+  let (i1, i2) = inner(1, 2, 3)
+  print("{i1} {i2}")
+  for i in 1..3 {
+    let (l, h) = minMax([i, i * 2])
+    if i == 2 { continue }
+    print("{l}-{h}")
+  }
+  try {
+    let (t1, _) = try parse("")
+    print(t1)
+  } catch err { print(err.message) }
+}
+fn safe2(text: string): string {
+  let (_, about) = safe(text)
+  return about
+}

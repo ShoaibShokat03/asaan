@@ -1,0 +1,14 @@
+// expect: An `async` function that gives its values one by one
+async fn slow(): each int {
+  await sleep(10)
+  yield 1
+}
+page "/" () allow public {
+  state total = 0
+  text("{total}")
+  button("go", onClick: async () => {
+    var sum = 0
+    for n in await slow() { sum += n }
+    total = sum
+  })
+}

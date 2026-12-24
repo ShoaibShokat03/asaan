@@ -1,0 +1,1 @@
+export fn string.shout(): string { return this.upper() }

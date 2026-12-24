@@ -1,0 +1,2 @@
+// expect: write: return (a, b)
+fn f(): (int, int) { return 1, 2 }

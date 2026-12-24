@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.5.0.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.6.0.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -26,23 +26,39 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.5.0.
   `if err is OutOfStock { print(err.left) }`. `is` also works for classes: `if shape is Circle { }`. There is no `is not`: write `!(a is B)`.
 - Types in < >: `fn firstOr<T>(items: [T], other: T): T`, `class Page<T> { items: [T] }`, `Page<string>(["a"])`, limit `<T: Shape>`. Only on `fn` and `class`.
 - Copies: `user with { age: 31 }`, `[...a, ...b]`, `items[1..3]` (includes 3). Take apart: `let { name, age } = user`. No `{ ...user }`.
+- Any number of inputs, only as the last input of a `fn`: `fn sum(...numbers: int): int`. Call it `sum(1, 2)` or `sum(1, ...list)`.
+- Several results, 2 to 5: `fn minMax(list: [int]): (int, int) { return (1, 9) }`, then `let (low, high) = minMax(list)`, `_` skips one.
+  With errors: `let (a, b) = try f()` or `f() catch (0, 0)`. Not a type for fields, lists, inputs or `api`: make a class.
 - `Set([1, 2])` with the type `Set<int>`: `add`, `has`, `length`. `for i in 0..100 step 5 { }`. `1_000_000`. `type UserId = int`.
 - In a class: `get area: int { return ... }` (read as `box.area`), `static fn make(): Box { }` (called as `Box.make()`).
+- Your own functions on ready types, at the top of a file: `fn string.shout(): string { return "{this.upper()}!" }`, `fn [int].total(): int { }`.
+  Called as `name.shout()`. From another file: `export fn`, then `import { shout } from "./text.an"`.
+- Signs in a class: `fn +(other: Money): Money { }`, also `- * / %`, `==`, `<` and `fn -(): Money`. Never write `!=`, `>`, `<=`, `>=` or `+=`: they
+  follow. Write `price * 2`, not `2 * price`.
 - In an enum: functions after the choices, `Size.all`, and in `match` a condition: `card(name) if name != "" => ...`, with a line for the rest.
+- One of several types: `let id: int | string = 5`, also `int | string | null`. Take it out with `if id is int { }`, or `match id { int => id + 1  string => id.length }`
+  with a line for each type and no `else`. Members: numbers, `bool`, `string`, enums, classes, one list. Not for a column of a table.
+- Values one by one: `fn count(to: int): each int { var i = 1  while i <= to { yield i  i += 1 } }`, only used as `for n in count(5) { }` or `count(100).take(5)`.
+  With errors: `each int fails` and `for n in try count(5) { }`. It is not a value or a list, and there is no `next()`.
 - JSON without a class: `let data = try json.read(text)`, then `data["user"]["name"].text ?? ""`. Words after the program: `program.args`.
 - Raw data: type `bytes`, `try await file.readBytes(path)`, `try await file.writeBytes(path, data)`, `data.length`, `"text".toBytes()`,
   `try data.toText()`. Not in JSON, the database or the browser.
 - Files: `try await file.read(path)`, `file.write(path, text)`, `file.append`, `file.list(path)`, `file.remove`, `file.makeFolder`;
   `await file.exists(path)` without `try`. JSON: `json.text(value)`, `try json.parse<T>(text)`. Settings: `env("NAME")` gives `string?`.
-- More files: `export fn ...` in one file, `import { total } from "./shop.an"` at the top of the other. Always `./` and `.an`, no `as`.
+- HTTPS is only settings, no code: `HTTPS_CERT` and `HTTPS_KEY` (PEM files) in `.env`, `HTTP_PORT=80` sends people from http. Try it with `asaan dev --https site.an`.
+- More files: `export fn ...` in one file, `import { total } from "./shop.an"` at the top of the other. The path starts with `./` or `../` and ends with `.an`.
+  Another name: `import { total as shopTotal }`, not for a `table`.
   Only the main file has code outside functions.
+- Packages: `asaan add github.com/user/shop`, then `import { total } from "shop"` (no `./`, no `.an`). `asaan.json` lists them, `asaan install`
+  gets them again. Never edit the folder `packages`, and never write a `sha256` yourself. A package has no `page`, `api`, `job` or `table`.
+  npm packages do not work.
 - Background work: `job sendWelcome(email: string) retry 3 { }`, started with `sendWelcome.add(email)` without `await` or `try`.
   By itself: `job cleanUp() every "1 day" { }`. Never call a job directly, except in a `test`.
 - Messages from other systems: `webhook "/pay" (event: Payment) secret env("PAY_SECRET") { markPaid.add(event.orderId) }`, with `from stripe`
   or `from github` before `secret`. No `allow`, no `fails`, no result. Never check a signature yourself.
 - Read the keyboard, only in a terminal program: `let name = input("Your name? ")`; a number: `int.parse(input("Age? ")) catch 0`. In a `page`, `input(label: "Email", name: "email")` is a text box of a form. There is no `ask`.
 - `defer print("done")` runs when the function ends, also after an error. A `fn` can be inside a `fn`. A function with code in an `interface` is ready for every class that has it.
-- PDF: `let doc = Pdf("Bill")`, `doc.heading(text)`, `doc.text(text, bold: true, align: "right")`, `doc.table(["Name"], [["Pen"]])`, `try await doc.save("a.pdf")`; in an `api`: `try sendPdf(doc, name: "a.pdf")`.
+- PDF: `let doc = Pdf("Bill")`, `doc.heading(text)`, `doc.text(text, bold: true, align: "right")`, `doc.table(["Name"], [["Pen"]])`, `try await doc.save("a.pdf")`; in an `api`: `try sendPdf(doc, name: "a.pdf")`. Urdu, Arabic and most other letters just work; own font for the text after it: `try await doc.font("fonts/My.ttf")` (only `.ttf`). Not Hindi.
 - Pictures: `let p = try await image.read("a.jpg")` or `image.from(bytes)`, `p.fit(800, 600)`, `p.crop(200, 200)`, `try await p.save("b.jpg", quality: 80)`.
 - Two-step login: `auth.newCode()`, `raw(auth.codeImage(secret, name: user.email))`, `try await auth.checkCode(code, user.codeSecret, login: user.email)`.
 - Tests: `test "name" { expect(a == b) }`.
@@ -81,6 +97,10 @@ api POST "/add" (title: string) fails allow public {
 - `try await email.send(to: a, subject: b, text: c)`, `try await http.put(url, value)`, `try await http.delete(url)`,
   `try await cache.get("top", minutes: 10, () => loadTop())`.
 - Page parts: `title`, `heading`, `text`, `link("Text", to: "/path")`, `raw(html"...")`.
+- In `<head>`: `description(text)`, `canonical(path)`, `shareImage(path)`, `jsonLd(object)`, `meta("og:type", "article")`,
+  `headLink("alternate", to: "/ur", language: "ur")`. No `<head>`, no `http-equiv`.
+- Many values with one name (checkboxes, `<select multiple>`, `?tag=a&tag=b`): a list input, `tags: [string] max 5`. Nothing sent is `[]`.
+  The ready part: `checkboxes(label: "Extras", name: "extras", options: ["Milk", "Sugar"])`. After a mistake: `sentAll("extras")`.
 - Inputs come from `{name}` in the path, then from `?name=` (page, `api GET`) or from the form or JSON (other methods).
 - Database: `db.all<T>`, `db.one<T>` (gives `T?`), `db.run`, `db.insert<T>(field: value)`. Always `try await`.
 - Never put quotes around a value in `sql"..."`: write `where name = {name}`.

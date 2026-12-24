@@ -1,0 +1,6 @@
+true
+This font cannot join the letter `ت` (U+062A). Use another font for this text
+The font `pdf-test-font.ttf` is broken
+The font `pdf-test-font.ttf` is not a TrueType font (.ttf)
+The font `pdf-test-font.ttf` has letters of the kind CFF. A PDF needs a TrueType font, a file that ends with .ttf
+The file `pdf-test-font.ttf` was not found

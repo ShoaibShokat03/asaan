@@ -61,6 +61,58 @@ print(order("Pen", gift: true))
 - Values with a name come after the values without one. Between them, the order is free.
 - Use `:` and not `=` in a call: `order("Pen", gift: true)`.
 
+## Any number of inputs
+
+Write `...` before the last input. Then the caller can give as many values as they like, also none:
+
+```js
+fn sum(...numbers: int): int {
+  var total = 0
+  for n in numbers { total += n }
+  return total
+}
+
+print(sum(1, 2, 3))
+print(sum())
+```
+
+```output
+6
+0
+```
+
+In the function, `numbers` is a list: `[int]`.
+
+When you have a list already, write `...` before it in the call. You can mix lists and single values:
+
+```js
+fn sum(...numbers: int): int {
+  var total = 0
+  for n in numbers { total += n }
+  return total
+}
+
+let list = [10, 20]
+print(sum(...list))
+print(sum(1, ...list, 2))
+```
+
+```output
+30
+33
+```
+
+- Only the last input can have `...`. Other inputs can come before it: `fn join(mark: string, ...words: string)`.
+- It has no default value. When nothing is given, the list is empty.
+- It works for a `fn` with a name, also in a class or inside another function. It does not work for a `page`, `api`, `job`,
+  `webhook`, `view`, `server fn` or a short function. Use a list there: `numbers: [int]`.
+- When you use the function as a value, it takes one list: `let f = sum`, then `f([1, 2])`.
+
+## Several results
+
+A function can give 2 to 5 values at once. Write their types in `( )`. See
+[Several values at once](return-types.md#several-values-at-once).
+
 ## Functions do not see names outside them
 
 ```js
@@ -328,3 +380,5 @@ Two functions in one file
 cannot have the same name, also when their inputs are different.
 
 For one function that works with many types, see [One function or class for many types](generics.md).
+
+For a function that is called on a value, like `name.shout()`, see [Your own functions on text, numbers and lists](own-methods.md).

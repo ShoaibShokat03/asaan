@@ -43,9 +43,15 @@ static bool an_pg_load(an_db_error *e) {
     AN_PG_FUNCTIONS(X)
 #undef X
   };
+#ifdef _WIN32
+#define AN_PG_WHAT "PostgreSQL library (libpq.dll)"
   static const wchar_t *const names[] = {L"libpq.dll", NULL};
+#else
+#define AN_PG_WHAT "PostgreSQL library (libpq5 on Ubuntu and Debian)"
+  static const char *const *names = an_db_postgres_names;
+#endif
   if (an_pg_loaded) return true;
-  void *lib = an_db_load(names, L"AN_LIBPQ", "PostgreSQL library (libpq.dll)", e);
+  void *lib = an_db_load(names, AN_DB_NAME("AN_LIBPQ"), AN_PG_WHAT, e);
   if (!lib) return false;
   if (an_db_find_all(lib, &an_pg, symbols, sizeof symbols / sizeof *symbols, "The PostgreSQL library", e)) return an_pg_loaded = true;
   an_db_win_free(lib);

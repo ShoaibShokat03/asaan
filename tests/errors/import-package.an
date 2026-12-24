@@ -1,0 +1,3 @@
+// expect: The package `shop` is not in this project
+import { total } from "shop"
+print(total())

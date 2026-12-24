@@ -1,0 +1,4 @@
+// expect: Only a normal `fn` can take any number of inputs
+enum E {
+  a(...a: int)
+}

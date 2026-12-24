@@ -33,7 +33,7 @@ static void an_web_make_key(void) {
   if (secret && secret->len < 16) an_stop(0, "The setting SECRET_KEY is too short. Use at least 16 letters that nobody can guess");
   bool ok = secret ? an_hmac("asaan web", 9, secret->data, (size_t)secret->len, an_web_setup.key) : an_random(an_web_setup.key, sizeof an_web_setup.key);
   if (secret) an_wipe(secret->data, (size_t)secret->len), an_release(secret);
-  if (!ok) an_stop(0, "Windows gives no random numbers, so the website cannot be safe");
+  if (!ok) an_stop(0, AN_SYSTEM " gives no random numbers, so the website cannot be safe");
   an_web_setup.has_key = true;
 }
 
@@ -175,6 +175,7 @@ static bool an_web_has(an_web_call *c, int input) {
   }
   if (in->rules && in->rules->only) return an_web_has_file(c, in->name);
   const an_str *s = an_web_next_value(an_web_pairs(c), in->name, &at);
+  while (s && !s->len && in->type->kind == AN_LIST) s = an_web_next_value(an_web_pairs(c), in->name, &at); // tag=&tag=5
   return s && (s->len || (in->type->kind == AN_TEXT && !in->type->maybe));
 }
 
@@ -258,6 +259,7 @@ static bool an_web_read(an_web_call *c, int input, void *place) {
     int at = 0;
     for (an_str *s; (s = an_web_next_value(an_web_pairs(c), in->name, &at));) {
       _Alignas(16) char item[32] = {0};
+      if (!s->len && t->item->kind != AN_TEXT) continue; // left empty, such as the first line of a <select>
       if (!an_web_read_one(t->item, s, (void *)an_inside(t->item, item))) {
         an_drop(l);
         an_web_wrong(c, in->name, an_web_wanted(t->item, b, sizeof b));
@@ -271,7 +273,7 @@ static bool an_web_read(an_web_call *c, int input, void *place) {
   } else {
     int at = 0;
     const an_str *s = an_web_next_value(an_web_pairs(c), in->name, &at);
-    bool plain = t->kind <= AN_TEXT || t->kind == AN_ENUM;
+    bool plain = t->kind <= AN_TEXT || (t->kind == AN_ENUM && !t->is_union);
     if (!plain || !an_web_read_one(t, s, inside)) {
       memset(place, 0, t->size);
       an_web_wrong(c, in->name, plain ? an_web_wanted(t, b, sizeof b) : "must be sent as JSON");
@@ -388,8 +390,10 @@ static bool an_web_is_home(const an_http_request *r) {
   return sscanf(text, "%d.%d.%d.%d%c", &a, &b, &d, &e, &more) == 4 && (a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32));
 }
 
+static bool an_web_cookie_over_http(const an_http_request *r); // see https.h
+
 static bool an_web_put_cookie(const char *name, int64_t name_len, an_view value, int64_t max_age) {
-  an_http_cookie_rules rules = {.max_age = max_age, .also_over_http = an_web_is_home(an_web_now->request)};
+  an_http_cookie_rules rules = {.max_age = max_age, .also_over_http = an_web_cookie_over_http(an_web_now->request)};
   an_view n = {name, name_len};
   // A second value for the same cookie takes the place of the first.
   an_http_pairs *h = &an_web_now->response->headers;
@@ -584,6 +588,18 @@ static an_str *an_web_note_text(const an_http_pairs *p, const an_str *name) {
 
 // mistake("title"): what was wrong with this field. mistake(): what was wrong with the whole form.
 static an_str *an_server_mistake(const an_str *input, int line) { (void)line; return an_web_note_text(&an_web_note_now()->mistakes, input); }
+// sentAll("colors"): everything that was sent with this name, such as the checked boxes.
+static an_list *an_server_sent_all(const an_type *t, const an_str *input, int line) {
+  (void)line;
+  const an_http_pairs *p = &an_web_note_now()->sent;
+  an_list *l = an_new_list(t, 0);
+  for (int i = 0; i < p->count; i++) {
+    if (!an_same(p->items[i].name, input)) continue;
+    an_str *s = an_keep(p->items[i].value);
+    an_list_add(&l, &s);
+  }
+  return l;
+}
 static an_str *an_server_sent(const an_str *input, int line) { (void)line; return an_web_note_text(&an_web_note_now()->sent, input); }
 
 // fail PublicError("...", field: "email")

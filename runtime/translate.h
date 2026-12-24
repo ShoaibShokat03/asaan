@@ -88,7 +88,7 @@ static an_str *an_translated(const char *text, const char *const *all, an_str *c
 // setLanguage("ur") in an api. Scripts can read and change this cookie, because events use it too.
 static void an_server_set_language(const an_str *code, int line) {
   if (!an_language_ok(an_str_view(code))) an_stop(line, "setLanguage needs the short code of a language, such as setLanguage(\"ur\")");
-  an_http_cookie_rules rules = {.max_age = 365 * 86400, .also_over_http = an_web_is_home(an_web_now->request), .scripts_can_read = true};
+  an_http_cookie_rules rules = {.max_age = 365 * 86400, .also_over_http = an_web_cookie_over_http(an_web_now->request), .scripts_can_read = true};
   if (!an_http_set_cookie(an_web_now->response, an_view_of(AN_LANGUAGE_COOKIE), an_str_view(code), &rules)) an_stop(line, "The language could not be saved");
 }
 

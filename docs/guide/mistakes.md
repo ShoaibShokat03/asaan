@@ -58,6 +58,8 @@ Error: Position 3 is not in this list. Its positions are 0 to 0
 | `+` is only for numbers | Join text like this: `"{a}{b}"` |
 | This must be `bool`, but it is `int` | Compare it: `count != 0` |
 | An empty list does not say what it holds | `var names: [string] = []` |
+| This gives 2 values, so it cannot be used as one value | `let (a, b) = f()`, or let the function give an object of a class |
+| This must be `int`, but it is `[int]` | For an input like `...numbers: int`, write `...` before the list: `sum(...list)` |
 | `x` is not a type | Text is `string`, yes or no is `bool`, nothing is no type at all |
 
 ## Null

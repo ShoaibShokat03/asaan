@@ -1,0 +1,88 @@
+class User { name: string }
+enum Color {
+  red
+  green
+}
+enum Pay {
+  cash
+  card(last: string)
+}
+type Id = string | int
+class Row {
+  id: Id
+  note: string | int | null
+}
+fn show(id: string | int): string {
+  return match id {
+    int => "number {id + 1}"
+    string => "text {id.upper()}"
+  }
+}
+fn first<T>(x: T | string): bool { return x is string }
+fn pick(n: int): int | string | User | null {
+  if n == 0 { return null }
+  if n == 1 { return 7 }
+  if n == 2 { return "two" }
+  return User("Ali")
+}
+let id: string | int = 5
+print("{id}")
+print(show(id))
+print(show("abc"))
+let mixed: [int | string] = [1, "a", 2]
+print("{mixed} {mixed.length}")
+for m in mixed {
+  if m is int { print("int {m * 2}") } else { print("text {m.length}") }
+}
+for i in 0..3 {
+  let p = pick(i)
+  match p {
+    null => print("nothing")
+    int if p > 100 => print("big")
+    int(n) => print("n {n}")
+    string => print("s {p}")
+    User => print("user {p.name}")
+  }
+  if p is User { print(p.name) }
+}
+print("{id == 5} {id == "5"} {id != 6}")
+let small: int | string = "x"
+let big: int | string | Color | [int] | null = small
+if big != null {
+  match big {
+    int => print("i")
+    string => print("s{big}")
+    Color => print("c{big}")
+    [int] => print("l{big}")
+  }
+}
+var c: Color | Pay | [int] | float = Color.green
+print("{c}")
+c = Pay.card("12")
+print("{c}")
+c = [1, 2]
+print("{c}")
+c = 2
+print("{c}")
+let r = Row(id: "k", note: null)
+print("{r.id} {r.note ?? "none"}")
+print(json.text(r))
+let back = json.parse<[Row]>("[\{\"id\": 5, \"note\": \"hi\"\}, \{\"id\": \"q\"\}]") catch []
+for b in back { print("{b.id} {b.note ?? 0}") }
+var v: int | string = 1
+if v is int { v += 4 }
+print("{v}")
+v = if back.length > 1 { "many" } else { 3 }
+print("{v} {first(3)} {first<int>("a")}")
+let scores: {string: int | string} = { "a": 1, "b": "x" }
+// An object of each kind of JSON
+class Any { v: bool | int | string | [int] | Color2 | null }
+class Color2 { name: string }
+for text in ["true", "5", "\"x\"", "[1, 2]", "\{\"name\": \"red\"\}", "null", "1.5"] {
+  let any = json.parse<Any>("\{\"v\": {text}\}") catch err {
+    print(err.message)
+    continue
+  }
+  print(json.text(any))
+}
+print("{scores} {scores["a"] ?? "no"}")

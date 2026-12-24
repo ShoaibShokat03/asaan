@@ -1,0 +1,5 @@
+// expect: Animal
+class Animal { name: string }
+class Dog extends Animal { age: int }
+fn f(a: Dog | Animal) { print("{a is Dog}") }
+f(Animal("x"))

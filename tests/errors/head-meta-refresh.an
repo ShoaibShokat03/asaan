@@ -1,0 +1,2 @@
+// expect: To open another page, write: goTo("/new")
+page "/" () allow public { meta("refresh", "0; url=https://example.com") }

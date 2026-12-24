@@ -1,0 +1,2 @@
+// expect: Only a normal `fn` can take any number of inputs
+webhook "/w" (...a: int) { }

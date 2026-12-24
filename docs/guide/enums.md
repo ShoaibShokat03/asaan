@@ -106,6 +106,8 @@ HBL, account 77
 
 `match` is the only way to get the data out.
 
+When the kinds are only types, such as a number or a text, `int | string` is shorter. See [One of several types](one-of-several.md).
+
 ## Good to know
 
 - Each choice stands on its own line, without `,`.

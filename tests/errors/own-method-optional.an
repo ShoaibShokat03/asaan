@@ -1,0 +1,3 @@
+// expect: A function cannot be for a type with `?`
+fn string?.shout(): string { return "x" }
+print("a".shout())

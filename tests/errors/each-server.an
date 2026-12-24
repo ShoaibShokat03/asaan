@@ -1,0 +1,3 @@
+// expect: A `server fn` cannot give its values one by one
+server fn count(): each int allow public { yield 1 }
+page "/" () allow public { text("x") }

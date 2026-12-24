@@ -1,0 +1,2 @@
+// expect: `headLink` is not used correctly
+page "/" () allow public { headLink("icon") }

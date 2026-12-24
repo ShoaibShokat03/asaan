@@ -1,0 +1,2 @@
+// expect: Several types in ( ) can only be the result of a `fn`
+server fn f(): (int, int) allow public { return (1, 2) }

@@ -1,0 +1,6 @@
+// expect: This value is not used
+class Money { 
+  cents: int
+  fn +(other: Money): Money { return this }
+}
+Money(1) + Money(2)

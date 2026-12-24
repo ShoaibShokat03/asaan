@@ -1,2 +1,2 @@
-// expect: Only `await all(...)` gives more than one value
+// expect: This gives one value, so it cannot be taken apart with ( )
 let (a, b) = 5

@@ -1,0 +1,2 @@
+// expect: The first input of `meta` must be plain text, without values in it
+page "/" (x: string) allow public { meta("og:{x}", "a") }

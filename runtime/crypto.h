@@ -6,8 +6,8 @@
 #define AN_CRYPTO_H
 #include "runtime.h"
 #ifndef _WIN32
-#error "Add the crypto calls for this system here"
-#endif
+#include "posix_crypto.h"
+#else
 // runtime.h declares this one in its own way, so hide the official one.
 #define SetUnhandledExceptionFilter an_hidden_SetUnhandledExceptionFilter
 #ifndef WIN32_LEAN_AND_MEAN
@@ -19,6 +19,7 @@
 #include <windows.h>
 #undef SetUnhandledExceptionFilter
 #include <bcrypt.h>
+#endif
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 
@@ -41,7 +42,9 @@
 #define AN_HASH 32 // bytes in a SHA-256 or HMAC result
 
 // These are missing in some header files.
+#ifdef _WIN32
 LONG __stdcall an_cng_hash(BCRYPT_ALG_HANDLE, PUCHAR, ULONG, PUCHAR, ULONG, PUCHAR, ULONG) __asm__("BCryptHash");
+#endif
 #define AN_CNG_SHA256 ((BCRYPT_ALG_HANDLE)(ULONG_PTR)0x41)
 #define AN_CNG_HMAC ((BCRYPT_ALG_HANDLE)(ULONG_PTR)0xB1)
 
@@ -131,7 +134,11 @@ static bool an_from_base64(const char *text, size_t len, bool url, void *out, si
 
 typedef uint32_t an_four __attribute__((vector_size(16), may_alias));
 #define AN_TURN32(x, n) ((x) << (n) | (x) >> (32 - (n)))
+#ifdef __clang__
+#define AN_ROWS(x, a, b, c, d) __builtin_shufflevector(x, x, a, b, c, d)
+#else
 #define AN_ROWS(x, a, b, c, d) __builtin_shuffle(x, (an_four){a, b, c, d})
+#endif
 
 // Mixes `count` blocks of 64 bytes from `in` into `out`. Even blocks go to the first half.
 // Always optimized: without this, a quick build of a program would sign people in very slowly.

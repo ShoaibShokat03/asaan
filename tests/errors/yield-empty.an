@@ -1,0 +1,5 @@
+// expect: `yield` needs a value
+fn go(): each int {
+  yield
+}
+for n in go() { print(n) }

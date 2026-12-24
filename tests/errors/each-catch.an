@@ -1,0 +1,6 @@
+// expect: `catch` cannot be used here
+fn count(): each int fails {
+  yield 1
+  fail "x"
+}
+for n in count() catch [] { print(n) }

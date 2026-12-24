@@ -1,0 +1,5 @@
+// expect: `bind` needs a `[string]` here, but this is `string`
+page "/" () allow public {
+  state x = ""
+  checkboxes(label: "A", options: ["a"], bind: x)
+}

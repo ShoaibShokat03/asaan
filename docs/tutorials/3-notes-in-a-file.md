@@ -129,7 +129,7 @@ Note number 2
 
 ## Step 5: a list of things to do
 
-You cannot type into a running program yet. So we use a second file, `todo.txt`, as the place where you write. Each line is one command:
+A program can ask you with [`input`](../guide/keyboard.md). Here we use a second file, `todo.txt`, as the place where you write. Each line is one command:
 
 ```text file todo.txt
 add Buy milk

@@ -55,3 +55,5 @@ print("{name} is {age}")
 
 - The names are the names of the fields. Take only the ones that you need.
 - It works for objects of a class. For a map, write `map["key"]`.
+- With `( )` it takes the results of a function apart: `let (low, high) = minMax(list)`. See
+  [Several values at once](return-types.md#several-values-at-once).

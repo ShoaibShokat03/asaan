@@ -1,0 +1,2 @@
+// expect: Several types in ( ) can only be the result of a `fn`
+class A { x: (int, int) }

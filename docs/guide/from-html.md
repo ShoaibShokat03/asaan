@@ -15,7 +15,7 @@ inside `raw(html"...")`. See also [Pages](pages.md) and [HTML](html.md).
 | `<img>`, `<video>` | `image("/cat.jpg", label: "A cat")`, `video(...)` |
 | `<table>`, `<form>`, `<nav>` | `table(...)`, `form(...) { }`, `menu(...) { }`, or your own HTML |
 | `<ul>` and all others | `raw(html"...")` |
-| `<meta>`, `<link>` | `description(...)`, `shareImage(...)`, `stylesheet(...)` |
+| `<meta>`, `<link>` | `description(...)`, `shareImage(...)`, `stylesheet(...)`. For others [`meta(...)` and `headLink(...)`](layout.md#other-lines-in-head-meta-and-headlink) |
 
 ## The whole page
 
@@ -72,7 +72,7 @@ GET /
 ```
 
 **Asaan makes:** `heading` becomes `<h1>`. The first one is also the title of the browser tab, unless you use `title`. For smaller
-headings write the HTML.
+headings write `heading("Fruits", level: 2)`.
 
 ## Text
 
@@ -100,7 +100,7 @@ GET /
 ## Links
 
 ```html
-<p><a href="/about">About us</a></p>
+<a href="/about">About us</a>
 <a href="https://example.com" target="_blank">Another site</a>
 ```
 
@@ -116,11 +116,11 @@ page "/about" () allow public { heading("About us") }
 ```visit
 GET /
 200 text/html
-<p><a href="/about">About us</a></p>
+<a href="/about">About us</a>
 <a href='https://example.com' target='_blank'>Another site</a>
 ```
 
-**Asaan makes:** `link` becomes a paragraph with an `<a>` in it. For a link inside a sentence, write the HTML.
+**Asaan makes:** `link` becomes an `<a>`. For a link inside a sentence, write the HTML.
 
 ## Images
 
@@ -376,4 +376,4 @@ GET /
 - `raw(html"...")` puts it in the page. `html` functions make pieces that you can use again.
 - Use `'` for attributes in `html"..."`. In `html"""..."""` you can use both.
 - Every value in `{ }` is made safe. Values that could run code are refused. See [HTML](html.md#values-are-safe).
-- `<script>` and `onclick` do not run. See [Coming from JavaScript](from-javascript.md#raw-javascript).
+- `<script>` with fixed code works. `onclick="..."` does not compile: give the button an `id`. See [Coming from JavaScript](from-javascript.md#raw-javascript).

@@ -1,0 +1,3 @@
+// expect: This must be `int`, but it is `string`
+fn count(): each int { yield "a" }
+for n in count() { print(n) }

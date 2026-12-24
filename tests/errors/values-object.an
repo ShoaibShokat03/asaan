@@ -1,0 +1,3 @@
+// expect: write: let { name, age } = user
+class A { a: int }
+let (a, b) = A(1)

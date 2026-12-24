@@ -20,6 +20,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   task_text runtime\task.h ^
   std_text runtime\std.h ^
   library_std_text runtime\library_std.h ^
+  gzip_text runtime\gzip.h ^
   http_text runtime\http.h ^
   web_text runtime\web.h ^
   style_css runtime\style.css ^
@@ -37,6 +38,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   website_text templates\website.an ^
   api_text templates\api.an ^
   accounts_text samples\12-private-notes.an ^
+  package_text templates\package.an ^
   program_text templates\program.an || exit /b 1
 gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c -lshell32 || exit /b 1
 echo Built build\asaan.exe

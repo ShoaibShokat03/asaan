@@ -1,0 +1,7 @@
+export interface Left { fn a(): int }
+export interface Right { fn b(): int }
+export class Both implements Left, Right {
+  n: int
+  fn a(): int { return 1 }
+  fn b(): int { return 2 }
+}

@@ -42,7 +42,7 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 
 - **[Start here](GUIDE.md)**: install, first program, first website
 - **[The complete guide](docs/guide/README.md)**: every feature, one page for each
-- **[Samples](samples)**: 27 ready programs
+- **[Samples](samples)**: 33 ready programs
 - **[For AI tools](AI-GUIDE.md)**: give this to an AI, so that it can write Asaan
 
 **Tutorials, step by step**
@@ -61,17 +61,18 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 12. [A chat](docs/tutorials/12-chat.md)
 13. [An api for a phone app](docs/tutorials/13-mobile-api.md)
 14. [Jobs and webhooks](docs/tutorials/14-jobs-and-webhooks.md)
+15. [Your own package](docs/tutorials/15-package.md)
 
 **Common guide pages**
 
 | Subject | Pages |
 |---|---|
-| Language | [types](docs/guide/types.md), [functions](docs/guide/functions.md), [classes](docs/guide/classes.md), [lists](docs/guide/lists.md), [errors](docs/guide/errors.md), [input from the keyboard](docs/guide/keyboard.md) |
+| Language | [types](docs/guide/types.md), [functions](docs/guide/functions.md), [classes](docs/guide/classes.md), [lists](docs/guide/lists.md), [errors](docs/guide/errors.md), [packages](docs/guide/packages.md), [input from the keyboard](docs/guide/keyboard.md) |
 | Websites | [pages](docs/guide/pages.md), [api](docs/guide/api.md), [forms](docs/guide/forms.md), [design](docs/guide/design.md), [live screens](docs/guide/live-screens.md), [uploads](docs/guide/uploads.md) |
 | Data | [database](docs/guide/database.md), [files](docs/guide/files.md), [JSON](docs/guide/json.md), [pictures](docs/guide/images.md), [PDF](docs/guide/pdf.md) |
 | Accounts | [logins](docs/guide/logins.md), [two-step login](docs/guide/two-step.md), [tokens](docs/guide/tokens.md), [security](docs/guide/security.md) |
 | Coming from | [PHP or JavaScript](docs/guide/words.md), [HTML](docs/guide/from-html.md), [CSS](docs/guide/from-css.md), [JavaScript](docs/guide/from-javascript.md) |
-| Help | [error messages](docs/guide/mistakes.md), [commands](docs/guide/commands.md), [your editor](docs/guide/editor.md), [put it online](docs/guide/online.md) |
+| Help | [error messages](docs/guide/mistakes.md), [commands](docs/guide/commands.md), [your editor](docs/guide/editor.md), [put it online](docs/guide/online.md), [what is new](docs/guide/whats-new.md) |
 
 ## Status
 
@@ -86,9 +87,15 @@ checked numbers, lists, maps, `null` checks, classes, interfaces, enums, `match`
 handled, and automatic memory. For websites: `page`, `api`, forms, JSON, safe `html"..."`, and SQLite with
 `table`, `sql"..."` and `db`. It also reads and writes files, and a program can have more than one file. It also has logins,
 uploads, live screens, background jobs, webhooks, tokens for phone apps, WebSockets, a cache, email, pages in more than one
-language, pages that open without internet, two-step login, pictures, PDF files, and smaller pages with gzip.
+language, pages that open without internet, two-step login, pictures, PDF files, smaller pages with gzip, and `https` with HTTP/2.
 
-**Not tested yet:** real MySQL and PostgreSQL servers (SQLite is tested), a real mail server with a password, and Linux or Mac.
+New in 0.6.0: any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
+classes, and packages.
+
+**Not tested yet:** real MySQL and PostgreSQL servers (SQLite is tested), a real mail server with a password, and `https` with a real
+certificate from Let's Encrypt. [Linux and macOS](docs/linux.md) are early: you build Asaan there yourself, and some tests still fail.
+
+**Known problem:** A few visitors who ask for a very long [streamed](docs/guide/streams.md) answer and never read it can hold up the whole server. The next version corrects this.
 
 ## Build it yourself
 
@@ -145,7 +152,7 @@ First real goal, at the end of stage 5: sample 10, a notes website with login, r
 - [GUIDE.md](GUIDE.md): **start here.** Install, first file, run, add code
 - [AI-GUIDE.md](AI-GUIDE.md): give this to an AI tool, so that it can write Asaan
 - [RULES.md](RULES.md): the language rules
-- [samples](samples): 27 programs, from easy to a full web app
+- [samples](samples): 28 programs, from easy to a full web app
 - `src`: the compiler, in C. `lexer.c` reads words, `parser.c` builds the program tree,
   `check.c` checks names and types, `html.c` finds where values may go in HTML, `generate.c` writes C code
 - `runtime\runtime.h`: code placed inside every finished program. `web.h`, `json.h`, `http.h` and

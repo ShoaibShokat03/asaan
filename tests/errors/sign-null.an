@@ -1,0 +1,7 @@
+// expect: may be `null`
+class Money {
+  cents: int
+  fn +(other: Money): Money { return Money(this.cents + other.cents) }
+}
+fn find(): Money? { return null }
+print((Money(5) + find()).cents)

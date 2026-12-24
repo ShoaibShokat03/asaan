@@ -20,7 +20,11 @@ typedef struct { // MYSQL_BIND. `long` has 4 bytes on Windows
   char error_value, is_unsigned, long_data_used, is_null_value;
   void *extension;
 } an_my_bind;
+#ifdef _WIN32
 _Static_assert(sizeof(an_my_bind) == 104 && offsetof(an_my_bind, buffer_length) == 64 && offsetof(an_my_bind, buffer_type) == 84 && offsetof(an_my_bind, extension) == 96, "MYSQL_BIND");
+#else // there, `long` has 8 bytes
+_Static_assert(sizeof(an_my_bind) == 112 && offsetof(an_my_bind, buffer_length) == 64 && offsetof(an_my_bind, buffer_type) == 96 && offsetof(an_my_bind, extension) == 104, "MYSQL_BIND");
+#endif
 
 typedef struct { // MYSQL_FIELD
   char *name, *org_name, *table, *org_table, *db, *catalog, *def;
@@ -30,7 +34,11 @@ typedef struct { // MYSQL_FIELD
   int type;
   void *extension;
 } an_my_field;
+#ifdef _WIN32
 _Static_assert(sizeof(an_my_field) == 120 && offsetof(an_my_field, flags) == 92 && offsetof(an_my_field, type) == 104, "MYSQL_FIELD");
+#else
+_Static_assert(sizeof(an_my_field) == 128 && offsetof(an_my_field, flags) == 100 && offsetof(an_my_field, type) == 112, "MYSQL_FIELD");
+#endif
 
 #define AN_MY_FUNCTIONS(X) \
   X(void *, init, (void *)) \
@@ -77,9 +85,15 @@ static bool an_my_load(an_db_error *e) {
     AN_MY_FUNCTIONS(X)
 #undef X
   };
+#ifdef _WIN32
+#define AN_MY_WHAT "MySQL library (libmariadb.dll or libmysql.dll)"
   static const wchar_t *const names[] = {L"libmariadb.dll", L"libmysql.dll", NULL};
+#else
+#define AN_MY_WHAT "MySQL library (libmariadb3 on Ubuntu and Debian)"
+  static const char *const *names = an_db_mysql_names;
+#endif
   if (an_my_loaded) return true;
-  void *lib = an_db_load(names, L"AN_LIBMYSQL", "MySQL library (libmariadb.dll or libmysql.dll)", e);
+  void *lib = an_db_load(names, AN_DB_NAME("AN_LIBMYSQL"), AN_MY_WHAT, e);
   if (!lib) return false;
   bool ok = an_db_find_all(lib, &an_my, symbols, sizeof symbols / sizeof *symbols, "The MySQL library", e);
   if (ok) {

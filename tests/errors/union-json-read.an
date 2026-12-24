@@ -1,0 +1,6 @@
+// expect: In JSON, `A` and `B` look the same
+class A { x: int }
+class B { x: int }
+class C { v: A | B }
+let c = json.parse<C>("\{\}") catch C(A(1))
+print("{c.v is A}")

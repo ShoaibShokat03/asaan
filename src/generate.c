@@ -33,6 +33,7 @@ typedef struct {
 typedef struct {
   bool has_label;
   int id, held_start;
+  bool is_each; // its block is a C function. See generate_each.h
 } Loop;
 
 // Where to go when something fails inside the left side of a `catch`.
@@ -82,7 +83,7 @@ static const char *short_type(const Type *t) {
 static const char *c_type(const Type *t) {
   if (t->kind == TY_OPTIONAL && !is_counted(t)) return text_format("an_maybe_%s", short_type(t->item));
   switch (plain(t)->kind) {
-    case TY_NOTHING: return "void";
+    case TY_NOTHING: case TY_EACH: return "void";
     case TY_BOOL: return "bool";
     case TY_INT: case TY_TIME: return "int64_t";
     case TY_FLOAT: return "double";
@@ -99,11 +100,12 @@ static const char *c_type(const Type *t) {
 static bool is_text(const Type *t) { return plain(t)->kind == TY_STRING || plain(t)->kind == TY_HTML || plain(t)->kind == TY_BYTES; }
 
 static const char *new_name(void) { return text_format("t%d", next_id++); }
-static const char *var_name(const Var *v) { return text_format("v%d_%s", v->id, v->name); }
+#include "generate_each.h"
 
 // Two files can each have a function with the same name.
 static const char *own_name(const Fn *fn) {
   int file = file_of(fn->loc.pos);
+  if (fn->on) return text_format("o%d$%s", fn->own_number, strrchr(fn->name, '.') + 1); // [int].total
   if (fn->owner || fn->of_enum) { // Box.square
     const char *dot = strrchr(fn->name, '.');
     return text_format("o%d_%.*s$%s", file, (int)(dot - fn->name), fn->name, dot + 1);
@@ -117,7 +119,7 @@ static const char *fn_name(const Fn *fn) {
   if (fn->is_socket) return text_format("route%d_%s", fn->id, fn->socket_part);
   if (fn->is_page || fn->is_api) return text_format("route%d", fn->id);
   if (fn->is_local) return text_format("s%d_%s", fn->id, fn->name);
-  if (fn->class) return text_format("m%d_%s", fn->class->id, fn->name);
+  if (fn->class) return text_format("m%d_%s", fn->class->id, code_name(fn->name));
   return text_format("f%s", own_name(fn));
 }
 
@@ -184,7 +186,8 @@ static void leave_with_nothing(void) {
     return;
   }
   release_down_to(0);
-  if (result_type->kind == TY_NOTHING) EMIT("return;\n");
+  if (each_body) EMIT("return 1;\n");
+  else if (result_type->kind == TY_NOTHING) EMIT("return;\n");
   else EMIT("return (%s){0};\n", c_type(result_type));
 }
 
@@ -311,6 +314,7 @@ static void comparison(const Node *n, const char *name, Value a, Value b) {
   else if (t->kind == TY_STRING || t->kind == TY_HTML || t->kind == TY_BYTES) EMIT("bool %s = %san_same(%s, %s);\n", name, no, a.c, b.c);
   else if (t->kind == TY_LIST || t->kind == TY_MAP || t->kind == TY_SET || t->kind == TY_ENUM || t->kind == TY_OPTIONAL)
     EMIT("bool %s = %san_equal(%s, (%s[]){%s}, (%s[]){%s});\n", name, no, type_ref(t), c_type(t), a.c, c_type(t), b.c);
+  else if (has_own_equal(program, t)) EMIT("bool %s = %san_same_object(%s, %s);\n", name, no, a.c, b.c);
   else EMIT("bool %s = %s %s %s;\n", name, a.c, c_operator(n->op), b.c);
 }
 
@@ -368,7 +372,12 @@ static Value if_value(Node *n) {
   return hold(name, n->type);
 }
 
-static const char *choice_type(const Enum *e, int choice) { return text_format("e%d_%s", e->type->id, e->choices[choice].name); }
+static const char *choice_type(const Enum *e, int choice) {
+  if (e->is_union) type_ref(e->type); // gives it a number
+  return e->is_union ? text_format("e%d_%d", e->type->id, choice) : text_format("e%d_%s", e->type->id, e->choices[choice].name);
+}
+
+#include "generate_union.h"
 
 static void match_values(Node *n, const char *target) {
   Value v = value(n->a);
@@ -410,13 +419,15 @@ static void match(Node *n, const char *target) {
   const char *done = has_guards(n) ? new_name() : NULL; // has a line been used?
   if (done) EMIT("bool %s = false;\n", done);
   Value v = value(n->a);
-  const Enum *e = n->a->type->choices;
+  const Enum *e = plain(n->a->type)->choices;
+  const char *here = n->a->type->kind == TY_OPTIONAL ? text_format("%s && ", v.c) : ""; // only for int | string | null
   type_ref(e->type);
   for (int i = 0; i < n->arm_count; i++) {
     Arm *arm = &n->arms[i];
     // The checker made sure that every choice is here, so the last one needs no test.
-    if (done) EMIT("if (!%s && ((an_enum *)%s)->choice == %d) {\n", done, v.c, arm->choice);
-    else if (i < n->arm_count - 1) EMIT("if (((an_enum *)%s)->choice == %d) {\n", v.c, arm->choice);
+    if (arm->choice == ARM_NULL && (done || i < n->arm_count - 1)) EMIT("if (%s%s%s%s) {\n", done ? "!" : "", done ? done : "", done ? " && !" : "!", v.c);
+    else if (done) EMIT("if (!%s && %s((an_enum *)%s)->choice == %d) {\n", done, here, v.c, arm->choice);
+    else if (i < n->arm_count - 1) EMIT("if (%s((an_enum *)%s)->choice == %d) {\n", here, v.c, arm->choice);
     else EMIT("{\n");
     for (int k = 0; k < arm->name_count; k++) {
       Var *var = arm->vars[k];
@@ -579,14 +590,18 @@ static const char *key_of(const char *c, const Type *t) { return text_format("(a
 static void set(Node *n) {
   Node *target = n->b;
   Place *p = find_place(target);
+  Value before = {"", PLAIN};
   if (n->c) { // x += 1
     const char *old = new_name(), *place = use_place(p);
-    bool narrow = target->kind == N_NAME && target->var->type->kind == TY_OPTIONAL;
-    EMIT("%s %s = %s%s;\n", c_type(n->c->type), old, place, narrow ? ".v" : "");
+    bool narrow = target->kind == N_NAME && target->var->type->kind == TY_OPTIONAL && !is_counted(target->var->type);
+    const char *now = target->kind == N_NAME ? out_of_union(place, target->var->type, n->c->type) : place;
+    EMIT("%s %s = %s%s;\n", c_type(n->c->type), old, is_counted(n->c->type) ? share(now, n->c->type) : now, narrow ? ".v" : "");
     n->c->name = old;
+    before = hold(old, n->c->type); // an object with its own `+`
   }
   Type *t = n->a->type;
   const char *c = take(value(n->a), t);
+  if (n->c) done_with(before, n->c->type);
   if (target->kind == N_INDEX && target->a->type->kind == TY_MAP) {
     const char *key = take(p->v, target->b->type), *place = use_place(p->base);
     EMIT("an_map_set(&%s, %s, (%s[]){%s});\n", place, key_of(key, target->b->type), c_type(t), c);
@@ -667,6 +682,7 @@ static Value read_name(Node *n, bool loose) {
   const char *c = var_name(var);
   bool changes = var->kind == VAR_VAR && var->owner == current;
   if (var->type->kind == TY_OPTIONAL && n->type->kind != TY_OPTIONAL) c = inside(c, var->type);
+  c = out_of_union(c, var->type, n->type);
   if (!is_counted(n->type)) {
     if (!changes) return (Value){c, PLAIN};
     // Copied, because the variable could change before the copy is used.
@@ -737,17 +753,18 @@ static Value after_call(Node *n, const char *name, const Type *result, Value *in
   for (int i = fn ? fn->input_count - 1 : -1; i >= 0; i--) done_with(inputs[i], fn->inputs[i].type);
   done_with(self, self_type);
   if (n->fails) check_failure();
-  return result->kind == TY_NOTHING ? (Value){"", PLAIN} : hold(name, result);
+  return result->kind == TY_NOTHING || result->kind == TY_EACH ? (Value){"", PLAIN} : hold(name, result);
 }
 
 static Value call_fn(Node *n, const char *function, const Fn *fn, Value self, const Type *self_type) {
   Value *inputs = inputs_of(n, fn);
   const char *name = new_name();
-  if (fn->result->kind != TY_NOTHING) EMIT("%s %s = ", c_type(fn->result), name);
+  if (!gives_nothing(fn)) EMIT("%s %s = ", c_type(fn->result), name);
   EMIT("%s(%s", function, self.c ? self.c : "");
   const char *comma = self.c ? ", " : "";
   for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) EMIT("%s%s", comma, inputs[i].c), comma = ", ";
   for (int i = 0; fn->is_local && i < fn->capture_count; i++) EMIT("%s%s", comma, var_name(fn->captures[i])), comma = ", ";
+  if (fn->result->kind == TY_EACH) EMIT("%seach%d, &at%d", comma, each_call, each_call);
   EMIT(");\n");
   return after_call(n, name, fn->result, inputs, fn, self, self_type);
 }
@@ -788,6 +805,12 @@ static Value call_value(Node *n) {
   return after_call(n, name, t->result, NULL, NULL, f, t);
 }
 
+static const char *quoted_c(const char *text) {
+  Buf b = {0};
+  c_string(&b, text);
+  return b.data;
+}
+
 // stylesheet(...), script(...) and others that need more than text.
 static Value new_part(Node *n) {
   Node *first = n->arg_count ? n->args[0].value : NULL;
@@ -803,6 +826,17 @@ static Value new_part(Node *n) {
     Value v = value(first);
     EMIT("an_web_json_ld(%s, (%s[]){%s}, %d);\n", type_ref(first->type), c_type(first->type), v.c, line);
     done_with(v, first->type);
+  } else if (n->builtin == B_META) {
+    Value v = value(n->items[1]);
+    EMIT("an_web_meta(%s, %s);\n", quoted_c(n->items[0]->items[0]->name), v.c);
+    done_with(v, &type_string);
+  } else if (n->builtin == B_HEAD_LINK) {
+    Value all[HEAD_LINK_INPUTS] = {0};
+    for (int i = 1; i < HEAD_LINK_INPUTS; i++) if (n->items[i]) all[i] = value(n->items[i]);
+    EMIT("an_web_head_link(%s", quoted_c(n->items[0]->items[0]->name));
+    for (int i = 1; i < HEAD_LINK_INPUTS; i++) EMIT(", %s", n->items[i] ? all[i].c : "NULL");
+    EMIT(");\n");
+    for (int i = HEAD_LINK_INPUTS - 1; i > 0; i--) if (n->items[i]) done_with(all[i], &type_string);
   } else if (first->kind == N_STRING) {
     EMIT("an_web_%s(%s);\n", css ? "stylesheet" : "script_file", constant_text(first->items[0]->name).c);
   } else {
@@ -871,7 +905,7 @@ static Value screen_part(Node *n) {
   else EMIT("NULL");
   for (int i = 0; part->inputs[i].name; i++) {
     const PartInput *in = &part->inputs[i];
-    if (bound && (!strcmp(in->name, "value") || !strcmp(in->name, "checked"))) inputs[i] = bound;
+    if (bound && (!strcmp(in->name, "value") || !strcmp(in->name, "values") || !strcmp(in->name, "checked"))) inputs[i] = bound;
     if (in->kind == PART_EVENT || in->kind >= PART_KEY) EMIT(", %s", inputs[i] ? "true" : "false"); // does it have one?
     else if (in->kind != PART_BIND) EMIT(", %s", inputs[i] ? inputs[i] : in->normal ? in->normal : "NULL");
   }
@@ -1119,6 +1153,19 @@ static Value call_all(Node *n) {
 static void send(Var *var);
 
 static void let_group(Node *n) {
+  if (is_many(n->a->type)) { // let (low, high) = minMax(list)
+    Value v = value(n->a);
+    const Class *c = n->a->type->class;
+    for (int i = 0; i < n->item_count; i++) {
+      if (!n->items[i]->var) continue;
+      const Type *type = c->fields[i]->type;
+      const char *part = text_format("((c%d *)%s)->f_%s", c->id, v.c, c->fields[i]->name);
+      declare(n->items[i]->var, is_counted(type) ? share(part, type) : part);
+      send(n->items[i]->var);
+    }
+    done_with(v, n->a->type);
+    return;
+  }
   const char *group = take(value(n->a), n->a->type);
   const Type *t = n->a->type;
   for (int i = 0; i < n->item_count; i++) {
@@ -1225,6 +1272,7 @@ static Value new_object(Node *n) {
 
 // shape is Circle: is the class of the object one of the classes that are a Circle?
 static Value is_value(Node *n) {
+  if (n->flag) return is_member(n);
   Value v = value(n->a);
   const char *name = new_name();
   bool always = is_same_class(plain(n->a->type)->class, n->class), any = false;
@@ -1261,7 +1309,7 @@ static Value new_function(Node *n) {
   EMIT("an_head *%s = an_new(&k%d, sizeof(l%d_data));\n((an_fn *)%s)->code = l%d;\n", name, fn->id, fn->id, name, fn->id);
   for (int i = 0; i < fn->capture_count; i++) {
     const char *v = var_name(fn->captures[i]);
-    EMIT("((l%d_data *)%s)->%s = %s;\n", fn->id, name, v, is_counted(fn->captures[i]->type) ? share(v, fn->captures[i]->type) : v);
+    EMIT("((l%d_data *)%s)->%s = %s;\n", fn->id, name, own_var_name(fn->captures[i]), is_counted(fn->captures[i]->type) ? share(v, fn->captures[i]->type) : v);
   }
   return hold(name, n->type);
 }
@@ -1384,6 +1432,16 @@ static Value change(Node *n) {
   return (Value){"", PLAIN};
 }
 
+// Can `==` between two values of this type run code of the program?
+static bool in_equal(const Type *t, int deep) {
+  t = plain(t);
+  if (has_own_equal(program, t) || deep > 8) return true;
+  for (int i = 0; t->kind == TY_ENUM && i < t->choices->choice_count; i++)
+    for (int k = 0; k < t->choices->choices[i].make.input_count; k++) if (in_equal(t->choices->choices[i].make.inputs[k].type, deep + 1)) return true;
+  return (t->kind == TY_LIST || t->kind == TY_MAP || t->kind == TY_SET) && in_equal(t->item, deep + 1);
+}
+static bool runs_equal(const Type *t) { return in_equal(t, 0); }
+
 static Value builtin_method(Node *n) {
   int line = place_of(n->loc.pos);
   if (n->method == M_ADD || n->method == M_LIST_REMOVE || n->method == M_SET || n->method == M_MAP_REMOVE || n->method == M_SET_ADD || n->method == M_SET_REMOVE) return change(n);
@@ -1399,7 +1457,7 @@ static Value builtin_method(Node *n) {
   bool simple = true;
   for (int i = 0; i < n->arg_count; i++) simple = simple && is_simple(n->args[i].value);
   Type *t = n->a->type;
-  Value self = simple ? look(n->a) : value(n->a);
+  Value self = simple && !(n->method == M_LIST_CONTAINS && runs_equal(t)) ? look(n->a) : value(n->a);
   if (n->method == M_MAP_GET) return map_get(self, t, n->args[0].value, n->type);
   Value args[2] = {{"", PLAIN}, {"", PLAIN}};
   for (int i = 0; i < n->arg_count; i++) args[i] = value(n->args[i].value);
@@ -1585,11 +1643,22 @@ static Value value(Node *n) {
     case N_SUPER: return call_fn(n, fn_name(n->fn), n->fn, (Value){var_name(n->var), STABLE}, n->var->type);
     case N_METHOD: {
       if (!n->fn) return builtin_method(n);
+      if (n->op == SIGN_SWAPPED) { // a > b runs b < a, but `a` is still worked out first
+        Node *first = n->args[0].value, *temp = mem(sizeof *temp);
+        Value a = value(first);
+        *temp = (Node){.kind = N_TEMP, .loc = first->loc, .type = first->type, .name = a.c};
+        n->args[0].value = temp;
+        Value b = value(n->a), made = call_fn(n, method_name(n->class, n->fn), n->fn, b, n->a->type);
+        n->args[0].value = first;
+        done_with(a, first->type);
+        return made;
+      }
       Value self = value(n->a);
       return call_fn(n, method_name(n->class, n->fn), n->fn, self, n->a->type);
     }
     case N_CONVERT: {
       if (is_null(n)) return (Value){null_of(n->type), PLAIN};
+      if (is_union(plain(n->type)) && plain(n->type) != plain(n->a->type)) return into_union(value(n->a), n->a->type, n->type);
       Value v = value(n->a);
       return (Value){convert(v.c, n->a->type, n->type), v.owner};
     }
@@ -1634,7 +1703,7 @@ static void for_each(Node *n) {
   EMIT("{\n");
   // The loop has its own count of the list, so it does not see later changes to it.
   Value v = value(n->a);
-  loop = (Loop){true, id, held_count};
+  loop = (Loop){true, id, held_count, false};
   mark("open");
   if (t->kind == TY_LIST) {
     Var *item = n->var2 ? n->var2 : n->var;
@@ -1658,9 +1727,26 @@ static void for_each(Node *n) {
   loop = outer;
 }
 
+#include "generate_yield.h"
+
 // Gives a value to the JavaScript of this page.
 static void send(Var *var) {
   if (var->sent) EMIT("an_live_send(\"%s\", %s, &%s, %d);\n", var->name, type_ref(var->type), var_name(var), place_of(var->loc.pos));
+}
+
+// return c
+static void give_back(const char *c) {
+  if (each_body) {
+    EMIT("at->given = %s;\n", c);
+    leave_from_body();
+    leave_with_nothing();
+  } else if (leaving) {
+    EMIT("given%d = %s;\n", leaving_result, c);
+    leave_with_nothing();
+  } else {
+    release_down_to(0);
+    EMIT("return %s;\n", c);
+  }
 }
 
 static void statement(Node *n) {
@@ -1693,9 +1779,10 @@ static void statement(Node *n) {
       }
       break;
     case N_TRY_BLOCK: try_block(n); break;
+    case N_YIELD: yield(n); break;
     case N_WHILE: {
       Loop outer = loop;
-      loop = (Loop){false, 0, held_count};
+      loop = (Loop){false, 0, held_count, false};
       EMIT("for (;;) {\nan_tick(%d);\n", place_of(n->loc.pos));
       Value condition = value(n->a);
       EMIT("if (!%s) break;\n", condition.c);
@@ -1705,13 +1792,17 @@ static void statement(Node *n) {
       break;
     }
     case N_FOR: {
+      if (n->op == FOR_EACH) {
+        each_loop(n);
+        break;
+      }
       if (n->op != FOR_RANGE) {
         for_each(n);
         break;
       }
       Loop outer = loop;
       int id = next_id++;
-      loop = (Loop){true, id, held_count};
+      loop = (Loop){true, id, held_count, false};
       EMIT("{\n");
       mark("open");
       Value from = value(n->a), to = value(n->b), step = n->by ? value(n->by) : (Value){"", PLAIN};
@@ -1737,7 +1828,7 @@ static void statement(Node *n) {
     }
     case N_BREAK:
       release_down_to(loop.held_start);
-      EMIT("break;\n");
+      EMIT(loop.is_each ? "return 1;\n" : "break;\n");
       break;
     case N_CONTINUE:
       release_down_to(loop.held_start);
@@ -1761,15 +1852,9 @@ static void statement(Node *n) {
     }
     case N_RETURN:
       if (n->a) {
-        const char *c = take(value(n->a), n->a->type);
-        if (leaving) {
-          EMIT("given%d = %s;\n", leaving_result, c);
-          leave_with_nothing();
-          break;
-        }
-        release_down_to(0);
-        EMIT("return %s;\n", c);
+        give_back(take(value(n->a), n->a->type));
       } else {
+        leave_from_body();
         leave_with_nothing();
       }
       break;
@@ -1817,6 +1902,7 @@ static void fn_start(const Fn *fn) {
     EMIT("%s%s %s", first ? "" : ", ", c_type(fn->captures[i]->type), var_name(fn->captures[i]));
     first = false;
   }
+  if (fn->result->kind == TY_EACH) EMIT("%s%s", first ? "" : ", ", give_inputs(fn)), first = false;
   EMIT("%s)", first ? "void" : "");
 }
 
@@ -1825,11 +1911,12 @@ static void start_code(const Fn *fn, const Type *result) {
   result_type = result;
   held_count = 0;
   catcher = transaction = NULL;
+  each_body = NULL;
   leaving = 0;
 }
 
 static void function(const Fn *fn) {
-  start_code(fn, fn->result);
+  start_code(fn, gives_nothing(fn) ? &type_nothing : fn->result);
   EMIT("\n");
   fn_start(fn);
   EMIT(" {\nan_enter(%d);\n", place_of(fn->loc.pos));
@@ -1841,7 +1928,7 @@ static void function(const Fn *fn) {
     EMIT("%s %s = ((l%d_data *)self)->%s;\n", c_type(var->type), var_name(var), fn->id, var_name(var));
   }
   block(fn->body);
-  if (fn->result->kind != TY_NOTHING) EMIT("__builtin_unreachable();\n");
+  if (!gives_nothing(fn)) EMIT("__builtin_unreachable();\n");
   EMIT("}\n");
 }
 
@@ -1943,15 +2030,26 @@ static void dispatch(int i) {
   const Fn *fn = dispatches[i].fn;
   EMIT("\nstatic %s p%d(an_head *self", c_type(fn->result), i);
   for (int k = 0; k < fn->input_count; k++) EMIT(", %s a%d", c_type(fn->inputs[k].type), k);
+  if (fn->result->kind == TY_EACH) EMIT(", %s", give_inputs(fn));
   EMIT(") {\nswitch (self->type->id) {\n");
   for (int k = 0; k < program->class_count; k++) {
     const Class *child = program->classes[k];
     if (child->is_interface || !is_same_class(child, c)) continue;
-    EMIT("case %d: %s%s(self", child->id, fn->result->kind == TY_NOTHING ? "" : "return ", fn_name(find_method(child, fn->name)));
+    EMIT("case %d: %s%s(self", child->id, gives_nothing(fn) ? "" : "return ", fn_name(find_method(child, fn->name)));
     for (int j = 0; j < fn->input_count; j++) EMIT(", a%d", j);
-    EMIT(");%s\n", fn->result->kind == TY_NOTHING ? " return;" : "");
+    if (fn->result->kind == TY_EACH) EMIT(", give, to");
+    EMIT(");%s\n", gives_nothing(fn) ? " return;" : "");
   }
   EMIT("}\n__builtin_unreachable();\n}\n");
+}
+
+// The own `==` of a class, for an_same_object. `b` can be an object of another class.
+static void own_equal(const Class *c) {
+  const Fn *fn = find_method(c, "==");
+  EMIT("\nstatic bool eq%d(an_head *a, an_head *b) {\nswitch (b->type->id) {\n", c->id);
+  for (int i = 0; i < program->class_count; i++)
+    if (!program->classes[i]->is_interface && is_same_class(program->classes[i], fn->inputs[0].type->class)) EMIT("case %d:\n", program->classes[i]->id);
+  EMIT("return %s(a, b);\n}\nreturn false;\n}\n", fn_name(fn));
 }
 
 // ---------- Types ----------
@@ -2048,6 +2146,11 @@ static void describe_type(Type *t, Buf *structs) {
     field_list(text_format("ty%d_fields", id), NULL, c, NULL, c->field_count);
     buf_format(&b, ", .id = %d", c->id);
     if (c->field_count) buf_format(&b, ", .field_count = %d, .fields = ty%d_fields", c->field_count, id);
+    if (!c->is_interface && has_own_equal(program, c->type) && find_method(c, "==")) {
+      buf_format(&b, ", .equal = eq%d", c->id);
+      if (t == in) buf_format(structs, "static bool eq%d(an_head *a, an_head *b);\n", c->id), own_equal(c);
+      else type_ref(in);
+    }
     if (c == &json_class) buf_text(&b, ", .missing = an_json_mark");
     else if (c->from_json) buf_format(&b, ", .missing = missing%d", c->id);
   }
@@ -2071,7 +2174,7 @@ static void describe_type(Type *t, Buf *structs) {
     }
     buf_text(&list, "\n};\n");
     buf_add(&definitions, list.data, list.len);
-    buf_format(&b, ", .field_count = %d, .choices = ty%d_choices", e->choice_count, id);
+    buf_format(&b, ", .field_count = %d, .choices = ty%d_choices%s", e->choice_count, id, e->is_union ? ", .is_union = true" : "");
   }
   buf_text(&b, "};\n");
   buf_add(&definitions, b.data, b.len);
@@ -2161,7 +2264,9 @@ void generate(Program *p, Mode mode, Buf *result) {
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
   Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html, &type_bytes};
   program = p;
-  constants = definitions = jobs = (Buf){0};
+  constants = definitions = jobs = bodies = (Buf){0};
+  each_body = NULL;
+  each_call = 0;
   next_id = held_count = held_cap = used_count = used_cap = dispatch_count = dispatch_cap = 0;
   held = NULL;
   used_types = NULL;
@@ -2254,6 +2359,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     const Fn *fn = dispatches[i].fn;
     buf_format(&starts, "static %s p%d(an_head *", c_type(fn->result), i);
     for (int k = 0; k < fn->input_count; k++) buf_format(&starts, ", %s", c_type(fn->inputs[k].type));
+    if (fn->result->kind == TY_EACH) buf_format(&starts, ", %s", give_inputs(fn));
     buf_text(&starts, ");\n");
     dispatch(i);
   }
@@ -2299,7 +2405,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);
-  const Buf *const parts[] = {&constants, &structs, &choices, &captures, &definitions, &tables, &starts, &jobs, &values, &body};
+  const Buf *const parts[] = {&constants, &structs, &choices, &captures, &definitions, &tables, &starts, &jobs, &bodies, &values, &body};
   for (size_t i = 0; i < sizeof parts / sizeof *parts; i++)
     if (parts[i]->len) buf_add(result, parts[i]->data, parts[i]->len);
   out = NULL;

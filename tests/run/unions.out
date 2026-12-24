@@ -1,0 +1,32 @@
+5
+number 6
+text ABC
+[1, "a", 2] 3
+int 2
+text 1
+int 4
+nothing
+n 7
+s two
+user Ali
+Ali
+true false true
+sx
+green
+card("12")
+[1, 2]
+2
+k none
+{"id":"k","note":null}
+5 hi
+q 0
+5
+many false true
+{"v":true}
+{"v":5}
+{"v":"x"}
+{"v":[1,2]}
+{"v":{"name":"red"}}
+{"v":null}
+`v` must be a whole number, but it is a number that does not fit
+{"a": 1, "b": "x"} 1

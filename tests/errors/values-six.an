@@ -1,0 +1,2 @@
+// expect: A function can give at most 5 values, but here are 6
+fn f(): (int, int, int, int, int, int) { return (1, 2, 3, 4, 5, 6) }

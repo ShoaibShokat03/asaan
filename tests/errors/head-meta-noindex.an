@@ -1,0 +1,2 @@
+// expect: Write: noIndex()
+page "/" () allow public { meta("robots", "noindex") }

@@ -1,0 +1,6 @@
+// expect: This input cannot take several values
+class A {
+  x: int
+  fn +(...others: A): A { return this }
+}
+print("a")

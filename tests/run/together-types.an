@@ -1,0 +1,75 @@
+fn show(...values: int | string): string {
+  var all = ""
+  for v in values {
+    let part = match v {
+      int(n) => "i{n} "
+      string(s) => "s{s} "
+    }
+    all = "{all}{part}"
+  }
+  return all
+}
+fn pair(n: int): (int | string, [int]) {
+  if n > 1 { return ("big", [n]) }
+  return (n, [])
+}
+fn each2(...from: int): each int | string {
+  for n in from {
+    yield n
+    yield "t{n}"
+  }
+}
+print(show(1, "a", 2))
+let list: [int | string] = [5, "x"]
+print(show(...list, 7))
+let (what, more) = pair(4)
+if what is string { print("{what} {more.length}") }
+let (other, _) = pair(1)
+print("{other}")
+for v in each2(1, 2) { print("{v}") }
+for v in each2(...[8, 9, 10]).take(3) {
+  let (x, y) = pair(3)
+  if v is int { print("{v + 1} {x}") }
+}
+
+class Money {
+  cents: int
+  fn +(other: Money): Money { return Money(cents: this.cents + other.cents) }
+  fn <(other: Money): bool { return this.cents < other.cents }
+  fn ==(other: Money): bool { return this.cents == other.cents }
+}
+fn int.half(): (int, int) { return (div(this, 2), this % 2) }
+fn string.letters(): each string {
+  for l in this.split("") { yield l }
+}
+fn [int].plus(...more: int): int { return this.sum() + more.sum() }
+fn total2(...all: Money): Money {
+  var t = Money(cents: 0)
+  for m in all { t += m }
+  return t
+}
+let (h, rest) = 7.half()
+print("{h} {rest}")
+for l in "abc".letters() { print(l) }
+print("{[1, 2].plus(3, 4)}")
+var a: Money | int = Money(cents: 5)
+if a is Money {
+  a += Money(cents: 1)
+  if a is Money { print("{a.cents}") }
+}
+let b: Money | int = Money(cents: 6)
+print("{total2(Money(cents: 1), Money(cents: 2)).cents} {a == b} {Money(cents: 1) < Money(cents: 2)}")
+class Sum {
+  x: int
+  fn +(other: Sum | int): Sum {
+    let more = match other {
+      Sum(s) => s.x
+      int(n) => n
+    }
+    return Sum(x: this.x + more)
+  }
+  fn *(times: int): (int, int) { return (this.x * times, times) }
+}
+let sum = Sum(x: 1)
+let (big, times) = (sum + 5 + sum) * 3
+print("{big} {times}")

@@ -1,0 +1,135 @@
+interface Shape { fn area(): int }
+class Square implements Shape {
+  side: int
+  fn area(): int { return this.side * this.side }
+}
+class Page<T> {
+  items: [T]
+  best: T | null
+}
+enum Pay {
+  cash
+  card(last: string)
+}
+error Bad { code: int | string }
+const start: int | string = "s0"
+const codes: [int | string] = [1, "b"]
+class Box {
+  var value: int | string = 0
+  shape: Shape | string = "none"
+  fn grow() {
+    let now = this.value
+    if now is int { this.value = now + 1 } else { this.value = "{now}+" }
+  }
+  fn text(): string {
+    return match this.value {
+      int(n) if n > 1 => "many {n}"
+      int(n) => "few {n}"
+      string(s) => "s {s}"
+    }
+  }
+}
+fn plus(a: int | string, b: int | string = 10): int | string {
+  if a is string { return "{a}{b}" }
+  if b is string { return "{a}{b}" }
+  return a + b
+}
+fn check(code: int | string): int fails {
+  if code is string && code.length > 3 { fail Bad("too long", code: code) }
+  if code is int && code > 3 { fail Bad("too big", code: code) }
+  return 1
+}
+fn use(f: fn(int | string): string): string { return "{f(4)}{f("x")}" }
+fn wrap<T>(x: T): T | string { return x }
+fn same<T>(x: T, y: T): bool { return x == y }
+fn many(n: int): [int | string] {
+  var all: [int | string] = []
+  for i in 1..n { all.add(if i % 2 == 0 { i } else { "o{i}" }) }
+  return all
+}
+fn dec(x: decimal | string): string { return "{x}" }
+fn flag(x: bool | Pay | null): string {
+  return match x {
+    null => "null"
+    bool => if x { "yes" } else { "no" }
+    Pay(p) => match p {
+      cash => "cash"
+      card(last) => "card {last}"
+    }
+  }
+}
+fn main() {
+  main2()
+  print("{start} {codes}")
+  let b = Box()
+  b.grow()
+  print(b.text())
+  b.grow()
+  print(b.text())
+  b.value = "z"
+  b.grow()
+  print(b.text())
+  let c = Box(shape: Square(3))
+  let s = c.shape
+  match s {
+    Shape => print("area {s.area()}")
+    string => print(s)
+  }
+  if s is Shape { print(s.area()) }
+  print("{plus(1, 2)} {plus("a")} {plus(1, "q")} {plus(b: 5, a: 6)}")
+  print("{check(2) catch 0}")
+  let r = check("long text") catch err {
+    if err is Bad {
+      let code = err.code
+      print("bad {err.code} {code is string}")
+    }
+    return
+  }
+  print("{r}")
+}
+
+fn main2() {
+  let p = Page<int | string>(items: [1, "x"], best: null)
+  print("{p.items} {p.best ?? "no"}")
+  let q = Page<int>([1], 3)
+  print("{q.best ?? 0}")
+  print("{wrap(5)} {wrap(true)}")
+  let all = many(6)
+  print("{all} {all.contains(2)} {all.contains("o1")} {all.contains("2")}")
+  let sizes = all.map((x) => match x {
+    int => x * 2
+    string => x.length
+  })
+  print("{sizes}")
+  let ints = all.filter((x) => x is int)
+  print("{ints}")
+  print("{dec(1.50)}{dec("t")}")
+  print("{flag(null)}{flag(true)}{flag(Pay.card("9"))}{flag(Pay.cash)}")
+  var m: {string: int | string} = {}
+  m["a"] = 1
+  m["b"] = "two"
+  let got = m["a"]
+  if got != null && got is int { print(got + 1) }
+  match m["b"] {
+    int(n) => print("{n}")
+    string(t) => print("t {t}")
+    null => print("missing")
+  }
+  match m["zz"] {
+    int(n) => print("{n}")
+    string(t) => print("t {t}")
+    null => print("missing")
+  }
+  var v: int | string = 5
+  let f = () => v
+  while v is int && v < 8 { v += 1 }
+  print("{v} {f()}")
+  v = "now text"
+  if v is string { print(v.length) }
+  let copy = Box("k") with { value: 3 }
+  print("{copy.value}")
+  let x: int | string | bool = plus(1)
+  let y: int | string = 11
+  print("{x == 11} {same(y, y)} {y == plus(1)}")
+  print(json.text([Page<int | string>([1, "x"], "b")]))
+}

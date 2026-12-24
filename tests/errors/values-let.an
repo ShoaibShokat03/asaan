@@ -1,0 +1,2 @@
+// expect: Several values in ( ) can only be given back by a `fn` that says so
+let a = (1, 2)

@@ -1,0 +1,6 @@
+png: 60 x 40
+copy.png: 60 x 40
+copy.jpg: 60 x 40
+small jpg: 30 x 20
+square png: 20 x 20
+error: This is not a jpg or png picture

@@ -1,0 +1,22 @@
+// A small package. samples\31-packages.an uses it. What has `export` can be used by others.
+
+export class Product {
+  name: string
+  price: decimal
+}
+
+// The sum with tax. `rate` 0.17 is 17 percent.
+export fn total(products: [Product], rate: decimal = 0): decimal {
+  var sum: decimal = 0
+  for product in products { sum += product.price }
+  return withTax(sum, rate)
+}
+
+export fn rupees(amount: decimal): string { return "Rs {amount.format(2)}" }
+
+// No `export`: only this file can use it.
+fn withTax(amount: decimal, rate: decimal): decimal { return amount * (1 + rate) }
+
+test "the tax is added" {
+  expect(total([Product("Pen", 100)], rate: 0.17) == 117)
+}

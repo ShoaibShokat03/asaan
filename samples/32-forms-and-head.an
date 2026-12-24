@@ -1,0 +1,89 @@
+// Sample 32: many values with one name, and your own lines in <head>.
+// Try also: http://localhost:8080/?tag=hot&tag=sweet
+
+enum Size {
+  small
+  large
+}
+
+class Tea {
+  name: string
+  tags: [string]
+}
+
+class ShopFacts {
+  type: string
+  name: string
+}
+
+const extraNames = ["Milk", "Sugar", "Lemon"]
+
+fn teas(): [Tea] {
+  return [Tea("Mint", ["hot"]), Tea("Ginger", ["hot", "sweet"]), Tea("Peach", ["cold", "sweet"])]
+}
+
+// The teas that have all these tags. Without tags, it gives all teas.
+fn choose(tags: [string]): [Tea] {
+  return teas().filter((tea) => tags.all((tag) => tea.tags.contains(tag)))
+}
+
+page "/" (tag: [string] max 10) allow public {
+  title("Tea shop")
+  description("Three kinds of tea")
+  meta("author", "Sara Khan")
+  meta("og:type", "website")
+  headLink("alternate", to: "/ur", language: "ur")
+  jsonLd(ShopFacts("Store", "Tea shop"))
+
+  heading("Tea shop")
+  form(to: "/", method: "get") {
+    checkboxes(label: "Show only", name: "tag", options: ["hot", "cold", "sweet"], values: tag)
+    button("Search")
+  }
+  for tea in choose(tag) { text("{tea.name}: {tea.tags.join(", ")}") }
+
+  heading("Order", level: 2)
+  form(to: "/order") {
+    checkboxes(label: "Extras", name: "extras", options: extraNames, values: sentAll("extras"))
+    text(mistake("extras") ?? "")
+    button("Order")
+  }
+
+  // The same with your own HTML
+  raw(html"""
+    <form method="post" action="/sizes">
+      <label>Sizes
+        <select name="sizes" multiple>
+          <option value="small">Small</option>
+          <option value="large">Large</option>
+        </select>
+      </label>
+      <button>Send</button>
+    </form>
+    """)
+}
+
+page "/ur" () allow public {
+  language("ur")
+  title("چائے کی دکان")
+  headLink("alternate", to: "/", language: "en")
+  heading("چائے کی دکان")
+}
+
+api POST "/order" (extras: [string] max 3): string fails allow public {
+  for extra in extras {
+    if !extraNames.contains(extra) { fail PublicError("We do not have {extra}", field: "extras") }
+  }
+  if extras.length == 0 { return "Tea with nothing" }
+  return "Tea with {extras.join(" and ")}"
+}
+
+// The enum checks each value by itself
+api POST "/sizes" (sizes: [Size] min 1): [Size] allow public {
+  return sizes
+}
+
+test "the tags choose the teas" {
+  expect(choose([]).length == 3)
+  expect(choose(["hot", "sweet"]).map((tea) => tea.name) == ["Ginger"])
+}

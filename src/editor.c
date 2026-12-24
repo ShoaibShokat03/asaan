@@ -42,7 +42,7 @@ static const char *const parts[][3] = {
   {"Picture", "fit", "picture.fit(800, 600)"}, {"Picture", "crop", "picture.crop(200, 200)"}, {"Picture", "save", "try await picture.save(\"public/photo.jpg\", quality: 80)"}, {"Picture", "toBytes", "try await picture.toBytes(\"jpg\")"},
   {"email", "send", "try await email.send(to: address, subject: \"Hello\", text: \"...\")"},
   {"Pdf", "heading", "doc.heading(\"Invoice 12\")"}, {"Pdf", "text", "doc.text(\"Hello\", size: 11, bold: true, align: \"right\")"}, {"Pdf", "table", "doc.table([\"Item\", \"Price\"], rows)"},
-  {"Pdf", "line", "doc.line()"}, {"Pdf", "space", "doc.space(10)"}, {"Pdf", "newPage", "doc.newPage()"}, {"Pdf", "save", "try await doc.save(\"invoice.pdf\")"}, {"Pdf", "toBytes", "try doc.toBytes()"},
+  {"Pdf", "line", "doc.line()"}, {"Pdf", "space", "doc.space(10)"}, {"Pdf", "newPage", "doc.newPage()"}, {"Pdf", "font", "try await doc.font(\"fonts/My.ttf\", bold: \"fonts/My-Bold.ttf\")"}, {"Pdf", "save", "try await doc.save(\"invoice.pdf\")"}, {"Pdf", "toBytes", "try doc.toBytes()"},
   {"Json", "text", "data[\"name\"].text ?? \"none\""}, {"Json", "int", "data[\"age\"].int ?? 0"}, {"Json", "float", "data[\"size\"].float ?? 0.0"}, {"Json", "bool", "data[\"paid\"].bool ?? false"},
   {"Json", "decimal", "data[\"price\"].decimal ?? 0"}, {"Json", "list", "for item in data[\"items\"].list { }"}, {"Json", "keys", "data.keys"}, {"Json", "exists", "data[\"name\"].exists"}, {"Json", "isNull", "data[\"name\"].isNull"},
 };
@@ -82,7 +82,13 @@ static bool asked(Loc at) { return holds(at, wanted) && !found.text; }
 
 static const char *type_name(const Type *t) { return t ? t->name : "?"; }
 
+static const char *about_fn(const Fn *fn);
 static const char *about_var(const Var *v) {
+  if (v->made && v->made->input_count && v->made->inputs[v->made->input_count - 1].is_rest) { // its type does not show the `...`
+    Fn fn = *v->made;
+    fn.name = v->name;
+    return about_fn(&fn);
+  }
   static const char *const words[] = {[VAR_LET] = "let ", [VAR_VAR] = "var ", [VAR_INPUT] = "", [VAR_LOOP] = "", [VAR_STATE] = "state ", [VAR_COMPUTED] = "computed "};
   return text_format("%s%s: %s", words[v->kind], v->name, type_name(v->type));
 }
@@ -101,12 +107,12 @@ static const char *about_constant(const Constant *c, const Type *t) {
 
 static const char *about_fn(const Fn *fn) {
   Buf b = {0};
-  buf_format(&b, "%sfn %s%s%s", fn->is_async ? "async " : "", fn->class ? fn->class->name : "", fn->class ? "." : "", fn->name);
+  buf_format(&b, "%sfn %s%s%s", fn->is_async ? "async " : "", fn->class ? fn->class->name : "", fn->class ? "." : "", strcmp(fn->name, "-()") ? fn->name : "-");
   about_params(&b, fn->params, fn->param_count);
   if (fn->is_getter) return text_format("get %s: %s", b.data + 3, type_name(fn->result));
   buf_text(&b, "(");
-  int first = fn->of_enum != NULL; // `this`
-  for (int i = first; i < fn->input_count; i++) buf_format(&b, "%s%s: %s%s", i > first ? ", " : "", fn->inputs[i].name, type_name(fn->inputs[i].type), fn->inputs[i].fallback ? " = ..." : "");
+  int first = fn->of_enum || fn->on; // `this`
+  for (int i = first; i < fn->input_count; i++) buf_format(&b, "%s%s%s: %s%s", i > first ? ", " : "", fn->inputs[i].is_rest ? "..." : "", fn->inputs[i].name, type_name(fn->inputs[i].is_rest ? fn->inputs[i].type->item : fn->inputs[i].type), fn->inputs[i].fallback ? " = ..." : "");
   buf_text(&b, ")");
   if (fn->result && fn->result->kind != TY_NOTHING) buf_format(&b, ": %s", fn->result->name);
   if (fn->fails) buf_text(&b, " fails");
@@ -123,7 +129,7 @@ static const char *about_class(const Class *c) {
   buf_text(&b, " {\n");
   for (int i = 0; i < c->field_count && i < 40; i++)
     buf_format(&b, "  %s%s%s: %s\n", c->fields[i]->is_private ? "private " : c->fields[i]->is_secret ? "secret " : "", c->fields[i]->is_var ? "var " : "", c->fields[i]->name, type_name(c->fields[i]->type));
-  for (int i = 0; i < c->method_count && i < 40; i++) buf_format(&b, "  fn %s(...)\n", c->methods[i]->name);
+  for (int i = 0; i < c->method_count && i < 40; i++) buf_format(&b, "  fn %s(...)\n", strcmp(c->methods[i]->name, "-()") ? c->methods[i]->name : "-");
   buf_text(&b, "}");
   return b.data;
 }
@@ -161,13 +167,19 @@ static void walk(Node *n) {
   switch (n->kind) {
     case N_TEXT: case N_TEMP: return;
     case N_NAME:
-      if (n->var && asked(n->loc)) found_at(n->loc, n->var->loc, about_var(n->var));
+      if (n->var && asked(n->loc)) {
+        Type *made = n->var->type;
+        if (n->type && n->type != made && is_union(made && made->kind == TY_OPTIONAL ? made->item : made)) made = n->type; // what it is here
+        Var shown = *n->var;
+        shown.type = made;
+        found_at(n->loc, n->var->loc, about_var(&shown));
+      }
       break;
     case N_FN_VALUE:
       if (n->fn && asked(n->loc)) found_at(n->loc, n->fn->loc, about_fn(n->fn));
       break;
     case N_CALL:
-      if (n->fn && (n->fn->owner || n->fn->of_enum)) {
+      if (n->fn && (n->fn->owner || n->fn->of_enum || n->fn->on)) {
         if (asked(member)) found_at(member, n->fn->loc, about_fn(n->fn));
       } else if (n->fn && asked(name)) found_at(name, n->fn->loc, about_fn(n->fn));
       break;
@@ -240,7 +252,11 @@ static void walk(Node *n) {
   if (n->kind != N_SET) walk(n->c);
   for (int i = 0; i < n->item_count; i++) walk(n->items[i]);
   if (n->kind == N_LET_GROUP)
-    for (int i = 0; i < n->item_count; i++) add_var(n->items[i]->var);
+    for (int i = 0; i < n->item_count; i++) {
+      Var *var = n->items[i]->var;
+      if (var && asked(n->items[i]->loc)) found_at(n->items[i]->loc, var->loc, about_var(var));
+      add_var(var);
+    }
   for (int i = 0; i < n->arg_count; i++) {
     Arg *arg = &n->args[i];
     Loc at = {arg->loc.pos, arg->name ? (int)strlen(arg->name) : 0};
@@ -280,7 +296,7 @@ static void walk_fn(Fn *fn) {
   add_var(fn->user_var); // `allow user`
   for (int i = 0; i < fn->input_count; i++) {
     Input *in = &fn->inputs[i];
-    if (asked(in->loc)) found_at(in->loc, in->loc, text_format("%s: %s", in->name, type_name(in->type)));
+    if (in->loc.pos != fn->loc.pos && asked(in->loc)) found_at(in->loc, in->loc, text_format("%s: %s", in->name, type_name(in->type))); // `this` has the place of the function
     add_var(in->var);
   }
   if (!fn->is_short && !fn->is_test && !fn->is_page && !fn->is_api && asked(fn->loc)) found_at(fn->loc, fn->loc, about_fn(fn));
@@ -319,15 +335,14 @@ static void walk_all(Program *p, int pos) {
 
 // ---------- The word under the mouse ----------
 
-// Which file has this name, when it is used in the main file?
-static int file_with(const Program *p, const char *name) {
+// Which file has this name, when it is used in the main file? `name` becomes the name that it has there.
+static int file_with(const Program *p, const char **name) {
   for (int i = 0; i < p->import_count; i++)
-    if (p->imports[i].file == 0 && !strcmp(p->imports[i].name, name)) return p->imports[i].from;
+    if (p->imports[i].file == 0 && !strcmp(p->imports[i].name, *name)) return *name = p->imports[i].own, p->imports[i].from;
   return 0;
 }
 
-static About about_name(Program *p, const char *name) {
-  int file = file_with(p, name);
+static About about_name(Program *p, const char *name, int file) {
   for (int i = 0; i < p->constant_count; i++)
     if (file_of(p->constants[i]->loc.pos) == file && !strcmp(p->constants[i]->name, name)) return (About){.text = about_constant(p->constants[i], NULL), .made = p->constants[i]->loc};
   for (int i = 0; i < p->generic_class_count; i++)
@@ -344,6 +359,8 @@ static About about_name(Program *p, const char *name) {
     if (!p->fns[i]->is_loose && file_of(p->fns[i]->loc.pos) == file && !strcmp(p->fns[i]->name, name)) return (About){.text = about_fn(p->fns[i]), .made = p->fns[i]->loc};
   for (int i = 0; i < p->view_count; i++)
     if (file_of(p->views[i]->loc.pos) == file && !strcmp(p->views[i]->name, name)) return (About){.text = about_view(p->views[i]), .made = p->views[i]->loc};
+  for (int i = 0; i < p->own_fn_count; i++) // import { shout }
+    if (file_of(p->own_fns[i]->loc.pos) == file && !strcmp(strrchr(p->own_fns[i]->name, '.') + 1, name)) return (About){.text = about_fn(p->own_fns[i]), .made = p->own_fns[i]->loc};
   const char *built, *usage;
   for (int i = 0; builtin_name(TY_NOTHING, i, &built, &usage); i++)
     if (!strcmp(built, name)) return (About){.text = usage};
@@ -389,7 +406,13 @@ About editor_about(int pos) {
   if (!found.text && end - start < 200) {
     int before = start;
     while (before > files[0].start && (source.text[before - 1] == ' ' || source.text[before - 1] == '\t')) before--;
-    if (before == files[0].start || source.text[before - 1] != '.') found = about_name(p, text_copy(source.text + start, (size_t)(end - start)));
+    if (before == files[0].start || source.text[before - 1] != '.') {
+      const char *name = text_copy(source.text + start, (size_t)(end - start));
+      int file = file_with(p, &name);
+      for (int i = 0; i < p->import_count; i++) // the `total` of: import { total as shopTotal }
+        if (p->imports[i].file == 0 && p->imports[i].loc.pos == start) name = p->imports[i].own, file = p->imports[i].from;
+      found = about_name(p, name, file);
+    }
     found.at = (Loc){start, end - start};
   }
   if (found.text && found.made.len) found.notes = notes_above(found.made.pos);
@@ -426,9 +449,16 @@ static void suggest_members(Program *p, Node *n) {
         if (own || !t->class->fields[i]->is_private || t->class == &upload_class) suggest(t->class->fields[i]->name, type_name(t->class->fields[i]->type), FIELD);
       for (const Class *c = t->class; c; c = c->parent)
         for (int i = 0; i < c->method_count; i++)
-          if (own || !c->methods[i]->is_private) suggest(c->methods[i]->name, about_fn(c->methods[i]), c->methods[i]->is_getter ? FIELD : METHOD);
+          if (!is_sign(c->methods[i]->name) && (own || !c->methods[i]->is_private)) suggest(c->methods[i]->name, about_fn(c->methods[i]), c->methods[i]->is_getter ? FIELD : METHOD);
     }
     for (int i = 0; t->kind == TY_ENUM && i < t->choices->fn_count; i++) suggest(strrchr(t->choices->fns[i]->name, '.') + 1, about_fn(t->choices->fns[i]), METHOD);
+    for (int i = 0; i < p->own_fn_count; i++) {
+      const Fn *fn = p->own_fns[i];
+      const char *short_name = strrchr(fn->name, '.') + 1;
+      bool here = file_of(fn->loc.pos) == 0, fits = fits_type((Type *)t, fn->on);
+      for (int k = 0; k < p->import_count && !here; k++) here = p->imports[k].file == 0 && p->imports[k].from == file_of(fn->loc.pos) && !strcmp(p->imports[k].name, short_name) && fn->is_exported;
+      if (here && fits) suggest(short_name, about_fn(fn), METHOD);
+    }
     for (int i = 0; t->kind != TY_NOTHING && builtin_name(t->kind, i, &name, &usage); i++) suggest(name, usage, strchr(usage, '(') ? METHOD : FIELD);
     return;
   }
@@ -445,47 +475,55 @@ static void suggest_members(Program *p, Node *n) {
     suggest("warn", "log.warn(\"Slow page\", milliseconds: 1500)", METHOD);
     suggest("error", "log.error(\"Mail was not sent\")", METHOD);
   }
-  int file = file_with(p, n->a->name);
+  const char *own = n->a->name;
+  int file = file_with(p, &own);
   for (int i = 0; i < p->enum_count; i++) {
     const Enum *e = p->enums[i];
-    if (strcmp(e->name, n->a->name) || file_of(e->loc.pos) != file) continue;
+    if (strcmp(e->name, own) || file_of(e->loc.pos) != file) continue;
     bool holds_data = false;
     for (int k = 0; k < e->choice_count; k++) suggest(e->choices[k].name, text_format("%s.%s", e->name, e->choices[k].name), CHOICE), holds_data |= e->choices[k].make.input_count;
     if (!holds_data) suggest("all", text_format("[%s]: a list of all choices", e->name), FIELD);
   }
   for (int i = 0; i < p->class_count; i++) {
     const Class *c = p->classes[i];
-    if (strcmp(c->name, n->a->name) || file_of(c->loc.pos) != file) continue;
+    if (strcmp(c->name, own) || file_of(c->loc.pos) != file) continue;
     for (int k = 0; k < c->static_count; k++) if (!c->statics[k]->is_private) suggest(strrchr(c->statics[k]->name, '.') + 1, about_fn(c->statics[k]), METHOD);
   }
 }
 
-static bool can_use(const Program *p, const char *name, Loc made) { return file_with(p, name) == file_of(made.pos); }
+// The name that this has in the main file, or NULL when it cannot be used there.
+static const char *name_here(const Program *p, const char *own, Loc made) {
+  int file = file_of(made.pos);
+  for (int i = 0; file && i < p->import_count; i++)
+    if (p->imports[i].file == 0 && p->imports[i].from == file && !strcmp(p->imports[i].own, own)) return p->imports[i].name;
+  return file ? NULL : own;
+}
 
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "for", "in", "break", "continue", "return", "true", "false", "null",
-                                      "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "export", "this", "const", "error", "is", "type", "with", "step", "static fn", "get",
+                                      "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get",
                                       "page", "page 404", "layout", "sitemap", "view", "state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set"};
+  const char *as;
   if (p) {
     for (int i = seen_count - 1; i >= 0; i--)
       if (seen[i]->loc.pos < wanted) suggest(seen[i]->name, type_name(seen[i]->type), VARIABLE);
     for (int i = 0; i < p->fn_count; i++)
-      if (!p->fns[i]->is_loose && !p->fns[i]->copy && !p->fns[i]->owner && !p->fns[i]->of_enum && can_use(p, p->fns[i]->name, p->fns[i]->loc)) suggest(p->fns[i]->name, about_fn(p->fns[i]), FUNCTION);
+      if (!p->fns[i]->is_loose && !p->fns[i]->copy && !p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && (as = name_here(p, p->fns[i]->name, p->fns[i]->loc))) suggest(as, about_fn(p->fns[i]), FUNCTION);
     for (int i = 0; i < p->constant_count; i++)
-      if (can_use(p, p->constants[i]->name, p->constants[i]->loc)) suggest(p->constants[i]->name, about_constant(p->constants[i], NULL), VARIABLE);
+      if ((as = name_here(p, p->constants[i]->name, p->constants[i]->loc))) suggest(as, about_constant(p->constants[i], NULL), VARIABLE);
     for (int i = 0; i < p->generic_fn_count; i++)
-      if (can_use(p, p->generic_fns[i]->name, p->generic_fns[i]->loc)) suggest(p->generic_fns[i]->name, about_fn(p->generic_fns[i]), FUNCTION);
+      if ((as = name_here(p, p->generic_fns[i]->name, p->generic_fns[i]->loc))) suggest(as, about_fn(p->generic_fns[i]), FUNCTION);
     for (int i = 0; i < p->generic_class_count; i++)
-      if (can_use(p, p->generic_classes[i]->name, p->generic_classes[i]->loc)) suggest(p->generic_classes[i]->name, "class", CLASS);
+      if ((as = name_here(p, p->generic_classes[i]->name, p->generic_classes[i]->loc))) suggest(as, "class", CLASS);
     for (int i = 0; i < p->class_count; i++)
-      if (!p->classes[i]->copy && can_use(p, p->classes[i]->name, p->classes[i]->loc)) suggest(p->classes[i]->name, p->classes[i]->is_interface ? "interface" : p->classes[i]->is_error ? "error" : "class", p->classes[i]->is_interface ? INTERFACE : CLASS);
+      if (!p->classes[i]->copy && (as = name_here(p, p->classes[i]->name, p->classes[i]->loc))) suggest(as, p->classes[i]->is_interface ? "interface" : p->classes[i]->is_error ? "error" : "class", p->classes[i]->is_interface ? INTERFACE : CLASS);
     for (int i = 0; i < p->enum_count; i++)
-      if (can_use(p, p->enums[i]->name, p->enums[i]->loc)) suggest(p->enums[i]->name, "enum", ENUM);
+      if ((as = name_here(p, p->enums[i]->name, p->enums[i]->loc))) suggest(as, "enum", ENUM);
   }
   for (int i = 0; p && i < p->view_count; i++)
-    if (can_use(p, p->views[i]->name, p->views[i]->loc)) suggest(p->views[i]->name, about_view(p->views[i]), FUNCTION);
+    if ((as = name_here(p, p->views[i]->name, p->views[i]->loc))) suggest(as, about_view(p->views[i]), FUNCTION);
   const char *name, *usage;
   for (int i = 0; builtin_name(TY_NOTHING, i, &name, &usage); i++) suggest(name, usage, FUNCTION);
   const char *group;

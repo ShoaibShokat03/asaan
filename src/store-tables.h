@@ -4,7 +4,7 @@ static bool is_table_here(const Table *t) {
   int file = file_of(t->loc.pos);
   if (file == here) return true;
   for (int i = 0; i < program->import_count; i++)
-    if (program->imports[i].file == here && program->imports[i].from == file && !strcmp(program->imports[i].name, t->name)) return true;
+    if (program->imports[i].file == here && program->imports[i].from == file && !strcmp(program->imports[i].own, t->name)) return true;
   return false;
 }
 

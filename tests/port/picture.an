@@ -1,0 +1,17 @@
+// Reads, changes and writes pictures. test.sh runs this in build/port, where picture.png is.
+fn show(name: string, picture: Picture) { print("{name}: {picture.width} x {picture.height}") }
+let first = try await image.read("picture.png")
+show("png", first)
+try await first.save("copy.png")
+try await first.save("copy.jpg", quality: 90)
+show("copy.png", try await image.read("copy.png"))
+show("copy.jpg", try await image.read("copy.jpg"))
+let small = try await (try await image.read("copy.jpg")).fit(30, 30).toBytes("jpg")
+show("small jpg", try await image.from(small))
+let square = try await first.crop(20, 20).toBytes("png")
+show("square png", try await image.from(square))
+let broken = await image.from("this is not a picture".toBytes()) catch err {
+  print("error: {err.message}")
+  return
+}
+show("broken", broken)

@@ -140,7 +140,8 @@ GET /hello/Ali?times=many
 `times` must be a whole number
 ```
 
-- An input can be `string`, `int`, `float`, `decimal` or `bool`. Asaan reads and checks it before your code runs.
+- An input can be `string`, `int`, `float`, `decimal`, `bool`, [`time`](time.md) or an [enum](enums.md), or a list of these: `(tag: [string])` for
+  `?tag=a&tag=b`. Asaan reads and checks it before your code runs.
 - With a default value, or a type with `?`, the visitor can leave it out. Without them, a missing input gives an error page with
   status 400.
 - A wrong value in the path itself, such as `/notes/abc` where `id` is an `int`, gives status 404: this page does not exist.

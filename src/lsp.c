@@ -1,147 +1,14 @@
 // asaan lsp: a language server. An editor starts it, and talks JSON with it over stdin and stdout.
 // Nothing that it reads is trusted: a wrong message gets an error, or is left out.
 #include "editor.h"
+#include "json_read.h"
+#include "packages.h"
 #include "tools.h"
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <io.h>
 #endif
-
-// ---------- Reading JSON ----------
-
-typedef enum { J_NULL, J_FALSE, J_TRUE, J_NUMBER, J_TEXT, J_LIST, J_OBJECT } JsonKind;
-typedef struct Json Json;
-struct Json {
-  JsonKind kind;
-  const char *text; // also a number, as it was written
-  size_t len;
-  double number;
-  const char *name; // inside an object
-  Json *first, *next;
-};
-
-static const char *in, *in_end;
-
-static void skip_blank(void) { while (in < in_end && (*in == ' ' || *in == '\t' || *in == '\r' || *in == '\n')) in++; }
-
-static int hex4(void) {
-  int value = 0;
-  if (in_end - in < 4) return -1;
-  for (int i = 0; i < 4; i++, in++) {
-    int digit = *in >= '0' && *in <= '9' ? *in - '0' : (*in | 32) >= 'a' && (*in | 32) <= 'f' ? (*in | 32) - 'a' + 10 : -1;
-    if (digit < 0) return -1;
-    value = value * 16 + digit;
-  }
-  return value;
-}
-
-static void put_letter(char *out, size_t *n, int code) {
-  if (code < 0x80) out[(*n)++] = (char)code;
-  else if (code < 0x800) out[(*n)++] = (char)(0xC0 | code >> 6), out[(*n)++] = (char)(0x80 | (code & 63));
-  else if (code < 0x10000) out[(*n)++] = (char)(0xE0 | code >> 12), out[(*n)++] = (char)(0x80 | (code >> 6 & 63)), out[(*n)++] = (char)(0x80 | (code & 63));
-  else out[(*n)++] = (char)(0xF0 | code >> 18), out[(*n)++] = (char)(0x80 | (code >> 12 & 63)), out[(*n)++] = (char)(0x80 | (code >> 6 & 63)), out[(*n)++] = (char)(0x80 | (code & 63));
-}
-
-// `in` is just after the first quote.
-static bool read_json_text(const char **text, size_t *len) {
-  const char *end = in;
-  while (end < in_end && *end != '"') end += *end == '\\' ? 2 : 1;
-  if (end >= in_end) return false;
-  char *out = mem((size_t)(end - in) + 1); // never longer than it was written
-  size_t n = 0;
-  while (*in != '"') {
-    if (*in != '\\') {
-      out[n++] = *in++;
-      continue;
-    }
-    in++;
-    char c = *in++;
-    static const char from[] = "\"\\/bfnrt", to[] = "\"\\/\b\f\n\r\t";
-    const char *at = c ? strchr(from, c) : NULL;
-    if (at) out[n++] = to[at - from];
-    else if (c == 'u') {
-      int code = hex4();
-      if (code < 0) return false;
-      if (code >= 0xD800 && code < 0xDC00 && in_end - in > 6 && in[0] == '\\' && in[1] == 'u') {
-        const char *back = in;
-        in += 2;
-        int second = hex4();
-        if (second >= 0xDC00 && second < 0xE000) code = 0x10000 + ((code - 0xD800) << 10) + (second - 0xDC00);
-        else in = back;
-      }
-      put_letter(out, &n, code >= 0xD800 && code < 0xE000 ? 0xFFFD : code);
-    } else return false;
-  }
-  in++;
-  *text = out;
-  *len = n;
-  return true;
-}
-
-static Json *read_json(int depth) {
-  Json *j = mem(sizeof *j);
-  skip_blank();
-  if (in >= in_end || depth > 64) return NULL;
-  char c = *in;
-  if (c == '"') {
-    in++;
-    j->kind = J_TEXT;
-    return read_json_text(&j->text, &j->len) ? j : NULL;
-  }
-  if (c == '{' || c == '[') {
-    Json **last = &j->first;
-    char close = c == '{' ? '}' : ']';
-    j->kind = c == '{' ? J_OBJECT : J_LIST;
-    in++;
-    skip_blank();
-    if (in < in_end && *in == close) return in++, j;
-    for (;;) {
-      const char *name = NULL;
-      size_t len;
-      if (c == '{') {
-        skip_blank();
-        if (in >= in_end || *in++ != '"' || !read_json_text(&name, &len)) return NULL;
-        skip_blank();
-        if (in >= in_end || *in++ != ':') return NULL;
-      }
-      Json *item = read_json(depth + 1);
-      if (!item) return NULL;
-      item->name = name;
-      *last = item;
-      last = &item->next;
-      skip_blank();
-      if (in >= in_end) return NULL;
-      if (*in == close) return in++, j;
-      if (*in++ != ',') return NULL;
-    }
-  }
-  static const char *const words[] = {[J_NULL] = "null", [J_FALSE] = "false", [J_TRUE] = "true"};
-  for (int i = J_NULL; i <= J_TRUE; i++) {
-    size_t n = strlen(words[i]);
-    if ((size_t)(in_end - in) >= n && !memcmp(in, words[i], n)) return in += n, j->kind = (JsonKind)i, j;
-  }
-  const char *start = in;
-  while (in < in_end && ((*in >= '0' && *in <= '9') || (*in && strchr("+-.eE", *in)))) in++;
-  if (in == start || in - start > 60) return NULL;
-  char *end;
-  j->kind = J_NUMBER;
-  j->text = text_copy(start, j->len = (size_t)(in - start));
-  j->number = strtod(j->text, &end);
-  return *end || end == j->text ? NULL : j;
-}
-
-static const Json *get(const Json *j, const char *name) {
-  if (j && j->kind == J_OBJECT)
-    for (const Json *i = j->first; i; i = i->next)
-      if (!strcmp(i->name, name)) return i;
-  return NULL;
-}
-
-static const Json *get_text(const Json *j, const char *name) {
-  const Json *t = get(j, name);
-  return t && t->kind == J_TEXT ? t : NULL;
-}
 
 // ---------- Open files ----------
 
@@ -166,7 +33,7 @@ static char *own_copy(const char *s, size_t len) {
 }
 
 static Document *find_document(const Json *params) {
-  const Json *uri = get_text(get(params, "textDocument"), "uri");
+  const Json *uri = json_get_text(json_get(params, "textDocument"), "uri");
   for (int i = 0; uri && i < document_count; i++)
     if (!strcmp(documents[i].uri, uri->text)) return &documents[i];
   return NULL;
@@ -182,8 +49,7 @@ static const char *path_of(const char *uri) {
     char c = *s;
     if (c == '?' || c == '#') break;
     if (c == '%') {
-      in = s + 1;
-      in_end = in + strlen(in);
+      const char *in = s + 1;
       int value = 0;
       for (int i = 0; i < 2; i++, in++) {
         int digit = *in >= '0' && *in <= '9' ? *in - '0' : (*in | 32) >= 'a' && (*in | 32) <= 'f' ? (*in | 32) - 'a' + 10 : -1;
@@ -221,7 +87,7 @@ static const char *uri_of(const char *path) {
   return b.data;
 }
 
-static const char *folder; // of the file that is looked at
+static const char *folder; // of the program that is looked at
 
 // An import: the text in the editor comes before the text on the disk.
 static const char *read_open_file(const char *name, int *len, const char **problem) {
@@ -237,6 +103,19 @@ static void look_at(const Document *d) {
   size_t n = strlen(d->path);
   while (n && d->path[n - 1] != '/') n--;
   folder = text_copy(d->path, n);
+  // With an asaan.json, the program starts in its folder, also when a file in a folder inside it is open.
+  for (size_t top = n, tries = 0; top && tries < 30; tries++) {
+    const char *here = text_copy(d->path, top), *of_package = top > 1 ? strstr(here, "/packages/") : NULL;
+    for (const char *more; of_package && (more = strstr(of_package + 1, "/packages/"));) of_package = more;
+    const char *rest = of_package ? of_package + 10 : NULL, *end = rest ? strchr(rest, '/') : NULL;
+    if (end && !end[1] && file_exists(text_format("%.*s/" PROJECT_FILE, (int)(of_package - here), here))) top = (size_t)(of_package + 1 - here); // a package of that program
+    if (file_exists(text_format("%.*s" PROJECT_FILE, (int)top, d->path))) {
+      folder = text_copy(d->path, top);
+      break;
+    }
+    for (top--; top && d->path[top - 1] != '/'; top--) {}
+  }
+  program_top = (int)strlen(folder);
   read_import = read_open_file;
 }
 
@@ -251,7 +130,7 @@ static void compile_document(const Document *d) {
 static int units(unsigned char c) { return (c & 0xC0) == 0x80 ? 0 : c >= 0xF0 ? 2 : 1; }
 
 static int place_in(const char *text, int len, const Json *position) {
-  const Json *line = get(position, "line"), *character = get(position, "character");
+  const Json *line = json_get(position, "line"), *character = json_get(position, "character");
   if (!line || line->kind != J_NUMBER || !character || character->kind != J_NUMBER || !(line->number >= 0) || !(character->number >= 0)) return -1;
   int i = 0;
   for (double left = line->number; left >= 1 && i < len; i++) left -= text[i] == '\n';
@@ -327,9 +206,12 @@ static void send_errors(const char *uri, int of_file) {
     const char *message = p->message;
     if (file && !of_file) {
       const char *name = strrchr(files[file].name, '/');
-      const char *found = strstr(source.text, text_format("%s\"", name ? name + 1 : files[file].name));
-      int pos = found ? (int)(found - source.text) : 0;
-      at = pos > 0 && pos < files[0].end ? (Loc){pos, (int)strlen(name ? name + 1 : files[file].name)} : (Loc){0, 1};
+      name = name ? name + 1 : files[file].name;
+      size_t top = package_top(file), back = 0;
+      if (top) name = text_format("\"%.*s", (int)(top - 10), files[file].name + 9), back = 1;
+      const char *found = strstr(source.text, text_format("%s\"", name));
+      int pos = found ? (int)(found - source.text + (int)back) : 0;
+      at = pos > 0 && pos < files[0].end ? (Loc){pos, (int)(strlen(name) - back)} : (Loc){0, 1};
       message = text_format("In %s, line %d: %s", files[file].name, line_of(p->loc.pos), message);
     }
     if (p->help) message = text_format("%s\nHelp: %s", message, p->help);
@@ -452,7 +334,7 @@ static void set_text(Document *d, const Json *text) {
 }
 
 static void open_document(const Json *params) {
-  const Json *doc = get(params, "textDocument"), *uri = get_text(doc, "uri"), *text = get_text(doc, "text");
+  const Json *doc = json_get(params, "textDocument"), *uri = json_get_text(doc, "uri"), *text = json_get_text(doc, "text");
   if (!uri || !text || strlen(uri->text) != uri->len || uri->len > 32000) return;
   Document *d = find_document(params);
   if (!d) {
@@ -489,9 +371,9 @@ static void close_document(Document *d) {
 static bool finished, asked_to_stop;
 
 static void handle(const Json *m) {
-  const Json *method = get_text(m, "method"), *id = get(m, "id"), *params = get(m, "params");
+  const Json *method = json_get_text(m, "method"), *id = json_get(m, "id"), *params = json_get(m, "params");
   if (!method) {
-    if (id && !get(m, "result") && !get(m, "error")) refuse(id, -32600, "This is not a request");
+    if (id && !json_get(m, "result") && !json_get(m, "error")) refuse(id, -32600, "This is not a request");
     return;
   }
   const char *name = method->text;
@@ -504,10 +386,10 @@ static void handle(const Json *m) {
   if (!strcmp(name, "textDocument/didOpen")) return open_document(params);
   Document *d = find_document(params);
   if (!strcmp(name, "textDocument/didChange")) {
-    const Json *changes = get(params, "contentChanges"), *text = NULL;
+    const Json *changes = json_get(params, "contentChanges"), *text = NULL;
     if (!d || !changes) return;
     for (const Json *c = changes->first; c; c = c->next)
-      if (get_text(c, "text") && !get(c, "range")) text = get_text(c, "text");
+      if (json_get_text(c, "text") && !json_get(c, "range")) text = json_get_text(c, "text");
     if (text) set_text(d, text), tell_errors(d);
     return;
   }
@@ -519,7 +401,7 @@ static void handle(const Json *m) {
   if (!is_hover && !is_definition && !is_completion && !is_format) return refuse(id, -32601, "This is not supported");
   if (!d) return refuse(id, -32602, "This file is not open");
   if (is_format) return format_document(id, d);
-  int pos = place_in(d->text, d->len, get(params, "position"));
+  int pos = place_in(d->text, d->len, json_get(params, "position"));
   if (pos < 0) return refuse(id, -32602, "The position is not correct");
   if (is_completion) return completion(id, d, pos);
   compile_document(d);
@@ -562,11 +444,8 @@ int language_server(void) {
     if (!text) break;
     if (fread(text, 1, (size_t)size, stdin) != (size_t)size) { free(text); break; }
     text[size] = 0;
-    in = text;
-    in_end = text + size;
-    const Json *message = read_json(0);
-    skip_blank();
-    if (message && in == in_end) handle(message);
+    const Json *message = json_read(text, (size_t)size);
+    if (message) handle(message);
     else refuse(NULL, -32700, "This is not correct JSON");
     free(text);
     mem_free_all();

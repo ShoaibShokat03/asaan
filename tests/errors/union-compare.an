@@ -1,0 +1,3 @@
+// expect: they are `int | string` and `bool`
+let a: int | string = 5
+print("{a == true}")

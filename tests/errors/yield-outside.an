@@ -1,0 +1,6 @@
+// expect: `yield` can only be used in a function with `each`
+fn count(): int {
+  yield 1
+  return 1
+}
+print(count())

@@ -62,12 +62,14 @@ const char *help_for_type(const char *name) {
 #define NUMBERS "Use `int` for whole numbers, `decimal` for money, and `float` for other numbers with a point."
 #define LISTS "A list of text is [string]. A list of whole numbers is [int]."
 #define MAPS "A map looks like {string: int}. For fixed fields, make a class."
-#define ONE_TYPE "Every name has one type. For different kinds of values, make an `enum` that holds data."
+#define ONE_TYPE "Write the types that it can have, like: int | string"
+#define EACH "For values that come one by one, write: fn count(to: int): each int { yield 1 }"
   static const Pair types[] = {
     {"number", NUMBERS}, {"Number", NUMBERS}, {"integer", "Write: int"}, {"Integer", "Write: int"}, {"long", "Write: int"}, {"double", "Write: float"}, {"real", "Write: float"},
     {"str", "Write: string"}, {"String", "Write: string"}, {"text", "Write: string"}, {"char", "Write: string"}, {"boolean", "Write: bool"}, {"Boolean", "Write: bool"},
     {"array", LISTS}, {"Array", LISTS}, {"list", LISTS}, {"List", LISTS}, {"dict", MAPS}, {"Map", MAPS}, {"map", MAPS}, {"object", MAPS}, {"Object", MAPS},
     {"byte", "Write: bytes"}, {"Bytes", "Write: bytes"}, {"Buffer", "Write: bytes"}, {"Blob", "Write: bytes"}, {"blob", "Write: bytes"}, {"binary", "Write: bytes"}, {"Uint8Array", "Write: bytes"},
+    {"Generator", EACH}, {"Iterator", EACH}, {"Iterable", EACH}, {"generator", EACH}, {"iterator", EACH},
     {"any", ONE_TYPE}, {"mixed", ONE_TYPE}, {"void", "Leave it out. A function without a result type gives nothing back."}, {"None", "Leave it out. A function without a result type gives nothing back."},
   };
   return LOOK_UP(types, name);

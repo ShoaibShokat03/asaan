@@ -1,60 +1,157 @@
-# Asaan on Linux: what is needed
+# Asaan on Linux and macOS
 
-**Asaan does not work on Linux yet.** Nothing on this page was built or run on Linux. It is a list made by reading the
-code of version 0.4.0, to plan the work. The sizes are estimates in lines of C.
+**This is new.** On Windows, Asaan has been tested much more. Try your program well before you put it on a real server.
 
-## The compiler
+<!-- TEST STATE: write here which systems passed all tests, and on which day. -->
+State on 24 December 2026, before the last parts of 0.6.0 were added:
 
-| File | State | Work |
-|---|---|---|
-| `lexer.c`, `parser.c`, `types.c`, `check.c`, `generate.c`, `html.c`, `util.c`, `format.c`, `editor.c` | No Windows calls | None is expected |
-| `main.c` | Has code for Linux that nobody has built | Test it. `own_folder` must read `/proc/self/exe`. `-lws2_32` and `-lbcrypt` must go, `-ldl -lm` must come. About 30 lines |
-| `lsp.c`, `tools.c` | The few Windows calls have another way for Linux | Test them |
-| `dev.c` | Windows only. On Linux it says so | `fork`, a process group and signals instead of jobs, `stat` for the times. About 200 lines |
-| `build.bat`, `test.ps1`, `tests\*.ps1` | Windows only | A `build.sh` of 10 lines. The tests need PowerShell 7, or a new runner |
+- **Linux with Intel or AMD:** all tests passed, also a whole website with SQLite and logins, but not the tests of pictures.
+- **Linux with ARM, and macOS:** programs run, but some tests fail.
+- **Not possible yet:** `https` inside Asaan (`HTTPS_CERT`, and `asaan dev --https`). Use Caddy or nginx in front, as below.
+- **Not tested:** packages (`asaan add`).
 
-Two things to look at:
+## What you need
 
-- The compiler and the programs ask Windows for a stack of 64 MB. Linux gives 8 MB, and the linker cannot change that.
-  Run `main` in a thread with a stack of 64 MB, or use `setrlimit` and start again. About 20 lines.
-- Names of files: Linux knows `Shop.an` and `shop.an` as two files. The import rules already ask
-  for the exact name, so only the main file needs care.
+A 64-bit computer with Intel, AMD or ARM, and a C compiler. Some parts of Asaan use a library that most computers already have:
 
-## The runtime
-
-| File | Lines | Uses from Windows | Work |
+| For | Ubuntu and Debian | Fedora | macOS with Homebrew |
 |---|---|---|---|
-| `runtime.h` | 1404 | Console letters, the message for a full stack | The rest already has a way for Linux. A full stack needs `sigaltstack` and a handler for `SIGSEGV`: 40 lines |
-| `values.h`, `json.h` | 902 | Nothing | None is expected |
-| `crypto.h` | 299 | BCrypt: random bytes, SHA-256, HMAC, PBKDF2. It stops with `#error` | `getrandom`, and OpenSSL (`libcrypto`) for the rest: 80 lines. It must pass the same test numbers |
-| `std.h` | 1030 | About 60 calls for files, settings and time | The biggest part, about 400 lines. See below |
-| `http.h` | 962 | Winsock, in one marked block of 100 lines. It stops with `#error` | The same block with `poll`, `fcntl` and `errno`: 90 lines. `SIGPIPE` must be ignored |
-| `db.h` | 927 | Loading a library, reading settings. It stops with `#error` | `dlopen`, `dlsym`, `getenv`: 60 lines. Never load from the current folder |
-| `db_sqlite.h` | 239 | `winsqlite3.dll` | `libsqlite3.so.0`: a few lines. It must be installed on the server |
-| `db_mysql.h`, `db_postgres.h` | 495 | Names of DLL files | `libmariadb.so.3` and `libpq.so.5`: a few lines each |
-| `web.h` | 693 | Ctrl+C, `__mingw_vsnprintf` | `sigaction` for `SIGINT` and `SIGTERM`, `vsnprintf`: 20 lines |
-| `dev.h` | 72 | `_wgetenv`, `_wfopen` | 5 lines |
+| every program | `gcc libc6-dev` | `gcc` | `xcode-select --install` |
+| websites that keep data | `libsqlite3-0` | `sqlite-libs` | already there |
+| logins | `libssl3` | `openssl-libs` | already there |
+| asking `https` addresses, emails | `libssl3` | `openssl-libs` | `openssl@3` |
+| pictures | `libturbojpeg libpng16-16` | `turbojpeg libpng` | `jpeg-turbo libpng` |
+| MySQL | `libmariadb3` | `mariadb-connector-c` | `mariadb-connector-c` |
+| PostgreSQL | `libpq5` | `libpq` | `libpq` |
 
-Names with `wchar_t` in `db.h` and `std.h` must become plain `char`. `gnu_printf` in two places is only a hint for
-warnings. `__declspec` and `__stdcall` are only in the parts above.
+On Debian, the library for jpg pictures has the name `libturbojpeg0`.
 
-The files in `std.h` need the most care, because they keep a visitor inside the folder of the program:
+## Install
 
-- `openat2` with `RESOLVE_BENEATH` does what the checks with `GetFinalPathNameByHandleW` do now. Older systems need a
-  walk with `openat` and `O_NOFOLLOW`, one part at a time.
-- The refused names (`.env`, code, databases) must stay refused. Short names such as `BUILD~1` do not exist on Linux.
-- Writing a file in one step is `rename` after `fsync`.
-- All tests for closed files in `tests\site\run.ps1` must pass there too.
+Get the code of Asaan from its page on GitHub, with the button "Code". Open a terminal in its folder:
 
-## The order
+```text
+./build.sh
+./install.sh
+```
 
-1. The compiler with `print` programs: `main.c`, the stack, `build.sh`. About 100 lines.
-2. `http.h`, `web.h`, `db.h` and SQLite: a website runs. About 200 lines.
-3. `std.h` and `crypto.h`: files, settings and logins. About 500 lines.
-4. `dev.c`, about 200 lines.
+`install.sh` copies one file to `~/.local/bin`, and says what is missing. It does not change anything else, and it does not ask for a password.
 
-Together about 1000 lines, and as much work again for testing. New parts of 0.4.0 that are not in this list (many
-visitors at once, logins, uploads, timed jobs) also need a look: fibers are `CreateFiber` on Windows and `ucontext` or
-threads on Linux.
+## Run a program
 
-The first need is a Linux computer (or WSL) to build and test on. There was none for this work.
+```text
+asaan run hello.an
+asaan dev site.an
+asaan build site.an
+```
+
+Everything works as in the guide, with these differences:
+
+- The finished program is `site` and not `site.exe`. Start it with `./site`.
+- A setting for one try is written in front: `PORT=8081 asaan run site.an`.
+- `Photo.jpg` and `photo.jpg` are two different files on Linux. Write names with the same big and small letters everywhere.
+- A program that you build on Linux runs only on Linux, and only on the same kind of processor. Build it on the server itself, or on a computer
+  with the same or an older Linux.
+
+## A website on a Linux server
+
+Read [Security](guide/security.md) and [Going online](guide/online.md) first. That page is about Windows, but the plan is the same.
+
+**1. Give the website its own user and folder.** Then a mistake in the website cannot touch the rest of the server.
+
+```text
+sudo useradd --system --create-home --home-dir /srv/site --shell /usr/sbin/nologin site
+sudo cp site /srv/site/
+sudo cp .env /srv/site/
+sudo chown -R site:site /srv/site
+sudo chmod 600 /srv/site/.env
+```
+
+**2. Let the system start it.** Write this in the file `/etc/systemd/system/site.service`:
+
+```text
+[Unit]
+Description=My website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=site
+WorkingDirectory=/srv/site
+ExecStart=/srv/site/site
+Environment=TRUSTED_PROXY=127.0.0.1
+Environment=TRUSTED_PROXIES=1
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/site
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```text
+sudo systemctl enable --now site
+sudo systemctl status site
+sudo journalctl -u site -f
+```
+
+The last command shows what the website prints, also its errors. When the server stops the website, the website first finishes the visits that are
+running.
+
+**3. Put a program for `https` in front.** [Caddy](guide/online.md#3-start-caddy) is the easiest. With nginx, it looks like this:
+
+```text
+server {
+    server_name example.com;
+    client_max_body_size 50m;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 1h;
+        proxy_buffering off;
+    }
+}
+```
+
+Write this in the file `/etc/nginx/conf.d/upgrade.conf`, so that [live connections](guide/sockets.md) work:
+
+```text
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+`certbot --nginx` then gets the certificate.
+
+**4. Change the website.** Copy the new file next to the old one, and then change the names, because a running program cannot be written over:
+
+```text
+sudo cp site /srv/site/site.new
+sudo mv /srv/site/site.new /srv/site/site
+sudo systemctl restart site
+```
+
+## When it does not work
+
+| You see | Do this |
+|---|---|
+| `A C compiler (cc) is needed` | Install the first line of the table above |
+| `The SQLite library ... was not found` | `sudo apt install libsqlite3-0` |
+| `This program is not allowed to use this port` | Ports below 1024 are for the administrator. Keep 8080, and let nginx or Caddy use 80 and 443 |
+| `Another program already uses this port` | `ss -ltnp` shows which one |
+| It works on your computer but not on the server | Build it on the server. A newer Linux makes programs that an older one cannot start |
+
+## For people who work on Asaan
+
+`./test.sh` runs the tests. `./test.sh run website` runs only these groups. The file `.github/workflows/test.yml` does it on GitHub, on Linux and
+macOS. The code for these systems is in the files `runtime/posix*.h` and `src/dev_posix.h`.

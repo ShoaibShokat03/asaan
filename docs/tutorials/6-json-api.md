@@ -102,11 +102,11 @@ Try to break it. A good api gives clear answers:
 ```visit
 POST /api/books name=Cheap
 400 application/json
-{"error":"`price` is missing"}
+{"error":"`price` is missing","fields":{"price":"This is missing"}}
 
 POST /api/books name=Cheap&price=nothing
 400 application/json
-{"error":"`price` must be a number"}
+{"error":"`price` must be a number","fields":{"price":"This must be a number"}}
 
 POST /api/books name=Cheap&price=-5
 400 application/json
@@ -114,7 +114,7 @@ POST /api/books name=Cheap&price=-5
 
 POST /api/books {"name": 5, "price": 1}
 400 application/json
-{"error":"`name` must be text"}
+{"error":"`name` must be text, but it is a whole number","fields":{"name":"`name` must be text, but it is a whole number"}}
 
 GET /api/cars
 404 application/json

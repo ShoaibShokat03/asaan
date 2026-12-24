@@ -14,6 +14,7 @@ static const an_public_file *an_public_files; // inside the program, after `asaa
 static int an_public_count;
 static const char *an_public_data;
 static const char *an_public_folder; // or on the disk, with `asaan run`
+static const char *const *an_public_packages; // names. Their files are in packages/name/public next to that folder. NULL at the end
 
 static char an_site_url[300]; // from the setting SITE_URL, without a / at the end. Can be empty
 
@@ -44,15 +45,30 @@ static const char *an_site_type(an_view path) {
   return "application/octet-stream"; // browsers then save it, and do not guess
 }
 
+// packages/shop/logo.png is logo.png in the folder public of the package `shop`.
+static bool an_site_package(const char **path, char *folder, size_t size) {
+  if (strncmp(*path, "packages/", 9)) return false;
+  for (const char *const *name = an_public_packages; name && *name; name++) {
+    size_t n = strlen(*name);
+    if (strncmp(*path + 9, *name, n) || (*path)[9 + n] != '/') continue;
+    int len = snprintf(folder, size, "%.*spackages/%s/public", (int)(strlen(an_public_folder) - strlen("public")), an_public_folder, *name);
+    return len > 0 && (size_t)len < size && (*path += 10 + n, true);
+  }
+  return false;
+}
+
 // Opens a file on the disk. Its real name must be exactly the name that was asked for, so links lead
 // nowhere, and the same address works later on Linux and inside a built program.
+#ifdef _WIN32
 static HANDLE an_site_open(const char *path) {
   enum { ROOM = 4096 };
   wchar_t *w = malloc(3 * ROOM * sizeof *w), *full = w + ROOM, *real = full + ROOM;
   HANDLE file = INVALID_HANDLE_VALUE, folder = INVALID_HANDLE_VALUE;
   const DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
   if (!w) return file;
-  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, an_public_folder, -1, w, ROOM)) folder = CreateFileW(w, FILE_READ_ATTRIBUTES, share, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  char own[ROOM];
+  const char *top = an_site_package(&path, own, sizeof own) ? own : an_public_folder;
+  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, top, -1, w, ROOM)) folder = CreateFileW(w, FILE_READ_ATTRIBUTES, share, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
   DWORD n = folder == INVALID_HANDLE_VALUE ? 0 : GetFinalPathNameByHandleW(folder, full, ROOM, 0);
   int more = n && n < ROOM - 1 ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, full + n + 1, (int)(ROOM - n - 1)) : 0;
   if (more) {
@@ -70,6 +86,7 @@ static HANDLE an_site_open(const char *path) {
   free(w);
   return file;
 }
+#endif
 
 // `path` has no / in front. False when there is no such file, or visitors may not have it.
 static bool an_site_find(const char *path, an_site_file *f) {
@@ -87,11 +104,19 @@ static bool an_site_find(const char *path, an_site_file *f) {
     if (c < 0) high = middle; else low = middle + 1;
   }
   if (!an_public_folder) return false;
+#ifndef _WIN32
+  struct stat info;
+  f->handle = an_file_for_visitors(an_public_folder, path, &info);
+  if (f->handle == INVALID_HANDLE_VALUE) return false;
+  f->size = info.st_size;
+  snprintf(f->tag, sizeof f->tag, "\"%llx-%llx\"", (long long)f->size, (long long)an_file_changed(&info));
+#else
   BY_HANDLE_FILE_INFORMATION info;
   f->handle = an_site_open(path);
   if (f->handle == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(f->handle, &info)) return false;
   f->size = (int64_t)info.nFileSizeHigh << 32 | info.nFileSizeLow;
   snprintf(f->tag, sizeof f->tag, "\"%llx-%lx%08lx\"", (long long)f->size, info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime);
+#endif
   return true;
 }
 
@@ -399,6 +424,8 @@ typedef struct {
   an_buf start;     // the look of the program, and its JavaScript
   an_buf css, code; // links to styles, and what comes after them
   an_buf values;    // of css"...", as a query
+  an_buf own, names; // of meta(...) and headLink(...), see head.h. A new line stands around each name
+  int64_t page_names; // how much of `names` the page itself gave, before the layout
 } an_site_head;
 
 static void an_site_head_free(an_site_head *h) {
@@ -408,6 +435,8 @@ static void an_site_head_free(an_site_head *h) {
   free(h->css.data);
   free(h->code.data);
   free(h->values.data);
+  free(h->own.data);
+  free(h->names.data);
   *h = (an_site_head){0};
 }
 
@@ -420,6 +449,14 @@ static void an_site_set(an_str **place, an_str *s) {
 static void an_web_escape(an_buf *b, const char *s, int64_t len);
 static void an_web_put_part(an_buf *b, const an_str *s);
 static bool an_web_link_ok(const an_str *s);
+
+// Did the program give this one with meta(...) or headLink(...), in the first `len` letters?
+static bool an_site_said(const an_site_head *h, const char *name, int64_t len) {
+  int64_t n = (int64_t)strlen(name);
+  for (int64_t i = 0; i + n + 2 <= len; i++)
+    if (h->names.data[i] == '\n' && h->names.data[i + n + 1] == '\n' && !memcmp(h->names.data + i + 1, name, (size_t)n)) return true;
+  return false;
+}
 
 static void an_site_put_file(an_buf *b, const char *open, const an_str *address, const char *close) {
   an_buf line = {0};
@@ -451,6 +488,7 @@ static bool an_site_right_to_left(const char *language) {
 static void an_site_send_page(const an_http_request *r, an_http_response *out, int status, an_site_head *h, const an_buf *body, const char *language, bool styled) {
   an_buf b = {0};
   char policy[500];
+#define SAID(name) an_site_said(h, name, h->names.len) // then the one of the program counts
   an_put_c(&b, "<!doctype html>\n<html lang=\"");
   an_put_c(&b, *language ? language : "en"); // an_part_language checked it
   an_put_c(&b, an_site_right_to_left(language) ? "\" dir=\"rtl\">\n" : "\">\n");
@@ -468,22 +506,24 @@ static void an_site_send_page(const an_http_request *r, an_http_response *out, i
     if (full || *an_site_url) {
       const char *site = full ? "" : an_site_url;
       an_site_put_meta(&b, "<link rel=\"canonical\" href=\"", site, here.data, here.len);
-      an_site_put_meta(&b, "<meta property=\"og:url\" content=\"", site, here.data, here.len);
+      if (!SAID("og:url")) an_site_put_meta(&b, "<meta property=\"og:url\" content=\"", site, here.data, here.len);
     }
-    if (h->title) an_site_put_meta(&b, "<meta property=\"og:title\" content=\"", "", h->title->data, h->title->len);
-    if (h->description) an_site_put_meta(&b, "<meta property=\"og:description\" content=\"", "", h->description->data, h->description->len);
-    an_put_c(&b, "<meta property=\"og:type\" content=\"website\">\n");
+    if (h->title && !SAID("og:title")) an_site_put_meta(&b, "<meta property=\"og:title\" content=\"", "", h->title->data, h->title->len);
+    if (h->description && !SAID("og:description")) an_site_put_meta(&b, "<meta property=\"og:description\" content=\"", "", h->description->data, h->description->len);
+    if (!SAID("og:type")) an_put_c(&b, "<meta property=\"og:type\" content=\"website\">\n");
     if (h->image && an_web_link_ok(h->image)) {
-      an_site_put_meta(&b, "<meta property=\"og:image\" content=\"", h->image->len && *h->image->data == '/' ? an_site_url : "", h->image->data, h->image->len);
-      an_put_c(&b, "<meta name=\"twitter:card\" content=\"summary_large_image\">\n");
+      if (!SAID("og:image")) an_site_put_meta(&b, "<meta property=\"og:image\" content=\"", h->image->len && *h->image->data == '/' ? an_site_url : "", h->image->data, h->image->len);
+      if (!SAID("twitter:card")) an_put_c(&b, "<meta name=\"twitter:card\" content=\"summary_large_image\">\n");
     }
   }
   static const char *const icons[] = {"icon.svg", "icon.png", "favicon.ico"};
   for (int i = 0; i < 3; i++)
-    if (an_site_has(icons[i])) {
+    if (!SAID("link icon") && an_site_has(icons[i])) {
       an_site_put_meta(&b, "<link rel=\"icon\" href=\"/", "", icons[i], (int64_t)strlen(icons[i]));
       break;
     }
+#undef SAID
+  an_put(&b, h->own.data, h->own.len);
   an_put(&b, h->start.data, h->start.len);
   if (an_site_styles) {
     an_put_c(&b, "<link rel=\"stylesheet\" href=\"/_an/");
@@ -524,7 +564,7 @@ static void an_site_put_home(an_buf *b, const an_http_request *r) {
   an_view host;
   if (*an_site_url) an_put_c(b, an_site_url);
   else if (an_http_header(r, "host", &host)) { // only while there is no SITE_URL
-    an_put_c(b, "http://");
+    an_put_c(b, r->secure ? "https://" : "http://");
     an_web_escape(b, host.data, host.len);
   }
 }

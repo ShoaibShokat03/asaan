@@ -1,0 +1,2 @@
+// expect: `...a` cannot have a default value
+fn f(...a: int = [1]) { }

@@ -176,7 +176,7 @@ export function changedCopy(object, changes) {
 }
 export const computed = (work) => new Computed(work)
 export function watch(work, use) {
-  const w = new Watcher(work, use, same)
+  const w = new Watcher(work, use, (a, b) => same(a, b, false))
   w.value = follow(w, work)
 }
 
@@ -306,7 +306,7 @@ const half = /[\uD800-\uDFFF]/gu // half of a character, which UTF-8 cannot hold
 const clean = (s) => s.replace(half, "\uFFFD")
 
 // `show` is for a value inside "{ }".
-export const show = (x) => (typeof x === "string" ? x : shown(x))
+export const show = (x) => (typeof x === "string" ? x : x instanceof One ? show(x.values[0]) : shown(x))
 function shown(x) {
   if (x === null) return "null"
   if (typeof x === "string") return `"${x.replace(/["\\\n\r\t]/g, (c) => ({ "\n": "\\n", "\r": "\\r", "\t": "\\t" })[c] ?? "\\" + c)}"`
@@ -314,9 +314,10 @@ function shown(x) {
   if (Array.isArray(x)) return `[${x.map(shown).join(", ")}]`
   if (x instanceof Map) return `{${Array.from(x, ([k, v]) => `${shown(k)}: ${shown(v)}`).join(", ")}}`
   if (x instanceof Set) return `Set([${Array.from(x, shown).join(", ")}])`
+  if (x instanceof One) return shown(x.values[0])
   if (x instanceof Choice) return x.values.length ? `${x.name}(${x.values.map(shown).join(", ")})` : x.name
   if (typeof x === "function") return "function"
-  if (typeof x === "object") return x.constructor.name
+  if (typeof x === "object") return x.$equal ? "object" : x.constructor.name
   return String(x)
 }
 
@@ -385,6 +386,9 @@ export function remove(from, key) {
 export const contains = (list, item) => list.some((x) => same(x, item))
 export const keys = (map) => [...map.keys()]
 export const step = (n) => n || stop("The `step` of a loop cannot be 0")
+export function* take(values, most) { // for n in count(100).take(5): it never asks for one more
+  if (most > 0) for (const value of values) { yield value; if (!--most) return }
+}
 export const range = (from, to, by = 1) => Array.from({ length: Math.max(0, Math.floor((to - from) / step(by)) + 1) }, (_, i) => from + i * by)
 
 // Text is compared by character code, as the server does. JavaScript alone would put emoji too early.
@@ -402,18 +406,24 @@ export function compare(a, b) {
 class Choice {
   constructor(name, values) { this.name = name; this.values = values }
 }
+// A value of int | string: the name of its type, and the value.
+class One extends Choice {}
+export const one = (name, value) => (value === null ? null : new One(name, [value]))
+export const widen = (x, names) => (x && names[x.name] ? new One(names[x.name], x.values) : x)
 
-// `==`: lists, maps and choices are equal when their contents are. Objects only when they are the same one.
-export function same(a, b) {
+// `==`: lists, maps and choices are equal when their contents are. Objects only when they are the same one,
+// or when their class has its own `==`. A `watch` does not ask that: with `own` false, another object is a change.
+export function same(a, b, own = true) {
   if (a === b) return true
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]))
+  if (a?.$equal && b) return own && a.$equal(b)
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i], own))
   if (a instanceof Map && b instanceof Map) {
     if (a.size !== b.size) return false
-    for (const [k, v] of a) if (!b.has(k) || !same(v, b.get(k))) return false
+    for (const [k, v] of a) if (!b.has(k) || !same(v, b.get(k), own)) return false
     return true
   }
   if (a instanceof Set && b instanceof Set) return a.size === b.size && [...a].every((x) => b.has(x))
-  if (a instanceof Choice && b instanceof Choice) return a.name === b.name && a.values.every((x, i) => same(x, b.values[i]))
+  if (a instanceof Choice && b instanceof Choice) return a.name === b.name && a.values.every((x, i) => same(x, b.values[i], own))
   return false
 }
 
@@ -465,6 +475,11 @@ export function choices(...names) {
     write: (x) => (x.values.length ? { [x.name]: Object.fromEntries(kinds.get(x.name)().map(([field, t], i) => [field, t.write(x.values[i])])) } : x.name),
   }
 }
+
+// union(["int", int], ["string", string]). Between our own server and this page it is [number of the type, value].
+export const union = (...types) => type(
+  (j) => one(need(Array.isArray(j) && j.length === 2 && types[j[0]], types[j?.[0]])[0], types[j[0]][1].read(j[1])),
+  (x) => { const i = types.findIndex(([name]) => name === x.name); return [i, types[i][1].write(x.values[0])] })
 
 // The type of a class. `fields` gives [name, type] in the order of the inputs of `new`.
 export const object = (made, fields) => type((j) => {
@@ -630,6 +645,8 @@ const parts = {
   select: [(p) => field(p, tag("select", ' class="an-input"' + flags(p), (p.required && (p.value ?? null) === null ? '<option value=""></option>' : "") + p.options.map((s) => tag("option", attr("selected", s === p.value), escape(s))).join("")))],
   radio: [(p, id) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
     `<input class="an-checkbox" type="radio"${attr("name", p.name ?? id)}${attr("required", p.required)}${attr("disabled", p.disabled)}${attr("value", s)}${attr("checked", s === p.value)}>` + tag("span", "", escape(s)))).join("")))],
+  checkboxes: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
+    `<input class="an-checkbox" type="checkbox"${flags(p)}${attr("value", s)}${attr("checked", (p.values ?? []).includes(s))}>` + tag("span", "", escape(s)))).join("")))],
   checkbox: [(p) => tick("an-check", ' class="an-checkbox" type="checkbox"', p)],
   switch: [(p) => tick("an-check an-switch", ' type="checkbox" role="switch"', p)],
   darkMode: [(p) => button(p, " an-dark", ` type="button"${attr("aria-label", p.label ?? word("Dark mode"))}`, icon("moon", { class: "an-moon" }) + icon("sun", { class: "an-sun" }))],
@@ -759,7 +776,7 @@ class Place {
     const main = () => roots[name === "dialog" ? 0 : roots.length - 1] // the one with the look and the events
     const p = new Proxy(props, { get: (all, key) => { const v = all[key]; return typeof v === "function" ? v() : v } })
     let old = null, inside = null, count = 0, id = null
-    if (props.bind) props[name === "checkbox" || name === "switch" ? "checked" : "value"] = () => quietly(props.bind[0])
+    if (props.bind) props[name === "checkboxes" ? "values" : name === "checkbox" || name === "switch" ? "checked" : "value"] = () => quietly(props.bind[0])
     if (this.found) for (let i = 0; i < size; i++) roots.push(this.take())
     if (this.found && roots.some((el) => el?.nodeType !== 1)) throw new Mismatch(`Expected ${name}`)
     if (this.found) {
@@ -825,9 +842,11 @@ class Place {
   // Gives a function that shows the value again.
   bind(name, el, [read, write]) {
     const all = [...el.querySelectorAll("input,textarea,select")], one = all[0], key = name === "checkbox" || name === "switch" ? "checked" : "value"
-    const value = () => (name === "radio" ? all.find((r) => r.checked)?.value ?? "" : key === "checked" ? one.checked : clean(one.value))
+    const boxes = () => [...el.querySelectorAll("input")] // of `checkboxes`: the options can change
+    const value = () => (name === "checkboxes" ? boxes().filter((b) => b.checked).map((b) => b.value) : name === "radio" ? all.find((r) => r.checked)?.value ?? "" : key === "checked" ? one.checked : clean(one.value))
     const set = (v) => {
-      if (name === "radio") for (const r of all) { if (r.checked !== (r.value === v)) r.checked = r.value === v }
+      if (name === "checkboxes") for (const b of boxes()) { if (b.checked !== v.includes(b.value)) b.checked = v.includes(b.value) }
+      else if (name === "radio") for (const r of all) { if (r.checked !== (r.value === v)) r.checked = r.value === v }
       else if (one[key] !== v) one[key] = v
     }
     let ready = !this.found
@@ -836,12 +855,12 @@ class Place {
       write(value())
       shown.value = value() // when the state is set back before the next update, the input must follow
       const now = quietly(read)
-      if (value() !== now) set(now)
+      if (!same(value(), now)) set(now)
     }
     if (this.found) this.page.after(() => {
       ready = true
       if (all.some(typedIn)) take()
-      else if (value() !== quietly(read)) set(quietly(read)) // a password, which is not in the HTML
+      else if (!same(value(), quietly(read))) set(quietly(read)) // a password, which is not in the HTML
     })
     listen(el, one?.localName === "textarea" || name === "input" ? "input" : "change", take)
     return () => set(quietly(read))

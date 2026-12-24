@@ -10,7 +10,7 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 
 | Setting | For | Without it |
 |---|---|---|
-| `PORT` | the port of the website, 1 to 65535 | `8080` |
+| `PORT` | the port of the website, 1 to 65535 | `8080`, or `443` with `https` |
 | `HOST` | which computers can open it | only this computer |
 | `DATABASE_URL` | another database | `sqlite:app.db` |
 | `DATABASE_PASSWORD` | the password of a database server | none |
@@ -20,6 +20,12 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 | `MAX_BODY_MB` | the biggest request without files, 1 to 1000 | 1 |
 | `MAX_SECONDS` | the longest time for one answer, 1 to 3600 | 30 |
 | `TRUSTED_PROXY` | the address of the program in front of yours, such as `127.0.0.1` | nobody is trusted |
+| `HTTPS_CERT`, `HTTPS_KEY` | the files of the certificate. They turn [`https`](https.md) on | no `https` |
+| `HTTPS_PASSWORD` | the password of a `.pfx` file | none |
+| `HTTP_PORT` | with `https`: a second port that sends people to `https`, mostly `80` | none |
+| `HSTS_DAYS` | with `https`: how long browsers use only `https` for your site, 0 to 3650 | 30 |
+| `HTTP2` | with `https`: `off` uses only HTTP/1.1 | on |
+| `ACME_FOLDER` | a folder for the proof that [a certificate](https.md#a-free-certificate) needs | none |
 | `TRUSTED_PROXIES` | how many such programs are in front, for the limit on wrong passwords | 0 |
 
 For one try in PowerShell:
@@ -38,8 +44,8 @@ A port is a number that belongs to one program on a computer. `http://localhost:
 programs cannot use the same port. If the port is taken, you see a message that says how to choose another one. `asaan dev` looks for the next
 free port by itself, unless you set `PORT`.
 
-Good numbers for trying are 8080, 8081 and 3000. The normal port for websites is 80, or 443 for `https`. Leave these to
-[Caddy](online.md), and let your program use 8080.
+Good numbers for trying are 8080, 8081 and 3000. The normal port for websites is 80, or 443 for `https`. When
+[Caddy](online.md) is in front, leave these to it, and let your program use 8080. When your program does [`https` itself](https.md), it uses 443.
 
 ## Other computers and phones
 
@@ -71,4 +77,4 @@ Do this only in a network that you trust, and never to put a site on the interne
 A visit that goes over a limit is stopped. That visitor sees "Something went wrong", and your terminal shows the line in your code. The website goes on for
 everybody else.
 
-There is no `https` inside the program. See [Going online](online.md).
+For `https`, see [HTTPS without another program](https.md), or [Going online](online.md) with Caddy.

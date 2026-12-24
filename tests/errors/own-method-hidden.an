@@ -1,0 +1,4 @@
+// expect: `code` is private, so it can only be used inside `Person`
+import { Person } from "./parts/words.an"
+fn Person.secret2(): int { return this.code }
+print(Person("a").secret2())

@@ -1,0 +1,3 @@
+// expect: `Money` has no `<`, and `>=` needs it
+class Money { cents: int }
+print(Money(1) >= Money(2))

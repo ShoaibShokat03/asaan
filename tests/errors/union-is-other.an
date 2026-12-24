@@ -1,0 +1,3 @@
+// expect: This can be `int` or `string`, but not `float`
+let a: int | string = 1
+if a is float { print("x") }

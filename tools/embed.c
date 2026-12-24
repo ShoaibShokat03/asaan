@@ -12,7 +12,11 @@ static void put(FILE *out, const char *s) {
 }
 
 static int add(FILE *out, const char *path) {
-  const char *slash = strrchr(path, '\\'), *name = slash ? slash + 1 : path;
+  const char *name = path;
+  for (const char *c = path; *c; c++) if (*c == '\\' || *c == '/') name = c + 1;
+#ifdef _WIN32
+  if (!strncmp(name, "posix", 5)) return 0; // only for Linux and macOS
+#endif
   for (int i = 0; i < seen_count; i++)
     if (!strcmp(seen[i], name)) return 0;
   if (seen_count == 96 || strlen(name) > 63) return 1;

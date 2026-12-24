@@ -66,6 +66,7 @@ page "/order" () allow public {
     input(label: "Email", name: "email", type: "email", required: true)
     select(label: "Size", name: "size", options: ["Small", "Big"])
     radio(label: "Pay", name: "pay", options: ["Cash", "Card"], value: "Cash")
+    checkboxes(label: "Extras", name: "extras", options: ["Milk", "Sugar"])
     textarea(label: "Message", name: "message", rows: 3)
     checkbox(label: "I agree", name: "agree", required: true)
     switch(label: "Send me news", name: "news")
@@ -74,6 +75,7 @@ page "/order" () allow public {
 }
 ```
 
+`checkboxes` gives a list: `extras: [string]`. `values:` checks some of them from the start.
 The types of `input` are `text`, `email`, `password`, `search`, `tel`, `url`, `number`, `date` and `time`.
 
 ## Your own look

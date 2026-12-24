@@ -1,0 +1,5 @@
+// expect: A sign cannot be `fails`
+class Money { 
+  cents: int
+  fn +(a: Money): Money fails { fail "no" }
+}

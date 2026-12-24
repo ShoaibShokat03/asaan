@@ -1,0 +1,3 @@
+// expect: This file imports it with another name: shut
+import { open as shut } from "./parts/lib.an"
+open()

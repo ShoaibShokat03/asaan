@@ -1,0 +1,2 @@
+// expect: `...` cannot be used in the type of a function
+fn f(work: fn(...int): int) { }

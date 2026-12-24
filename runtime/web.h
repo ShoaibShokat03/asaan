@@ -188,6 +188,12 @@ static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 #define an_web_now ((an_web_call *)(an_now ? an_now->visit : NULL)) // each visit has its own
 
+#ifdef _WIN32
+#define AN_WEB_PORT_EXAMPLE "$env:PORT = 8081"
+#else
+#define AN_WEB_PORT_EXAMPLE "export PORT=8081"
+#endif
+
 static __attribute__((format(gnu_printf, 3, 4))) void an_web_refuse(an_web_call *c, int status, const char *format, ...) {
   va_list args;
   if (c->status) return; // the first problem is the one to show
@@ -264,6 +270,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 }
 
 #include "server.h"
+#include "https.h"
 #include "server_more.h"
 #include "translate.h"
 #include "offline.h"
@@ -297,6 +304,7 @@ static void an_web_title(an_str *s) { an_site_set(&an_web_now->head.title, s); }
 static void an_web_description(an_str *s) { an_site_set(&an_web_now->head.description, s); }
 static void an_web_canonical(an_str *s) { an_site_set(&an_web_now->head.canonical, s); }
 static void an_web_share_image(an_str *s) { an_site_set(&an_web_now->head.image, s); }
+#include "head.h"
 static void an_web_no_index(void) { an_web_now->head.hidden = true; }
 static void an_web_stylesheet(const an_str *address) { an_site_put_file(&an_web_now->head.css, "<link rel=\"stylesheet\" href=\"", address, "\">\n"); }
 static void an_web_script_file(const an_str *address) { an_site_put_file(&an_web_now->head.code, "<script defer src=\"", address, "\"></script>\n"); }
@@ -536,6 +544,7 @@ static bool an_web_put_layout(an_web_call *c) {
   an_str *go_to = c->go_to;
   c->go_to = NULL; // a layout cannot send people away
   c->content = an_buf_text(&c->body);
+  c->head.page_names = c->head.names.len;
   c->body = (an_buf){0};
   bool ok = an_web_run_special(c, AN_WEB_LAYOUT);
   an_release(c->content);
@@ -642,6 +651,7 @@ static bool an_web_from_elsewhere(const an_http_request *r) {
   if (an_http_header(r, "origin", &origin)) {
     const char *at = origin.len > 3 ? strstr(origin.data, "://") : NULL;
     if (!at || at + 3 > origin.data + origin.len || !an_http_header(r, "host", &host)) return true;
+    if (r->secure && at - origin.data != 5) return true; // http://: someone on the way could have written that page
     return !an_view_same((an_view){at + 3, origin.data + origin.len - at - 3}, host);
   }
   return an_http_header(r, "sec-fetch-site", &site) && !an_view_is(site, "same-origin") && !an_view_is(site, "none");
@@ -649,8 +659,12 @@ static bool an_web_from_elsewhere(const an_http_request *r) {
 
 static void an_web_read_body(an_web_call *c) {
   an_view type = {0}, first = {0};
-  if (!an_web_reads_body(c) || !c->request->body.len) return;
+  if (!an_web_reads_body(c)) return;
   if (an_http_header(c->request, "content-type", &type)) an_view_next(&type, ';', &first), first = an_view_trim(first);
+  if (!c->request->body.len) { // a form can be empty, such as one with only checkboxes
+    c->has_form = an_view_is(first, "application/x-www-form-urlencoded");
+    return;
+  }
   bool files = false;
   for (int i = 0; i < c->route->input_count; i++) files |= c->route->inputs[i].rules && c->route->inputs[i].rules->only;
   if (!files && c->request->body.len > an_web_setup.max_body) {
@@ -707,6 +721,7 @@ static an_web_call an_web_find(const an_http_request *r, const an_web_site *site
 // The answer is a simple page. When the program has its own page for this, an_web_nicer makes that one.
 static void an_web_mistake(const an_http_request *r, an_http_response *out, void *data, int status, const char *reason, int line) {
   char allowed[200], note[160];
+  an_https_mark(r, out);
   an_web_call c = an_web_find(r, data, allowed);
   an_web_note(note, an_web_log_mistake(r, line, reason, (int64_t)strlen(reason)));
   if (c.wants_page && (an_web_special(500) || an_web_special(AN_WEB_LAYOUT))) memcpy(out->note, note, sizeof note);
@@ -722,6 +737,7 @@ static void an_web_nicer(const an_http_request *r, an_http_response *out, void *
   an_web_call c = an_web_find(r, data, allowed);
   const an_http_response *plain = &out->conn->plain;
   c.response = out;
+  an_https_mark(r, out);
   an_web_send_problem(&c, out, plain->status, plain->note, (int64_t)strlen(plain->note));
   an_web_free(&c);
   an_check_owner(2 * out->headers.count);
@@ -762,6 +778,8 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   const an_web_site *site = data;
   int64_t started = an_net_ms();
   char allowed[200];
+  an_https_mark(r, out);
+  if (an_https_proof(r, out)) return;
   an_http_request asked = *r;
   bool question = an_view_is(r->method, "OPTIONS") && an_http_header(r, "access-control-request-method", &asked.method);
   bool socket = an_socket_asked(r) && an_socket_is_at(site, r);
@@ -861,7 +879,8 @@ static void an_web_serve(const an_web_route *routes, int count) {
   const char *reason;
   char message[300], host[100];
   an_web_setup_start();
-  long port = (long)an_web_setting_number("PORT", 8080, 1, 65535);
+  an_https_start();
+  long port = (long)an_web_setting_number("PORT", an_https.keys ? 443 : 8080, 1, 65535);
   an_str *host_text = an_web_setting("HOST");
   snprintf(host, sizeof host, "%.*s", host_text ? (int)host_text->len : 0, host_text ? host_text->data : "");
   if (host_text) an_release(host_text);
@@ -880,20 +899,27 @@ static void an_web_serve(const an_web_route *routes, int count) {
 #endif
   an_web_server = an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
   if (!an_web_server) {
-    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, set PORT. For example: $env:PORT = 8081", (long long)port, reason);
+    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, set PORT. For example: " AN_WEB_PORT_EXAMPLE, (long long)port, reason);
     an_stop(0, message);
   }
+  bool https = an_https.keys;
+  an_https_begin(an_web_server, *host ? host : NULL, port);
   an_web_server->mistake = an_web_mistake;
   an_web_server->nicer = an_web_nicer;
   an_http_stop_on_ctrl_c(an_web_server);
   an_web_jobs_end = false;
   an_webhook_look(&an_web_all);
   an_queue_start();
-  printf("Your website is ready: http://localhost:%lld\nPress Ctrl+C to stop it.\n", (long long)port);
+  char shown[20] = "";
+  if (!https || port != 443) snprintf(shown, sizeof shown, ":%ld", port);
+  printf("Your website is ready: %s://localhost%s\n", https ? "https" : "http", shown);
+  if (an_https.own) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
+  puts("Press Ctrl+C to stop it.");
   fflush(stdout);
   an_web_jobs_start();
   an_http_run(an_web_server);
   an_web_server = NULL;
+  an_https_end();
   an_web_jobs_end = true;
   if (!an_loop_end(10000)) an_stop(0, "Some work did not stop in time");
   an_queue_end();

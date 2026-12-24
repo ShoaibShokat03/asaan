@@ -1,0 +1,2 @@
+// expect: `meta` cannot set `referrer`
+page "/" () allow public { meta("referrer", "unsafe-url") }

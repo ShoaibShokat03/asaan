@@ -271,8 +271,6 @@ static void explain_symbol(int i, bool in_brackets) {
     case '#': fatal_at(one, "Start a comment with //", "`#` does not start a comment here");
     case '&': if (at(i + 1) != '&') fatal_at(one, "For \"and\", write &&", "`&` cannot be used here");
       break;
-    case '|': if (at(i + 1) != '|') fatal_at(one, "For \"or\", write ||", "`|` cannot be used here");
-      break;
   }
   if ((at(i) == '=' && at(i + 1) == '=' && at(i + 2) == '=') || (at(i) == '!' && at(i + 1) == '=' && at(i + 2) == '='))
     fatal_at((Loc){i, 3}, "Use == or != instead. They never convert types by themselves.", "This language has no `===` or `!==`");
@@ -346,7 +344,7 @@ Token *lex(int start, int end, bool in_brackets, int *count) {
       for (size_t s = 0; !t.kind && s < sizeof symbols / sizeof *symbols; s++)
         if (c == symbols[s].text[0] && at(i + 1) == symbols[s].text[1]) t.kind = symbols[s].kind, t.loc.len = 2;
       if (!t.kind) {
-        if (!strchr("(){}[]+-*/%<>=!,:.?", c)) {
+        if (!strchr("(){}[]+-*/%<>=!,:.?|", c)) {
           if ((unsigned char)c >= 0x80) fatal_at(t.loc, "Names use English letters, digits and _. Other letters are fine inside text.", "This character cannot be used here");
           fatal_at(t.loc, NULL, "`%c` cannot be used here", c);
         }

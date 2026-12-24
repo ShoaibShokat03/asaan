@@ -8,6 +8,9 @@
 #pragma GCC diagnostic pop
 #pragma GCC diagnostic ignored "-Winfinite-recursion" // on purpose
 #include "../../runtime/task.h"
+#ifndef _WIN32
+#include "../port/names.h"
+#endif
 
 #define NOTHING_LEFT() CHECK(live_blocks == 0 && an_live_texts == 0)
 #define MESSAGE_IS(want) (!strcmp(last.message, want) || (printf("  message: %s\n", last.message), false))
@@ -413,7 +416,11 @@ static bool main_deep(void *data) { (void)data; return c_too_deep(0) > 0; }
 static void stops_with(const char *what, const char *want) {
   char self[MAX_PATH], command[MAX_PATH + 40], text[1000] = "";
   GetModuleFileNameA(NULL, self, sizeof self);
+#ifdef _WIN32
   snprintf(command, sizeof command, "\"\"%s\" %s 2>&1\"", self, what);
+#else
+  snprintf(command, sizeof command, "'%s' %s 2>&1", self, what);
+#endif
   FILE *f = _popen(command, "rb");
   size_t n = f ? fread(text, 1, sizeof text - 1, f) : 0;
   text[n] = 0;

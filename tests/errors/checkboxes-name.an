@@ -1,0 +1,2 @@
+// expect: `checkboxes` needs a `name`
+page "/" () allow public { checkboxes(label: "A", options: ["a"]) }

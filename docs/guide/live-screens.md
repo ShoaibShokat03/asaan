@@ -77,15 +77,18 @@ page "/" () allow public {
   state name = ""
   state size = "Small"
   state gift = false
+  state extras: [string] = []
   computed letters = name.trim().length
 
   input(label: "Your name", bind: name)
   select(label: "Size", options: ["Small", "Big"], bind: size)
   checkbox(label: "As a gift", bind: gift)
+  checkboxes(label: "Extras", options: ["Milk", "Sugar"], bind: extras)
 
   if letters > 0 { text("Hello {name.trim()}, that is {letters} letters") } else { text("Write your name") }
   text("Size: {size}")
   if gift { text("We put it in nice paper") }
+  text("{extras.length} extras")
 }
 ```
 

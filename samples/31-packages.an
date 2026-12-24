@@ -1,0 +1,12 @@
+// Sample 31: a package. Its code is in the folder packages\prices, and asaan.json says which version it is.
+// Here it came from a folder of this computer: asaan add ./31-prices
+// From the internet it is the same: asaan add github.com/user/name
+
+import { Product, total, rupees } from "prices"
+
+fn main() {
+  let basket = [Product("Book", 1200), Product("Pen", 80.50)]
+  for product in basket { print("{product.name}: {rupees(product.price)}") }
+  print("Together: {rupees(total(basket))}")
+  print("With tax: {rupees(total(basket, rate: 0.17))}")
+}

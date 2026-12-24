@@ -1,0 +1,3 @@
+// expect: `string.shout` takes 0 inputs, but 1 were given
+fn string.shout(): string { return this }
+print("a".shout(5))

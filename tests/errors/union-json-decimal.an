@@ -1,0 +1,4 @@
+// expect: In JSON, `decimal` and `string` look the same
+class Row { price: decimal | string }
+let row = json.parse<Row>("x") catch Row("a")
+print("{row.price}")

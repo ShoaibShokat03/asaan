@@ -1,0 +1,5 @@
+// expect: This function needs 1 input before `...b`
+fn main() {
+  fn f(a: int, ...b: int) { print(a + b.length) }
+  f()
+}

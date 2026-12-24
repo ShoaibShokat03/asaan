@@ -18,7 +18,7 @@ typedef struct an_socket {
   an_web_call *call;        // only for its own task: after a mistake there, it is gone before this is
   const an_web_route *route;
   an_task *task;
-  an_net net;
+  an_http_conn *conn;       // stays longer than this
   bool waiting;             // in an_socket_wait, so an_wake cannot break off another wait
   bool open;                // messages of others go here
   bool lost;                // the visitor is gone, or too slow
@@ -54,7 +54,7 @@ enum { AN_WS_MORE, AN_WS_TEXT, AN_WS_BYTES, AN_WS_CLOSE = 8, AN_WS_PING, AN_WS_P
 // Writes what fits, without waiting.
 static void an_socket_flush(an_socket *s) {
   while (!s->lost && s->out_at < s->out_len) {
-    int n = an_net_write(s->net, s->out + s->out_at, s->out_len - s->out_at);
+    int n = an_conn_out(s->conn, s->out + s->out_at, s->out_len - s->out_at);
     if (n == AN_NET_LATER) return;
     if (n < 0) { s->lost = true; return; }
     s->out_at += n;
@@ -370,8 +370,9 @@ static void an_socket_read_frames(an_socket *s, an_head **user) {
 // Waits for the visitor, the network, or another connection that has a message for this one.
 static int an_socket_wait(an_socket *s, int events, int64_t until) {
   int seen = 0;
+  if ((events & POLLIN) && an_conn_has(s->conn)) return POLLIN;
   s->waiting = true;
-  if (events) seen = an_wait_net(s->net, events, until);
+  if (events) seen = an_wait_net(s->conn->net, events, until);
   else an_park(until, true);
   s->waiting = false;
   return seen;
@@ -380,7 +381,7 @@ static int an_socket_wait(an_socket *s, int events, int64_t until) {
 // Gets what has come. False when nothing more will come.
 static bool an_socket_read(an_socket *s) {
   char *b = an_web_server->buffer;
-  int n = an_net_read(s->net, b, sizeof an_web_server->buffer);
+  int n = an_conn_in(s->conn, b, sizeof an_web_server->buffer);
   if (n == AN_NET_LATER) return true;
   if (n <= 0) return false;
   s->heard = an_net_ms();
@@ -441,7 +442,7 @@ static void an_socket_serve(an_web_call *c) {
   an_socket *s = an_shared_realloc(NULL, sizeof *s); // others send to it
   if (!s) an_stop(0, "There is not enough memory");
   int64_t now = an_net_ms();
-  *s = (an_socket){.next = an_sockets, .call = c, .route = c->route, .task = an_task_now, .net = conn->net, .heard = now, .pinged = now, .checked = now, .tries = 4000LL * AN_SOCKET_FRAMES, .tries_at = now};
+  *s = (an_socket){.next = an_sockets, .call = c, .route = c->route, .task = an_task_now, .conn = conn, .heard = now, .pinged = now, .checked = now, .tries = 4000LL * AN_SOCKET_FRAMES, .tries_at = now};
   if (s->next) s->next->before = s;
   an_sockets = s;
   c->socket = s;

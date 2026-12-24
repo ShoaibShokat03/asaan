@@ -1,0 +1,2 @@
+// expect: `headLink` cannot have the kind "preload"
+page "/" () allow public { headLink("preload", to: "/a.js") }

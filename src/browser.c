@@ -116,6 +116,7 @@ static bool in_list(const char *list, const char *name) { // " a b c "
 
 // Every JavaScript object already has these.
 static Js member_name(const char *name) {
+  name = code_name(name); // of a sign
   return in_list(" then prototype constructor toString toLocaleString valueOf hasOwnProperty isPrototypeOf propertyIsEnumerable __proto__ __defineGetter__ __defineSetter__ __lookupGetter__ __lookupSetter__ ", name) ? text_format("%s$", name) : name;
 }
 
@@ -132,6 +133,10 @@ static Js global_name(const char *name, Loc loc) {
 static Js new_temp(void) { return text_format("t$%d", ++next_temp); }
 
 static Js fn_name(Fn *fn) {
+  if (!fn->js && fn->on) {
+    fn->js = text_format("%s$on%d", strrchr(fn->name, '.') + 1, fn->own_number); // [int].total
+    LIST_ADD(wanted, wanted_count, wanted_cap, fn);
+  }
   if (!fn->js) {
     char *name = (char *)text_format("%s", fn->name);
     if (strchr(name, '.')) *strchr(name, '.') = '$'; // Box.square
@@ -177,6 +182,8 @@ static Js quoted(const char *s) {
 
 static void cannot_send(Loc loc, const Type *t, const char *why) { error_at(loc, t->kind == TY_BYTES ? "Send it as text: photo.toBase64()" : "Send a value, a list, a map, an enum or a class without children.", "`%s` cannot go to the browser%s", t->name, why); }
 
+static Js union_type(const Type *t, Loc loc);
+
 static Js type_name(Type *t, Loc loc) {
   switch (t->kind) {
     case TY_NOTHING: return "an.nothing";
@@ -190,7 +197,7 @@ static Js type_name(Type *t, Loc loc) {
     case TY_MAP: return text_format("an.map(%s, %s)", type_name(t->key, loc), type_name(t->item, loc));
     case TY_SET: return text_format("an.set(%s)", type_name(t->item, loc));
     case TY_OPTIONAL: return text_format("an.maybe(%s)", type_name(t->item, loc));
-    case TY_ENUM: return enum_name(t->choices);
+    case TY_ENUM: return is_union(t) ? union_type(t, loc) : enum_name(t->choices);
     case TY_CLASS: {
       // The browser would make an object of the parent, which does other things.
       bool has_child = t->class->is_interface;
@@ -205,6 +212,8 @@ static Js type_name(Type *t, Loc loc) {
     default: cannot_send(loc, t, ""); return "an.nothing";
   }
 }
+
+#include "browser_union.h"
 
 // ---------- Pieces of code ----------
 
@@ -371,7 +380,7 @@ static void send(Var *var, Loc loc, bool changes) {
 
 static Js var_name(Var *var, const Node *n) {
   if (var->follows || var->js) follows = true;
-  if (!strcmp(var->name, "this")) return var->type->kind == TY_ENUM ? safe_name("this") : "this"; // in an enum it is an input
+  if (!strcmp(var->name, "this")) return var->type->kind == TY_ENUM || (var->owner && var->owner->on) ? safe_name("this") : "this"; // there it is an input
   if (var->js) return var->js;
   if (owner && owner->is_page && var->owner == owner && !var->follows && !var->here) send(var, n->loc, false);
   return var->follows ? text_format("%s.v", safe_name(var->name)) : safe_name(var->name);
@@ -522,6 +531,24 @@ static Js html_value(Node *n) {
   return b.data;
 }
 
+static void use_method(Class *c, Fn *fn);
+
+// `==` between two values of this type: the browser needs the own `==` of the classes in it. Is there one?
+static bool use_equal(Type *t, int deep) {
+  bool found = false;
+  t = plain(t);
+  if (deep > 8) return false;
+  for (int i = 0; t->kind == TY_CLASS && i < program->class_count; i++) {
+    Class *c = program->classes[i];
+    Fn *fn = c->is_interface || !is_same_class(c, t->class) ? NULL : find_method(c, "==");
+    if (fn) use_method(c, fn), found = true;
+  }
+  for (int i = 0; t->kind == TY_ENUM && i < t->choices->choice_count; i++)
+    for (int k = 0; k < t->choices->choices[i].make.input_count; k++) found |= use_equal(t->choices->choices[i].make.inputs[k].type, deep + 1);
+  if (t->kind == TY_LIST || t->kind == TY_MAP) found |= use_equal(t->item, deep + 1);
+  return found;
+}
+
 static Js binary(Node *n) {
   static const struct { int op; const char *js; } compares[] = {{T_EQ, "==="}, {T_NE, "!=="}, {T_LE, "<="}, {T_GE, ">="}, {'<', "<"}, {'>', ">"}};
   Js v[2];
@@ -551,6 +578,8 @@ static Js binary(Node *n) {
   bool equality = n->op == T_EQ || n->op == T_NE, null = is_null(n->a) || is_null(n->b);
   Type *simple = plain(t);
   bool by_content = equality && !null && (simple->kind == TY_LIST || simple->kind == TY_MAP || simple->kind == TY_SET || simple->kind == TY_ENUM);
+  bool own = equality && !null && use_equal(simple, 0);
+  by_content |= own;
   bool by_letters = !equality && t->kind == TY_STRING;
   bool compare = false;
   for (size_t i = 0; i < sizeof compares / sizeof *compares; i++) {
@@ -558,6 +587,7 @@ static Js binary(Node *n) {
     compare = true;
     many((Node *[]){n->a, n->b}, 2, v, !by_content && !by_letters);
     compound = !by_content || n->op == T_NE;
+    follows |= own; // it can read fields that change
     if (by_content) return text_format("%san.same(%s, %s)", n->op == T_NE ? "!" : "", v[0], v[1]);
     if (by_letters) return text_format("an.compare(%s, %s) %s 0", v[0], v[1], compares[i].js);
     return text_format("%s %s %s", v[0], compares[i].js, v[1]);
@@ -632,12 +662,12 @@ static void match(Node *n, Js target) {
     Arm *arm = &n->arms[i];
     bool last = i == n->arm_count - 1;
     // The checker made sure that every choice is here, so the last one needs no test.
-    if (done) LINE("if (!%s && %s.name === %s) {", done, m, quoted(arm->name));
+    if (done) LINE("if (!%s && %s%s === %s) {", done, m, dot_name(n), arm_name(arm));
     else if (last) LINE(i ? "else {" : "{");
     else if (n->c) {
       Js test = value(arm->test);
       LINE("%sif (%s) {", i ? "else " : "", test);
-    } else LINE("%sif (%s.name === %s) {", i ? "else " : "", m, quoted(arm->name));
+    } else LINE("%sif (%s%s === %s) {", i ? "else " : "", m, dot_name(n), arm_name(arm));
     depth++;
     for (int k = 0; k < arm->name_count; k++)
       if (arm->vars[k]) arm->vars[k]->here = true, LINE("const %s = %s.values[%d]", safe_name(arm->names[k]), m, k);
@@ -742,6 +772,10 @@ static Js new_object(Node *n) {
 // shape is Circle. JavaScript knows no interfaces, so there every class that has it is asked for.
 static Js is_value(Node *n) {
   Js v = operand(n->a);
+  if (n->flag) { // id is int
+    compound = true;
+    return text_format("%s%s === %s", v, dot_name(n), quoted(plain(n->a->type)->inputs[n->op]->name));
+  }
   bool followed = follows;
   if (!n->class->is_interface) {
     v = text_format("%s instanceof %s", v, class_name(n->class));
@@ -829,6 +863,10 @@ static Js call_library(Node *n) {
   for (int i = 0; i < n->arg_count; i++) nodes[first + i] = n->args[i].value;
   many(nodes, first + n->arg_count, v, false);
   bool reads = follows;
+  if (f->needs == NEEDS_EQUAL && n->a) {
+    reads |= use_equal(n->a->type, 0);
+    for (int i = 0; i < n->arg_count; i++) if (n->args[i].value->type->kind == TY_FN) reads |= use_equal(n->args[i].value->type->result, 0);
+  }
   for (int i = 0; i < n->arg_count; i++) in[n->args[i].input] = v[first + i];
   Buf b = {0};
   buf_format(&b, "lib.%s(", f->js);
@@ -871,7 +909,9 @@ static Js builtin_method(Node *n) {
     case M_STARTS_WITH: return text_format("%s.startsWith(%s)", s, a);
     case M_ENDS_WITH: return text_format("%s.endsWith(%s)", s, a);
     case M_LIST_GET: case M_MAP_GET: return text_format("an.get(%s, %s)", s, a);
-    case M_LIST_CONTAINS: return text_format("an.contains(%s, %s)", s, a);
+    case M_LIST_CONTAINS:
+      follows |= use_equal(n->a->type, 0);
+      return text_format("an.contains(%s, %s)", s, a);
     case M_JOIN: return text_format("%s.join(%s)", s, a);
     case M_HAS: return text_format("%s.has(%s)", s, a);
     default: return text_format("an.keys(%s)", s);
@@ -968,7 +1008,7 @@ static Js value_of(Node *n) {
     case N_TRANSLATE: return translated(n);
     case N_HTML: return html_value(n);
     case N_TEMP: return n->c ? n->c->name : n->name;
-    case N_NAME: return var_name(n->var, n);
+    case N_NAME: return out_of_union(var_name(n->var, n), n->var, n->type);
     case N_FIELD: return n->method ? builtin_method(n) : read_field(n);
     case N_INDEX: {
       Js v[2];
@@ -1001,8 +1041,19 @@ static Js value_of(Node *n) {
     case N_METHOD: {
       if (!n->fn) return builtin_method(n);
       if (n->fn->is_async) return cannot(n, text_format("`%s`", n->name));
-      Js object = operand(n->a);
       use_method(n->class, n->fn);
+      if (n->op == SIGN_SWAPPED) { // a > b runs b < a, but `a` is still worked out first
+        Js v[2];
+        many((Node *[]){n->args[0].value, n->a}, 2, v, true);
+        if (!stays(n->args[0].value) && !stays(n->a)) {
+          Js name = new_temp();
+          LINE("const %s = %s", name, v[0]);
+          v[0] = name;
+        }
+        follows = true;
+        return text_format("%s.%s(%s)", v[1], member_name(n->name), v[0]);
+      }
+      Js object = operand(n->a);
       return call(text_format("%s.%s", object, member_name(n->name)), n, n->fn);
     }
     case N_SUPER: n->fn->js = member_name(n->fn->name); return call(text_format("super.%s", member_name(n->name)), n, n->fn);
@@ -1014,7 +1065,14 @@ static Js value_of(Node *n) {
     }
     case N_LAMBDA: return short_function(n->fn);
     case N_FN_VALUE: return fn_name(n->fn);
-    case N_CONVERT: return is_null(n) ? "null" : value(n->a);
+    case N_CONVERT:
+      if (is_null(n)) return "null";
+      if (is_union(plain(n->type)) && plain(n->type) != plain(n->a->type)) {
+        Js v = value(n->a);
+        compound = false;
+        return into_union(v, n->a->type, n->type);
+      }
+      return value(n->a);
     case N_TRY: return value(n->a);
     case N_CATCH: return catch_value(n, true);
     case N_DEFAULT: return default_value(n);
@@ -1076,6 +1134,14 @@ static void line_value(Node *n) {
   if (*v) LINE("%s%s", strchr("([`", *v) ? ";" : "", v); // JavaScript would join it with the line before
 }
 
+// The values of a function with `yield`. In JavaScript that is a function*.
+static Js each_values(Node *n, Js list) {
+  const Node *call = n->a;
+  while (call->kind == N_TRY) call = call->a;
+  if (call->fn && call->fn->is_async) return cannot(n->a, "An `async` function that gives its values one by one");
+  return n->b ? text_format("an.take(%s, %s)", list, value(n->b)) : list;
+}
+
 static void for_each(Node *n) {
   if (n->op == FOR_RANGE) {
     Js ends[3], end = new_temp(), name = safe_name(n->name);
@@ -1087,6 +1153,7 @@ static void for_each(Node *n) {
     } else LINE("for (let %s = %s, %s = %s; %s <= %s; %s++) {", name, ends[0], end, ends[1], name, end, name);
   } else {
     Js list = value(n->a);
+    if (n->op == FOR_EACH) list = each_values(n, list);
     if (!n->var2) LINE("for (const %s of %s) {", safe_name(n->name), list);
     else LINE("for (const [%s, %s] of %s%s) {", safe_name(n->name), safe_name(n->name2), compound ? text_format("(%s)", list) : list, n->op == FOR_MAP ? "" : ".entries()");
   }
@@ -1106,10 +1173,21 @@ static void statement(Node *n) {
       LINE("%s %s = %s", n->flag ? "let" : "const", safe_name(n->name), v);
       break;
     }
-    case N_LET_GROUP: value(n->a); break; // an error: `all` is only for the server
+    case N_LET_GROUP: {
+      Js v = value(n->a); // `all` is an error: it is only for the server
+      if (!is_many(n->a->type)) break;
+      Js all = new_temp();
+      LINE("const %s = %s", all, v);
+      for (int i = 0; i < n->item_count; i++) {
+        if (!n->items[i]->var) continue;
+        n->items[i]->var->here = true;
+        LINE("%s %s = %s.v%d", n->flag ? "let" : "const", safe_name(n->items[i]->name), all, i + 1);
+      }
+      break;
+    }
     case N_SET: {
       Place *p = find_place(n->b);
-      if (n->c) n->c->name = read_place(p);
+      if (n->c) n->c->name = n->b->kind == N_NAME ? out_of_union(read_place(p), n->b->var, n->c->type) : read_place(p);
       Js v = value(n->a);
       write_place(p, v);
       break;
@@ -1132,6 +1210,11 @@ static void statement(Node *n) {
       else if (n->a->kind == N_CATCH && (n->a->flag || n->a->type->kind == TY_NOTHING)) catch_value(n->a, false);
       else line_value(n->a);
       break;
+    case N_YIELD: {
+      Js v = value(n->a);
+      LINE("yield %s", v);
+      break;
+    }
     case N_TRY_BLOCK:
       LINE("try {");
       depth++;
@@ -1220,6 +1303,7 @@ static void function(Fn *fn, const char *start) {
   Outer before = enter(&b);
   block(fn->body);
   leave(before);
+  if (fn->result && fn->result->kind == TY_EACH) start = !strncmp(start, "function ", 9) ? text_format("function* %s", start + 9) : text_format("*%s", start);
   LINE("%s%s%s {", fn->is_async ? "async " : "", start, inputs);
   if (b.len) buf_text(out, b.data);
   LINE("}");
@@ -1264,6 +1348,15 @@ static void class_code(Class *c) {
       Fn *fn = c->interfaces[i]->methods[k];
       if (fn->js && fn->body && find_method(c, fn->name) == fn) function(fn, member_name(fn->name));
     }
+  if (find_method(c, "==") && find_method(c, "==")->js) { // for an.same
+    Fn *fn = find_method(c, "==");
+    Buf fits = {0};
+    for (int i = 0; i < program->class_count; i++) {
+      Class *k = program->classes[i];
+      if (k->in_browser && !k->is_interface && is_same_class(k, fn->inputs[0].type->class)) buf_format(&fits, "%sother instanceof %s", fits.len ? " || " : "", class_name(k));
+    }
+    LINE("$equal(other) { return (%s) && this.%s(other) }", fits.len ? fits.data : "false", member_name("=="));
+  }
   depth--;
   LINE("}");
 }
@@ -1414,10 +1507,10 @@ static Js guarded_number(Node *n, Js m) {
   for (int i = 0; i < n->arm_count; i++) {
     Arm *arm = &n->arms[i];
     if (!arm->guard) {
-      LINE("if (%s.v.name === %s) return %d", m, quoted(arm->name), i);
+      LINE("if (%s.v%s === %s) return %d", m, dot_name(n), arm_name(arm), i);
       continue;
     }
-    LINE("if (%s.v.name === %s) {", m, quoted(arm->name));
+    LINE("if (%s.v%s === %s) {", m, dot_name(n), arm_name(arm));
     depth++;
     Js test = value(arm->guard);
     LINE("if (%s) return %d", test, i);
@@ -1444,7 +1537,7 @@ static void show_match(Node *n) {
   depth++;
   for (int i = 0; i < n->arm_count; i++) {
     Arm *arm = &n->arms[i];
-    buf_format(&names, "%s%s", i ? ", " : "", quoted(arm->name));
+    buf_format(&names, "%s%s", i ? ", " : "", arm_name(arm));
     for (int k = 0; k < arm->name_count; k++) if (arm->vars[k]) arm->vars[k]->js = text_format("%s.v.values[%d]", m, k);
     buf_format(&arms, "%*s%s,\n", depth * 2, "", inside(arm->body, "(at)"));
   }
@@ -1454,7 +1547,7 @@ static void show_match(Node *n) {
     LINE("at.match(%s, [\n%s%*s])", number, arms.data, depth * 2, "");
     return;
   }
-  LINE("at.match(() => [%s].indexOf(%s.v.name), [\n%s%*s])", names.data, m, arms.data, depth * 2, "");
+  LINE("at.match(() => [%s].indexOf(%s.v%s), [\n%s%*s])", names.data, m, dot_name(n), arms.data, depth * 2, "");
 }
 
 static void show_each(Node *n) {
@@ -1504,6 +1597,24 @@ static void show_let(Node *n) {
   LINE(changes ? "const %s = an.computed(%s)" : "const %s = %s", safe_name(n->name), v);
 }
 
+// let (low, high) = minMax(count), where `count` can change
+static void show_let_group(Node *n) {
+  if (n->flag) {
+    error_at(n->loc, FN_HELP, "A `var` cannot be between the parts of a page that changes in the browser");
+    return;
+  }
+  Js v = on_part(n->a), all = new_temp();
+  bool changes = !strncmp(v, "() =>", 5);
+  LINE(changes ? "const %s = an.computed(%s)" : "const %s = %s", all, v);
+  for (int i = 0; i < n->item_count; i++) {
+    Var *var = n->items[i]->var;
+    if (!var) continue;
+    var->here = true;
+    var->follows = changes;
+    LINE(changes ? "const %s = an.computed(() => %s.v.v%d)" : "const %s = %s.v%d", safe_name(var->name), all, i + 1);
+  }
+}
+
 static void live_line(Node *n) {
   Js name = n->var ? safe_name(n->name) : "";
   if (n->kind == N_LOCAL_FN) function(n->fn, text_format("function %s", safe_name(n->fn->name)));
@@ -1526,6 +1637,7 @@ static void parts(Node *body, int from) {
     Node *n = body->items[i], *a = n->kind == N_EXPR ? n->a : n;
     if (is_live_line(n)) error_at(n->loc, "Move it above the first part.", "`state`, `computed`, `load`, `watch`, `timer` and `fn` must come before what the page shows");
     else if (n->kind == N_LET) show_let(n);
+    else if (n->kind == N_LET_GROUP && is_many(n->a->type)) show_let_group(n);
     else if (n->kind == N_FOR) show_each(n);
     else if (a->kind == N_MATCH) show_match(a);
     else if (a->kind == N_IF) {
@@ -1550,6 +1662,7 @@ static void view_code(Fn *fn) {
     Node *n = fn->body->items[i];
     if (is_live_line(n)) live_line(n);
     else if (n->kind == N_LET) show_let(n);
+    else if (n->kind == N_LET_GROUP && is_many(n->a->type)) show_let_group(n);
     else error_at(n->loc, FN_HELP, "This cannot be in a view that changes in the browser");
   }
   parts(fn->body, first);
@@ -1571,6 +1684,7 @@ static void page_code(Fn *fn) {
     if (is_live_line(n)) live_line(n);
     // Other lines only run on the server. A value that follows a `state` must follow it here too.
     else if (n->kind == N_LET && any(n->a, can_change)) show_let(n);
+    else if (n->kind == N_LET_GROUP && is_many(n->a->type) && any(n->a, can_change)) show_let_group(n);
   }
   LINE("p.show(%s)", first < fn->body->item_count ? text_format("(at) => {\n%s%*s}", ({ Buf in; Outer o = enter(&in); parts(fn->body, first); leave(o); in.len ? in.data : ""; }), depth * 2, "") : "(at) => { }");
   leave(before);

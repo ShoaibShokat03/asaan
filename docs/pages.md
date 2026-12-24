@@ -111,6 +111,8 @@ layout (content: html, title: string, path: string) {
 | `canonical("/shoes")` | The main address, when a page has more than one |
 | `noIndex()` | Keeps the page out of Google |
 | `jsonLd(product)` | Facts for Google, from a class. A field `type` becomes `@type` |
+| `meta("author", "Sara Khan")` | Any other `<meta>` line. `og:type` and the like become `property` by themselves |
+| `headLink("alternate", to: "/ur", language: "ur")` | A `<link>` line, with `type`, `language`, `sizes`, `title` and `media` |
 
 Set `SITE_URL` to your real address, such as `https://shop.pk`. Then the canonical address and the pictures
 are complete.

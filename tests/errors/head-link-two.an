@@ -1,0 +1,2 @@
+// expect: `headLink` cannot have the kind "icon alternate"
+page "/" () allow public { headLink("icon alternate", to: "/a.png") }

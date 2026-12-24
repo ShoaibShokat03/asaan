@@ -1,0 +1,3 @@
+// expect: `f` gives several values, so it can only be called
+fn f(): (int, int) { return (1, 2) }
+let g = f

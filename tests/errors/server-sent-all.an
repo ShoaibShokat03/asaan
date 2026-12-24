@@ -1,0 +1,2 @@
+// expect: `sentAll` can only be used inside a `page`
+api GET "/" () allow public { print(sentAll("a")) }

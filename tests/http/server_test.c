@@ -8,12 +8,19 @@
 #include "../../runtime/runtime.h"
 #pragma GCC diagnostic pop
 #include "../../runtime/http.h"
+#ifndef _WIN32
+#include "../port/names.h"
+#endif
 #pragma GCC diagnostic ignored "-Winfinite-recursion" // on purpose
 
 #define V(text) ((an_view){text, sizeof text - 1})
 #define H "Host: a\r\n"
 #define LAST "Connection: close\r\n\r\n"
+#ifdef _WIN32
 #define SITE "build\\server_test_site"
+#else
+#define SITE "build/server_test_site"
+#endif
 
 static bool same(an_view v, const char *want) { return v.len == (int64_t)strlen(want) && !memcmp(v.data, want, (size_t)v.len); }
 static bool text_is(const an_str *s, const char *want) { return s && same(an_str_view(s), want); }
@@ -454,13 +461,24 @@ static void test_streams(void) {
 // ---------- Files ----------
 
 static void put(const char *path, const char *text, size_t len) {
+#ifndef _WIN32
+  static char other[300]; // with / between the folders
+  snprintf(other, sizeof other, "%s", path);
+  for (char *c = other; *c; c++) if (*c == '\\') *c = '/';
+  path = other;
+#endif
   FILE *f = fopen(path, "wb");
   if (!f || fwrite(text, 1, len, f) != len || fclose(f)) printf("FAIL: could not write %s\n", path), exit(1);
 }
 #define PUT(path, text) put(SITE "\\" path, text, sizeof text - 1)
 
 static void test_files(void) {
+#ifndef _WIN32
+#define FOLDER "build/server_test_site"
+  CHECK(!system("rm -rf " FOLDER " build/server_test_secret; mkdir -p " FOLDER "/sub " FOLDER "/.git " FOLDER "/.well-known build/server_test_secret"));
+#else
   system("rmdir /s /q " SITE " 2>nul & mkdir " SITE "\\sub " SITE "\\.git " SITE "\\.well-known build\\server_test_secret");
+#endif
   PUT("index.html", "<p>start</p>");
   PUT("a.css", "a{}");
   PUT("empty.txt", "");
@@ -474,18 +492,28 @@ static void test_files(void) {
   PUT("a.txt", "text");
   put("build\\server_test_secret\\s.txt", "outside", 7);
   put("build\\server_test_site_x.txt", "outside", 7);
+#ifndef _WIN32
+  put(SITE "\\\u00e9.txt", "accent", 6);
+  CHECK(!system("rm " FOLDER "/hidden.txt; ln -s ../server_test_secret " FOLDER "/link; ln -s a.txt " FOLDER "/link.txt; mkfifo " FOLDER "/pipe.txt"));
+#else
   FILE *f = _wfopen(L"" SITE "\\\u00e9.txt", L"wb");
   if (f) fputs("accent", f), fclose(f);
   f = fopen(SITE "\\a.txt:stream", "wb");
   if (f) fputs("stream", f), fclose(f);
   system("attrib +h " SITE "\\hidden.txt & mklink /J " SITE "\\link build\\server_test_secret >nul");
+#endif
   int64_t size = 3000001;
   char *big = malloc((size_t)size);
   for (int64_t i = 0; i < size; i++) big[i] = (char)(i * 7 % 251);
   put(SITE "\\big.bin", big, (size_t)size);
 
+#ifndef _WIN32
+  FILE *f;
+  CHECK((f = fopen(FOLDER "/link/s.txt", "rb")) && !fclose(f)); // so the tricks below are real
+#else
   CHECK((f = fopen(SITE "\\link\\s.txt", "rb")) && !fclose(f)); // so the tricks below are real
   CHECK((f = fopen(SITE "\\a.txt:stream", "rb")) && !fclose(f));
+#endif
   ASK(GET("/"), 200, "<p>start</p>");
   ASK(GET("/index.html"), 200, "<p>start</p>");
   ASK(GET("/sub/"), 200, "sub start");
@@ -534,6 +562,8 @@ static void test_files(void) {
   NO("/..%5cserver_test_site_x.txt");
   NO("/sub/..%2f..%2fserver_test_secret/s.txt");
   NO("/link/s.txt");
+  NO("/link.txt");
+  NO("/pipe.txt");
   NO("/.env");
   NO("/.git/config");
   NO("/hidden.txt");
@@ -558,7 +588,11 @@ static void test_files(void) {
   int wrong;
   crowd(200, r, 4, s, &wrong);
   CHECK(!wrong);
+#ifndef _WIN32
+  CHECK(!system("rm -rf " FOLDER " build/server_test_secret build/server_test_site_x.txt"));
+#else
   system("rmdir " SITE "\\link & rmdir /s /q " SITE " build\\server_test_secret & del build\\server_test_site_x.txt");
+#endif
 }
 
 // Asks without using memory, so that every failure of memory is one of the server.
@@ -581,7 +615,11 @@ static void test_no_memory(void) {
       {GET("/hello?a=b&c=d"), "\r\n\r\nhello", 200}, {GET("/divide"), "Something went wrong", 500}, {GET("/stream"), "\r\n0\r\n\r\n", 200}, {GET("/a.txt"), "\r\n\r\ntext", 200},
       {"POST /upload HTTP/1.1\r\n" H "Content-Type: multipart/form-data; boundary=XyZ\r\nContent-Length: 82\r\n" LAST PART(D "name=f; filename=cat.jpg", "meow") END, "cat.jpg=meow", 200}};
   static char b[4000];
+#ifndef _WIN32
+  CHECK(!system("mkdir -p " FOLDER));
+#else
   system("mkdir " SITE);
+#endif
   PUT("a.txt", "text");
   for (size_t k = 0; k < sizeof all / sizeof *all; k++) {
     bool ok = false;
@@ -596,7 +634,11 @@ static void test_no_memory(void) {
     }
     CHECK(ok && n > 5);
   }
+#ifndef _WIN32
+  CHECK(!system("rm -rf " FOLDER));
+#else
   system("rmdir /s /q " SITE);
+#endif
   ASK(GET("/hello"), 200, "hello");
 }
 
@@ -618,7 +660,11 @@ static void test_upload(void) {
 
 static an_http_server *server;
 static bool serve(void *data) { (void)data; an_http_run(server); return true; }
+#ifndef _WIN32
+static unsigned press_ctrl_c(void *data) { (void)data; Sleep(50); return (unsigned)kill(getpid(), SIGINT); }
+#else
 static unsigned __stdcall press_ctrl_c(void *data) { (void)data; Sleep(50); return (unsigned)an_http_on_console(CTRL_C_EVENT); }
+#endif
 
 static bool tests(void *data) {
   (void)data;

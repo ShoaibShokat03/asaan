@@ -1,0 +1,7 @@
+// expect: This can be `int` or `string`, but not `float`
+let a: int | string = 1
+match a {
+  int => print("x")
+  string => print("y")
+  float => print("z")
+}

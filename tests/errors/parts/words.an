@@ -1,0 +1,18 @@
+// Own functions on ready types, for tests/run/own-methods.an.
+export fn string.shout(): string { return "{this.upper()}!" }
+export fn int.shout(): string { return "{this}!" }
+export fn string.half(): string { return this.half2() }
+fn string.half2(): string { return this.slice(0, div(this.length, 2)) }
+
+export class Person {
+  name: string
+  private code: int = 7
+  fn check(): int { return this.code }
+}
+
+export class Boss extends Person { }
+
+export enum Kind {
+  big
+  other(text: string)
+}

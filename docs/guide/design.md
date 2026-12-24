@@ -115,24 +115,26 @@ page "/" () allow public {
     input(label: "Email", name: "email", type: "email", required: true)
     select(label: "Size", name: "size", options: ["Small", "Big"])
     radio(label: "Pay", name: "pay", options: ["Cash", "Card"], value: "Cash")
+    checkboxes(label: "Extras", name: "extras", options: ["Gift paper", "Card"])
     textarea(label: "Message", name: "message", rows: 3)
     switch(label: "Send me news", name: "news")
     button("Send")
   }
 }
 
-api POST "/order" (email: string, size: string, pay: string, message: string = "", news: bool = false): string allow public {
-  return "{size}, {pay}, news: {news}"
+api POST "/order" (email: string, size: string, pay: string, extras: [string] max 5, message: string = "", news: bool = false): string allow public {
+  return "{size}, {pay}, {extras.length} extras, news: {news}"
 }
 ```
 
 ```visit
-POST /order email=ali@example.com&size=Big&pay=Cash&message=&news=on
+POST /order email=ali@example.com&size=Big&pay=Cash&extras=Card&extras=Gift paper&message=&news=on
 200 application/json
-"Big, Cash, news: true"
+"Big, Cash, 2 extras, news: true"
 ```
 
-The inputs are `input`, `textarea`, `select`, `radio`, `checkbox` and `switch`. The types of `input` are `text`, `email`, `password`, `search`,
+The inputs are `input`, `textarea`, `select`, `radio`, `checkbox`, `checkboxes` and `switch`. `checkboxes` is a group where the visitor can choose more
+than one, and it gives a list. `values: ["Card"]` checks some of them from the start. After a mistake, `values: sentAll("extras")` keeps the choice. The types of `input` are `text`, `email`, `password`, `search`,
 `tel`, `url`, `number`, `date` and `time`. See [Forms](forms.md) for the server side. A page can also react while the visitor types: see
 [Live screens](live-screens.md).
 
@@ -198,7 +200,6 @@ page "/" () allow public {
 ```visit
 GET /
 200 text/html
-s-soft
 A box for the family
 ```
 

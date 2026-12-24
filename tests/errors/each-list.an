@@ -1,0 +1,2 @@
+// expect: Only the result of a `fn` can be `each`
+let a: each int = [1]

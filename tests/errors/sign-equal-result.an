@@ -1,0 +1,6 @@
+// expect: `<` must give back `bool`
+class Money { 
+  cents: int
+  fn <(other: Money): int { return 1 }
+}
+print(Money(1) < Money(1))

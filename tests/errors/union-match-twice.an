@@ -1,0 +1,7 @@
+// expect: The type `int` is handled twice
+let a: int | string = 1
+match a {
+  int => print("x")
+  int => print("again")
+  string => print("y")
+}

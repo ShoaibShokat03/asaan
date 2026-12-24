@@ -1,6 +1,9 @@
 // The runtime: code that is placed inside every finished program.
 #ifndef AN_RUNTIME_H
 #define AN_RUNTIME_H
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE 1 // must come before every header of the system
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -9,6 +12,9 @@
 #include <string.h>
 #ifdef _WIN32
 #include <malloc.h> // must be read before `malloc` gets a new meaning, below
+#define AN_SYSTEM "Windows" // in messages
+#else
+#include "posix.h"
 #endif
 #include "dates.h"
 
@@ -72,7 +78,15 @@ static bool an_on_main(void) { return !an_main_thread || GetCurrentThreadId() ==
 
 // ---------- Stopping with an error ----------
 
+#ifdef _WIN32
 static void *an_test_end[5]; // where to go on when a test stops
+#define AN_TEST_PLACE() __builtin_setjmp(an_test_end)
+#define AN_TEST_LEAVE() __builtin_longjmp(an_test_end, 1)
+#else
+static jmp_buf an_test_end;
+#define AN_TEST_PLACE() _setjmp(an_test_end)
+#define AN_TEST_LEAVE() _longjmp(an_test_end, 1)
+#endif
 static bool an_in_test, an_test_stopped;
 
 // A line number also says in which file it is. Gives the file, and leaves only the line.
@@ -93,7 +107,7 @@ static _Noreturn __attribute__((cold, noinline)) void an_stop(int line, const ch
   if (an_in_test && line) {
     an_test_place(line);
     printf("stopped with an error: %s\n", message);
-    __builtin_longjmp(an_test_end, 1);
+    AN_TEST_LEAVE();
   }
   fflush(stdout);
   const char *file = an_file_at(&line);
@@ -122,6 +136,23 @@ static long __stdcall an_on_crash(void **info) {
   fprintf(stderr, "Error: The program ended because of a mistake in Asaan itself (%08X). Please tell us: github.com/ShoaibShokat03/asaan/issues\n", *(unsigned *)info[0]);
   return 0;
 }
+#else
+static unsigned char an_signal_stack[1 << 17]; // a full stack has no room left to say so
+
+static void an_on_crash(int number, siginfo_t *info, void *unused) {
+  (void)unused;
+  const char *at = info->si_addr;
+#ifndef AN_NO_OWNERS
+  an_now = NULL; // there is no stack left to end only this task
+#endif
+  bool full = at >= an_main_stack_low && at < an_main_stack_high;
+  if (an_stack_end) full |= at < an_stack_end && at >= an_stack_end - (1 << 18); // the stack of a task, see task.h
+  if (full && number != SIGILL && number != SIGFPE) an_stop(0, "A function called itself too many times");
+  fflush(stdout);
+  fprintf(stderr, "Error: The program ended because of a mistake in Asaan itself (signal %d). Please tell us: github.com/ShoaibShokat03/asaan/issues\n", number);
+  signal(number, SIG_DFL);
+  raise(number);
+}
 #endif
 
 static void an_start(const char *file) {
@@ -138,6 +169,15 @@ static void an_start(const char *file) {
   an_old_code_page = GetConsoleOutputCP();
   SetConsoleOutputCP(65001);
   atexit(an_restore_console);
+#else
+  static const int signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE};
+  stack_t stack = {.ss_sp = an_signal_stack, .ss_size = sizeof an_signal_stack};
+  struct sigaction action = {.sa_sigaction = an_on_crash, .sa_flags = SA_SIGINFO | SA_ONSTACK};
+  an_main_thread = pthread_self();
+  an_has_main_thread = true;
+  an_start_stack();
+  sigaltstack(&stack, NULL);
+  for (int i = 0; i < 4; i++) sigaction(signals[i], &action, NULL);
 #endif
 }
 
@@ -295,6 +335,22 @@ static an_str *an_from_c(const char *s) {
   return t;
 }
 
+#ifndef _WIN32
+// For text that the system gives, which can be anything: each byte that is not UTF-8 becomes a question mark.
+static an_str *an_system_text(const char *s) {
+  an_str *text = an_from_c(s);
+  for (int64_t i = 0, size; i < text->len; i += size) {
+    unsigned char *c = (unsigned char *)text->data + i; // there is a zero at the end
+    unsigned low = c[0] == 0xE0 ? 0xA0 : c[0] == 0xF0 ? 0x90 : 0x80, high = c[0] == 0xED ? 0x9F : c[0] == 0xF4 ? 0x8F : 0xBF;
+    size = c[0] < 0x80 ? 1 : c[0] >= 0xC2 && c[0] < 0xE0 ? 2 : c[0] >= 0xE0 && c[0] < 0xF0 ? 3 : c[0] >= 0xF0 && c[0] < 0xF5 ? 4 : 0;
+    bool ok = size == 1 || (size && c[1] >= low && c[1] <= high);
+    for (int k = 2; ok && k < size; k++) ok = c[k] >= 0x80 && c[k] < 0xC0;
+    if (!ok) c[0] = '?', size = 1;
+  }
+  return text;
+}
+#endif
+
 static an_str *an_join(int n, an_str **parts) {
   int64_t len = 0;
   for (int i = 0; i < n; i++)
@@ -448,6 +504,7 @@ struct an_type {
   bool maybe; // can be null. Counted values use NULL. Others are {bool has; value v;}
   bool loops; // a value of this type can lead back to itself
   bool is_set; // an AN_MAP where every value is true
+  bool is_union; // int | string: an AN_ENUM where each choice is a type and holds one value of it
   int id;     // of a class
   size_t size;
   const an_type *key, *item;
@@ -455,6 +512,7 @@ struct an_type {
   const an_field *fields;
   const an_choice *choices;
   bool (*missing)(void *object, int field); // gives a field its default value. False when it has none
+  bool (*equal)(struct an_head *a, struct an_head *b); // a class with its own ==. NULL: only the same object is equal
 };
 
 typedef struct { bool has; bool v; } an_maybe_bool;
@@ -1048,6 +1106,10 @@ static void an_put_value(an_buf *b, const an_type *t, const void *place) {
     case AN_ENUM: {
       const an_enum *e = p;
       const an_choice *c = &t->choices[e->choice];
+      if (t->is_union) {
+        an_put_value(b, c->fields[0].type, (const char *)e + c->fields[0].offset);
+        return;
+      }
       an_put_c(b, c->name);
       for (int i = 0; i < c->field_count; i++) {
         an_put_c(b, i ? ", " : "(");
@@ -1064,6 +1126,13 @@ static void an_put_value(an_buf *b, const an_type *t, const void *place) {
 }
 
 static an_str *an_text_of(const an_type *t, const void *place) {
+  if (t->is_union) { // int | string: text is shown without quotes, as in "{name}"
+    const an_enum *e = *(an_enum *const *)place;
+    const an_field *f = &t->choices[e->choice].fields[0];
+    t = f->type;
+    place = (const char *)e + f->offset;
+    if (t->kind == AN_TEXT) return an_keep(*(an_str *const *)place);
+  }
   an_buf b = {0};
   an_put_value(&b, t, place);
   return an_buf_text(&b);
@@ -1072,6 +1141,11 @@ static an_str *an_text_of(const an_type *t, const void *place) {
 // ---------- Comparing any two values ----------
 
 static int64_t an_find_key(const an_map *m, an_key key);
+
+// The class of the left one decides.
+static bool an_same_object(const an_head *a, const an_head *b) {
+  return a == b || (a->type->equal && a->type->equal((an_head *)a, (an_head *)b));
+}
 
 static bool an_equal(const an_type *t, const void *a, const void *b) {
   bool no_a = an_is_null(t, a), no_b = an_is_null(t, b);
@@ -1116,6 +1190,7 @@ static bool an_equal(const an_type *t, const void *a, const void *b) {
         if (!an_equal(c->fields[i].type, (const char *)x + c->fields[i].offset, (const char *)y + c->fields[i].offset)) return false;
       return true;
     }
+    case AN_OBJECT: return an_same_object(a, b);
     default: return a == b;
   }
 }
@@ -1226,9 +1301,7 @@ static void an_start_hash(void) {
 #ifdef _WIN32
   bool ok = SystemFunction036(an_seed, sizeof an_seed);
 #else
-  FILE *f = fopen("/dev/urandom", "rb");
-  bool ok = f && fread(an_seed, 1, sizeof an_seed, f) == sizeof an_seed;
-  if (f) fclose(f);
+  bool ok = an_system_random(an_seed, sizeof an_seed);
 #endif
   if (!ok) an_stop(0, "The computer gave no random numbers");
   an_seed[0] |= 1;
@@ -1623,7 +1696,7 @@ static void an_test_done(const char *name) {
 
 static void an_run_test(const char *name, void (*test)(void)) {
   an_failed_checks = 0;
-  if (!__builtin_setjmp(an_test_end)) {
+  if (!AN_TEST_PLACE()) {
     an_in_test = true;
     test();
   } else {

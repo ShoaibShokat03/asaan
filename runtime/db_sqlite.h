@@ -61,11 +61,19 @@ static bool an_sqlite_load(an_db_error *e) {
     AN_SQLITE_FUNCTIONS(X)
 #undef X
   };
+#ifdef _WIN32
+#define AN_SQLITE_FILE "winsqlite3.dll"
+#define AN_SQLITE_WHAT "winsqlite3.dll, which is part of Windows 10 and 11,"
   static const wchar_t *const names[] = {L"winsqlite3.dll", NULL};
+#else
+#define AN_SQLITE_FILE "This SQLite"
+#define AN_SQLITE_WHAT "SQLite library (libsqlite3-0 on Ubuntu and Debian)"
+  static const char *const *names = an_db_sqlite_names;
+#endif
   if (an_sqlite_loaded) return true;
-  void *lib = an_db_load(names, NULL, "winsqlite3.dll, which is part of Windows 10 and 11,", e);
+  void *lib = an_db_load(names, NULL, AN_SQLITE_WHAT, e);
   if (!lib) return false;
-  if (an_db_find_all(lib, &an_sqlite, symbols, sizeof symbols / sizeof *symbols, "winsqlite3.dll", e)) return an_sqlite_loaded = true;
+  if (an_db_find_all(lib, &an_sqlite, symbols, sizeof symbols / sizeof *symbols, AN_SQLITE_FILE, e)) return an_sqlite_loaded = true;
   an_db_win_free(lib);
   return false;
 }
@@ -216,7 +224,7 @@ static bool an_sqlite_setting(an_db *db, const char *command, const char *check,
 
 static bool an_sqlite_open(an_db *db, const an_db_address *a, an_db_error *e) {
   if (!an_sqlite_load(e)) return false;
-  if (an_sqlite.libversion_number() < 3031000) return an_db_fail(e, AN_DB_FAILED, "The SQLite in this Windows is too old. Version 3.31 or newer is needed");
+  if (an_sqlite.libversion_number() < 3031000) return an_db_fail(e, AN_DB_FAILED, "The SQLite on this computer is too old. Version 3.31 or newer is needed");
   int r = an_sqlite.open_v2(a->path, &db->handle, 2 | 4 | 0x10000, NULL); // read and write, create, safe between threads
   if (db->handle) an_live_dbs++;
   if (r) return db->handle ? an_db_fail(e, AN_DB_FAILED, "SQLite could not open the database file: %s", an_sqlite.errmsg(db->handle)) : an_db_fail(e, AN_DB_FAILED, "SQLite could not start");

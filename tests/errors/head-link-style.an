@@ -1,0 +1,2 @@
+// expect: `headLink` cannot load a style
+page "/" () allow public { headLink("stylesheet", to: "https://example.com/a.css") }

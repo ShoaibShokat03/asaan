@@ -1,0 +1,148 @@
+class Tree {
+  value: int
+  left: Tree?
+  right: Tree?
+  fn all(): each int {
+    let left = this.left
+    if left != null {
+      for v in left.all() { yield v }
+    }
+    yield this.value
+    let right = this.right
+    if right != null { for v in right.all() { yield v } }
+  }
+}
+fn count(to: int): each int {
+  var i = 1
+  while i <= to {
+    yield i
+    i += 1
+  }
+}
+fn forever(): each string {
+  defer print("defer 1")
+  defer { print("defer 2") }
+  var n = 0
+  while true {
+    n += 1
+    let text = "n{n}"
+    yield "{text}!"
+  }
+}
+fn risky(to: int): each string fails {
+  defer print("risky ends")
+  for i in 1..to {
+    if i == 3 { fail "three is bad" }
+    yield "r{i}"
+  }
+}
+fn find(want: int): string {
+  let name = "found {want}"
+  for n in count(100) {
+    let here = "{name} at {n}"
+    if n == want { return here }
+  }
+  return "no"
+}
+fn nested(): int {
+  var total = 0
+  for a in count(4) {
+    for b in count(4) {
+      if b == 3 { continue }
+      if a == 3 { break }
+      total += a * b
+      if total > 1000 { return -1 }
+    }
+  }
+  return total
+}
+fn early(): string {
+  for a in forever() {
+    for b in count(9) {
+      if b == 2 { return "{a}{b}" }
+    }
+  }
+  return ""
+}
+fn evens(to: int): each int {
+  for n in count(to) {
+    if n % 2 == 0 { yield n }
+    if n > 6 { return }
+  }
+  yield -1
+}
+fn sum(): int fails {
+  var total = 0
+  for r in try risky(5) {
+    total += r.length
+    print(r)
+  }
+  return total
+}
+fn bodyFails(): int fails {
+  for r in forever() {
+    let long = "a {r}"
+    if r == "n2!" { fail "body {long}" }
+  }
+  return 0
+}
+fn guarded(): each int {
+  try {
+    yield 1
+    yield 2
+  } catch err {
+    print("wrong {err.message}")
+  }
+}
+fn pairs<T>(items: [T]): each [T] {
+  var i = 0
+  while i + 1 < items.length {
+    yield [items[i], items[i + 1]]
+    i += 2
+  }
+}
+fn mixed(): each int | string | null {
+  yield 1
+  yield "two"
+  yield null
+}
+for n in count(5) { print(n) }
+var texts: [string] = []
+for t in forever() {
+  texts.add(t)
+  if texts.length == 3 { break }
+}
+print("{texts}")
+print(find(7))
+print(nested())
+print(early())
+for e in evens(100) { print("even {e}") }
+for e in evens(3) { print("even {e}") }
+print(sum() catch -9)
+try {
+  for r in try risky(9) { print(r) }
+} catch err { print("caught {err.message}") }
+print("{bodyFails() catch -5}")
+try {
+  for g in guarded() { if g == 2 { fail "from the body" } }
+} catch err { print("outside {err.message}") }
+let tree = Tree(5, Tree(3, null, Tree(4, null, null)), Tree(8, null, null))
+for v in tree.all() { print("tree {v}") }
+for v in tree.all().take(2) { print("take {v}") }
+for v in count(100).take(3) { print("take {v}") }
+for v in count(100).take(0) { print("never {v}") }
+for v in forever().take(1) { print(v) }
+for p in pairs(["a", "b", "c", "d", "e"]) { print("{p}") }
+for m in mixed() {
+  match m {
+    int => print("int {m + 1}")
+    string => print("string {m}")
+    null => print("null")
+  }
+}
+let yield2 = [1, 2, 3].map((x) => {
+  var s = 0
+  for n in count(x) { s += n }
+  return s
+})
+print("{yield2}")

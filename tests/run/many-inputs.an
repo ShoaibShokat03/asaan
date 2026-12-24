@@ -1,0 +1,100 @@
+// Any number of inputs: ...numbers: int
+fn sum(...numbers: int): int {
+  var total = 0
+  for n in numbers { total += n }
+  return total
+}
+
+fn join(mark: string, ...words: string): string { return words.join(mark) }
+fn tagged(name: string, size: int = 1, ...tags: string): string { return "{name} {size} {tags}" }
+fn firstOr<T>(other: T, ...items: T): T { return if items.length > 0 { items[0] } else { other } }
+fn count<T>(...items: T): int { return items.length }
+fn prices(...all: decimal?): int { return all.length }
+fn run(...jobs: fn(int): int): [int] { return jobs.map((job) => job(10)) }
+fn rows(...lists: [int]): int { return lists.length }
+
+async fn slowSum(...numbers: int): int fails {
+  await sleep(1)
+  if numbers.length == 0 { fail "Nothing to add" }
+  return sum(...numbers)
+}
+
+interface Adder { fn add(...numbers: int): int }
+
+class Basket implements Adder {
+  var items: [string] = []
+  fn put(...names: string) { this.items = [...this.items, ...names] }
+  fn add(...numbers: int): int { return sum(...numbers) + this.items.length }
+  static fn of(...names: string): Basket {
+    let made = Basket()
+    made.put(...names)
+    return made
+  }
+}
+
+class BigBasket extends Basket {
+  override fn add(...numbers: int): int { return super.add(100, ...numbers) }
+}
+
+enum Size {
+  small
+  big
+  fn show(...more: string): string { return "{this} {more}" }
+}
+
+fn say(text: string): string {
+  print("say {text}")
+  return text
+}
+
+async fn main() fails {
+  let list = [4, 5]
+  print(sum(1, 2, 3))
+  print(sum())
+  print(sum(...list))
+  print(sum(1, ...list, 6, ...[7, 8]))
+  print(join(", ", "a", "b"))
+  print(join(", "))
+  print(tagged("x"))
+  print(tagged("x", 2, "a", "b"))
+  print(tagged("x", size: 3))
+  print(tagged(size: 3, name: "y"))
+  print(firstOr("none", "a", "b"))
+  print(firstOr(5))
+  print(count(1, 2.5, 3))
+  print(count<string>())
+  print(count(...["a"], "b"))
+  print(prices(1, null, 2.5))
+  print(run((n) => n + 1, (n) => n * 2))
+  print(rows([1], [2, 3], []))
+  print(await slowSum(1, 2) catch 0)
+  print(await slowSum() catch -1)
+  let (a, b) = try await all(slowSum(1, ...list), slowSum(2))
+  print(a + b)
+
+  let basket = Basket.of("tea", "milk")
+  basket.put()
+  basket.put("sugar", ...["salt"])
+  print(basket.items)
+  print(basket.add(1, 2))
+  let adder: Adder = BigBasket()
+  print(adder.add(1, ...list))
+  print(Size.big.show("a", ...["b"]))
+
+  let extra = 1000
+  fn inner(first: int, ...rest: int): int { return first + rest.length + extra }
+  print(inner(1))
+  print(inner(1, 2, 3))
+  print(inner(1, ...list, 9))
+  async fn later(...names: string): string {
+    await sleep(1)
+    return names.join("-")
+  }
+  print(await later("p", "q"))
+
+  // As a value, it takes one list.
+  let f = sum
+  print(f([1, 2]))
+  // From left to right, and a copy of the list.
+  print(join(say("+"), say("1"), ...[say("2")], say("3")))
+}

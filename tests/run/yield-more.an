@@ -1,0 +1,159 @@
+interface Source {
+  fn items(): each string
+}
+class Base implements Source {
+  name: string
+  fn items(): each string { yield "base {this.name}" }
+  fn all(): [string] {
+    var list: [string] = []
+    for item in this.items() { list.add(item) }
+    return list
+  }
+}
+class Child extends Base {
+  var seen: int = 0
+  override fn items(): each string {
+    for old in super.items() { yield old }
+    for i in 1..2 {
+      this.seen += 1
+      yield "child {i}"
+    }
+  }
+}
+enum Size {
+  small
+  big
+  fn names(): each string {
+    match this {
+      small => { yield "s" }
+      big => {
+        yield "b"
+        yield "bb"
+      }
+    }
+  }
+}
+class Node {
+  var value: string
+}
+async fn slow(n: int): each int fails {
+  for i in 1..n {
+    await sleep(1)
+    if i == 3 { fail "slow {i}" }
+    yield i
+  }
+}
+fn walk(items: [string]): each string {
+  for item in items {
+    for t in twice2(item) { yield t }
+  }
+}
+fn texts(): each string {
+  var text = "a"
+  while true {
+    yield text
+    text = "{text}b"
+  }
+}
+fn object(): each Node {
+  let n = Node("x")
+  while true { yield n }
+}
+fn lists(): [int] {
+  for a in texts() {
+    let found = [1, 2, 3].filter((n) => {
+      for t in texts() {
+        if t.length == n { return n > 1 }
+        if t.length > 5 { break }
+      }
+      return false
+    })
+    if a.length == 3 { return found }
+  }
+  return []
+}
+fn change(): string {
+  var out = "start"
+  var parts: [string] = []
+  var map: {string: int} = {}
+  for t in texts().take(4) {
+    out = "{out}-{t}"
+    parts.add(out)
+    map[t] = (map[t] ?? 0) + parts.length
+  }
+  return "{out} {parts.length} {map}"
+}
+fn stop(): int fails {
+  defer print("stop ends")
+  for t in texts() {
+    defer2()
+    if t == "abb" { fail "at {t}" }
+  }
+  return 1
+}
+fn defer2() { }
+fn empty(): each int {
+  if false { yield 1 }
+}
+fn maybe(n: int?): each int? {
+  yield n
+  if n != null { yield n + 1 }
+  yield null
+}
+fn deep(n: int): each int {
+  if n > 0 {
+    for x in deep(n - 1) { yield x }
+  }
+  yield n
+}
+fn early(): each int {
+  defer print("early ends")
+  yield 1
+  return
+}
+fn big(n: int): each int {
+  for i in 1..n { if i % 3 != 0 { yield i } }
+}
+async fn main() {
+  let c = Child("c")
+  print("{c.all()} {c.seen}")
+  let s: Source = c
+  for i in s.items() { print(i) }
+  for n in Size.big.names() { print(n) }
+  try {
+    for n in try await slow(5) { print("slow {n}") }
+  } catch err { print(err.message) }
+  for w in walk(["x", "y"]) { print(w) }
+  print("{lists()}")
+  print(change())
+  print("{stop() catch 0}")
+  for x in empty() { print(x) }
+  for m in maybe(4) { print("{m ?? -1}") }
+  for m in maybe(null) { print("{m ?? -1}") }
+  var last = 0
+  for d in deep(200) { last += d }
+  print(last)
+  for e in early() { print(e) }
+  for o in object() {
+    o.value = "{o.value}y"
+    if o.value.length > 3 {
+      print(o.value)
+      break
+    }
+  }
+  var n = 0
+  for x in count(3) {
+    let f = () => x + 10
+    n += f()
+  }
+  print(n)
+  if true { for a in big(4) { for b in big(4) { for c2 in big(4) { if a + b + c2 == 12 { print("12") } } } } }
+  var total = 0
+  for i in big(300000) { total += i % 7 }
+  print(total)
+}
+fn count(to: int): each int { for i in 1..to { yield i } }
+fn twice2(w: string): each string {
+  yield w
+  yield "{w}2"
+}

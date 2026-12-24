@@ -1,2 +1,2 @@
-// expect: needs two or more calls
+// expect: There is no name between
 let () = await all()

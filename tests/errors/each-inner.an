@@ -1,0 +1,6 @@
+// expect: A function inside another function cannot give its values one by one
+fn go() {
+  fn inner(): each int { yield 1 }
+  for n in inner() { print(n) }
+}
+go()

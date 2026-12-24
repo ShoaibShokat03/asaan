@@ -1,0 +1,2 @@
+// expect: A short function cannot take any number of inputs
+let f = (...a: int) => 1

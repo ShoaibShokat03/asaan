@@ -1,0 +1,2 @@
+// expect: Write it like: ...a: int
+fn f(...a) { }

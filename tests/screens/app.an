@@ -139,6 +139,54 @@ page "/values" (n: int = 1, name: string?) allow public {
   button("Cash", onClick: () => { way = Payment.cash })
 }
 
+// ---------- Own functions on ready types, and classes with signs ----------
+
+fn string.shout(): string { return "{this.upper()}!" }
+fn int.label(word: string = "n"): string { return [this].map((n) => "{word}{n}{this}").join("") }
+fn [Coins].total(): Coins {
+  var all = Coins(0)
+  for coins in this { all += coins }
+  return all
+}
+fn Payment.short(): string { return if this == Payment.cash { "C" } else { "K" } }
+
+class Coins {
+  var count: int
+  fn +(other: Coins): Coins { return Coins(this.count + other.count) }
+  fn *(times: int): Coins { return Coins(this.count * times) }
+  fn -(): Coins { return Coins(-this.count) }
+  fn ==(other: Coins): bool { return this.count == other.count }
+  fn <(other: Coins): bool { return this.count < other.count }
+}
+class Gold extends Coins {
+  override fn +(other: Coins): Coins { return Gold(this.count + other.count + 100) }
+}
+
+page "/own-signs" (n: int = 1) allow public {
+  state coins = Coins(n)
+  state all: [Coins] = [Coins(1), Gold(2)]
+  state word: string? = null
+  state seen = 0
+  computed most = Coins(3)
+  watch coins { seen += 1 }
+  fn step(name: string, c: Coins): Coins {
+    word = "{word ?? ""}{name}"
+    return c
+  }
+  text("{coins.count} {(coins + Coins(1) * 2).count} {(-coins).count} {all.total().count} {(all[1] + coins).count}")
+  text("{coins == most} {coins != most} {coins < most} {coins > most} {coins <= most} {coins >= most}")
+  text("{all.contains(Coins(2))} {all.contains(coins)} {all.indexOf(Coins(2)) ?? -1} {[...all, coins, Coins(1)].unique().length} {all == [Coins(1), Coins(2)]}")
+  text("{word?.shout() ?? "none"} {"a".shout().shout()} {n.label()} {n.label(word: "x")} {Payment.cash.short()} {seen}")
+  button("Add", onClick: () => coins += Coins(1))
+  button("Same", onClick: () => coins = Coins(coins.count))
+  button("First", onClick: () => all[0] += Coins(5))
+  button("Inside", onClick: () => coins.count += 1)
+  button("Order", onClick: () => {
+    if step("a", coins) > step("b", most) { word = "{word ?? ""}>" }
+    if step("c", coins) <= step("d", most) { word = "{word ?? ""}<" }
+  })
+}
+
 // ---------- Every part, with the same text in every place ----------
 
 page "/parts" (s: string = "Tea", n: int = 1, flag: bool = false) allow public {
@@ -146,6 +194,7 @@ page "/parts" (s: string = "Tea", n: int = 1, flag: bool = false) allow public {
   state k = n
   state on = flag
   state options = ["Tea", "Milk"]
+  state picked = [s]
   language("en")
   title(t)
   menu(t, to: t) {
@@ -185,6 +234,8 @@ page "/parts" (s: string = "Tea", n: int = 1, flag: bool = false) allow public {
     radio(label: t, options: options, bind: t)
     checkbox(label: t, bind: on)
     switch(label: t, bind: on)
+    checkboxes(label: t, options: options, bind: picked)
+    checkboxes(label: t, name: t, options: [t, "Milk", "a\"b"], values: [t], disabled: on)
     button("Send")
   }
   box(background: "#ff0000", padding: k) { raw(html"<p title='{t}'>{t} <a href='{t}'>x</a></p>") }
@@ -194,6 +245,7 @@ page "/parts" (s: string = "Tea", n: int = 1, flag: bool = false) allow public {
     t = "Milk"
     k += 1
     on = !on
+    picked = ["Milk"]
   })
 }
 
@@ -292,4 +344,72 @@ page "/slow-live" (n: int) allow public {
 async fn later(n: int): int {
   for i in 1..10 { await sleep(1) }
   return n
+}
+
+// Any number of inputs, and functions with several values. See the test "several values".
+class Pair<T> {
+  a: T
+  b: T
+  fn both(): (T, T) { return (this.a, this.b) }
+  fn joined(...more: T): int { return more.length + 2 }
+}
+fn total(...numbers: int): int {
+  var sum = 0
+  for n in numbers { sum += n }
+  return sum
+}
+fn lowHigh(first: int, ...rest: int): (int, int) {
+  var low = first
+  var high = first
+  for n in rest {
+    if n < low { low = n }
+    if n > high { high = n }
+  }
+  return (low, high)
+}
+fn halfOf(n: int): (int, string) fails {
+  if n % 2 == 1 { fail "{n} is odd" }
+  return (div(n, 2), "half of {n}")
+}
+view Ends(n: int) {
+  let (low, high) = lowHigh(n, 3, 4)
+  state extra = 0
+  button("Extra", onClick: () => extra += 1)
+  text("ends {low} {high} {extra}")
+}
+page "/several" () allow public {
+  let (start, about) = lowHigh(7, ...[5, 6])
+  state count = start
+  state result = "none"
+
+  fn join(mark: string, ...words: string): string { return words.join(mark) }
+  fn two(n: int): (int, string) { return (n * 2, join("-", "a", "{n}")) }
+  async fn slow(...all: int): (int, int) {
+    await sleep(1)
+    return (all.length, total(...all, 100))
+  }
+  async fn work() {
+    var (a, b) = two(count)
+    a += 1
+    let (h, why) = halfOf(count) catch err { result = err.message
+      return }
+    let (_, sum) = await slow(1, ...[2, 3])
+    let (x, y) = Pair("p", "q").both()
+    let (g, _) = halfOf(3) catch (0, "")
+    result = "{a} {b} {h} {why} {sum} {x}{y} {g} {Pair(1, 2).joined(3, ...[4])}"
+  }
+
+  let (low, high) = lowHigh(count, 6)
+  text("{start} {about} {low} {high}")
+  text(result)
+  text("{total(count, 1, ...[1, 1])} {total()}")
+  let (twice, _) = two(count)
+  text("twice {twice}")
+  for i in 1..2 {
+    let (l, h) = lowHigh(i, count)
+    text("{i}: {l} {h}")
+  }
+  Ends(count)
+  button("Add", onClick: () => count += 1)
+  button("Work", onClick: work)
 }

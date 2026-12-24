@@ -1,2 +1,3 @@
 true
-A PDF cannot show the letter `س` (U+0633) yet. It can show English and the other letters of Western Europe
+true
+A PDF cannot show the letter `न` (U+0928) yet: this way of writing has rules of its own

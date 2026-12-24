@@ -1,0 +1,106 @@
+import { shout, half, Person, Boss, Kind } from "./parts/words.an"
+
+interface Named {
+  fn title(): string
+}
+
+class Book implements Named {
+  name: string
+  fn title(): string { return this.name }
+}
+
+type Names = [string]
+
+fn Person.greeting(word: string = "Hello"): string { return "{word} {this.name.shout()} {this.check()}" }
+fn Boss.greeting(word: string = "Yes"): string { return "{word}, boss {this.name}" }
+fn Kind.short(): string { return "{this}".slice(0, 1) }
+fn [int].total(): int {
+  var sum = 0
+  for n in this { sum += n }
+  return sum
+}
+fn [Person].names(): string { return this.map((p) => p.name).join(" ") }
+fn {string: int}.best(): string? {
+  var best: string? = null
+  var most = 0
+  for name, points in this { if best == null || points > most {
+    best = name
+    most = points
+  } }
+  return best
+}
+fn Names.line(by: string = ", "): string { return this.join(by) }
+fn Set<int>.top(): int {
+  var top = 0
+  for n in this { if n > top { top = n } }
+  return top
+}
+fn decimal.withTax(rate: decimal = 0.1): decimal { return this + this * rate }
+fn float.twice(): float { return this * 2 }
+fn bool.word(): string { return if this { "yes" } else { "no" } }
+fn int.isEven(): bool { return this % 2 == 0 }
+fn int.down(): int { if this <= 0 { return 0 }
+  return (this - 1).down() }
+fn string.toNumber(): int fails {
+  if this == "" { fail "Nothing here" }
+  return try int.parse(this)
+}
+async fn string.slowly(times: int): string {
+  await sleep(1)
+  return this.repeat(times)
+}
+async fn string.badly(): string fails {
+  await sleep(1)
+  fail "bad {this}"
+}
+fn string.each2(): [string] { return [1, 2].map((n) => "{this}{n}") }
+fn time.year4(): string { return "{this.year()}" }
+fn bytes.size2(): int { return this.length * 2 }
+fn Error.short(): string { return "E: {this.message}" }
+
+fn main() {
+  print("hi".shout())
+  let name = "ali"
+  print("{name.shout()} {name.shout().shout().lower().shout()} {5.shout()}")
+  print("abcdef".half())
+  let maybe: string? = if name == "ali" { "sara" } else { null }
+  let none: string? = if name == "ali" { null } else { "sara" }
+  print(maybe?.shout() ?? "nobody")
+  print(none?.shout() ?? "nobody")
+  print([1, 2, 3].total())
+  let empty: [int] = []
+  print(empty.total())
+  print({ "a": 1, "b": 5 }.best() ?? "-")
+  print(["a", "b"].line())
+  print(["a", "b"].line(by: "-"))
+  print(Set([3, 9, 4]).top())
+  let price: decimal = 20
+  print(price.withTax())
+  print(price.withTax(0.5).withTax(rate: 1))
+  print((1.5).twice())
+  print(true.word())
+  print([1, 2, 3, 4].filter((n) => n.isEven()))
+  print(5.down())
+  print("".toNumber() catch -1)
+  print("12".toNumber() catch -1)
+  try { print("x".toNumber()) } catch err { print(err.short()) }
+  print(await "ab".slowly(3))
+  print(Person("Ali").greeting())
+  print(Boss("Zed").greeting())
+  let someone: Person = Boss("Zed")
+  print(someone.greeting("Hi"))
+  print([Person("A"), Boss("B")].names())
+  print([Boss("C"), Boss("D")].names())
+  print("{Kind.big.short()} {Kind.other("x").short()}")
+  print("q".each2())
+  print("abc".toBytes().size2())
+  let (one, two) = await all("a".slowly(2), "b".slowly(3))
+  print("{one} {two}")
+  print(time.fromMilliseconds(0).year4())
+  let shout = "a name can be the same"
+  print(shout.shout())
+  print(await "ab".badly() catch err {
+    print(err.message)
+    return
+  })
+}

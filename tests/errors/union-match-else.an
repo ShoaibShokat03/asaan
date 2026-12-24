@@ -1,0 +1,6 @@
+// expect: A `match` on `int | string` has no `else`
+let a: int | string = 1
+match a {
+  int => print("x")
+  else => print("y")
+}

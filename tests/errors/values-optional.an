@@ -1,0 +1,2 @@
+// expect: Several values cannot be `null` together
+fn f(): (int, int)? { return null }

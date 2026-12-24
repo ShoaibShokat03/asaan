@@ -37,13 +37,23 @@ static bool goes_on(int i) {
   switch (kind_at(i)) {
     case T_EQ: case T_NE: case T_LE: case T_GE: case T_AND: case T_OR: case T_ADD_SET: case T_SUB_SET: case T_MUL_SET:
     case T_DIV_SET: case T_RANGE: case T_DEFAULT: case T_SAFE: case T_ARROW:
-    case '+': case '-': case '*': case '/': case '<': case '>': case '=': case '.': case ':': return true;
+    case '+': case '-': case '*': case '/': case '<': case '>': case '=': case '.': case ':': case '|': return true;
     default: return false;
   }
 }
 
-// The `step` of: for i in 0..100 step 5
-static bool is_step(int i) { return is_word(i, "step") && ends_value(i - 1); }
+// yield [1, 2]
+static bool is_yield(int i) {
+  int before = kind_at(i - 1), after = kind_at(i + 1);
+  return is_word(i, "yield") && (before == T_NEWLINE || before == T_EOF || before == '{' || before == '}') &&
+         (after == T_NAME || after == T_KEYWORD || after == T_INT || after == T_FLOAT || after == T_STRING || after == '-' || after == '!' || is_open(after));
+}
+
+// The `step` of: for i in 0..100 step 5. Other words with a value or a type after them: `x is [int]`, `: each [int]`, `yield [1]`
+static bool is_step(int i) {
+  return (is_word(i, "step") && ends_value(i - 1)) || (is_word(i, "is") && ends_value(i - 1) && kind_at(i + 1) == '[') ||
+         (is_word(i, "each") && kind_at(i - 1) == ':' && kind_at(i - 2) == ')' && is_open(kind_at(i + 1))) || is_yield(i);
+}
 
 static bool is_capital(int i) { return tokens[i].text[0] >= 'A' && tokens[i].text[0] <= 'Z'; }
 
@@ -70,7 +80,7 @@ static int type_end(int i) {
       return kind_at(k + 1) == '(' || is_made || (!after_dot && is_capital(i - 1)) ? k : 0;
     } else if (kind == T_NAME) {
       if (!after_dot && !is_capital(k) && !is_basic_type(k)) return 0;
-    } else if (kind != '[' && kind != ']' && kind != '{' && kind != '}' && kind != ':' && kind != '?' && kind != ',') return 0;
+    } else if (kind != '[' && kind != ']' && kind != '{' && kind != '}' && kind != ':' && kind != '?' && kind != ',' && kind != '|' && !is_word(k, "null")) return 0;
   }
   return 0;
 }
@@ -124,10 +134,11 @@ static bool has_space(int a, int b) {
   if (p == '.' || c == '.' || p == T_SAFE || c == T_SAFE || p == T_RANGE || c == T_RANGE) return false;
   if (roles[b] == TYPE_OPEN && c == '<') return false;
   if (c == '%' && (kind_at(b + 1) == T_NEWLINE || kind_at(b + 1) == T_EOF || kind_at(b + 1) == ',' || kind_at(b + 1) == ')' || kind_at(b + 1) == '}')) return apart; // 50%
+  if (c == '(' && is_word(a - 1, "fn")) return false; // fn +(other: Money)
   if (c == '(') return p != T_NAME && p != ')' && p != ']' && roles[a] != TYPE_CLOSE && !is_word(a, "fn");
   if (c == '[') return p != T_NAME && p != ')' && p != ']' && p != T_STRING && !is_word(a, "this");
   if (c == T_STRING && p == T_NAME) return apart; // sql"..."
-  if (p < T_EOF && !strchr("(){}[]+-*/%<>=!,:.?", p)) return apart;
+  if (p < T_EOF && !strchr("(){}[]+-*/%<>=!,:.?|", p)) return apart;
   return true;
 }
 

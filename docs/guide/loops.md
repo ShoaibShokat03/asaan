@@ -36,7 +36,7 @@ The steps are 1. For other steps, write `step`:
 for i in 0..100 step 25 { print(i) }
 ```
 
-This prints 0, 25, 50, 75 and 100. A loop always goes up. To count down, calculate:
+This prints 0, 25, 50, 75 and 100. A loop always goes up, so `3..1` does nothing. To count down, calculate:
 
 ```js
 for i in 0..2 { print(3 - i) }
@@ -152,6 +152,11 @@ print(total)
 ```
 
 Often [`map` and `filter`](lists.md#change-or-choose-items) are shorter than a loop.
+
+## Values that are made one by one
+
+A function can give the loop one value after the other, with `yield`. Then no list is needed, and the loop can stop at any time. See
+[Values one by one](one-by-one.md).
 
 ## Common mistakes
 

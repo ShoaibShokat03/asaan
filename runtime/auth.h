@@ -45,7 +45,7 @@ static bool an_auth_fail_db(an_auth_error *e, an_db_error *from) { // also frees
   return false;
 }
 
-#define AN_AUTH_NO_CRYPTO "Windows could not give random numbers or a hash"
+#define AN_AUTH_NO_CRYPTO AN_SYSTEM " could not give random numbers or a hash"
 
 // ---------- Tables ----------
 
@@ -438,6 +438,7 @@ static bool an_auth_own_origin(const an_auth *a, const an_http_request *r, an_vi
   if (!an_http_header(r, "host", &host) || !host.len) return false;
   bool https = origin.len > 8 && an_view_is((an_view){origin.data, 8}, "https://");
   if (!https && !(origin.len > 7 && an_view_is((an_view){origin.data, 7}, "http://"))) return false;
+  if (r->secure && !https) return false; // someone on the way could have written that page
   int skip = https ? 8 : 7;
   if (!an_view_same((an_view){origin.data + skip, origin.len - skip}, host)) return false;
   if (https || a->set.over_http) return true;

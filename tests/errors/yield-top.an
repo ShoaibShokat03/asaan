@@ -1,0 +1,2 @@
+// expect: `yield` can only be used in a function with `each`
+yield 5

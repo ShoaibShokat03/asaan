@@ -870,7 +870,9 @@ static uint64_t an_hash_value(const an_type *t, const void *place) {
       for (int i = 0; i < c->field_count; i++) h = h * 1099511628211u + an_hash_value(c->fields[i].type, (const char *)e + c->fields[i].offset);
       return h;
     }
-    case AN_OBJECT: case AN_FN: return an_hash((const char *)&p, sizeof p);
+    case AN_OBJECT: if (((const an_head *)p)->type->equal) return 13; // only its own == knows what is equal
+      return an_hash((const char *)&p, sizeof p);
+    case AN_FN: return an_hash((const char *)&p, sizeof p);
     default: return an_hash(place, t->kind == AN_DECIMAL ? 16 : 8);
   }
 }

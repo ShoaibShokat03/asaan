@@ -1,0 +1,2 @@
+// expect: `x` is written twice
+import { open as x, open as x } from "./parts/lib.an"

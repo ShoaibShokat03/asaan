@@ -1,4 +1,4 @@
-// expect: `...` can only be used inside a list or a map
+// expect: `...` cannot be used here
 fn add(a: int, b: int): int { return a + b }
 fn main() {
   let a = [1, 2]

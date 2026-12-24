@@ -1,0 +1,2 @@
+// expect: `print` is already part of the language
+import { open as print } from "./parts/lib.an"

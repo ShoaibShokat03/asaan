@@ -1,0 +1,7 @@
+// expect: can fail
+fn count(): each int fails {
+  yield 1
+  fail "x"
+}
+fn go() { for n in count() { print(n) } }
+go()

@@ -32,6 +32,9 @@ foreach ($s in Get-ChildItem "$root\samples" -Filter *.an) {
   Copy-Item $s.FullName "$payload\samples"
   $ErrorActionPreference = $old
 }
+# The package of sample 31.
+Copy-Item "$root\samples\asaan.json" "$payload\samples"
+Copy-Item "$root\samples\packages", "$root\samples\31-prices" "$payload\samples" -Recurse
 if (Test-Path "$work\gcc") { Remove-Item "$work\gcc" -Recurse -Force }
 & "$PSScriptRoot\bundle-gcc.ps1" -To "$work\gcc"
 Copy-Item "$work\gcc" "$payload\gcc" -Recurse

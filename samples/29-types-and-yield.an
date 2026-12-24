@@ -1,0 +1,67 @@
+// Sample 29: one of several types, and functions that give values one by one.
+
+type Id = int | string
+
+class Line {
+  id: Id
+  price: decimal | string
+}
+
+// Each line of `match` is for one type, and `id` has that type there
+fn label(id: Id): string {
+  return match id {
+    int => "No. {id + 1000}"
+    string => id.upper()
+  }
+}
+
+fn cost(price: decimal | string): string {
+  if price is string { return "price: {price}" }
+  return "{price * 2} for two"
+}
+
+// Gives the pages of a list one by one. The next one is only made when the loop wants it
+fn pages<T>(items: [T], size: int): each [T] {
+  var from = 0
+  while from < items.length {
+    yield items[from..math.min(from + size, items.length) - 1]
+    from += size
+  }
+}
+
+fn numbers(): each int {
+  defer print("numbers is done")
+  var a = 0
+  var b = 1
+  while true {
+    yield b
+    let next = a + b
+    a = b
+    b = next
+  }
+}
+
+fn prices(texts: [string]): each decimal fails {
+  for text in texts { yield try decimal.parse(text) }
+}
+
+fn main() {
+  let lines = [Line(1, 2.50), Line("pen-7", "ask us"), Line(3, 10)]
+  for page in pages(lines, 2) {
+    print("A page with {page.length}")
+    for line in page { print("  {label(line.id)}: {cost(line.price)}") }
+  }
+  print(json.text(lines.map((line) => line.id)))
+
+  for n in numbers() {
+    if n > 20 { break }
+    print(n)
+  }
+
+  var total: decimal = 0
+  try {
+    for price in try prices(["1.50", "2.25", "free"]) { total += price }
+  } catch err {
+    print("Stopped after {total}: {err.message}")
+  }
+}

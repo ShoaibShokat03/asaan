@@ -1,0 +1,2 @@
+// expect: A table has one name everywhere
+import { notes as mine } from "./parts/tables.an"

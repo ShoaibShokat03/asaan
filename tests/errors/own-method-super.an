@@ -1,0 +1,3 @@
+// expect: `super` can only be used inside a class
+fn string.shout(): string { return super.shout() }
+print("a".shout())

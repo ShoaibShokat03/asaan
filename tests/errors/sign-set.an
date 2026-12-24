@@ -1,0 +1,5 @@
+// expect: Write only `+`. Then `+=` works too.
+class Money { 
+  cents: int
+  fn +=(other: Money) { }
+}

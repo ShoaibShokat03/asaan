@@ -5,8 +5,8 @@ On your PC, only you can see your website. To show it to the world, you need thr
 1. **A server:** a computer that is always on, with a public address. You can rent one. In this version it must run 64-bit Windows, such as
    Windows Server.
 2. **A name,** such as `example.com`. You rent it from a seller of domain names, and there you point it to the address of your server.
-3. **Caddy:** a free program that stands between the internet and your program. It does `https`, so that nobody can read along. Asaan has no
-   `https` of its own.
+3. **Caddy:** a free program that stands between the internet and your program. It does `https`, so that nobody can read along. Asaan can also
+   do [`https` itself](https.md), but then you must get the certificate. Caddy is easier.
 
 ```text
 visitor  --https-->  Caddy (ports 80 and 443)  --http-->  your program (port 8080)
@@ -70,4 +70,5 @@ Asaan makes pages, JSON and the files in `public` smaller with gzip before it se
 | The browser finds no such site | The name does not point to your server yet. This can take some hours |
 | Caddy cannot get a certificate | The ports 80 and 443 are closed, or the name points somewhere else |
 | A form gives status 403 | A proxy in between changed the name of the site (the `Host` header) |
+| Every visitor has the address `127.0.0.1` | Set [`TRUSTED_PROXY`](settings.md) to `127.0.0.1`, so that your program believes what Caddy says |
 | It works on the server but not outside | The firewall of the server or of the company where you rent it |

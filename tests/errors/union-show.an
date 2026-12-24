@@ -1,0 +1,4 @@
+// expect: `A | int` cannot be shown as text
+class A { x: int }
+let a: A | int = 5
+print("{a}")

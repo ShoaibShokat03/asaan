@@ -1,0 +1,134 @@
+// Values of one of several types, and functions with `yield`, in apis and in a page with JavaScript.
+enum Size {
+  small
+  big
+  fn numbers(): each int {
+    yield 1
+    yield 2
+  }
+}
+class Tree {
+  name: string
+  kids: [Tree]
+  fn all(): each string {
+    yield this.name
+    for kid in this.kids {
+      for name in kid.all() { yield name }
+    }
+  }
+}
+class Item {
+  id: int | string
+  note: string | int | null
+  size: Size | int
+}
+
+fn evens(to: int): each int {
+  var i = 0
+  while true {
+    i += 2
+    if i > to { return }
+    yield i
+  }
+}
+fn about(id: int | string): string {
+  return match id {
+    int => "number {id + 1}"
+    string => "text {id.upper()}"
+  }
+}
+fn letters(text: string): each string | int fails {
+  for letter in text.split("") {
+    if letter == "!" { fail "no !" }
+    yield letter
+    yield letter.length
+  }
+}
+fn firstEven(over: int): int {
+  for n in evens(1000) {
+    if n > over { return n }
+  }
+  return 0
+}
+
+api GET "/item/{id}" (id: string): Item allow public {
+  return Item(if id == "5" { 5 } else { id }, null, Size.big)
+}
+api POST "/item" (item: Item): string allow public {
+  let note = match item.note {
+    null => "none"
+    int(n) => "int {n}"
+    string(s) => "string {s}"
+  }
+  return "{about(item.id)}, {note}, {item.size is Size}"
+}
+api POST "/id" (id: int | string | null): int | string allow public {
+  if id == null { return "nothing" }
+  return id
+}
+api GET "/evens" (to: int): [int] allow public {
+  var all: [int] = []
+  for n in evens(to).take(1000) { all.add(n) }
+  return all
+}
+api GET "/letters" (text: string): string fails allow public {
+  var all = ""
+  for x in try letters(text) { all = "{all}{x}" }
+  return all
+}
+
+server fn swap(id: int | string): int | string | null allow public {
+  return match id {
+    int if id > 100 => null
+    int => "was {id}"
+    string => id.length
+  }
+}
+
+page "/" () allow public {
+  state id: int | string = 5
+  state back: int | string | null = "start"
+  state total = 0
+  state names = ""
+  let tree = Tree("a", [Tree("b", [Tree("c", [])]), Tree("d", [])])
+  fn twice(n: int): each int {
+    yield n
+    yield n
+  }
+  let given: int | string = "from the server"
+  text("id {about(id)}")
+  text("back {back ?? "null"}")
+  text("total {total}")
+  text("given {given}")
+  text("names {names}")
+  if id is int { text("it is a number") } else { text("it is text") }
+  button("number", onClick: () => id = 7)
+  button("text", onClick: () => id = "abc")
+  button("more", onClick: () => { if id is int { id += 1 } })
+  button("swap", onClick: async () => back = await swap(id) catch "failed")
+  button("sum", onClick: () => {
+    var sum = 0
+    for n in evens(6) { sum += n }
+    for n in evens(1000).take(2) { sum += n }
+    sum += firstEven(20)
+    total = sum
+  })
+  button("tree", onClick: () => {
+    var all = ""
+    for name in tree.all() { all = "{all}{name}" }
+    for n in Size.big.numbers() { all = "{all}{n}" }
+    for n in twice(4) { all = "{all}{n}" }
+    names = all
+  })
+  button("letters", onClick: () => {
+    var count = 0
+    try {
+      for x in try letters("ab!c") {
+        if x is string { count += 1 } else { count += x * 10 }
+      }
+    } catch err {
+      if err.message == "no !" { count += 100 }
+    }
+    total = count
+  })
+}

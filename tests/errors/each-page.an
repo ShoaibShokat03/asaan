@@ -1,0 +1,3 @@
+// expect: cannot be used directly in a `page`
+fn count(): each int { yield 1 }
+page "/" () allow public { for n in count() { text("{n}") } }

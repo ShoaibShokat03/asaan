@@ -1,0 +1,6 @@
+// expect: This `match` does not handle `int`
+let a: int | string = 1
+match a {
+  int if a > 1 => print("x")
+  string => print("y")
+}

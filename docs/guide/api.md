@@ -187,11 +187,11 @@ DELETE /people/7
 
 POST /people name=Ali
 400 application/json
-{"error":"`age` is missing"}
+{"error":"`age` is missing","fields":{"age":"This is missing"}}
 
 POST /people {"name": "Sara", "age": "25"}
 400 application/json
-{"error":"`age` must be a whole number"}
+{"error":"`age` must be a whole number, but it is text","fields":{"age":"`age` must be a whole number, but it is text"}}
 ```
 
 | Where an input comes from | When |
@@ -205,7 +205,7 @@ POST /people {"name": "Sara", "age": "25"}
 - Rules such as `name: string min 2 max 50` are checked for you. See [Rules for inputs](server.md#rules-for-inputs).
 - A file has the type `Upload`. See [Uploads](uploads.md).
 - In JSON, a number must be a number: `25`, not `"25"`. A `decimal` can also be text.
-- Inputs that you did not ask for are skipped.
+- An input that you did not ask for is skipped in a form or an address. In JSON it is a mistake, with status 400.
 - A checkbox sends `on`, which becomes `true`. When it is not checked, a browser sends nothing. So write `member: bool = false`.
 - An empty number field in a form counts as missing. An empty text is a real text, so check it: `if name.trim() == "" { ... }`.
 - One request can be at most 1 MB.

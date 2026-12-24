@@ -1,0 +1,94 @@
+class Bag {
+  var items: [Thing] = []
+}
+class Thing {
+  n: int
+  bag: Bag
+  fn ==(other: Thing): bool {
+    this.bag.items = []
+    return this.n == other.n
+  }
+  fn +(other: Thing): Thing {
+    this.bag.items = [Thing(9, this.bag)]
+    return Thing(this.n + other.n, this.bag)
+  }
+}
+class Holder { var t: Thing }
+class Node {
+  var next: Node?
+  name: string
+  fn <(other: Node): bool { return this.name.length < other.name.length }
+  fn ==(other: Node): bool { return this.name == other.name && this.next == other.next }
+}
+interface Num {
+  fn +(other: Num): Num
+  fn value(): int
+  fn -(): Num
+}
+class One implements Num {
+  n: int
+  fn value(): int { return this.n }
+  fn +(other: Num): Num { return One(this.n + other.value()) }
+  fn -(): Num { return One(-this.n) }
+}
+class Two implements Num {
+  fn value(): int { return 2 }
+  fn +(other: Num): Num { return One(2 + other.value()) }
+  fn -(): Num { return One(-2) }
+}
+class Animal {
+  name: string
+  fn ==(other: Animal): bool { return this.name == other.name }
+}
+class Dog extends Animal { age: int = 1 }
+class Cat extends Animal {
+  override fn ==(other: Animal): bool { return this.name2() }
+  fn name2(): bool { return true }
+}
+interface Any2 { fn hi(): int }
+class A implements Any2 {
+  x: int
+  fn hi(): int { return 1 }
+  fn ==(o: A): bool { return this.x == o.x }
+}
+class B implements Any2 {
+  x: int
+  fn hi(): int { return 1 }
+}
+fn big(): [Thing] { return [] }
+let bag = Bag()
+for i in 1..50 { bag.items.add(Thing(i, bag)) }
+let probe = Thing(100, bag)
+print(bag.items.contains(probe))
+print(bag.items.length)
+for i in 1..50 { bag.items.add(Thing(i, bag)) }
+print(bag.items.indexOf(probe) ?? -1)
+for i in 1..50 { bag.items.add(Thing(i, bag)) }
+print(bag.items == [Thing(1, bag), probe])
+bag.items = [Thing(1, bag)]
+bag.items[0] += Thing(4, bag)
+print(bag.items[0].n)
+print(bag.items[0] == bag.items[0])
+bag.items = [Thing(3, bag)]
+print(bag.items[0] == Thing(3, bag))
+let holder = Holder(Thing(1, bag))
+holder.t += Thing(2, bag)
+print(holder.t.n)
+let a = Node(null, "a")
+let b = Node(a, "b")
+a.next = b
+let c = Node(null, "a")
+print("{a == c} {a < b} {a <= b} {b > a}")
+var total: Num = One(1)
+total += Two()
+total = total + One(5) + Two()
+print("{total.value()} {(-total).value()} {(-(-total)).value()}")
+print("{Dog("x") == Animal("x")} {Animal("x") == Dog("y")} {Cat("a") == Dog("b")} {Dog("b") == Cat("a")}")
+print([Dog("x"), Animal("x"), Cat("x"), Dog("y")].unique().length)
+let mixed: [Any2] = [A(1), B(1), A(2)]
+print("{mixed.contains(A(1))} {mixed.contains(A(3))} {mixed.contains(B(1))} {mixed == [A(1), B(1), A(2)]}")
+let left: Any2? = A(1)
+print("{left == A(1)} {left == null}")
+let fs = [1, 2].map((n) => One(n) + Two())
+print(fs.map((f) => f.value()))
+bag.items = []

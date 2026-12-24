@@ -1,0 +1,28 @@
+// import { total as shopTotal }
+import { total as shopTotal, both as two, pair as twice, Thing as Part, Pack as Bag, Color as Paint,
+  Lost as Gone, Named as Titled, limit as most, Ids as Numbers, Others } from "./parts/many.an"
+import { Item as Thing2 } from "./parts/more/item.an"
+
+class Thing { size: int }
+class Own implements Titled { fn title(): string { return "own" } }
+class More extends Part { extra: int }
+
+fn total(a: int): int { return a * 100 }
+fn find(): Part fails { fail Gone("Not here", "shelf") }
+fn names(parts: [Part], bag: Bag<Part>, all: Others): string { return "{parts[0].name} {bag.item.name} {all[0].id}" }
+fn show<T: Titled>(t: T): string { return t.title() }
+
+print(total(2) + shopTotal(1, 2, 3))
+let (part, text) = two()
+print("{part.name} {text} {Thing(5).size}")
+let (one, _) = twice(4)
+print(one)
+print(Part.make().name)
+print(names([Part("x"), More("y", 1)], Bag(Part("z")), [Thing2(8)]))
+print(Paint.red)
+print(match Paint.blue { red => 1
+  blue => 2 })
+let ids: Numbers = [1, most]
+print(ids)
+print(show(Own()))
+find() catch err { if err is Gone { print(err.place) } }

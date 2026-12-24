@@ -36,6 +36,21 @@ page "/form" (from: string = "") allow public {
   </form>""")
 }
 page "/plain" () allow public { heading("Plain") }
+page "/boxes" (kind: [Color], id: [int] = [7]) allow public {
+  meta("author", "\"><script>{kind}")
+  meta("og:type", "article")
+  meta("og:image", if id == [7] { "/a b.png" } else { "javascript:alert(1)" })
+  headLink("alternate", to: "/ur?a=1&b=\"", language: "ur")
+  headLink("me", to: "javascript:alert(1)")
+  headLink(sizes: "32x32", to: "/i.png", rel: "icon")
+  text("{kind} {id}")
+  form(to: "/boxes") { checkboxes(label: "Colors", name: "kind", options: ["red", "green", "\"x"], values: sentAll("kind")) }
+  text(mistake("kind") ?? "")
+}
+api POST "/boxes" (kind: [Color] max 2, id: [int], price: [decimal]?, on: [bool] = [true]): string allow public { return "{kind} {id} {price == null} {on}" }
+api POST "/many" (names: [string], files: [Upload] max 2 only ".txt", more: [Upload]? only ".txt"): string allow public {
+  return "{names} {files.length} {more == null}"
+}
 api POST "/save" (title: string min 3 max 20, email: string email, password: string = "", phone: string?) fails allow public {
   if email == "used@example.com" { fail PublicError("This email is already used", field: "email") }
   if title == "nothing" { fail PublicError("Not today") }

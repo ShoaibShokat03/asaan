@@ -1,0 +1,6 @@
+// expect: `yield` can only be used in a function with `each`
+fn go(): each int {
+  [1, 2].map((x) => { yield x })
+  yield 1
+}
+for n in go() { print(n) }

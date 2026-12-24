@@ -65,7 +65,7 @@ static void check_socket(const Fn *fn) {
   const Type *bad = has_error(t) ? NULL : not_for_json(t);
   if (in->fallback || t->kind == TY_OPTIONAL) error_at(in->loc, "Remove the `?` or the default value.", "There is always a message, so it cannot be left out");
   else if (bad || (!has_error(t) && t->kind != TY_CLASS && t->kind != TY_LIST && t->kind != TY_MAP && t->kind != TY_ENUM && t->kind != TY_STRING))
-    error_at(in->loc, "Use `string`, or a class with the fields that you need.", "A socket cannot get `%s`", t->name);
+    error_at(in->loc, is_union(bad) ? union_json_help(bad) : "Use `string`, or a class with the fields that you need.", "A socket cannot get `%s`", t->name);
   else if (!has_error(t)) {
     if (t->kind != TY_STRING) can_come_from_json(t, in->loc);
     check_rules(in);

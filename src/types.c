@@ -38,7 +38,7 @@ static Type *find_or_add(Type want) {
   unsigned slot = (unsigned)((h * 0x9E3779B97F4A7C15u) >> 40) % TABLE_SIZE;
   for (struct Slot *s = table[slot]; s; s = s->next) {
     Type *t = s->type;
-    if (t->kind != want.kind || t->item != want.item || t->key != want.key || t->result != want.result || t->fails != want.fails || t->is_async != want.is_async || t->input_count != want.input_count) continue;
+    if (t->kind != want.kind || t->choices || t->item != want.item || t->key != want.key || t->result != want.result || t->fails != want.fails || t->is_async != want.is_async || t->input_count != want.input_count) continue;
     bool same = true;
     for (int k = 0; same && k < want.input_count; k++) same = t->inputs[k] == want.inputs[k];
     if (same) return t;
@@ -54,10 +54,14 @@ Type *map_of(Type *key, Type *item) {
 
 Type *set_of(Type *item) { return find_or_add((Type){.kind = TY_SET, .name = text_format("Set<%s>", item->name), .item = item}); }
 
+Type *each_of(Type *item) { return find_or_add((Type){.kind = TY_EACH, .name = text_format("each %s", item->name), .item = item}); }
+
 Type *optional_of(Type *item) {
   if (item->kind == TY_OPTIONAL || item->kind == TY_ERROR || item->kind == TY_NULL) return item;
-  return find_or_add((Type){.kind = TY_OPTIONAL, .name = text_format(item->kind == TY_FN ? "(%s)?" : "%s?", item->name), .item = item});
+  return find_or_add((Type){.kind = TY_OPTIONAL, .name = text_format(item->kind == TY_FN ? "(%s)?" : is_union(item) ? "%s | null" : "%s?", item->name), .item = item});
 }
+
+#include "union.h"
 
 static Type *any_fn_type(Type **inputs, int input_count, Type *result, bool fails, bool is_async) {
   Buf name = {0};
@@ -149,6 +153,8 @@ Type *shared_type(Type *a, Type *b) {
   if (a->kind == TY_ERROR || b->kind == TY_ERROR) return &type_error;
   if (fits_type(a, b)) return b;
   if (fits_type(b, a)) return a;
+  if (goes_into(a, b)) return b;
+  if (goes_into(b, a)) return a;
   if (a->kind == TY_NULL) return optional_of(b);
   if (b->kind == TY_NULL) return optional_of(a);
   if (a->kind == TY_OPTIONAL || b->kind == TY_OPTIONAL) {

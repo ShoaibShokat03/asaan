@@ -1,6 +1,8 @@
 // Counts memory, finds writes past the end, and can say "no memory" on purpose.
 // Include this before anything else. Used by the JSON and HTTP tests.
+#ifndef __APPLE__
 #include <malloc.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -88,6 +90,16 @@ static int change(char *text, int len, int room, const char *const *pieces, int 
 
 // Memory whose end touches a forbidden page, so that reading one byte too far crashes.
 #define EDGE 1048576
+#ifndef _WIN32
+#include <sys/mman.h>
+static char *edge_end(void) {
+  static char *end;
+  if (end) return end;
+  char *p = mmap(NULL, EDGE + 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (p == MAP_FAILED || mprotect(p + EDGE, 65536, PROT_NONE)) abort();
+  return end = p + EDGE;
+}
+#else
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *, size_t, unsigned long, unsigned long);
 static char *edge_end(void) {
   static char *end;
@@ -96,3 +108,4 @@ static char *edge_end(void) {
   if (!p || !VirtualAlloc(p, EDGE, 0x1000, 4)) abort();
   return end = p + EDGE;
 }
+#endif

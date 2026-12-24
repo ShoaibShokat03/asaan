@@ -100,7 +100,8 @@ true
 false
 ```
 
-`==` between two objects asks: is it the same object? To compare what is inside, compare the fields.
+`==` between two objects asks: is it the same object? To compare what is inside, compare the fields, or
+give the class its own `==`. A class can also have `+`, `<` and others: see [Signs for your own classes](signs.md).
 
 ## Private
 

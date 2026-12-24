@@ -1,2 +1,2 @@
-// expect: Expected `,` or `)`
+// expect: A name in ( ) has no type
 let (a: int, b) = 5

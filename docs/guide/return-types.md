@@ -27,8 +27,11 @@ This page is about functions. What an `api` sends to a browser or another progra
 | `fn f(): {string: int}` | a map |
 | `fn f(): Product` | an object of your class, or of a class that extends it |
 | `fn f(): Status` | a choice of your enum |
+| `fn f(): int \| string` | [one of several types](one-of-several.md) |
+| `fn f(): each int` | [values one by one](one-by-one.md), for a loop |
 | `fn f(): html` | a piece of a page |
 | `fn f(): fn(int): int` | a function |
+| `fn f(): (int, string)` | several values. See [below](#several-values-at-once) |
 | `fn f(): int fails` | a number, or an error |
 | `async fn f(): int` | a number, after waiting |
 | `async fn f(): int fails` | both. This order is fixed: type, then `fails` |
@@ -141,7 +144,88 @@ The other way round is allowed: you may call a function and not use what it give
 
 ## More than one value
 
-A function gives one value. Put values that belong together in a class, or use a list when they are all of the same kind:
+There are three ways to give back more than one value:
+
+- **Several values in `( )`**, when the caller takes them apart at once.
+- **A class**, when the values belong together, or when you keep them or send them.
+- **A list**, when they are all of the same kind, and you do not know how many there are.
+
+### Several values at once
+
+Write the types in `( )` after the inputs, and `return` the values in `( )`. The caller gives each value a name with
+`let ( )`:
+
+```js
+fn minMax(list: [int]): (int, int) {
+  var low = list[0]
+  var high = list[0]
+  for n in list {
+    if n < low { low = n }
+    if n > high { high = n }
+  }
+  return (low, high)
+}
+
+let (low, high) = minMax([5, 2, 9])
+print("{low} to {high}")
+
+let (_, top) = minMax([3, 8])
+print(top)
+```
+
+```output
+2 to 9
+8
+```
+
+- There can be 2 to 5 values. Each can have another type: `(int, string, [Product])`.
+- Write a name for each value, in the same order. `_` skips a value that you do not need.
+- With `var (a, b) = ...` the names can change.
+
+It works with errors and with waiting, like any other function:
+
+```js
+fn split(text: string): (string, int) fails {
+  let parts = text.split(":")
+  if parts.length != 2 { fail "Write it like: tea:3" }
+  return (parts[0], try int.parse(parts[1]))
+}
+
+let (name, count) = split("tea:3") catch ("nothing", 0)
+print("{count} x {name}")
+
+let (name2, count2) = split("tea") catch ("nothing", 0)
+print("{count2} x {name2}")
+```
+
+```output
+3 x tea
+0 x nothing
+```
+
+For waiting, write `let (a, b) = await load()`, or `try await load()`.
+
+You can only give such a result back or take it apart. This also works: `return minMax(list)`, in a function with the same
+types. You cannot keep the values together in one name, a field or a list:
+
+```js
+fn size(): (int, int) { return (3, 4) }
+let box = size()
+```
+
+```error
+Error: This gives 2 values, so it cannot be used as one value
+  in hello.an, line 2, column 11
+
+    2 | let box = size()
+      |           ^^^^^^
+
+  Help: Give each value a name: let (a, b) = size(). To keep them together, make a class.
+```
+
+An `api` and a `server fn` cannot give several values. Use a class there.
+
+### A class
 
 ```js
 class Bill {
@@ -169,4 +253,5 @@ print("{result.amount} + {result.tax}")
 | `fn f(): text`, `fn f(): str` | `fn f(): string` |
 | `fn f(): boolean` | `fn f(): bool` |
 | `fn f() fails: int` | `fn f(): int fails` |
-| `return a, b` | a class or a list |
+| `return a, b` | `return (a, b)` |
+| `let a, b = f()` | `let (a, b) = f()` |

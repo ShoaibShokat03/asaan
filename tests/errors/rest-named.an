@@ -1,0 +1,3 @@
+// expect: `...a` cannot be given by its name
+fn f(...a: int) { }
+f(a: [1])

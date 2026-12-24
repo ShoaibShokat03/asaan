@@ -1,5 +1,5 @@
 // Memory, text building, error messages, and the steps of compiling.
-#include "asaan.h"
+#include "packages.h"
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -178,7 +178,7 @@ static bool is_known_problem(Loc loc, bool is_warning) {
 }
 
 void warn_at(Loc loc, const char *help, const char *fmt, ...) {
-  if (is_known_problem(loc, true)) return;
+  if (is_known_problem(loc, true) || (file_of(loc.pos) && in_package(file_of(loc.pos)))) return; // the code of others
   if (++warning_count > 20) return;
   va_list args;
   va_start(args, fmt);
@@ -242,6 +242,7 @@ int add_file(const char *path, const char *name, const char *text, int len) {
 
 ReadImport read_import;
 const char *file_tip;
+int program_top;
 
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
   error_text = warning_text = (Buf){0};
@@ -258,6 +259,8 @@ bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
   if (setjmp(stop)) return false;
   const char *name = path + strlen(path);
   while (name > path && name[-1] != '/' && name[-1] != '\\') name--;
+  if (program_top && (size_t)program_top < strlen(path)) name = path + program_top;
+  packages_start();
   add_file(path, name, text, len);
   if (mode == MODE_FORMAT) return format(out), true;
   Program *program = last_program = parse();

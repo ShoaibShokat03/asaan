@@ -27,7 +27,8 @@ The visitor gets **all** mistakes at once, with status 400:
 
 - Text of only spaces counts as missing when it has `min` or `email`.
 - An empty field of a form is `null` for a type with `?`.
-- A form or an address can hold simple values, enums without data, and lists: `?tags=a&tags=b` for `tags: [string]`.
+- A form or an address can hold simple values, enums without data, and lists: `?tags=a&tags=b` for `tags: [string]`. See
+  [Many values with one name](forms.md#many-values-with-one-name).
 - Objects and maps must come as JSON.
 
 To show mistakes next to the fields of a form, see [Forms](forms.md#when-something-is-wrong).
@@ -155,3 +156,5 @@ In the browser: `new EventSource("/news/live").onmessage = event => show(event.d
 `/-health` answers `ok`. Programs that watch websites can ask this address.
 
 All settings, such as the port and the limits, are in [Settings of a website](settings.md).
+
+Your program can use `https` and HTTP/2 without another web server. See [HTTPS](https.md).

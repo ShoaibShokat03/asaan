@@ -5,7 +5,7 @@ typedef struct {
   const char *code;         // an_server_...
   const char *inputs[3];    // the letter is the type: s string, i int, r rows, p Pdf
   int needed;
-  char result;              // s string, o string or null, 0 nothing
+  char result;              // s string, o string or null, l list of string, 0 nothing
   bool page_only, api_only;
   const char *usage;
 } ServerCall;
@@ -21,6 +21,7 @@ static const ServerCall server_calls[] = {
   {"messages", "send", "send_message", {"s:room", "s:text"}, 2, 0, false, false, "messages.send(\"news\", \"Hello\")"},
   {NULL, "mistake", "mistake", {"s:input"}, 0, 'o', true, false, "mistake(\"title\"), or: mistake()"},
   {NULL, "sent", "sent", {"s:input"}, 1, 'o', true, false, "sent(\"title\")"},
+  {NULL, "sentAll", "sent_all", {"s:input"}, 1, 'l', true, false, "sentAll(\"colors\")"},
   {"cookie", "get", "cookie_get", {"s:name"}, 1, 'o', false, false, "cookie.get(\"color\")"},
   {"cookie", "set", "cookie_set", {"s:name", "s:value", "i:days"}, 2, 0, false, false, "cookie.set(\"color\", \"blue\", days: 30)"},
   {"cookie", "remove", "cookie_remove", {"s:name"}, 1, 0, false, false, "cookie.remove(\"color\")"},
@@ -71,7 +72,7 @@ static Type *check_rows(Node *n) {
 // `n` is a call, or a member such as cookie.get("color").
 static Type *check_server(Node *n, const char *group) {
   const ServerCall *call = find_server_call(group, n->name);
-  Type *result = call && call->result == 's' ? &type_string : call && call->result ? optional_of(&type_string) : &type_nothing;
+  Type *result = call && call->result == 's' ? &type_string : call && call->result == 'l' ? list_of(&type_string) : call && call->result ? optional_of(&type_string) : &type_nothing;
   if (!call) {
     Buf all = {0};
     for (int i = 0; i < SERVER_CALL_COUNT; i++)
@@ -125,6 +126,7 @@ static Type *check_server(Node *n, const char *group) {
     fn->shows_mistakes = true;
   }
   if (!strcmp(call->code, "send_pdf")) uses_std = uses_pdf = true, can_fail(n, "`sendPdf`");
+  if (call->result == 'l') n->declared = result;
   n->kind = N_SERVER;
   n->item_count = count;
   n->arg_count = 0;
@@ -226,14 +228,15 @@ static void check_route_input(const Route *r, const Input *in, bool in_path) {
   if (has_error(t)) return;
   check_rules(in);
   if (is_text_input(plain(t))) return;
-  if (is_upload(plain(t)) || (t->kind == TY_LIST && is_upload(t->item))) {
+  Type *many = plain(t)->kind == TY_LIST ? plain(t)->item : NULL; // name=a&name=b
+  if (is_upload(plain(t)) || (many && is_upload(many))) {
     if (in_path || !strcmp(r->method, "GET")) error_at(in->loc, "Use an `api POST`, and a form with enctype=\"multipart/form-data\".", "A file cannot be sent in an address");
     return;
   }
   const Type *bad = not_for_json(t);
-  if (bad) error_at(in->loc, bad->kind == TY_BYTES ? "For a file from a form, use: photo: Upload. Its content is photo.bytes" : "Use values, lists, maps, classes and enums.", "An input cannot be `%s`", bad->name);
+  if (bad) error_at(in->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "For a file from a form, use: photo: Upload. Its content is photo.bytes" : "Use values, lists, maps, classes and enums.", "An input cannot be `%s`", bad->name);
   else if (in_path) error_at(in->loc, "Use bool, int, float, decimal, string, or an enum without data.", "`%s` is in the path, so it cannot be `%s`", in->name, t->name);
-  else if (t->kind == TY_LIST && is_text_input(t->item)) return;
+  else if (many && is_text_input(many)) return;
   else if (!strcmp(r->method, "GET")) error_at(in->loc, "Use an `api POST` that gets JSON.", "`%s` cannot be written in an address", t->name);
   else can_come_from_json(t, in->loc);
 }

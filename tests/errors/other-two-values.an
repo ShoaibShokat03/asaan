@@ -1,4 +1,4 @@
-// expect: use a list or a class
+// expect: write: return (a, b)
 fn f(): int {
   return 1, 2
 }

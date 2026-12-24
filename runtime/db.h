@@ -9,7 +9,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 
-#if !defined(_WIN32) || !defined(_WIN64)
+#if defined(_WIN32) && !defined(_WIN64)
 #error "The database layer works only on 64-bit Windows for now"
 #endif
 
@@ -703,13 +703,18 @@ static bool an_db_parse_address(const an_str *url, const an_str *password, an_db
 
 // ---------- Loading a library ----------
 
+typedef struct { const char *name; size_t offset; } an_db_symbol;
+
+#ifndef _WIN32
+#include "posix_db.h"
+#else
+typedef wchar_t an_db_letter;
+#define AN_DB_NAME(name) L##name
 // Own names for these Windows functions, so that windows.h can be included too.
 void *__stdcall an_db_win_load(const wchar_t *, void *, unsigned long) __asm__("LoadLibraryExW");
 void *__stdcall an_db_win_find(void *, const char *) __asm__("GetProcAddress");
 int __stdcall an_db_win_free(void *) __asm__("FreeLibrary");
 int __stdcall an_db_win_utf8(unsigned, unsigned long, const wchar_t *, int, char *, int, const char *, int *) __asm__("WideCharToMultiByte");
-
-typedef struct { const char *name; size_t offset; } an_db_symbol;
 
 // Never looks in the current folder or in PATH, where someone could put a false library.
 static void *an_db_load(const wchar_t *const *names, const wchar_t *path_setting, const char *what, an_db_error *e) {
@@ -727,6 +732,7 @@ static void *an_db_load(const wchar_t *const *names, const wchar_t *path_setting
   else if (!lib) an_db_fail(e, AN_DB_BAD_USE, "%s was not found", what);
   return lib;
 }
+#endif
 
 static bool an_db_find_all(void *lib, void *api, const an_db_symbol *symbols, int count, const char *what, an_db_error *e) {
   for (int i = 0; i < count; i++) {
@@ -794,6 +800,12 @@ static an_db *an_db_open(const an_str *url, const an_str *password, an_db_error 
   return db;
 }
 
+#ifndef _WIN32
+static an_str *an_db_env(const char *name) {
+  const char *value = getenv(name);
+  return an_system_text(value ? value : "");
+}
+#else
 static an_str *an_db_env(const wchar_t *name) {
   const wchar_t *w = _wgetenv(name);
   int n = w ? an_db_win_utf8(65001, 0, w, -1, NULL, 0, NULL, NULL) : 0;
@@ -803,10 +815,11 @@ static an_str *an_db_env(const wchar_t *name) {
   s->len = n - 1;
   return s;
 }
+#endif
 
 // Uses the settings DATABASE_URL and DATABASE_PASSWORD.
 static an_db *an_db_open_env(an_db_error *e) {
-  an_str *url = an_db_env(L"DATABASE_URL"), *password = an_db_env(L"DATABASE_PASSWORD");
+  an_str *url = an_db_env(AN_DB_NAME("DATABASE_URL")), *password = an_db_env(AN_DB_NAME("DATABASE_PASSWORD"));
   an_db *db = an_db_open(url, password, e);
   an_db_wipe(url->data, (size_t)url->len);
   an_db_wipe(password->data, (size_t)password->len);

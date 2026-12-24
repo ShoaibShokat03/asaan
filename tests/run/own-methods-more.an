@@ -1,0 +1,85 @@
+error Gone { id: int }
+fn Gone.say(): string { return "gone {this.id} {this.message}" }
+fn int.next(by: int = 2.double()): int { return this + by }
+fn int.double(): int { return this * 2 }
+fn [string].longest(): string? {
+  if this.length == 0 { return null }
+  return this.sort((s) => 0 - s.length).get(0)
+}
+fn string.later(): string {
+  let f = () => "{this}?"
+  fn inner(): string { return "{this} {f()}" }
+  return inner()
+}
+class V {
+  x: int
+  fn +(o: V): V { return V(this.x + o.x) }
+  fn <(o: V): bool { return this.x < o.x }
+  fn ==(o: V): bool { return this.x == o.x }
+  fn *(o: decimal): V { return V(this.x + int(math.round(o))) }
+  fn /(o: string?): string { return o ?? "none" }
+  fn sum(): V { return this + this + V(1) }
+  fn %(o: fn(int): int): int { return o(this.x) }
+}
+fn largest<T>(items: [T]): T {
+  var best = items[0]
+  for i in items { if i > best { best = i } }
+  return best
+}
+fn both<T>(a: T, b: T): bool { return a == b }
+enum E {
+  one(v: V)
+  two
+}
+fn find(id: int): V fails { if id == 0 { fail Gone("no", id: 5) }
+  return V(id) }
+fn go() fails {
+  print((try find(2) + try find(3)).x)
+  print((try find(0) + try find(3)).x)
+}
+fn main() {
+  print(5.next())
+  print(5.next(by: 1).double().next())
+  print(["a", "bbb"].longest() ?? "-")
+  let none: [string] = []
+  print(none.longest()?.later() ?? "-")
+  print(1)
+  print("w".later())
+  print(V(2).sum().x)
+  print((V(2) * 1.5).x)
+  print((V(2) * 4).x)
+  print("{V(1) / "x"} {V(1) / null}")
+  print(V(4) % (n) => n * 3)
+  print(largest([V(1), V(7), V(3)]).x)
+  print(largest([1, 9, 3]))
+  print("{both(V(1), V(1))} {both([V(1)], [V(1)])} {both(E.one(V(1)), E.one(V(1)))}")
+  try { go() } catch err { if err is Gone { print(err.say()) } }
+  let v = V(5)
+  let w = v with { x: 6 }
+  print("{v < w} {w == V(6)} {v + w == V(11) && v < w || false}")
+  let m = match E.one(v) {
+    one(x) if x > V(4) => "big"
+    one(x) => "small"
+    two => "two"
+  }
+  print(m)
+  var list = [v, w]
+  for i, x in list { list[i] = x + V(i) }
+  print(list.map((x) => x.x))
+  let f = (a: V, b: V) => a + b
+  print(f(v, w).x)
+  var o: V? = null
+  o = v + w
+  print((o + v).x)
+  let maybe: V? = if v < w { v } else { null }
+  print((maybe ?? w) == v)
+  print((-3).double())
+  let z = v +
+    w
+  print(z.x)
+}
+test "signs" {
+  expect(V(1) + V(2) == V(3))
+  expect(V(1) < V(2))
+  expect("a".later() != "")
+}

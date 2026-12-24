@@ -1,0 +1,3 @@
+// expect: never gives a value
+fn count(): each int { print("x") }
+for n in count() { print(n) }

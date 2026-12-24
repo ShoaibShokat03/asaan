@@ -1,4 +1,4 @@
-// expect: `...` can only be used inside a list or a map
+// expect: `...` can only be used inside a list, a map or the ( ) of a call
 fn main() {
   let a = [1]
   let b = ...a

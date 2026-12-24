@@ -1,0 +1,145 @@
+# Builds Asaan on Linux and macOS and runs the tests. It starts by itself only for branches with a name like
+# test-something, and by hand on the page "Actions".
+name: test
+on:
+  push:
+    branches: ['test-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false # one computer with a problem does not stop the others
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-latest }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel } # another kind of machine, for when the first has no place
+          - { name: linux-clang, os: ubuntu-latest, cc: clang }
+          - { name: linux-sanitize, os: ubuntu-latest, sanitize: true }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CC: ${{ matrix.cc || 'cc' }}
+      JOBS: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: About this computer
+        run: sh tests/port/about.sh
+
+      - name: Get the libraries for pictures
+        continue-on-error: true
+        run: |
+          if [ "$(uname)" = Darwin ]; then brew install jpeg-turbo libpng openssl@3
+          else sudo apt-get update -qq && sudo apt-get install -y -qq libturbojpeg libpng16-16
+          fi 2>&1 | tail -n 5
+
+      - name: Prepare the checks of the C compiler
+        if: matrix.sanitize
+        run: |
+          mkdir -p build
+          printf '#!/bin/sh\nexec /usr/bin/cc "$@" -g -fsanitize=address,undefined -fno-omit-frame-pointer\n' > build/cc-sanitize
+          chmod +x build/cc-sanitize
+          {
+            echo "EXTRA_FLAGS=-g -fsanitize=address,undefined -fno-omit-frame-pointer"
+            echo "ASAAN_CC=$PWD/build/cc-sanitize"
+            echo "ASAAN_SANITIZED=1"
+            echo "ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0"
+            echo "UBSAN_OPTIONS=print_stacktrace=0"
+          } >> "$GITHUB_ENV"
+
+      - name: Use the other C compiler for the programs too
+        if: matrix.cc
+        run: echo "ASAAN_CC=$(command -v "$CC")" >> "$GITHUB_ENV"
+
+      - name: Build
+        id: build
+        run: |
+          sh ./build.sh 2>&1 | tee build.log
+          exit "${PIPESTATUS[0]}"
+
+      # When one step fails, the next ones still run: one run must teach as much as possible.
+      - name: The smallest program
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          echo 'print("Hello")' > build/hello.an
+          build/asaan version
+          build/asaan run build/hello.an
+          build/asaan build build/hello.an
+          ls -l build/hello && build/hello
+
+      - name: Install it in a folder
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./install.sh "$PWD/build/installed" && cd / && "$GITHUB_WORKSPACE/build/installed/asaan" version
+
+      - name: "Tests: run"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh run
+
+      - name: "Tests: samples"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh samples visit
+
+      - name: "Tests: checks"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh checks
+
+      - name: "Tests: warnings"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh warnings
+
+      - name: "Tests: errors"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh errors
+
+      - name: "Tests: crashes"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh crashes
+
+      - name: "Tests: asaan dev"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh dev
+
+      - name: "Tests: parts of the runtime"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh parts
+
+      - name: "Tests: a whole website"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh website
+
+      - name: "Tests: https"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh https
+
+      - name: "Tests: pictures"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh pictures
+
+      - name: "Tests: the guide"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh guide
+
+      - name: Keep the logs of the failing tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.name }}
+          path: |
+            build.log
+            build/test-log/
+          retention-days: 7
+          if-no-files-found: ignore

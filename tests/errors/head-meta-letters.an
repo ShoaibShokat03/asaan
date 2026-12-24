@@ -1,0 +1,2 @@
+// expect: This is not a name for `meta`
+page "/" () allow public { meta("a\" http-equiv=\"refresh", "a") }

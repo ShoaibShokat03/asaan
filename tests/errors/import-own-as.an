@@ -1,0 +1,3 @@
+// expect: is a function of `string`, and keeps its name
+import { shout as yell } from "./own-shout/text.an"
+print("a".yell())

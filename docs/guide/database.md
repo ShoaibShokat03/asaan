@@ -54,9 +54,9 @@ starts.
 | `userId: references users` | the id of a row in the table `users`. The database refuses an id that does not exist |
 
 - Only fields with something special need a line. The others are saved too.
-- A text that is longer than `max` is an error that stays private, so the visitor only sees "Something went wrong". Check the length yourself
-  first, and use `PublicError` with a clear message.
-- Fields can be `string`, `int`, `float`, `decimal` and `bool`, also with `?`. Lists, objects, enums and private fields cannot be saved.
+- A text that is longer than `max` is refused. The visitor sees which input is too long, with status 400.
+- Fields can be `string`, `int`, `float`, `decimal`, `bool` and [`time`](time.md), also with `?`. Enums, lists, maps and objects can be saved too: lists,
+  maps and objects are kept as JSON. Private fields and `bytes` cannot be saved.
 - In the database, `createdAt` is called `created_at`. Use that name in SQL.
 - A class has one table.
 
@@ -121,7 +121,7 @@ ok    all calls
 
 For simple things you need no whole command:
 
-```js
+```js check
 class Bill {
   id: int
   title: string
@@ -174,7 +174,7 @@ update notes set done = {true} where id = {id}     change
 delete from notes where id = {id}                  remove
 ```
 
-An `update` or `delete` without `where` changes **every** row.
+An `update` or `delete` without `where` does not compile, because it would change **every** row. When you want that, write `where 1 = 1`.
 
 ## Values are always safe
 
@@ -410,7 +410,7 @@ Code for MySQL and PostgreSQL is in Asaan, but it was not tested on a real serve
 ## Limits
 
 - `begin` and `commit` in SQL are refused. Use `db.transaction`.
-- A field can be a simple value, an enum, a [`time`](time.md) or a list. [`bytes`](files.md#files-that-are-not-text) are not possible: save them in a file.
+- [`bytes`](files.md#files-that-are-not-text) are not possible in a field: save them in a file.
 - Rows that belong to one user are explained in [Logins](logins.md#rows-that-belong-to-someone).
 
 ## Common mistakes

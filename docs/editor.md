@@ -45,6 +45,7 @@ plain text on stderr. There are at most 20 errors. A mistake such as an open bra
 
 - Lines and characters are counted from 0, in UTF-16, as JavaScript does.
 - One message is answered at a time, in order. Nothing is written to stdout except messages.
+- When there is an `asaan.json` in the folder of the file, or above it, that is the folder of the program. Without it, it is the folder of the file.
 - Imports are read from the open files first, and then from the disk. A file that is not saved yet cannot import.
 - Warnings have severity 2, and errors have severity 1. Warnings are shown only when the open file has no errors.
 - A mistake in an imported file is shown at the `import` line, and at its own line in its own file, also when that file

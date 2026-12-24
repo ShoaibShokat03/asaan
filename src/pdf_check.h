@@ -11,9 +11,21 @@ PDF_FIELD(used, type_int);
 PDF_FIELD(pages, type_int);
 PDF_FIELD(line, type_int);
 PDF_FIELD(y, type_float);
-static Field *pdf_fields[] = {&pdf_title, &pdf_content, &pdf_starts, &pdf_problem, &pdf_used, &pdf_pages, &pdf_line, &pdf_y}; // the same as an_pdf in runtime/pdf.h
+PDF_FIELD(files, type_nothing); // a list of texts, see start_pdf_class
+PDF_FIELD(slots, type_string);
+PDF_FIELD(signs, type_string);
+PDF_FIELD(index, type_string);
+PDF_FIELD(letters, type_string);
+PDF_FIELD(own, type_int);
+PDF_FIELD(ownBold, type_int);
+PDF_FIELD(slotCount, type_int);
+PDF_FIELD(signCount, type_int);
+PDF_FIELD(letterCount, type_int);
+static Field *pdf_fields[] = {&pdf_title, &pdf_content, &pdf_starts, &pdf_problem, &pdf_used, &pdf_pages, &pdf_line, &pdf_y, &pdf_files, &pdf_slots, &pdf_signs, &pdf_index, &pdf_letters,
+                             &pdf_own, &pdf_ownBold, &pdf_slotCount, &pdf_signCount, &pdf_letterCount}; // the same as an_pdf in runtime/pdf.h
 
 static void start_pdf_class(void) {
+  pdf_files.type = list_of(&type_string);
   pdf_class = (Class){.name = "Pdf", .fields = pdf_fields, .field_count = sizeof pdf_fields / sizeof *pdf_fields, .order = 2};
   pdf_class.type = named_type("Pdf", (Loc){0, 1}, JSON_FILE);
   pdf_class.type->kind = TY_CLASS;
@@ -42,6 +54,7 @@ static const PdfCall pdf_calls[] = { // in the order of MORE_PDF_...
   {"line", {NULL}, 0, "doc.line()"},
   {"space", {"n:points"}, 1, "doc.space(10)"},
   {"newPage", {NULL}, 0, "doc.newPage()"},
+  {"font", {"s:path", "s:bold"}, 1, "try await doc.font(\"fonts/My.ttf\"), or: try await doc.font(\"fonts/My.ttf\", bold: \"fonts/My-Bold.ttf\")"},
   {"save", {"s:path"}, 1, "try await doc.save(\"invoice.pdf\")"},
   {"toBytes", {NULL}, 0, "let data = try doc.toBytes()"},
 };
@@ -54,11 +67,11 @@ static Type *check_pdf_part(Node *n) {
     check_args_only(n);
     if (awaited == n) awaited = NULL;
     fail_seen = true;
-    error_at(n->loc2, best ? text_format("Did you mean `%s`?", best) : "A `Pdf` has: heading, text, table, line, space, newPage, save and toBytes.", "`Pdf` has nothing called `%s`", n->name);
+    error_at(n->loc2, best ? text_format("Did you mean `%s`?", best) : "A `Pdf` has: heading, text, table, line, space, newPage, font, save and toBytes.", "`Pdf` has nothing called `%s`", n->name);
     return &type_error;
   }
   const PdfCall *call = &pdf_calls[k];
-  bool save = !strcmp(call->name, "save"), bytes = !strcmp(call->name, "toBytes"), right = n->kind == N_METHOD && !n->flag && !n->declared;
+  bool font = !strcmp(call->name, "font"), save = font || !strcmp(call->name, "save"), bytes = !strcmp(call->name, "toBytes"), right = n->kind == N_METHOD && !n->flag && !n->declared;
   int most = 0;
   while (most < 4 && call->inputs[most]) most++;
   Arg *given = mem(sizeof *given * 4);
@@ -78,7 +91,7 @@ static Type *check_pdf_part(Node *n) {
   }
   n->args = given;
   n->arg_count = most;
-  if (save) takes_time(n, "save");
+  if (save) takes_time(n, call->name);
   for (int i = 0; i < most; i++) {
     if (!given[i].value) continue;
     char type = *call->inputs[i];
@@ -88,6 +101,6 @@ static Type *check_pdf_part(Node *n) {
     } else check_arg(n, i, type == 's' ? &type_string : type == 'b' ? &type_bool : type == 'h' ? list_of(&type_string) : list_of(list_of(&type_string)));
   }
   uses_std = uses_pdf = true;
-  if (save || bytes) can_fail(n, save ? "`save`" : "`toBytes`");
+  if (save || bytes) can_fail(n, font ? "`font`" : save ? "`save`" : "`toBytes`");
   return more(n, (MoreCall)(MORE_PDF_HEADING + k), bytes ? &type_bytes : &type_nothing);
 }

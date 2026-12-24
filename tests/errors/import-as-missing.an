@@ -1,0 +1,2 @@
+// expect: has nothing called `nope`
+import { nope as x } from "./parts/lib.an"

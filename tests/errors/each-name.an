@@ -1,0 +1,3 @@
+// expect: one by one, so it is not a value
+fn count(): each int { yield 1 }
+let c = count

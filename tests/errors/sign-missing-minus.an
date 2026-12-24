@@ -1,0 +1,3 @@
+// expect: `Money` has no `-`
+class Money { cents: int }
+print((-Money(1)).cents)

@@ -1,6 +1,7 @@
-// asaan new, asaan format and asaan check --json.
+// asaan new, asaan format, asaan check --json, and the commands for packages.
 #include "editor.h"
 #include "tools.h"
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -12,7 +13,7 @@
 #include <sys/stat.h>
 #endif
 
-extern const char website_text[], accounts_text[], api_text[], program_text[]; // made by tools/embed.c
+extern const char website_text[], accounts_text[], api_text[], program_text[], package_text[]; // made by tools/embed.c
 
 // Only makes new files. It never writes over one that is there.
 static FILE *open_new(const char *path) {
@@ -33,9 +34,9 @@ static void write_new(const char *folder, const char *name, const char *text) {
 }
 
 static int new_project(const char *name, const char *kind) {
-  bool program = !strcmp(kind, "program"), api = !strcmp(kind, "api"), login = !strcmp(kind, "login");
+  bool program = !strcmp(kind, "program"), api = !strcmp(kind, "api"), login = !strcmp(kind, "login"), package = !strcmp(kind, "package");
   static const char *const devices[] = {"con", "prn", "aux", "nul", "com", "lpt"};
-  if (!program && !api && !login && strcmp(kind, "website")) stop("Choose website, login, api or program, not ", kind);
+  if (!program && !api && !login && !package && strcmp(kind, "website")) stop("Choose website, login, api, program or package, not ", kind);
   size_t len = strlen(name);
   bool ok = len && len <= 100;
   for (const char *c = name; *c; c++) ok = ok && ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '_' || (*c == '-' && c != name));
@@ -43,9 +44,22 @@ static int new_project(const char *name, const char *kind) {
   for (size_t i = 0; i < sizeof devices / sizeof *devices; i++)
     if (len >= 3 && (name[0] | 32) == devices[i][0] && (name[1] | 32) == devices[i][1] && (name[2] | 32) == devices[i][2] && (i < 4 ? len == 3 : len == 4 && name[3] >= '0' && name[3] <= '9'))
       stop("Windows does not allow this name: ", name);
+  if (package && !package_name_ok(name, len)) stop("The name of a package starts with a small letter, and has small letters, digits, - and _. This is not a good name: ", name);
   if (!make_folder(name)) stop("This folder already exists, or it cannot be made: ", name);
+  if (package) {
+    write_new(name, text_format("%s" LANG_EXT, name), package_text);
+    write_new(name, PROJECT_FILE, text_format("{\n  \"name\": \"%s\",\n  \"version\": \"1.0.0\",\n  \"packages\": {}\n}\n", name));
+    write_new(name, "README.md", text_format("# %s\n\n```js\nimport { greeting } from \"%s\"\n\nprint(greeting(\"Ali\"))\n```\n", name, name));
+    write_new(name, ".gitignore", "packages/\n*.exe\n");
+    printf("Made the folder %s\n\nTry its tests:\n  cd %s\n  " LANG " test %s" LANG_EXT "\n\nUse it in another program on this computer:\n  " LANG " add ../%s\n", name, name, name, name);
+    return 0;
+  }
   write_new(name, "main" LANG_EXT, program ? program_text : api ? api_text : login ? text_format("// A website with %s", accounts_text + strlen("// Sample 12: ")) : website_text);
-  write_new(name, ".gitignore", "# Private settings, saved data and finished programs\n.env\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n*.exe\n");
+  write_new(name, ".gitignore", "# Private settings, saved data and finished programs\n.env\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n*.exe\n"
+#ifndef _WIN32
+    "/main\n"
+#endif
+    "\n# `asaan install` gets these again\npackages/\n");
   if (!program && !api && !login) write_new(name, ".env", "# Settings of this computer. The program reads them with env(\"SITE_NAME\"). Do not share this file.\nSITE_NAME=\"My notes\"\n");
   printf("Made the folder %s\n\nNow write:\n  cd %s\n  " LANG " %s main" LANG_EXT "\n", name, name, program ? "run" : "dev");
   if (!program) puts("\nThen open the address that it shows in your browser.");
@@ -67,6 +81,8 @@ static bool replace_file(const char *path, const Buf *text) {
   if (!ok) remove_file(next);
   return ok;
 }
+
+#include "packages_install.h"
 
 static int format_files(int count, char **paths, bool only_check) {
   int result = 0;
@@ -133,7 +149,10 @@ static int check_json(const char *path) {
 bool run_tool(int argc, char **argv, int *code) {
   const char *command = argv[1];
   if (!strcmp(command, "new") && (argc == 3 || argc == 4)) *code = new_project(argv[2], argc == 4 ? argv[3] : "website");
-  else if (!strcmp(command, "dev") && argc == 3) *code = dev(argv[2]);
+  else if (argc == 3 ? !strcmp(command, "add") || !strcmp(command, "remove") || !strcmp(command, "update") : argc == 2 && (!strcmp(command, "install") || !strcmp(command, "update") || !strcmp(command, "packages")))
+    *code = package_command(command, argc == 3 ? argv[2] : NULL);
+  else if (!strcmp(command, "dev") && argc == 3 && strcmp(argv[2], "--https")) *code = dev(argv[2], false);
+  else if (!strcmp(command, "dev") && argc == 4 && (!strcmp(argv[2], "--https") || !strcmp(argv[3], "--https"))) *code = dev(argv[strcmp(argv[2], "--https") ? 2 : 3], true);
   else if (!strcmp(command, "lsp") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "--stdio")))) *code = language_server();
   else if (!strcmp(command, "format") && argc >= 4 && !strcmp(argv[2], "--check")) *code = format_files(argc - 3, argv + 3, true);
   else if (!strcmp(command, "format") && argc >= 4 && !strcmp(argv[argc - 1], "--check")) *code = format_files(argc - 3, argv + 2, true);

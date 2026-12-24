@@ -3,9 +3,23 @@ doc.heading("Invoice 12")
 doc.text("For Sara", bold: true, align: "right")
 doc.table(["Item", "Price"], [["Pen", "2.50"], ["Book", "10.00"]])
 let data = try doc.toBytes()
-print(data.length > 1000)
-let bad = Pdf("سلام")
-bad.text("Hello س")
+print(data.length > 1000 && data.length < 5000)
+
+// Urdu and Arabic, with a font of this computer
+fn list(names: [string]): Pdf {
+  let made = Pdf("قیمتوں کی فہرست")
+  made.heading("قیمتوں کی فہرست")
+  made.text("پاکستان 23 مارچ 2026 (Lahore) ۱۲۳", size: 16)
+  made.text("السَّلَامُ عَلَيْكُمْ", bold: true, align: "center")
+  made.table(["نام", "Price"], names.map((n) => [n, "2.50"]))
+  return made
+}
+let urdu = try list(["قلم", "کتاب", "بڑا بستہ"]).toBytes()
+print(urdu.length > data.length)
+
+// This way of writing cannot be shown yet
+let bad = Pdf("नमस्ते")
+bad.text("Hello न")
 let none = bad.toBytes() catch err {
   print(err.message)
   return

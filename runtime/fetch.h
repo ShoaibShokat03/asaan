@@ -11,8 +11,6 @@
 #include <wincrypt.h>
 #include <security.h>
 #include <schannel.h>
-#else
-#error "Add HTTPS for this system here"
 #endif
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -51,9 +49,11 @@ static bool an_fetch_failed(an_fetch_error *e, an_fetch_kind kind, const char *m
 #define AN_FETCH_NO_MEMORY "There is not enough memory to ask the other server"
 #define AN_FETCH_BROKEN "The connection to the other server broke"
 
+#ifdef _WIN32
 // Not in every version of the headers.
 int WSAAPI GetAddrInfoExCancel(LPHANDLE);
 int WSAAPI GetAddrInfoExOverlappedResult(LPOVERLAPPED);
+#endif
 
 // ---------- Addresses ----------
 
@@ -151,6 +151,12 @@ static bool an_net_public(const struct sockaddr *a) {
 
 // ---------- Connections ----------
 
+#ifndef _WIN32
+struct an_fetch_conn;
+static bool an_fetch_put(struct an_fetch_conn *c, const char *data, int64_t len, int64_t until);
+static int an_fetch_more(struct an_fetch_conn *c, int64_t until);
+#include "posix_fetch.h"
+#else
 #define AN_FETCH_ROOM 33000 // two of the largest TLS records
 typedef struct {
   an_net net;
@@ -209,6 +215,7 @@ static void an_net_ask_once(an_net s) {
   DWORD n;
   WSAIoctl(s, 0x98000011 /* SIO_TCP_INITIAL_RTO */, &want, sizeof want, NULL, 0, &n, NULL, NULL);
 }
+#endif
 
 static bool an_fetch_connect(an_fetch_conn *c, bool public_only, int64_t until, an_fetch_error *e) {
   c->wait_ms = (int)(until - an_net_ms() > 0 ? until - an_net_ms() : 0);
@@ -228,7 +235,7 @@ static bool an_fetch_connect(an_fetch_conn *c, bool public_only, int64_t until, 
     if (i + 1 < c->count) an_net_ask_once(c->net);
     int code = connect(c->net, to, to->sa_family == AF_INET6 ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in));
     if (code && WSAGetLastError() != WSAEWOULDBLOCK) continue;
-    int size = sizeof code;
+    socklen_t size = sizeof code;
     BOOL yes = 1;
     if (!(an_wait_net(c->net, POLLOUT, stop) & POLLOUT) || getsockopt(c->net, SOL_SOCKET, SO_ERROR, (char *)&code, &size) || code) continue;
     setsockopt(c->net, IPPROTO_TCP, TCP_NODELAY, (const char *)&yes, sizeof yes);
@@ -265,6 +272,7 @@ static int an_fetch_more(an_fetch_conn *c, int64_t until) {
 
 // ---------- HTTPS ----------
 
+#ifdef _WIN32
 static void an_fetch_keep_extra(an_fetch_conn *c, int extra) {
   memmove(c->in, c->in + c->in_len - extra, (size_t)extra);
   c->in_len = extra;
@@ -370,6 +378,7 @@ static int an_fetch_read(an_fetch_conn *c, int64_t until) {
     need = !c->in_len;
   }
 }
+#endif
 
 // ---------- One question ----------
 

@@ -1,0 +1,8 @@
+// test.sh runs this with a server on this computer whose certificate nobody signed, and with a real website.
+for address in program.args {
+  let reply = await http.get(address, timeoutMs: 20000) catch err {
+    print("error: {err.message}")
+    continue
+  }
+  print("status {reply.status}, {if reply.text.length > 100 { "long" } else { "short" }}")
+}

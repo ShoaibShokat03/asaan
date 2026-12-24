@@ -1,0 +1,5 @@
+// expect: Write only `<`. Then `>`, `<=` and `>=` work too.
+class Money { 
+  cents: int
+  fn >(other: Money): bool { return true }
+}

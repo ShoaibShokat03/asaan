@@ -1,0 +1,2 @@
+// expect: `...` comes before the name
+fn f(a...: int) { }

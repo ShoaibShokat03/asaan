@@ -60,6 +60,8 @@ const ScreenPart screen_parts[] = {
    {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
   {"radio", "radio(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
    {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
+  {"checkboxes", "checkboxes(label: \"With\", name: \"extras\", options: [\"Milk\", \"Sugar\"])", 0, 0, NULL,
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), {"values", PART_TEXTS, false, NULL, NULL}, FLAG("disabled"), BIND}},
   {"checkbox", "checkbox(label: \"I agree\", name: \"agree\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("required"), FLAG("disabled"), BIND}},
   {"switch", "switch(label: \"Send me news\", name: \"news\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("disabled"), BIND}},
   // The page
@@ -440,7 +442,7 @@ static void check_drop(Node *f, Type *dragged) {
   check_event(f, fn_type(inputs, 1, &type_nothing, false));
 }
 
-static void check_input(const PartInput *in, Arg *a, bool checked) {
+static void check_input(const PartInput *in, Arg *a, Type *bound) {
   if (in->kind == PART_KEY) {
     static Type *key[] = {&type_string};
     check_event(a->value, fn_type(key, 1, &type_nothing, false));
@@ -458,7 +460,7 @@ static void check_input(const PartInput *in, Arg *a, bool checked) {
     return;
   }
   if (in->kind == PART_BIND) {
-    check_bind(a->value, checked ? &type_bool : &type_string);
+    check_bind(a->value, bound);
     return;
   }
   check_as(a->value, input_type(in->kind));
@@ -499,7 +501,7 @@ void check_screen_part(Node *n) {
     if (at >= 0) {
       a->input = at;
       given[at] = true;
-      check_input(&part->inputs[at], a, find_input(part, "checked") >= 0);
+      check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 ? list_of(&type_string) : &type_string);
     } else if (!strcmp(a->name, "style")) {
       check_style_name(&classes, a->value);
     } else if (is_look(a->name)) {

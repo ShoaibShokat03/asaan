@@ -1,0 +1,11 @@
+{
+  "name": "samples",
+  "version": "1.0.0",
+  "packages": {
+    "prices": {
+      "from": "./31-prices",
+      "version": "1.0.0",
+      "sha256": "51e59d2a2fb0fe031b77ef8ccecf861dfa05657b719b6d8a32aebbc17a197e92"
+    }
+  }
+}

@@ -5,6 +5,20 @@
 #ifdef AN_DEV
 #include "http.h"
 
+#ifdef _WIN32
+#define AN_DEV_NAME() _wgetenv(L"ASAAN_DEV")
+#define AN_DEV_OPEN(name, how) _wfopen(name, L##how)
+typedef wchar_t an_dev_letter;
+#define AN_DEV_LENGTH wcslen
+#define AN_DEV_PORT(to, name) wcscat(wcscpy(to, name), L".port")
+#else
+#define AN_DEV_NAME() getenv("ASAAN_DEV")
+#define AN_DEV_OPEN(name, how) fopen(name, how)
+typedef char an_dev_letter;
+#define AN_DEV_LENGTH strlen
+#define AN_DEV_PORT(to, name) strcat(strcpy(to, name), ".port")
+#endif
+
 static const char an_dev_script[] =
   "(function(){var mine=document.currentScript.src.split('?')[1],box=null,key='asaan-build';"
   "function show(text){if(!text){if(box){box.remove();box=null}return}"
@@ -31,11 +45,11 @@ static void an_dev_put_script(an_buf *b) {
 // Without the setting PORT, the first free port from 8080 is used. It stays the same after every build,
 // because `asaan dev` keeps it in a file, so that the open page finds the website again.
 static an_http_server *an_dev_listen(const char *host, long *port, const an_http_limits *limits, an_http_handler handler, void *data, const char **reason) {
-  const wchar_t *state = _wgetenv(L"ASAAN_DEV");
-  wchar_t name[1000] = L"";
+  const an_dev_letter *state = AN_DEV_NAME();
+  an_dev_letter name[1000] = {0};
   int kept = 0;
-  if (state && wcslen(state) < 900) wcscat(wcscpy(name, state), L".port");
-  FILE *f = *name ? _wfopen(name, L"r") : NULL;
+  if (state && AN_DEV_LENGTH(state) < 900) AN_DEV_PORT(name, state);
+  FILE *f = *name ? AN_DEV_OPEN(name, "r") : NULL;
   if (f && fscanf(f, "%d", &kept) != 1) kept = 0;
   if (f) fclose(f);
   an_http_server *server = NULL;
@@ -45,7 +59,7 @@ static an_http_server *an_dev_listen(const char *host, long *port, const an_http
     if ((server = an_http_listen(host, 8080 + i, limits, handler, data, i ? &other : reason))) *port = 8080 + i;
   if (!server) return NULL;
   if (*port != kept && *port != 8080) printf("Port 8080 is used by another program, so this website uses port %ld.\n", *port);
-  f = *name ? _wfopen(name, L"w") : NULL;
+  f = *name ? AN_DEV_OPEN(name, "w") : NULL;
   if (f) fprintf(f, "%ld", *port), fclose(f);
   return server;
 }
@@ -58,8 +72,8 @@ static bool an_dev_answer(const an_http_request *r, an_http_response *out) {
     return true;
   }
   if (!an_view_is(path, "/-asaan/state")) return false;
-  const wchar_t *name = _wgetenv(L"ASAAN_DEV");
-  FILE *f = name ? _wfopen(name, L"rb") : NULL;
+  const an_dev_letter *name = AN_DEV_NAME();
+  FILE *f = name ? AN_DEV_OPEN(name, "rb") : NULL;
   an_buf b = {0};
   char part[4096];
   an_put_c(&b, "{\"build\":\"");

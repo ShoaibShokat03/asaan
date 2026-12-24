@@ -1,0 +1,2 @@
+// expect: Only a normal `fn` can take any number of inputs
+server fn f(...a: int): int allow public { return 1 }

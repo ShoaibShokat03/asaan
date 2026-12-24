@@ -25,7 +25,7 @@ static bool is_sql_value(Type *t) { return is_simple_value(t) || is_simple_enum(
 // Can this be one column? Lists, maps, classes and enums are saved as JSON.
 static bool fits_column(Type *t, Loc loc) {
   if (is_simple_value(plain(t))) return true;
-  if (plain(t)->kind == TY_SET) return false;
+  if (plain(t)->kind == TY_SET || is_union(plain(t))) return false;
   if (not_for_json(plain(t)) || !can_come_from_json(plain(t), loc)) return false;
   return uses_json = true;
 }
@@ -45,7 +45,7 @@ static bool fits_database(Class *c, Loc loc) {
     const Field *f = c->fields[i];
     if (has_error(f->type)) return false;
     if (f->is_private || !fits_column(f->type, loc)) {
-      error_at(loc, f->is_private ? NULL : plain(f->type)->kind == TY_BYTES ? BYTES_IN_DATABASE : plain(f->type)->kind == TY_SET ? "A set cannot be saved. Keep a list in the class, and make a set of it when you need one: Set(list)" : "Use fields of type bool, int, float, decimal, time or string. Lists, maps, classes and enums are saved as JSON.",
+      error_at(loc, f->is_private ? NULL : plain(f->type)->kind == TY_BYTES ? BYTES_IN_DATABASE : is_union(plain(f->type)) ? "A column of a table has one type. Make a field with `?` for each type, or an enum that holds data." : plain(f->type)->kind == TY_SET ? "A set cannot be saved. Keep a list in the class, and make a set of it when you need one: Set(list)" : "Use fields of type bool, int, float, decimal, time or string. Lists, maps, classes and enums are saved as JSON.",
                f->is_private ? "`%s` cannot be used with the database, because its field `%s` is private" : "`%s` cannot be used with the database, because of the type of its field `%s`", c->name, f->name);
       return false;
     }

@@ -146,6 +146,7 @@ if user == null { fail PublicError("This link is too old. Ask for a new one") }
 
 ## On a real server
 
-- Browsers keep the login cookies only over HTTPS, or on `http://localhost`. Put an HTTPS server in front.
+- Browsers keep the login cookies only over HTTPS, or on `http://localhost`. See [HTTPS](guide/https.md)
+  and [Going online](guide/online.md).
 - Set `TRUSTED_PROXIES=1` when exactly one such server is in front. Then the limit on wrong tries counts each visitor.
-- Asaan makes its own tables `asaan_sessions`, `asaan_tokens`, `asaan_keys` and `asaan_user_tokens`. They hold no passwords and no usable cookies.
+- Asaan makes its own tables `asaan_sessions`, `asaan_user_tokens`, `asaan_keys` and `asaan_codes`. They hold no passwords and no usable cookies.

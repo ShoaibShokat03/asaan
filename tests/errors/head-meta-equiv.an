@@ -1,0 +1,2 @@
+// expect: `meta` is not used correctly
+page "/" () allow public { meta(property: "og:type", content: "article") }

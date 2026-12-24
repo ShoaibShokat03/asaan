@@ -1,0 +1,3 @@
+// expect: cannot be used as one value
+fn f(): (int, int) { return (1, 2) }
+let g = () => f()

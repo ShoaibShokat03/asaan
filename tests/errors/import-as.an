@@ -1,2 +1,3 @@
-// expect: cannot be changed
+// expect: `shut` already exists on line 3
 import { open as shut } from "./parts/lib.an"
+fn shut() { }

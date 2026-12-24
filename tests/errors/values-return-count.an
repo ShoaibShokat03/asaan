@@ -1,0 +1,2 @@
+// expect: This must be 2 values, but it is 3
+fn f(): (int, int) { return (1, 2, 3) }

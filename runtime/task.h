@@ -115,8 +115,9 @@ static char *an_fiber_stack_end(void) {
 
 // Jumps back up the same stack. NULL means: only restore the registers, and do not walk the stack.
 #define AN_SAVE_PLACE(place) _setjmp(place, NULL)
+#define AN_GO_BACK(place) longjmp(place, 1)
 #else
-#error "Add the calls for this system here"
+#include "posix_task.h"
 #endif
 
 // ---------- The records ----------
@@ -287,7 +288,7 @@ static _Noreturn void an_quit(void) {
   an_failure_object = NULL;
   an_task_now->stopped = true;
   an_task_now->root->memory.untidy = true;
-  longjmp(an_task_now->base, 1);
+  AN_GO_BACK(an_task_now->base);
 }
 
 // an_stop comes here for a mistake inside a request: the whole request ends, and nothing else.

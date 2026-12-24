@@ -1,0 +1,4 @@
+// expect: `int.twice` already exists on line 2
+fn int.twice(): int { return this * 2 }
+fn int.twice(): int { return this + this }
+print(2.twice())

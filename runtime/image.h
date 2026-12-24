@@ -22,6 +22,7 @@ typedef struct { // the same as the class that the compiler writes
   double x, y, w, h;
 } an_picture;
 
+#ifdef _WIN32
 // ---------- Declarations of GDI+ ----------
 
 typedef struct { UINT32 version; void *debug; BOOL no_thread, no_codecs; } an_gdip_start;
@@ -99,6 +100,7 @@ static bool an_gdip_ready(void) {
   ReleaseSRWLockExclusive(&an_gdip_lock);
   return ready;
 }
+#endif
 
 // ---------- Looking at the file itself ----------
 
@@ -184,6 +186,10 @@ static void an_image_job_free(void *data) {
   free(j);
 }
 
+#ifndef _WIN32
+#include "posix_image.h"
+#else
+#define AN_IMAGE_NOTHING "This Windows cannot work with pictures: gdiplus.dll is missing"
 // Of a png only the parts that make the picture. Others can hold packed text that becomes very big.
 static an_stream_com *an_image_stream(const unsigned char *p, int64_t len) {
   if (!an_image_is_png(p, len)) return an_gdip.make_stream(p, (UINT)len);
@@ -280,6 +286,8 @@ static an_image_result an_image_do(an_image_job *j) {
   return r;
 }
 
+#endif
+
 static void an_image_work(void *data) {
   an_image_job *j = data;
   bool big = (int64_t)j->file_w * j->file_h > AN_IMAGE_BIG || (j->save && j->width * j->height > AN_IMAGE_BIG);
@@ -296,7 +304,7 @@ static void an_image_fail(const char *kind, const char *message, int line) { an_
 static bool an_image_run(an_image_job *j, int line) {
   static const char *const messages[] = {[AN_IMAGE_OTHER] = "This is not a jpg or png picture", [AN_IMAGE_BROKEN] = "This picture is broken or not complete",
     [AN_IMAGE_BIG_FILE] = "This picture is too big. The limit is 50 MB", [AN_IMAGE_BIG_SIZE] = "This picture is too big. The limit is 50 million dots (width x height), and 30000 for one side",
-    [AN_IMAGE_NO_GDIP] = "This Windows cannot work with pictures: gdiplus.dll is missing", [AN_IMAGE_MEMORY] = "There is not enough memory for this picture"};
+    [AN_IMAGE_NO_GDIP] = AN_IMAGE_NOTHING, [AN_IMAGE_MEMORY] = "There is not enough memory for this picture"};
   j->result = an_image_look(j->data, j->len, &j->file_w, &j->file_h);
   if (j->result == AN_IMAGE_GOOD) {
 #ifdef AN_TASK_H

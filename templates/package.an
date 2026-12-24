@@ -1,0 +1,13 @@
+// A small package. What has `export` can be used by others: import { greeting } from "..."
+// Try it with `asaan test`. The tests stay here: nobody who uses the package runs them.
+
+export fn greeting(name: string): string {
+  return "Hello {clean(name)}"
+}
+
+// No `export`: only this file can use it.
+fn clean(name: string): string { return name.trim() }
+
+test "the name is clean" {
+  expect(greeting(" Ali ") == "Hello Ali")
+}

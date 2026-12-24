@@ -27,6 +27,9 @@ static bool an_std_fail(an_std_error *e, an_std_problem kind, const char *messag
 
 // ---------- File names ----------
 
+#ifndef _WIN32
+#include "posix_files.h"
+#else
 #define AN_PATH_MOST 32000              // letters in a whole path, as Windows allows
 #define AN_FILE_MOST ((int64_t)256 << 20) // bytes in one file that is read or written as a whole
 
@@ -413,6 +416,7 @@ static void an_file_work(void *data) {
     case AN_FILE_MAKE: an_file_do_make(j); break;
   }
 }
+#endif
 
 // ---------- Files, as the program sees them ----------
 
@@ -423,6 +427,9 @@ static an_file_job *an_file_run(an_file_what what, const an_str *path, const an_
   an_file_job *j = AN_SYS(calloc(1, sizeof *j), NULL);
   if (!j) return an_std_fail(e, AN_STD_SERVER, AN_STD_NO_MEMORY, NULL), NULL;
   j->what = what;
+#ifndef _WIN32
+  bool ok = an_file_paths(j, path, base, e);
+#else
   wchar_t *name = an_file_name(path, base != NULL, e), *folder = NULL;
   bool ok = name != NULL;
   if (ok && base) {
@@ -437,13 +444,14 @@ static an_file_job *an_file_run(an_file_what what, const an_str *path, const an_
       else _snwprintf(j->path, room, here ? L"%ls" : j->base[wcslen(j->base) - 1] == '\\' ? L"%ls%ls" : L"%ls\\%ls", j->base, name);
     }
   } else if (ok) ok = (j->path = an_file_full(name, e)) != NULL;
+  free(name);
+  free(folder);
+#endif
   if (ok && data) {
     j->data = AN_SYS(malloc((size_t)data->len + 1), NULL);
     if (!j->data) ok = an_std_fail(e, AN_STD_SERVER, AN_STD_NO_MEMORY, NULL);
     else memcpy(j->data, data->data, (size_t)(j->len = data->len));
   }
-  free(name);
-  free(folder);
 #ifdef AN_TASK_H
   // A cancelled task does not come back from the wait, and the worker's memory has no other owner.
   an_end *end = ok && an_task_now ? an_on_end(an_file_job_free, j) : NULL;
@@ -554,7 +562,11 @@ static bool an_file_list(const an_str *path, const an_str *base, an_names *out, 
 // the program runs, and these files in it cannot be used: names that start with a dot, such as
 // .env, and code, programs and databases. `~` is refused because Windows gives files a second, short name.
 static bool an_visitor_file_ok(const an_str *path) {
-  static const char *const closed[] = {"an", "db", "db-wal", "db-shm", "db-journal", "sqlite", "sqlite3", "exe", "dll", "com", "scr", "bat", "cmd", "ps1", "vbs", "lnk"};
+  static const char *const closed[] = {"an", "db", "db-wal", "db-shm", "db-journal", "sqlite", "sqlite3", "exe", "dll", "com", "scr", "bat", "cmd", "ps1", "vbs", "lnk"
+#ifndef _WIN32
+    , "so", "dylib", "sh"
+#endif
+  };
   const char *p = path->data, *end = p + path->len;
   while (p < end) {
     const char *part = p, *dot = NULL;
@@ -767,6 +779,19 @@ static void an_env_start(void) {
 // env("NAME") and env.secret("NAME"): a new text, or NULL. The system comes before the .env file, so that
 // a server can have its own settings.
 static an_str *an_env(const an_str *name) {
+#ifndef _WIN32
+  char plain[201];
+  if (name->len < 1 || name->len > 200) return NULL;
+  for (int i = 0; i < name->len; i++) if (!an_env_letter(plain[i] = name->data[i], i == 0)) return NULL;
+  plain[name->len] = 0;
+  const char *found = getenv(plain);
+  if (found) return an_system_text(found);
+  an_str *kept = an_settings_find(&an_env_file, name->data, name->len);
+  if (!kept) return NULL;
+  an_str *out = an_new_text(kept->len);
+  memcpy(out->data, kept->data, (size_t)kept->len);
+  return out;
+#else
   wchar_t w[201], small[512], *big = NULL, *value = small;
   int n = 0;
   if (name->len < 1 || name->len > 200) return NULL;
@@ -798,6 +823,7 @@ static an_str *an_env(const an_str *name) {
   if (big) an_wipe(big, len * sizeof *big);
   free(big);
   return out;
+#endif
 }
 
 // ---------- Time ----------

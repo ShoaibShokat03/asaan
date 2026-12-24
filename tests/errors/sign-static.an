@@ -1,0 +1,5 @@
+// expect: A function with the name `+` cannot be `static`
+class Money { 
+  cents: int
+  static fn +(a: Money): Money { return a }
+}

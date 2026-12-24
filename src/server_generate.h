@@ -5,7 +5,7 @@ static Value call_server(Node *n) {
   for (int i = 0; i < n->item_count; i++) values[i] = value(n->items[i]);
   bool gives = n->type->kind != TY_NOTHING;
   const char *name = new_name();
-  if (gives) EMIT("an_str *%s = ", name);
+  if (gives) EMIT("%s%s = ", c_type(n->type), name);
   EMIT("an_server_%s(", n->name);
   if (n->declared) EMIT("%s, ", type_ref(n->declared));
   for (int i = 0; i < n->item_count; i++) EMIT("%s, ", values[i].c);

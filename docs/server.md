@@ -27,6 +27,8 @@ api POST "/order" (name: string min 2 max 50, email: string email, items: [Item]
 | `email` | an email address | | |
 
 - Text of only spaces counts as missing when it has `min` or `email`.
+- `tags: [string] max 5` gets all values with this name: checked boxes, `<select multiple>` and `?tags=a&tags=b`. Nothing sent is an
+  empty list. A form or address has at most 1000 values. `sentAll("tags")` gives them back after a mistake.
 - Classes, maps and enums with data must come as JSON. Unknown names in the JSON are refused too.
 - An address or a form can hold simple values, enums without data, and lists: `?tags=a&tags=b` for `tags: [string]`.
 - An empty field of a form is `null` for a type with `?`.
@@ -338,7 +340,8 @@ Ctrl+C, or closing the window, stops the website cleanly: it takes no new visito
 
 ## HTTPS
 
-Asaan does not do HTTPS itself. Put [Caddy](https://caddyserver.com) in front: it gets the certificate for you.
+Asaan can do HTTPS and HTTP/2 itself, with `HTTPS_CERT` and `HTTPS_KEY`: see [HTTPS without another program](guide/https.md).
+Or put [Caddy](https://caddyserver.com) in front: it gets the certificate for you.
 Its file `Caddyfile` needs only this:
 
 ```text

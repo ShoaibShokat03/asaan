@@ -1,0 +1,7 @@
+// expect: This must be `Money`, but it is `int`
+class Money { 
+  cents: int
+  fn +(other: Money): int { return this.cents }
+}
+var m = Money(1)
+m += Money(2)

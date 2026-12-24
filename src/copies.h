@@ -10,7 +10,7 @@ static const Node *not_constant(const Node *n) {
   if (!n) return NULL;
   switch (n->kind) {
     case N_INT: case N_FLOAT: case N_BOOL: case N_NULL: case N_TEXT: case N_NAME: return NULL;
-    case N_STRING: case N_NEGATE: case N_NOT: case N_BINARY: case N_LIST: case N_MAP: case N_SPREAD: break;
+    case N_STRING: case N_NEGATE: case N_NOT: case N_BINARY: case N_LIST: case N_MAP: case N_SPREAD: case N_MANY: break;
     case N_CALL:
       if (strcmp(n->name, "Set") || find_fn(n->name) || find_class(n->name)) return n;
       break;
@@ -88,6 +88,7 @@ static Limits *limits; // not checked yet
 static int limit_count, limit_cap;
 
 static Class *copy_class(Class *c, Type *t);
+static void prepare_class(Class *c);
 
 static bool check_limits(const Limits *l) {
   bool good = true;
@@ -137,6 +138,7 @@ static Type *swap_type(Type *t) {
       for (int i = 0; i < swapping.count; i++) if (swapping.params[i].type == t) return swapping.given[i];
       return t;
     case TY_LIST: made = list_of(swap_type(t->item)); break;
+    case TY_EACH: made = each_of(swap_type(t->item)); break;
     case TY_OPTIONAL: made = optional_of(swap_type(t->item)); break;
     case TY_MAP:
       made = map_of(swap_type(t->key), swap_type(t->item));
@@ -149,7 +151,18 @@ static Type *swap_type(Type *t) {
       if (!made->loc.len) made->loc = swapping.loc;
       break;
     case TY_FN: made = t->is_async ? async_fn_type(inputs, t->input_count, swap_type(t->result), t->fails) : fn_type(inputs, t->input_count, swap_type(t->result), t->fails); break;
-    case TY_GENERIC: made = real_class(generic_type(t->base, swapping.loc, t->file, inputs, t->input_count)); break;
+    case TY_GENERIC:
+      if (!strcmp(t->base, MANY_BASE)) {
+        int before = program->class_count;
+        made = many_of(program, inputs, t->input_count, swapping.loc);
+        if (classes_ready && program->class_count > before) prepare_class(made->class);
+        break;
+      }
+      made = real_class(generic_type(t->base, swapping.loc, t->file, inputs, t->input_count)); break;
+    case TY_ENUM: // int | T
+      made = union_of(inputs, t->input_count);
+      if (classes_ready) check_union(plain(made), swapping.loc);
+      break;
     default: return t;
   }
   return made;
@@ -262,6 +275,7 @@ static void compare_types(const Type *wanted, Type *is, const Param *params, Typ
       for (int i = 0; i < is->input_count; i++) compare_types(wanted->inputs[i], is->inputs[i], params, given, count);
     return;
   }
+  if (is_union(wanted)) { compare_union(wanted, is, params, given, count); return; }
   if (wanted->kind != is->kind) return;
   compare_types(wanted->item, is->item, params, given, count);
   compare_types(wanted->key, is->key, params, given, count);
@@ -296,7 +310,7 @@ static Type **types_for(Node *n, const char *name, const Param *params, int coun
     for (int i = 0; i < n->arg_count; i++) {
       Arg *arg = &n->args[i];
       Node *value = arg->value;
-      const Input *in = !arg->name && i < input_count ? &inputs[i] : NULL;
+      const Input *in = arg->is_packed ? &inputs[input_count - 1] : !arg->name && i < input_count ? &inputs[i] : NULL;
       for (int k = 0; arg->name && k < input_count; k++) if (!strcmp(inputs[k].name, arg->name)) in = &inputs[k];
       if (!in || arg->checked || (value->kind == N_LAMBDA) != (round == 1) || all_known(in->type, params, given, count)) continue;
       if (is_empty(value)) continue;
@@ -327,6 +341,7 @@ static Type **types_for(Node *n, const char *name, const Param *params, int coun
 }
 
 static Fn *fn_for_call(Node *n, Fn *fn) {
+  pack_rest(n, fn);
   Type **given = types_for(n, fn->name, fn->params, fn->param_count, fn->inputs, fn->input_count);
   if (!given) return NULL;
   return check_limits(&(Limits){fn->params, fn->param_count, given, n->loc}) ? fn_with(fn, given, n->loc) : NULL;

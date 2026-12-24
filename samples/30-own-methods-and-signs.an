@@ -1,0 +1,41 @@
+// Sample 30: your own functions on ready types, and signs such as `+` for a class.
+
+// Call it on a text: "hi".shout()
+fn string.shout(): string { return "{this.upper()}!" }
+
+// Call it on a list of prices: prices.total()
+fn [Money].total(): Money {
+  var sum = Money(0)
+  for price in this { sum += price }
+  return sum
+}
+
+class Money {
+  cents: int
+
+  fn +(other: Money): Money { return Money(this.cents + other.cents) }
+  fn *(times: int): Money { return Money(this.cents * times) }
+  fn -(): Money { return Money(-this.cents) }
+
+  // `!=` works too
+  fn ==(other: Money): bool { return this.cents == other.cents }
+
+  // `>`, `<=` and `>=` work too
+  fn <(other: Money): bool { return this.cents < other.cents }
+
+  fn text(): string { return "Rs {this.cents.asMoney()}" }
+}
+
+fn int.asMoney(): string { return "{decimal(this) / 100}" }
+
+fn main() {
+  print("welcome".shout())
+  let pen = Money(150)
+  let book = Money(1250)
+  let bill = [pen * 3, book]
+  print(bill.total().text())
+  print((-pen).text())
+  if book > pen { print("The book costs more") }
+  print(pen * 2 == Money(300))
+  print(bill.contains(Money(450)))
+}

@@ -86,6 +86,19 @@ print(double(4))
 You write the types of the inputs and the result. In return, Asaan finds mistakes before the program runs. A function does not see names outside
 it, and a short function cannot change them. See [Functions](functions.md).
 
+`function sum(...numbers)` works too, with a type: `fn sum(...numbers: int): int`. Call it with `sum(1, 2)` or `sum(...list)`.
+For `return [low, high]` and `const [low, high] = f()`, write:
+
+```js
+fn ends(list: [int]): (int, int) { return (list[0], list[list.length - 1]) }
+let (first, last) = ends([4, 5, 6])
+print("{first} {last}")
+```
+
+```output
+4 6
+```
+
 ## Lists
 
 ```javascript
@@ -299,7 +312,7 @@ export fn total() { }
 import { total } from "./shop.an"
 ```
 
-See [More than one file](imports.md). Packages from npm cannot be used in Asaan code. A finished `.js` file for the browser can: see
+`import { total as shopTotal }` works too. See [More than one file](imports.md). Asaan has its own [packages](packages.md). Packages from npm cannot be used in Asaan code. A finished `.js` file for the browser can: see
 [Raw JavaScript](#raw-javascript).
 
 # The browser
@@ -473,7 +486,7 @@ GET /
 0 seconds
 ```
 
-There is one word, `sleep`, for both. `setTimeout` is `await sleep(3000)` and then the next line.
+There is one word, `sleep`, for both. For something that repeats, [`timer`](keys-and-timers.md#every-second-timer) is shorter. `setTimeout` is `await sleep(3000)` and then the next line.
 
 ## `fetch` to your own server
 
@@ -671,6 +684,8 @@ The page tells the browser to run only files of your own website. So text from a
 | `addEventListener("click", ...)` | `onClick:` |
 | `addEventListener("submit", ...)` | `onSubmit:` |
 | `input.value` | `bind:` |
+| `string \| number` in TypeScript | [`string \| int`](one-of-several.md), with `is` or `match` |
+| `function*` with `yield` | a [`fn` with the result `each int`](one-by-one.md) |
 | `setTimeout` | `await sleep(1000)` |
 | `setInterval` | [`timer 1000 { }`](keys-and-timers.md#every-second-timer), or `sleep` in a `while` |
 | `keydown`, dragging | [`onKey`, `draggable` and `onDrop`](keys-and-timers.md) |

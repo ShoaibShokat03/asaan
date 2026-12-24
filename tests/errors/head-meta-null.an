@@ -1,0 +1,2 @@
+// expect: This must be `string`, but it may be `null`
+page "/" (x: string?) allow public { meta("author", x) }

@@ -97,9 +97,59 @@ POST /order name=Ali&count=two&size=l
 | `type="number"` | `int`, or `decimal` for prices |
 | a number that may stay empty | `int?` or `decimal?` |
 | `type="checkbox"` | `bool = false`. Do not give it a `value` |
-| `select`, radio buttons | `string`. Check that it is one of your choices |
+| `select`, radio buttons | `string`. Check that it is one of your choices. Or an [`enum`](enums.md): then Asaan checks it |
+| many checkboxes with one `name`, `<select multiple>` | a list, such as `[string]`. See below |
+| `type="file"` | `Upload`. See [Uploads](uploads.md) |
 
-Not possible yet: uploading files, and many values with the same name, such as a list of checkboxes. Only the first value is read.
+## Many values with one name
+
+With checkboxes, a visitor can choose more than one thing. Give them all the same `name`, each with its own `value`. The input is a list:
+
+```js website
+page "/" () allow public {
+  raw(html"""
+    <form method="post" action="/tea">
+      <label><input type="checkbox" name="extras" value="milk"> Milk</label>
+      <label><input type="checkbox" name="extras" value="sugar"> Sugar</label>
+      <label><input type="checkbox" name="extras" value="lemon"> Lemon</label>
+      <label>Days
+        <select name="days" multiple>
+          <option value="1">Monday</option>
+          <option value="2">Tuesday</option>
+        </select>
+      </label>
+      <button>Order</button>
+    </form>
+    """)
+}
+
+api POST "/tea" (extras: [string] max 5, days: [int]): string allow public {
+  return "extras: {extras}, days: {days}"
+}
+```
+
+```visit
+POST /tea extras=milk&extras=lemon&days=2
+200 application/json
+"extras: [\"milk\", \"lemon\"], days: [2]"
+
+POST /tea days=1
+200 application/json
+"extras: [], days: [1]"
+
+POST /tea days=1&days=two
+400 text/html
+`days` must be a whole number
+```
+
+- When nothing is checked, the browser sends nothing. Then the list is empty.
+- The list can hold `string`, `int`, `decimal`, `float`, `bool`, `time` or an enum. One wrong value refuses the whole form.
+- `max 5` allows at most 5 values. `min 1` means that the visitor must choose something.
+- A visitor can send any text. So use an enum, or check that each value is one of your choices.
+- It works the same in an address: `/?tag=red&tag=blue` for `page "/" (tag: [string])`.
+- A form can have at most 1000 values in all.
+
+Without HTML, the ready part [`checkboxes`](design.md#inputs) makes such a group.
 
 ## A search form
 
@@ -189,6 +239,7 @@ api POST "/join" (email: string email) fails allow public {
 - `mistake("email")` is the message for this field. `mistake()` is a message that belongs to no field.
 - `email: string email` checks by itself that it is an email address. See [Rules for inputs](server.md#rules-for-inputs).
 - `sent` never gives back a password.
+- `sentAll("extras")` gives all values with this name, as a `[string]`. Use it for a group of checkboxes.
 
 To show a message while the visitor types, use a [live screen](live-screens.md#a-form). For a form without HTML, see [Design](design.md#inputs). For files, see
 [Uploads](uploads.md).

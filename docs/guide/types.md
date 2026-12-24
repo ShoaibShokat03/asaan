@@ -27,6 +27,7 @@ Ali 25 19.99 true
 | `[int]` | a list of `int` | `[1, 2, 3]` | [Lists](lists.md) |
 | `{string: int}` | a map from text to `int` | `{ "Ali": 30 }` | [Maps](maps.md) |
 | `string?` | text, or nothing | `null` | [Null](null.md) |
+| `int \| string` | one of several types | `5`, `"a-2"` | [One of several types](one-of-several.md) |
 | `fn(int): string` | a function | `(n) => "{n}"` | [Functions](functions.md#functions-as-values) |
 | `time` | a date with a time | `time.now()` | [Time](time.md) |
 | `html` | safe HTML for a page | `html"<b>Hi</b>"` | [HTML](html.md) |

@@ -1,0 +1,5 @@
+// expect: `+` needs one input: the value on its right side
+class Money { 
+  cents: int
+  fn +(a: Money, b: Money): Money { return a }
+}

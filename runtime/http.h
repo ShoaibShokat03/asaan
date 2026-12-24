@@ -1,5 +1,5 @@
-// An HTTP/1.1 server. One thread waits for all connections at once, and every request runs in its own
-// task, so slow visitors and slow handlers do not hold up the others. HTTPS is not included: put a trusted HTTPS server in front.
+// An HTTP/1.1 and HTTP/2 server. One thread waits for all connections at once, and every request runs in its own
+// task, so slow visitors and slow handlers do not hold up the others. HTTPS is in tls.h, and HTTP/2 in http2.h.
 // Programs that use this must be linked with -lws2_32.
 #ifndef AN_HTTP_H
 #define AN_HTTP_H
@@ -10,6 +10,7 @@
 #include "task.h"
 #endif
 #include "gzip.h"
+#include "tls.h"
 #include <time.h>
 #ifdef _WIN32
 __declspec(dllimport) int __cdecl rand_s(unsigned *); // only declared by Windows' own headers on request
@@ -442,11 +443,12 @@ typedef struct {
   an_view body;
   const char *address;    // of the visitor
   const an_http_parser *parser;
+  bool secure;            // came over HTTPS to this program itself
 } an_http_request;
 
 static an_http_request an_http_request_of(const an_http_parser *p, const char *address) {
   const char *head = p->head.data;
-  return (an_http_request){{head, p->method_len}, {head + p->method_len + 1, p->target_len}, p->path, &p->query, {p->body.data ? p->body.data : "", p->body.len}, address, p};
+  return (an_http_request){{head, p->method_len}, {head + p->method_len + 1, p->target_len}, p->path, &p->query, {p->body.data ? p->body.data : "", p->body.len}, address, p, false};
 }
 
 // The first header with this name. False when there is none.
@@ -898,6 +900,8 @@ again:
   if (s != AN_NO_NET) closesocket(s);
   return AN_NO_NET;
 }
+#else
+#include "posix_http.h"
 #endif
 
 // ---------- The server ----------
@@ -908,11 +912,15 @@ typedef void (*an_http_handler)(const an_http_request *request, an_http_response
 // Makes the answer after a mistake, and writes the reason down for the owner of the site. Does not wait.
 typedef void (*an_http_mistake)(const an_http_request *request, an_http_response *response, void *data, int status, const char *reason, int line);
 
-typedef enum { AN_CONN_READING, AN_CONN_WORKING, AN_CONN_SENDING, AN_CONN_ENDING } an_conn_state;
+typedef enum { AN_CONN_READING, AN_CONN_WORKING, AN_CONN_SENDING, AN_CONN_ENDING, AN_CONN_GREETING } an_conn_state;
 
+// Also one request of an HTTP/2 connection: then `stream` is set, and `net` and `tls` are not.
 typedef struct an_http_conn {
   struct an_http_server *server;
   an_net net;
+  an_tls *tls;                 // NULL without HTTPS
+  struct an_h2 *two;           // this connection speaks HTTP/2, see http2.h
+  struct an_h2_stream *stream;
   an_conn_state state;
   an_http_parser parser;
   char *input;       // received, but not read yet
@@ -923,6 +931,7 @@ typedef struct an_http_conn {
   bool busy;         // a request has started to arrive
   bool in_body, said_continue, keep, dead;
   int seen;          // what the last wait found
+  int greeting;      // what the start of HTTPS waits for
   an_root *task;     // the handler, while it runs
   an_http_request request;
   an_http_response response;
@@ -948,11 +957,39 @@ typedef struct an_http_server {
   an_http_conn **conns;
   int count;
   int64_t memory;
+  int streams;      // of all HTTP/2 connections together
+  an_tls_keys *keys; // NULL: no HTTPS. New connections use these
+  int64_t keys_seen; // when the files of the certificate were looked at
+  an_root *keys_task;
   char buffer[16384];
 } an_http_server;
 
+// ---------- With or without HTTPS ----------
+
+static int an_conn_in(an_http_conn *c, char *to, int len) { return c->tls ? an_tls_read(c->tls, to, len) : an_net_read(c->net, to, len); }
+static int an_conn_out(an_http_conn *c, const char *from, int64_t len) { return c->tls ? an_tls_write(c->tls, from, len) : an_net_write(c->net, from, len); }
+
+// Something is here already, so the network must not be waited for.
+static bool an_conn_has(const an_http_conn *c) { return c->tls && an_tls_has(c->tls); }
+
+// Nothing more will be sent.
+static void an_conn_bye(an_http_conn *c) {
+  if (c->tls) an_tls_end(c->tls);
+  an_net_end(c->net);
+}
+
+// See http2.h.
+static void an_h2_reply(an_http_conn *c, const an_http_response *r, bool only_headers);
+static bool an_h2_head(an_http_conn *c, const an_http_response *r);
+static bool an_h2_put(an_http_conn *c, const char *data, int64_t len);
+static void an_h2_go(an_http_conn *c);
+
 static void an_http_reply(an_http_server *s, an_http_conn *c, const an_http_response *r, bool only_headers, bool keep) {
   c->keep = keep && !s->stopping;
+  if (c->stream) {
+    an_h2_reply(c, r, only_headers);
+    return;
+  }
   if (!an_http_answer_bytes(r, only_headers, c->keep, &c->output)) {
     c->dead = true;
     return;
@@ -1007,9 +1044,10 @@ static void an_http_went_wrong(const an_http_request *q, an_http_response *r, vo
 // Sends everything, and lets other tasks work meanwhile. Too slow visitors are cut off, as with other answers.
 static bool an_conn_put(an_http_conn *c, const char *data, int64_t len) {
   int64_t start = an_net_ms();
+  if (c->stream) return an_h2_put(c, data, len);
   for (int64_t sent = 0; sent < len && !c->dead;) {
     int64_t until = start + c->server->limits.send_ms + sent / 4;
-    int n = an_net_write(c->net, data + sent, len - sent);
+    int n = an_conn_out(c, data + sent, len - sent);
     if (n >= 0) sent += n;
     else if (n != AN_NET_LATER || an_net_ms() >= until) c->dead = true;
     // The visitor stopped sending but still reads. Without a rest, this would use a whole core.
@@ -1025,10 +1063,11 @@ static bool an_http_stream(an_http_response *r, int64_t length) {
   an_http_conn *c = r->conn;
   if (!c || c->streaming || r->status < 200 || r->status > 599) return false;
   bool no_body = r->status == 204 || r->status == 304;
-  c->chunked = length < 0 && !c->parser.old_version;
+  c->chunked = length < 0 && !c->parser.old_version && !c->stream;
   c->keep = c->parser.keep_alive && (length >= 0 || c->chunked) && !c->server->stopping;
   c->only_headers = c->only_headers || no_body;
   c->stream_left = length < 0 ? -1 : length;
+  if (c->stream) return an_h2_head(c, r);
   an_bytes head = {0};
   bool ok = an_http_head_bytes(r, length >= 0 ? length : c->chunked ? AN_HTTP_IN_CHUNKS : AN_HTTP_UNTIL_CLOSED, c->keep, &head);
   if (ok) c->streaming = true;
@@ -1194,8 +1233,8 @@ static void an_http_task_done(an_root *task, void *data) {
   if (c->streaming && ok) {
     c->streaming = false;
     an_http_parser_free(&c->parser);
-    c->state = AN_CONN_SENDING; // with nothing left to send
-    c->sent = c->not_before = 0;
+    c->state = AN_CONN_SENDING; // with nothing left to send, or with HTTP/2 the last pieces
+    if (!c->stream) c->sent = c->not_before = 0;
   } else if (c->streaming || c->dead) {
     if (task->stopped) {
       an_http_response none = {0}; // only for the log
@@ -1234,6 +1273,7 @@ static void an_http_task_done(an_root *task, void *data) {
 
 static void an_http_run_handler(an_http_server *s, an_http_conn *c) {
   c->request = an_http_request_of(&c->parser, c->address);
+  c->request.secure = c->tls || c->stream;
   c->response = (an_http_response){.status = 200, .conn = c};
   an_view method = c->request.method;
   c->only_headers = method.len == 4 && !memcmp(method.data, "HEAD", 4);
@@ -1248,10 +1288,14 @@ static void an_http_run_handler(an_http_server *s, an_http_conn *c) {
 
 // Moves a connection as far as it can go without waiting.
 static void an_conn_go(an_http_server *s, an_http_conn *c) {
+  if (c->stream) {
+    an_h2_go(c);
+    return;
+  }
   while (!c->dead) {
     if (c->state == AN_CONN_SENDING) {
       for (int i = 0; i < 16 && c->sent < c->output.len; i++) { // at most 1 MB, then others get a turn
-        int n = an_net_write(c->net, c->output.data + c->sent, c->output.len - c->sent);
+        int n = an_conn_out(c, c->output.data + c->sent, c->output.len - c->sent);
         if (n == AN_NET_LATER) return;
         if (n < 0) c->dead = true;
         if (n < 0) return;
@@ -1264,7 +1308,7 @@ static void an_conn_go(an_http_server *s, an_http_conn *c) {
       c->busy = c->in_body = c->said_continue = false;
       c->state = c->keep ? AN_CONN_READING : AN_CONN_ENDING;
       // Closing at once could destroy the answer before the visitor has read it.
-      if (!c->keep) an_net_end(c->net);
+      if (!c->keep) an_conn_bye(c);
     }
     if (c->state != AN_CONN_READING || !c->input_len) return;
     if (!c->busy && c->answers) c->since = an_net_ms();
@@ -1285,14 +1329,102 @@ static void an_conn_go(an_http_server *s, an_http_conn *c) {
       if (c->in_body && p->expects_continue && !c->said_continue) {
         static const char go_on[] = "HTTP/1.1 100 Continue\r\n\r\n";
         c->said_continue = true;
-        if (!p->body.len && an_net_write(c->net, go_on, sizeof go_on - 1) != sizeof go_on - 1) c->dead = true;
+        if (!p->body.len && an_conn_out(c, go_on, sizeof go_on - 1) != sizeof go_on - 1) c->dead = true;
       }
     }
   }
 }
 
+// ---------- The start of a connection with HTTPS ----------
+
+static void an_conn_greet_step(void *data) { // on a worker
+  an_http_conn *c = data;
+  c->greeting = an_tls_greet(c->tls);
+}
+
+static bool an_conn_greet(void *data) { // in its own task
+  an_http_conn *c = data;
+  for (;;) {
+    an_off_thread(an_conn_greet_step, c);
+    int want = c->greeting;
+    if (want == AN_TLS_DONE || want < 0) return want == AN_TLS_DONE;
+    an_wait_net(c->net, want, 0);
+  }
+}
+
+static bool an_h2_start(an_http_conn *c);
+
+static void an_conn_greeted(an_root *task, void *data) {
+  an_http_conn *c = data;
+  c->task = NULL;
+  if (task->job.state != AN_JOB_OK) c->dead = true;
+  if (c->dead) return;
+  c->state = AN_CONN_READING;
+  c->since = an_net_ms();
+  if (an_tls_two(c->tls) && !an_h2_start(c)) c->dead = true;
+}
+
+static bool an_conn_secure(an_http_server *s, an_http_conn *c) {
+  c->tls = an_tls_new(s->keys, c->net);
+  if (!c->tls) return false;
+  c->state = AN_CONN_GREETING;
+  c->task = an_root_start(&(an_limits){.memory = 1 << 20, .time_ms = s->limits.header_ms}, an_conn_greet, c, an_conn_greeted);
+  return c->task;
+}
+
+// ---------- New files of the certificate ----------
+
+typedef struct { an_http_server *server; an_tls_keys *old, *fresh; char why[300]; } an_http_new_keys;
+
+static void an_http_look_keys(void *data) { // on a worker
+  an_http_new_keys *n = data;
+  if (an_tls_look(n->old)) n->fresh = an_tls_load(&n->old->files, n->why);
+}
+
+static bool an_http_keys_task(void *data) {
+  an_off_thread(an_http_look_keys, data);
+  return true;
+}
+
+static void an_http_keys_done(an_root *task, void *data) {
+  static char said[300]; // the same problem is only written once
+  an_http_new_keys *n = data;
+  an_http_server *s = n->server;
+  char line[400];
+  (void)task;
+  s->keys_task = NULL;
+  s->keys_seen = an_net_ms();
+  if (n->fresh) {
+    s->keys = n->fresh; // open connections still use the old ones
+    *said = 0;
+    an_http_log(*n->fresh->note ? n->fresh->note : "The new certificate for https is in use now");
+    an_tls_leave(n->old);
+  } else if (*n->why && strcmp(said, n->why)) { // perhaps only one of the two files is new until now
+    snprintf(said, sizeof said, "%s", n->why);
+    snprintf(line, sizeof line, "The files of the certificate have changed, but the old one stays in use: %s", n->why);
+    an_http_log(line);
+  }
+  free(n);
+}
+
+static void an_http_check_keys(an_http_server *s, int64_t now) {
+  if (!s->keys || s->keys_task || s->stopping || now - s->keys_seen < (an_check_memory ? 500 : 30000)) return;
+  s->keys_seen = now;
+  an_http_new_keys *n = calloc(1, sizeof *n);
+  if (!n) return;
+  *n = (an_http_new_keys){.server = s, .old = s->keys};
+  s->keys_task = an_root_start(NULL, an_http_keys_task, n, an_http_keys_done);
+  if (!s->keys_task) free(n);
+}
+
+static void an_h2_read(an_http_conn *c);
+
 static void an_conn_read(an_http_server *s, an_http_conn *c) {
-  int n = an_net_read(c->net, s->buffer, sizeof s->buffer);
+  if (c->two && c->state == AN_CONN_READING) {
+    an_h2_read(c);
+    return;
+  }
+  int n = c->state == AN_CONN_ENDING ? an_net_read(c->net, s->buffer, sizeof s->buffer) : an_conn_in(c, s->buffer, sizeof s->buffer);
   if (n == AN_NET_LATER) return;
   if (n <= 0) c->dead = true;
   else if (c->state == AN_CONN_READING) {
@@ -1313,15 +1445,19 @@ static void an_conn_count_memory(an_http_server *s, an_http_conn *c) {
 
 static int64_t an_conn_deadline(const an_http_server *s, const an_http_conn *c) {
   const an_http_limits *l = &s->limits;
-  if (c->state == AN_CONN_WORKING) return INT64_MAX; // the task has its own limit
+  if (c->state == AN_CONN_WORKING || c->state == AN_CONN_GREETING) return INT64_MAX; // the task has its own limit
   if (c->state == AN_CONN_ENDING) return c->since + 2000;
   if (c->state == AN_CONN_SENDING) return c->since + l->send_ms + c->sent / 4;
   if (c->in_body) return c->since + l->body_ms + c->parser.body.len / 4;
   return c->since + (c->busy || !c->answers ? l->header_ms : l->idle_ms);
 }
 
+static void an_h2_free(an_http_conn *c);
+
 static void an_conn_free(an_http_server *s, int i) { // never while its handler runs
   an_http_conn *c = s->conns[i];
+  if (c->two) an_h2_free(c);
+  an_tls_free(c->tls);
   an_net_close(c->net);
   s->memory -= c->memory;
   an_http_parser_free(&c->parser);
@@ -1351,15 +1487,26 @@ static void an_http_accept_all(an_http_server *s) {
     char address[46];
     an_net net = an_net_accept(s->listener, address);
     if (net == AN_NO_NET) return;
-    if (unused >= 0) an_conn_free(s, unused);
+    if (unused >= 0) an_conn_free(s, unused); // nothing of HTTP/2 runs in it
     an_http_conn *c = malloc(sizeof *c);
     if (!c) { an_net_close(net); return; }
     *c = (an_http_conn){.server = s, .net = net, .since = an_net_ms()};
     memcpy(c->address, address, sizeof address);
     an_http_parser_start(&c->parser, &s->limits);
     s->conns[s->count++] = c;
+    if (s->keys && !an_conn_secure(s, c)) c->dead = true;
   }
 }
+
+// When all places are taken, those who are slow with the start of HTTPS lose theirs.
+static void an_http_drop_slow(an_http_server *s, int64_t now) {
+  if (!s->keys || s->count < s->limits.max_connections) return;
+  for (int i = 0; i < s->count; i++)
+    if (s->conns[i]->state == AN_CONN_GREETING && s->conns[i]->since < now - 2000) s->conns[i]->dead = true;
+}
+
+static short an_h2_events(const an_http_conn *c, int64_t *until);
+static bool an_h2_seen(an_http_conn *c, int64_t now, bool cut);
 
 // Tells the loop what this server waits for.
 static int an_http_fill(an_source *source, an_net_wait *list, int64_t now, int64_t *until) {
@@ -1371,7 +1518,13 @@ static int an_http_fill(an_source *source, an_net_wait *list, int64_t now, int64
   list[0] = (an_net_wait){.fd = room ? s->listener : AN_NO_NET, .events = POLLIN};
   for (int i = 0; i < count; i++) {
     an_http_conn *c = s->conns[i];
-    bool rest = c->not_before > now, skip = rest || c->dead || c->streaming; // a streaming task waits itself
+    if (c->two && c->state == AN_CONN_READING) {
+      list[1 + i] = (an_net_wait){.fd = c->dead ? AN_NO_NET : c->net, .events = an_h2_events(c, until)};
+      if ((list[1 + i].events & POLLIN) && an_conn_has(c)) *until = now;
+      continue;
+    }
+    if (c->state == AN_CONN_READING && an_conn_has(c)) *until = now;
+    bool rest = c->not_before > now, skip = rest || c->dead || c->streaming || c->state == AN_CONN_GREETING; // these tasks wait themselves
     short events = c->state == AN_CONN_WORKING ? 0 : c->state == AN_CONN_SENDING ? POLLOUT : POLLIN; // 0: only errors
     list[1 + i] = (an_net_wait){.fd = skip ? AN_NO_NET : c->net, .events = events};
     int64_t next = c->dead && !c->task ? now : rest ? c->not_before : an_conn_deadline(s, c);
@@ -1382,10 +1535,14 @@ static int an_http_fill(an_source *source, an_net_wait *list, int64_t now, int64
 
 static void an_conn_seen(an_http_server *s, int i, int64_t now, bool cut) {
   an_http_conn *c = s->conns[i];
+  if (c->two && c->state == AN_CONN_READING) {
+    if (an_h2_seen(c, now, cut)) an_conn_free(s, i);
+    return;
+  }
   if (c->task) {
     if (c->seen & (POLLERR | POLLNVAL)) c->dead = true;
     else if (c->seen) c->not_before = now + 200; // no more requests will come, but the visitor may still read
-    if (cut) c->dead = true;
+    if (cut || (s->stopping && c->state == AN_CONN_GREETING)) c->dead = true;
     if (c->dead) an_cancel(c->task->task); // nobody needs the answer
     an_conn_count_memory(s, c);
     return;
@@ -1412,8 +1569,10 @@ static void an_conn_seen(an_http_server *s, int i, int64_t now, bool cut) {
 static void an_http_seen(an_source *source, const an_net_wait *list, int count) {
   an_http_server *s = (an_http_server *)source;
   bool visitors = list[0].revents;
-  for (int i = 0; i < s->count; i++) s->conns[i]->seen = i + 1 < count ? list[1 + i].revents : 0;
+  for (int i = 0; i < s->count; i++) s->conns[i]->seen = (i + 1 < count ? list[1 + i].revents : 0) | (s->conns[i]->state == AN_CONN_READING && an_conn_has(s->conns[i]) ? POLLIN : 0);
   int64_t now = an_net_ms();
+  an_http_check_keys(s, now);
+  an_http_drop_slow(s, now);
   if (s->stopping && !s->stop_at) {
     s->stop_at = now + 5000;
     an_net_close(s->listener);
@@ -1423,6 +1582,8 @@ static void an_http_seen(an_source *source, const an_net_wait *list, int count) 
   if (visitors && !s->stopping) an_http_accept_all(s);
   if (s->stop_at && !s->count && s->runner) an_wake(s->runner);
 }
+
+#include "http2.h"
 
 // Waits up to `ms` for something to happen, and handles it. Not for use inside a task.
 static void an_http_step(an_http_server *s, int ms) {
@@ -1465,6 +1626,24 @@ static void an_http_stop(an_http_server *s) {
   an_ring();
 }
 
+#ifndef _WIN32
+// The same for `kill` and for closing the terminal. Only the main thread gets these, see an_thread_start.
+static void an_http_on_signal(int number) {
+  (void)number;
+  int code = errno;
+  an_http_server *s = __atomic_load_n(&an_http_console, __ATOMIC_ACQUIRE);
+  if (s) an_http_stop(s);
+  errno = code;
+}
+static bool an_http_signals(bool on) {
+  static const int numbers[] = {SIGINT, SIGTERM, SIGHUP};
+  struct sigaction action = {.sa_handler = on ? an_http_on_signal : SIG_DFL, .sa_flags = SA_RESTART}, old;
+  for (int i = 0; i < 3; i++)
+    if (!sigaction(numbers[i], NULL, &old) && old.sa_handler != SIG_IGN) sigaction(numbers[i], &action, NULL); // `nohup` ignores one of them
+  return true;
+}
+#define SetConsoleCtrlHandler(unused, on) an_http_signals(on)
+#else
 static BOOL WINAPI an_http_on_console(DWORD what) {
   an_lock_take(&an_http_console_lock);
   bool ours = an_http_console;
@@ -1474,6 +1653,7 @@ static BOOL WINAPI an_http_on_console(DWORD what) {
   if (ours && what != CTRL_C_EVENT && what != CTRL_BREAK_EVENT) Sleep(10000);
   return ours;
 }
+#endif
 
 // Ctrl+C and closing the window then stop this server cleanly.
 static bool an_http_stop_on_ctrl_c(an_http_server *s) {
@@ -1487,7 +1667,7 @@ static bool an_http_stop_on_ctrl_c(an_http_server *s) {
 // tasks go on meanwhile.
 static void an_http_run(an_http_server *s) {
   s->runner = an_task_now;
-  while (!s->stop_at || s->count) {
+  while (!s->stop_at || s->count || s->keys_task) {
     if (!s->runner) { an_loop_step(1000); continue; }
     if (s->runner->cancelled && !s->runner->ending) s->stopping = true;
     an_park(an_net_ms() + 1000, false);
@@ -1496,6 +1676,7 @@ static void an_http_run(an_http_server *s) {
   if (an_http_console == s) an_http_console = NULL, SetConsoleCtrlHandler(an_http_on_console, FALSE);
   an_lock_give(&an_http_console_lock);
   an_source_remove(&s->source);
+  an_tls_leave(s->keys);
   free(s->conns);
   free(s);
   if (an_task_now) an_stop_if_cancelled();
@@ -1541,6 +1722,36 @@ static void an_http_file_open(void *data) {
     f->changed = (uint64_t)info.ftLastWriteTime.dwHighDateTime << 32 | info.ftLastWriteTime.dwLowDateTime;
     f->file = file;
   } else CloseHandle(file);
+}
+
+static void an_http_file_read(void *data) {
+  an_http_open_file *f = data;
+  DWORD n = 0;
+  f->got = ReadFile(f->file, f->buffer, sizeof f->buffer, &n, NULL) ? (int)n : -1;
+}
+
+static void an_http_file_close(void *data) {
+  an_http_open_file *f = data;
+  if (f->file != INVALID_HANDLE_VALUE) CloseHandle(f->file);
+  free(f);
+}
+#else
+#define AN_FILE_ROOM 1200
+typedef struct {
+  const char *folder;
+  char path[AN_FILE_ROOM];
+  HANDLE file;
+  int64_t size;
+  uint64_t changed;
+  int got;
+  char buffer[65536];
+} an_http_open_file;
+
+static void an_http_file_open(void *data) { // on a worker
+  an_http_open_file *f = data;
+  struct stat info;
+  f->file = an_file_for_visitors(f->folder, f->path, &info);
+  if (f->file != INVALID_HANDLE_VALUE) f->size = info.st_size, f->changed = an_file_changed(&info);
 }
 
 static void an_http_file_read(void *data) {
@@ -1605,12 +1816,21 @@ static bool an_http_file(const an_http_request *q, an_http_response *r, const ch
   an_http_open_file *f = malloc(sizeof *f);
   if (!f) return false;
   f->file = INVALID_HANDLE_VALUE;
+#ifndef _WIN32
+  int n = (int)path.len; // shorter than the room
+  bool ok = true;
+  memcpy(f->path, name, (size_t)n);
+  f->folder = folder;
+#else
   int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, (int)path.len, f->path, AN_FILE_ROOM - 1);
   bool ok = n > 0 && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, folder, -1, f->folder, AN_FILE_ROOM);
+#endif
   an_end *close = ok ? an_on_end(an_http_file_close, f) : NULL;
   if (!close) return free(f), false;
   f->path[n] = 0;
+#ifdef _WIN32
   for (wchar_t *c = f->path; *c; c++) if (*c == L'/') *c = L'\\';
+#endif
   an_off_thread(an_http_file_open, f);
   if (f->file == INVALID_HANDLE_VALUE) return an_end_done(close, true), false;
 

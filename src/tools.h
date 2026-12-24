@@ -1,7 +1,7 @@
 // What the commands in tools.c, dev.c and lsp.c share with main.c.
 #ifndef AN_TOOLS_H
 #define AN_TOOLS_H
-#include "asaan.h"
+#include "packages.h"
 #include <stdio.h>
 
 _Noreturn void stop(const char *message, const char *detail);
@@ -25,7 +25,10 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
 
 // False when it is not one of the commands in these files.
 bool run_tool(int argc, char **argv, int *code);
-int dev(const char *path);
+const char *check_installed(const Need *need, const char **help); // see `check_package`
+void take_local_packages(void); // for `asaan dev`: packages that come from a folder of this computer
+int local_package_folders(const char ***list);
+int dev(const char *path, bool https);
 int language_server(void);
 extern bool is_dev;                 // the program that is built gets the reload helper
 bool was_stopped(void);             // Ctrl+C was pressed in `asaan dev`

@@ -1,0 +1,5 @@
+// expect: A class cannot have its own `&&`
+class Money { 
+  cents: int
+  fn &&(other: Money): bool { return true }
+}

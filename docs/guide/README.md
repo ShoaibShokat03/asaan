@@ -1,10 +1,12 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.5.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.6.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
 **You know PHP or JavaScript?** Start with the [words side by side](words.md).
+
+What changed in this version: [What is new](whats-new.md).
 
 ## The language
 
@@ -15,18 +17,22 @@ This is the complete guide to Asaan 0.5.0: one page for each subject. Many parts
 5. [Choices](choices.md): `if`, `else`, conditions
 6. [Loops](loops.md): `for`, `while`
 7. [Functions](functions.md)
+   - [Your own functions on text, numbers and lists](own-methods.md): `name.shout()`
 8. [Return types](return-types.md)
 9. [Lists](lists.md)
 10. [Maps](maps.md)
 11. [Sets](sets.md): each value only once
 12. [Null](null.md): when there is nothing
 13. [Classes](classes.md)
+    - [Signs for your own classes](signs.md): `+`, `==`, `<`
 14. [Copies, and taking values apart](copies.md): `with`, `...`
 15. [Interfaces](interfaces.md), and `is`
 16. [Enums and `match`](enums.md)
-17. [One function or class for many types](generics.md): `<T>`
-18. [Errors](errors.md): `fail`, `try`, `catch`
-19. [Async](async.md): `await`
+17. [One of several types](one-of-several.md): `int | string`
+18. [One function or class for many types](generics.md): `<T>`
+19. [Errors](errors.md): `fail`, `try`, `catch`
+20. [Values one by one](one-by-one.md): `each`, `yield`
+21. [Async](async.md): `await`
 
 ## Programs
 
@@ -37,6 +43,7 @@ This is the complete guide to Asaan 0.5.0: one page for each subject. Many parts
 5. [Dates and time](time.md)
 6. [Other servers](http.md): `http.get`
 7. [More than one file](imports.md): `import`, `export`
+   - [Packages](packages.md): use code of others
 8. [Settings and secrets](env.md): `env`
 9. [Tests](tests.md)
 10. [Commands](commands.md)
@@ -68,6 +75,7 @@ When you need more:
 7. [More than one language](languages.md)
 8. [Pages without internet](offline.md)
 9. [Settings of a website](settings.md)
+10. [HTTPS without another program](https.md)
 
 Work with others, and in the background:
 
@@ -110,5 +118,8 @@ the visitor, and 500 is a problem in the program.
 ## What is not ready
 
 - MySQL and PostgreSQL are written, but nobody has used them with a real server.
-- Asaan runs on Windows. Linux and macOS are not possible.
+- Asaan is made for Windows. [Linux and macOS](../linux.md) are new and early: you build Asaan there yourself, `https` inside Asaan does not
+  work there, and some tests still fail.
+- `https` and HTTP/2 inside Asaan are new. For a real website, a program such as Caddy in front is still the safer choice.
+- A few visitors who ask for a very long [streamed](streams.md) answer and never read it can hold up the whole server. The next version corrects this.
 - Nobody outside the project has checked the security. **Do not use Asaan for a real business yet.** See [Security](security.md#do-not-use-it-for-this-yet).

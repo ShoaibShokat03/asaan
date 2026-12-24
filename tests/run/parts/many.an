@@ -1,0 +1,18 @@
+import { Item as Other } from "./more/item.an"
+export fn total(...numbers: int): int { return numbers.length }
+export fn both(): (Thing, string) { return (Thing("a"), "b") }
+export fn pair<T>(a: T): (T, T) { return (a, a) }
+export class Thing {
+  name: string
+  static fn make(): Thing { return Thing("made") }
+}
+export class Pack<T> { item: T }
+export enum Color {
+  red
+  blue
+}
+export error Lost { place: string }
+export interface Named { fn title(): string }
+export const limit = 5
+export type Ids = [int]
+export type Others = [Other]

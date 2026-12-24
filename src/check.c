@@ -2,6 +2,7 @@
 #include "asaan.h"
 #include "html.h"
 #include "library.h"
+#include "packages.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +21,7 @@ static Default *current_default; // the default value that is being checked
 static int here;      // the file of the code that is being checked
 static Node *awaited; // the call that `await` was written for
 static Node *whole; // all of a + b + c, so that a message can show it
+static bool calling; // the name that is checked now has ( ) after it
 static const char *being_made; // the name of the `let` whose value is being checked
 static const char **unknown;   // names that were already reported, as many as `unknown_count`
 static int unknown_count, unknown_cap;
@@ -88,6 +90,7 @@ static const struct { const char *name; Builtin builtin; const char *usage; } pa
   {"jsonLd", B_JSON_LD, "jsonLd(Product(type: \"Product\", name: \"Shoes\"))"},
   {"stylesheet", B_STYLESHEET, "stylesheet(css\".note { color: red }\"), or for a file in the folder `public`: stylesheet(\"/site.css\")"},
   {"script", B_SCRIPT, "script(js\"alert('Hello')\"), or for a file in the folder `public`: script(\"/app.js\")"},
+  {"meta", B_META, "meta(\"author\", \"Sara Khan\"), or: meta(\"og:type\", \"article\")"}, {"headLink", B_HEAD_LINK, "headLink(\"alternate\", to: \"/ur\", language: \"ur\")"},
 };
 #define PAGE_PART_COUNT (int)(sizeof page_parts / sizeof *page_parts)
 
@@ -118,6 +121,13 @@ static Type *use_constant(const Constant *found, Node *n, Type *want);
 static const char *given_names(Type **given, int count);
 static Fn *fn_for_call(Node *n, Fn *fn);
 static Class *class_for_call(Node *n, Class *c);
+static void pack_rest(Node *n, const Fn *fn);
+static void check_rest_items(Node *n, Type *item);
+static Type *check_many_here(const Node *n, Type *t, const Type *want);
+
+// What `let (a, b) = ` wants: any number of values. See check_many.h
+static Class any_many_class = {.name = "(...)", .is_many = true};
+static Type any_many = {.kind = TY_CLASS, .name = "(...)", .class = &any_many_class};
 
 // "a `string`" or "an `int`", for messages.
 static const char *a_type(const Type *t) { return text_format("%s `%s`", strchr("aeioAEIO", t->name[0]) ? "an" : "a", t->name); }
@@ -300,26 +310,42 @@ static const Fn *top_level; // set while the lines directly inside this function
 
 static bool is_here(Loc loc) { return file_of(loc.pos) == here; }
 
+// Can this file import something from there? Inside a package, only from its main file.
+static bool is_offered(Loc loc) {
+  int file = file_of(loc.pos);
+  if (file == here || !in_package(file)) return file != here;
+  for (int i = 0; i < program->import_count; i++)
+    if (program->imports[i].file == here && program->imports[i].from == file) return true;
+  return package_top(here) == package_top(file) && package_top(file) && !strncmp(files[here].name, files[file].name, package_top(file));
+}
+
 // Another file has this name, but this file did not import it.
 static const char *import_help(const char *name) {
+  for (int i = 0; i < program->import_count; i++)
+    if (program->imports[i].file == here && !strcmp(program->imports[i].own, name) && strcmp(program->imports[i].name, name)) return text_format("This file imports it with another name: %s", program->imports[i].name);
   for (int i = 0; i < program->fn_count; i++)
-    if (!is_here(program->fns[i]->loc) && program->fns[i]->is_exported && !strcmp(program->fns[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", files[file_of(program->fns[i]->loc.pos)].name);
+    if (is_offered(program->fns[i]->loc) && program->fns[i]->is_exported && !strcmp(program->fns[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", package_called(file_of(program->fns[i]->loc.pos)));
   for (int i = 0; i < program->class_count; i++)
-    if (!is_here(program->classes[i]->loc) && program->classes[i]->is_exported && !strcmp(program->classes[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", files[file_of(program->classes[i]->loc.pos)].name);
+    if (is_offered(program->classes[i]->loc) && program->classes[i]->is_exported && !strcmp(program->classes[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", package_called(file_of(program->classes[i]->loc.pos)));
   for (int i = 0; i < program->enum_count; i++)
-    if (!is_here(program->enums[i]->loc) && program->enums[i]->is_exported && !strcmp(program->enums[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", files[file_of(program->enums[i]->loc.pos)].name);
+    if (is_offered(program->enums[i]->loc) && program->enums[i]->is_exported && !strcmp(program->enums[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", package_called(file_of(program->enums[i]->loc.pos)));
   Loc loc = {0};
   for (int i = 0; i < program->alias_count; i++) if (program->aliases[i]->is_exported && !strcmp(program->aliases[i]->name, name)) loc = program->aliases[i]->loc;
   for (int i = 0; i < program->constant_count; i++) if (program->constants[i]->is_exported && !strcmp(program->constants[i]->name, name)) loc = program->constants[i]->loc;
   for (int i = 0; i < program->generic_fn_count; i++) if (program->generic_fns[i]->is_exported && !strcmp(program->generic_fns[i]->name, name)) loc = program->generic_fns[i]->loc;
   for (int i = 0; i < program->generic_class_count; i++) if (program->generic_classes[i]->is_exported && !strcmp(program->generic_classes[i]->name, name)) loc = program->generic_classes[i]->loc;
-  if (loc.len && !is_here(loc)) return text_format("It is in %s. Add it to an `import` at the top of this file.", files[file_of(loc.pos)].name);
+  if (loc.len && is_offered(loc)) return text_format("It is in %s. Add it to an `import` at the top of this file.", package_called(file_of(loc.pos)));
   return NULL;
 }
+
+static const char *own_help(const char *name, const Type *t); // check_methods.h
+static void closer_own(const char *name, const Type *t, const char **best, int *limit);
 
 static const char *did_you_mean(const char *name, bool function) {
   const char *best = import_help(name), *word = function ? help_for_call(name) : help_for_name(name);
   int limit = strlen(name) <= 3 ? 2 : 3;
+  if (best) return best;
+  if (!best) best = own_help(name, NULL);
   if (best) return best;
   if (function && other_name_help(NULL, name)) return other_name_help(NULL, name);
   if (word) return word;
@@ -351,6 +377,7 @@ static const char *being_made_help(const char *name) {
 static const char *did_you_mean_member(const char *name, const Type *t) {
   const char *best = NULL;
   int limit = strlen(name) <= 3 ? 2 : 3;
+  if (own_help(name, t)) return own_help(name, t);
   if (other_name_help(library_on(t), name)) return other_name_help(library_on(t), name);
   if (help_for_member(name, t)) return help_for_member(name, t);
   for (int i = 0; i < METHOD_COUNT; i++)
@@ -361,10 +388,14 @@ static const char *did_you_mean_member(const char *name, const Type *t) {
     for (int i = 0; i < c->field_count; i++) closer(name, c->fields[i]->name, &best, &limit);
     for (int i = 0; i < c->method_count; i++) closer(name, c->methods[i]->name, &best, &limit);
   }
-  return best ? text_format("Did you mean `%s`?", best) : NULL;
+  closer_own(name, t, &best, &limit);
+  if (!best) return own_help(name, t);
+  return text_format("Did you mean `%s`?", best);
 }
 
 // ---------- Names ----------
+
+static const Node *each_loop; // the loop over a function with `yield` that is checked now
 
 static Var *declare(const char *name, Loc loc, Type *type, VarKind kind) {
   Var *old = find_var(name);
@@ -375,7 +406,7 @@ static Var *declare(const char *name, Loc loc, Type *type, VarKind kind) {
   else if (find_global(name) && find_global(name)->constant) error_at(loc, "Choose another name.", "`%s` is already the name of a constant", name);
   Var *var = mem(sizeof *var);
   int place = (int)(hash_text(name) % TABLE_SIZE);
-  *var = (Var){.name = name, .type = type, .kind = kind, .id = next_id++, .loc = loc, .owner = current, .next = variables[place], .place = place};
+  *var = (Var){.name = name, .type = type, .kind = kind, .id = next_id++, .loc = loc, .owner = current, .in = each_loop, .next = variables[place], .place = place};
   variables[place] = var;
   LIST_ADD(names, name_count, name_cap, var);
   return var;
@@ -478,9 +509,12 @@ static void forget_changed(Node *n) {
 
 static bool is_null(const Node *n) { return n->kind == N_NULL || (n->kind == N_CONVERT && n->a->kind == N_NULL); }
 
+static void learn_union(const Node *condition, bool result);
+
 static void learn_part(Node *condition, bool result) {
   if (condition->kind == N_NOT) learn_part(condition->a, !result);
   if (condition->kind == N_IS && result && condition->class && condition->a->kind == N_NAME && condition->a->var) make_known(condition->a->var, condition->class->type);
+  if (condition->kind == N_IS && condition->flag) learn_union(condition, result);
   if (condition->kind != N_BINARY) return;
   if (condition->op == (result ? T_AND : T_OR)) {
     learn_part(condition->a, result);
@@ -513,11 +547,13 @@ static void may_be_null(const Node *n) {
   else error_at(n->loc, null_help(n), "This may be `null`, so it cannot be used like this");
 }
 
+#include "check_union.h"
+
 // Makes sure `n` can be used as `want`, and changes its type when needed.
 static void require(Node *n, Type *want) {
   Type *is = n->type;
   if (is == want || has_error(is) || has_error(want)) return;
-  if (fits_type(is, want)) {
+  if (fits_type(is, want) || goes_into(is, want)) {
     Node *inner = mem(sizeof *inner);
     *inner = *n;
     *n = (Node){.kind = N_CONVERT, .loc = inner->loc, .type = want, .a = inner};
@@ -525,15 +561,17 @@ static void require(Node *n, Type *want) {
   }
   const char *help = NULL;
   if (is->kind == TY_NULL) {
-    error_at(n->loc, text_format("Only a type with `?` can be null, like `%s?`.", want->name), "This must be `%s`, so it cannot be `null`", want->name);
+    error_at(n->loc, is_union(want) ? text_format("Add `null` to its type: %s | null", want->name) : text_format("Only a type with `?` can be null, like `%s?`.", want->name), "This must be `%s`, so it cannot be `null`", want->name);
     return;
   }
   if (is->kind == TY_OPTIONAL && fits_type(is->item, want)) {
     error_at(n->loc, null_help(n), "This must be `%s`, but it may be `null`", want->name);
     return;
   }
+  if (need_one_type(n, want)) return;
   Type *simple = plain(want);
-  if (simple->kind == TY_INT && n->kind == N_BINARY && n->op == '/') help = "`/` can give a part after the point. For whole numbers, use div(a, b).";
+  if (is_many(want) && !is_many(is)) help = text_format("Write all values, like: (%.*s)", want->class->field_count * 3 - 2, "a, b, c, d, e");
+  else if (simple->kind == TY_INT && n->kind == N_BINARY && n->op == '/') help = "`/` can give a part after the point. For whole numbers, use div(a, b).";
   else if (is_number(simple) && is_number(is)) help = text_format("Convert it: %s(%s)", simple->name, source_of(n));
   else if (is_number(simple) && is->kind == TY_STRING) help = text_format("Read the number from the text: %s.parse(%s)", simple->name, source_of(n));
   else if (simple->kind == TY_HTML && (is_number(is) || is->kind == TY_STRING || is->kind == TY_BOOL)) help = text_format("Put it inside html: html\"{%s}\". This also makes it safe.", source_of(n));
@@ -659,8 +697,8 @@ static void change_written(Node *n, Type *type) {
 
 // The type that written numbers get when the code around them does not decide it.
 static Type *written_type(Node *n, Type *want) {
-  Type *simple = plain(want);
-  if (!is_written_number(n) || (simple && (simple->kind == TY_FLOAT || simple->kind == TY_DECIMAL))) return want;
+  Type *simple = is_union(plain(want)) ? type_for_value(n, plain(want)) : plain(want);
+  if (!is_written_number(n) || (simple && (simple->kind == TY_FLOAT || simple->kind == TY_DECIMAL))) return simple ? simple : want;
   return has_point(n) ? &type_float : &type_int;
 }
 
@@ -684,6 +722,10 @@ static void require_text(Node *n) {
   }
 }
 
+static Fn *find_sign(const Type *t, int op); // check_methods.h
+static Type *use_sign(Node *n, Type *t, bool compares);
+static Type *wrong_side(Node *n, bool compares);
+
 static void check_pair(Node *n, Type *want) {
   if (n->op == '%') want = &type_int;
   bool a = is_written_number(n->a), b = is_written_number(n->b);
@@ -697,7 +739,8 @@ static void check_pair(Node *n, Type *want) {
     check_needed(n->a, t);
   } else {
     Type *t = check_needed(n->a, want);
-    check_needed(n->b, b || !want ? t : want);
+    Fn *sign = find_sign(t, n->op);
+    check_needed(n->b, sign ? sign->inputs[0].type : b || !want ? t : want);
   }
 }
 
@@ -787,9 +830,15 @@ static Type *check_binary(Node *n, Type *want) {
     return &type_bool;
   }
   Type *a = n->a->type, *b = n->b->type, *failed = compares ? &type_bool : &type_error;
+  if (a->kind == TY_CLASS) return use_sign(n, a, compares);
   if (has_error(a) || has_error(b)) return failed;
+  if (b->kind == TY_CLASS && a->kind != TY_OPTIONAL && a->kind != TY_NULL) return wrong_side(n, compares);
   if (!compares && (a->kind == TY_TIME || b->kind == TY_TIME)) {
     error_at(n->loc, "Use functions, like: start.addDays(7), or: start.daysUntil(end)", "`%s` cannot be used with `time`", op_text(n->op));
+    return failed;
+  }
+  if (is_union(a) || is_union(b)) {
+    needs_one_type(is_union(a) ? n->a : n->b);
     return failed;
   }
   if (a->kind == TY_BYTES || b->kind == TY_BYTES) {
@@ -832,6 +881,8 @@ static Type *check_binary(Node *n, Type *want) {
 static Type *check_is(Node *n) {
   Type *t = check_needed(n->a, NULL), *in = plain(t), *wanted = n->declared;
   if (has_error(wanted) || has_error(t)) return &type_bool;
+  if (is_union(in)) return check_is_member(n, in);
+  if (is_known_member(n, t)) return &type_bool;
   if (wanted->kind != TY_CLASS) {
     const char *help = wanted->kind == TY_ENUM ? "Compare it with `==`, or use `match`." : "The type of every other value is already known.";
     error_at(n->loc2, help, "`is` is for classes and errors, but `%s` is not one", wanted->name);
@@ -867,6 +918,7 @@ static Type *check_default(Node *n, Type *want) {
   }
   Type *other = check_needed(n->b, t->item);
   safe_in_both(before);
+  if (is_union(plain(want)) && goes_into(t, optional_of(want)) && goes_into(other, optional_of(want))) t = optional_of(want);
   Type *result = other->kind == TY_OPTIONAL || other->kind == TY_NULL ? shared_type(t, other) : shared_type(t->item, other);
   if (!result) {
     require(n->b, t->item);
@@ -900,9 +952,12 @@ static Type *check_value_block(Node *block, Type *want, const char *word) {
 }
 
 // Finds one type for all parts of an `if` or `match`, and turns every part into it.
+static bool fits_union(const Type *t, const Type *want) { return is_union(plain((Type *)want)) && (goes_into(t, want) || (t->kind == TY_NULL && want->kind == TY_OPTIONAL)); }
+
 static Type *join_blocks(Node *n, Node **blocks, int count, Type *want, const char *word) {
   Type *type = NULL;
   bool error = false, all_fit = want != NULL;
+  for (int i = 0; is_union(want) && i < count; i++) if (blocks[i]->type->kind == TY_NULL || blocks[i]->type->kind == TY_OPTIONAL) want = optional_of(want);
   if (!want) { // written numbers take the type of the other parts
     Type *other = NULL;
     for (int i = 0; i < count && !other; i++)
@@ -919,8 +974,8 @@ static Type *join_blocks(Node *n, Node **blocks, int count, Type *want, const ch
     Type *t = blocks[i]->type;
     if (t->kind == TY_NEVER) continue;
     error |= t->kind == TY_ERROR;
-    if (want && !fits_type(t, want)) all_fit = false;
-    Type *both = type ? shared_type(type, t) : t;
+    if (want && !fits_type(t, want) && !goes_into(t, want)) all_fit = false;
+    Type *both = !type ? t : want && fits_union(t, want) && fits_union(type, want) ? want : shared_type(type, t);
     if (!both) {
       error_at(n->loc, "All parts must give the same type.", "One part of this `%s` gives `%s` and the other gives `%s`", word, type->name, t->name);
       return &type_error;
@@ -1064,6 +1119,11 @@ static Node *check_match_test(Node *value, Node *it) {
 
 static Type *check_match_values(Node *n, Type *t, Type *want, bool as_value) {
   Type *simple = plain(t);
+  for (int i = 0; i < n->arm_count; i++)
+    if (n->arms[i].name && n->arms[i].values[0]->declared && !has_error(t)) {
+      error_at(n->arms[i].loc, NULL, "This is always `%s`, so a line cannot start with a type", t->name);
+      return &type_error;
+    }
   bool good = is_number(simple) || simple->kind == TY_STRING || simple->kind == TY_BOOL;
   if (!good) error_at(n->a->loc, "Use `if` and `else if`.", "`match` cannot be used with `%s`", t->name);
   Node *it = n->c = new_node(N_TEMP, n->a->loc);
@@ -1123,9 +1183,12 @@ static Type *check_match_values(Node *n, Type *t, Type *want, bool as_value) {
   return good && n->arm_count ? join_blocks(n, blocks, n->arm_count, want, "match") : &type_error;
 }
 
+#include "match_union.h"
+
 static Type *check_match(Node *n, Type *want, bool as_value) {
   if (as_value) want = written_type(n, want);
   Type *t = check_needed(n->a, NULL);
+  if (is_union(plain(t))) return check_match_union(n, t, want, as_value);
   Enum *e = t->kind == TY_ENUM ? t->choices : NULL;
   if (t->kind == TY_OPTIONAL && t->item->kind != TY_ENUM) return check_match_values(n, t, want, as_value);
   if (t->kind == TY_OPTIONAL) may_be_null(n->a);
@@ -1213,7 +1276,7 @@ static void check_spreads(Node *n, Type *want) {
     if (t->kind == TY_OPTIONAL || t->kind == TY_NULL) may_be_null(s->a);
     else if (!right && !has_error(t))
       error_at(s->loc, map ? t->kind == TY_CLASS ? "An object has fixed fields, so it is not a map." : NULL : t->kind == TY_SET ? text_format("Write: ...%s.toList()", source_of(s->a)) : t->kind == TY_MAP ? text_format("Write: ...%s.keys(), or: ...%s.values()", source_of(s->a), source_of(s->a)) : text_format("To add one item, write only: %s", source_of(s->a)),
-               map ? "`...` inside { } needs a map, but this is `%s`" : "`...` inside [ ] needs a list, but this is `%s`", t->name);
+               map ? "`...` inside { } needs a map, but this is `%s`" : n->flag ? "`...` needs a list here, but this is `%s`" : "`...` inside [ ] needs a list, but this is `%s`", t->name);
     s->type = !right ? &type_error : map ? t->key : t->item;
     if (map) n->items[i + 1]->type = right ? t->item : &type_error;
   }
@@ -1280,7 +1343,8 @@ static Type *check_list(Node *n, Type *want) {
     return &type_error;
   }
   check_spreads(n, item ? want : NULL);
-  item = check_items(n->items, n->item_count, 1, 0, item);
+  if (n->flag && item) check_rest_items(n, item);
+  else item = check_items(n->items, n->item_count, 1, 0, item);
   if (item->kind == TY_NULL) error_at(n->loc, "Write the type, like: let names: [string?] = [null]", "This list does not say what it holds");
   if (item->kind == TY_NULL || item->kind == TY_ERROR) return &type_error;
   require_spreads(n, list_of(item));
@@ -1464,8 +1528,9 @@ static Type *check_catch(Node *n, Type *want, bool as_value) {
     check_value(n->b, NULL);
     return t;
   }
-  Type *other = check_needed(n->b, want ? want : t), *both = shared_type(t, other);
+  Type *other = check_needed(n->b, want && want != &any_many ? want : t), *both = shared_type(t, other);
   safe_in_both(after);
+  if (is_union(plain(want)) && goes_into(t, want) && goes_into(other, want)) both = want;
   if (!both) {
     require(n->b, t);
     return &type_error;
@@ -1518,6 +1583,8 @@ static bool check_code(Node *part, Node *n) {
   return true;
 }
 
+#include "check_head.h"
+
 static bool check_new_part(Node *n) {
   Node *first = n->arg_count ? n->args[0].value : NULL;
   if (n->builtin == B_NO_INDEX) {
@@ -1534,6 +1601,7 @@ static bool check_new_part(Node *n) {
     if (n->arg_count == 2) require(n->args[1].value, &type_bool);
     return right || (n->arg_count == 2 && !n->args[0].name && n->args[1].name && !strcmp(n->args[1].name, "permanent"));
   }
+  if (n->builtin == B_META || n->builtin == B_HEAD_LINK) return check_head(n);
   if (!right) return check_args_only(n), false;
   if (n->builtin != B_JSON_LD) return check_code(n, first);
   Type *t = check_needed(first, NULL);
@@ -1647,6 +1715,7 @@ Type *input_type_of(const char *name, const char *input, int at) {
   const Fn *fn = find_fn(name);
   if (!fn || fn->param_count) return NULL;
   for (int i = 0; input && i < fn->input_count; i++) if (!strcmp(fn->inputs[i].name, input)) at = i;
+  if (fn->input_count && at >= fn->input_count - 1 && fn->inputs[fn->input_count - 1].is_rest) return fn->inputs[fn->input_count - 1].type->item;
   return at < fn->input_count ? fn->inputs[at].type : NULL;
 }
 
@@ -1688,7 +1757,7 @@ void check_event(Node *n, Type *want) {
 void check_bind(Node *n, Type *want) {
   static Fn typing = {.name = "", .is_short = true, .is_event = true};
   check_needed(n, want);
-  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : "Bind text, and read the number from it later: int.parse(text)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
+  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : "Bind text, and read the number from it later: int.parse(text)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
   if (n->kind != N_NAME && n->kind != N_FIELD && n->kind != N_INDEX) {
     error_at(n->loc, "Write the name of a `state`, like: bind: email", "`bind` needs something that can change");
     return;
@@ -1707,12 +1776,14 @@ static void use_default(Default *d) {
 
 // Matches what is given with the inputs of a function, class or choice.
 static void check_inputs(Node *n, Fn *fn) {
+  pack_rest(n, fn);
   bool *given = mem((size_t)fn->input_count + 1);
   bool too_many = false;
   for (int i = 0; i < n->arg_count; i++) {
     Arg *arg = &n->args[i];
     arg->input = -1;
-    if (!arg->name) {
+    if (arg->is_packed) arg->input = fn->input_count - 1;
+    else if (!arg->name) {
       if (i < fn->input_count) arg->input = i; else too_many = true; // the first one can be `this`
     } else {
       for (int k = 0; k < fn->input_count; k++)
@@ -1729,8 +1800,8 @@ static void check_inputs(Node *n, Fn *fn) {
     else if (!arg->checked) check_needed(arg->value, fn->inputs[arg->input].type);
     require(arg->value, fn->inputs[arg->input].type);
   }
-  int own = fn->input_count - (fn->of_enum != NULL);
-  if (too_many) error_at(n->loc, NULL, "`%s` takes %d input%s, but %d were given", fn->name, own, own == 1 ? "" : "s", n->arg_count - (fn->of_enum != NULL));
+  int self = fn->of_enum || fn->on, own = fn->input_count - self;
+  if (too_many) error_at(n->loc, NULL, "`%s` takes %d input%s, but %d were given", fn->name, own, own == 1 ? "" : "s", n->arg_count - self);
   for (int k = 0; k < fn->input_count; k++)
     if (!given[k] && fn->inputs[k].fallback) use_default(fn->inputs[k].fallback);
     else if (!given[k])
@@ -1739,26 +1810,32 @@ static void check_inputs(Node *n, Fn *fn) {
 
 static Type *check_value_call(Node *n) {
   Type *t = n->a->type;
+  const Fn *made = n->a->kind == N_NAME && n->a->var ? n->a->var->made : NULL;
+  if (made) pack_rest(n, made);
   if (t->kind != TY_FN) {
     check_args_only(n);
     if (t->kind == TY_OPTIONAL) may_be_null(n->a);
     else if (!has_error(t)) error_at(n->loc, NULL, "`%s` is not a function", source_of(n->a));
     return &type_error;
   }
-  if (n->arg_count != t->input_count) error_at(n->loc, NULL, "This function takes %d input%s, but %d were given", t->input_count, t->input_count == 1 ? "" : "s", n->arg_count);
+  if (n->arg_count < t->input_count && made && made->inputs[t->input_count - 1].is_rest) error_at(n->loc, NULL, "This function needs %d input%s before `...%s`", t->input_count - 1, t->input_count == 2 ? "" : "s", made->inputs[t->input_count - 1].name);
+  else if (n->arg_count != t->input_count) error_at(n->loc, NULL, "This function takes %d input%s, but %d were given", t->input_count, t->input_count == 1 ? "" : "s", n->arg_count);
   for (int i = 0; i < n->arg_count; i++) {
     if (n->args[i].name) error_at(n->args[i].loc, "Give the values in order.", "Names cannot be used when calling a function value");
-    check_needed(n->args[i].value, i < t->input_count ? t->inputs[i] : NULL);
-    if (i < t->input_count) require(n->args[i].value, t->inputs[i]);
+    int at = n->args[i].is_packed ? t->input_count - 1 : i;
+    check_needed(n->args[i].value, at < t->input_count ? t->inputs[at] : NULL);
+    if (at < t->input_count) require(n->args[i].value, t->inputs[at]);
   }
   if (t->is_async) takes_time(n, source_of(n->a));
   if (t->fails) can_fail(n, "This call");
   return t->result;
 }
 
+#include "check_many.h"
 #include "server_check.h"
 #include "translate.h"
 #include "members.h"
+#include "check_methods.h"
 #include "check_socket.h"
 // A function inside a page also needs what the functions that it calls need.
 static void use_local(Node *n, Fn *fn) {
@@ -1775,6 +1852,7 @@ static void not_in_try(const Node *n) {
 
 static Type *check_call(Node *n) {
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
+  if (screen_part >= 0 && !strcmp(n->name, "checkboxes") && find_var(n->name)) screen_part = -1; // a name in a program from before this part
   if (screen_part >= 0 && is_in(true)) {
     not_in_try(n);
     n->builtin = B_PART;
@@ -1831,6 +1909,7 @@ static Type *check_call(Node *n) {
   while (--part >= 0 && strcmp(page_parts[part].name, n->name)) {}
   bool is_go_to = part >= 0 && page_parts[part].builtin == B_GO_TO;
   if (is_go_to && has_no_answer(n, "goTo", "go_to")) return check_args_only(n), &type_nothing;
+  if (part >= 0 && page_parts[part].builtin >= B_META && find_var(n->name)) part = -1; // a name in a program from before these parts
   if (part >= 0 && is_in(!is_go_to)) {
     n->builtin = page_parts[part].builtin;
     return check_page_part(n);
@@ -1838,12 +1917,13 @@ static Type *check_call(Node *n) {
   if (is_send(n)) return check_send(n);
   bool is_server = find_server_call(NULL, n->name) != NULL;
   Var *var = find_var(n->name);
-  if (is_server && is_in(false) && !(var && !strcmp(n->name, "setLanguage"))) return check_server(n, NULL);
+  if (is_server && is_in(false) && !(var && (!strcmp(n->name, "setLanguage") || !strcmp(n->name, "sentAll")))) return check_server(n, NULL);
   if (var) {
     Node *name = new_node(N_NAME, (Loc){n->loc.pos, (int)strlen(n->name)});
     name->name = n->name;
     n->kind = N_CALL_VALUE;
     n->a = name;
+    calling = true;
     check_value(name, NULL);
     return check_value_call(n);
   }
@@ -1884,6 +1964,7 @@ static Type *check_call(Node *n) {
 static Type *check_super(Node *n) {
   Fn *fn = current_class && current_class->parent ? find_method(current_class->parent, n->name) : NULL;
   Var *self = find_var("this");
+  if (!current_class) self = NULL; // `this` of an enum or of a ready type
   if (!fn || !self || fn->is_private) {
     check_args_only(n);
     if (!self) error_at(n->loc, NULL, "`super` can only be used inside a class");
@@ -2243,14 +2324,14 @@ static void drop_group(Node *a) {
 
 static void check_let_group(Node *n) {
   Node *all = inside_try(n->a);
-  if (all->kind != N_CALL || strcmp(all->name, "all")) {
-    error_at(n->loc, "Write it like: let (a, b) = try await all(f(), g())", "Only `await all(...)` gives more than one value");
-    all = NULL;
+  if (all->kind != N_CALL || strcmp(all->name, "all") || find_fn("all")) {
+    check_let_many(n);
+    return;
   }
   group_place = all;
   Type *t = check_needed(n->a, NULL);
   group_place = NULL;
-  bool good = all && t->kind == TY_GROUP;
+  bool good = t->kind == TY_GROUP;
   if (good && t->input_count != n->item_count) {
     error_at(n->loc, "Use `_` for a result that you do not need.", "`all` has %d calls, but there are %d names", t->input_count, n->item_count);
     good = false;
@@ -2822,6 +2903,10 @@ static Type *check_named_member(Node *n, Type *want) {
   return &type_error;
 }
 
+static bool is_take(const Node *n);
+static void start_take(Node *n);
+static Type *check_take(Node *n, Type *t);
+
 static Type *check_member(Node *n, Type *want) {
   Node *a = n->a;
   Fn *job = a->kind == N_NAME && !find_var(a->name) ? find_fn_to_use(a->name) : NULL;
@@ -2829,7 +2914,9 @@ static Type *check_member(Node *n, Type *want) {
   if (a->kind == N_NAME && !find_var(a->name) && !n->flag &&
       (is_group_here(a->name) || is_more_group(a->name) || find_enum(a->name) || find_class(a->name) || !strcmp(a->name, "int") || !strcmp(a->name, "float") || !strcmp(a->name, "decimal") || ((planned_stage(a->name) || !strcmp(a->name, "file") || !strcmp(a->name, "json") || !strcmp(a->name, "http") || !strcmp(a->name, "auth") || is_server_group(a->name)) && !find_fn(a->name))))
     return check_named_member(n, want);
+  if (is_take(n)) start_take(n);
   Type *t = check_needed(a, NULL);
+  if (t->kind == TY_EACH) return check_take(n, t);
   if (n->flag && t->kind == TY_OPTIONAL) {
     // Checks `.name` on a value that stands for the part that is not null.
     Node *safe = new_node(N_TEMP, a->loc), *member = new_node(n->kind, n->loc);
@@ -2850,11 +2937,19 @@ static Type *check_member(Node *n, Type *want) {
     may_be_null(a);
     t = &type_error;
   }
+  bool wrong;
+  Fn *own = find_own(n, t, &wrong);
+  if (own) return call_member(n, own, a);
+  if (wrong) return check_args_only(n), &type_error;
+  if (is_union(t)) {
+    needs_one_type(a);
+    t = &type_error;
+  }
   if (t->kind == TY_CLASS) return check_class_member(n, t->class);
   if (t->kind == TY_ENUM && find_enum_fn(t->choices, n->name)) return call_member(n, find_enum_fn(t->choices, n->name), a);
   if (t->kind == TY_STRING || t->kind == TY_BYTES || t->kind == TY_LIST || t->kind == TY_MAP || t->kind == TY_SET || t->kind == TY_TIME || is_number(t)) return check_builtin_member(n, t, want);
   check_args_only(n);
-  if (!has_error(t)) error_at(n->loc2, a->kind == N_FN_VALUE ? text_format("To call it, write: %s(...)", a->name) : NULL, "`%s` has nothing called `%s`", t->name, n->name);
+  if (!has_error(t)) error_at(n->loc2, a->kind == N_FN_VALUE ? text_format("To call it, write: %s(...)", a->name) : own_help(n->name, t), "`%s` has nothing called `%s`", t->name, n->name);
   return &type_error;
 }
 
@@ -2875,6 +2970,7 @@ static Type *check_slice(Node *n) {
   }
   check_args_only(n);
   if (t->kind == TY_OPTIONAL || t->kind == TY_NULL) may_be_null(n->a);
+  else if (is_union(t)) needs_one_type(n->a);
   else if (!has_error(t)) error_at(n->loc, NULL, "`[ .. ]` is for lists and text, but this is `%s`", t->name);
   return &type_error;
 }
@@ -2890,6 +2986,7 @@ static Type *check_index(Node *n) {
     return t->kind == TY_MAP ? optional_of(t->item) : t->item;
   }
   if (t->kind == TY_OPTIONAL || t->kind == TY_NULL) may_be_null(n->a);
+  else if (is_union(t)) needs_one_type(n->a);
   else if (!has_error(t))
     error_at(n->loc, t->kind == TY_STRING ? "To get the letters, write: text.split(\"\")" : t->kind == TY_SET ? text_format("To see if a value is in it, write: %s.has(value)", source_of(n->a)) : NULL, "`[ ]` is for lists and maps, but this is `%s`", t->name);
   return &type_error;
@@ -2962,18 +3059,26 @@ static Type *check_lambda(Node *n, Type *want) {
   return fn->is_async ? async_fn_type(inputs, fn->input_count, fn->result, fn->fails) : fn_type(inputs, fn->input_count, fn->result, fn->fails);
 }
 
+static Type *check_many_fn(const Node *n, Type *t);
 static Type *check_name(Node *n, Type *want) {
+  bool is_called = calling;
+  calling = false;
   Var *var = n->var = find_var(n->name);
   if (var) {
     use_var(var);
     var->used = true;
-    return known_type(var);
+    return is_called ? known_type(var) : check_many_fn(n, known_type(var));
   }
   const Constant *constant = find_constant(n->name);
   if (constant) return use_constant(constant, n, want);
   Fn *fn = find_fn_to_use(n->name);
   if (fn && fn->param_count) {
     error_at(n->loc, text_format("Call it in a short function, like: (value) => %s(value)", n->name), "`%s` has types in < >, so it is not a value by itself", n->name);
+    return &type_error;
+  }
+  if (fn && is_many(fn->result)) return check_many_fn(n, fn_type(NULL, 0, fn->result, false));
+  if (fn && fn->result && fn->result->kind == TY_EACH) {
+    error_at(n->loc, text_format("Call it in a loop: for value in %s(...) { }", n->name), "`%s` gives its values one by one, so it is not a value itself", n->name);
     return &type_error;
   }
   if (fn) {
@@ -2986,6 +3091,12 @@ static Type *check_name(Node *n, Type *want) {
       Type **types = mem(sizeof *types * (size_t)(fn->input_count + 1));
       for (int i = 0; i < fn->input_count; i++) types[i] = fn->inputs[i].type;
       call_later(n, fn->input_count, types);
+      if (has_rest(fn)) { // it has the list already
+        Arg *last = &n->fn->body->items[0]->a->args[fn->input_count - 1];
+        Node *spread = new_node(N_SPREAD, n->loc);
+        spread->a = last->value;
+        last->value = spread;
+      }
       return check_lambda(n, NULL);
     }
     if (fn->needs_user && !in_event()) error_at(n->loc, "Call it, inside `allow user`.", "`%s` needs a signed-in user, so it is not a value here", fn->name);
@@ -3020,8 +3131,13 @@ static Type *check_name(Node *n, Type *want) {
   return &type_error;
 }
 
+#include "check_each.h"
+
 static Type *check_value(Node *n, Type *want) {
+  const Type *asked = want;
+  if (want == &any_many && n->kind != N_TRY && n->kind != N_AWAIT && n->kind != N_CATCH && n->kind != N_MANY) want = NULL;
   Type *t = &type_error, *simple = plain(want);
+  if (is_union(simple)) simple = type_for_value(n, simple);
   unsigned __int128 digits;
   switch (n->kind) {
     case N_INT:
@@ -3078,8 +3194,13 @@ static Type *check_value(Node *n, Type *want) {
         break;
       }
       t = check_needed(n->a, simple);
+      if (t->kind == TY_CLASS) {
+        t = use_minus(n, t);
+        break;
+      }
       if (!has_error(t) && !is_number(t)) {
         if (t->kind == TY_OPTIONAL) may_be_null(n->a);
+        else if (is_union(t)) needs_one_type(n->a);
         else error_at(n->loc, NULL, "`-` is only for numbers, but this is `%s`", t->name);
         t = &type_error;
       }
@@ -3090,9 +3211,12 @@ static Type *check_value(Node *n, Type *want) {
     case N_DEFAULT: t = check_default(n, simple); break;
     case N_IF: t = check_if(n, want, true); break;
     case N_MATCH: t = check_match(n, want, true); break;
+    case N_MANY: t = check_many(n, want); break;
+    case N_SPREAD: check_lost_spread(n); break;
     default: break;
   }
-  return n->type = t;
+  if (t->kind == TY_EACH) t = check_each_place(n, t);
+  return n->type = check_many_here(n, t, asked);
 }
 
 // ---------- Statements ----------
@@ -3156,6 +3280,7 @@ static bool is_written_zero(const Node *n) {
 static void check_loop(Node *n) {
   int start = name_count;
   Node *outer = current_loop;
+  const Node *outer_each = each_loop;
   current_loop = &loop_header;
   if (n->kind == N_FOR) {
     if (n->op == FOR_RANGE) {
@@ -3170,8 +3295,13 @@ static void check_loop(Node *n) {
       }
       n->var = declare(n->name, n->loc, &type_int, VAR_LOOP);
     } else {
-      Type *t = check_needed(n->a, NULL), *first = &type_error, *second = &type_error;
-      if (t->kind == TY_MAP) {
+      Type *t = check_loop_value(n), *first = &type_error, *second = &type_error;
+      if (t->kind == TY_EACH) {
+        n->op = FOR_EACH;
+        first = t->item;
+        if (n->name2) error_at(n->loc2, "Write it like: for value in values() { }. To count them, use a `var`.", "A loop over values that come one by one has only one name");
+        if (current && (current->is_page || current->is_view)) error_at(n->a->loc, "Put the loop in a `fn` that gives a list, and show that list.", "This gives its values one by one, so it cannot be used directly in a `page` or `view`");
+      } else if (t->kind == TY_MAP) {
         n->op = FOR_MAP;
         first = t->key;
         second = t->item;
@@ -3184,10 +3314,13 @@ static void check_loop(Node *n) {
         if (n->name2) error_at(n->loc2, "Write it like: for value in set { }", "A loop over a set has only one name");
       } else if (t->kind == TY_OPTIONAL || t->kind == TY_NULL) {
         may_be_null(n->a);
+      } else if (is_union(t)) {
+        needs_one_type(n->a);
       } else if (!has_error(t)) {
         error_at(n->a->loc, t->kind == TY_STRING ? "For each letter, write: for letter in text.split(\"\") { }" : t->kind == TY_INT ? "To count, write: for i in 1..10 { }" : NULL,
                  "`for` goes through a list or a map, but this is `%s`", t->name);
       }
+      if (n->op == FOR_EACH) each_loop = n;
       n->var = declare(n->name, n->loc, first, VAR_LOOP);
       if (n->name2) n->var2 = declare(n->name2, n->loc2, second, VAR_LOOP);
     }
@@ -3206,6 +3339,7 @@ static void check_loop(Node *n) {
     else if (!can_be_key(t)) error_at(n->by->loc, "Write something that is different for each item, like: for note in notes by note.id { }", "`by` needs text, a number or an enum, but this is `%s`", t->name);
   }
   check_block(n->kind == N_WHILE ? n->b : n->c);
+  each_loop = outer_each;
   current_loop = outer;
   safe_names = before;
   if (n->kind == N_WHILE && !n->flag) learn(n->a, false);
@@ -3225,7 +3359,7 @@ static bool does_something(const Node *n) {
     case N_LOG: case N_QUEUE: return true;
     case N_MORE: return n->op >= MORE_CACHE_GET && (n->op <= MORE_EMAIL || n->op == MORE_IMAGE_SAVE || (n->op >= MORE_PDF_HEADING && n->op != MORE_PDF_BYTES));
     case N_LIBRARY: return n->type->kind == TY_NOTHING;
-    case N_METHOD: return n->fn || n->type->kind == TY_NOTHING;
+    case N_METHOD: return (n->fn && !n->op) || n->type->kind == TY_NOTHING;
     case N_TRY: case N_CATCH: return does_something(n->a);
     case N_SAFE: return does_something(n->b);
     default: return false;
@@ -3264,7 +3398,7 @@ static void check_expression(Node *n) {
   else if (a->kind == N_MATCH) a->type = check_match(a, NULL, false);
   else {
     group_place = inside_try(a);
-    if (a->kind == N_CATCH) a->type = check_catch(a, NULL, false); else check_value(a, NULL);
+    if (a->kind == N_CATCH) a->type = check_catch(a, &any_many, false); else check_value(a, a->kind == N_MANY ? NULL : &any_many);
     group_place = NULL;
     if (inside_try(a)->kind == N_ALL) drop_group(a);
     if (does_something(a) || has_error(a->type)) return;
@@ -3290,6 +3424,10 @@ static void check_return(Node *n) {
     return;
   }
   const char *what = current->is_test ? "test" : "function";
+  if (current->result && current->result->kind == TY_EACH) {
+    if (n->a) check_value(n->a, NULL), error_at(n->a->loc, "To give one more value, write `yield` with it. To end the function, write only `return`.", "This function gives its values with `yield`");
+    return;
+  }
   if (current->is_job) {
     error_at(n->loc, "Handle the error after all of them: await all(...) catch err { ... }", "`return` cannot be used inside `all`");
     return;
@@ -3354,7 +3492,8 @@ static void check_local_fn(Fn *fn) {
   safe_names = NULL;
   for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var = declare(fn->inputs[i].name, fn->inputs[i].loc, fn->inputs[i].type, VAR_INPUT);
   check_block(fn->body);
-  if (fn->result->kind != TY_NOTHING && !leaves(fn->body))
+  if (fn->result->kind == TY_EACH) needs_yield(fn);
+  else if (fn->result->kind != TY_NOTHING && !leaves(fn->body))
     error_at(fn->loc, "Make sure every path ends with `return`.", "`%s` must give back a `%s`, but it can end without `return`", fn->name, fn->result->name);
   end_names(start);
   safe_names = before;
@@ -3440,6 +3579,7 @@ static void check_statement(Node *n) {
         t = &type_error;
       }
       n->var = declare(n->name, n->loc, t, n->flag ? VAR_VAR : VAR_LET);
+      if (n->a->kind == N_LAMBDA && n->a->fn->inner_name) n->var->made = n->a->fn;
       if (safe) make_safe(n->var);
       break;
     }
@@ -3449,6 +3589,7 @@ static void check_statement(Node *n) {
     case N_WHILE: case N_FOR: check_loop(n); break;
     case N_TRY_BLOCK: check_try_block(n); break;
     case N_DEFER: check_defer(n); break;
+    case N_YIELD: check_yield(n); break;
     case N_BREAK: case N_CONTINUE:
       if (!current_loop) error_at(n->loc, NULL, "`%s` can only be used inside a loop", n->kind == N_BREAK ? "break" : "continue");
       else if (current_loop == &loop_header) error_at(n->loc, "Move it inside the { } of the loop.", "`%s` cannot be used in the first line of a loop", n->kind == N_BREAK ? "break" : "continue");
@@ -3494,7 +3635,8 @@ static void check_fn(Fn *fn) {
   if (fn->is_page || fn->is_view) find_locals(fn);
   if (fn->is_view) for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->follows = true;
   check_block(fn->body);
-  if (fn->result->kind != TY_NOTHING && !has_error(fn->result) && !leaves(fn->body))
+  if (fn->result->kind == TY_EACH) needs_yield(fn);
+  else if (fn->result->kind != TY_NOTHING && !has_error(fn->result) && !leaves(fn->body))
     error_at(fn->loc, "Make sure every path ends with `return`.", "`%s` must give back %s, but it can end without `return`", fn->name, a_type(fn->result));
   local_count = 0;
   current = NULL;
@@ -3560,6 +3702,7 @@ static const char *difference(const Fn *fn, const Fn *wanted) {
   if (fn->input_count != wanted->input_count) return text_format("it must take %d input%s", wanted->input_count, wanted->input_count == 1 ? "" : "s");
   for (int i = 0; i < fn->input_count; i++) {
     if (fn->inputs[i].type != wanted->inputs[i].type) return text_format("the input `%s` must be `%s`", fn->inputs[i].name, wanted->inputs[i].type->name);
+    if (fn->inputs[i].is_rest != wanted->inputs[i].is_rest) return text_format(wanted->inputs[i].is_rest ? "the input `%s` must have `...` before it" : "the input `%s` must have no `...`", fn->inputs[i].name);
     if (strcmp(fn->inputs[i].name, wanted->inputs[i].name)) return text_format("the input `%s` must be called `%s`", fn->inputs[i].name, wanted->inputs[i].name);
   }
   bool same = fn->result == wanted->result || (is_counted(fn->result) && is_counted(wanted->result) && fits_type(fn->result, wanted->result));
@@ -3617,6 +3760,9 @@ static void check_class(Class *c) {
         error_at(fn->loc, "Choose another name.", "The function `%s` already exists on %s", fn->name, line_text(c->methods[k]->loc.pos));
         break;
       }
+    const Fn *listed = old;
+    for (int k = 0; k < c->interface_count && !listed; k++) listed = find_method(c->interfaces[k], fn->name);
+    check_sign_fn(c, fn, listed);
     if (find_field(c, fn->name)) error_at(fn->loc, "Choose another name.", "`%s` is already the name of a field", fn->name);
     if (old && old->is_private) error_at(fn->loc, "Choose another name.", "`%s` is already a private function of `%s`", fn->name, old->class->name);
     else if (old && !fn->is_override) error_at(fn->loc, text_format("To replace it, write: override %s %s", fn->is_getter ? "get" : "fn", fn->name), "The parent `%s` already has a function called `%s`", old->class->name, fn->name);
@@ -3641,11 +3787,17 @@ static void check_interfaces(Class *c) {
     }
 }
 
-static void add_global(Global g) {
+static bool is_taken_name(const Global *made) {
+  Global g = *made;
   static const char *const taken[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "Error", "HttpReply", "PublicError", "Upload", "html"};
   bool is_taken = find_builtin(g.name) != B_NONE;
   if (g.class && g.class->param_count && !strcmp(g.name, "Set")) is_taken = true; // Set<string>
   for (size_t i = 0; i < sizeof taken / sizeof *taken; i++) is_taken |= !g.fn && !strcmp(taken[i], g.name);
+  return is_taken;
+}
+
+static void add_global(Global g) {
+  bool is_taken = is_taken_name(&g);
   here = g.file = file_of(g.loc.pos);
   Global *old = find_global(g.name);
   if (is_taken) error_at(g.loc, "Choose another name.", "`%s` is already part of the language", g.name);
@@ -3665,25 +3817,39 @@ static void check_imports(void) {
   for (int i = 0; i < program->import_count; i++) {
     const Import *import = &program->imports[i];
     const char *from = files[import->from].name;
-    const Global *g = find_global_in(import->from, import->name);
+    const Global *g = find_global_in(import->from, import->own);
     const Table *table = NULL;
+    const Fn *own = own_fn_in(import->from, import->own, true), *closed = own_fn_in(import->from, import->own, false);
     here = import->file;
     for (int k = 0; k < program->table_count; k++)
-      if (file_of(program->tables[k]->loc.pos) == import->from && !strcmp(program->tables[k]->name, import->name)) table = program->tables[k];
+      if (file_of(program->tables[k]->loc.pos) == import->from && !strcmp(program->tables[k]->name, import->own)) table = program->tables[k];
     if (g && file_of(g->loc.pos) != import->from) g = NULL; // that file has only imported it
     bool exported = (g && (g->fn ? g->fn->is_exported : g->class ? g->class->is_exported : g->constant ? g->constant->is_exported : g->alias ? g->alias->is_exported : g->choices->is_exported)) || (table && table->is_exported);
+    if (own && strcmp(import->name, import->own)) error_at(import->as_loc, text_format("Write only: %s", import->own), "`%s` is a function of `%s`, and keeps its name", import->own, own->on->name);
+    if (own && !exported) continue; // only functions of ready types
     if (!exported) {
-      if (g || table) error_at(import->loc, text_format("Write `export` before it on line %d of %s.", line_of(g ? g->loc.pos : table->loc.pos), from), "`%s` is private in %s", import->name, from);
-      else error_at(import->loc, NULL, "%s has nothing called `%s`", from, import->name);
+      if (in_package(import->from)) from = package_called(import->from);
+      if ((g || table || closed) && in_package(import->from)) error_at(import->loc, "Only its author can share it, with `export`.", "`%s` is private in %s", import->own, from);
+      else if (closed && !g && !table) error_at(import->loc, text_format("Write `export` before it on line %d of %s.", line_of(closed->loc.pos), from), "`%s` is private in %s", import->own, from);
+      else if (g || table) error_at(import->loc, text_format("Write `export` before it on line %d of %s.", line_of(g ? g->loc.pos : table->loc.pos), from), "`%s` is private in %s", import->own, from);
+      else error_at(import->loc, NULL, "%s has nothing called `%s`", from, import->own);
       for (int k = 0; !g && each_type(k); k++)
-        if (each_type(k)->kind == TY_NAMED && each_type(k)->file == import->from && !strcmp(each_type(k)->name, import->name)) each_type(k)->kind = TY_ERROR;
+        if (each_type(k)->kind == TY_NAMED && each_type(k)->file == import->from && !strcmp(each_type(k)->name, import->own)) each_type(k)->kind = TY_ERROR;
     }
     const Global *old = find_global(import->name);
-    if (old) error_at(import->loc, NULL, "`%s` already exists on %s", import->name, line_text(old->loc.pos));
-    if (!g || old) continue;
+    bool renamed = strcmp(import->name, import->own), taken = false;
+    if (old) error_at(import->as_loc, "Give it another name here, like: import { total as shopTotal }", "`%s` already exists on %s", import->name, line_text(old->loc.pos));
+    if (renamed && table && !g) error_at(import->as_loc, text_format("Write only: %s", import->own), "A table has one name everywhere, because `sql` uses it");
+    if (renamed && g) {
+      Global other = *g;
+      other.name = import->name;
+      if ((taken = is_taken_name(&other))) error_at(import->as_loc, "Choose another name.", "`%s` is already part of the language", import->name);
+    }
+    if (!g || old || taken) continue;
     unsigned place = hash_text(import->name) % TABLE_SIZE;
     Global *copy = mem(sizeof *copy);
     *copy = *g;
+    copy->name = import->name;
     copy->file = import->file;
     copy->next = globals[place];
     globals[place] = copy;
@@ -3695,8 +3861,9 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class == &picture_class || t->class == &pdf_class))) return t;
+  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class == &picture_class || t->class == &pdf_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
+  if (is_union(t) && !apart_in_json(t)) return t;
   t->visiting = true;
   if (t->item) bad = not_for_json(t->item);
   for (int i = 0; t->kind == TY_CLASS && !bad && i < t->class->field_count; i++) bad = not_for_json(t->class->fields[i]->type);
@@ -3708,6 +3875,7 @@ static const Type *not_for_json(Type *t) {
 
 static const char *json_help(const Type *bad, const char *help) {
   if (bad && bad->kind == TY_CLASS && bad->class == &pdf_class) return "In an `api`, write: try sendPdf(doc, name: \"invoice.pdf\")";
+  if (is_union(bad)) return union_json_help(bad);
   return bad && bad->kind == TY_BYTES ? "Send it as text: photo.toBase64(). To read that text, write: try base64.toBytes(text)" : help;
 }
 
@@ -3738,7 +3906,7 @@ static void check_jobs(void) {
     for (int k = 0; k < fn->input_count; k++) {
       const Input *input = &fn->inputs[k];
       const Type *bad = not_for_json(input->type);
-      if (bad) error_at(input->loc, bad->kind == TY_BYTES ? "Save the file first, and give the job its path." : "A job can get values, lists, maps, classes and enums. For a file, save it first and give its path.", "`%s` cannot wait in the queue", bad->name);
+      if (bad) error_at(input->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "Save the file first, and give the job its path." : "A job can get values, lists, maps, classes and enums. For a file, save it first and give its path.", "`%s` cannot wait in the queue", bad->name);
       const Field *hidden = bad ? NULL : left_out_of_json(input->type);
       if (hidden) error_at(input->loc, "Give the job the id, and read the object from the database there.", "The field `%s` of `%s` is %s, so it cannot wait in the queue", hidden->name, hidden->class->name, hidden->is_secret ? "secret" : "private");
       else if (!bad) can_come_from_json(input->type, input->loc);
@@ -3783,7 +3951,7 @@ static void check_hook(const Fn *fn) {
   const Type *bad = has_error(t) ? NULL : not_for_json(t);
   if (in->fallback || t->kind == TY_OPTIONAL) error_at(in->loc, "Remove the `?` or the default value.", "There is always a message, so it cannot be left out");
   else if (bad || (!has_error(t) && t->kind != TY_CLASS && t->kind != TY_LIST && t->kind != TY_MAP && t->kind != TY_ENUM && t->kind != TY_STRING))
-    error_at(in->loc, "Use a class with the fields that you need, or `string` for the text of the message.", "A webhook cannot get `%s`", t->name);
+    error_at(in->loc, is_union(bad) ? union_json_help(bad) : "Use a class with the fields that you need, or `string` for the text of the message.", "A webhook cannot get `%s`", t->name);
   else if (!has_error(t)) can_come_from_json(t, in->loc);
 }
 
@@ -3818,7 +3986,7 @@ static void check_route(Route *r) {
     check_route_input(r, &fn->inputs[i], in_path[i]);
   }
   const Type *bad = fn->is_api && !has_error(fn->result) ? not_for_json(fn->result) : NULL;
-  if (bad) error_at(r->loc, bad->kind == TY_BYTES ? "Save the file, and answer with: sendFile(folder, file). Or send it as text: photo.toBase64()" : "An `api` can answer with values, lists, maps, classes and enums.", "This `api` cannot answer with `%s`", bad->name);
+  if (bad) error_at(r->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "Save the file, and answer with: sendFile(folder, file). Or send it as text: photo.toBase64()" : "An `api` can answer with values, lists, maps, classes and enums.", "This `api` cannot answer with `%s`", bad->name);
   for (int i = 0; program->routes[i] != r; i++)
     if (!program->routes[i]->special && !strcmp(program->routes[i]->method, r->method) && same_path(program->routes[i]->path, r->path)) {
       error_at(r->path_loc, "Change the path of one of them.", "%s %s already exists on %s", r->method, r->path, line_text(program->routes[i]->loc.pos));
@@ -3861,7 +4029,7 @@ static void check_type_names(void) {
   start_picture_class();
   start_pdf_class();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
-  for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
+  for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
   for (int i = 0; i < p->view_count; i++) add_global((Global){.name = p->views[i]->name, .loc = p->views[i]->loc, .fn = p->views[i]});
   for (int i = 0; i < p->class_count; i++) {
     add_global((Global){.name = p->classes[i]->name, .loc = p->classes[i]->loc, .class = p->classes[i]});
@@ -3900,6 +4068,7 @@ static void check_type_names(void) {
   for (int i = 0; each_type(i); i++) {
     Type *t = each_type(i);
     if (t->kind == TY_MAP && !has_param(t) && !can_be_key(t->key)) error_at(t->loc, key_help(t->key), KEY_ERROR, t->key->name);
+    if (is_union(t) && !has_param(t)) check_union(t, t->loc);
     if (t->kind == TY_SET && !has_param(t) && !can_be_key(t->item)) error_at(t->loc, key_help(t->item), SET_ERROR, t->item->name);
   }
   for (int i = 0; i < p->generic_fn_count; i++) check_params(p->generic_fns[i]->params, p->generic_fns[i]->param_count);
@@ -3925,10 +4094,13 @@ void check(Program *p, Mode mode) {
   unknown = NULL;
   unknown_count = unknown_cap = 0;
   being_made = NULL;
+  calling = false;
   whole = NULL;
   safe_names = NULL;
   secret_ok = NULL;
   current_default = NULL;
+  each_loop = NULL;
+  start_each();
   no_variables = classes_ready = false;
   error_note = NULL;
   limits = NULL;
@@ -3941,8 +4113,10 @@ void check(Program *p, Mode mode) {
   for (int i = 0; i < p->class_count; i++) check_class(p->classes[i]); // the parents of all classes must be known first
   for (int i = 0; i < p->class_count; i++) prepare_class(p->classes[i]);
   classes_ready = true;
+  for (int i = 0; each_type(i); i++) if (!has_param(each_type(i))) check_union(each_type(i), each_type(i)->loc); // now with the parents of classes
   for (int i = 0; i < limit_count; i++) here = file_of(limits[i].loc.pos), check_limits(&limits[i]);
   check_members();
+  check_own_fns();
   for (int i = 0; i < p->enum_count; i++)
     for (int k = 0; k < p->enums[i]->choice_count; k++) {
       Choice *choice = &p->enums[i]->choices[k];

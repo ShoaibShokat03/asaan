@@ -44,7 +44,7 @@ GET /?name=%3Cscript%3Ealert(1)%3C/script%3E
 - **Keep secrets in [`.env`](env.md),** not in your code, and never in Git.
 - **Do not print secrets.** The terminal and its logs can be read by others.
 - **Set limits.** Write `limit 100` in your SQL, and `max` in your tables.
-- **Use `https`** when the site is online. See [Going online](online.md).
+- **Use `https`** when the site is online. See [Going online](online.md) and [HTTPS](https.md).
 - **Make copies of your data,** and keep one on another computer.
 
 ## Do not use it for this yet

@@ -198,7 +198,7 @@ Nobody is here
 
 | You wrote | Write this |
 |---|---|
-| `1,000` or `1_000` | `1000` |
+| `1,000` | `1000` or `1_000` |
 | `let price = 9.99` for money | `let price: decimal = 9.99` |
 | `7 / 2` when you want `3` | `div(7, 2)` |
 | `"5" + 1` | `(int.parse("5") catch 0) + 1` |

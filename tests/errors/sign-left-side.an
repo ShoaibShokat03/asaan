@@ -1,0 +1,7 @@
+// expect: Write: price * 2
+class Money {
+  cents: int
+  fn *(times: int): Money { return Money(this.cents * times) }
+}
+let price = Money(5)
+print((2 * price).cents)

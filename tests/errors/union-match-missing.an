@@ -1,0 +1,8 @@
+// expect: This `match` does not handle `string`
+fn f(a: int | string | bool): int {
+  return match a {
+    int => 1
+    bool => 2
+  }
+}
+print(f(1))

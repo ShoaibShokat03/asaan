@@ -1,0 +1,5 @@
+// expect: Both `Left.go` and `Right.go` can be used here
+import { Both, Left, Right } from "./parts/sides.an"
+fn Left.go(): int { return 1 }
+fn Right.go(): int { return 2 }
+print(Both(1).go())

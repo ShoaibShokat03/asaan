@@ -175,10 +175,9 @@ GET /
 
 ## Limits
 
-- `raw` puts HTML in the page at the place where you write it, always inside `<body>`. You cannot add tags to `<head>` yet, only the
-  `title`.
-- The page tells the browser to run no scripts from inside the HTML. So `<script>...</script>` and `onclick="..."` do nothing.
+- `raw` puts HTML in the page at the place where you write it, always inside `<body>`. For `<head>` there are ready words, such as
+  `title`, `description`, `meta` and `headLink`. See [Search engines](layout.md#search-engines).
+- `<script>` with fixed code works: Asaan moves it to a file. A value cannot stand inside it, and `onclick="..."` does not compile.
   See [Coming from JavaScript](from-javascript.md).
-- Your own pictures, CSS files and scripts cannot be served yet, because there is no `public` folder in this version. Pictures from
-  another website with `https` do work.
-- `html` cannot be saved in a text name or in the database. Save the plain values, and make the HTML when you show them.
+- Your own pictures, CSS files and scripts go in the folder `public`. See [Pictures, CSS and JavaScript files](own-files.md).
+- `html` is not text, and it cannot be saved in the database. Save the plain values, and make the HTML when you show them.

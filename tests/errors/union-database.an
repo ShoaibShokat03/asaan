@@ -1,0 +1,7 @@
+// expect: Make a field with `?` for each type
+class Row {
+  id: int
+  code: int | string
+}
+table rows of Row { id: auto }
+page "/" () allow public { text("x") }

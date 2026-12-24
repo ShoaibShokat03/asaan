@@ -125,7 +125,7 @@ static an_str *an_server_upload_save(const an_head *upload, const an_str *folder
   unsigned char random[12];
   char file[48];
   an_view end = an_web_name_end(an_str_view(name));
-  if (!an_random(random, sizeof random)) an_stop(line, "Windows gives no random numbers, so the file cannot get a safe name");
+  if (!an_random(random, sizeof random)) an_stop(line, AN_SYSTEM " gives no random numbers, so the file cannot get a safe name");
   int n = 0;
   for (size_t i = 0; i < sizeof random; i++) n += snprintf(file + n, sizeof file - (size_t)n, "%02x", random[i]);
   bool plain = end.len && end.len <= 8;

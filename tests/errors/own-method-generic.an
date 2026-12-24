@@ -1,0 +1,3 @@
+// expect: A function of a type cannot have types in < >
+fn string.pair<T>(other: T): [T] { return [other] }
+print("a".pair(2))

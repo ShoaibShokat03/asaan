@@ -1,0 +1,2 @@
+// expect: Write all values, like: (a, b)
+fn f(): (int, int) { return 1 }

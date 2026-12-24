@@ -1,0 +1,4 @@
+// expect: The class `Money` is in this file, so its functions belong inside it
+class Money { cents: int }
+fn Money.text(): string { return "{this.cents}" }
+print(Money(1).text())

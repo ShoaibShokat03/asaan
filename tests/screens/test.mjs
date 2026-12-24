@@ -188,7 +188,7 @@ const same = (a, b, what) => {
 
 const partsAt = (s, n, flag) => `/parts?s=${encodeURIComponent(s)}&n=${n}&flag=${flag}`
 await test("the browser makes the same HTML as the server, and connecting changes nothing", async () => {
-  const all = ["/todo", "/notes", "/values", "/values?n=3&name=%3Cb%3E", "/values?n=2", ...attacks.map((s, i) => partsAt(s, i % 5, i % 2 === 1))]
+  const all = ["/todo", "/notes", "/values", "/several", "/values?n=3&name=%3Cb%3E", "/values?n=2", ...attacks.map((s, i) => partsAt(s, i % 5, i % 2 === 1))]
   for (const path of all) {
     const { html, app, policy, status } = await get(path)
     equal(status, 200, path)
@@ -341,6 +341,39 @@ await test("values, functions, loops, match and catch", async () => {
   await click("Card")
   equal(texts(root), "4 0.45 2 8 2 -4|card 10203 of 2031|card 4242 of 2030|1=one,2=n2,4=n4|[[1, 2], [13, 4]]|now 2 | 2 is fine | now 3 | now 4 | Error: 4 is too much|BIG|no name|Sara is 30|Ali <b> is 0|10: 6|2: 0.4|Pay with 123, 2031", "after more")
   equal(root.all.filter((e) => /an-badge/.test(e.className)).map((e) => e.textContent).join(), "1,2,3,4", "a range")
+  equal(quiet.errors.length, 0, quiet.errors.join())
+})
+
+await test("several values", async () => {
+  const { html, app } = await get("/several")
+  const { root } = await open(html, app, "/several")
+  const click = async (text) => { button(root, text).click(); await wait(50) }
+  equal(texts(root), "5 7 5 6|none|8 0|twice 10|1: 1 5|2: 2 5|ends 3 5 0", "start")
+  await click("Work")
+  equal(texts(root), "5 7 5 6|5 is odd|8 0|twice 10|1: 1 5|2: 2 5|ends 3 5 0", "an error")
+  await click("Add"); await click("Extra")
+  await click("Work")
+  equal(texts(root), "5 7 6 6|13 a-6 3 half of 6 106 pq 0 4|9 0|twice 12|1: 1 6|2: 2 6|ends 3 6 1", "after a change")
+  await click("Add")
+  equal(texts(root).slice(0, 8), "5 7 6 7|", "the high one follows")
+  equal(quiet.errors.length, 0, quiet.errors.join())
+})
+
+await test("own functions on ready types, and classes with signs", async () => {
+  const { html, app } = await get("/own-signs")
+  const { root } = await open(html, app, "/own-signs")
+  equal(texts(root), "1 3 -1 3 103|false true true false true false|true true 1 2 true|none A!! n11 x11 C 0", "start")
+  const click = async (text) => { button(root, text).click(); await wait() }
+  await click("Same")
+  equal(texts(root), "1 3 -1 3 103|false true true false true false|true true 1 2 true|none A!! n11 x11 C 1", "another object is a change")
+  await click("Add"); await click("Add")
+  equal(texts(root), "3 5 -3 3 105|true false false false true true|true false 1 3 true|none A!! n11 x11 C 3", "after +=")
+  await click("Inside")
+  equal(texts(root), "4 6 -4 3 106|false true false true false true|true false 1 3 true|none A!! n11 x11 C 3", "a field inside changes what == says")
+  await click("First")
+  equal(texts(root), "4 6 -4 8 106|false true false true false true|true false 1 4 false|none A!! n11 x11 C 3", "a place in a list")
+  await click("Order")
+  equal(texts(root).split("|")[3], "AB>CD! A!! n11 x11 C 3", "the left side first")
   equal(quiet.errors.length, 0, quiet.errors.join())
 })
 
@@ -734,6 +767,39 @@ await test("text that was typed before the scripts were ready is kept", async ()
     const { root } = await open(parts.html, parts.app, "/parts", (page) => change(name === "select" ? page.find(name) : page.querySelectorAll('input[type="radio"].an-checkbox')[1]))
     equal(root.find("textarea").value, want, `${name} that was changed early`)
   }
+})
+
+await test("checkboxes are a list", async () => {
+  const page = (first) => [pageOf({}), inline(`
+    an.page(1, (p) => {
+      const x = an.state(${JSON.stringify(first)}), o = an.state(["Tea", "Milk", "Salt"])
+      p.show((at) => {
+        at.checkboxes({ label: "x", options: () => o.v, bind: [() => x.v, (y) => { x.v = y }] })
+        at.text({ text: () => an.show(x.v) })
+        at.button({ text: "None", onClick: () => { x.v = [] } })
+        at.button({ text: "Less", onClick: () => { o.v = ["Milk", "Rice"] } })
+      })
+    })`)]
+  const { root } = await open(...page(["Milk"]))
+  const boxes = () => root.querySelectorAll('input[type="checkbox"].an-checkbox'), now = () => boxes().map((b) => (b.checked ? 1 : 0)).join("")
+  equal(now(), "010", "at the start")
+  boxes()[0].tick()
+  await wait()
+  equal(now() + texts(root), '110["Tea", "Milk"]', "one more")
+  boxes()[1].tick()
+  await wait()
+  equal(texts(root), '["Tea"]', "one less")
+  button(root, "None").click()
+  await wait()
+  equal(now(), "000", "the state shows")
+  boxes()[1].tick()
+  await wait()
+  button(root, "Less").click()
+  await wait()
+  equal(now() + texts(root), '10["Milk"]', "other options")
+  boxes()[1].tick()
+  await wait()
+  equal(now() + texts(root), '11["Milk", "Rice"]', "after other options")
 })
 
 await test("an input follows a state that is set back at once", async () => {

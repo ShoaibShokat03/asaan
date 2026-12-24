@@ -1,0 +1,2 @@
+// expect: A function with the name `+` can only be directly inside a class
+fn +(a: int, b: int): int { return a }

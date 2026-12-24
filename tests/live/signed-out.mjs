@@ -2,7 +2,7 @@
 //   node tests/live/test.mjs, and then: node tests/live/signed-out.mjs
 import { spawn } from 'child_process'; import net from 'net'; import path from 'path'
 const work = path.resolve(import.meta.dirname, '..', '..', 'build', 'live'), port = 20777, site = `http://localhost:${port}`
-const server = spawn(path.join(work, 'site.exe'), [], { cwd: work, env: { ...process.env, PORT: `${port}`, DATABASE_URL: 'sqlite:out.db', ASAAN_CHECK_MEMORY: '1' } }); const wait = ms => new Promise(r => setTimeout(r, ms)); await wait(2000)
+const server = spawn(path.join(work, process.platform === 'win32' ? 'site.exe' : 'site'), [], { cwd: work, env: { ...process.env, PORT: `${port}`, DATABASE_URL: 'sqlite:out.db', ASAAN_CHECK_MEMORY: '1' } }); const wait = ms => new Promise(r => setTimeout(r, ms)); await wait(2000)
 const post = (where, body, headers = {}) => fetch(site + where, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
 const who = { email: `a${Date.now()}@example.com`, password: 'a long password here' }; await post('/signup', who, { Origin: site })
 const token = (await (await post('/token', who)).text()).replace(/"/g, ''), auth = { Authorization: `Bearer ${token}` }

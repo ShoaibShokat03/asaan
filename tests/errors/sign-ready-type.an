@@ -1,0 +1,2 @@
+// expect: Signs can only be written in your own class
+fn string.+(other: string): string { return this }

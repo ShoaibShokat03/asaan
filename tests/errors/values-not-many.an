@@ -1,0 +1,2 @@
+// expect: This gives one value, so it cannot be taken apart with ( )
+let (a, b) = 5

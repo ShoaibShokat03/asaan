@@ -1,0 +1,3 @@
+// expect: `{string: int}` cannot be one of the types in `int | {string: int}`
+let a: int | {string: int} = 1
+print("{a is int}")

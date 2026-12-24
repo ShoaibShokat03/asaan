@@ -1,0 +1,2 @@
+// expect: Several types in ( ) can only be the result of a `fn`
+api GET "/a" (): (int, int) allow public { return (1, 2) }

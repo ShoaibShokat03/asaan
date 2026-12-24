@@ -223,4 +223,4 @@ EMAIL_FROM=shop@example.com
 
 More is in the guide: [Jobs](../guide/jobs.md), [Webhooks](../guide/webhooks.md) and [Sending email](../guide/email.md).
 
-This was the last tutorial. The [guide](../guide/README.md) has everything else.
+Next: [Your own package](15-package.md).

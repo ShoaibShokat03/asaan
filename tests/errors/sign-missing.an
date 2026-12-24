@@ -1,0 +1,3 @@
+// expect: Write it inside the class `Money`: fn +(other: Money): Money { ... }
+class Money { cents: int }
+print((Money(1) + Money(2)).cents)

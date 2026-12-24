@@ -1,0 +1,6 @@
+// expect: This must be `int | string`, but it is `int | string | bool`
+fn f(a: int | string | bool) {
+  let b: int | string = a
+  print("{b}")
+}
+f(1)

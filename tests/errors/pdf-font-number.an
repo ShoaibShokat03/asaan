@@ -1,0 +1,3 @@
+// expect: must be `string`
+let doc = Pdf("A")
+try await doc.font(12)

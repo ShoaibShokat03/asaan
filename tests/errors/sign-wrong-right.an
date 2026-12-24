@@ -1,0 +1,6 @@
+// expect: `*` of `Money` needs `int` on its right side, but this is `string`
+class Money {
+  cents: int
+  fn *(times: int): Money { return Money(this.cents * times) }
+}
+print((Money(5) * "2").cents)

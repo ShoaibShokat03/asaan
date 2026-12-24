@@ -1,0 +1,3 @@
+// expect: Error: This can be `int` or `string`, so it cannot be used like this
+let id: int | string = 5
+print(id + 1)

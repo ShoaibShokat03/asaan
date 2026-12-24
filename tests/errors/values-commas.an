@@ -1,0 +1,2 @@
+// expect: Write several results in ( )
+fn f(): int, int { return (1, 2) }

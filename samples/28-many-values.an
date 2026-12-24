@@ -1,0 +1,61 @@
+// Any number of inputs, and functions that give several values.
+// Run it: asaan run samples/28-many-values.an
+
+class Sale {
+  item: string
+  price: decimal
+}
+
+// `...prices` takes as many values as you like. In the function, it is a list.
+fn total(...prices: decimal): decimal {
+  var sum: decimal = 0
+  for price in prices { sum += price }
+  return sum
+}
+
+// Other inputs can come first.
+fn join(mark: string, ...words: string): string {
+  return words.join(mark)
+}
+
+// Gives two values at once: the cheapest and the dearest price.
+fn ends(prices: [decimal]): (decimal, decimal) {
+  var low = prices[0]
+  var high = prices[0]
+  for price in prices {
+    if price < low { low = price }
+    if price > high { high = price }
+  }
+  return (low, high)
+}
+
+// Reads a line like "Tea: 2.50". It can fail.
+fn read(line: string): (string, decimal) fails {
+  let parts = line.split(":")
+  if parts.length != 2 { fail "`{line}` is not a sale" }
+  return (parts[0].trim(), try decimal.parse(parts[1].trim()))
+}
+
+fn main() {
+  print(total(1.50, 2.25))
+  print(total())
+  print(join(" + ", "tea", "milk", "sugar"))
+
+  var sales: [Sale] = []
+  for line in ["Tea: 2.50", "Coffee: 4", "???", "Cake: 3.75"] {
+    let (item, price) = read(line) catch err {
+      print(err.message)
+      continue
+    }
+    sales.add(Sale(item, price))
+  }
+
+  let prices = sales.map((sale) => sale.price)
+  let (low, high) = ends(prices)
+  print("From {low} to {high}")
+
+  // `...` before a list gives all its values. `_` skips a result.
+  print("Together, with 1 for the bag: {total(1, ...prices)}")
+  let (_, dearest) = ends(prices)
+  print("Dearest: {dearest}")
+}

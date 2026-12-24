@@ -6,11 +6,16 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | Command | What it does |
 |---|---|
 | `asaan run hello.an` | Runs the program |
+| `asaan dev hello.an` | Runs it, and starts it again after every change |
+| `asaan dev --https site.an` | The same for a website, with [`https`](https.md#try-it-at-home) |
+| `asaan new shop` | Makes a folder with a new website |
 | `asaan test hello.an` | Runs the [tests](tests.md) in it |
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |
 | `asaan show-c hello.an` | Shows the C code that Asaan makes. Only for people who are curious |
+| `asaan add github.com/user/shop` | Gets a [package](packages.md). Also: `asaan remove`, `install`, `update` and `packages` |
+| `asaan format hello.an` | Writes the code in one style |
 | `asaan version` | Shows the version |
 
 You can also right-click an `.an` file and choose **Run with Asaan**.

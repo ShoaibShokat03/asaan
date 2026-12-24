@@ -1,0 +1,6 @@
+// expect: `yield` cannot be used inside `defer`
+fn go(): each int {
+  defer { yield 2 }
+  yield 1
+}
+for n in go() { print(n) }

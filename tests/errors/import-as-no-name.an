@@ -1,0 +1,2 @@
+// expect: Expected a new name
+import { open as } from "./parts/lib.an"

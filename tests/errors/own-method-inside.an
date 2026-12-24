@@ -1,0 +1,5 @@
+// expect: A function of another type cannot be made here
+fn main() {
+  fn string.shout(): string { return this }
+  print("a".shout())
+}

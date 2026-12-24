@@ -1,0 +1,2 @@
+// expect: `...a` must be the last input
+fn f(...a: int, b: int) { }

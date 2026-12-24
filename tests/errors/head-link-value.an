@@ -1,0 +1,2 @@
+// expect: The first input of `headLink` must be plain text
+page "/" (x: string) allow public { headLink(x, to: "/") }

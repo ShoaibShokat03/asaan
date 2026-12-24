@@ -1,0 +1,48 @@
+// The website of the tests in tests/https.
+page "/" () allow public {
+  title("Safe")
+  heading("Hello")
+  cookie.set("seen", "yes")
+}
+
+page "/slow" () allow public {
+  await sleep(300)
+  text("late")
+}
+
+page "/form" () allow public {
+  heading("Form")
+}
+
+api GET "/echo" (text: string): string allow public { return text }
+
+api POST "/size" (text: string): int allow public { return text.length }
+
+api POST "/file" (photo: Upload max 20 mb only any): int fails allow public { return photo.size }
+
+api GET "/numbers" (count: int): stream allow public {
+  for i in 1..count { await send("{i}\n") }
+}
+
+api GET "/ticks" (): stream allow public {
+  for i in 1..5 {
+    await send("tick {i}\n")
+    await sleep(100)
+  }
+}
+
+api GET "/breaks" (): stream allow public {
+  await send("start\n")
+  let list = [1]
+  await send("{list[5]}\n")
+}
+
+api GET "/mistake" (): int allow public {
+  let list = [1]
+  return list[5]
+}
+
+socket "/chat" (message: string) allow public {
+  open { send("Welcome") }
+  message { sendAll("Said: {message}") }
+}

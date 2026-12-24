@@ -77,8 +77,11 @@ api POST "/album" (photos: [Upload] max 10 only ".jpg .png") fails allow public 
 }
 ```
 
+In the form, write `<input type="file" name="photos" multiple>`. When no file is chosen, the list is empty. Write `min 1` when one is needed.
+All files of one form together can be 50 at most.
+
 ## Good to know
 
 - `only ".jpg"` looks at the file name. It does not prove that the file is really a picture.
 - Set a [`limit`](server.md#not-too-many-requests-limit), so that nobody fills your disk.
-- Making a picture smaller, or cutting it, is not in Asaan.
+- To make a picture smaller, or to cut it, see [Making pictures smaller](images.md).

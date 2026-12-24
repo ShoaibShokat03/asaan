@@ -77,12 +77,26 @@ static uint64_t add_folder_state(uint64_t h, const wchar_t *folder, int depth) {
 static wchar_t *public_folder; // next to the main file
 static bool public_here;       // the main file is in the current folder
 
+static wchar_t **own_packages;  // the folders where packages of this computer come from
+static int own_package_count;
+
+static void watch_own_packages(void) {
+  const char **list;
+  while (own_package_count) free(own_packages[--own_package_count]);
+  free(own_packages);
+  int count = local_package_folders(&list);
+  own_packages = malloc(sizeof *own_packages * (size_t)(count + 1));
+  if (!own_packages) stop("The computer is out of memory", "");
+  for (; own_package_count < count; own_package_count++) own_packages[own_package_count] = keep(list[own_package_count]);
+}
+
 static uint64_t state_of_files(void) {
   uint64_t h = 1;
   looked_at = 0;
   for (int i = 0; i < watched_count; i++) h = add_file_state(h, watched[i]);
   h = add_file_state(h, L".env");
   h = add_folder_state(h, public_folder, 0);
+  for (int i = 0; i < own_package_count; i++) h = add_folder_state(h, own_packages[i], 0);
   return public_here ? h : add_folder_state(h, L"public", 0);
 }
 
@@ -103,6 +117,7 @@ typedef struct {
 
 static Running now;
 static wchar_t *state_path, *own_temp_folder;
+static bool with_https; // asaan dev --https
 
 static void empty_folder(const wchar_t *folder) {
   WIN32_FIND_DATAW item;
@@ -139,6 +154,7 @@ static void start_program(const char *folder, int number) {
   swprintf(text, 20, L"%d", number);
   SetEnvironmentVariableW(L"ASAAN_DEV", state_path);
   SetEnvironmentVariableW(L"ASAAN_DEV_BUILD", text);
+  SetEnvironmentVariableW(L"ASAAN_DEV_HTTPS", with_https ? L"1" : NULL);
   now.folder = keep(folder);
   const char *exe = text_format("%s/program.exe", folder);
   // Its own group, because Ctrl+C must reach us first.
@@ -218,6 +234,8 @@ static void build_again(int number) {
     fprintf(stderr, "The file %s is not there any more. Waiting for it.\n", path);
     return;
   }
+  watch_own_packages();
+  take_local_packages();
   read_from_disk = read_import;
   read_import = read_and_watch;
   bool ok = compile(path, text, len, MODE_PROGRAM, &code);
@@ -238,7 +256,7 @@ static void build_again(int number) {
   }
 }
 
-int dev(const char *path) {
+int dev(const char *path, bool https) {
   int len, number = (int)(GetTickCount64() / 1000 % 1000000) * 1000; // other numbers than the last time
   read_main_file(path, &len); // stops when the name is wrong
   // When we end, for whatever reason, Windows also ends every program that we started.
@@ -250,6 +268,7 @@ int dev(const char *path) {
   SetConsoleCtrlHandler(on_stop, TRUE);
   is_dev = true;
   main_path = keep(path);
+  with_https = https;
   top = keep(main_folder);
   public_here = !*main_folder;
   public_folder = keep(text_format("%spublic", main_folder));
@@ -285,6 +304,5 @@ int dev(const char *path) {
 }
 
 #else
-bool was_stopped(void) { return false; }
-int dev(const char *path) { stop("`" LANG " dev` works only on Windows for now. Use: " LANG " run ", path); }
+#include "dev_posix.h"
 #endif

@@ -1,0 +1,3 @@
+// expect: `this` cannot be set. Give the new value back with `return`.
+fn int.grow() { this = 5 }
+2.grow()

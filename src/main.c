@@ -1,4 +1,5 @@
 // The command line: asaan run, build, test, check. The other commands are in tools.c, dev.c and lsp.c.
+#include "packages.h"
 #include "public.h"
 #include "tools.h"
 #include <errno.h>
@@ -6,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], pdf_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
+extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -228,14 +229,30 @@ static char **start(int *argc, char **argv) {
 }
 #define PATH_SEPARATOR ';'
 #else
+#include <dirent.h>
 #include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <strings.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #define EXE ""
 #define PATH_SEPARATOR ':'
+extern char **environ;
 
-FILE *open_file(const char *path, const char *how) { return fopen(path, how); }
+FILE *open_file(const char *path, const char *how) {
+  FILE *f = fopen(path, how);
+  struct stat info;
+  if (f && how[0] == 'r' && !fstat(fileno(f), &info) && S_ISDIR(info.st_mode)) return fclose(f), NULL; // Linux also opens folders
+  return f;
+}
 bool make_folder(const char *path) { return !mkdir(path, 0700); }
 void remove_file(const char *path) { remove(path); }
 void remove_folder(const char *path) { rmdir(path); }
@@ -243,59 +260,140 @@ static bool go_to(const char *path) { return !chdir(path); }
 static int process_id(void) { return (int)getpid(); }
 static const char *setting(const char *name) { return getenv(name); }
 static bool move_folder(const char *from, const char *to) { return !rename(from, to); }
-static void remove_old_folders(const char *base) { (void)base; }
-static void mark_used(const char *path) { (void)path; }
+
+// Removes the folders in `base` that were not used for a week. Each one holds only these two files.
+static void remove_old_folders(const char *base) {
+  DIR *all = opendir(base);
+  for (struct dirent *d; all && (d = readdir(all));) {
+    const char *folder = text_format("%s/%s", base, d->d_name), *header = text_format("%s/runtime.h", folder);
+    struct stat info;
+    if (d->d_name[0] == '.' || lstat(header, &info) || time(NULL) < info.st_mtime + 7 * 24 * 3600) continue;
+    remove_file(text_format("%s/runtime.h.gch", folder));
+    remove_file(header);
+    remove_folder(folder);
+  }
+  if (all) closedir(all);
+}
+static void mark_used(const char *path) { utimes(path, NULL); }
+
+// Something that changes when the C compiler is replaced.
 static const char *stamp_of(const char *path) {
   struct stat info = {0};
+  char *real = realpath(path, NULL);
   stat(path, &info);
-  return text_format("%s %lld %lld", path, (long long)info.st_size, (long long)info.st_mtime);
+  const char *stamp = text_format("%s %s %lld %lld %lld", path, real ? real : "", (long long)info.st_size, (long long)info.st_mtime, (long long)info.st_ino);
+  free(real);
+  return stamp;
 }
 static const char *cache_folder(void) {
-  const char *home = getenv("HOME");
-  return home && home[0] == '/' ? text_format("%s/.cache/asaan", home) : NULL;
+  const char *home = getenv("HOME"), *chosen = getenv("XDG_CACHE_HOME");
+  if (chosen && chosen[0] == '/') home = chosen;
+  else if (home && home[0] == '/') home = text_format("%s/.cache", home);
+  else return NULL;
+  make_folder(home);
+  return text_format("%s/asaan", home);
 }
 bool is_full_path(const char *p) { return p[0] == '/'; }
-static const char *own_folder(void) { return NULL; }
+static const char *own_folder(void) {
+  char path[4096];
+#ifdef __APPLE__
+  char given[4096];
+  uint32_t size = sizeof given;
+  if (_NSGetExecutablePath(given, &size) || !realpath(given, path)) return NULL;
+#else
+  ssize_t n = readlink("/proc/self/exe", path, sizeof path - 1);
+  if (n <= 0) return NULL;
+  path[n] = 0;
+#endif
+  char *slash = strrchr(path, '/');
+  return slash ? text_copy(path, (size_t)(slash - path)) : NULL;
+}
 const char *plain_name(const char *path) { return path; }
-static char **start(int *argc, char **argv) { (void)argc; return argv; }
+
+// Big programs need a deep stack. Linux uses the new limit at once; for macOS, build.sh tells the linker.
+static char **start(int *argc, char **argv) {
+  struct rlimit limit;
+  (void)argc;
+  if (!getrlimit(RLIMIT_STACK, &limit) && limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < 64 << 20) {
+    limit.rlim_cur = limit.rlim_max == RLIM_INFINITY || limit.rlim_max >= 64 << 20 ? 64 << 20 : limit.rlim_max;
+    setrlimit(RLIMIT_STACK, &limit);
+  }
+  return argv;
+}
 
 static const char *current_folder(void) {
   char *p = getcwd(NULL, 0);
   return p ? p : ".";
 }
 
+// Looks in the same folder for a file with almost the same name. Gives the name when only capitals are different.
+static const char *look_for_similar(const char *folder, const char *name) {
+  const char *slash = strrchr(name, '/'), *wanted = slash ? slash + 1 : name, *best = NULL;
+  int limit = 4;
+  const char *place = text_format("%s%.*s", folder, (int)(wanted - name), name);
+  DIR *all = opendir(*place ? place : ".");
+  for (struct dirent *d; all && (d = readdir(all));) {
+    size_t n = strlen(d->d_name), end = strlen(LANG_EXT);
+    if (n <= end || strcmp(d->d_name + n - end, LANG_EXT)) continue;
+    const char *found = text_copy(d->d_name, n);
+    if (!strcasecmp(found, wanted)) return closedir(all), text_format("%.*s%s", (int)(wanted - name), name, found);
+    closer(wanted, found, &best, &limit);
+  }
+  if (all) closedir(all);
+  if (best) file_tip = text_format("Did you mean `%s`?", best);
+  return NULL;
+}
+
 // See the one for Windows.
 const char *read_from(const char *folder, const char *name, int *len, const char **problem) {
   char *base = realpath(*folder ? folder : ".", NULL), *real = realpath(text_format("%s%s", folder, name), NULL);
+  const char *text = NULL;
   struct stat info;
-  *problem = "there is no such file";
-  if (!base || !real) return NULL;
-  *problem = "this is a link to another place, so it cannot be used";
-  if (strcmp(real, text_format("%s/%s", strcmp(base, "/") ? base : "", name))) return NULL;
   *problem = "this file cannot be read";
-  int fd = open(real, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-  if (fd < 0) return NULL;
-  if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size > 50000000) return close(fd), NULL;
-  char *data = mem((size_t)info.st_size + 1);
-  ssize_t got = read(fd, data, (size_t)info.st_size);
-  close(fd);
-  if (got < 0) return NULL;
-  *len = (int)got;
-  return data;
+  if (!base || !real) {
+    if (errno == ENOENT || errno == ENOTDIR) {
+      const char *other = look_for_similar(folder, name);
+      *problem = other ? text_format("on the disk, its name is `%s`. Write it in the same way", other) : "there is no such file";
+    }
+  } else {
+    const char *want = text_format("%s/%s", strcmp(base, "/") ? base : "", name);
+    int fd = -1;
+    if (strcmp(real, want) && !strcasecmp(real, want)) *problem = text_format("on the disk, its name is `%s`. Write it in the same way", real + strlen(want) - strlen(name));
+    else if (strcmp(real, want)) *problem = "this is a link to another place, so it cannot be used";
+    else if ((fd = open(real, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)) >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode)) {
+      if (info.st_size > 50000000) *problem = "this file is too big";
+      else {
+        char *data = mem((size_t)info.st_size + 1);
+        ssize_t got = read(fd, data, (size_t)info.st_size);
+        if (got >= 0) *len = (int)got, text = data;
+      }
+    }
+    if (fd >= 0) close(fd);
+  }
+  free(base);
+  free(real);
+  return text;
 }
 
+static volatile pid_t running;
+
+// Ctrl+C is also for the program that runs, which gets it from the terminal. We stay, to remove the temporary
+// files after it. Other signals are only sent to us, so we pass them on.
+static void on_signal(int number) {
+  if (number != SIGINT && running > 0) kill(running, number);
+}
+
+// Runs a program and returns its exit code. `started` is false when it could not start.
 static int run(const char **args, bool *started) {
-  pid_t child = fork();
-  if (child == 0) {
-    execv(args[0], (char *const *)args);
-    _exit(127);
-  }
+  pid_t child;
   int status;
-  *started = child > 0 && waitpid(child, &status, 0) >= 0;
+  *started = !posix_spawn(&child, args[0], NULL, NULL, (char *const *)args, environ);
   if (!*started) return 1;
-  int code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-  *started = code != 127;
-  return code;
+  running = child;
+  while (waitpid(child, &status, 0) < 0)
+    if (errno != EINTR) { status = 1 << 8; break; }
+  running = 0;
+  return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
 #endif
 
@@ -331,6 +429,7 @@ const char *read_main_file(const char *path, int *len) {
   while (path_len && path[path_len - 1] != '/' && path[path_len - 1] != '\\') path_len--;
   main_folder = text_copy(path, path_len);
   read_import = read_import_file;
+  check_package = check_installed;
   return text;
 }
 
@@ -349,8 +448,12 @@ const char *find_c_compiler(void) {
     own = text_format("%s/gcc/bin/gcc" EXE, own);
     if (file_exists(own)) return own;
   }
-  const char *path = setting("PATH");
-  while (path && *path) {
+#ifdef _WIN32
+  static const char *const names[] = {"gcc.exe", NULL};
+#else
+  static const char *const names[] = {"cc", "gcc", "clang", NULL};
+#endif
+  for (int i = 0; names[i]; i++) for (const char *path = setting("PATH"); path && *path;) {
     const char *end = strchr(path, PATH_SEPARATOR);
     size_t len = end ? (size_t)(end - path) : strlen(path);
     const char *folder = path;
@@ -358,12 +461,18 @@ const char *find_c_compiler(void) {
     if (size > 1 && folder[0] == '"' && folder[size - 1] == '"') folder++, size -= 2;
     folder = text_copy(folder, size);
     if (is_full_path(folder)) {
-      const char *found = text_format("%s/gcc" EXE, folder);
+      const char *found = text_format("%s/%s", folder, names[i]);
       if (file_exists(found)) return found;
     }
     path = end ? end + 1 : NULL;
   }
+#if defined(_WIN32)
   stop("A C compiler (gcc) is needed, but it was not found. ", "Install Asaan with AsaanSetup.exe, which includes one.");
+#elif defined(__APPLE__)
+  stop("A C compiler (cc) is needed, but it was not found. ", "This installs one: xcode-select --install");
+#else
+  stop("A C compiler (cc) is needed, but it was not found. ", "This installs one on Ubuntu and Debian: sudo apt install gcc libc6-dev");
+#endif
 }
 
 const char *new_temp_folder(void) {
@@ -389,6 +498,7 @@ static int runtime_parts(const char **parts) {
   if (uses_task) parts[n++] = task_text;
   if (uses_std) parts[n++] = std_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
+  if (uses_web || uses_http || uses_pdf) parts[n++] = gzip_text;
   if (uses_web || uses_http) parts[n++] = http_text;
   if (uses_web) parts[n++] = web_text;
   if (uses_login) parts[n++] = login_text;
@@ -430,6 +540,19 @@ static int run_gcc(const char **args, const char *folder, bool *started) {
 // The name of its folder is made from everything that matters: the text, and the compiler. A new
 // folder gets its real name only when it is complete, so two runs at the same time are fine.
 // Gives NULL when there is no such folder. Then the program is made without it.
+#ifndef _WIN32
+static bool is_clang(const char *compiler) {
+  char *real = realpath(compiler, NULL);
+  const char *name = real ? real : compiler;
+  bool yes = strstr(name, "clang") != NULL;
+#ifdef __APPLE__
+  yes = yes || !strstr(name, "gcc"); // `cc` and `gcc` of macOS are clang under another name
+#endif
+  free(real);
+  return yes;
+}
+#endif
+
 static const char *ready_runtime(const char *compiler, const char **parts, int count) {
   const char *top = cache_folder(), *stamp = stamp_of(compiler);
   // Without the big headers of Windows, reading the text again is just as fast.
@@ -448,7 +571,11 @@ static const char *ready_runtime(const char *compiler, const char **parts, int c
   const char *fresh = text_format("%s-%d", folder, process_id()), *fresh_header = text_format("%s/runtime.h", fresh), *made = text_format("%s/runtime.h.gch", fresh);
   if (!make_folder(fresh)) return NULL;
   bool started = false;
-  const char *args[] = {compiler, "-std=gnu11", "-O0", "-w", "-x", "c-header", "-o", "runtime.h.gch", "runtime.h", NULL};
+  const char *args[] = {compiler, "-std=gnu11", "-O0", "-w",
+#ifndef _WIN32
+    "-fsigned-char", // on ARM, Linux has it the other way
+#endif
+    "-x", "c-header", "-o", "runtime.h.gch", "runtime.h", NULL};
   bool ok = write_texts(fresh_header, parts, count) && run_gcc(args, fresh, &started) == 0 && started;
   if (ok && move_folder(fresh, folder)) {
     remove_old_folders(base);
@@ -482,9 +609,22 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   bool started = true;
   int result = 1;
   for (int attempt = ready ? 0 : 1; attempt < 2 && result && started && !(is_dev && was_stopped()); attempt++) { // 0: with the ready runtime
-    const char *args[24] = {compiler, "-std=gnu11", fast_program ? "-O2" : "-O0", "-w"};
+    const char *args[28] = {compiler, "-std=gnu11", fast_program ? "-O2" : "-O0", "-w"};
     int count = 4;
     parts[part_count] = code;
+#ifndef _WIN32
+    args[count++] = "-fsigned-char";
+    if (is_clang(compiler)) args[count++] = "-fbracket-depth=100000"; // for a long list of `else if`
+    if (!(attempt ? write_texts(c_path, parts, part_count + 1) : write_texts(c_path, &code, 1))) stop("Cannot write the file ", c_path);
+    if (!attempt) args[count++] = "-include", args[count++] = text_format("%s/runtime.h", ready); // clang takes the ready one only in this way
+    args[count++] = "-o", args[count++] = "program", args[count++] = "program.c";
+#ifdef __APPLE__
+    args[count++] = "-Wl,-stack_size,0x4000000";
+#else
+    args[count++] = "-s";
+#endif
+    args[count++] = "-lm", args[count++] = "-lpthread", args[count++] = "-ldl";
+#else
     const char *short_text[] = {"#include \"runtime.h\"\n", code};
     if (!(attempt ? write_texts(c_path, parts, part_count + 1) : write_texts(c_path, short_text, 2))) stop("Cannot write the file ", c_path);
     if (!attempt) args[count++] = "-I", args[count++] = plain_name(ready);
@@ -495,7 +635,11 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     if (uses_task) args[count++] = "-lws2_32";
     if (uses_std) args[count++] = "-lbcrypt";
     if (uses_http) args[count++] = "-lsecur32";
+#endif
     result = run_gcc(args, folder, &started);
+#ifndef _WIN32
+    if (!attempt && result) remove_file(text_format("%s/runtime.h.gch", ready)); // made by an older cc
+#endif
   }
   if (fast_program) remove_file(pack);
   if (!started) {
@@ -509,6 +653,10 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
 }
 
 static bool copy_program(const char *from, const char *to) {
+#ifndef _WIN32
+  const char *last = to;
+  to = text_format("%s.new", last); // a program that runs cannot be written over
+#endif
   FILE *in = open_file(from, "rb"), *out = in ? open_file(to, "wb") : NULL;
   bool ok = out != NULL;
   char part[65536];
@@ -516,7 +664,8 @@ static bool copy_program(const char *from, const char *to) {
   if (in) ok = !ferror(in) && ok, fclose(in);
   if (out) ok = !fclose(out) && ok;
 #ifndef _WIN32
-  if (ok) ok = !chmod(to, 0755);
+  if (ok) ok = !chmod(to, 0755) && !rename(to, last);
+  if (!ok) remove_file(to);
 #endif
   return ok;
 }
@@ -528,13 +677,16 @@ static void wait_for_enter(void) {
 
 static int usage(void) {
   puts(LANG " " LANG_VERSION "\n\n"
-       "  " LANG " new name                  Make a folder with a new website. Or: new name login, api or program\n"
+       "  " LANG " new name                  Make a folder with a new website. Or: new name login, api, program or package\n"
        "  " LANG " dev file" LANG_EXT "               Run it, and start again after every change\n"
+       "  " LANG " dev --https file" LANG_EXT "       The same with https, to try it on this computer\n"
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
+       "  " LANG " add github.com/user/shop  Get a package. Or a folder: add ../shop. Also: remove, update, packages\n"
+       "  " LANG " install                   Get all packages that are written in asaan.json\n"
        "  " LANG " show-c file" LANG_EXT "            Show the C code that is made\n"
        "  " LANG " lsp                       The language server, for editors\n"
        "  " LANG " version                   Show the version");
@@ -590,6 +742,8 @@ int main(int argc, char **argv) {
   } else {
 #ifdef _WIN32
     SetConsoleCtrlHandler(on_close, TRUE);
+#else
+    signal(SIGINT, on_signal), signal(SIGTERM, on_signal), signal(SIGHUP, on_signal);
 #endif
     const char **args = mem(sizeof *args * (size_t)(given + 2));
     args[0] = exe;

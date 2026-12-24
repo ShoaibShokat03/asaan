@@ -1,0 +1,2 @@
+// expect: This must be `[string]`, but it is `string`
+page "/" () allow public { checkboxes(label: "A", name: "a", options: ["a"], values: "a") }

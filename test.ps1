@@ -105,6 +105,12 @@ foreach ($name in 'async', 'db', 'store', 'auth', 'login', 'tools', 'look', 'pag
 if (Get-Command node -ErrorAction SilentlyContinue) {
   node tests\live\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\packages\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\types\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  powershell -NoProfile -ExecutionPolicy Bypass -File tests\https\run.ps1
+  if ($LASTEXITCODE) { $failed++ }
   node tests\check-guide.mjs
   if ($LASTEXITCODE) { $failed++ }
 } else { 'skip  live tests and guide: Node.js is not installed' }

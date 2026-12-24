@@ -146,6 +146,7 @@ print(all[1..3])
 
 - `with` makes a new object. `ali` stays as it was. The new one is made like any other object, so every type is checked.
 - `let { name, age }` makes the names `name` and `age`. They must be fields of the object.
+- `let (low, high) = minMax(list)` takes the values of a function that gives several: `fn minMax(list: [int]): (int, int)`.
 - `...` puts all items of a list in the new list. For an object, use `with`.
 - `all[1..3]` has the items at positions 1, 2 and 3, like a loop from 1 to 3. The first item is at position 0.
 

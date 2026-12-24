@@ -1,0 +1,2 @@
+// expect: Only a normal `fn` can take any number of inputs
+page "/" (...a: int) allow public { heading("a") }
