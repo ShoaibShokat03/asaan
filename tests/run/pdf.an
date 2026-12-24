@@ -1,0 +1,13 @@
+let doc = Pdf("Invoice")
+doc.heading("Invoice 12")
+doc.text("For Sara", bold: true, align: "right")
+doc.table(["Item", "Price"], [["Pen", "2.50"], ["Book", "10.00"]])
+let data = try doc.toBytes()
+print(data.length > 1000)
+let bad = Pdf("سلام")
+bad.text("Hello س")
+let none = bad.toBytes() catch err {
+  print(err.message)
+  return
+}
+print(none.length)

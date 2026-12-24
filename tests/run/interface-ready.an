@@ -1,0 +1,25 @@
+interface Shape {
+  get area: float
+  get big: bool { return this.area > 5.0 }
+  fn describe(): string { return "area {this.area}, big {this.big}" }
+  fn twice(text: string): [string] { return [1, 2].map((n) => "{text} {n} {this.describe()}") }
+}
+interface Named { fn name(): string { return "named" } }
+class Square implements Shape, Named {
+  side: float
+  get area: float { return this.side * this.side }
+}
+class Child extends Square { override fn describe(): string { return "child of {this.side}" } }
+class Dot implements Shape, Named {
+  get area: float { return 0.0 }
+  fn describe(): string { return "a dot" }
+  override fn name(): string { return "dot" }
+}
+class Page<T> implements Named { item: T }
+fn main() {
+  let shapes: [Shape] = [Square(2.0), Child(3.0), Dot()]
+  for shape in shapes { print("{shape.describe()} {shape.big} {shape.twice("x")}") }
+  print("{Square(1.0).describe()} {Child(1.0).name()} {Dot().name()} {Page("a").name()}")
+  let named: Named = Child(1.0)
+  print(named.name())
+}

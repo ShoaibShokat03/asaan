@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.4.1: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.5.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
@@ -31,7 +31,7 @@ This is the complete guide to Asaan 0.4.1: one page for each subject. Many parts
 ## Programs
 
 1. [Ready functions](ready-functions.md): text, numbers, lists, random, CSV
-2. [Asking the person at the keyboard](keyboard.md): `ask`
+2. [Asking the person at the keyboard](keyboard.md): `input`
 3. [Files](files.md), and `bytes`
 4. [JSON](json.md)
 5. [Dates and time](time.md)
@@ -61,7 +61,7 @@ When you need more:
 
 1. [HTML](html.md)
 2. [Pictures, CSS and JavaScript files](own-files.md)
-3. [Uploads](uploads.md)
+3. [Uploads](uploads.md), and [making pictures smaller](images.md)
 4. [Other answers, cookies and limits](server.md)
 5. [Groups](groups.md): many pages with the same rule
 6. [Keys, dragging and timers](keys-and-timers.md)
@@ -74,8 +74,10 @@ Work with others, and in the background:
 1. [Jobs](jobs.md)
 2. [Webhooks](webhooks.md)
 3. [Sending email](email.md)
+   - [PDF files](pdf.md)
 4. [Cache](cache.md)
 5. [Tokens](tokens.md): logins for phone apps
+   - [Two-step login](two-step.md): a code from the phone, after the password
 6. [Sockets](sockets.md): a chat
 7. [Streams](streams.md): a long answer in pieces
 

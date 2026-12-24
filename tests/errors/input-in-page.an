@@ -1,0 +1,5 @@
+// expect: On a page, `input` only shows a text box
+page "/" () allow public {
+  let name = input("Name? ")
+  text(name)
+}

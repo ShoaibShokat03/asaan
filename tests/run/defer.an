@@ -1,0 +1,45 @@
+error Lost { place: string }
+
+fn risky(n: int): string fails {
+  let name = "item {n}"
+  defer print("end of {name}")
+  var steps = ["start"]
+  defer {
+    print("steps: {steps.length}")
+    ends() catch err { print("inside: {err.message}") }
+  }
+  if n == 0 { return "early {name}" }
+  for i in 1..3 {
+    steps.add("step {i}")
+    if i == n { fail Lost("Lost at {i}", place: name) }
+  }
+  let more = try other(n)
+  return "late {more}"
+}
+
+fn ends() fails { fail "ends fails" }
+fn other(n: int): string fails {
+  defer print("other")
+  if n == 9 { fail "nine" }
+  return "ok"
+}
+
+fn plain() {
+  defer print("last")
+  let add = (text: string) => {
+    defer print("after {text}")
+    print(text)
+  }
+  add("a")
+}
+
+fn main() {
+  print(risky(0) catch "none")
+  try {
+    print(try risky(2))
+  } catch err {
+    print("error: {err.message}")
+  }
+  print(risky(9) catch "nine")
+  plain()
+}

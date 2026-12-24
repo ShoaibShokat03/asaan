@@ -240,20 +240,24 @@ static Type *check_auth(Node *n) {
     {"userOfCode", {"code"}, "let user = try await auth.userOfCode(code)"},
     {"token", {"email", "password", "days"}, "return try await auth.token(email, password, days: 30)"},
     {"endToken", {0}, "try await auth.endToken()"},
+    {"newCode", {0}, "let secret = auth.newCode()"},
+    {"codeImage", {"secret", "name"}, "raw(auth.codeImage(user.codeSecret, name: user.email))"},
+    {"checkCode", {"code", "secret", "login"}, "try await auth.checkCode(code, user.codeSecret, login: user.email)"},
   };
   int call = sizeof calls / sizeof *calls - 1;
   while (call && strcmp(calls[call].name, n->name)) call--;
   bool right = call && n->kind == N_METHOD && !n->flag && !n->declared;
   if (!right || !need_users(n->loc)) {
     check_args_only(n);
-    if (!call) error_at(n->loc2, "`auth` has: hash, check, signIn, signOut, user, resetCode, userOfCode, token and endToken.", "`auth` has nothing called `%s`", n->name);
+    if (!call) error_at(n->loc2, "`auth` has: hash, check, signIn, signOut, user, resetCode, userOfCode, token, endToken, newCode, codeImage and checkCode.", "`auth` has nothing called `%s`", n->name);
     else if (!right) error_at(n->loc, text_format("Use it like: %s", calls[call].usage), "`auth.%s` is not used correctly", n->name);
     if (awaited == n) awaited = NULL;
     fail_seen = true;
     return &type_error;
   }
   Type *user = program->users->class->type;
-  takes_time(n, text_format("auth.%s", n->name));
+  bool quick = call == AUTH_NEW_CODE || call == AUTH_CODE_IMAGE; // no waiting, and no errors
+  if (!quick) takes_time(n, text_format("auth.%s", n->name));
   const Fn *fn = outer_fn();
   if ((call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT) && !(fn && (fn->is_server || (fn->is_api && strncmp(fn->name, "GET ", 4)))))
     error_at(n->loc, "Send a form with method=\"post\" to it. Other websites can make a browser open a page or a GET address.", "`auth.%s` can only be used in an `api` that is not GET, or in a `server fn`", n->name);
@@ -267,10 +271,10 @@ static Type *check_auth(Node *n) {
   if (call == AUTH_END_TOKEN && !(fn && fn->needs_token)) error_at(n->loc, "It ends the token that the request came with.", "`auth.endToken` can only be used directly in an `api` with `allow token`");
 
   Fn *make = mem(sizeof *make);
-  *make = (Fn){.name = text_format("auth.%s", n->name), .loc = n->loc, .result = &type_nothing, .fails = true, .inputs = mem(sizeof(Input) * 4)};
+  *make = (Fn){.name = text_format("auth.%s", n->name), .loc = n->loc, .result = &type_nothing, .fails = !quick, .inputs = mem(sizeof(Input) * 4)};
   for (; make->input_count < 4 && calls[call].inputs[make->input_count]; make->input_count++) {
     const char *name = calls[call].inputs[make->input_count];
-    Type *t = !strcmp(name, "user") ? user : !strcmp(name, "everywhere") ? &type_bool : !strcmp(name, "days") ? &type_int : !strcmp(name, "hash") || !strcmp(name, "goTo") ? optional_of(&type_string) : &type_string;
+    Type *t = !strcmp(name, "user") ? user : !strcmp(name, "everywhere") ? &type_bool : !strcmp(name, "days") ? &type_int : !strcmp(name, "hash") || !strcmp(name, "secret") || !strcmp(name, "goTo") ? optional_of(&type_string) : &type_string;
     make->inputs[make->input_count] = (Input){.name = name, .loc = n->loc, .type = t};
   }
   // An input that can be left out is written here, as null or false.
@@ -286,17 +290,19 @@ static Type *check_auth(Node *n) {
     n->args = args;
   }
   Node *hash = NULL;
-  for (int i = 0; call == AUTH_CHECK && i < n->arg_count; i++)
-    if (n->args[i].name ? !strcmp(n->args[i].name, "hash") : i == 1) hash = n->args[i].value;
+  for (int i = 0; (call == AUTH_CHECK || call == AUTH_CHECK_CODE || call == AUTH_CODE_IMAGE) && i < n->arg_count; i++)
+    if (n->args[i].name ? !strcmp(n->args[i].name, call == AUTH_CHECK ? "hash" : "secret") : i == (call != AUTH_CODE_IMAGE)) hash = n->args[i].value;
   secret_ok = hash;
   int errors = mistakes();
   check_inputs(n, make);
-  if (hash && mistakes() == errors && !is_secret_field(hash))
+  if (hash && call == AUTH_CHECK_CODE && mistakes() == errors && !is_secret_field(hash))
+    error_at(hash->loc, "In the class User, write: secret codeSecret: string? = null. Then it can never be shown or sent by mistake.", "The saved secret of the code must be a `secret` field");
+  if (hash && call == AUTH_CHECK && mistakes() == errors && !is_secret_field(hash))
     error_at(hash->loc, "In the class User, write: secret passwordHash: string. Then it can never be shown or sent by mistake.", "The saved password must be a `secret` field");
   n->kind = N_AUTH;
   n->op = call;
   n->a = NULL;
   n->fn = make;
-  can_fail(n, text_format("`auth.%s`", n->name));
-  return make->result = call == AUTH_HASH || call == AUTH_RESET_CODE || call == AUTH_TOKEN ? &type_string : call == AUTH_CHECK ? &type_bool : call == AUTH_USER || call == AUTH_USER_OF_CODE ? optional_of(user) : &type_nothing;
+  if (!quick) can_fail(n, text_format("`auth.%s`", n->name));
+  return make->result = call == AUTH_CODE_IMAGE ? &type_html : call == AUTH_NEW_CODE ? &type_string : call == AUTH_CHECK_CODE ? &type_bool : call == AUTH_HASH || call == AUTH_RESET_CODE || call == AUTH_TOKEN ? &type_string : call == AUTH_CHECK ? &type_bool : call == AUTH_USER || call == AUTH_USER_OF_CODE ? optional_of(user) : &type_nothing;
 }

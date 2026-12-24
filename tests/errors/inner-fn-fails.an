@@ -1,0 +1,7 @@
+// expect: must say `fails`
+fn main() {
+  fn stop() {
+    fail "no"
+  }
+  stop()
+}

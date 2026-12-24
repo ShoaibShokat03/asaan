@@ -1,5 +1,5 @@
 // expect: cannot be used in a `page` or an `api`
 api GET "/" () allow public {
-  let names = ["a"].map((x) => ask(x))
+  let names = ["a"].map((x) => input(x))
   print(names.length)
 }

@@ -1,0 +1,3 @@
+// expect: `ask` does not exist. To read the keyboard, use `input`
+let name = ask("Your name? ")
+print(name)

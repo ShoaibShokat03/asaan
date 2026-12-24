@@ -1,5 +1,0 @@
-// expect: cannot be used in a `page` or an `api`
-page "/" () allow public {
-  let name = ask("Name? ")
-  text(name)
-}

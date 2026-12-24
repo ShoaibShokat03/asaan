@@ -1,3 +1,0 @@
-// expect: `input` can only be used inside a `page`
-let a = input("Name? ")
-print(a)

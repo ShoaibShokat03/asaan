@@ -1,0 +1,33 @@
+fn half(n: int): int fails {
+  if n < 0 { fail "Below zero" }
+  return div(n, 2)
+}
+
+fn work(name: string): string {
+  let sign = "!"
+  fn shout(text: string): string {
+    return "{text.upper()}{sign}"
+  }
+  fn both(): string { return "{shout(name)}{shout(name)}" }
+  return both()
+}
+
+async fn main() {
+  print(work("ali"))
+  fn risky(n: int): int fails {
+    let h = try half(n)
+    return h + 1
+  }
+  print(risky(10) catch 0)
+  print(risky(-1) catch 0)
+  async fn later(n: int): int {
+    await sleep(1)
+    return n * 2
+  }
+  print(await later(4))
+  let list = [1, 2, 3]
+  fn triple(n: int): int { return n * 3 }
+  print(list.map(triple))
+  fn done() { print("done") }
+  done()
+}

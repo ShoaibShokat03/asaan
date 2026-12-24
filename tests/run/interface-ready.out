@@ -1,0 +1,5 @@
+area 4, big false false ["x 1 area 4, big false", "x 2 area 4, big false"]
+child of 3 true ["x 1 child of 3", "x 2 child of 3"]
+a dot false ["x 1 a dot", "x 2 a dot"]
+area 1, big false named dot named
+named

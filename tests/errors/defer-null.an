@@ -1,0 +1,6 @@
+// expect: may be `null`
+fn main() {
+  var a: string? = "x"
+  defer print(a.length)
+  a = null
+}

@@ -235,7 +235,7 @@ After a run, empty `todo.txt`. Otherwise the next run adds the same notes again.
 
 ## Try it yourself
 
-- Ask for the next command with [`ask`](../guide/keyboard.md), and not from a file.
+- Ask for the next command with [`input`](../guide/keyboard.md), and not from a file.
 - Add a command `remove 2`. `list.remove(position)` removes an item. Check first if the position is there.
 - Let the program empty `todo.txt` at the end, with `file.write("todo.txt", "")`.
 

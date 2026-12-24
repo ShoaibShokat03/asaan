@@ -138,7 +138,7 @@ static Type *parse_type(void);
 static int find_file(const char *name, Loc loc);
 static const char *import_name(const Token *t);
 
-static bool own_json; // this file makes its own type with the name `Json`
+static bool own_json, own_picture, own_pdf; // this file makes its own type with the name `Json` or `Picture`
 
 // The file that a type name comes from. An imported one is the same type as in its own file.
 static const char *imported_from; // set while the type of an alias in another file is read. See aliases.h
@@ -146,7 +146,8 @@ static int scanned_file(const char *name);
 static int file_with(const char *name) {
   if (imported_from) return scanned_file(name);
   int from = strcmp(name, "Error") && strcmp(name, "HttpReply") && strcmp(name, "Upload") ? file : 0;
-  if (!own_json && !strcmp(name, "Json")) from = JSON_FILE;
+  if ((!own_json && !strcmp(name, "Json")) || (!own_pdf && !strcmp(name, "Pdf"))) from = JSON_FILE;
+  if (!own_picture && !strcmp(name, "Picture")) from = PICTURE_FILE;
   for (int i = program->import_count - 1; i >= 0 && program->imports[i].file == file; i--)
     if (!strcmp(program->imports[i].name, name)) from = program->imports[i].from;
   return from;
@@ -517,7 +518,7 @@ static Node *parse_if(void) {
 }
 
 static _Noreturn void no_inner_fn(const Token *t) {
-  fatal_at(t->loc, "Move it outside, or make a short function: let double = (n: int) => n * 2", "A function cannot be made inside another function");
+  fatal_at(t->loc, "Give it a name on its own line: fn double(n: int): int { }. Or make a short function: let double = (n: int) => n * 2", "`fn` is not a value, so it cannot be used here");
 }
 
 // Is this <string, int>( as in Page<string>(items), and not a comparison? In f(a < b, c > (d)) the names between them
@@ -974,9 +975,45 @@ static Node *parse_screen_statement(void) {
   return NULL;
 }
 
+static bool allow_params;
+
+// fn add(n: int): int { }, inside another function: like `let add = (n: int) => { }`, with a written result
+static Node *parse_inner_fn(void) {
+  bool outer = allow_params;
+  allow_params = false;
+  Fn *fn = parse_fn(true);
+  allow_params = outer;
+  for (int i = 0; i < fn->input_count; i++)
+    if (fn->inputs[i].fallback) fatal_at(fn->inputs[i].loc, "Give the value in every call, or move the function outside.", "Inputs of a function inside another function cannot have default values");
+  Node *n = node(N_LET, fn->loc);
+  n->a = node(N_LAMBDA, fn->loc);
+  n->name = fn->inner_name = fn->name;
+  fn->name = "";
+  fn->is_short = true;
+  n->a->fn = fn;
+  return n;
+}
+
+// defer file.close(), or defer { ... }
+static Node *parse_defer(void) {
+  Node *n = node(N_DEFER, next()->loc);
+  if (is('{')) {
+    n->b = parse_block();
+    return n;
+  }
+  Token *t = peek();
+  Node *line = parse_statement();
+  if (line->kind == N_LET || line->kind == N_LET_GROUP || line->kind == N_DEFER) fatal_at(t->loc, "Write what must happen at the end, like: defer print(\"done\"), or: defer { ... }", "`%s` cannot be used after `defer`", t->text);
+  int cap = 0;
+  n->b = node(N_BLOCK, line->loc);
+  LIST_ADD(n->b->items, n->b->item_count, cap, line);
+  return n;
+}
+
 static Node *parse_statement(void) {
   Token *t = peek();
   Node *n;
+  if (is_word(t, "defer") && (peek_after()->kind == T_NAME || peek_after()->kind == T_KEYWORD || peek_after()->kind == '{')) return parse_defer();
   if (in_screen && (n = parse_screen_statement())) return n;
   if (is_word(t, "timer") && peek_after()->kind == T_INT) fatal_at(t->loc, "Move it into a page or view. For work on the server, use: every 1 minute { }", "`timer` can only be used directly inside a `page` or `view`");
   if (is_word(t, "let") || is_word(t, "var")) return parse_let();
@@ -1017,7 +1054,8 @@ static Node *parse_statement(void) {
     if (is_word(peek(), "finally")) fatal_at(peek()->loc, "Leave `finally` out, and put that code after the `catch` part.", "There is no `finally`");
     return n;
   }
-  if (is_word(t, "fn")) no_inner_fn(t);
+  if (is_word(t, "fn") && peek_after()->kind == '(') no_inner_fn(t);
+  if (is_word(t, "fn") || (is_word(t, "async") && is_word(peek_after(), "fn"))) return parse_inner_fn();
   if (t->kind == T_NAME) {
     int kind = peek_after()->kind;
     const char *help = help_for_word(t);
@@ -1150,7 +1188,7 @@ static void parse_inputs(Fn *fn) {
   expect_token(')', "`,` or `)`", NULL);
 }
 
-static bool in_server_fn, allow_params;
+static bool in_server_fn;
 
 static Fn *parse_fn(bool has_body) {
   bool is_async = take_word("async");
@@ -1175,7 +1213,6 @@ static Fn *parse_fn(bool has_body) {
   fn->fails = take_word("fails");
   if (fn->fails && is(':')) fatal_at(peek()->loc, text_format("Write it like: fn %s(): int fails { }", fn->name), "`fails` comes after the result type");
   if (has_body) fn->body = parse_block();
-  else if (is('{') && !in_server_fn) fatal_at(peek()->loc, "Write only the first line, like: fn price(): decimal", "A function in an interface has no code");
   return fn;
 }
 
@@ -1205,7 +1242,6 @@ static Fn *parse_getter(bool has_body) {
   fn->result = parse_type();
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, text_format("Make it a function: fn %s(): %s fails { }", fn->name, fn->result->name), "A `get` cannot fail");
   if (has_body) fn->body = parse_block();
-  else if (is('{')) fatal_at(peek()->loc, "Write only the first line, like: get area: int", "A `get` in an interface has no code");
   return fn;
 }
 
@@ -1265,6 +1301,7 @@ static Class *parse_class(void) {
     else if (is_word(peek(), "get") && peek_after()->kind == T_NAME) {
       if (is_secret) fatal_at(start->loc, NULL, "`secret` is only for fields");
       Fn *fn = parse_getter(!c->is_interface);
+      if (c->is_interface && is('{')) fn->body = parse_block(); // ready code
       fn->class = c;
       fn->is_private = is_private;
       fn->is_override = is_override;
@@ -1274,6 +1311,7 @@ static Class *parse_class(void) {
     if (is_word(peek(), "fn") || (is_word(peek(), "async") && is_word(peek_after(), "fn"))) {
       if (is_secret) fatal_at(start->loc, NULL, "`secret` is only for fields");
       Fn *fn = parse_fn(!c->is_interface);
+      if (c->is_interface && is('{')) fn->body = parse_block(); // ready code
       fn->class = c;
       fn->is_private = is_private;
       fn->is_override = is_override;
@@ -1820,7 +1858,9 @@ static void parse_file(void) {
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
   in_screen = allow_params = in_server_fn = false;
-  own_json = makes_json(tokens, token_count);
+  own_json = makes_type(tokens, token_count, "Json");
+  own_picture = makes_type(tokens, token_count, "Picture");
+  own_pdf = makes_type(tokens, token_count, "Pdf");
   group = NULL;
   bool only_imports = true;
   for (skip_newlines(); !is(T_EOF); skip_newlines()) {

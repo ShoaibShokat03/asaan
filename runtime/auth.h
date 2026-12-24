@@ -62,8 +62,11 @@ static const an_db_field an_auth_token_fields[] = {
     {.name = "mark", .type = AN_DB_BYTES, .nullable = true, .max = AN_HASH}};
 static const an_db_field an_auth_key_fields[] = {
     {.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "name", .type = AN_DB_TEXT, .unique = true, .max = 64}, {.name = "value", .type = AN_DB_BYTES, .max = 64}};
-static const an_db_table an_auth_tables[] = {{.name = "asaan_sessions", .count = 6, .fields = an_auth_session_fields}, {.name = "asaan_user_tokens", .count = 8, .fields = an_auth_token_fields}, {.name = "asaan_keys", .count = 3, .fields = an_auth_key_fields}};
-#define AN_AUTH_TABLES 3
+// The last step of 30 seconds that a two-step code was used for, so that each code works once. See twostep.h.
+static const an_db_field an_auth_code_fields[] = {
+    {.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "code_key", .type = AN_DB_BYTES, .unique = true, .max = AN_HASH}, {.name = "step", .type = AN_DB_INT}};
+static const an_db_table an_auth_tables[] = {{.name = "asaan_sessions", .count = 6, .fields = an_auth_session_fields}, {.name = "asaan_user_tokens", .count = 8, .fields = an_auth_token_fields}, {.name = "asaan_keys", .count = 3, .fields = an_auth_key_fields}, {.name = "asaan_codes", .count = 3, .fields = an_auth_code_fields}};
+#define AN_AUTH_TABLES 4
 
 // In a program, each command waits for a free connection, so that other visitors go on, or it uses the
 // connection of the open transaction. `db` is only for programs without store.h.
@@ -116,13 +119,15 @@ static bool an_auth_make_tables(an_db *db, an_auth_error *e) {
 
 // Each key has a bucket with room for `most` tries, and one try drains away every `every` ms.
 // The buckets are in memory: a restart empties them, and two servers count apart.
-typedef enum { AN_LIMIT_WORK, AN_LIMIT_ADDRESS, AN_LIMIT_PAIR, AN_LIMIT_STRANGERS, AN_LIMIT_DEVICE } an_limit_kind;
+typedef enum { AN_LIMIT_WORK, AN_LIMIT_ADDRESS, AN_LIMIT_PAIR, AN_LIMIT_STRANGERS, AN_LIMIT_DEVICE, AN_LIMIT_CODE, AN_LIMIT_CODE_ADDRESS } an_limit_kind;
 static const struct { int64_t most, every; } an_try_limits[] = {
     [AN_LIMIT_WORK] = {100, 1000},       // all password work for one address, right or wrong
     [AN_LIMIT_ADDRESS] = {50, 10000},    // wrong tries from one address, on any account. Many people can share one
     [AN_LIMIT_PAIR] = {10, 180000},      // wrong tries from one address on one account
     [AN_LIMIT_STRANGERS] = {100, 60000}, // wrong tries on one account, from all unknown browsers
     [AN_LIMIT_DEVICE] = {20, 60000},     // tries from one browser that signed in to this account before
+    [AN_LIMIT_CODE] = {10, 600000},      // wrong two-step codes on one account, from everywhere: a code is short, so few tries
+    [AN_LIMIT_CODE_ADDRESS] = {50, 10000}, // wrong two-step codes from one address
 };
 
 #define AN_LIMIT_SETS 8192 // each with 8 places: 1 MB together
@@ -185,7 +190,7 @@ typedef struct {
   an_auth_settings set;
   unsigned char key[AN_HASH]; // signs the cookies of known browsers. Saved in the database
   an_limiter *limiter;
-  int64_t next_cleaning, next_token_cleaning;
+  int64_t next_cleaning, next_token_cleaning, next_code_cleaning;
 } an_auth;
 
 #define AN_TOKEN 32

@@ -1,3 +1,0 @@
-// expect: `ask` is a function, not a value
-let a = ask
-print(1)

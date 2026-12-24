@@ -67,17 +67,19 @@ static Type *check_json_part(Node *n) {
   return more(n, (MoreCall)(MORE_JSON_TEXT + i), types[i]);
 }
 
-// ---------- program, cache and email ----------
+#include "check_image.h"
+
+// ---------- program, cache, email and image ----------
 
 // These words are only special before a `.`, and only when the program has nothing else with this name.
 static bool is_more_group(const char *name) {
-  return (!strcmp(name, "program") || !strcmp(name, "cache") || !strcmp(name, "email")) && !find_fn(name) && !find_class(name) && !find_enum(name) && !find_constant(name);
+  return (!strcmp(name, "program") || !strcmp(name, "cache") || !strcmp(name, "email") || !strcmp(name, "image")) && !find_fn(name) && !find_class(name) && !find_enum(name) && !find_constant(name);
 }
 
 #define CACHE_HELP "Write it like: try await cache.get(\"top\", minutes: 10, () => loadTop())"
 #define EMAIL_HELP "Write it like: try await email.send(to: address, subject: \"Hello\", text: \"Your order is ready\")"
 static const char *more_help(const char *name) {
-  return !strcmp(name, "program") ? "Write it like: for word in program.args { }" : !strcmp(name, "cache") ? CACHE_HELP : EMAIL_HELP;
+  return !strcmp(name, "program") ? "Write it like: for word in program.args { }" : !strcmp(name, "cache") ? CACHE_HELP : !strcmp(name, "image") ? IMAGE_HELP : EMAIL_HELP;
 }
 
 // Gives the function inside the type that cannot be kept, or NULL.
@@ -208,6 +210,7 @@ static Type *check_email(Node *n) {
 static Type *check_more(Node *n) {
   if (!strcmp(n->a->name, "cache")) return check_cache(n);
   if (!strcmp(n->a->name, "email")) return check_email(n);
+  if (!strcmp(n->a->name, "image")) return check_image(n);
   if (strcmp(n->name, "args") || n->kind != N_FIELD || n->flag) {
     bool args = !strcmp(n->name, "args");
     check_args_only(n);

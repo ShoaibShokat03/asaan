@@ -198,6 +198,52 @@ static void an_site_moved(const an_http_request *r, an_http_response *out, const
   free(b.data);
 }
 
+// Files are compressed once, and kept while the program runs. An entry without data: this file does not get smaller.
+typedef struct an_site_small { struct an_site_small *next; char *data; int64_t len; char path[1101], tag[96]; } an_site_small;
+static an_site_small *an_site_all_small;
+static int64_t an_site_small_size;
+#define AN_SITE_SMALL_MOST (32 << 20)
+
+// Puts the compressed file in the answer. False: send the file as it is. `path` and `tag` name this version of it.
+static bool an_site_send_small(an_http_response *out, const char *path, const char *tag, HANDLE *file, const char *data, int64_t len) {
+  HANDLE heap = GetProcessHeap();
+  for (int turn = 0; turn < 2; turn++) {
+    for (an_site_small *s = an_site_all_small; s; s = s->next) {
+      if (strcmp(s->path, path) || strcmp(s->tag, tag)) continue;
+      if (!s->data || !an_http_set_header(out, an_view_of("Content-Encoding"), an_view_of("gzip"))) return false;
+      return an_http_write(out, (an_view){s->data, s->len});
+    }
+    if (turn) break;
+    an_gzip_job *j = malloc(sizeof *j);
+    if (!j) return false;
+    *j = (an_gzip_job){.file = file ? *file : INVALID_HANDLE_VALUE, .data = data, .len = len};
+    an_end *end = an_on_end(an_gzip_job_end, j);
+    if (!end) return free(j), false;
+    if (file) *file = INVALID_HANDLE_VALUE;
+    an_off_thread(an_gzip_work, j);
+    if (file) *file = j->file, j->file = INVALID_HANDLE_VALUE;
+    for (an_site_small **link = &an_site_all_small, *s; (s = *link);) { // the old version of this file
+      if (strcmp(s->path, path)) { link = &s->next; continue; }
+      *link = s->next;
+      an_site_small_size -= s->len + (int64_t)sizeof *s;
+      if (s->data) HeapFree(heap, 0, s->data);
+      HeapFree(heap, 0, s);
+    }
+    an_site_small *s = an_site_small_size + j->out_len > AN_SITE_SMALL_MOST ? NULL : HeapAlloc(heap, 0, sizeof *s);
+    if (s) {
+      char *less = j->out ? HeapReAlloc(heap, 0, j->out, (size_t)j->out_len) : NULL;
+      *s = (an_site_small){.next = an_site_all_small, .data = less ? less : j->out, .len = j->out_len};
+      snprintf(s->path, sizeof s->path, "%s", path);
+      snprintf(s->tag, sizeof s->tag, "%s", tag);
+      j->out = NULL;
+      an_site_all_small = s;
+      an_site_small_size += s->len + (int64_t)sizeof *s;
+    }
+    an_end_done(end, true);
+  }
+  return false;
+}
+
 // Answers with a file of the folder public. False when there is none; then the answer is not changed.
 static bool an_site_send_public(const an_http_request *r, an_http_response *out) {
   char path[1100];
@@ -225,6 +271,20 @@ static bool an_site_send_public(const an_http_request *r, an_http_response *out)
   bool head = an_view_is(r->method, "HEAD"), page = strstr(type, "text/") == type;
   int64_t from = 0, size = f.size;
   an_http_set_header(out, an_view_of("Cache-Control"), an_view_of(f.data && !page ? "public, max-age=3600" : "no-cache"));
+  an_view range;
+  bool could = f.size >= AN_GZIP_LEAST && f.size <= AN_GZIP_MOST && an_http_gzip_type(an_view_of(type));
+  if (could) an_http_add_header(out, an_view_of("Vary"), an_view_of("Accept-Encoding"));
+  if (could && an_http_takes_gzip(r) && !an_http_header(r, "range", &range)) {
+    char small[sizeof f.tag + 8];
+    snprintf(small, sizeof small, "%.*s-gz\"", (int)strlen(f.tag) - 1, f.tag); // other bytes, so another ETag
+    if (an_site_known(r, out, small)) return an_site_close(&f), true;
+    if (an_site_send_small(out, path, f.tag, f.data ? NULL : &f.handle, f.data, f.size)) {
+      an_http_set_header(out, an_view_of("Content-Type"), an_view_of(type));
+      an_http_set_header(out, an_view_of("Accept-Ranges"), an_view_of("bytes"));
+      an_site_close(&f);
+      return true;
+    }
+  }
   if (an_site_known(r, out, f.tag)) return an_site_close(&f), true;
   an_http_set_header(out, an_view_of("Content-Type"), an_view_of(type));
   an_http_set_header(out, an_view_of("Accept-Ranges"), an_view_of("bytes"));
@@ -320,7 +380,11 @@ static bool an_site_send_code(const an_http_request *r, an_http_response *out) {
   }
   if (found) {
     an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("public, max-age=31536000, immutable"));
-    an_http_send(out, 200, type, text);
+    an_view plain = {0};
+    bool fixed = text.data != b.data && text.len >= AN_GZIP_LEAST && text.len <= AN_GZIP_MOST;
+    if (fixed) an_http_add_header(out, an_view_of("Vary"), an_view_of("Accept-Encoding"));
+    an_http_send(out, 200, type, plain);
+    if (!fixed || !an_http_takes_gzip(r) || !an_site_send_small(out, path, "", NULL, text.data, text.len)) an_http_write(out, text);
   } else an_http_send(out, 404, "text/plain; charset=utf-8", an_view_of("This file does not exist"));
   free(b.data);
   return true;

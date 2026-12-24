@@ -14,7 +14,7 @@ static const char *look_up(const Pair *pairs, size_t count, const char *word) {
 
 #define SHOW "Use print(...) to show something."
 #define TEXT "To turn a value into text, write: \"{value}\""
-#define ASK "Write: let name = ask(\"Your name? \")"
+#define ASK "Write: let name = input(\"Your name? \")"
 #define BUTTON "Write it in html, inside a form: raw(html\"<form method='post' action='/save'><button>Save</button></form>\")"
 #define HAS "To see if a name has a value, write: name != null. To see if a map has a key, write: map.has(key)"
 
@@ -28,7 +28,7 @@ const char *help_for_call(const char *name) {
     {"sorted", "Write: list.sort()"},
     {"require", "Write at the top: import { total } from \"./shop" LANG_EXT "\""}, {"include", "Write at the top: import { total } from \"./shop" LANG_EXT "\""},
     {"fetch", "See `http` in the guide."}, {"header", "To send the visitor to another page, write: goTo(\"/path\")"},
-    {"button", BUTTON}, {"input", ASK}, {"form", BUTTON}, {"img", "Write: raw(html\"<img src='/photo.jpg' alt='A photo'>\")"}, {"image", "Write: raw(html\"<img src='/photo.jpg' alt='A photo'>\")"},
+    {"button", BUTTON}, {"form", BUTTON}, {"img", "Write: raw(html\"<img src='/photo.jpg' alt='A photo'>\")"}, {"image", "Write: raw(html\"<img src='/photo.jpg' alt='A photo'>\")"},
     {"p", "Write: text(\"Hello\")"}, {"paragraph", "Write: text(\"Hello\")"}, {"h1", "Write: heading(\"Notes\")"}, {"a", "Write: link(\"Home\", to: \"/\")"},
     {"assert", "Write a test: test \"name\" { expect(1 + 1 == 2) }"}, {"fail", "Write: fail \"message\""}, {"die", "Write: fail \"message\""}, {"exit", "Write: fail \"message\""},
   };

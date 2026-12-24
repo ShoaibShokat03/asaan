@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
+extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], pdf_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -397,6 +397,8 @@ static int runtime_parts(const char **parts) {
   if (uses_args) parts[n++] = args_text;
   if (uses_cache) parts[n++] = cache_text;
   if (uses_email) parts[n++] = email_text;
+  if (uses_image) parts[n++] = image_text;
+  if (uses_pdf) parts[n++] = pdf_text;
   return n;
 }
 

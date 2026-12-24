@@ -256,6 +256,7 @@ static an_head *an_login_user_of_code(an_str *text) {
 }
 
 #include "token.h"
+#include "twostep.h"
 
 #pragma GCC diagnostic pop
 #endif

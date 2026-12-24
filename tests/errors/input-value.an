@@ -1,0 +1,3 @@
+// expect: `input` is a function, not a value
+let a = input
+print(1)

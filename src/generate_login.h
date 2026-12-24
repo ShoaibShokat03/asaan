@@ -1,7 +1,7 @@
 // Part of generate.c: logins.
 
 static Value call_auth(Node *n) {
-  static const char *const names[] = {NULL, "hash", "check", "sign_in", "sign_out", "user", "reset_code", "user_of_code", "token", "end_token"};
+  static const char *const names[] = {NULL, "hash", "check", "sign_in", "sign_out", "user", "reset_code", "user_of_code", "token", "end_token", "new_code", "code_image", "check_code"};
   return call_fn(n, text_format("(an_login_line = %d, an_login_%s)", place_of(n->loc.pos), names[n->op]), n->fn, (Value){NULL, PLAIN}, &type_nothing);
 }
 

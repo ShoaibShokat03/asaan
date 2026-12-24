@@ -1,0 +1,2 @@
+// expect: `input` cannot be used in a test
+test "t" { expect(input("a") == "b") }

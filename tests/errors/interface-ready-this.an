@@ -1,0 +1,4 @@
+// expect: `Shape` has nothing called `side`
+interface Shape { fn describe(): string { return "side {this.side}" } }
+class Square implements Shape { side: int }
+fn main() { print(Square(1).describe()) }

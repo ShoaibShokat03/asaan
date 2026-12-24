@@ -1,0 +1,7 @@
+// expect: There is no function called `again`
+fn main() {
+  fn again(n: int): int {
+    return again(n - 1)
+  }
+  print(again(1))
+}

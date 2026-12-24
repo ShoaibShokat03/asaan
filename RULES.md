@@ -183,7 +183,7 @@ let user = User("Ali")
   shown, and JSON leaves it out.
 - `extends` takes one parent, whose fields come first. `override` is required to replace a
   parent's function, and `super.name()` calls the parent's one.
-- `interface` lists functions a class must have. A class can use many: `implements A, B`.
+- `interface` lists functions a class must have. One with code `{ }` is given to every class that does not write its own. A class can use many: `implements A, B`.
 - `if shape is Circle { ... }` asks if an object is of this class. Inside the `{ }`, the fields of `Circle` can be used.
 - A class can hold any type: `class Page<T> { ... }` with a field `items: [T]`. Then `Page<string>` and `Page<int>` are two different
   types. Interfaces, enums, errors and parents cannot have types in `< >`.
@@ -243,12 +243,12 @@ let message = match status {
 - `export` shares something from a file. `import { User } from "./user.an"` uses it.
 - A path starts with `./` (the folder of this file) or `../` (the folder above it). It can never
   leave the folder of the main file, also not through a link.
-- Always available: `print`, `ask`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
+- Always available: `print`, `input`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
   `random`, `hash`, `base64`, `url`, `csv`, `cache`, `email`, `program`.
 - `program.args` is the list of words after the name of the program when it was started.
 - `try json.parse<Settings>(text)` reads JSON into a class. `try json.read(text)` reads JSON of any shape:
   `data["user"]["name"].text` is the text, or `null` when it is not there.
-- `ask("Your name? ")` shows a question and gives one line from the keyboard, a file or another
+- `input("Your name? ")` shows a question and gives one line from the keyboard, a file or another
   program, as text. When the input has ended, the program stops with an error. Not for a `page`, an
   `api` or a test.
 - `test "name" { expect(1 + 1 == 2) }` can be written in any file.

@@ -32,6 +32,8 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   args_text runtime\args.h ^
   cache_text runtime\cache.h ^
   email_text runtime\email.h ^
+  image_text runtime\image.h ^
+  pdf_text runtime\pdf.h ^
   website_text templates\website.an ^
   api_text templates\api.an ^
   accounts_text samples\12-private-notes.an ^

@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.4.0.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.5.0.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -40,6 +40,11 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.4.0.
   By itself: `job cleanUp() every "1 day" { }`. Never call a job directly, except in a `test`.
 - Messages from other systems: `webhook "/pay" (event: Payment) secret env("PAY_SECRET") { markPaid.add(event.orderId) }`, with `from stripe`
   or `from github` before `secret`. No `allow`, no `fails`, no result. Never check a signature yourself.
+- Read the keyboard, only in a terminal program: `let name = input("Your name? ")`; a number: `int.parse(input("Age? ")) catch 0`. In a `page`, `input(label: "Email", name: "email")` is a text box of a form. There is no `ask`.
+- `defer print("done")` runs when the function ends, also after an error. A `fn` can be inside a `fn`. A function with code in an `interface` is ready for every class that has it.
+- PDF: `let doc = Pdf("Bill")`, `doc.heading(text)`, `doc.text(text, bold: true, align: "right")`, `doc.table(["Name"], [["Pen"]])`, `try await doc.save("a.pdf")`; in an `api`: `try sendPdf(doc, name: "a.pdf")`.
+- Pictures: `let p = try await image.read("a.jpg")` or `image.from(bytes)`, `p.fit(800, 600)`, `p.crop(200, 200)`, `try await p.save("b.jpg", quality: 80)`.
+- Two-step login: `auth.newCode()`, `raw(auth.codeImage(secret, name: user.email))`, `try await auth.checkCode(code, user.codeSecret, login: user.email)`.
 - Tests: `test "name" { expect(a == b) }`.
 
 ## Websites

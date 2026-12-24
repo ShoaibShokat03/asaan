@@ -1,0 +1,5 @@
+// expect: `return` cannot be used inside `defer`
+fn main() {
+  defer { return }
+  print("x")
+}

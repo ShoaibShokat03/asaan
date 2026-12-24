@@ -94,10 +94,12 @@ static const struct { const char *name; Builtin builtin; const char *usage; } pa
 static Type *check_value(Node *n, Type *want);
 static bool is_in(bool page_only);
 static Node *secret_ok; // the value that may be a `secret` field, because it goes to a safe place
+static Type *check_pdf_new(Node *n);
 static Type *check_env(Node *n);
 static Type *check_all(Node *n);
 static Type *check_sleep(Node *n);
-static Type *check_ask(Node *n);
+static Type *check_input(Node *n);
+#define ASK_HELP "Write: let name = input(\"Your name? \"). The word `ask` is kept for asking an AI, in a later version"
 static Type *check_http(Node *n);
 static Type *check_reply_json(Node *n);
 static void check_block(Node *block);
@@ -149,7 +151,7 @@ bool builtin_name(TypeKind on, int i, const char **name, const char **usage) {
       if (!strcmp(library_at(k)->on, library_on(&type)) && library_on_value(library_at(k)) && !i--) return *name = library_at(k)->name, *usage = library_usage(library_at(k)), true;
     return false;
   }
-  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"ask", "ask(\"Your name? \")"}};
+  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"input", "input(\"Your name? \")"}};
   const int waiting_count = (int)(sizeof waiting / sizeof *waiting);
   if (i >= count + PAGE_PART_COUNT && i < count + PAGE_PART_COUNT + waiting_count) {
     i -= count + PAGE_PART_COUNT;
@@ -222,11 +224,20 @@ static Field *find_field(const Class *c, const char *name) {
   return NULL;
 }
 
-Fn *find_method(const Class *c, const char *name) {
+// Ready code that an interface of this class has for a function. `not_in` is skipped.
+static Fn *find_ready(const Class *c, const char *name, const Class *not_in) {
   for (; c; c = c->parent)
-    for (int i = 0; i < c->method_count; i++)
-      if (!strcmp(c->methods[i]->name, name)) return c->methods[i];
+    for (int i = 0; c->interfaces && i < c->interface_count; i++)
+      for (int k = 0; c->interfaces[i] != not_in && k < c->interfaces[i]->method_count; k++)
+        if (c->interfaces[i]->methods[k]->body && !strcmp(c->interfaces[i]->methods[k]->name, name)) return c->interfaces[i]->methods[k];
   return NULL;
+}
+
+Fn *find_method(const Class *c, const char *name) {
+  for (const Class *from = c; from; from = from->parent)
+    for (int i = 0; i < from->method_count; i++)
+      if (!strcmp(from->methods[i]->name, name)) return from->methods[i];
+  return find_ready(c, name, NULL);
 }
 
 // Is this a name from code outside all functions, used inside a function?
@@ -332,6 +343,7 @@ static const char *did_you_mean(const char *name, bool function) {
 // `let x = x + 1`, or a short function that calls itself.
 static const char *being_made_help(const char *name) {
   if (!being_made || strcmp(being_made, name)) return NULL;
+  if (current && current->inner_name) return "A function inside another function cannot use its own name. Move it outside.";
   return current && current->is_short ? "A short function cannot use its own name. Make a normal function with `fn`." : "It is made on this line, so its own value cannot be used yet.";
 }
 
@@ -547,7 +559,7 @@ static Type *check_needed(Node *n, Type *want) {
   Type *t = check_value(n, want);
   if (t->kind == TY_NOTHING) {
     bool wants_fn = want && plain(want)->kind == TY_FN;
-    error_at(n->loc, wants_fn ? text_format("This calls the function right now. To call it later, write: () => %s", source_of(n)) : NULL, "This gives nothing back, so it cannot be used as a value");
+    error_at(n->loc, wants_fn ? text_format("This calls the function right now. To call it later, write: () => %s", source_of(n)) : n->kind == N_CALL && n->name && !strcmp(n->name, "input") ? "On a page, `input` only shows a text box. The answer comes as an input of an `api`, or with `bind` in a live screen. Only a program in the terminal can write: let name = input(\"Your name? \")" : NULL, "This gives nothing back, so it cannot be used as a value");
     n->type = t = &type_error;
   }
   return t;
@@ -1346,9 +1358,15 @@ static void can_fail(Node *n, const char *what) {
 
 static const Fn *in_transaction; // the function with the `db.transaction` that is being checked
 
+static const Fn *in_defer; // the function with the `defer` that is being checked
+
 static void must_say_fails(Loc loc, const char *what) {
   if (in_try) {
     fail_seen = true;
+    return;
+  }
+  if (current && current == in_defer) {
+    error_at(loc, "Handle the error there, like: defer { save() catch err { print(err.message) } }", "%s cannot be used inside `defer`, because the function is already ending", what);
     return;
   }
   if (current && current == in_transaction) return; // the transaction gets the error
@@ -1361,6 +1379,7 @@ static void must_say_fails(Loc loc, const char *what) {
     else if (current->is_getter) error_at(loc, "Handle the error with `catch`, or make it a `fn`.", "A `get` cannot fail");
     else if (current->is_server) error_at(loc, "Write `fails` before `allow`.", "%s passes an error on, so this `server fn` must say `fails`", what);
     else if (current->is_api) error_at(loc, "Write `fails` before `allow`.", "%s passes an error on, so this `api` must say `fails`", what);
+    else if (current->inner_name) error_at(loc, text_format("Write: fn %s(...)%s%s fails", current->inner_name, current->result->kind == TY_NOTHING ? "" : ": ", current->result->kind == TY_NOTHING ? "" : current->result->name), "%s passes an error on, so `%s` must say `fails`", what, current->inner_name);
     else if (current->is_short) error_at(loc, "Handle the error inside it with `catch`, or use a loop.", "This short function is not allowed to fail");
     else error_at(loc, text_format("Write: fn %s(...)%s%s fails", current->name, current->result->kind == TY_NOTHING ? "" : ": ", current->result->kind == TY_NOTHING ? "" : current->result->name),
                   "%s passes an error on, so `%s` must say `fails`", what, current->name);
@@ -1386,10 +1405,11 @@ static bool can_await(void) { return current && (current->is_event || current->i
 static Type *check_await(Node *n, Type *want) {
   Node *outer = awaited, *inside = n->a;
   int errors = mistakes();
-  if (current && current->is_getter) error_at(n->loc, text_format("Make it a function: async fn %s(): %s { }", current->name, current->result->name), "A `get` cannot wait, so `await` cannot be used in it");
+  if (current && current == in_defer) error_at(n->loc, "Do that work before the function ends.", "`await` cannot be used inside `defer`");
+  else if (current && current->is_getter) error_at(n->loc, text_format("Make it a function: async fn %s(): %s { }", current->name, current->result->name), "A `get` cannot wait, so `await` cannot be used in it");
   else if (!can_await())
-    error_at(n->loc, !current || current->is_view ? NULL : current->is_short ? "Write `async` before it, like: async () => ..." : text_format("Write: async fn %s(...)", current->name),
-             current && current->is_short ? "`await` can only be used in a short function that is `async`" : "`await` can only be used in an `async fn`, `api`, `page` or `test`");
+    error_at(n->loc, !current || current->is_view ? NULL : current->is_short && !current->inner_name ? "Write `async` before it, like: async () => ..." : text_format("Write: async fn %s(...)", current->inner_name ? current->inner_name : current->name),
+             current && current->is_short && !current->inner_name ? "`await` can only be used in a short function that is `async`" : "`await` can only be used in an `async fn`, `api`, `page` or `test`");
   if (inside->kind == N_TRY) error_at(n->loc, "Write: try await ...", "Write `try` first, and then `await`");
   awaited = inside->kind == N_TRY ? inside->a : inside;
   check_value(inside, want);
@@ -1828,6 +1848,7 @@ static Type *check_call(Node *n) {
     return check_value_call(n);
   }
   if (!strcmp(n->name, "env")) return check_env(n);
+  if (!strcmp(n->name, "Pdf")) return check_pdf_new(n);
   if (is_server) return check_server(n, NULL);
   if (!strcmp(n->name, "json") && is_in(false)) {
     error_at(n->loc, "Write only the object, with the result type `json`: api GET \"/test\" (): json allow public { return { \"text\": \"hello\" } }", "`json(...)` is not needed. Write `return { ... }`");
@@ -1835,7 +1856,12 @@ static Type *check_call(Node *n) {
   }
   if (!strcmp(n->name, "all")) return check_all(n);
   if (!strcmp(n->name, "sleep")) return check_sleep(n);
-  if (!strcmp(n->name, "ask")) return check_ask(n);
+  if (!strcmp(n->name, "input")) return check_input(n);
+  if (!strcmp(n->name, "ask") && is_new_mistake("ask")) {
+    check_args_only(n);
+    error_at(n->loc, ASK_HELP, "`ask` does not exist. To read the keyboard, use `input`");
+    return &type_error;
+  }
   if ((!strcmp(n->name, "send") || !strcmp(n->name, "sendAll")) && is_new_mistake(n->name)) {
     check_args_only(n);
     error_at(n->loc, "Use it directly in a `socket`, or in an `api` with the result `stream`. For other pages that listen, use: messages.send(\"news\", \"Hello\")", "`%s` cannot be used here", n->name);
@@ -2039,7 +2065,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class == &reply_class || t->class == &upload_class || t->class == &json_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class == &reply_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2239,19 +2265,19 @@ static void check_let_group(Node *n) {
   }
 }
 
-static Type *check_ask(Node *n) {
-  static const char *const help = "Write it like: let name = ask(\"Your name? \")";
+static Type *check_input(Node *n) {
+  static const char *const help = "Write it like: let name = input(\"Your name? \")";
   const Fn *fn = current;
   bool is_visit = is_in(false), is_test = false;
   for (; fn; fn = fn->outer) is_test |= fn->is_test;
   if (n->arg_count != 1 || n->args[0].name) {
     check_args_only(n);
-    error_at(n->loc, help, "`ask` needs one question");
+    error_at(n->loc, help, "`input` needs one question");
     return &type_string;
   }
   check_arg(n, 0, &type_string);
-  if (is_visit) error_at(n->loc, "Visitors answer with a form. Its answers are the inputs of an `api` or a `page`.", "`ask` reads the keyboard of this computer, so it cannot be used in a `page` or an `api`");
-  if (is_test) error_at(n->loc, "Give the answer to a function as an input, and test that function.", "`ask` cannot be used in a test, because nobody is there to answer");
+  if (is_visit) error_at(n->loc, "Visitors answer with a form. Its answers are the inputs of an `api` or a `page`.", "`input` reads the keyboard of this computer, so it cannot be used in a `page` or an `api`");
+  if (is_test) error_at(n->loc, "Give the answer to a function as an input, and test that function.", "`input` cannot be used in a test, because nobody is there to answer");
   n->builtin = B_ASK;
   uses_ask = true;
   return &type_string;
@@ -2391,7 +2417,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &upload_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -2655,11 +2681,18 @@ static Type *check_builtin_member(Node *n, Type *t, Type *want) {
 }
 
 static Type *check_json_part(Node *n);
+static Type *check_picture_part(Node *n);
+static Type *check_pdf_part(Node *n);
 
 static Type *check_class_member(Node *n, Class *c) {
   if (c == &upload_class && !strcmp(n->name, "save")) return check_upload_save(n);
   if (c == &reply_class && !strcmp(n->name, "json")) return check_reply_json(n);
   if (c == &json_class) return check_json_part(n);
+  if (c == &picture_class) {
+    Type *part = check_picture_part(n);
+    if (part) return part;
+  }
+  if (c == &pdf_class) return check_pdf_part(n);
   Field *f = find_field(c, n->name);
   Fn *fn = find_method(c, n->name);
   if (f) {
@@ -2702,6 +2735,7 @@ static Type *check_class_member(Node *n, Class *c) {
 }
 
 #include "check_more.h"
+#include "pdf_check.h"
 
 // int.parse, Payment.cash and other names that are not values themselves.
 // sendWelcome.add("ali@example.com")
@@ -2863,9 +2897,11 @@ static Type *check_index(Node *n) {
 
 // ---------- Short functions ----------
 
+static void check_input_names(const Fn *fn);
+
 static Type *check_lambda(Node *n, Type *want) {
   Fn *fn = n->fn;
-  Type *w = want && want->kind == TY_FN ? want : NULL;
+  Type *w = want && want->kind == TY_FN && !fn->inner_name ? want : NULL;
   if (w && w->input_count != fn->input_count) {
     error_at(n->loc, NULL, "This function should take %d input%s, but it takes %d", w->input_count, w->input_count == 1 ? "" : "s", fn->input_count);
     w = NULL;
@@ -2877,9 +2913,12 @@ static Type *check_lambda(Node *n, Type *want) {
   int start = name_count;
   Safe *before = safe_names;
   fn->outer = outer;
-  fn->result = w ? w->result : NULL;
-  fn->open_fails = !w;
-  fn->fails = w && w->fails;
+  if (fn->inner_name) check_input_names(fn);
+  else {
+    fn->result = w ? w->result : NULL;
+    fn->open_fails = !w;
+    fn->fails = w && w->fails;
+  }
   current = fn;
   current_loop = NULL;
   handler = NOT_HANDLED;
@@ -2970,7 +3009,8 @@ static Type *check_name(Node *n, Type *want) {
   else if (!strcmp(n->name, "json")) error_at(n->loc, "Write it like: json.text(value)", "`json` is not a value");
   else if (is_more_group(n->name)) error_at(n->loc, more_help(n->name), "`%s` is not a value", n->name);
   else if (!strcmp(n->name, "auth")) error_at(n->loc, "Write it like: try await auth.hash(password)", "`auth` is not a value");
-  else if (!strcmp(n->name, "ask")) error_at(n->loc, "Write it like: let name = ask(\"Your name? \")", "`ask` is a function, not a value");
+  else if (!strcmp(n->name, "input")) error_at(n->loc, "Write it like: let name = input(\"Your name? \")", "`input` is a function, not a value");
+  else if (!strcmp(n->name, "ask")) error_at(n->loc, ASK_HELP, "`ask` does not exist. To read the keyboard, use `input`");
   else if (!strcmp(n->name, "env")) error_at(n->loc, "Write it like: env(\"SITE_NAME\")", "`env` is not a value");
   else if (is_group_here(n->name)) error_at(n->loc, strcmp(n->name, "log") ? text_format("It has: %s. Like: %s.%s(...)", library_names(n->name), n->name, !strcmp(n->name, "time") ? "now" : text_copy(library_names(n->name), strcspn(library_names(n->name), ", "))) : "Write it like: log.info(\"message\")", "`%s` is not a value", n->name);
   else if (!strcmp(n->name, "Set")) error_at(n->loc, "Write it like: Set([1, 2])", "`Set` is not a value");
@@ -3183,7 +3223,7 @@ static bool does_something(const Node *n) {
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
     case N_LOG: case N_QUEUE: return true;
-    case N_MORE: return n->op >= MORE_CACHE_GET;
+    case N_MORE: return n->op >= MORE_CACHE_GET && (n->op <= MORE_EMAIL || n->op == MORE_IMAGE_SAVE || (n->op >= MORE_PDF_HEADING && n->op != MORE_PDF_BYTES));
     case N_LIBRARY: return n->type->kind == TY_NOTHING;
     case N_METHOD: return n->fn || n->type->kind == TY_NOTHING;
     case N_TRY: case N_CATCH: return does_something(n->a);
@@ -3242,6 +3282,7 @@ static void check_return(Node *n) {
     if (n->a) check_value(n->a, NULL);
     return;
   }
+  if (current == in_defer) error_at(n->loc, "Put `return` in the function itself.", "`return` cannot be used inside `defer`, because the function is already ending");
   if (current == in_transaction) error_at(n->loc, "Put `return` after the block. The block can give a value: let note = try await db.transaction { ... }", "`return` cannot be used inside `db.transaction`");
   if (current->gives_json) {
     if (n->a) check_answer(n);
@@ -3268,7 +3309,7 @@ static void check_return(Node *n) {
     else if (current->result->kind == TY_NOTHING && !has_error(t) && !current->class && !strcmp(current->name, "main"))
       error_at(n->a->loc, "Write only `return` to end the program. To end it with an error, write: fail \"message\"", "The program does not give a value back");
     else if (current->result->kind == TY_NOTHING && !has_error(t))
-      error_at(n->a->loc, current->is_test || current->is_short ? NULL : text_format("Add the result type: fn %s(...): %s", current->name, t->name), "This %s does not give a value back", what);
+      error_at(n->a->loc, current->is_test || (current->is_short && !current->inner_name) ? NULL : text_format("Add the result type: fn %s(...): %s", current->inner_name ? current->inner_name : current->name, t->name), "This %s does not give a value back", what);
     else if (current->result->kind != TY_NOTHING) require(n->a, current->result);
   } else if (!current->result) {
     current->result = &type_nothing;
@@ -3362,6 +3403,9 @@ static void share_captures(void) {
   }
 }
 
+static void check_block(Node *block);
+#include "defer.h"
+
 static void check_statement(Node *n) {
   if ((n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH) {
     if (!is_in(true) || top_level != current) {
@@ -3404,6 +3448,7 @@ static void check_statement(Node *n) {
     case N_EXPR: check_expression(n); break;
     case N_WHILE: case N_FOR: check_loop(n); break;
     case N_TRY_BLOCK: check_try_block(n); break;
+    case N_DEFER: check_defer(n); break;
     case N_BREAK: case N_CONTINUE:
       if (!current_loop) error_at(n->loc, NULL, "`%s` can only be used inside a loop", n->kind == N_BREAK ? "break" : "continue");
       else if (current_loop == &loop_header) error_at(n->loc, "Move it inside the { } of the loop.", "`%s` cannot be used in the first line of a loop", n->kind == N_BREAK ? "break" : "continue");
@@ -3575,7 +3620,7 @@ static void check_class(Class *c) {
     if (find_field(c, fn->name)) error_at(fn->loc, "Choose another name.", "`%s` is already the name of a field", fn->name);
     if (old && old->is_private) error_at(fn->loc, "Choose another name.", "`%s` is already a private function of `%s`", fn->name, old->class->name);
     else if (old && !fn->is_override) error_at(fn->loc, text_format("To replace it, write: override %s %s", fn->is_getter ? "get" : "fn", fn->name), "The parent `%s` already has a function called `%s`", old->class->name, fn->name);
-    else if (!old && fn->is_override) error_at(fn->loc, "Remove `override`.", c->parent ? "The parent has no function called `%s`" : "`%s` has nothing to override, because this class has no parent", fn->name);
+    else if (!old && fn->is_override && !find_ready(c, fn->name, NULL)) error_at(fn->loc, "Remove `override`.", c->parent ? "The parent has no function called `%s`" : "`%s` has nothing to override, because this class has no parent", fn->name);
     else if (old && fn->is_private) error_at(fn->loc, NULL, "`%s` replaces a function that is not private, so it cannot be private", fn->name);
     else if (old && difference(fn, old)) error_at(fn->loc, NULL, "`%s` does not match the one in `%s`: %s", fn->name, old->class->name, difference(fn, old));
   }
@@ -3589,6 +3634,8 @@ static void check_interfaces(Class *c) {
     for (int k = 0; k < c->interfaces[i]->method_count; k++) {
       Fn *wanted = c->interfaces[i]->methods[k], *fn = find_method(c, wanted->name);
       if (!fn) error_at(c->interface_names[i].loc, text_format("Add: fn %s", source_of(&(Node){.loc = wanted->loc})), "`%s` needs the function `%s`, because `%s` lists it", c->name, wanted->name, c->interfaces[i]->name);
+      else if (fn->body && fn->class->is_interface && find_field(c, fn->name)) error_at(find_field(c, fn->name)->loc, "Choose another name.", "`%s` is already the name of a function in `%s`", fn->name, fn->class->name);
+      else if (wanted->body && fn->class->is_interface && fn != wanted) error_at(c->interface_names[i].loc, text_format("Write your own in `%s`: %s %s", c->name, fn->is_getter ? "get" : "fn", fn->name), "`%s` and `%s` both have ready code for `%s`", fn->class->name, c->interfaces[i]->name, fn->name);
       else if (fn->is_private) error_at(fn->loc, NULL, "`%s` is listed in `%s`, so it cannot be private", fn->name, c->interfaces[i]->name);
       else if (difference(fn, wanted)) error_at(fn->loc, NULL, "`%s` does not match the one in `%s`: %s", fn->name, c->interfaces[i]->name, difference(fn, wanted));
     }
@@ -3648,7 +3695,7 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && t->class->is_interface)) return t;
+  if (t->kind == TY_FN || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class == &picture_class || t->class == &pdf_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
   t->visiting = true;
   if (t->item) bad = not_for_json(t->item);
@@ -3660,6 +3707,7 @@ static const Type *not_for_json(Type *t) {
 }
 
 static const char *json_help(const Type *bad, const char *help) {
+  if (bad && bad->kind == TY_CLASS && bad->class == &pdf_class) return "In an `api`, write: try sendPdf(doc, name: \"invoice.pdf\")";
   return bad && bad->kind == TY_BYTES ? "Send it as text: photo.toBase64(). To read that text, write: try base64.toBytes(text)" : help;
 }
 
@@ -3810,6 +3858,8 @@ static void check_type_names(void) {
   reply_class.type->kind = TY_CLASS;
   reply_class.type->class = &reply_class;
   start_json_class();
+  start_picture_class();
+  start_pdf_class();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
   for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
   for (int i = 0; i < p->view_count; i++) add_global((Global){.name = p->views[i]->name, .loc = p->views[i]->loc, .fn = p->views[i]});
@@ -3870,7 +3920,7 @@ void check(Program *p, Mode mode) {
   locals = NULL;
   top_level = NULL;
   awaited = NULL;
-  in_transaction = NULL;
+  in_transaction = in_defer = NULL;
   here = repeated = 0;
   unknown = NULL;
   unknown_count = unknown_cap = 0;

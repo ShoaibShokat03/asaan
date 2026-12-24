@@ -1,0 +1,5 @@
+// expect: `A` and `B` both have ready code for `name`
+interface A { fn name(): string { return "a" } }
+interface B { fn name(): string { return "b" } }
+class Box implements A, B { size: int }
+fn main() { print(Box(1).name()) }

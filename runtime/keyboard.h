@@ -1,4 +1,4 @@
-// ask("Your name? "): one line from the keyboard, or from a file or another program.
+// input("Your name? "): one line from the keyboard, or from a file or another program.
 #ifndef AN_KEYBOARD_H
 #define AN_KEYBOARD_H
 #include "values.h"
@@ -52,7 +52,7 @@ static an_str *an_read_input(int line) {
   if (len && text[len - 1] == '\r') len--;
   size_t skip = !started && len >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3) ? 3 : 0; // some programs put this mark first
   started = true;
-  if (len > skip && !an_utf8_ok(text + skip, (int64_t)(len - skip))) an_stop(line, "This input is not UTF-8 text, so `ask` cannot read it");
+  if (len > skip && !an_utf8_ok(text + skip, (int64_t)(len - skip))) an_stop(line, "This input is not UTF-8 text, so `input` cannot read it");
   an_str *s = an_new_text((int64_t)(len - skip));
   if (len > skip) memcpy(s->data, text + skip, len - skip);
   free(text);
@@ -62,12 +62,12 @@ static an_str *an_read_input(int line) {
 static bool an_no_person; // the tests of a program run now
 
 static an_str *an_ask_person(const an_str *question, int line) {
-  if (an_no_person) an_stop(line, "`ask` cannot be used in a test, because nobody is there to answer");
+  if (an_no_person) an_stop(line, "`input` cannot be used in a test, because nobody is there to answer");
   bool is_website = an_visiting;
 #ifdef AN_WEB_H
   is_website |= an_web_server != NULL;
 #endif
-  if (is_website) an_stop(line, "`ask` cannot be used while a website runs. Visitors answer with a form");
+  if (is_website) an_stop(line, "`input` cannot be used while a website runs. Visitors answer with a form");
   fwrite(question->data, 1, (size_t)question->len, stdout);
   fflush(stdout);
 #ifdef _WIN32
@@ -80,7 +80,7 @@ static an_str *an_ask_person(const an_str *question, int line) {
 #else
   an_str *s = an_read_input(line);
 #endif
-  if (!s) an_stop(line, "The input has ended, so `ask` gets no answer");
+  if (!s) an_stop(line, "The input has ended, so `input` gets no answer");
   return s;
 }
 #endif

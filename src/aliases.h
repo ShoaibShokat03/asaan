@@ -37,10 +37,10 @@ static Scan *scan(int number) {
   return s;
 }
 
-// Does this file make its own type with the name `Json`?
-static bool makes_json(const Token *t, int count) {
+// Does this file make its own type with this name, such as `Json`?
+static bool makes_type(const Token *t, int count, const char *name) {
   for (int i = 1; i < count; i++)
-    if (is_word(&t[i], "Json") && (is_word(&t[i - 1], "class") || is_word(&t[i - 1], "enum") || is_word(&t[i - 1], "interface") || is_word(&t[i - 1], "error") || is_word(&t[i - 1], "type"))) return true;
+    if (is_word(&t[i], name) && (is_word(&t[i - 1], "class") || is_word(&t[i - 1], "enum") || is_word(&t[i - 1], "interface") || is_word(&t[i - 1], "error") || is_word(&t[i - 1], "type"))) return true;
   return false;
 }
 
@@ -53,7 +53,8 @@ static int scanned_file(const char *name) {
     for (i++; i < s.count && s.tokens[i].kind != T_STRING && s.tokens[i].kind != '}'; i++) found |= is_word(&s.tokens[i], name);
     if (found && i + 2 < s.count && s.tokens[i + 2].kind == T_STRING) return find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc);
   }
-  if (!strcmp(name, "Json") && !makes_json(s.tokens, s.count)) return JSON_FILE;
+  if ((!strcmp(name, "Json") || !strcmp(name, "Pdf")) && !makes_type(s.tokens, s.count, name)) return JSON_FILE;
+  if (!strcmp(name, "Picture") && !makes_type(s.tokens, s.count, "Picture")) return PICTURE_FILE;
   return !strcmp(name, "Error") || !strcmp(name, "HttpReply") || !strcmp(name, "Upload") ? 0 : file;
 }
 

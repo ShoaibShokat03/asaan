@@ -1,0 +1,22 @@
+// An invoice as a PDF file. The commented lines make a small copy of a picture: use a picture of your own.
+class Line {
+  name: string
+  price: decimal
+}
+
+let lines = [Line("Pen", 2.50), Line("Book", 10.00), Line("Bag (blue)", 35.25)]
+var total: decimal = 0
+for line in lines { total += line.price }
+
+let doc = Pdf("Invoice 12")
+doc.heading("Invoice 12")
+doc.text("For Sara Khan")
+doc.space(10)
+doc.table(["Item", "Price"], lines.map((l) => [l.name, "{l.price}"]))
+doc.line()
+doc.text("Total: {total}", bold: true, align: "right")
+try await doc.save("invoice.pdf")
+print("Made invoice.pdf")
+
+// let picture = try await image.read("photo.jpg")
+// try await picture.fit(800, 600).save("small.jpg", quality: 80)

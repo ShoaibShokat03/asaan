@@ -27,7 +27,7 @@ function Add-File([string]$path) {
 $probe = "$root\build\probe.c"
 $code = @()
 # db.h includes the three database drivers itself.
-foreach ($h in 'runtime', 'library', 'json', 'task', 'http', 'db', 'values', 'std', 'library_std', 'web', 'auth', 'login', 'client', 'keyboard', 'args', 'cache', 'email') { if (Test-Path "$root\runtime\$h.h") { $code += "#include `"../runtime/$h.h`"" } }
+foreach ($h in 'runtime', 'library', 'json', 'task', 'http', 'db', 'values', 'std', 'library_std', 'web', 'auth', 'login', 'client', 'keyboard', 'args', 'cache', 'email', 'image', 'pdf') { if (Test-Path "$root\runtime\$h.h") { $code += "#include `"../runtime/$h.h`"" } }
 $code += 'int main(void) { return 0; }'
 [IO.File]::WriteAllLines($probe, $code)
 $link = @(); if (Test-Path "$root\runtime\http.h") { $link += '-lws2_32' }

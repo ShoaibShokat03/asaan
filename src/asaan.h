@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.4.1"
+#define LANG_VERSION "0.5.0"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -270,6 +270,7 @@ typedef enum {
   N_WITH,       // a with { args }. After check: class, and `input` of each arg is the place of its field
   N_LET_GROUP,  // let (a, b) = a. items: N_NAME. flag: is `var`
   N_BLOCK, N_LET, N_SET, N_EXPR, N_WHILE, N_FOR, N_BREAK, N_CONTINUE, N_RETURN, N_FAIL,
+  N_DEFER,     // defer { b }
   N_TRY_BLOCK, // try { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
   N_WATCH,    // watch a { }. b is a short function. flag: timer a { }
@@ -286,10 +287,12 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
+  MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
-typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN } AuthCall;
+typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
 typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_TRANSACTION } DbCall;
 
 typedef enum {
@@ -429,6 +432,7 @@ struct Fn {
   Var *this_var;
   // Short functions
   bool is_short, is_line; // is_line: without { }
+  const char *inner_name; // fn, inside another function: a short function with this name and a written result
   bool is_job; // one call inside `await all(...)`
   bool is_loose; // `main` made from code that is outside all functions
   bool open_fails;        // starts to fail when it uses `try`
@@ -709,7 +713,10 @@ const char *translated_text(const char *key, int language); // see translate.h
 extern Class error_class; // what `catch err` gives
 extern Class upload_class; // a file from a visitor
 extern Class reply_class; // what `http.get` gives
+extern Class pdf_class;   // what `Pdf("title")` makes
 extern Class json_class;  // what `json.read` gives
+extern Class picture_class; // what `image.read` gives
+#define PICTURE_FILE (-2) // the same as JSON_FILE, for `Picture`
 #define JSON_FILE (-1)    // the file of the type `Json`, so that a program can have its own class with this name
 void closer(const char *name, const char *candidate, const char **best, int *best_distance);
 Fn *find_method(const Class *c, const char *name);
@@ -779,7 +786,7 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
 extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
-extern bool uses_args, uses_cache, uses_email; // program.args, cache.get(...) and email.send(...)
+extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);

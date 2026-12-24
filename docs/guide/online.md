@@ -50,6 +50,10 @@ are open in the firewall, Caddy gets the certificate for `https` by itself, and 
 
 Your program still sees which site the request is for. Caddy passes that on, and Asaan needs it to refuse forms from other websites.
 
+## Smaller pages
+
+Asaan makes pages, JSON and the files in `public` smaller with gzip before it sends them, when the browser can read that. You write nothing for it. Pictures, video and very small answers go out as they are, because gzip does not help there. Answers to visitors who are signed in are not made smaller, so that nobody can guess a secret from the size.
+
 ## Keep it running
 
 - The program stops when you close its window or sign out. The **Task Scheduler** of Windows can start it with the computer: choose "Run whether

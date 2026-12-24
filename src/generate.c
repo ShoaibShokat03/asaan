@@ -175,7 +175,14 @@ static void declare(const Var *var, const char *c) {
 
 // ---------- Leaving ----------
 
+static int leaving, leaving_start, leaving_result; // the last `defer` (0: none), what is held around it, and the first `defer`
+
 static void leave_with_nothing(void) {
+  if (leaving) {
+    release_down_to(leaving_start);
+    EMIT("goto defer%d;\n", leaving);
+    return;
+  }
   release_down_to(0);
   if (result_type->kind == TY_NOTHING) EMIT("return;\n");
   else EMIT("return (%s){0};\n", c_type(result_type));
@@ -1197,6 +1204,7 @@ static Value changed_copy(Node *n) {
   done_with(from, n->a->type);
   return hold(name, c->type);
 }
+#include "pdf_generate.h"
 #include "generate_more.h"
 
 static Value new_object(Node *n) {
@@ -1754,6 +1762,11 @@ static void statement(Node *n) {
     case N_RETURN:
       if (n->a) {
         const char *c = take(value(n->a), n->a->type);
+        if (leaving) {
+          EMIT("given%d = %s;\n", leaving_result, c);
+          leave_with_nothing();
+          break;
+        }
         release_down_to(0);
         EMIT("return %s;\n", c);
       } else {
@@ -1764,14 +1777,25 @@ static void statement(Node *n) {
   }
 }
 
+#include "generate_defer.h"
+
+static void lines_of(Node *n, int from) {
+  bool page = current && current->is_live && n == current->body;
+  for (int i = from; i < n->item_count; i++) {
+    if (n->items[i]->kind == N_DEFER) {
+      defer(n, i); // with the lines after it
+      return;
+    }
+    if (page) on_screen = i >= first_part(current);
+    statement(n->items[i]);
+  }
+}
+
 static void block(Node *n) {
   int start = held_count;
   bool page = current && current->is_live && n == current->body;
   EMIT("{\n");
-  for (int i = 0; i < n->item_count; i++) {
-    if (page) on_screen = i >= first_part(current);
-    statement(n->items[i]);
-  }
+  lines_of(n, 0);
   if (page) on_screen = false;
   release_down_to(start);
   held_count = start;
@@ -1801,6 +1825,7 @@ static void start_code(const Fn *fn, const Type *result) {
   result_type = result;
   held_count = 0;
   catcher = transaction = NULL;
+  leaving = 0;
 }
 
 static void function(const Fn *fn) {
@@ -2106,6 +2131,12 @@ static void number_classes(void) {
   json_class.id = p->class_count + 101;
   json_class.family = json_class.next_member = NULL;
   json_class.members = &json_class;
+  picture_class.id = p->class_count + 102;
+  picture_class.family = picture_class.next_member = NULL;
+  picture_class.members = &picture_class;
+  pdf_class.id = p->class_count + 103;
+  pdf_class.family = pdf_class.next_member = NULL;
+  pdf_class.members = &pdf_class;
   for (int i = 0; i < p->class_count; i++) {
     Class *c = p->classes[i];
     c->id = i + 3;
@@ -2128,7 +2159,7 @@ static int for_server(Fn **fns, int count) {
 
 void generate(Program *p, Mode mode, Buf *result) {
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
-  Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html};
+  Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html, &type_bytes};
   program = p;
   constants = definitions = jobs = (Buf){0};
   next_id = held_count = held_cap = used_count = used_cap = dispatch_count = dispatch_cap = 0;
@@ -2264,6 +2295,8 @@ void generate(Program *p, Mode mode, Buf *result) {
   // Describing one type can lead to others, so the count grows on the way.
   for (int i = 0; i < used_count; i++) describe_type(used_types[i], &choices);
   if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
+  if (picture_class.type->id) class_struct(&structs, &picture_class);
+  if (pdf_class.type->id) class_struct(&structs, &pdf_class);
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);
   const Buf *const parts[] = {&constants, &structs, &choices, &captures, &definitions, &tables, &starts, &jobs, &values, &body};

@@ -27,6 +27,7 @@ static class Installation
 {
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Asaan";
     const string FileList = "installed-files.txt";
+    const string HashList = "installed-hashes.txt"; // a line for each file: its SHA-256, a space and its name
     public static readonly string Self = Assembly.GetExecutingAssembly().Location;
 
     public static string DefaultFolder()
@@ -128,8 +129,7 @@ static class Installation
         File.WriteAllText(Path.Combine(target, "version.txt"), Config.Version + "\r\n");
         files.Add("AsaanSetup.exe");
         files.Add("version.txt");
-        files.Add(FileList);
-        File.WriteAllLines(Path.Combine(target, FileList), files.ToArray());
+        WriteLists(target, files);
     }
 
     static string Inside(string folder, string name)
@@ -172,15 +172,105 @@ static class Installation
         return new HashSet<string>(File.ReadAllLines(Path.Combine(folder, FileList)), StringComparer.OrdinalIgnoreCase);
     }
 
+    static void WriteLists(string folder, List<string> files)
+    {
+        List<string> hashes = new List<string>();
+        foreach (string name in files) hashes.Add(HashOf(Path.Combine(folder, name)) + " " + name);
+        File.WriteAllLines(Path.Combine(folder, HashList), hashes.ToArray());
+        files.Add(HashList);
+        files.Add(FileList);
+        File.WriteAllLines(Path.Combine(folder, FileList), files.ToArray());
+    }
+
+    static string HashOf(string path)
+    {
+        using (SHA256 sha = SHA256.Create())
+        using (Stream data = File.OpenRead(path)) return HashText(sha.ComputeHash(data));
+    }
+
+    static string HashText(byte[] hash) { return BitConverter.ToString(hash).Replace("-", ""); }
+
+    // What each file was when it was installed. Empty for an Asaan from before this list existed.
+    static Dictionary<string, string> ReadHashes(string folder)
+    {
+        Dictionary<string, string> hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string list = Path.Combine(folder, HashList);
+        if (File.Exists(list))
+            foreach (string line in File.ReadAllLines(list))
+                if (line.Length > 65 && line[64] == ' ') hashes[line.Substring(65)] = line.Substring(0, 64);
+        return hashes;
+    }
+
+    // The files that people try out and change.
+    static bool CanBeChanged(string name)
+    {
+        return name.StartsWith("samples\\", StringComparison.OrdinalIgnoreCase) || name.StartsWith("docs\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // samples\01-hello.an becomes samples\01-hello.old.an, or 01-hello.old2.an when that name is taken in one of the folders.
+    static string FreeName(string name, string folder, string other)
+    {
+        string start = Path.Combine(Path.GetDirectoryName(name), Path.GetFileNameWithoutExtension(name)) + ".old", ending = Path.GetExtension(name);
+        for (int i = 1; ; i++)
+        {
+            string free = start + (i == 1 ? "" : i.ToString()) + ending, a = Path.Combine(folder, free), b = Path.Combine(other, free);
+            if (!File.Exists(a) && !Directory.Exists(a) && !File.Exists(b) && !Directory.Exists(b)) return free;
+        }
+    }
+
+    // Copies your own files, and the samples and docs that you changed, to the new version.
     static void KeepOtherFiles(string from, string to)
     {
         HashSet<string> ours = ReadList(from);
+        Dictionary<string, string> hashes = ReadHashes(from);
         foreach (string path in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
         {
-            string name = path.Substring(from.Length + 1), copy = Path.Combine(to, name);
-            if (ours.Contains(name) || File.Exists(copy)) continue;
+            string name = path.Substring(from.Length + 1), copy = Path.Combine(to, name), installed;
+            if (ours.Contains(name))
+            {
+                if (!CanBeChanged(name)) continue;
+                if (hashes.TryGetValue(name, out installed) && installed == HashOf(path)) continue;
+            }
+            if (File.Exists(copy))
+            {
+                if (HashOf(copy) == HashOf(path)) continue;
+                copy = Path.Combine(to, FreeName(name, to, from));
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(copy));
             File.Copy(path, copy);
+        }
+    }
+
+    // The samples and docs inside this setup file, to compare with an Asaan that has no list of hashes.
+    static Dictionary<string, string> ShippedHashes()
+    {
+        Dictionary<string, string> hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        byte[] packed;
+        using (Stream data = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.bin"))
+        using (BinaryReader reader = new BinaryReader(data)) packed = reader.ReadBytes((int)data.Length);
+        using (SHA256 sha = SHA256.Create())
+        using (MemoryStream all = new MemoryStream(Small.Unpack(packed)))
+        using (ZipArchive zip = new ZipArchive(all, ZipArchiveMode.Read))
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                string name = entry.FullName.Replace('/', '\\');
+                if (name.EndsWith("\\") || !CanBeChanged(name)) continue;
+                using (Stream data = entry.Open()) hashes[name] = HashText(sha.ComputeHash(data));
+            }
+        return hashes;
+    }
+
+    // For uninstall: gives a changed sample or doc another name, so that it is not removed with the others.
+    static void KeepChangedFiles(string folder)
+    {
+        Dictionary<string, string> hashes = File.Exists(Path.Combine(folder, HashList)) ? ReadHashes(folder) : ShippedHashes();
+        foreach (string name in ReadList(folder))
+        {
+            if (!CanBeChanged(name)) continue;
+            string path = Inside(folder, name), installed;
+            if (!File.Exists(path) || (hashes.TryGetValue(name, out installed) && installed == HashOf(path))) continue;
+            string kept = Path.Combine(folder, FreeName(name, folder, folder));
+            Retry(delegate { File.Move(path, kept); });
         }
     }
 
@@ -223,6 +313,7 @@ static class Installation
         folder = Path.GetFullPath(folder).TrimEnd('\\');
         if (!IsAsaan(folder)) throw new SetupError("Asaan is not installed in this folder:\n" + folder);
         CheckNotRunning(folder);
+        KeepChangedFiles(folder);
         List<string> files = new List<string>(ReadList(folder));
         int done = 0;
         foreach (string name in files)

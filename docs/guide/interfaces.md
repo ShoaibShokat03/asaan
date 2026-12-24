@@ -59,7 +59,7 @@ SMS to 0300: Your order is ready
 
 ## Rules
 
-- An interface has only the first lines of functions. It has no code and no fields.
+- An interface has functions, with or without [ready code](#ready-code). It has no fields.
 - A class says `implements`, and can name more than one: `class Email implements Message, Saved { }`.
 - With a parent, `extends` comes first: `class Vip extends User implements Message { }`.
 - You cannot make an object of an interface, only of a class.
@@ -86,6 +86,36 @@ Error: `Square` needs the function `area`, because `Shape` lists it
 
   Help: Add: fn area
 ```
+
+## Ready code
+
+A function in an interface can have code. Every class then has that function, unless it writes its own. Inside it, `this` can use
+only what the interface lists:
+
+```js
+interface Shape {
+  get area: float
+  fn describe(): string { return "area {this.area}" }
+}
+class Square implements Shape {
+  side: float
+  get area: float { return this.side * this.side }
+}
+class Dot implements Shape {
+  get area: float { return 0.0 }
+  fn describe(): string { return "a dot" }
+}
+
+let shapes: [Shape] = [Square(2.0), Dot()]
+for shape in shapes { print(shape.describe()) }
+```
+
+```output
+area 4
+a dot
+```
+
+When two interfaces of a class both have ready code for the same function, the class must write its own.
 
 ## Which class is it: `is`
 

@@ -2,18 +2,18 @@
 
 ## Read from the keyboard
 
-`ask` shows a question, waits, and gives what the person typed, as text:
+`input` shows a question, waits, and gives what the person typed, as text:
 
 ```js ask
-let name = ask("Your name? ")
-let age = try int.parse(ask("Age? "))
+let name = input("Your name? ")
+let age = try int.parse(input("Age? "))
 print("Hello {name}, next year you are {age + 1}")
 ```
 
 - An empty answer is `""`. A wrong number stops the program with a message, or use `catch`.
 - Answers can also come from a file: `asaan run hello.an < answers.txt`. When there are no more lines,
   the program stops with an error.
-- `ask` holds up the whole program, so it cannot be used in a `page`, an `api` or a test. Visitors of
+- `input` holds up the whole program, so it cannot be used in a `page`, an `api` or a test. Visitors of
   a website answer with a form.
 
 ## Errors in a small program

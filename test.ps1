@@ -20,9 +20,9 @@ $worker = {
   function Invoke-Asaan([string]$Arguments) {
     $i = New-Object Diagnostics.ProcessStartInfo "$root\build\asaan.exe", $Arguments
     $i.UseShellExecute = $false; $i.WorkingDirectory = $root
-    $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+    $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.RedirectStandardInput = $true
     $i.StandardOutputEncoding = $i.StandardErrorEncoding = [Text.Encoding]::UTF8
-    $p = [Diagnostics.Process]::Start($i)
+    $p = [Diagnostics.Process]::Start($i); $p.StandardInput.Close()  # nobody types here
     $e = $p.StandardError.ReadToEndAsync(); $o = $p.StandardOutput.ReadToEnd()
     $p.WaitForExit()
     [pscustomobject]@{ Out = $o; Err = $e.Result; Code = $p.ExitCode }

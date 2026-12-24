@@ -1,2 +1,0 @@
-// expect: `ask` cannot be used in a test
-test "t" { expect(ask("a") == "b") }

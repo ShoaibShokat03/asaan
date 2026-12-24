@@ -1,6 +1,6 @@
 # Start with Asaan
 
-For version 0.4.1. In ten minutes you install Asaan, run a program, and open your first website.
+For version 0.5.0. In ten minutes you install Asaan, run a program, and open your first website.
 
 1. [Install](#1-install)
 2. [Your first program](#2-your-first-program)
@@ -145,7 +145,7 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 
 ## 5. Update, repair, uninstall
 
-- **Update:** open the newer `AsaanSetup.exe` and click **Install**, with the new version on the button. Your own files stay, but changes in the samples of Asaan are lost: copy a sample to your own folder before you change it.
+- **Update:** open the newer `AsaanSetup.exe` and click **Install**, with the new version on the button. Your own files stay. A sample that you changed is kept with `.old` in its name.
 - **Repair:** open the setup of the same version again.
 - **Uninstall:** open Windows **Settings > Apps**, choose Asaan, and click **Uninstall**. Your own files stay.
 
@@ -155,7 +155,8 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 |---|---|
 | The language, files, JSON, tests | Ready to learn and try |
 | Websites with SQLite, forms, logins, uploads and live screens | Ready to learn and try |
-| Jobs, webhooks, sockets, tokens, email, cache | New in this version |
+| Jobs, webhooks, sockets, tokens, email, cache | Ready to learn and try |
+| Two-step login, pictures, PDF files, `defer`, smaller pages with gzip | New in this version |
 | MySQL and PostgreSQL | Written, but not used with a real server |
 | Linux and macOS | Not possible |
 

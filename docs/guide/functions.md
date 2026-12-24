@@ -263,6 +263,57 @@ fn main() {
 The program starts here
 ```
 
+## A function inside a function
+
+A small helper can be written inside the function that needs it. It can use the names around it:
+
+```asaan
+fn main() {
+  let price = 20
+  fn total(count: int): int {
+    return price * count
+  }
+  print(total(3))
+}
+```
+
+```output
+60
+```
+
+It can be used below the line where it is made. It cannot use its own name, have default values, or have types in `< >`:
+move it outside for that. Give the values in order, without names.
+
+## Work for the end of a function: defer
+
+`defer` keeps a line, or a block `{ }`, for the moment the function ends. It also runs after `return`, and after an error
+that is passed on. With more than one, the last one runs first:
+
+```asaan
+fn work(): string {
+  defer print("closed")
+  defer {
+    print("cleaned")
+  }
+  print("working")
+  return "result"
+}
+
+fn main() {
+  print(work())
+}
+```
+
+```output
+working
+cleaned
+closed
+result
+```
+
+Write it directly in the function, not inside a loop, an `if`, or a `page`. It cannot use `return`, `await`, or pass an
+error on: handle the error there with `catch`.
+
 ## Common mistakes
 
 | You wrote | Write this |
@@ -273,7 +324,7 @@ The program starts here
 | `fn f() -> int` | `fn f(): int` |
 | `n => n * 2` | `(n) => n * 2` |
 
-A function cannot be made inside another function. Move it outside, or use a short function. Two functions in one file
+Two functions in one file
 cannot have the same name, also when their inputs are different.
 
 For one function that works with many types, see [One function or class for many types](generics.md).

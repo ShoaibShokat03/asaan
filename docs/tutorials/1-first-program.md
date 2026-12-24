@@ -187,10 +187,10 @@ for i in 1..10 {
 7 x 10 = 70
 ```
 
-Or ask the person for a number, and show its table. `ask` waits for an answer, and `int.parse` makes a number from it:
+Or ask the person for a number, and show its table. `input` waits for an answer, and `int.parse` makes a number from it:
 
 ```js check
-let number = int.parse(ask("Which table? ")) catch 7
+let number = int.parse(input("Which table? ")) catch 7
 for i in 1..10 {
   print("{number} x {i} = {number * i}")
 }
@@ -200,6 +200,6 @@ for i in 1..10 {
 
 ## What you know now
 
-`print`, `ask`, `let`, text with values, `decimal` and `int`, `if`, and `for`. That is already enough for useful programs.
+`print`, `input`, `let`, text with values, `decimal` and `int`, `if`, and `for`. That is already enough for useful programs.
 
 **Next:** [A calculator](2-calculator.md)

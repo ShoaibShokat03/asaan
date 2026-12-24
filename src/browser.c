@@ -195,7 +195,9 @@ static Js type_name(Type *t, Loc loc) {
       // The browser would make an object of the parent, which does other things.
       bool has_child = t->class->is_interface;
       for (int i = 0; i < program->class_count; i++) has_child |= program->classes[i]->parent == t->class;
+      if (t->class == &pdf_class) return cannot_send(loc, t, ". Make it in an `api`, and send it with: try sendPdf(doc)"), "an.nothing";
       if (t->class == &json_class) return cannot_send(loc, t, ". Send the parts that you need, like: data[\"name\"].text"), "an.nothing";
+      if (t->class == &picture_class) return cannot_send(loc, t, ". Save it in the folder `public`, and send its address"), "an.nothing";
       if (has_child || t->class == &error_class || t->class->is_error) cannot_send(loc, t, t->class->is_error ? ", because it is an error" : has_child ? ", because other classes are made from it" : "");
       else t->class->js_type = true;
       return text_format("%sType", class_name(t->class));
@@ -1057,7 +1059,7 @@ static Js value_of(Node *n) {
     case N_AUTH: return cannot(n, "`auth`");
     case N_FILE: return cannot(n, "`file`");
     case N_JSON: return cannot(n, "`json`");
-    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op == MORE_ARGS ? "`program`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
+    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op == MORE_ARGS ? "`program`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
     default: return cannot(n, "This");
   }
 }
@@ -1170,7 +1172,26 @@ static void statement(Node *n) {
   }
 }
 
-static void block(Node *n) { for (int i = 0; i < n->item_count; i++) statement(n->items[i]); }
+static void lines_of(Node *n, int from) {
+  for (int i = from; i < n->item_count; i++) {
+    if (n->items[i]->kind != N_DEFER) {
+      statement(n->items[i]);
+      continue;
+    }
+    LINE("try {");
+    depth++;
+    lines_of(n, i + 1);
+    depth--;
+    LINE("} finally {");
+    depth++;
+    block(n->items[i]->b);
+    depth--;
+    LINE("}");
+    return;
+  }
+}
+
+static void block(Node *n) { lines_of(n, 0); }
 
 // ---------- Functions and classes ----------
 
@@ -1238,6 +1259,11 @@ static void class_code(Class *c) {
     LINE("set %s(value) { this.%s$.v = value }", member_name(f->name), f->name);
   }
   for (int i = 0; i < c->method_count; i++) if (c->methods[i]->js && c->methods[i]->body) function(c->methods[i], member_name(c->methods[i]->name));
+  for (int i = 0; i < c->interface_count; i++) // ready code of its interfaces
+    for (int k = 0; k < c->interfaces[i]->method_count; k++) {
+      Fn *fn = c->interfaces[i]->methods[k];
+      if (fn->js && fn->body && find_method(c, fn->name) == fn) function(fn, member_name(fn->name));
+    }
   depth--;
   LINE("}");
 }

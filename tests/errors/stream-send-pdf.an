@@ -1,0 +1,2 @@
+// expect: `sendPdf` cannot be used in an `api` that gives a `stream`
+api GET "/bill" (): stream fails allow public { try sendPdf(Pdf("Bill")) }

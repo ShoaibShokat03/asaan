@@ -1,0 +1,11 @@
+// expect: The saved secret of the code must be a `secret` field
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  codeSecret: string
+}
+table users of User { id: auto }
+api POST "/a" (code: string) fails allow user {
+  let ok = try await auth.checkCode(code, user.codeSecret, login: user.email)
+}

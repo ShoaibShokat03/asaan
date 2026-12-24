@@ -33,11 +33,16 @@ static const char *const parts[][3] = {
   {"auth", "signIn", "try await auth.signIn(user, goTo: \"/\")"}, {"auth", "signOut", "try await auth.signOut()"},
   {"auth", "user", "try await auth.user()"}, {"auth", "resetCode", "try await auth.resetCode(user)"},
   {"auth", "userOfCode", "try await auth.userOfCode(code)"},
+  {"auth", "newCode", "auth.newCode()"}, {"auth", "codeImage", "raw(auth.codeImage(user.codeSecret, name: user.email))"}, {"auth", "checkCode", "try await auth.checkCode(code, user.codeSecret, login: user.email)"},
   {"http", "get", "try await http.get(url, query: {\"name\": value}, timeoutMs: 5000)"}, {"http", "post", "try await http.post(url, value)"},
   {"http", "put", "try await http.put(url, value)"}, {"http", "patch", "try await http.patch(url, value)"}, {"http", "delete", "try await http.delete(url)"},
   {"json", "read", "try json.read(text)"}, {"program", "args", "program.args"},
   {"cache", "get", "try await cache.get(\"top\", minutes: 10, () => loadTop())"}, {"cache", "remove", "cache.remove(\"top\")"}, {"cache", "clear", "cache.clear()"},
+  {"image", "read", "let picture = try await image.read(path)"}, {"image", "from", "let picture = try await image.from(photo.bytes)"},
+  {"Picture", "fit", "picture.fit(800, 600)"}, {"Picture", "crop", "picture.crop(200, 200)"}, {"Picture", "save", "try await picture.save(\"public/photo.jpg\", quality: 80)"}, {"Picture", "toBytes", "try await picture.toBytes(\"jpg\")"},
   {"email", "send", "try await email.send(to: address, subject: \"Hello\", text: \"...\")"},
+  {"Pdf", "heading", "doc.heading(\"Invoice 12\")"}, {"Pdf", "text", "doc.text(\"Hello\", size: 11, bold: true, align: \"right\")"}, {"Pdf", "table", "doc.table([\"Item\", \"Price\"], rows)"},
+  {"Pdf", "line", "doc.line()"}, {"Pdf", "space", "doc.space(10)"}, {"Pdf", "newPage", "doc.newPage()"}, {"Pdf", "save", "try await doc.save(\"invoice.pdf\")"}, {"Pdf", "toBytes", "try doc.toBytes()"},
   {"Json", "text", "data[\"name\"].text ?? \"none\""}, {"Json", "int", "data[\"age\"].int ?? 0"}, {"Json", "float", "data[\"size\"].float ?? 0.0"}, {"Json", "bool", "data[\"paid\"].bool ?? false"},
   {"Json", "decimal", "data[\"price\"].decimal ?? 0"}, {"Json", "list", "for item in data[\"items\"].list { }"}, {"Json", "keys", "data.keys"}, {"Json", "exists", "data[\"name\"].exists"}, {"Json", "isNull", "data[\"name\"].isNull"},
 };
@@ -187,7 +192,7 @@ static void walk(Node *n) {
       }
       break;
     case N_DB: case N_FILE: case N_JSON: case N_AUTH: case N_HTTP: case N_MORE: {
-      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op == MORE_ARGS ? "program" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
+      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op == MORE_ARGS ? "program" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
       for (size_t i = 0; asked(member) && n->name && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], group) && !strcmp(parts[i][1], n->name)) found_at(member, (Loc){0}, text_format("%s\ngives %s", parts[i][2], type_name(n->type)));
       break;
@@ -413,8 +418,10 @@ static void suggest_members(Program *p, Node *n) {
   if (t && t->kind != TY_ERROR) {
     if (t->kind == TY_CLASS) {
       bool own = n->a->kind == N_NAME && !strcmp(n->a->name, "this");
-      for (size_t i = 0; t->class == &json_class && i < sizeof parts / sizeof *parts; i++)
-        if (!strcmp(parts[i][0], "Json")) suggest(parts[i][1], parts[i][2], FIELD);
+      for (size_t i = 0; (t->class == &json_class || t->class == &picture_class) && i < sizeof parts / sizeof *parts; i++)
+        if (!strcmp(parts[i][0], t->class->name)) suggest(parts[i][1], parts[i][2], FIELD);
+      for (size_t i = 0; t->class == &pdf_class && i < sizeof parts / sizeof *parts; i++)
+        if (!strcmp(parts[i][0], "Pdf")) suggest(parts[i][1], parts[i][2], METHOD);
       for (int i = 0; i < t->class->field_count; i++)
         if (own || !t->class->fields[i]->is_private || t->class == &upload_class) suggest(t->class->fields[i]->name, type_name(t->class->fields[i]->type), FIELD);
       for (const Class *c = t->class; c; c = c->parent)
@@ -459,7 +466,7 @@ static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "for", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "export", "this", "const", "error", "is", "type", "with", "step", "static fn", "get",
                                       "page", "page 404", "layout", "sitemap", "view", "state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
-                                      "db", "auth", "file", "json", "http", "env", "cache", "email", "program"};
+                                      "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set"};
   if (p) {
     for (int i = seen_count - 1; i >= 0; i--)

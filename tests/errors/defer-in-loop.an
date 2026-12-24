@@ -1,0 +1,6 @@
+// expect: `defer` can only be used directly
+fn main() {
+  for i in 1..2 {
+    defer print("x")
+  }
+}

@@ -1,0 +1,5 @@
+// expect: `Picture` has nothing called `resize`
+async fn main() fails {
+  let picture = try await image.read("a.jpg")
+  picture.resize(10, 10)
+}

@@ -1,0 +1,5 @@
+// expect: `image.read` is not used correctly
+async fn main() fails {
+  let picture = try await image.read()
+  print(picture.width)
+}

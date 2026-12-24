@@ -9,6 +9,7 @@
 #ifndef AN_TASK_H
 #include "task.h"
 #endif
+#include "gzip.h"
 #include <time.h>
 #ifdef _WIN32
 __declspec(dllimport) int __cdecl rand_s(unsigned *); // only declared by Windows' own headers on request
@@ -686,6 +687,7 @@ typedef struct {
   int status;
   an_http_pairs headers;
   an_bytes body;
+  bool as_is;                // never compress it: HEAD gets the size of the file
   struct an_http_conn *conn; // for answers in pieces
   char note[160];            // see `nicer` in an_http_server
 } an_http_response;
@@ -1059,10 +1061,116 @@ static bool an_http_stream_write(an_http_response *r, an_view piece) {
 
 // ---------- Running the handler ----------
 
+// ---------- Smaller answers ----------
+
+// Does the visitor take gzip? Accept-Encoding: gzip;q=0 means no, and * stands for all that are not named.
+static bool an_http_takes_gzip(const an_http_request *q) {
+  int named = -1, any = -1;
+  for (int i = 0; i < q->parser->count; i++) {
+    if (!an_view_is(an_http_header_name(q->parser, i), "accept-encoding")) continue;
+    an_view rest = an_http_header_value(q->parser, i), part, name;
+    while (an_view_next(&rest, ',', &part)) {
+      bool yes = true;
+      an_view_next(&part, ';', &name);
+      an_view weight = part.data ? an_view_trim(part) : (an_view){0};
+      if (weight.len) {
+        yes = false;
+        for (int64_t k = 0; k < weight.len; k++) yes |= weight.data[k] >= '1' && weight.data[k] <= '9';
+      }
+      name = an_view_trim(name);
+      if (an_view_is(name, "gzip") || an_view_is(name, "x-gzip")) named = yes;
+      else if (an_view_is(name, "*")) any = yes;
+    }
+  }
+  return named >= 0 ? named : any > 0;
+}
+
+static bool an_http_gzip_type(an_view type) {
+  static const char *const good[] = {"text/html", "text/css", "text/javascript", "application/javascript", "application/json", "application/manifest+json", "image/svg+xml", "application/xml", "text/xml", "text/plain", "text/csv"};
+  an_view name;
+  an_view_next(&type, ';', &name);
+  name = an_view_trim(name);
+  for (size_t i = 0; i < sizeof good / sizeof *good; i++) if (an_view_is(name, good[i])) return true;
+  return false;
+}
+
+// Compresses on any thread. `out` comes from HeapAlloc; NULL when it would not be smaller.
+typedef struct { HANDLE file; const char *data; int64_t len; char *out; int64_t out_len; } an_gzip_job;
+static void an_gzip_work(void *data) {
+  an_gzip_job *j = data;
+  HANDLE heap = GetProcessHeap();
+  an_gzip *z = HeapAlloc(heap, 0, sizeof *z);
+  char *read = j->data ? NULL : HeapAlloc(heap, 0, (size_t)j->len);
+  const char *in = j->data ? j->data : read;
+  DWORD n = 0;
+  if (read && (!ReadFile(j->file, read, (DWORD)j->len, &n, NULL) || n != j->len)) in = NULL;
+  if (z && in) j->out = HeapAlloc(heap, 0, (size_t)j->len);
+  if (j->out && !(j->out_len = an_gzip_run(z, in, j->len, j->out, j->len - j->len / 16))) HeapFree(heap, 0, j->out), j->out = NULL;
+  if (z) HeapFree(heap, 0, z);
+  if (read) HeapFree(heap, 0, read);
+}
+
+static void an_gzip_job_end(void *data) {
+  an_gzip_job *j = data;
+  if (j->file != INVALID_HANDLE_VALUE) CloseHandle(j->file);
+  if (j->out) HeapFree(GetProcessHeap(), 0, j->out);
+  free(j);
+}
+
+// The BREACH attack: another website makes a signed-in browser open a page again and again with changing text in the
+// address, and learns from the size of the compressed answer whether that text is also in the secret part of the page.
+// Asaan writes no form token into pages, but a page can show private data or a secret of the program itself. Such an
+// answer needs a cookie or a login header. So with those, only the files that are the same for everyone are compressed.
+// The cookie an-lang, with only the chosen language, is not private.
+static bool an_http_private(const an_http_request *q, const an_http_response *r) {
+  for (int i = 0; i < r->headers.count; i++) if (an_view_is(an_str_view(r->headers.items[i].name), "set-cookie")) return true;
+  for (int i = 0; i < q->parser->count; i++) {
+    an_view name = an_http_header_name(q->parser, i), rest = an_http_header_value(q->parser, i), part;
+    if (an_view_is(name, "authorization")) return true;
+    if (!an_view_is(name, "cookie")) continue;
+    while (an_view_next(&rest, ';', &part)) {
+      part = an_view_trim(part);
+      if (part.len && (part.len < 8 || memcmp(part.data, "an-lang=", 8))) return true;
+    }
+  }
+  return false;
+}
+
+// An answer that is complete, just before it is sent. Files of the website have done this already, see pages.h.
+static void an_http_gzip(const an_http_request *q, an_http_response *r) {
+  an_view type = {0}, tag = {0};
+  if (r->as_is || r->status < 200 || r->status == 204 || r->status == 206 || r->status == 304 || r->body.failed || r->body.len < AN_GZIP_LEAST || r->body.len > AN_GZIP_MOST) return;
+  for (int i = 0; i < r->headers.count; i++) {
+    an_view name = an_str_view(r->headers.items[i].name);
+    if (an_view_is(name, "content-type")) type = an_str_view(r->headers.items[i].value);
+    if (an_view_is(name, "etag")) tag = an_str_view(r->headers.items[i].value);
+    if (an_view_is(name, "content-encoding") || an_view_is(name, "accept-ranges") || an_view_is(name, "content-range")) return;
+  }
+  if (!type.data || !an_http_gzip_type(type) || !an_http_add_header(r, an_view_of("Vary"), an_view_of("Accept-Encoding"))) return;
+  char weak[80]; // the same page, but not always the same bytes
+  if (tag.len && *tag.data == '"') {
+    int n = snprintf(weak, sizeof weak, "W/%.*s", (int)(tag.len < 200 ? tag.len : 200), tag.data);
+    an_http_set_header(r, an_view_of("ETag"), n < (int)sizeof weak ? an_view_of(weak) : (an_view){0});
+  }
+  if (!an_http_takes_gzip(q) || an_http_private(q, r)) return;
+  an_gzip_job *j = malloc(sizeof *j);
+  if (!j) return;
+  *j = (an_gzip_job){.file = INVALID_HANDLE_VALUE, .data = r->body.data, .len = r->body.len};
+  an_end *end = an_on_end(an_gzip_job_end, j);
+  if (!end) { free(j); return; }
+  if (j->len > 65536) an_off_thread(an_gzip_work, j); // 100 KB takes about 5 ms
+  else an_gzip_work(j);
+  if (j->out && an_http_set_header(r, an_view_of("Content-Encoding"), an_view_of("gzip"))) {
+    memcpy(r->body.data, j->out, (size_t)j->out_len); // always smaller
+    r->body.len = j->out_len;
+  }
+  an_end_done(end, true);
+}
+
 static bool an_http_task(void *data) {
   an_http_conn *c = data;
   (c->nicer ? c->server->nicer : c->server->handler)(&c->request, &c->response, c->server->data);
-  if (!c->streaming) return true;
+  if (!c->streaming) return an_http_gzip(&c->request, &c->response), true;
   if (c->stream_left > 0 && !c->only_headers) c->dead = true;
   return !c->chunked || c->only_headers || an_conn_put(c, "0\r\n\r\n", 5);
 }
@@ -1509,6 +1617,7 @@ static bool an_http_file(const an_http_request *q, an_http_response *r, const ch
   char tag[48];
   an_view known, etag = {tag, snprintf(tag, sizeof tag, "\"%llx-%llx\"", (unsigned long long)f->size, (unsigned long long)f->changed)};
   r->status = 200;
+  r->as_is = true;
   an_grow_free(&r->body);
   ok = an_http_set_header(r, an_view_of("ETag"), etag) && an_http_set_header(r, an_view_of("Cache-Control"), an_view_of("no-cache")) && // keep it, but ask every time
        an_http_set_header(r, an_view_of("Content-Type"), an_view_of(an_http_type_of(path)));

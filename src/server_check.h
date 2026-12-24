@@ -3,7 +3,7 @@
 typedef struct {
   const char *group, *name; // cookie.set, or only status
   const char *code;         // an_server_...
-  const char *inputs[3];    // the letter is the type: s string, i int, r rows
+  const char *inputs[3];    // the letter is the type: s string, i int, r rows, p Pdf
   int needed;
   char result;              // s string, o string or null, 0 nothing
   bool page_only, api_only;
@@ -15,6 +15,7 @@ static const ServerCall server_calls[] = {
   {NULL, "header", "header", {"s:name", "s:value"}, 2, 0, false, false, "header(\"Cache-Control\", \"max-age=60\")"},
   {NULL, "sendText", "send_text", {"s:text", "s:type"}, 1, 0, false, true, "sendText(\"Hello\"), or: sendText(calendar, type: \"text/calendar\")"},
   {NULL, "sendCsv", "send_csv", {"r:rows", "s:name"}, 1, 0, false, true, "sendCsv(notes, name: \"notes.csv\")"},
+  {NULL, "sendPdf", "send_pdf", {"p:doc", "s:name"}, 1, 0, false, true, "try sendPdf(doc, name: \"invoice.pdf\")"},
   {NULL, "sendFile", "send_file", {"s:folder", "s:file", "s:name"}, 2, 0, false, true, "sendFile(\"uploads\", file), or: sendFile(\"bills\", \"7.pdf\", name: \"bill.pdf\")"},
   {"messages", "listen", "listen", {"s:room"}, 1, 0, false, true, "messages.listen(\"news\")"},
   {"messages", "send", "send_message", {"s:room", "s:text"}, 2, 0, false, false, "messages.send(\"news\", \"Hello\")"},
@@ -32,6 +33,7 @@ static const ServerCall server_calls[] = {
 static bool is_simple_value(const Type *t);
 static bool has_no_answer(const Node *n, const char *what, const char *code);
 static void check_arg(Node *n, int i, Type *want);
+static void can_fail(Node *n, const char *what);
 
 // For the editor: status(404), cookie.get("a") and others.
 bool server_name(int i, const char **group, const char **name, const char **usage) {
@@ -111,7 +113,7 @@ static Type *check_server(Node *n, const char *group) {
       given[i]->name = "0";
     } else if (type == 'r') n->declared = check_rows(given[i]);
     else {
-      Type *want = type == 'i' ? &type_int : &type_string;
+      Type *want = type == 'i' ? &type_int : type == 'p' ? pdf_class.type : &type_string;
       check_needed(given[i], want);
       require(given[i], want);
     }
@@ -122,6 +124,7 @@ static Type *check_server(Node *n, const char *group) {
     while (fn->outer) fn = fn->outer;
     fn->shows_mistakes = true;
   }
+  if (!strcmp(call->code, "send_pdf")) uses_std = uses_pdf = true, can_fail(n, "`sendPdf`");
   n->kind = N_SERVER;
   n->item_count = count;
   n->arg_count = 0;

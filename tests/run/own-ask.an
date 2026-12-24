@@ -1,0 +1,3 @@
+// `ask` is free for a function of your own.
+fn ask(question: string): string { return "You asked: {question}" }
+print(ask("Hello?"))

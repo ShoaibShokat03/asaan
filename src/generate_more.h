@@ -1,8 +1,12 @@
 // The C code of N_MORE. Part of generate.c. The functions are in runtime/jsonvalue.h, args.h, cache.h and email.h.
 
+#include "generate_image.h"
+
 static Value call_more(Node *n) {
+  if (n->op >= MORE_IMAGE_READ && n->op < MORE_PDF_NEW) return call_image(n);
   static const char *const parts[] = {[MORE_JSON_TEXT] = "as_text", [MORE_JSON_INT] = "as_int", [MORE_JSON_FLOAT] = "as_float", [MORE_JSON_BOOL] = "as_bool", [MORE_JSON_DECIMAL] = "as_decimal",
                                       [MORE_JSON_LIST] = "items", [MORE_JSON_KEYS] = "names", [MORE_JSON_EXISTS] = "here", [MORE_JSON_IS_NULL] = "is_null"};
+  if (n->op >= MORE_PDF_NEW) return call_pdf(n);
   const char *name = new_name();
   int line = place_of(n->loc.pos);
   switch ((MoreCall)n->op) {

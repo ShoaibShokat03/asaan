@@ -1,0 +1,12 @@
+fn work(): string {
+  defer print("closed")
+  defer {
+    print("cleaned")
+  }
+  print("working")
+  return "result"
+}
+
+fn main() {
+  print(work())
+}

@@ -268,7 +268,7 @@ for line in text.replace("\r", "").split("\n") {
 
 ## Step 7: ask the person
 
-`ask` shows a question and waits for the answer. This is the complete calculator. It goes on until you write nothing:
+`input` shows a question and waits for the answer. This is the complete calculator. It goes on until you write nothing:
 
 ```js check file calculator.an
 fn calculate(a: decimal, sign: string, b: decimal): decimal fails {
@@ -291,7 +291,7 @@ fn answer(line: string): decimal fails {
 }
 
 while true {
-  let line = ask("Calculate: ").trim()
+  let line = input("Calculate: ").trim()
   if line == "" { break }
   let result = answer(line) catch err {
     print(err.message)
