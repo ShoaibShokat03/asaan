@@ -758,4 +758,4 @@ Read the last line first. It starts with **Help:** and says what to do. Common o
 | Uploads, email, background jobs | [Uploads](docs/guide/uploads.md), [Email](docs/guide/email.md), [Jobs](docs/guide/jobs.md) |
 | Put a website online | [Going online](docs/guide/online.md) |
 | Ready examples | [samples](samples) |
-| Let an AI write Asaan | give it [For AI tools](docs/guide/for-ai.md) |
+| Let an AI write Asaan | give it [For AI tools](AI-GUIDE.md) |
