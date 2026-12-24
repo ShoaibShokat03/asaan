@@ -37,7 +37,7 @@ static bool fake_query(an_db *db, const an_str *sql, int count, const an_db_valu
   return true;
 }
 static void fake_close(an_db *db) { db->handle = NULL; }
-static const an_db_driver driver = {NULL, fake_close, "begin", fake_exec, fake_query};
+static const an_db_driver driver = {NULL, fake_close, "begin", fake_exec, fake_query, NULL};
 
 static void use(an_db_kind kind) {
   an_data = an_db_zeroed(1, sizeof *an_data);

@@ -1,4 +1,4 @@
-// Linux and macOS: finding the database libraries for db.h.
+// Linux and macOS: finding the library of SQLite for db.h.
 #ifndef AN_POSIX_DB_H
 #define AN_POSIX_DB_H
 
@@ -7,17 +7,10 @@ typedef char an_db_letter;
 #define an_db_win_find(lib, name) dlsym(lib, name)
 #define an_db_win_free(lib) dlclose(lib)
 
-#ifdef __APPLE__ // the first folder of Homebrew is for Apple's own processors, the second one for Intel
+#ifdef __APPLE__
 static const char *const an_db_sqlite_names[] = {"/usr/lib/libsqlite3.dylib", NULL};
-static const char *const an_db_mysql_names[] = {
-  "/opt/homebrew/opt/mariadb-connector-c/lib/mariadb/libmariadb.3.dylib", "/usr/local/opt/mariadb-connector-c/lib/mariadb/libmariadb.3.dylib",
-  "/opt/homebrew/opt/mariadb-connector-c/lib/libmariadb.3.dylib", "/usr/local/opt/mariadb-connector-c/lib/libmariadb.3.dylib",
-  "/opt/homebrew/opt/mysql-client/lib/libmysqlclient.dylib", "/usr/local/opt/mysql-client/lib/libmysqlclient.dylib", NULL};
-static const char *const an_db_postgres_names[] = {"/opt/homebrew/opt/libpq/lib/libpq.5.dylib", "/usr/local/opt/libpq/lib/libpq.5.dylib", NULL};
 #else
 static const char *const an_db_sqlite_names[] = {"libsqlite3.so.0", NULL};
-static const char *const an_db_mysql_names[] = {"libmariadb.so.3", "libmysqlclient.so.24", "libmysqlclient.so.23", "libmysqlclient.so.22", "libmysqlclient.so.21", NULL};
-static const char *const an_db_postgres_names[] = {"libpq.so.5", NULL};
 #endif
 
 static void *an_db_load(const char *const *names, const char *path_setting, const char *what, an_db_error *e) {

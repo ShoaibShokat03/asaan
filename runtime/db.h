@@ -675,7 +675,7 @@ static bool an_db_parse_address(const an_str *url, const an_str *password, an_db
     const char *c = host;
     while (c < server_end && *c != ':') c++;
     if (c < server_end) host_end = c, port = c + 1;
-    // Only plain names: libpq would treat a comma or a slash as something special.
+    // Only plain names: a comma or a slash could mean something special.
     for (c = host; c < host_end; c++)
       if (!an_db_is_letter(*c) && !(*c >= '0' && *c <= '9') && *c != '.' && *c != '-' && *c != '_')
         return an_db_fail(e, AN_DB_BAD_USE, "The server name in DATABASE_URL has a character that is not allowed");
@@ -754,6 +754,7 @@ typedef struct {
   bool (*exec)(an_db *, const char *, an_db_error *); // begin, commit and rollback
   // `sql` has a zero after its end. `rows`, `changed` and `new_id` may be NULL.
   bool (*query)(an_db *, const an_str *sql, int count, const an_db_value *, an_db_rows *rows, int64_t *changed, int64_t *new_id, an_db_error *);
+  bool (*gone)(an_db *); // has the server ended the connection while nobody used it? May be NULL
 } an_db_driver;
 
 struct an_db {
@@ -766,6 +767,7 @@ struct an_db {
 };
 
 #include "db_sqlite.h"
+#include "db_wire.h"
 #include "db_mysql.h"
 #include "db_postgres.h"
 

@@ -93,7 +93,7 @@ language, pages that open without internet, two-step login, pictures, PDF files,
 New in 0.6.0: any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
 classes, and packages.
 
-**Not tested yet:** real MySQL and PostgreSQL servers (SQLite is tested), a real mail server with a password, and `https` with a real
+**Not tested yet:** real PostgreSQL and MySQL 8 servers (SQLite and MariaDB were used), a real mail server with a password, and `https` with a real
 certificate from Let's Encrypt. [Linux and macOS](docs/linux.md) are early: you build Asaan there yourself, and some tests still fail.
 
 ## Build it yourself
@@ -139,7 +139,7 @@ before any company relies on them.
 2. **Core:** variables, functions, loops, types, clear errors. Samples 1 and 2 run.
 3. **Safety:** strings, lists, maps, classes, automatic memory. Samples 3 to 5 run.
 4. **Server:** files, JSON, `await`, web server, logins. Samples 6 and 7 run.
-   Databases: SQLite, PostgreSQL and MySQL, tested with the same tests.
+   Databases: SQLite, MySQL, MariaDB and PostgreSQL, all built in.
 5. **Screens:** views, state, styling, calling the server from the browser. Samples 8 to 10 run.
 6. **Scale:** many users at once, using all processor cores.
 7. **Enterprise:** packages, logs, editor support, outside security review.

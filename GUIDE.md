@@ -1,6 +1,6 @@
 # Start with Asaan
 
-For version 0.6.1. In ten minutes you install Asaan, run a program, and open your first website.
+For version 0.7.0. In ten minutes you install Asaan, run a program, and open your first website.
 
 1. [Install](#1-install)
 2. [Your first program](#2-your-first-program)
@@ -158,7 +158,7 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 | Websites with SQLite, forms, logins, uploads and live screens | Ready to learn and try |
 | Jobs, webhooks, sockets, tokens, email, cache | Ready to learn and try |
 | Two-step login, pictures, PDF files, `defer`, smaller pages with gzip | New in this version |
-| MySQL and PostgreSQL | Written, but not used with a real server |
+| MySQL, MariaDB and PostgreSQL | Built in. Used with a real MariaDB server; not yet with PostgreSQL or MySQL 8 |
 | Linux and macOS | Not possible |
 
 Do not use Asaan for a real business yet: nobody outside has checked its security. The rules of the language are in [RULES.md](RULES.md).

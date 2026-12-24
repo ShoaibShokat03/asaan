@@ -1,5 +1,10 @@
 # What is new
 
+## Asaan 0.7.0
+
+- [MySQL, MariaDB and PostgreSQL](database.md#other-databases) are built in. No other program or file is needed: write the address in `DATABASE_URL`, and the same code uses that database.
+- A program connects again by itself when the database server was restarted, or had ended a connection that nobody used.
+
 ## Asaan 0.6.1
 
 - Visitors who ask for a very long [streamed](streams.md) answer and never read it no longer hold up the others.

@@ -523,7 +523,7 @@ table users of User {
 - `change "name" { ... }` is a step for the data of an old database. Each runs once, in order.
 - SQL differs a little between databases. Inside `sql"..."`, use the common part. For special
   features, `sql.postgres"..."` is planned. The app will then refuse to start on another database.
-- SQLite is tested with every release. MySQL and PostgreSQL still need tests on real servers.
+- SQLite is tested with every release. MariaDB was tried on a real server. MySQL 8 and PostgreSQL still need that.
 
 ## 19. Left out on purpose
 

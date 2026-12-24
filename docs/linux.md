@@ -8,6 +8,7 @@ State on 24 December 2026, before the last parts of 0.6.0 were added:
 - **Linux with Intel or AMD:** all tests passed, also a whole website with SQLite and logins, but not the tests of pictures.
 - **Linux with ARM, and macOS:** programs run, but some tests fail.
 - **Not possible yet:** `https` inside Asaan (`HTTPS_CERT`, and `asaan dev --https`). Use Caddy or nginx in front, as below.
+- **Not possible yet:** MySQL or PostgreSQL on another computer, because that connection must be encrypted. On the same computer it needs nothing extra.
 - **Not tested:** packages (`asaan add`).
 
 ## What you need
@@ -21,8 +22,6 @@ A 64-bit computer with Intel, AMD or ARM, and a C compiler. Some parts of Asaan 
 | logins | `libssl3` | `openssl-libs` | already there |
 | asking `https` addresses, emails | `libssl3` | `openssl-libs` | `openssl@3` |
 | pictures | `libturbojpeg libpng16-16` | `turbojpeg libpng` | `jpeg-turbo libpng` |
-| MySQL | `libmariadb3` | `mariadb-connector-c` | `mariadb-connector-c` |
-| PostgreSQL | `libpq5` | `libpq` | `libpq` |
 
 On Debian, the library for jpg pictures has the name `libturbojpeg0`.
 

@@ -165,4 +165,5 @@ name that is not in a `table`, write it in double quotes: `\"old_table\"`.
 
 ## Not tested
 
-The commands for MySQL and PostgreSQL were tested only with false servers and drivers, never with real ones.
+MariaDB 10.4 was tried on a real server, with `tests/db/live.c` and with a website. PostgreSQL and TLS were tried only with
+a false server that follows the protocol, and MySQL 8 was not tried.

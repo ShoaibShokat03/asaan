@@ -239,4 +239,4 @@ static bool an_sqlite_open(an_db *db, const an_db_address *a, an_db_error *e) {
     && an_sqlite_setting(db, "pragma journal_mode = wal", "pragma journal_mode", strcmp(a->path, ":memory:") ? "wal" : "memory", e);
 }
 
-static const an_db_driver an_sqlite_driver = {an_sqlite_open, an_sqlite_close, "begin immediate", an_sqlite_exec, an_sqlite_query};
+static const an_db_driver an_sqlite_driver = {an_sqlite_open, an_sqlite_close, "begin immediate", an_sqlite_exec, an_sqlite_query, NULL};

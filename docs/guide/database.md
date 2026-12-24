@@ -405,7 +405,30 @@ Make a copy of your data first.
 
 ## Other databases
 
-Code for MySQL and PostgreSQL is in Asaan, but it was not tested on a real server yet. Do not trust your data to it.
+Your program can also use a database server: MySQL, MariaDB or PostgreSQL. Asaan speaks to it by itself, so you install nothing extra. The code of your program stays the same.
+
+1. Make an empty database, for example `shop` in phpMyAdmin or pgAdmin.
+2. Write its address in the file `.env`, next to your program:
+
+```ini
+DATABASE_URL=mysql://root@127.0.0.1/shop
+```
+
+3. Start the program. It makes the tables.
+
+| Database | Address |
+|---|---|
+| SQLite, a file (normal) | `sqlite:app.db` |
+| MySQL 8.0.16 or newer, MariaDB 10.3 or newer (also in XAMPP) | `mysql://user@host/name` |
+| PostgreSQL 10 or newer | `postgres://user@host/name` |
+
+- Write the password in a line of its own: `DATABASE_PASSWORD=...`. Never share the file `.env`.
+- Another port: `mysql://user@host:3307/name`.
+- For a server on another computer, the connection is always encrypted (TLS), and its certificate is checked. When the server has a certificate of its own, add its file: `?ca=server.pem`. This works on Windows only for now.
+- The rows of `app.db` are not copied to the server by themselves.
+- In MySQL and PostgreSQL, `like` sees a difference between `Milk` and `milk`. This finds both, in every database: `where lower(text) like lower({like})`.
+
+MariaDB 10.4 was tried on a real server. PostgreSQL and encrypted connections were tried only with a small test server, and MySQL 8 not at all, so try those well before you trust your data to them.
 
 ## Limits
 

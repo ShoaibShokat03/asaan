@@ -103,6 +103,7 @@ static an_data_seat *an_data_take(bool writes) {
   if (!s) s = &an_data_seats[0];
   s->busy = true;
   s->writing = writes;
+  if (!s->depth && s->db && !s->db->lost && s->db->driver->gone && s->db->driver->gone(s->db)) s->db->lost = true;
   if (!s->depth && (!s->db || s->db->lost) && an_data_url) {
 #ifdef AN_TASK_H
     an_owner *owner = an_owner_use(NULL);

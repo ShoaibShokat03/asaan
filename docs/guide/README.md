@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.6.1: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.7.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
@@ -117,7 +117,7 @@ the visitor, and 500 is a problem in the program.
 
 ## What is not ready
 
-- MySQL and PostgreSQL are written, but nobody has used them with a real server.
+- PostgreSQL and MySQL 8 are built in, but nobody has used them with a real server yet. MariaDB was tried.
 - Asaan is made for Windows. [Linux and macOS](../linux.md) are new and early: you build Asaan there yourself, `https` inside Asaan does not
   work there, and some tests still fail.
 - `https` and HTTP/2 inside Asaan are new. For a real website, a program such as Caddy in front is still the safer choice.

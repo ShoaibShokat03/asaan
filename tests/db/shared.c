@@ -140,39 +140,16 @@ static void random_input(void) {
   CHECK(true);
 }
 
-static void missing_libraries(void) {
-  _wputenv(L"AN_LIBPQ=");
-  _wputenv(L"AN_LIBMYSQL=");
-  FAILS(an_db_open(T("postgres://u:hunter2@h/d"), NULL, &err), AN_DB_BAD_USE);
-  CHECK(has("libpq.dll") && has("AN_LIBPQ") && !has("hunter2"));
-  FAILS(an_db_open(T("mysql://u:hunter2@h/d"), NULL, &err), AN_DB_BAD_USE);
-  CHECK(has("libmariadb.dll") && !has("hunter2"));
-  _wputenv(L"AN_LIBPQ=libpq.dll");
-  CHECK(!an_db_open(T("postgres://u@h/d"), NULL, &err) && has("full path"));
-  _wputenv(L"AN_LIBPQ=C:\\nothing\\libpq.dll");
-  CHECK(!an_db_open(T("postgres://u@h/d"), NULL, &err) && has("could not be loaded"));
-  // A library that is not libpq.
-  _wputenv(L"AN_LIBPQ=C:\\Windows\\System32\\winsqlite3.dll");
-  CHECK(!an_db_open(T("postgres://u@h/d"), NULL, &err) && has("PQ"));
-  _wputenv(L"AN_LIBPQ=");
-}
-
-// A real libpq, if the computer has one. No server is needed: port 1 is closed.
-static void real_libpq(void) {
-  const wchar_t *path = _wgetenv(L"AN_TEST_LIBPQ");
-  if (!path || !*path) { printf("skip  no libpq.dll to load\n"); return; }
-  wchar_t setting[600];
-  if (wcslen(path) > 500) return;
-  wcscpy(wcscpy(setting, L"AN_LIBPQ=") + 9, path);
-  _wputenv(setting);
+// No server is needed: nothing answers on port 1.
+static void no_server(void) {
   FAILS(an_db_open(T("postgres://u:hunter2@127.0.0.1:1/d"), NULL, &err), AN_DB_LOST);
-  CHECK(an_pg_loaded && !has("hunter2"));
-  if (an_pg_loaded) printf("libpq %d loaded, and answered: %.*s\n", an_pg.PQlibVersion(), (int)err.message->len, err.message->data);
-  clear();
+  CHECK(has("Is it running?") && !has("hunter2"));
+  FAILS(an_db_open(T("mysql://u:hunter2@localhost:1/d"), NULL, &err), AN_DB_LOST);
+  CHECK(has("Is it running?") && !has("hunter2"));
 }
 
 int main(void) {
   an_start("shared.c");
-  addresses(); commands(); tables(); decimals(); random_input(); missing_libraries(); real_libpq();
+  addresses(); commands(); tables(); decimals(); random_input(); no_server();
   return finish("shared");
 }
