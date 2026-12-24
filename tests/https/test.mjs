@@ -9,7 +9,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { makeAll } from "./certs.mjs";
 
-const folder = "build/https/files", exe = "build\\https\\site.exe";
+const folder = "build/https/files", windows = process.platform === "win32", exe = windows ? "build\\https\\site.exe" : "build/https/site";
 rmSync(folder, { recursive: true, force: true });
 mkdirSync(folder, { recursive: true });
 const ca = makeAll(folder);
@@ -523,7 +523,7 @@ await part("after a hard end", async () => {
 
 // ---------- What stays on the computer ----------
 
-{
+if (windows) {
   where = "traces";
   const ps = (text) => spawnSync("powershell", ["-NoProfile", "-Command", text], { encoding: "utf8" }).stdout;
   const keys = ps("certutil -user -key -csp 'Microsoft Software Key Storage Provider'");

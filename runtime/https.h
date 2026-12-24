@@ -81,13 +81,18 @@ static void an_https_go(const an_http_request *r, an_http_response *out, void *d
 
 // ---------- The settings ----------
 
-static bool an_https_path(const char *name, wchar_t out[AN_TLS_PATH]) {
+static bool an_https_path(const char *name, an_tls_letter out[AN_TLS_PATH]) {
   an_str *s = an_web_setting(name);
   memset(out, 0, AN_TLS_PATH * sizeof *out);
   if (!s) return false;
   char b[200];
   snprintf(b, sizeof b, "The setting %s is too long. It must be the name of a file", name);
+#ifdef _WIN32
   if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s->data, (int)s->len, out, AN_TLS_PATH - 1)) an_stop(0, b);
+#else
+  if (s->len >= AN_TLS_PATH) an_stop(0, b);
+  memcpy(out, s->data, (size_t)s->len);
+#endif
   an_release(s);
   return true;
 }
@@ -95,6 +100,7 @@ static bool an_https_path(const char *name, wchar_t out[AN_TLS_PATH]) {
 #ifdef AN_DEV
 // `asaan dev --https`: the certificate stays the same after every build, so that the browser asks only once.
 static void an_https_home(an_tls_files *f) {
+#ifdef _WIN32
   const wchar_t *base = _wgetenv(L"LOCALAPPDATA");
   wchar_t folder[AN_TLS_PATH - 20];
   if (!base || wcslen(base) > AN_TLS_PATH - 60) an_stop(0, "There is no folder for the certificate of this computer");
@@ -104,16 +110,30 @@ static void an_https_home(an_tls_files *f) {
   CreateDirectoryW(folder, NULL);
   _snwprintf(f->cert, AN_TLS_PATH, L"%ls\\localhost.pem", folder);
   _snwprintf(f->key, AN_TLS_PATH, L"%ls\\localhost.key", folder);
+  bool none = GetFileAttributesW(f->cert) == INVALID_FILE_ATTRIBUTES;
+#else
+  const char *home = getenv("HOME"), *chosen = getenv("XDG_CACHE_HOME"), *more = "";
+  char folder[AN_TLS_PATH - 20];
+  if (chosen && *chosen == '/') home = chosen;
+  else more = "/.cache";
+  if (!home || *home != '/' || strlen(home) > AN_TLS_PATH - 60) an_stop(0, "There is no folder for the certificate of this computer");
+  snprintf(folder, sizeof folder, "%s%s", home, more), mkdir(folder, 0700);
+  strcat(folder, "/asaan"), mkdir(folder, 0755);
+  strcat(folder, "/https"), mkdir(folder, 0700); // only you can read the key
+  snprintf(f->cert, sizeof f->cert, "%s/localhost.pem", folder);
+  snprintf(f->key, sizeof f->key, "%s/localhost.key", folder);
+  bool none = access(f->cert, R_OK) != 0;
+#endif
   an_https.own = true;
   char why[300];
-  if (GetFileAttributesW(f->cert) == INVALID_FILE_ATTRIBUTES) { if (!an_tls_make(f->cert, f->key)) an_stop(0, "Windows could not make a certificate for this computer"); }
+  if (none) { if (!an_tls_make(f->cert, f->key)) an_stop(0, AN_SYSTEM " could not make a certificate for this computer"); }
   an_owner *owner = an_owner_use(NULL);
   an_https.keys = an_tls_load(f, why);
   an_owner_use(owner);
   if (an_https.keys && !*an_https.keys->note) return;
   an_tls_leave(an_https.keys); // it has ended, or the files are broken
   an_https.keys = NULL;
-  if (!an_tls_make(f->cert, f->key)) an_stop(0, "Windows could not make a certificate for this computer");
+  if (!an_tls_make(f->cert, f->key)) an_stop(0, AN_SYSTEM " could not make a certificate for this computer");
 }
 #endif
 

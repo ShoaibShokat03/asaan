@@ -101,6 +101,7 @@ static struct {
   char *folder; // with the program
 } now;
 static char *state_path, *own_temp_folder;
+static bool with_https; // asaan dev --https
 
 static void empty_folder(const char *folder) {
   DIR *all = opendir(folder);
@@ -134,6 +135,8 @@ static void start_program(const char *folder, int number) {
   now.folder = keep(folder);
   setenv("ASAAN_DEV", state_path, 1);
   setenv("ASAAN_DEV_BUILD", text_format("%d", number), 1);
+  if (with_https) setenv("ASAAN_DEV_HTTPS", "1", 1);
+  else unsetenv("ASAAN_DEV_HTTPS");
   const char *exe = text_format("%s/program", folder);
   char *const args[] = {(char *)exe, NULL};
   fflush(stdout);
@@ -231,7 +234,7 @@ static void build_again(int number) {
 }
 
 int dev(const char *path, bool https) {
-  if (https) stop("`" LANG " dev --https` works only on Windows for now. Use: " LANG " dev ", path);
+  with_https = https;
   int len, number = (int)(time(NULL) % 1000000) * 1000; // other numbers than the last time
   read_main_file(path, &len); // stops when the name is wrong
   struct sigaction action = {.sa_handler = on_stop};

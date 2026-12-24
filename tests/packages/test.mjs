@@ -7,8 +7,10 @@ import zlib from 'node:zlib'
 import crypto from 'node:crypto'
 import { spawn, execFileSync } from 'node:child_process'
 
-const root = path.resolve(import.meta.dirname, '../..'), asaan = path.join(root, 'build', 'asaan.exe')
+const root = path.resolve(import.meta.dirname, '../..'), exe = process.platform === 'win32' ? '.exe' : '', asaan = path.join(root, 'build', `asaan${exe}`)
 const work = path.join(root, 'build', 'packages test')
+const alone = { detached: !exe } // on Linux and macOS, a group of its own, so that all of it can be ended
+const endAll = p => { try { exe ? execFileSync('taskkill', ['/PID', `${p.pid}`, '/T', '/F'], { stdio: 'ignore' }) : process.kill(-p.pid, 'SIGKILL') } catch {} }
 fs.rmSync(work, { recursive: true, force: true })
 let bad = 0, count = 0
 const check = (name, ok, detail) => { count++; if (!ok) { bad++; console.log(`FAIL packages: ${name}\n     ${JSON.stringify(detail)?.slice(0, 1500)}`) } }
@@ -105,7 +107,7 @@ const n = asked.length
 r = await run(f, 'install'); check('install again asks nobody', r.code === 0 && r.out.includes('already right') && asked.length === n, r)
 fs.appendFileSync(path.join(f, 'packages/shop/parts/tax.an'), '// more\n')
 r = await run(f, 'run', 'main.an'); check('changed content is refused', r.code === 1 && r.out.includes('The files of the package `shop` are not the ones that asaan.json expects') && r.out.includes('Help: Get the right files with: asaan install'), r)
-r = await run(f, 'build', 'main.an'); check('changed content is refused by build', r.code === 1 && !has(f, 'main.exe'), r)
+r = await run(f, 'build', 'main.an'); check('changed content is refused by build', r.code === 1 && !has(f, `main${exe}`), r)
 r = await run(f, 'packages'); check('packages shows a change', r.out.includes('Its files were changed'), r)
 r = await run(f, 'install'); check('install repairs', r.code === 0 && r.out.includes('Got shop') && !r.out.includes('Got money'), r)
 r = await run(f, 'run', 'main.an'); check('runs again', r.code === 0, r)
@@ -266,27 +268,27 @@ check('a local package needs another', r.code === 0 && c.out === 'Dear, Hello Sa
 const site = 'import { Card } from "shop"\n\npage "/" () allow public {\n  Card("Pen")\n  image("/packages/shop/logo.svg", label: "Logo")\n}\n'
 f = project({ 'main.an': site }); await run(f, 'add', 'github.com/ali/Asaan-Shop')
 const visit = async (start, args) => {
-  const port = 21000 + Math.floor(Math.random() * 20000), p = spawn(start, args, { cwd: f, env: { ...env, PORT: `${port}` }, stdio: 'ignore' })
+  const port = 21000 + Math.floor(Math.random() * 20000), p = spawn(start, args, { cwd: f, env: { ...env, PORT: `${port}` }, stdio: 'ignore', ...alone })
   try {
     let page; for (let i = 0; i < 150 && !page; i++) { await new Promise(d => setTimeout(d, 200)); page = await fetch(`http://127.0.0.1:${port}/`).catch(() => null) }
     const get = async u => { const a = await fetch(`http://127.0.0.1:${port}${u}`); return [a.status, a.headers.get('content-type'), await a.text()] }
     return page && { page: await page.text(), logo: await get('/packages/shop/logo.svg'), code: await get('/packages/shop/shop.an'), code2: await get('/packages/shop/../shop.an'), none: await get('/packages/money/x.svg'), up: await get('/packages/shop/%2e%2e/shop.an'), main: await get('/packages/shop/asaan.json') }
-  } finally { try { execFileSync('taskkill', ['/PID', `${p.pid}`, '/T', '/F'], { stdio: 'ignore' }) } catch {} }
+  } finally { endAll(p) }
 }
 r = await run(f, 'build', 'main.an'); check('build a website', r.code === 0 && r.out.includes('1 file'), r)
-for (const [name, v] of [['run', await visit(asaan, ['run', 'main.an'])], ['build', await visit(path.join(f, 'main.exe'), [])]])
+for (const [name, v] of [['run', await visit(asaan, ['run', 'main.an'])], ['build', await visit(path.join(f, `main${exe}`), [])]])
   check(`files of a package, ${name}`, v && v.page.includes('Pen') && v.logo[0] === 200 && v.logo[1] === 'image/svg+xml' && [v.code, v.code2, v.none, v.up, v.main].every(x => x[0] === 404), v)
 
 // ---------- asaan dev ----------
 {
   f = project({ 'main.an': 'import { a } from "live"\nprint("got {a()}")\n', '../live/live.an': 'export fn a(): int { return 10 }\n' }); await run(f, 'add', '../live')
-  const p = spawn(asaan, ['dev', 'main.an'], { cwd: f, env, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d)
+  const p = spawn(asaan, ['dev', 'main.an'], { cwd: f, env, stdio: ['ignore', 'pipe', 'pipe'], ...alone }); let out = ''; p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d)
   const wait = async t => { for (let i = 0; i < 200 && !out.includes(t); i++) await new Promise(d => setTimeout(d, 200)); return out.includes(t) }
   check('dev runs', await wait('got 10'), out)
   put(f, { '../live/live.an': 'export fn a(): int { return 20 }\n' }); check('dev takes a change in a local package', await wait('got 20'), out)
   put(f, { '../live/live.an': 'export fn a(): int { return }\n' }); check('dev shows a mistake in it', await wait('packages/live/live.an, line 1'), out)
   put(f, { '../live/live.an': 'export fn a(): int { return 30 }\n' }); check('dev goes on', await wait('got 30'), out)
-  try { execFileSync('taskkill', ['/PID', `${p.pid}`, '/T', '/F'], { stdio: 'ignore' }) } catch {}
+  endAll(p)
 }
 
 // ---------- Editors ----------
@@ -296,7 +298,7 @@ for (const [name, v] of [['run', await visit(asaan, ['run', 'main.an'])], ['buil
   p.stdout.on('data', d => { data = Buffer.concat([data, d]); for (;;) { const a = data.indexOf('\r\n\r\n'); if (a < 0) return; const n = +/Content-Length: (\d+)/.exec(data.toString('latin1', 0, a))[1]; if (data.length < a + 4 + n) return; seen.push(JSON.parse(data.toString('utf8', a + 4, a + 4 + n))); data = data.subarray(a + 4 + n) } })
   const send = m => { const b = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...m })); p.stdin.write(`Content-Length: ${b.length}\r\n\r\n`); p.stdin.write(b) }
   let id = 0; const ask = async (method, params) => { send({ id: ++id, method, params }); for (let i = 0; i < 100; i++) { const m = seen.find(m => m.id === id); if (m) return m.result; await new Promise(d => setTimeout(d, 50)) } }
-  const uri = n => 'file:///' + path.join(f, n).replace(/\\/g, '/').replace(/ /g, '%20')
+  const uri = n => 'file:///' + path.join(f, n).replace(/\\/g, '/').replace(/^\//, '').replace(/ /g, '%20')
   const open = async (n, text) => { seen.length = 0; send({ method: 'textDocument/didOpen', params: { textDocument: { uri: uri(n), text } } }); await ask('textDocument/hover', { textDocument: { uri: uri(n) }, position: { line: 0, character: 0 } }); return seen.filter(m => m.method) }
   const text = 'import { total } from "shop"\n\nprint(total(1))\n'
   let news = await open('main.an', text); check('lsp: no errors', news.length === 1 && news[0].params.diagnostics.length === 0, news)

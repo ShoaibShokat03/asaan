@@ -12,12 +12,13 @@ fs.mkdirSync(work, { recursive: true })
 let bad = 0, count = 0
 const check = (name, is, want) => { count++; if (is !== want) { bad++; console.log(`FAIL types: ${name}\n   is:     ${is}\n   wanted: ${want}`) } }
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
-const built = spawnSync(path.join(root, "build", "asaan.exe"), ["build", "tests/types/site.an", "-o", "build/types/site.exe"], { cwd: root, encoding: "utf8" })
+const exe = process.platform === "win32" ? ".exe" : ""
+const built = spawnSync(path.join(root, "build", `asaan${exe}`), ["build", "tests/types/site.an", "-o", `build/types/site${exe}`], { cwd: root, encoding: "utf8" })
 if (built.status) { console.log("FAIL types: build\n" + built.stdout + built.stderr); process.exit(1) }
 
 const port = 21000 + Math.floor(Math.random() * 15000), site = `http://localhost:${port}`
 let out = "", err = "", ended
-const server = spawn(path.join(work, "site.exe"), [], { cwd: work, env: { ...process.env, PORT: `${port}`, ASAAN_CHECK_MEMORY: "1" } })
+const server = spawn(path.join(work, `site${exe}`), [], { cwd: work, env: { ...process.env, PORT: `${port}`, ASAAN_CHECK_MEMORY: "1" } })
 server.stdout.on("data", (d) => out += d)
 server.stderr.on("data", (d) => err += d)
 server.on("exit", (c) => ended = [c])

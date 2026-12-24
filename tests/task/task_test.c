@@ -302,11 +302,8 @@ typedef struct { int ms, result; DWORD thread; } slow_work;
 static void work(void *data) {
   slow_work *w = data;
   Sleep((DWORD)w->ms);
-  static SRWLOCK one = SRWLOCK_INIT; // memory.h counts without a lock
-  AcquireSRWLockExclusive(&one);
   void *p = malloc(100), *q = realloc(p, 1 << 20); // memory without an owner
   free(q);
-  ReleaseSRWLockExclusive(&one);
   w->thread = GetCurrentThreadId();
   w->result++;
 }

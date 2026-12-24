@@ -571,16 +571,33 @@ static const char *ready_runtime(const char *compiler, const char **parts, int c
   const char *fresh = text_format("%s-%d", folder, process_id()), *fresh_header = text_format("%s/runtime.h", fresh), *made = text_format("%s/runtime.h.gch", fresh);
   if (!make_folder(fresh)) return NULL;
   bool started = false;
-  const char *args[] = {compiler, "-std=gnu11", "-O0", "-w",
 #ifndef _WIN32
-    "-fsigned-char", // on ARM, Linux has it the other way
-#endif
-    "-x", "c-header", "-o", "runtime.h.gch", "runtime.h", NULL};
+  // clang writes into its file in which folder the text was, and looks there again later. So the folder gets its real
+  // name first. Until the file is ready, others read the text, which is only slower.
+  const char *own = text_format("runtime.h.gch.%d", process_id()), *own_path = text_format("%s/%s", folder, own);
+  const char *args[14] = {compiler, "-std=gnu11", "-O0", "-w", "-fsigned-char"}; // signed: on ARM, Linux has it the other way
+  int n = 5;
+  if (is_clang(compiler)) args[n++] = "-Xclang", args[n++] = "-fno-pch-timestamp"; // mark_used changes the time of the text
+  args[n++] = "-x", args[n++] = "c-header", args[n++] = "-o", args[n++] = own, args[n++] = "runtime.h";
+  if (write_texts(fresh_header, parts, count) && move_folder(fresh, folder)) {
+    if (run_gcc(args, folder, &started) == 0 && started && !rename(own_path, text_format("%s/runtime.h.gch", folder))) {
+      remove_old_folders(base);
+      return folder;
+    }
+    remove_file(own_path);
+    remove_file(header);
+    remove_folder(folder);
+    return NULL;
+  }
+  bool ok = true;
+#else
+  const char *args[] = {compiler, "-std=gnu11", "-O0", "-w", "-x", "c-header", "-o", "runtime.h.gch", "runtime.h", NULL};
   bool ok = write_texts(fresh_header, parts, count) && run_gcc(args, fresh, &started) == 0 && started;
   if (ok && move_folder(fresh, folder)) {
     remove_old_folders(base);
     return folder;
   }
+#endif
   remove_file(made);
   remove_file(fresh_header);
   remove_folder(fresh);

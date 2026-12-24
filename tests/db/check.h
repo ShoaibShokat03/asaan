@@ -19,7 +19,8 @@ static an_db_error err;
 static bool is(const an_str *s, const char *want) { return s && (size_t)s->len == strlen(want) && !memcmp(s->data, want, (size_t)s->len); }
 static bool has(const char *want) {
   if (!err.message) return false;
-  an_str *s = add(an_db_copy(err.message->data, err.message->len + 1));
+  an_str *s = add(an_new_text(err.message->len + 1));
+  memcpy(s->data, err.message->data, (size_t)err.message->len);
   s->data[s->len - 1] = 0;
   return strstr(s->data, want) != NULL;
 }

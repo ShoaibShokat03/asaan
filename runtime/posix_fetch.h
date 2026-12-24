@@ -48,17 +48,10 @@ static struct {
 } an_ssl;
 
 static void an_ssl_load(void) {
-  static const char *const files[] = {
-#ifdef __APPLE__
-    "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib", "/usr/local/opt/openssl@3/lib/libssl.3.dylib", "/opt/local/libexec/openssl3/lib/libssl.3.dylib",
-#else
-    "libssl.so.3", "libssl.so.4", "libssl.so.1.1",
-#endif
-    NULL};
   static const char *const names[] = {"TLS_client_method", "SSL_CTX_new", "SSL_CTX_ctrl", "SSL_CTX_set_default_verify_paths", "SSL_CTX_load_verify_locations", "SSL_CTX_set_verify",
     "SSL_new", "SSL_free", "SSL_set_fd", "SSL_set1_host", "SSL_ctrl", "SSL_get0_param", "X509_VERIFY_PARAM_set1_ip_asc", "SSL_connect", "SSL_get_error", "SSL_read", "SSL_write",
     "SSL_get_verify_result", "ERR_clear_error"};
-  void *library = an_library_open(files);
+  void *library = an_ssl_library();
   if (!library) return;
   for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
     void *f = dlsym(library, names[i]);

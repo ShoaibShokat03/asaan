@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs the tests on Linux and macOS. First: ./build.sh
 #   ./test.sh                 all groups
-#   ./test.sh run errors      only these groups: run samples checks warnings errors crashes visit dev parts website https pictures guide
-# website and guide need Node.js, https needs the command openssl and the internet, and pictures needs two libraries.
+#   ./test.sh run errors      only these groups: run samples checks warnings errors crashes visit dev parts website https packages types pictures guide
+# website, https, packages, types and guide need Node.js, https also needs the command openssl and the internet, and pictures needs two libraries.
 # JOBS says how many tests run side by side. The full output of each failing test stays in build/test-log.
 cd "$(dirname "$0")" || exit 1
 root=$PWD
@@ -77,7 +77,7 @@ mkdir -p "$log" build/home
 export HOME="$root/build/home" ASAAN_CHECK_MEMORY=1
 unset XDG_CACHE_HOME
 bad=0
-[ $# -gt 0 ] || set -- run samples checks warnings errors crashes visit dev parts website https pictures guide
+[ $# -gt 0 ] || set -- run samples checks warnings errors crashes visit dev parts website https packages types pictures guide
 for group; do
   rm -f "$log/$group"-*
   case $group in
@@ -104,6 +104,18 @@ for group; do
       continue ;;
     parts) # programs in C that test one part of the runtime
       ASAAN_CC=${ASAAN_CC:-$(command -v cc)}
+      # The code for smaller answers, with several settings: they show which one makes a wrong program.
+      for how in "-O0" "-O1" "-O2" "-O2 -DAN_GZIP_AS_IT_IS" "-O1 -DAN_GZIP_AS_IT_IS" "-O2 -DAN_GZIP_AS_IT_IS -fno-tree-vectorize" "-O2 -DAN_GZIP_AS_IT_IS -fno-strict-aliasing" "-O2 -DAN_GZIP_AS_IT_IS -fno-schedule-insns -fno-schedule-insns2" "-O2 -DAN_GZIP_AS_IT_IS -fno-tree-pre" "-O2 -DAN_GZIP_AS_IT_IS -fno-ivopts"; do
+        # shellcheck disable=SC2086
+        "$ASAAN_CC" -std=gnu11 -fsigned-char $how -o build/test-log/gzip_test tests/http/gzip_test.c >"$log/gzip.txt" 2>&1 && limit 100 build/test-log/gzip_test >"$log/gzip.txt" 2>&1 </dev/null
+        code=$?
+        [ $code = 0 ] && continue
+        case $how in
+          *AS_IT_IS*) echo "parts/gzip: this C compiler makes a wrong program with $how. Asaan goes around it"; head -n 3 "$log/gzip.txt" | cut -c1-200 | sed 's/^/    /' ;;
+          *) bad=1; echo "FAIL parts/gzip with $how: exit code $code"; head -n 4 "$log/gzip.txt" | cut -c1-240 | sed 's/^/    /' ;;
+        esac
+      done
+      echo "parts/gzip: tested"
       for test in json/json_test library/library auth/twostep db/fake db/store task/task_test http/server_test; do
         exe=build/test-log/$(basename "$test")
         if "$ASAAN_CC" -std=gnu11 -D_GNU_SOURCE -fsigned-char -O1 -g -Wall -Wno-unused-function -Wno-unused-variable -Wno-pointer-sign -Wno-unknown-pragmas -Wno-unknown-warning-option \
@@ -117,7 +129,7 @@ for group; do
         bad=1
         echo "FAIL parts/$test: exit code $code"
         grep -E 'FAIL|error|ERROR|undefined|Sanitizer|^ +#[0-9] ' "$exe.txt" | head -n 25 | cut -c1-240 | sed 's/^/    /'
-        echo "    the end: $(tail -n 3 "$exe.txt" | tr '\n' ' ' | cut -c1-300)"
+        echo "    the end: $(tail -n 4 "$exe.txt" | tr '\n' ' ' | cut -c1-300)"
       done
       continue ;;
     website) # a whole website with everything: pages, forms, users, sockets, files, jobs, emails, webhooks
@@ -149,7 +161,33 @@ for group; do
       want="error: The certificate of the other server is not trusted
 status 200, long
 error: The other server was not found"
-      if [ "$text" = "$want" ]; then echo "https: ok"; else echo "FAIL https:"; echo "$text" | head -n 12 | cut -c1-300; bad=1; fi
+      if [ "$text" = "$want" ]; then echo "https, other servers: ok"; else echo "FAIL https, other servers:"; echo "$text" | head -n 12 | cut -c1-300; bad=1; fi
+      # The website itself has the certificate: HTTPS_CERT, HTTP/2, new files of the certificate, wrong visitors.
+      command -v node >/dev/null || { echo "https, own website: not tested, Node.js is missing"; bad=1; continue; }
+      mkdir -p build/https
+      if build/asaan build tests/https/site.an -o build/https/site >"$log/https-site.txt" 2>&1 </dev/null; then
+        limit 500 node --no-warnings tests/https/test.mjs >"$log/https-site.txt" 2>&1 </dev/null
+        code=$?
+      else code=build; fi
+      if [ $code = 0 ]; then echo "https, own website: ok, $(tail -n 1 "$log/https-site.txt")"; else echo "FAIL https, own website: exit code $code"; head -n 60 "$log/https-site.txt" | cut -c1-400; bad=1; fi
+      # asaan dev --https makes its own certificate, only for this computer.
+      PORT=20444 build/asaan dev --https tests/https/site.an >"$log/dev-https.txt" 2>&1 </dev/null &
+      server=$!
+      text=
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+        text=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$HOME/.cache/asaan/https/localhost.pem" https://localhost:20444/ 2>/dev/null)
+        [ "$text" = 200 ] && break
+        sleep 1
+      done
+      kill -TERM $server
+      wait $server
+      if [ "$text" = 200 ]; then echo "https, asaan dev --https: ok"; else echo "FAIL https, asaan dev --https: $text"; head -n 12 "$log/dev-https.txt" | cut -c1-300; bad=1; fi
+      continue ;;
+    packages | types) # packages: adding, changing and refusing them, with a small GitHub on this computer. types: values of several types
+      command -v node >/dev/null || { echo "$group: not tested, Node.js is missing"; bad=1; continue; }
+      limit 600 node --no-warnings "tests/$group/test.mjs" >"$log/$group.txt" 2>&1 </dev/null
+      code=$?
+      if [ $code = 0 ]; then echo "$group: ok, $(tail -n 1 "$log/$group.txt")"; else echo "FAIL $group: exit code $code"; head -n 60 "$log/$group.txt" | cut -c1-500; bad=1; fi
       continue ;;
     pictures)
       mkdir -p "$log/pictures" && cp tests/port/picture.* "$log/pictures/"

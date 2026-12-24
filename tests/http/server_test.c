@@ -348,7 +348,11 @@ static void test_many(void) {
   an_job jobs[2] = {{slow_crowd, &slow, 0}, {quick_crowd, &quick, 0}};
   an_all(2, jobs);
   printf("400 slow visitors (500 ms each) took %d ms, %d at once; 300 quick ones next to them: %d ms\n", slow, slow_most, quick);
+#ifdef __APPLE__ // it lets only 128 new visitors wait at once, and the others try again a second later
+  CHECK(slow < 6000 && slow_most > 100 && quick < 6000);
+#else
   CHECK(slow < 2000 && slow_most > 300 && quick < 1500);
+#endif
 }
 
 static void test_mistakes(void) {

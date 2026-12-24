@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static long live_blocks, fail_in = -1; // the number of requests until one fails
+static long live_blocks /* threads count here together */, fail_in = -1; // the number of requests until one fails
 #define MARK "0123456789ABCDEF"
 
 static void *test_realloc(void *old, size_t size, const char *who) {
@@ -29,7 +29,7 @@ static void *test_realloc(void *old, size_t size, const char *who) {
     memcpy(q + 16, p + 16, before < size ? before : size);
     memset(p, 0xDD, before + 32);
     free(p);
-  } else live_blocks++;
+  } else __atomic_add_fetch(&live_blocks, 1, __ATOMIC_SEQ_CST);
   return q + 16;
 }
 
@@ -41,7 +41,7 @@ static void test_free(void *old) {
   if (memcmp(p + 16 + size, MARK, 16)) printf("FAIL: wrote past the end of a block\n"), fflush(stdout), abort();
   memset(p, 0xDD, size + 32);
   free(p);
-  live_blocks--;
+  __atomic_sub_fetch(&live_blocks, 1, __ATOMIC_SEQ_CST);
 }
 
 static void *test_calloc(size_t count, size_t size, const char *who) {

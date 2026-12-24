@@ -351,7 +351,7 @@ static void an_db_put(an_db_buf *b, const char *data, size_t len) {
     b->data = realloc(b->data, b->room);
     if (!b->data) an_stop(0, "The computer is out of memory");
   }
-  memcpy(b->data + b->len, data, len);
+  if (len) memcpy(b->data + b->len, data, len); // of nothing, `data` can be NULL
   b->len += len;
 }
 static void an_db_puts(an_db_buf *b, const char *s) { an_db_put(b, s, strlen(s)); }
