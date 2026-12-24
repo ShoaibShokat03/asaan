@@ -308,12 +308,64 @@ static class Installation
 
     // ---------- Uninstall ----------
 
-    public static void Uninstall(string folder, Action<int, string> progress)
+    // The files in the folder that did not come from the setup: your own ones, and samples and docs that you changed.
+    public static int CountOwnFiles(string folder)
+    {
+        HashSet<string> ours = ReadList(folder);
+        Dictionary<string, string> hashes = File.Exists(Path.Combine(folder, HashList)) ? ReadHashes(folder) : ShippedHashes();
+        int count = 0;
+        foreach (string path in FilesIn(folder))
+        {
+            string name = path.Substring(folder.Length + 1), installed;
+            if (!ours.Contains(name)) count++;
+            else if (CanBeChanged(name) && !(hashes.TryGetValue(name, out installed) && installed == HashOf(path))) count++;
+        }
+        return count;
+    }
+
+    static bool IsLink(string path) { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+
+    // Does not go into links, because they lead to folders that are not a part of this one.
+    static List<string> FilesIn(string folder)
+    {
+        List<string> files = new List<string>(Directory.GetFiles(folder));
+        foreach (string inner in Directory.GetDirectories(folder)) if (!IsLink(inner)) files.AddRange(FilesIn(inner));
+        return files;
+    }
+
+    // Removes a folder with all that is in it. Of a link only the link itself, never what it leads to.
+    static void RemoveAll(string folder)
+    {
+        foreach (string path in Directory.GetFiles(folder))
+            Retry(delegate { if (!IsLink(path)) File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); });
+        foreach (string inner in Directory.GetDirectories(folder))
+            if (IsLink(inner)) Directory.Delete(inner); else RemoveAll(inner);
+        Retry(delegate { Directory.Delete(folder); });
+    }
+
+    // everything: also your own files in the folder, and what Asaan keeps in %LOCALAPPDATA%\Asaan.
+    public static void Uninstall(string folder, bool everything, Action<int, string> progress)
     {
         folder = Path.GetFullPath(folder).TrimEnd('\\');
         if (!IsAsaan(folder)) throw new SetupError("Asaan is not installed in this folder:\n" + folder);
         CheckNotRunning(folder);
-        KeepChangedFiles(folder);
+        if (everything)
+        {
+            if (IsLink(folder)) throw new SetupError("This folder is a link, so its files were not deleted:\n" + folder);
+            foreach (string path in FilesIn(folder))
+            {
+                if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                // Windows says that a program runs only when we ask to write in it.
+                if (!IsLink(path)) File.SetAttributes(path, FileAttributes.Normal);
+                try { using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+                catch (Exception e)
+                {
+                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                    throw new SetupError("A program in the folder is being used, so nothing was changed.\nClose it and try again: " + path);
+                }
+            }
+        }
+        else KeepChangedFiles(folder);
         List<string> files = new List<string>(ReadList(folder));
         int done = 0;
         foreach (string name in files)
@@ -329,8 +381,26 @@ static class Installation
         WindowsPath.Remove(folder);
         RemoveFromWindows(folder);
         File.Delete(Path.Combine(folder, FileList));
+        string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        if (everything)
+        {
+            string data = string.IsNullOrEmpty(local) || !Path.IsPathRooted(local) ? null : Path.Combine(local, "Asaan"), at = folder;
+            try
+            {
+                RemoveAll(folder);
+                at = data;
+                if (data != null && Directory.Exists(data) && !IsLink(data)) RemoveAll(data);
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                throw new SetupError("Asaan was removed, but a file is being used, so this folder is still there. You can delete it yourself:\n" + at);
+            }
+            progress(100, "Asaan and all its files were removed.");
+            return;
+        }
         RemoveEmptyFolders(folder);
-        KeptRuntime.Remove(Environment.GetEnvironmentVariable("LOCALAPPDATA"));
+        KeptRuntime.Remove(local);
         progress(100, Directory.Exists(folder) ? "Asaan was removed. Your own files were kept in " + folder : "Asaan was removed.");
     }
 
@@ -555,7 +625,7 @@ class SetupWindow : Form
     readonly string folder;
     readonly Label status = new Label(), version = new Label();
     readonly ProgressBar bar = new ProgressBar();
-    readonly Button first = new Button(), second = new Button(), third = new Button();
+    readonly Button first = new Button(), second = new Button(), third = new Button(), finish = new Button();
 
     public SetupWindow(string folder)
     {
@@ -597,6 +667,12 @@ class SetupWindow : Form
             buttons[i].FlatStyle = FlatStyle.System;
             Controls.Add(buttons[i]);
         }
+        finish.SetBounds(332, 262, 140, 40);
+        finish.FlatStyle = FlatStyle.System;
+        finish.Text = "&Finish";
+        finish.Visible = false;
+        finish.Click += delegate { Close(); };
+        Controls.Add(finish);
         Controls.AddRange(new Control[] { top, version, status, bar });
         first.Click += delegate { if (Installed == null) StartInstall(); else StartUpdate(); };
         second.Click += delegate { if (Installed == null) Close(); else StartInstall(); };
@@ -632,6 +708,17 @@ class SetupWindow : Form
         AcceptButton = first;
     }
 
+    // The last page: what was done, and one button that closes the window.
+    public void ShowFinished(string what, string more)
+    {
+        first.Visible = second.Visible = third.Visible = bar.Visible = false;
+        version.Text = what;
+        status.Text = more;
+        finish.Visible = true;
+        AcceptButton = finish;
+        finish.Focus();
+    }
+
     // Runs slow work away from the window, so the window never freezes.
     void Work(Action<Action<int, string>> work, Action<string> after)
     {
@@ -660,16 +747,60 @@ class SetupWindow : Form
         thread.Start();
     }
 
-    void StartInstall() { Work(delegate(Action<int, string> p) { Installation.Install(folder, p); }, null); }
+    void StartInstall()
+    {
+        Version before = Installed;
+        Work(delegate(Action<int, string> p) { Installation.Install(folder, p); }, delegate { ShowInstalled(before); });
+    }
+
+    public void ShowInstalled(Version before)
+    {
+        Version mine = Installation.ThisVersion;
+        ShowFinished("Asaan " + mine + (before == null ? " is installed." : before == mine ? " is repaired." : " is installed. Before, you had " + (before.Major + before.Minor == 0 ? "a damaged one." : before + ".")),
+            "To start, open a new terminal and type: asaan\nOr right-click an .an file and choose \"Run with Asaan\".");
+    }
+
+    // Yes: delete everything. No: keep the own files. Cancel: do nothing.
+    public static Form AskUninstall(string folder, int own)
+    {
+        Form ask = new Form();
+        ask.Text = "Asaan Setup";
+        ask.AutoScaleDimensions = new SizeF(96, 96);
+        ask.AutoScaleMode = AutoScaleMode.Dpi;
+        ask.ClientSize = new Size(500, 230);
+        ask.FormBorderStyle = FormBorderStyle.FixedDialog;
+        ask.MaximizeBox = ask.MinimizeBox = ask.ShowInTaskbar = false;
+        ask.StartPosition = FormStartPosition.CenterParent;
+        ask.BackColor = Color.White;
+        ask.Font = new Font("Segoe UI", 10);
+        Label text = new Label();
+        text.SetBounds(26, 20, 448, 140);
+        text.Text = "Remove Asaan from this PC?\n\n" + (own == 0 ? "" : own == 1 ? "1 file in the Asaan folder was made or changed by you.\n" : own + " files in the Asaan folder were made or changed by you.\n") +
+            "\"Delete everything\" deletes the whole folder, and this cannot be undone:\n" + folder + "\n\nPrograms in other folders are not touched.";
+        ask.Controls.Add(text);
+        string[] names = { "&Delete everything", "&Keep my files", "&Cancel" };
+        DialogResult[] answers = { DialogResult.Yes, DialogResult.No, DialogResult.Cancel };
+        for (int i = 0; i < 3; i++)
+        {
+            Button b = new Button();
+            b.SetBounds(28 + i * 152, 172, 140, 40);
+            b.FlatStyle = FlatStyle.System;
+            b.Text = names[i];
+            b.DialogResult = answers[i];
+            ask.Controls.Add(b);
+            if (i == 2) { ask.CancelButton = ask.AcceptButton = b; ask.ActiveControl = b; }
+        }
+        return ask;
+    }
 
     public void StartUninstall()
     {
-        if (MessageBox.Show(this, "Remove Asaan from this PC?\n\nYour own programs are not deleted.", "Asaan Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        Work(delegate(Action<int, string> p) { Installation.Uninstall(folder, p); }, delegate(string done)
-        {
-            MessageBox.Show(this, done, "Asaan Setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            Close();
-        });
+        if (Installed == null) return;
+        DialogResult answer;
+        try { using (Form ask = AskUninstall(folder, Installation.CountOwnFiles(folder))) answer = ask.ShowDialog(this); }
+        catch (Exception e) { MessageBox.Show(this, Program.Explain(e), "Asaan Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        if (answer != DialogResult.Yes && answer != DialogResult.No) return;
+        Work(delegate(Action<int, string> p) { Installation.Uninstall(folder, answer == DialogResult.Yes, p); }, delegate(string done) { ShowFinished("Asaan is removed.", done); });
     }
 
     void StartUpdate()
@@ -737,13 +868,14 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        bool quiet = false, uninstall = false, update = false, install = false, check = false;
+        bool quiet = false, uninstall = false, update = false, install = false, check = false, everything = false;
         string folder = null, picture = null;
         int parent = 0;
         foreach (string arg in args)
         {
             if (arg == "/quiet") quiet = true;
             else if (arg == "/uninstall") uninstall = true;
+            else if (arg == "/everything") everything = true; // with /uninstall /quiet: also your own files in the folder
             else if (arg == "/update") update = true;
             else if (arg == "/install") install = true;
             else if (arg == "/check-update") check = true;
@@ -785,7 +917,7 @@ static class Program
                 try
                 {
                     Action<int, string> silent = delegate { };
-                    if (uninstall) Installation.Uninstall(folder, silent);
+                    if (uninstall) Installation.Uninstall(folder, everything, silent);
                     else if (check)
                     {
                         if (!Updates.Online) throw new SetupError("Online updates are not switched on yet.");

@@ -3,6 +3,8 @@
 ## Asaan 0.6.1
 
 - Visitors who ask for a very long [streamed](streams.md) answer and never read it no longer hold up the others.
+- The setup has a **Finish** button after install, update and repair.
+- Uninstall can delete everything: Asaan, all files in its folder, and what it kept on the computer. Or it keeps your own files.
 
 ## Asaan 0.6.0
 

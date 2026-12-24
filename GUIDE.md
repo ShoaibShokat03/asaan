@@ -147,7 +147,8 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 
 - **Update:** open the newer `AsaanSetup.exe` and click **Install**, with the new version on the button. Your own files stay. A sample that you changed is kept with `.old` in its name.
 - **Repair:** open the setup of the same version again.
-- **Uninstall:** open Windows **Settings > Apps**, choose Asaan, and click **Uninstall**. Your own files stay.
+- **Uninstall:** open Windows **Settings > Apps**, choose Asaan, and click **Uninstall**. **Keep my files** leaves the files that you made or changed
+  in the Asaan folder. **Delete everything** deletes the whole folder. Programs in other folders always stay.
 
 ## 6. What is ready, and what is not
 

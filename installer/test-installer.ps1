@@ -13,7 +13,7 @@ function Invoke-Setup([string]$file, [string]$options) {
 function Wait-Until([scriptblock]$test) { for ($i = 0; $i -lt 120 -and -not (& $test); $i++) { Start-Sleep -Milliseconds 500 }; [bool](& $test) }
 function Get-Version { if (Test-Path "$home1\version.txt") { (Get-Content "$home1\version.txt").Trim() } else { 'none' } }
 
-New-Item -ItemType Directory -Force $t | Out-Null
+New-Item -ItemType Directory -Force $t, "$t\local" | Out-Null; $env:LOCALAPPDATA = "$t\local" # not the kept files of an Asaan that is in use
 $before = Get-UserPath; [IO.File]::WriteAllText("$t\path-before.txt", $before)
 $hadEnding = Test-Path 'HKCU:\Software\Classes\.an'
 $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider 3072; $rsa.PersistKeyInCsp = $false
@@ -80,6 +80,16 @@ try {
   Check 'removes the shortcut and file type' (-not (Test-Path $link) -and -not (Test-Path 'HKCU:\Software\Classes\Asaan.File') -and ((Test-Path 'HKCU:\Software\Classes\.an') -eq $hadEnding))
   Check 'PATH is exactly as before' ((Get-UserPath) -ceq $before)
   $temp = [IO.Path]::GetTempPath()
+  # Everything: with a read-only file, and a link to a folder that must stay.
+  Remove-Item "$home1\my-program.an" -ErrorAction SilentlyContinue
+  $away = "$t\not in asaan"; New-Item -ItemType Directory -Force $away | Out-Null; [IO.File]::WriteAllText("$away\stay.txt", 'mine')
+  Check 'installs again' ((Invoke-Setup $two '/install') -eq 0)
+  New-Item -ItemType Directory -Force "$home1\mine" | Out-Null; [IO.File]::WriteAllText("$home1\mine\a.an", 'x'); (Get-Item "$home1\mine\a.an").IsReadOnly = $true
+  cmd /c mklink /j "$home1\mine\link" "$away" | Out-Null
+  Check 'uninstalls with everything' ((Invoke-Setup $two '/uninstall /everything') -eq 0 -and -not (Test-Path $home1) -and -not (Test-Path $uninstall))
+  Check 'does not follow a link' (Test-Path "$away\stay.txt")
+  Check 'removes the data folder too' (-not (Test-Path "$env:LOCALAPPDATA\Asaan"))
+  Check 'PATH is still as before' ((Get-UserPath) -ceq $before)
   Check 'cleans up its temporary copies' (Wait-Until { -not (Get-ChildItem $temp -Directory | Where-Object Name -match '^Asaan(Setup|Update)-[0-9a-f]{32}$') })
 } finally {
   if ($server) { Stop-Job $server; Remove-Job $server }
