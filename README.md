@@ -38,9 +38,40 @@ This is a full website: the web server and the SQLite database are inside. No ot
 
 Windows can warn you, because the setup is not signed yet. Then choose **More info > Run anyway**.
 
-**Learn it:** [GUIDE.md](GUIDE.md) is the start. It leads to the [full guide](docs/guide/README.md) and to
-[14 tutorials](docs/tutorials/README.md), from the first program to a chat and a shop. Do you use an AI tool? Give it
-[AI-GUIDE.md](AI-GUIDE.md).
+## Learn Asaan
+
+- **[Start here](GUIDE.md)**: install, first program, first website
+- **[The complete guide](docs/guide/README.md)**: every feature, one page for each
+- **[Samples](samples)**: 27 ready programs
+- **[For AI tools](AI-GUIDE.md)**: give this to an AI, so that it can write Asaan
+
+**Tutorials, step by step**
+
+1. [Your first program in 10 minutes](docs/tutorials/1-first-program.md)
+2. [A calculator](docs/tutorials/2-calculator.md)
+3. [A program that saves notes in a file](docs/tutorials/3-notes-in-a-file.md)
+4. [Your first website](docs/tutorials/4-first-website.md)
+5. [A notes website with a database](docs/tutorials/5-notes-website.md)
+6. [A JSON api, and testing it](docs/tutorials/6-json-api.md)
+7. [A small shop with several files](docs/tutorials/7-shop.md)
+8. [A finished program, and going online](docs/tutorials/8-online.md)
+9. [Logins, and private notes](docs/tutorials/9-logins.md)
+10. [Live screens: a shopping list](docs/tutorials/10-live-screens.md)
+11. [A page with your own design](docs/tutorials/11-design.md)
+12. [A chat](docs/tutorials/12-chat.md)
+13. [An api for a phone app](docs/tutorials/13-mobile-api.md)
+14. [Jobs and webhooks](docs/tutorials/14-jobs-and-webhooks.md)
+
+**Common guide pages**
+
+| Subject | Pages |
+|---|---|
+| Language | [types](docs/guide/types.md), [functions](docs/guide/functions.md), [classes](docs/guide/classes.md), [lists](docs/guide/lists.md), [errors](docs/guide/errors.md), [input from the keyboard](docs/guide/keyboard.md) |
+| Websites | [pages](docs/guide/pages.md), [api](docs/guide/api.md), [forms](docs/guide/forms.md), [design](docs/guide/design.md), [live screens](docs/guide/live-screens.md), [uploads](docs/guide/uploads.md) |
+| Data | [database](docs/guide/database.md), [files](docs/guide/files.md), [JSON](docs/guide/json.md), [pictures](docs/guide/images.md), [PDF](docs/guide/pdf.md) |
+| Accounts | [logins](docs/guide/logins.md), [two-step login](docs/guide/two-step.md), [tokens](docs/guide/tokens.md), [security](docs/guide/security.md) |
+| Coming from | [PHP or JavaScript](docs/guide/words.md), [HTML](docs/guide/from-html.md), [CSS](docs/guide/from-css.md), [JavaScript](docs/guide/from-javascript.md) |
+| Help | [error messages](docs/guide/mistakes.md), [commands](docs/guide/commands.md), [your editor](docs/guide/editor.md), [put it online](docs/guide/online.md) |
 
 ## Status
 
@@ -55,7 +86,7 @@ checked numbers, lists, maps, `null` checks, classes, interfaces, enums, `match`
 handled, and automatic memory. For websites: `page`, `api`, forms, JSON, safe `html"..."`, and SQLite with
 `table`, `sql"..."` and `db`. It also reads and writes files, and a program can have more than one file. It also has logins,
 uploads, live screens, background jobs, webhooks, tokens for phone apps, WebSockets, a cache, email, pages in more than one
-language, and pages that open without internet.
+language, pages that open without internet, two-step login, pictures, PDF files, and smaller pages with gzip.
 
 **Not tested yet:** real MySQL and PostgreSQL servers (SQLite is tested), a real mail server with a password, and Linux or Mac.
 
@@ -114,7 +145,7 @@ First real goal, at the end of stage 5: sample 10, a notes website with login, r
 - [GUIDE.md](GUIDE.md): **start here.** Install, first file, run, add code
 - [AI-GUIDE.md](AI-GUIDE.md): give this to an AI tool, so that it can write Asaan
 - [RULES.md](RULES.md): the language rules
-- [samples](samples): 26 programs, from easy to a full web app
+- [samples](samples): 27 programs, from easy to a full web app
 - `src`: the compiler, in C. `lexer.c` reads words, `parser.c` builds the program tree,
   `check.c` checks names and types, `html.c` finds where values may go in HTML, `generate.c` writes C code
 - `runtime\runtime.h`: code placed inside every finished program. `web.h`, `json.h`, `http.h` and
