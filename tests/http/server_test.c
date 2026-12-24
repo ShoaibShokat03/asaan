@@ -234,6 +234,11 @@ static void handle(const an_http_request *r, an_http_response *out, void *data) 
     an_http_stream(out, -1);
     while (an_http_stream_write(out, (an_view){block, sizeof block})) writes++;
     gone_seen++;
+  } else if (an_view_is(path, "/stream-drops")) { // very many small pieces: the network takes them for seconds
+    an_time_limit(0);
+    an_on_end(undo, NULL);
+    an_http_stream(out, -1);
+    while (an_http_stream_write(out, V("drop"))) {}
   } else if (an_view_is(path, "/upload")) {
     an_http_parts p;
     const char *problem = an_http_multipart(r, NULL, &p);
@@ -456,6 +461,23 @@ static void test_streams(void) {
   for (int i = 0; i < 300 && !undone; i++) an_sleep(20);
   CHECK(undone == 1 && gone_seen == 1);
   an_net_close(s);
+
+  // Many who ask for much and read nothing. The others must not wait for them.
+  an_net greedy[100];
+  int count = sizeof greedy / sizeof *greedy, most = 0;
+  undone = 0;
+  for (int i = 0; i < count; i++) greedy[i] = visitor(), say(greedy[i], GET("/stream-drops"), sizeof GET("/stream-drops") - 1);
+  for (int i = 0; i < 10; i++) {
+    v = get(GET("/hello"));
+    CHECK(v.status == 200);
+    if (v.ms > most) most = v.ms;
+    an_grow_free(&v.answer);
+  }
+  printf("next to %d visitors who read nothing: %d ms\n", count, most);
+  CHECK(most < 1500 && undone < count);
+  for (int i = 0; i < count; i++) leave_hard(greedy[i]);
+  for (int i = 0; i < 500 && undone < count; i++) an_sleep(20);
+  CHECK(undone == count);
 }
 
 // ---------- Files ----------

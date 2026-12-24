@@ -95,8 +95,6 @@ classes, and packages.
 **Not tested yet:** real MySQL and PostgreSQL servers (SQLite is tested), a real mail server with a password, and `https` with a real
 certificate from Let's Encrypt. [Linux and macOS](docs/linux.md) are early: you build Asaan there yourself, and some tests still fail.
 
-**Known problem:** A few visitors who ask for a very long [streamed](docs/guide/streams.md) answer and never read it can hold up the whole server. The next version corrects this.
-
 ## Build it yourself
 
 `gcc` must be in your PATH (MinGW-w64).

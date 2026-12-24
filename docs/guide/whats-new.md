@@ -1,5 +1,9 @@
 # What is new
 
+## Asaan 0.6.1
+
+- Visitors who ask for a very long [streamed](streams.md) answer and never read it no longer hold up the others.
+
 ## Asaan 0.6.0
 
 **The language**

@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.6.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.6.1: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
@@ -121,5 +121,4 @@ the visitor, and 500 is a problem in the program.
 - Asaan is made for Windows. [Linux and macOS](../linux.md) are new and early: you build Asaan there yourself, `https` inside Asaan does not
   work there, and some tests still fail.
 - `https` and HTTP/2 inside Asaan are new. For a real website, a program such as Caddy in front is still the safer choice.
-- A few visitors who ask for a very long [streamed](streams.md) answer and never read it can hold up the whole server. The next version corrects this.
 - Nobody outside the project has checked the security. **Do not use Asaan for a real business yet.** See [Security](security.md#do-not-use-it-for-this-yet).

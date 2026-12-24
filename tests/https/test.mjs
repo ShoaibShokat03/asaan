@@ -490,11 +490,11 @@ await part("attacks", async () => {
     // A window of 0 and of 1: nothing or little is sent, and others go on.
     const none = await byHand([Buffer.concat([hello.subarray(0, 24), frame(4, 0, 0, Buffer.from([0, 4, 0, 0, 0, 0]))]), frame(1, 5, 1, normal()), 200, frame(8, 0, 1, number(2)), 100, frame(4, 0, 0, Buffer.from([0, 4, 0, 0, 0, 9]))], { ms: 400 });
     check("window of 0", none.data(1) === '"ok"' && none.filter((f) => f.kind === 0 && f.id === 1).length >= 2, none.data(1));
-    // Asks for a lot, and never reads. The server first makes 250 answers of up to 64 KB ready, and others wait for that. On a busy computer this took up to 6 s.
+    // Asks for a lot, and never reads.
     const t = Date.now();
     const lazy = Array.from({ length: 5 }, () => byHand([Buffer.concat([hello, frame(8, 0, 0, number(0x7000000))]), ...Array.from({ length: 50 }, (_, i) => frame(1, 5, 2 * i + 1, normal("/numbers?count=300000"))), Buffer.concat(Array(900).fill(frame(99, 0, 0)))], { ms: 1500, reads: false }));
     await sleep(500);
-    check("others go on", (await get("/echo?text=a")).text === '"a"' && Date.now() - t < 15000, Date.now() - t);
+    check("others go on", (await get("/echo?text=a")).text === '"a"' && Date.now() - t < 5000, Date.now() - t);
     await Promise.all(lazy);
     check("still works", (await get("/")).status === 200, p.text);
   });

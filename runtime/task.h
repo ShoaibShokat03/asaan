@@ -35,6 +35,15 @@ typedef WSAPOLLFD an_net_wait; // .fd, .events and .revents, as on Linux
 #define AN_NET_LATER (-2) // nothing can be moved right now
 
 static int64_t an_net_ms(void) { return (int64_t)GetTickCount64(); }
+
+// Finer, for the short turns of tasks: an_net_ms moves in steps of about 16 ms.
+static int64_t an_net_us(void) {
+  static LARGE_INTEGER second;
+  LARGE_INTEGER now;
+  if (!second.QuadPart) QueryPerformanceFrequency(&second);
+  QueryPerformanceCounter(&now);
+  return now.QuadPart / second.QuadPart * 1000000 + now.QuadPart % second.QuadPart * 1000000 / second.QuadPart;
+}
 static void an_net_close(an_net s) { closesocket(s); }
 static void an_net_end(an_net s) { shutdown(s, SD_SEND); } // says that nothing more will be sent
 
@@ -204,6 +213,8 @@ static struct {
   void *fiber;
   an_task *ready, *ready_last;
   int ready_count;
+  an_task *later, *later_last; // gave way in the middle of much work, see an_give_way
+  int64_t step_at, turn_at;    // when this step, and the turn of this task, began. In microseconds
   an_root *roots;
   int tasks;
   an_task **timers, **nets; // `room` places each: one for every task
@@ -330,6 +341,25 @@ static bool an_park(int64_t until, bool stoppable) {
     an_stop(0, "This took too long");
   }
   return t->timed_out;
+}
+
+#define AN_STEP_US 10000      // so long may tasks with much work hold up the network
+#define AN_TURN_US 2000       // of one task that sends much
+#define AN_TURN_SHORT_US 250  // the same, when this step has already taken long
+
+// For places where a task can do much without ever waiting, such as sending: the network takes megabytes at
+// once, also for a visitor who reads nothing. After a short turn, all others go first.
+static void an_give_way(void) {
+  an_task *t = an_task_now;
+  if (!t || t->ending) return;
+  int64_t now = an_net_us();
+  if (now - an_loop.turn_at < (now - an_loop.step_at < AN_STEP_US ? AN_TURN_US : AN_TURN_SHORT_US)) return;
+  t->next_ready = NULL; // not parked, so nothing else can wake it
+  if (an_loop.later) an_loop.later_last->next_ready = t;
+  else an_loop.later = t;
+  an_loop.later_last = t;
+  an_fiber_go(an_loop.fiber);
+  an_stop_if_cancelled();
 }
 
 static void an_sleep(int64_t ms) {
@@ -531,6 +561,7 @@ static void an_task_go(an_task *t) {
   an_task_now = t;
   an_now = &t->root->memory;
   an_stack_end = t->stack_end;
+  an_loop.turn_at = an_net_us();
   an_run_until = t->root->limits.run_ms ? an_net_ms() + t->root->limits.run_ms : 0;
   an_fiber_go(t->fiber);
   an_task_now = NULL;
@@ -712,7 +743,7 @@ static void an_loop_step(int ms) {
   list[count++] = (an_net_wait){.fd = an_loop.bell, .events = POLLIN};
   for (int i = 0; i < nets; i++) list[count++] = (an_net_wait){.fd = an_loop.nets[i]->net, .events = an_loop.nets[i]->events};
   for (an_source *s = an_loop.sources; s; s = s->next) count += s->count = s->fill(s, list + count, now, &until);
-  if (an_loop.ready || until < now) until = now;
+  if (an_loop.ready || an_loop.later || until < now) until = now;
   an_net_poll(list, count, (int)(until - now));
 
   if (list[0].revents) {
@@ -735,11 +766,18 @@ static void an_loop_step(int ms) {
     an_loop.timers[0]->timed_out = true;
     an_wake(an_loop.timers[0]);
   }
+  an_loop.step_at = an_net_us();
   for (int left = an_loop.ready_count; left; left--) { // tasks that become ready now have to wait for the next step
     an_task *t = an_loop.ready;
     an_loop.ready = t->next_ready;
     an_loop.ready_count--;
     an_task_go(t);
+  }
+  while (an_loop.later) { // at least one, however much the others had to do
+    an_task *t = an_loop.later;
+    an_loop.later = t->next_ready;
+    an_task_go(t);
+    if (an_net_us() - an_loop.step_at >= AN_STEP_US) break;
   }
 }
 

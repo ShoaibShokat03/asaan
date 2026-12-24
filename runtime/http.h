@@ -1086,6 +1086,8 @@ static bool an_http_stream_write(an_http_response *r, an_view piece) {
     c->stream_left -= piece.len;
   }
   if (c->only_headers || !piece.len) return true;
+  an_give_way();
+  if (c->dead) return false;
   if (!c->chunked) return an_conn_put(c, piece.data, piece.len);
   char size[24];
   an_bytes g = {0};

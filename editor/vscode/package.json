@@ -2,7 +2,7 @@
   "name": "asaan",
   "displayName": "Asaan",
   "description": "Asaan (.an) files: colors, errors while you type, help, suggestions and formatting",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "asaan",
   "engines": { "vscode": "^1.75.0" },
   "categories": ["Programming Languages", "Formatters"],
