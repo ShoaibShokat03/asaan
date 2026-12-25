@@ -93,8 +93,10 @@ static Loc loc_of(const Node *sql, const char *name) {
   return sql->loc;
 }
 
+static int in_base; // the number of the database that the command is for, or -1. The tables of another database are only known when the program says so
+
 static const Table *find_table(const Program *p, const char *name) {
-  for (int i = 0; i < p->table_count; i++) if (same(p->tables[i]->name, name)) return p->tables[i];
+  for (int i = 0; i < p->table_count; i++) if (same(p->tables[i]->name, name) && (!in_base || p->tables[i]->base == in_base)) return p->tables[i];
   return NULL;
 }
 
@@ -144,7 +146,11 @@ static int read_source(const Program *p, const Node *sql, int i) {
     const char *name = s.name = list[i].text;
     bool plain = list[i].kind == S_WORD && !is(i + 1, ".") && !(is(i + 1, "(") && !is(i - 1, "into"));
     s.table = is(i + 1, ".") || (is(i + 1, "(") && !is(i - 1, "into")) ? NULL : find_table(p, name);
-    if (plain && !s.table && !is_other(name) && !is_word(name) && strncmp(name, "sqlite_", 7) && strncmp(name, "pg_", 3) && strncmp(name, "asaan_", 6)) {
+    if (s.table && s.table->base != in_base) {
+      error_at(loc_of(sql, name), text_format("Write %s before the point, in place of `db`.", p->databases[s.table->base - 1].name), "The table `%s` is not in `db`", name);
+      return -1;
+    }
+    if (plain && !in_base && !s.table && !is_other(name) && !is_word(name) && strncmp(name, "sqlite_", 7) && strncmp(name, "pg_", 3) && strncmp(name, "asaan_", 6)) {
       const char *best = NULL;
       for (int k = 0; k < p->table_count; k++) if (!best && is_close(name, p->tables[k]->name)) best = p->tables[k]->name;
       error_at(loc_of(sql, name), best ? text_format("Did you mean `%s`?", best) : text_format(quote_help, name), "There is no table called `%s`", name);
@@ -165,7 +171,8 @@ static int read_source(const Program *p, const Node *sql, int i) {
   return i + 1;
 }
 
-void check_sql_names(const Program *p, const Node *sql, const Table *condition) {
+void check_sql_names(const Program *p, const Node *sql, const Table *condition, int base) {
+  in_base = base;
   list = NULL, sources = NULL, others = NULL;
   count = cap = source_count = source_cap = other_count = other_cap = 0;
   for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->class) return; // it has a mistake, so its fields are not known

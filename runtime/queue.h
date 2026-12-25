@@ -72,7 +72,7 @@ static bool an_queue_put(const an_queue_job *job, an_str *inputs, int64_t run_at
   an_str *name = an_from_c(job->name);
   an_db_value made = an_data_now(AN_DB_TEXT);
   const an_db_value values[] = {an_db_text(name), an_db_text(inputs), an_db_int(run_at), an_db_int(0), an_db_int(0), made, an_db_text(name)};
-  bool ok = an_data_add(&an_queue_table, timed ? 7 : 6, fields, values, NULL, e);
+  bool ok = an_data_add(&an_db_main, &an_queue_table, timed ? 7 : 6, fields, values, NULL, e);
   an_release(made.s);
   an_release(name);
   return ok;

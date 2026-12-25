@@ -1,0 +1,80 @@
+// More than one database, see databases.ps1. old.db has the table `things` with two rows.
+let oldShop = Database(env("OLD_DB") ?? "")
+let lost = Database("mysql", host: "127.0.0.1", port: 1, user: "x", password: env("NOPE"), name: "shop")
+let gone = Database("sqlite:build/databases/missing.db")
+
+class Thing {
+  id: int
+  title: string
+}
+table things of Thing in oldShop { id: auto }
+
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+class Shop {
+  name: string
+  base: Database
+  async fn total(): int fails { return try await this.base.count<Thing>() }
+}
+
+async fn copy(from: Database): int fails {
+  let things = try await from.all<Thing>()
+  try await db.transaction {
+    for thing in things { try await db.insert<Note>(text: thing.title) }
+    print("in the block: {try await from.count<Thing>()}")
+  }
+  return try await db.count<Note>()
+}
+
+async fn state(shop: Database): string {
+  let s = await shop.status()
+  return "{s.isConnected} {s.kind} {s.host}:{s.port} {s.name.split("/").last() ?? ""} {s.user} {s.connections} {s.version != ""} {s.error}"
+}
+
+async fn go() fails {
+  print("{try await copy(oldShop)} {try await Shop("a", oldShop).total()}")
+  let made = try await oldShop.transaction { try await oldShop.insert<Thing>(title: "three") }
+  try await oldShop.update<Thing>(made.id, title: "3")
+  print((try await oldShop.one<Thing>(made.id))?.title ?? "none")
+  await oldShop.transaction {
+    try await oldShop.delete<Thing>(made.id)
+    fail "stop"
+  } catch err { print("{err.message} {try await oldShop.count<Thing>()}") }
+  await db.transaction {
+    try await db.insert<Note>(text: "lost")
+    await oldShop.delete<Thing>(1) catch err { print(err.message) }
+  } catch err { print(err.message) }
+  print("{try await db.count<Note>()} {try await oldShop.count<Thing>()}")
+  await oldShop.run(sql"delete from notes where id = 1") catch err { print("{err.kind}: {err.message}") }
+  await lost.run(sql"select 1") catch err { print("{err.kind}: {err.message}") }
+  for shop in [db, oldShop, lost, gone] { print(await state(shop)) }
+  print("{oldShop.kind()} {lost.kind()} {oldShop == db} {(try await oldShop.version()).length > 3}")
+}
+
+try await go()
+
+api GET "/things" (): {string: int} fails allow public {
+  return {"things": try await oldShop.count<Thing>(), "notes": try await db.count<Note>()}
+}
+
+api POST "/add" (title: string): {string: int} fails allow public {
+  let made = try await oldShop.transaction {
+    let first = try await oldShop.insert<Thing>(title: title)
+    let _notes = try await db.count<Note>()
+    try await oldShop.update<Thing>(first.id, title: "{title}!")
+    first
+  }
+  return {"id": made.id}
+}
+
+test "every database is empty in a test" {
+  try await oldShop.insert<Thing>(title: "a")
+  expect(try await copy(oldShop) == 1)
+  expect(try await gone.count<Note>() == 0)
+  let s = await lost.status()
+  expect(s.isConnected)
+}

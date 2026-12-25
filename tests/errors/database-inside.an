@@ -1,0 +1,2 @@
+// expect: A `Database` cannot be made inside a function
+fn f() { let _x = Database("sqlite:a.db") }

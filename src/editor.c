@@ -24,6 +24,8 @@ static const char *const parts[][3] = {
   {"db", "connect", "db.connect(\"mysql\", host: env(\"DB_HOST\"), user: env(\"DB_USER\"), password: env(\"DB_PASSWORD\"), name: env(\"DB_NAME\"))"},
   {"db", "all", "try await db.all<Note>(sql\"...\")"}, {"db", "one", "try await db.one<Note>(sql\"...\")"},
   {"db", "run", "try await db.run(sql\"...\")"}, {"db", "insert", "try await db.insert<Note>(text: \"...\")"},
+  {"db", "update", "try await db.update<Note>(id, text: \"...\")"}, {"db", "delete", "try await db.delete<Note>(id)"}, {"db", "count", "try await db.count<Note>()"}, {"db", "sum", "try await db.sum<Order>(\"price\")"},
+  {"db", "transaction", "try await db.transaction { ... }"}, {"db", "backup", "try await db.backup(\"backups/monday.db\")"}, {"db", "version", "try await db.version()"}, {"db", "status", "await db.status()"},
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},
   {"file", "append", "try await file.append(path, text)"}, {"file", "exists", "await file.exists(path)"},
   {"file", "list", "try await file.list(path)"}, {"file", "remove", "try await file.remove(path)"},
@@ -101,6 +103,7 @@ static void about_params(Buf *b, const Param *params, int count) {
 }
 
 static const char *about_constant(const Constant *c, const Type *t) {
+  if (c->value->kind == N_DATABASE) return text_format("let %s: Database", c->name);
   const Type *type = t ? t : c->type;
   bool is_short = c->value->loc.len <= 60 && !memchr(source.text + c->value->loc.pos, '\n', (size_t)c->value->loc.len);
   return text_format("const %s%s%s%s%.*s", c->name, type ? ": " : "", type ? type->name : "", is_short ? " = " : "", is_short ? c->value->loc.len : 0, source.text + c->value->loc.pos);
@@ -445,6 +448,9 @@ static void suggest_members(Program *p, Node *n) {
       bool own = n->a->kind == N_NAME && !strcmp(n->a->name, "this");
       for (size_t i = 0; (t->class == &json_class || t->class == &picture_class) && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], t->class->name)) suggest(parts[i][1], parts[i][2], FIELD);
+      for (size_t i = 0; t->class == &database_class && i < sizeof parts / sizeof *parts; i++)
+        if (!strcmp(parts[i][0], "db") && strcmp(parts[i][1], "connect")) suggest(parts[i][1], parts[i][2], METHOD);
+      if (t->class == &database_class) suggest("kind", "db.kind()", METHOD);
       for (size_t i = 0; t->class == &pdf_class && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], "Pdf")) suggest(parts[i][1], parts[i][2], METHOD);
       for (int i = 0; i < t->class->field_count; i++)
@@ -506,7 +512,7 @@ static void suggest_names(Program *p) {
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
                                       "page", "page 404", "layout", "sitemap", "view", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "request", "visitor", "server", "app"};
-  static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set"};
+  static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Database"};
   const char *as;
   if (p) {
     for (int i = seen_count - 1; i >= 0; i--)

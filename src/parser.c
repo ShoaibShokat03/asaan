@@ -154,7 +154,7 @@ static int file_with(const char **own) {
   int from = strcmp(name, "Error") && strcmp(name, "HttpReply") && strcmp(name, "Upload") ? file : 0;
   if ((!own_json && !strcmp(name, "Json")) || (!own_pdf && !strcmp(name, "Pdf"))) from = JSON_FILE;
   if (!own_picture && !strcmp(name, "Picture")) from = PICTURE_FILE;
-  if (!strcmp(name, "ProgramResult") && !makes_type(tokens, token_count, name)) from = JSON_FILE;
+  if ((!strcmp(name, "ProgramResult") || !strcmp(name, "Database") || !strcmp(name, "DatabaseStatus")) && !makes_type(tokens, token_count, name)) from = JSON_FILE;
   for (int i = program->import_count - 1; i >= 0 && program->imports[i].file == file; i--)
     if (!strcmp(program->imports[i].name, name)) from = program->imports[i].from, *own = program->imports[i].own;
   return from;
@@ -806,6 +806,16 @@ static Node *parse_with(Node *base) {
   return n;
 }
 
+// The calls of a database that need a class: oldShop.all<Order>(...)
+static bool is_typed_call(const Token *t) { return is_word(t, "all") || is_word(t, "one") || is_word(t, "insert") || is_word(t, "update") || is_word(t, "delete") || is_word(t, "count") || is_word(t, "sum"); }
+
+// Is there an `await` right before the part that starts here? After `try`, the checker says that `await` is missing.
+static bool is_awaited(Loc start) {
+  int i = now;
+  while (i > 0 && tokens[i].loc.pos > start.pos) i--;
+  return i > 0 && (is_word(&tokens[i - 1], "await") || is_word(&tokens[i - 1], "try"));
+}
+
 static Node *parse_postfix(Node *n) {
   for (;; grow_taller()) {
     Loc start = n->loc;
@@ -814,7 +824,7 @@ static Node *parse_postfix(Node *n) {
       skip_newlines();
       Token *name = expect_name("a name after the `.`");
       Node *base = n;
-      if (!safe && is('{') && base->kind == N_NAME && !strcmp(base->name, "db") && is_word(name, "transaction")) {
+      if (!safe && is('{') && is_word(name, "transaction") && ((base->kind == N_NAME && !strcmp(base->name, "db")) || is_awaited(start))) {
         n = node(N_METHOD, span(start, name->loc));
         n->name = name->text;
         n->loc2 = name->loc;
@@ -832,12 +842,12 @@ static Node *parse_postfix(Node *n) {
         n->declared = parse_type();
         next();
         n->kind = N_METHOD;
-      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && tokens[now + 1].kind == T_NAME && tokens[now + 2].kind == '>' && tokens[now + 3].kind == '(') {
+      } else if (is('<') && ((base->kind == N_NAME && !strcmp(base->name, "db")) || is_typed_call(name)) && tokens[now + 1].kind == T_NAME && tokens[now + 2].kind == '>' && tokens[now + 3].kind == '(') {
         next();
         n->declared = parse_type();
         next();
         n->kind = N_METHOD;
-      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && (is_word(name, "all") || is_word(name, "one") || is_word(name, "insert") || is_word(name, "update") || is_word(name, "delete") || is_word(name, "count") || is_word(name, "sum"))) {
+      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && is_typed_call(name)) {
         fatal_at(peek()->loc, text_format("Write it like: db.%s<Note>(...)", name->text), "`db.%s` needs the name of a class between `<` and `>`", name->text);
       } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "json") && is_word(name, "parse")) {
         next();
@@ -1844,6 +1854,11 @@ static Table *parse_table(void) {
   table->loc = name->loc;
   if (!take_word("of")) fatal_at(peek()->loc, "Write it like: table notes of Note { id: auto }", "Expected `of`, but found %s", describe(peek()));
   table->class_name = parse_class_name("a class name");
+  if (is_word(peek(), "in")) {
+    next();
+    const Token *base = expect_name("the name of a database");
+    table->base_name = (Name){base->text, base->loc};
+  }
   Loc open = peek()->loc;
   int cap = 0, index_cap = 0;
   expect_token('{', "`{`", "Write it like: table notes of Note { id: auto }");
@@ -2139,37 +2154,77 @@ static void parse_theme(void) {
   next();
 }
 
-// db.connect("mysql", host: ..., user: ..., password: ..., name: ...) or db.connect(env("DATABASE_URL"))
-static void parse_connect(void) {
+// The values of db.connect(...) and Database(...), from the ( on.
+static void parse_address(Default **connect, const char *what, Loc loc, const char *help) {
   static const char *const names[] = {NULL, "host", "port", "user", "password", "name", "ca"};
-  static const char *const help = "Write it like: db.connect(\"mysql\", host: env(\"DB_HOST\"), user: env(\"DB_USER\"), password: env(\"DB_PASSWORD\"), name: env(\"DB_NAME\"))";
-  Token *t = next();
-  if (program->connect_loc.len) fatal_at(t->loc, "Keep only one `db.connect`.", "A program can have one database, and it is already connected");
-  program->connect_loc = t->loc;
-  next(), next(); // . connect
   Loc open = next()->loc;
   for (skip_newlines(); !is(')'); skip_newlines()) {
     Token *name = peek();
     int at = 0;
     if (is(T_NAME) && peek_after()->kind == ':') {
       for (at = 6; at && strcmp(names[at], name->text); at--) {}
-      if (!at) fatal_at(name->loc, "It has: host, port, user, password, name and ca.", "`db.connect` has no `%s`", name->text);
+      if (!at) fatal_at(name->loc, "It has: host, port, user, password, name and ca.", "`%s` has no `%s`", what, name->text);
       next(), next();
     }
-    if (program->connect[at]) fatal_at(name->loc, help, at ? "`%s` was given twice" : "Only the first value has no name", names[at]);
+    if (connect[at]) fatal_at(name->loc, help, at ? "`%s` was given twice" : "Only the first value has no name", names[at]);
     skip_newlines();
     const Token *value = peek();
     // A password in the code is seen by everybody who gets the code.
     if (at == 4 && value->kind == T_STRING && !(value->part_count == 0 || (value->part_count == 1 && value->parts[0].text && !*value->parts[0].text)))
-      fatal_at(value->loc, "Write DB_PASSWORD=... in the file .env, and here: password: env(\"DB_PASSWORD\")", "Do not write a password in the code");
+      fatal_at(value->loc, "Write it in the file .env, like DB_PASSWORD=..., and here: password: env(\"DB_PASSWORD\")", "Do not write a password in the code");
     Type *type = at == 2 && value->kind == T_INT ? &type_int : optional_of(&type_string);
-    program->connect[at] = parse_default(&(Token){.loc = value->loc, .text = at ? names[at] : "db.connect"}, type);
+    connect[at] = parse_default(&(Token){.loc = value->loc, .text = at ? names[at] : what}, type);
     skip_newlines();
     if (!take(',')) break;
   }
   expect_close(')', "`,` or `)`", open);
-  if (!program->connect[0]) fatal_at(t->loc, help, "`db.connect` needs the kind of database first: \"mysql\", \"postgres\", or a whole address");
+  if (!connect[0]) fatal_at(loc, help, "`%s` needs the kind of database first: \"mysql\", \"postgres\", or a whole address", what);
   program->uses_db = uses_web = true;
+}
+
+// db.connect("mysql", host: ..., user: ..., password: ..., name: ...) or db.connect(env("DATABASE_URL"))
+static void parse_connect(void) {
+  Token *t = next();
+  if (program->connect_loc.len) fatal_at(t->loc, "For a second database, write: let oldShop = Database(\"mysql\", host: ...)", "`db` is already connected");
+  program->connect_loc = t->loc;
+  next(), next(); // . connect
+  parse_address(program->connect, "db.connect", t->loc, "Write it like: db.connect(\"mysql\", host: env(\"DB_HOST\"), user: env(\"DB_USER\"), password: env(\"DB_PASSWORD\"), name: env(\"DB_NAME\"))");
+}
+
+// let oldShop = Database("mysql", host: ...). A program can have its own class with the name Database.
+static bool starts_database(void) {
+  const Token *t = peek();
+  if (!(is_word(t, "let") || is_word(t, "var") || is_word(t, "const")) || tokens[now + 1].kind != T_NAME) return false;
+  int at = now + 2;
+  if (tokens[at].kind == ':' && is_word(&tokens[at + 1], "Database")) at += 2;
+  if (tokens[at].kind != '=' || !is_word(&tokens[at + 1], "Database") || tokens[at + 2].kind != '(' || makes_type(tokens, token_count, "Database")) return false;
+  for (int i = 0; i < program->import_count; i++) if (program->imports[i].file == file && !strcmp(program->imports[i].name, "Database")) return false;
+  return true;
+}
+
+// Its name is used like a constant: everywhere in the program, and never changed.
+static Constant *parse_database(void) {
+  Token *first = next(), *name = next();
+  if (in_package(file)) fatal_at(first->loc, "Take it from the program, as an input: fn countOrders(shop: Database)", "A package cannot make a `Database`");
+  if (!is_word(first, "let")) fatal_at(first->loc, text_format("Write: let %s = Database(...)", name->text), "A database is made with `let`, because it never changes");
+  if (!strcmp(name->text, "db")) fatal_at(name->loc, "Choose another name, or for the main database write: db.connect(\"mysql\", host: ...)", "`db` is already the name of the main database");
+  while (!is('(')) next();
+  struct { const char *name; Loc loc; Default *connect[7]; } made = {.name = name->text, .loc = name->loc};
+  parse_address(made.connect, "Database", tokens[now - 1].loc, "Write it like: let oldShop = Database(\"mysql\", host: env(\"OLD_HOST\"), user: env(\"OLD_USER\"), password: env(\"OLD_PASSWORD\"), name: \"shop\")");
+  if (program->database_count == program->database_cap) {
+    program->database_cap = program->database_cap ? program->database_cap * 2 : 4;
+    void *more = mem(sizeof *program->databases * (size_t)program->database_cap);
+    if (program->database_count) memcpy(more, program->databases, sizeof *program->databases * (size_t)program->database_count);
+    program->databases = more;
+  }
+  memcpy(&program->databases[program->database_count++], &made, sizeof made);
+  Constant *c = mem(sizeof *c);
+  c->name = name->text;
+  c->loc = name->loc;
+  c->value = node(N_DATABASE, span(first->loc, tokens[now - 1].loc));
+  c->value->name = name->text;
+  c->value->op = program->database_count;
+  return c;
 }
 
 // A program can have a variable called `app`.
@@ -2490,7 +2545,7 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_word(t, "view") && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_word(t, "view") && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
       if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
@@ -2514,8 +2569,13 @@ static void parse_file(void) {
       param_count = 0;
       c->is_exported = exported;
       if (c->param_count) LIST_ADD(p->generic_classes, p->generic_class_count, p->generic_class_cap, c); else LIST_ADD(p->classes, p->class_count, p->class_cap, c);
-    } else if (is_word(t, "const") && after == T_NAME) {
+    } else if (is_word(t, "const") && after == T_NAME && !starts_database()) {
       Constant *c = parse_constant();
+      c->is_exported = exported;
+      LIST_ADD(p->constants, p->constant_count, p->constant_cap, c);
+    }
+    else if (starts_database()) {
+      Constant *c = parse_database();
       c->is_exported = exported;
       LIST_ADD(p->constants, p->constant_count, p->constant_cap, c);
     }

@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.8.0.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.8.1.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -116,6 +116,7 @@ api POST "/add" (title: string) fails allow public {
 - Many values with one name (checkboxes, `<select multiple>`, `?tag=a&tag=b`): a list input, `tags: [string] max 5`. Nothing sent is `[]`.
   The ready part: `checkboxes(label: "Extras", name: "extras", options: ["Milk", "Sugar"])`. After a mistake: `sentAll("extras")`.
 - Inputs come from `{name}` in the path, then from `?name=` (page, `api GET`) or from the form or JSON (other methods).
+- A second database, at the top of a file: `let oldShop = Database("mysql", host: env("OLD_HOST"), user: ..., password: ..., name: ...)`. It has the same calls as `db`. `Database` is a type, and `db` is a value of it. A table that exists there: `table orders of Order in oldShop { id: auto }`. `let s = await db.status()` never fails: `s.isConnected`, `s.error`, `s.version`.
 - Database: `db.all<T>`, `db.one<T>` (gives `T?`), `db.run`, `db.insert<T>(field: value)`. Always `try await`.
 - Never put quotes around a value in `sql"..."`: write `where name = {name}`.
 - A field `createdAt` is the column `created_at`.

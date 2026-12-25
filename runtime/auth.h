@@ -71,9 +71,9 @@ static const an_db_table an_auth_tables[] = {{.name = "asaan_sessions", .count =
 // In a program, each command waits for a free connection, so that other visitors go on, or it uses the
 // connection of the open transaction. `db` is only for programs without store.h.
 #ifdef AN_STORE_H
-static bool an_auth_in_transaction(const an_db *db) { (void)db; return an_data_open() != NULL; }
-static bool an_auth_command(an_db *db, const an_query *q, an_db_rows *rows, int64_t *changed, an_db_error *e) { (void)db; return an_data_command(q, rows, AN_DB_MAX_ROWS, changed, e); }
-static bool an_auth_db_insert(an_db *db, const an_db_table *t, int n, const int *fields, const an_db_value *values, an_db_rows *row, an_db_error *e) { (void)db; return an_data_add(t, n, fields, values, row, e); }
+static bool an_auth_in_transaction(const an_db *db) { (void)db; return an_data_open(&an_db_main) != NULL; }
+static bool an_auth_command(an_db *db, const an_query *q, an_db_rows *rows, int64_t *changed, an_db_error *e) { (void)db; return an_data_command(&an_db_main, q, rows, AN_DB_MAX_ROWS, changed, e); }
+static bool an_auth_db_insert(an_db *db, const an_db_table *t, int n, const int *fields, const an_db_value *values, an_db_rows *row, an_db_error *e) { (void)db; return an_data_add(&an_db_main, t, n, fields, values, row, e); }
 #else
 static bool an_auth_in_transaction(const an_db *db) { return db->in_transaction; }
 static bool an_auth_command(an_db *db, const an_query *q, an_db_rows *rows, int64_t *changed, an_db_error *e) { return rows ? an_db_all(db, q, rows, e) : an_db_run(db, q, changed, e); }

@@ -1,0 +1,2 @@
+// expect: A database is made with `let`
+var other = Database("sqlite:b.db")

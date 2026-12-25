@@ -1,0 +1,13 @@
+// expect: The table `things` is not in `db`
+let oldShop = Database("sqlite:old.db")
+class Old {
+  id: int
+  title: string
+}
+table things of Old in oldShop { id: auto }
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+async fn f(): [Old] fails { return try await db.all<Old>(sql"select * from things") }

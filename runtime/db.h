@@ -594,6 +594,7 @@ typedef struct {
   char host[256], user[256], password[1024], name[256], ca[1024];
   int port;
   bool local;      // this computer, so TLS is not needed
+  bool existing;   // SQLite only: the file must be there, and keeps its form
 } an_db_address;
 
 static void an_db_wipe(void *p, size_t len) {
@@ -777,12 +778,13 @@ static void an_db_close(an_db *db) {
   free(db);
 }
 
-// Opens a connection, or gives NULL. `password` may be NULL.
-static an_db *an_db_open(const an_str *url, const an_str *password, an_db_error *e) {
+// Opens a connection, or gives NULL. `password` may be NULL. `existing`: never makes or changes a SQLite file.
+static an_db *an_db_open_as(const an_str *url, const an_str *password, bool existing, an_db_error *e) {
   static const an_db_driver *const drivers[] = {&an_sqlite_driver, &an_mysql_driver, &an_postgres_driver};
   an_db_address a;
   an_db *db = NULL;
   if (an_db_parse_address(url, password, &a, e)) {
+    a.existing = existing;
     db = an_db_zeroed(1, sizeof *db);
     db->kind = a.kind;
     db->driver = drivers[a.kind];
@@ -801,6 +803,8 @@ static an_db *an_db_open(const an_str *url, const an_str *password, an_db_error 
   an_db_wipe(&a, sizeof a);
   return db;
 }
+
+static an_db *an_db_open(const an_str *url, const an_str *password, an_db_error *e) { return an_db_open_as(url, password, false, e); }
 
 #ifndef _WIN32
 static an_str *an_db_env(const char *name) {

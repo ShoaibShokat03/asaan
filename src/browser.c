@@ -204,6 +204,8 @@ static Js type_name(Type *t, Loc loc) {
       for (int i = 0; i < program->class_count; i++) has_child |= program->classes[i]->parent == t->class;
       if (t->class == &pdf_class) return cannot_send(loc, t, ". Make it in an `api`, and send it with: try sendPdf(doc)"), "an.nothing";
       if (t->class == &run_class) return cannot_send(loc, t, ". Send the parts that you need, like: result.text"), "an.nothing";
+      if (t->class == &database_class) return cannot_send(loc, t, ". Use it in a `server fn` or an `api`, and send the rows"), "an.nothing";
+      if (t->class == &status_class) return cannot_send(loc, t, ". Send the parts that you need, like: status.isConnected"), "an.nothing";
       if (t->class->is_handle) return cannot_send(loc, t, ", because it is a handle of C code"), "an.nothing";
       if (t->class == &json_class) return cannot_send(loc, t, ". Send the parts that you need, like: data[\"name\"].text"), "an.nothing";
       if (t->class == &picture_class) return cannot_send(loc, t, ". Save it in the folder `public`, and send its address"), "an.nothing";
@@ -1130,7 +1132,7 @@ static Js value_of(Node *n) {
     case N_LOG: return cannot(n, "`log`");
     case N_SERVER: return strcmp(n->name, "set_language") ? cannot(n, "This") : text_format("an.chooseLanguage(%s)", value(n->items[0]));
     case N_QUEUE: return cannot(n, text_format("The job `%s`", n->fn->name));
-    case N_DB: return cannot(n, "The database");
+    case N_DB: case N_DATABASE: return cannot(n, "The database");
     case N_AUTH: return cannot(n, "`auth`");
     case N_FILE: return cannot(n, "`file`");
     case N_JSON: return cannot(n, "`json`");

@@ -628,7 +628,7 @@ static void set(Node *n) {
 // Can this be worked out without running other code of the program?
 static bool is_simple(const Node *n) {
   switch (n->kind) {
-    case N_INT: case N_FLOAT: case N_BOOL: case N_TEXT: case N_NAME: case N_TEMP: return true;
+    case N_INT: case N_FLOAT: case N_BOOL: case N_TEXT: case N_NAME: case N_TEMP: case N_DATABASE: return true;
     case N_NEGATE: case N_NOT: case N_FIELD: case N_CONVERT: return is_simple(n->a);
     case N_BINARY: return is_simple(n->a) && is_simple(n->b);
     case N_METHOD: return n->arg_count == 0 && !n->fn && n->a && is_simple(n->a);
@@ -1629,6 +1629,7 @@ static Value value(Node *n) {
     case N_INDEX: return read_index(n, false);
     case N_HTML: return html(n);
     case N_DB: return call_db(n);
+    case N_DATABASE: return (Value){n->op ? text_format("(an_head *)&an_base%d", n->op) : "(an_head *)&an_db_main", STABLE};
     case N_AUTH: return call_auth(n);
     case N_FILE: return call_file(n);
     case N_ALL: return call_all(n);
@@ -2016,6 +2017,21 @@ static void route_list(void) {
   EMIT("\n};\n");
 }
 
+static void connect_values(Default *const *connect) {
+  for (int i = 0; i < 7; i++) {
+    const Default *d = connect[i];
+    if (!d) EMIT(", NULL"); else EMIT(d->type == &type_int ? ", an_db_int_text(d%d())" : ", d%d()", d->id);
+  }
+  EMIT(");\n");
+}
+
+// How many tables a database has. In tests, the tables of `db` are in every database, because a function can use them there.
+static int tables_in(int base, bool is_test) {
+  int count = 0;
+  for (int i = 0; i < program->table_count; i++) count += program->tables[i]->base == base || (is_test && !program->tables[i]->base);
+  return count;
+}
+
 static void start_program(bool is_test) {
   if (file_count > 1) {
     EMIT("\nstatic const char *const files[] = {");
@@ -2037,13 +2053,16 @@ static void start_program(bool is_test) {
   }
   if (program->connect[0] && !is_test) { // tests have their own empty database
     EMIT("an_data_from_code(%d", place_of(program->connect_loc.pos));
-    for (int i = 0; i < 7; i++) {
-      const Default *d = program->connect[i];
-      if (!d) EMIT(", NULL"); else EMIT(d->type == &type_int ? ", an_db_int_text(d%d())" : ", d%d()", d->id);
-    }
-    EMIT(");\n");
+    connect_values(program->connect);
   }
-  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", program->table_count || program->job_count || program->hook_count ? "tables" : "NULL", program->table_count + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
+  for (int i = 0; i < program->database_count; i++) {
+    if (is_test) EMIT("an_database_test(&an_base%d, tables%d, %d);\n", i + 1, i + 1, tables_in(i + 1, true));
+    else {
+      EMIT("an_database_start(&an_base%d, %d", i + 1, place_of(program->databases[i].loc.pos));
+      connect_values(program->databases[i].connect);
+    }
+  }
+  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", tables_in(0, false) || program->job_count || program->hook_count ? "tables" : "NULL", tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_login) start_login();
 }
@@ -2275,6 +2294,8 @@ static void number_classes(void) {
   run_class.id = p->class_count + 104;
   run_class.family = run_class.next_member = NULL;
   run_class.members = &run_class;
+  Class *const ready[] = {&database_class, &status_class};
+  for (int i = 0; i < 2; i++) ready[i]->id = p->class_count + 105 + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
   json_class.id = p->class_count + 101;
   json_class.family = json_class.next_member = NULL;
   json_class.members = &json_class;
@@ -2427,12 +2448,19 @@ void generate(Program *p, Mode mode, Buf *result) {
   }
   if (p->code_count) EMIT("\n};\n");
   for (int i = 0; i < p->table_count; i++) describe_table(p->tables[i]);
-  if (p->table_count || p->job_count || p->hook_count) {
+  if (tables_in(0, false) || p->job_count || p->hook_count) {
     EMIT("static const an_db_table *const tables[] = {");
-    for (int i = 0; i < p->table_count; i++) EMIT("&table%d, ", i);
+    for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->base) EMIT("&table%d, ", i);
     if (p->job_count) EMIT("&an_queue_table, ");
     if (p->hook_count) EMIT("&an_webhook_table");
     EMIT("};\n");
+  }
+  for (int i = 0; i < p->database_count; i++) {
+    EMIT("static an_database an_base%d = {.head = {.count = -1}, .name = \"%s\", .most = 1};\n", i + 1, p->databases[i].name);
+    if (mode != MODE_TEST) continue;
+    EMIT("static const an_db_table *const tables%d[] = {", i + 1);
+    for (int k = 0; k < p->table_count; k++) if (!p->tables[k]->base || p->tables[k]->base == i + 1) EMIT("&table%d, ", p->tables[k]->id);
+    EMIT("NULL};\n");
   }
   out = &body;
 
@@ -2448,6 +2476,8 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
   if (picture_class.type->id) class_struct(&structs, &picture_class);
   if (run_class.type->id) class_struct(&structs, &run_class);
+  if (database_class.type->id) class_struct(&structs, &database_class);
+  if (status_class.type->id) class_struct(&structs, &status_class);
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);

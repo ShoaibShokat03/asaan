@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.8.0"
+#define LANG_VERSION "0.8.1"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -287,7 +287,8 @@ typedef enum {
   N_SLEEP,      // sleep(ms)
   N_HTTP,       // http.get, http.post and others; `name` says which. args in the order of HttpInput; `value` is NULL when not given. flag: the server is written in the code
   N_AUTH,       // auth.check(...) and others. op: AuthCall
-  N_DB,         // db.all<declared>(...) and others. op: DbCall. db.transaction: b is its block
+  N_DATABASE,   // a database as a value. op: its number, and 0 is `db`
+  N_DB,         // db.all<declared>(...) and others. op: DbCall. db.transaction: b is its block. c: the database, or NULL for `db`
   N_ANSWER,     // the value of `return` in an api that gives `json`. a: the value, or objects and lists with values
   N_SERVER,     // status(404), cookie.get("a") and others. items: the inputs. See server_check.h
   N_LIBRARY,    // a.name(args), with `lib`. a: NULL for a group, such as math.round(x). The inputs are complete
@@ -326,7 +327,7 @@ typedef enum {
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
-typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_VERSION, DB_TRANSACTION } DbCall;
+typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
 
 typedef enum {
   M_NONE, M_PARSE,
@@ -584,7 +585,8 @@ typedef struct {
 struct Table {
   const char *name;
   Loc loc;
-  Name class_name;
+  Name class_name, base_name; // base_name: after `in`, or empty
+  int base; // the number of its database. 0 is `db`
   Class *class; // NULL when there is a mistake
   TableField *fields; // after check: one for each field of the class, in the same order
   int field_count;
@@ -739,6 +741,8 @@ typedef struct {
   int theme_count;
   Default *connect[7]; // db.connect(...): the kind or address, host, port, user, password, name, ca. NULL: not given
   Loc connect_loc; // len 0: there is none
+  struct { const char *name; Loc loc; Default *connect[7]; } *databases; // let oldShop = Database(...), with the same values. Number 1 is the first
+  int database_count, database_cap;
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
   Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
@@ -778,6 +782,7 @@ extern Class error_class; // what `catch err` gives
 extern Class upload_class; // a file from a visitor
 extern Class reply_class; // what `http.get` gives
 extern Class pdf_class;   // what `Pdf("title")` makes
+extern Class database_class, status_class; // Database(...), and what its `status` gives
 extern Class run_class;   // what `program.run` gives
 extern Class json_class;  // what `json.read` gives
 extern Class picture_class; // what `image.read` gives
@@ -840,7 +845,7 @@ Type *asked_type(const Node *n, const char *name); // what the first function th
 void check_bind(Node *n, Type *want);
 char *column_name(const char *field); // passwordHash becomes password_hash
 // Finds wrong names of tables and columns in a complete sql"..." (sql.c). `condition`: only a part, about this table.
-void check_sql_names(const Program *program, const Node *sql, const Table *condition);
+void check_sql_names(const Program *program, const Node *sql, const Table *condition, int base); // base: the number of the database, or -1
 void check_css(Node *n, bool *is_number); // is_number[i]: the value i has a unit, such as px
 void check_js(Node *n);
 const char *add_code_file(const char *text, const char *ending); // gives its name: a hash

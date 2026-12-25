@@ -117,6 +117,7 @@ static void check_statement(Node *n);
 static void check_guard(Node *guard);
 static Type *check_with(Node *n);
 static Type *check_taken(Node *n, Type *t);
+#define DATABASE_HELP "Write it at the top of a file, outside of { }: let oldShop = Database(\"mysql\", host: env(\"OLD_HOST\"), user: env(\"OLD_USER\"), password: env(\"OLD_PASSWORD\"), name: \"shop\")"
 static const Constant *find_constant(const char *name);
 static Type *use_constant(const Constant *found, Node *n, Type *want);
 static const char *given_names(Type **given, int count);
@@ -2114,6 +2115,11 @@ static Type *check_call(Node *n) {
   }
   if (!strcmp(n->name, "env")) return check_env(n);
   if (!strcmp(n->name, "Pdf")) return check_pdf_new(n);
+  if (!strcmp(n->name, "Database")) {
+    check_args_only(n);
+    error_at(n->loc, DATABASE_HELP, "A `Database` cannot be made inside a function, because every visit would connect again");
+    return database_class.type;
+  }
   if (is_server) return check_server(n, NULL);
   if (!strcmp(n->name, "json") && is_in(false)) {
     error_at(n->loc, "Write only the object, with the result type `json`: api GET \"/test\" (): json allow public { return { \"text\": \"hello\" } }", "`json(...)` is not needed. Write `return { ... }`");
@@ -2331,7 +2337,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2683,7 +2689,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -3002,6 +3008,7 @@ static Type *check_class_member(Node *n, Class *c) {
 
 #include "check_more.h"
 #include "pdf_check.h"
+static Type *check_db(Node *n, Type *want, Node *base);
 
 // int.parse, Payment.cash and other names that are not values themselves.
 // sendWelcome.add("ali@example.com")
@@ -3025,7 +3032,7 @@ static Type *check_named_member(Node *n, Type *want) {
   Enum *e = find_enum(name);
   if (is_group_here(name)) return check_group(n, want);
   if (is_more_group(name)) return check_more(n);
-  if (!strcmp(name, "db")) return check_db(n, want);
+  if (!strcmp(name, "db")) return check_db(n, want, NULL);
   if (!strcmp(name, "file")) return check_file(n);
   if (!strcmp(name, "auth")) return check_auth(n);
   if (!strcmp(name, "json")) return check_json(n);
@@ -3129,6 +3136,12 @@ static Type *check_member(Node *n, Type *want) {
   if (is_union(t)) {
     needs_one_type(a);
     t = &type_error;
+  }
+  if (t->kind == TY_CLASS && t->class == &database_class) return check_db(n, want, a);
+  if (n->kind == N_METHOD && n->declared && !has_error(t) && strcmp(n->name, "json")) {
+    check_args_only(n);
+    error_at(n->loc, "Remove the part between `<` and `>`.", "`%s` needs no type, because `%s` is not a database", n->name, source_of(a));
+    return &type_error;
   }
   if (t->kind == TY_CLASS) return check_class_member(n, t->class);
   if (t->kind == TY_ENUM && find_enum_fn(t->choices, n->name)) return call_member(n, find_enum_fn(t->choices, n->name), a);
@@ -3295,6 +3308,7 @@ static Type *check_name(Node *n, Type *want) {
     for (int i = 0; i < fn->input_count; i++) inputs[i] = fn->inputs[i].type;
     return fn->is_async ? async_fn_type(inputs, fn->input_count, fn->result, fn->fails) : fn_type(inputs, fn->input_count, fn->result, fn->fails);
   }
+  if (!strcmp(n->name, "db")) return n->op = 0, database_value(n);
   if (!is_new_mistake(n->name)) return &type_error;
   for (int i = 0; i < program->shared_count; i++)
     if (!strcmp(program->shared[i]->name, n->name)) return error_at(n->loc, "It lives in the browser. Give its value to the server as an input of a `server fn`.", "The `state` `%s` can only be used in a `page` or `view`", n->name), &type_error;
@@ -3305,7 +3319,6 @@ static Type *check_name(Node *n, Type *want) {
   else if (find_global(n->name) && find_global(n->name)->alias) error_at(n->loc, NULL, "`%s` is a type, not a value", n->name);
   else if (find_class(n->name)) error_at(n->loc, text_format("To make an object, write: %s(...)", n->name), "`%s` is a class, not a value", n->name);
   else if (e) error_at(n->loc, text_format("Pick one of its choices, like: %s.%s", n->name, e->choices[0].name), "`%s` is an enum, not a value", n->name);
-  else if (!strcmp(n->name, "db")) error_at(n->loc, DB_HELP, "`db` is not a value");
   else if (!strcmp(n->name, "file")) error_at(n->loc, "Write it like: try await file.read(path)", "`file` is not a value");
   else if (!strcmp(n->name, "http")) error_at(n->loc, "Write it like: try await http.get(url)", "`http` is not a value");
   else if (!strcmp(n->name, "json")) error_at(n->loc, "Write it like: json.text(value)", "`json` is not a value");
@@ -3347,6 +3360,7 @@ static Type *check_value(Node *n, Type *want) {
     case N_NULL: t = &type_null; break;
     case N_TEXT: t = &type_string; break;
     case N_TEMP: t = n->type; break;
+    case N_DATABASE: t = database_value(n); break;
     case N_STRING:
       for (int i = 0; i < n->item_count; i++) check_needed(n->items[i], NULL), require_text(n->items[i]);
       t = &type_string;
@@ -3418,7 +3432,8 @@ static void check_set(Node *n) {
   if (place->kind == N_NAME) {
     Var *var = place->var = find_var(place->name);
     if (!var && find_constant(place->name)) {
-      error_at(place->loc, "Use a `var` inside a function for a value that changes.", "`%s` is a constant, so it cannot change", place->name);
+      bool base = find_constant(place->name)->value->kind == N_DATABASE;
+      error_at(place->loc, base ? "Use a new variable: let shop = ..." : "Use a `var` inside a function for a value that changes.", "`%s` is a %s, so it cannot change", place->name, base ? "database" : "constant");
       check_value(n->a, NULL);
       return;
     }
@@ -3548,7 +3563,7 @@ static bool does_something(const Node *n) {
     case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
     case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
-    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM && n->op != DB_VERSION;
+    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
     case N_SERVER: return n->type->kind == TY_NOTHING;
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
@@ -4127,7 +4142,7 @@ static void add_global(Global g) {
   here = g.file = file_of(g.loc.pos);
   Global *old = find_global(g.name);
   if (is_taken) error_at(g.loc, "Choose another name.", "`%s` is already part of the language", g.name);
-  else if (old) error_at(g.loc, "Choose another name.", "%s `%s` already exists on %s", old->fn ? "The function" : old->class ? "The class" : old->constant ? "The constant" : old->alias ? "The type" : "The enum", g.name, line_text(old->loc.pos));
+  else if (old) error_at(g.loc, "Choose another name.", "%s `%s` already exists on %s", old->fn ? "The function" : old->class ? "The class" : old->constant ? (old->constant->value->kind == N_DATABASE ? "The database" : "The constant") : old->alias ? "The type" : "The enum", g.name, line_text(old->loc.pos));
   if (is_taken || old) return;
   unsigned place = hash_text(g.name) % TABLE_SIZE;
   Global *copy = mem(sizeof *copy);
@@ -4187,7 +4202,7 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class == &picture_class || t->class == &pdf_class))) return t;
+  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
   if (is_union(t) && !apart_in_json(t)) return t;
   t->visiting = true;
@@ -4356,6 +4371,7 @@ static void check_type_names(void) {
   start_picture_class();
   start_pdf_class();
   start_run_class();
+  start_database_classes();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
   for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
   for (int i = 0; i < p->view_count; i++) add_global((Global){.name = p->views[i]->name, .loc = p->views[i]->loc, .fn = p->views[i]});

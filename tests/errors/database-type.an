@@ -1,0 +1,13 @@
+// expect: `count` needs no type, because `a` is not a database
+let oldShop = Database("sqlite:old.db")
+class Old {
+  id: int
+  title: string
+}
+table things of Old in oldShop { id: auto }
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+fn f(a: [int]) { let _x = a.count<Note>(1) }

@@ -1,0 +1,19 @@
+// expect: The database only works on the server
+let oldShop = Database("sqlite:old.db")
+class Old {
+  id: int
+  title: string
+}
+table things of Old in oldShop { id: auto }
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+page "/" () allow public {
+  state open = false
+  button("a", onClick: async () => {
+    let s = await oldShop.status()
+    open = s.isConnected
+  })
+}

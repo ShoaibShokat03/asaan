@@ -58,7 +58,7 @@ static void *an_login_of_email(const an_str *email, int line) {
     pieces[i] = an_db_finish(&b);
   }
   an_db_value values[] = {an_db_text(typed), an_db_text(small), an_db_text(typed)};
-  void *user = an_data_one(an_login_users.type, NULL, &(an_query){3, pieces, values, 0}, NULL, line);
+  void *user = an_data_one(&an_db_main, an_login_users.type, NULL, &(an_query){3, pieces, values, 0}, NULL, line);
   for (int i = 0; i < 4; i++) an_release(pieces[i]);
   an_release(typed);
   an_release(small);

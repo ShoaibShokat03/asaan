@@ -1,0 +1,20 @@
+// expect: a database only knows its own tables
+let oldShop = Database("sqlite:old.db")
+class Old {
+  id: int
+  title: string
+}
+table things of Old in oldShop { id: auto }
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+class A {
+  id: int
+  noteId: int
+}
+table aa of A in oldShop {
+  id: auto
+  noteId: references notes
+}

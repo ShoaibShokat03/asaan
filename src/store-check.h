@@ -70,6 +70,7 @@ static int field_place(const Class *c, const char *name) {
   return k;
 }
 
+#include "database_check.h"
 #include "check_login.h"
 
 // The named values of db.insert and db.update, from argument `first` on.
@@ -151,10 +152,15 @@ static void check_command(const Node *n, Node *sql, const Table *condition) {
     }
   }
   if (!n->flag) check_owner(n, sql, condition);
-  if (!(current && current->is_change)) check_sql_names(program, sql, condition); // a change is about old tables
+  if (!(current && current->is_change)) check_sql_names(program, sql, condition, database_number(n->c)); // a change is about old tables
 }
 
 static bool needs_table(Node *n, const Class *c) {
+  int base = database_number(n->c);
+  if (n->table && n->table->base && base >= 0 && base != n->table->base) {
+    const char *right = database_name(n->table->base);
+    error_at(n->loc, text_format("Write: %s.%s<%s>(...)", right, n->name, c->name), "The table `%s` is in `%s`, not in `%s`", n->table->name, right, database_name(base));
+  }
   if (n->table) return true;
   error_at(n->loc, text_format("Add a table: table notes of %s { id: auto }", c->name), "`%s` has no table", c->name);
   return false;
@@ -250,7 +256,7 @@ static void check_total(Node *n, Class *c) {
 }
 
 // try await db.transaction { ... }. Everything in it is saved, or nothing. The last line can give a value.
-static Type *check_transaction(Node *n, Type *want) {
+static Type *check_transaction(Node *n, Type *want, Node *base) {
   if (!n->b) {
     check_args_only(n);
     if (awaited == n) awaited = NULL;
@@ -259,11 +265,13 @@ static Type *check_transaction(Node *n, Type *want) {
     return &type_error;
   }
   program->uses_db = uses_web = true;
-  takes_time(n, "db.transaction");
-  can_fail(n, "`db.transaction`");
+  const char *name = text_format("%s.transaction", base ? source_of(base) : "db");
+  takes_time(n, name);
+  can_fail(n, text_format("`%s`", name));
   n->kind = N_DB;
   n->op = DB_TRANSACTION;
   n->a = NULL;
+  n->c = base;
   const Fn *outer = in_transaction;
   Handler outer_handler = handler;
   Node *outer_loop = current_loop, *outer_awaited = awaited, *block = n->b;
@@ -295,27 +303,30 @@ static Type *check_transaction(Node *n, Type *want) {
   return type;
 }
 
-static Type *check_db(Node *n, Type *want) {
-  static const char *const calls[] = {NULL, "all", "one", "run", "insert", "update", "delete", "count", "sum", "backup", "version"};
-  if (n->kind == N_METHOD && !strcmp(n->name, "kind") && !n->declared) return program->uses_db = uses_web = true, check_server(n, "db");
-  int call = n->kind == N_METHOD && !n->flag ? DB_VERSION : DB_NONE;
-  if (call && !strcmp(n->name, "transaction") && !n->declared) return check_transaction(n, want);
+// `base`: the database before the point, or NULL for `db`.
+static Type *check_db(Node *n, Type *want, Node *base) {
+  static const char *const calls[] = {NULL, "all", "one", "run", "insert", "update", "delete", "count", "sum", "backup", "version", "status", "kind"};
+  if (!base && n->kind == N_METHOD && !strcmp(n->name, "kind") && !n->declared) return program->uses_db = uses_web = true, check_server(n, "db");
+  int call = n->kind == N_METHOD && !n->flag ? DB_KIND : DB_NONE;
+  if (call && !strcmp(n->name, "transaction") && !n->declared) return check_transaction(n, want, base);
   while (call && strcmp(calls[call], n->name)) call--;
   if (!call && !strcmp(n->name, "connect")) {
     check_args_only(n);
+    if (base) return error_at(n->loc2, NULL, "A `Database` connects by itself, when it is used for the first time"), &type_error;
     error_at(n->loc2, "Write it on a line of its own, outside of { }, in the main file. It connects when the program starts.", "`db.connect` cannot be inside a function");
     return &type_error;
   }
   if (!call) {
     check_args_only(n);
-    error_at(n->loc2, "`db` has: connect, all, one, run, insert, update, delete, count, sum, transaction, backup, kind and version.", "`db` has nothing called `%s`", n->name);
+    bool wrong = n->kind == N_FIELD && (!strcmp(n->name, "kind") || !strcmp(n->name, "status") || !strcmp(n->name, "version"));
+    error_at(n->loc2, wrong ? text_format("Write it with ( ): %s.%s()", base ? source_of(base) : "db", n->name) : text_format("It has: %sall, one, run, insert, update, delete, count, sum, transaction, backup, status, kind and version.", base ? "" : "connect, "), wrong ? "`%s%s` is not used correctly" : "`%s` has nothing called `%s`", wrong ? "" : base ? source_of(base) : "db", n->name);
     return &type_error;
   }
   program->uses_db = uses_web = true;
   n->op = call;
-  n->flag = call != DB_INSERT && call != DB_BACKUP && call != DB_VERSION && take_any_user(n); // from here on: the rows of everyone may be used
+  n->flag = call != DB_INSERT && call < DB_BACKUP && take_any_user(n); // from here on: the rows of everyone may be used
   Type *t = n->declared;
-  bool typed = call != DB_RUN && call != DB_BACKUP && call != DB_VERSION, right = !typed ? !t : t && t->kind == TY_CLASS;
+  bool typed = call != DB_RUN && call < DB_BACKUP, right = !typed ? !t : t && t->kind == TY_CLASS;
   if (!right && !(t && has_error(t)))
     error_at(n->loc, call == DB_RUN ? "Write it like: try await db.run(sql\"delete from notes where id = {id}\")" : !typed ? "Remove the part between `<` and `>`." : text_format("Write it like: db.%s<Note>(...)", n->name),
              !typed ? "`db.%s` needs no type" : "`db.%s` needs the name of a class between `<` and `>`", n->name);
@@ -328,11 +339,13 @@ static Type *check_db(Node *n, Type *want) {
     fail_seen = true;
     return &type_error;
   }
-  takes_time(n, t ? text_format("db.%s<%s>", n->name, t->name) : text_format("db.%s", n->name));
+  const char *name = text_format("%s.%s", base ? source_of(base) : "db", n->name);
+  if (call != DB_KIND) takes_time(n, t ? text_format("%s<%s>", name, t->name) : name);
   n->kind = N_DB;
   n->a = NULL;
+  n->c = base;
   n->table = t ? find_table_of(t->class) : NULL;
-  Type *result = call == DB_ALL ? list_of(t) : call == DB_ONE ? optional_of(t) : call == DB_INSERT ? t : typed ? &type_int : call == DB_VERSION ? &type_string : &type_nothing;
+  Type *result = call == DB_ALL ? list_of(t) : call == DB_ONE ? optional_of(t) : call == DB_INSERT ? t : typed ? &type_int : call == DB_VERSION || call == DB_KIND ? &type_string : call == DB_STATUS ? status_class.type : &type_nothing;
   switch (call) {
     case DB_ALL: check_all_rows(n, t->class); break;
     case DB_ONE:
@@ -359,8 +372,8 @@ static Type *check_db(Node *n, Type *want) {
       check_total(n, t->class);
       if (call == DB_SUM) result = n->declared == t ? &type_error : n->declared;
       break;
-    case DB_VERSION:
-      if (n->arg_count) check_args_only(n), error_at(n->loc, "Write it like: try await db.version()", "`db.version` takes no values");
+    case DB_VERSION: case DB_STATUS: case DB_KIND:
+      if (n->arg_count) check_args_only(n), error_at(n->loc, text_format("Write it like: %s%s()", call == DB_VERSION ? "try await " : call == DB_STATUS ? "await " : "", name), "`%s` takes no values", name);
       break;
     case DB_BACKUP:
       uses_std = true;
@@ -382,6 +395,6 @@ static Type *check_db(Node *n, Type *want) {
         error_at(sql->loc, "Add the rows, like: where id = {id}. If you really want all rows, write: where 1 = 1", "This would %s every row of the table", deletes ? "delete" : "change");
     }
   }
-  can_fail(n, text_format("`db.%s`", n->name));
+  if (call != DB_STATUS && call != DB_KIND) can_fail(n, text_format("`%s`", name));
   return result;
 }

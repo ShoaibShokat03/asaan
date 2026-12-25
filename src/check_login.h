@@ -15,6 +15,7 @@ static bool need_users(Loc loc) {
     for (int k = 0; k < t->field_count; k++)
       if (t->fields[k].is_auto && fits_database(c, t->class_name.loc)) t->class = c, program->users = t;
   }
+  if (program->users && program->users->base_name.name) return error_at(program->users->base_name.loc, "Remove `in` and the name after it.", "Logins need the table of `User` in the main database"), false;
   if (!program->users) return error_at(loc, help, "This needs a class called `User` with a table, to know who can sign in"), false;
   return uses_login = uses_web = uses_std = program->uses_db = true;
 }

@@ -122,7 +122,7 @@ if ($LASTEXITCODE) { $failed++ }
 
 if ($FuzzSeconds) {
   gcc -std=gnu11 -O1 -fsanitize=undefined -fsanitize-trap=undefined '-Wl,--stack,67108864' -o build\fuzz.exe tests\fuzz.c (Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c, learn.c | ForEach-Object { "src\$($_.Name)" })
-  $programs = @(Get-ChildItem tests\run -Filter *.an | Where-Object Name -ne 'decimals-random.an' | ForEach-Object FullName) + @(Get-ChildItem samples\0[2-5]*.an, tests\site\site.an, tests\server\server.an, tests\server\files.an, tests\login\site.an, tests\pages\site\site.an, samples\15-shop-website.an, samples\12-private-notes.an, tests\checks\database.an, tests\checks\store.an, tests\store\changes.an, samples\14-shop.an, tests\look\look.an, samples\08-counter.an, tests\screens\app.an | ForEach-Object FullName)
+  $programs = @(Get-ChildItem tests\run -Filter *.an | Where-Object Name -ne 'decimals-random.an' | ForEach-Object FullName) + @(Get-ChildItem samples\0[2-5]*.an, tests\site\site.an, tests\server\server.an, tests\server\files.an, tests\login\site.an, tests\pages\site\site.an, samples\15-shop-website.an, samples\12-private-notes.an, tests\checks\database.an, tests\checks\store.an, tests\store\changes.an, tests\store\databases.an, samples\14-shop.an, tests\look\look.an, samples\08-counter.an, tests\screens\app.an | ForEach-Object FullName)
   $seed = Get-Random
   & .\build\fuzz.exe $FuzzSeconds $seed $programs
   if ($LASTEXITCODE) { "FAIL fuzz (exit $LASTEXITCODE). Seed $seed. The program should be in build\fuzz-last.an"; $failed++ }

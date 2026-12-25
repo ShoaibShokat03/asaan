@@ -10,7 +10,7 @@ static bool writer_done;
 
 static void run(const char *sql, int64_t n) {
   an_str *a = an_from_c(sql), *b = an_from_c("");
-  an_data_run(&(an_query){1, (an_str *[]){a, b}, (an_db_value[]){an_db_int(n)}, 0}, 1);
+  an_data_run(&an_db_main, &(an_query){1, (an_str *[]){a, b}, (an_db_value[]){an_db_int(n)}, 0}, 1);
   an_release(a), an_release(b);
   if (an_failure) printf("  problem: %.*s\n", (int)an_failure->len, an_failure->data), an_release(an_take_failure()), failures++;
 }
@@ -29,19 +29,19 @@ static bool child(void *data) { run("insert into t select ", *(int *)data); retu
 // 0: saved. 1: stops with a mistake in the block. 2: a block in a block, with two children. 3: undone.
 static bool visitor(void *data) {
   int kind = (int)(intptr_t)data % 4;
-  an_data_begin(1);
+  an_data_begin(&an_db_main, 1);
   if (an_failure) { printf("  problem: %.*s\n", (int)an_failure->len, an_failure->data); failures++; an_release(an_take_failure()); return false; }
   run("insert into t select ", kind);
   an_sleep(3);
   if (kind == 1) an_stop(1, "a mistake");
   if (kind == 2) {
     int two = 2;
-    an_data_begin(1);
+    an_data_begin(&an_db_main, 1);
     an_job jobs[] = {{child, &two, 0}, {child, &two, 0}};
     CHECK(an_all(2, jobs) == -1);
-    an_data_commit(1);
+    an_data_commit(&an_db_main, 1);
   }
-  if (kind == 3) an_data_undo(); else an_data_commit(1);
+  if (kind == 3) an_data_undo(&an_db_main); else an_data_commit(&an_db_main, 1);
   CHECK(!an_failure);
   return true;
 }
@@ -49,10 +49,10 @@ static void visitor_done(an_root *r, void *data) { (void)data; stopped += r->sto
 
 static bool writer(void *data) {
   (void)data;
-  an_data_begin(1);
+  an_data_begin(&an_db_main, 1);
   run("insert into t select ", 9);
   an_sleep(400);
-  an_data_commit(1);
+  an_data_commit(&an_db_main, 1);
   writer_done = true;
   return true;
 }

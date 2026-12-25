@@ -1,0 +1,13 @@
+// expect: `oldShop` is a database, so it cannot change
+let oldShop = Database("sqlite:old.db")
+class Old {
+  id: int
+  title: string
+}
+table things of Old in oldShop { id: auto }
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+fn f() { oldShop = db }

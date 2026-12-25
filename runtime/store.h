@@ -15,8 +15,10 @@
 // thing at a time: it belongs to one command, or to the task with the open transaction and its children.
 // Everything a worker writes is in the seat and not on the stack of the task, which can stop meanwhile.
 
+typedef struct an_database an_database;
 typedef struct {
   an_db *db;
+  an_database *base;
   int depth;  // how many `db.transaction` blocks are open. The inner ones join the first one
   bool busy, starting, writing;
   void *task; // that opened the transaction
@@ -25,28 +27,42 @@ typedef struct {
 } an_data_seat;
 
 #define AN_DATA_SEATS 4 // fewer than the workers, so that a waiting `begin` cannot keep a `commit` from running
-static an_data_seat an_data_seats[AN_DATA_SEATS];
-static int an_data_most = 1; // a database in memory has only one connection
-static an_str *an_data_url, *an_data_password; // to connect again. They do not belong to a request
-static an_db_kind an_data_kind;
+
+// One database: `db`, or one that the program made with Database(...). It lives as long as the program.
+struct an_database {
+  an_head head;     // a value of the program can point to it. It is never freed
+  const char *name; // of its variable. NULL: this is `db`
+  an_data_seat seats[AN_DATA_SEATS];
+  int most;                 // a database in memory has only one connection
+  an_str *url, *password;   // to connect again. They do not belong to a request
+  an_db_kind kind;
+  char host[256], user[256], place[1024]; // for `status`. Never the password
+  int port;
+  an_database *next;
+};
+static an_database an_db_main = {.head = {.count = -1}, .most = 1};
+static an_database *an_data_at = &an_db_main; // the one that is used when nothing else is said. Only another one while the tables of a test are made
+#define an_data_seats (an_db_main.seats)
 #define an_data (an_data_seats[0].db)
+#define an_data_kind (an_db_main.kind)
+#define AN_EACH_DATABASE(b) for (an_database *b = &an_db_main; b; b = b->next)
 
 // The connection with the open transaction of this task, or NULL.
-static an_data_seat *an_data_open(void) {
+static an_data_seat *an_data_open(an_database *b) {
 #ifdef AN_TASK_H
   if (an_task_now) {
-    for (int i = 0; i < an_data_most; i++)
-      for (an_task *t = an_task_now; t && an_data_seats[i].depth; t = t->parent) if (an_data_seats[i].task == t) return &an_data_seats[i];
+    for (int i = 0; i < b->most; i++)
+      for (an_task *t = an_task_now; t && b->seats[i].depth; t = t->parent) if (b->seats[i].task == t) return &b->seats[i];
     return NULL;
   }
 #endif
-  return an_data_seats[0].depth ? &an_data_seats[0] : NULL;
+  return b->seats[0].depth ? &b->seats[0] : NULL;
 }
 
 static void an_data_connect(void *data) {
   an_data_seat *s = data;
   an_db_close(s->db);
-  s->db = an_db_open(an_data_url, an_data_password, &s->error);
+  s->db = an_db_open_as(s->base->url, s->base->password, s->base->name != NULL, &s->error);
 }
 
 // The command has ended, or its task was stopped.
@@ -80,31 +96,32 @@ static void an_data_forget(void (*run)(void *)) {
 // Only commands on a seat go to a worker. The connection is the first part of every kind of `data`.
 #ifdef AN_TASK_H
 static void an_data_away(void (*run)(void *), void *data) {
-  for (int i = 0; i < an_data_most; i++) if (an_data_seats[i].busy && (*(an_db **)data == an_data_seats[i].db || data == &an_data_seats[i])) { an_off_thread(run, data); return; }
+  AN_EACH_DATABASE(b) for (int i = 0; i < b->most; i++) if (b->seats[i].busy && (*(an_db **)data == b->seats[i].db || data == &b->seats[i])) { an_off_thread(run, data); return; }
   run(data);
 }
 #endif
 
 // Waits for a connection. Never NULL, but after a problem `db` can be NULL, with the reason in `error`.
 // SQLite lets one connection write at a time. The next writer waits here, and leaves the others for reading.
-static an_data_seat *an_data_take(bool writes) {
-  an_data_seat *s = an_data_open();
+static an_data_seat *an_data_take(an_database *b, bool writes) {
+  an_data_seat *s = an_data_open(b);
 #ifdef AN_TASK_H
   while (an_task_now) {
     bool wait = false;
-    for (int i = 0; writes && an_data_kind == AN_DB_SQLITE && i < an_data_most; i++) wait |= an_data_seats[i].writing || an_data_seats[i].depth;
-    for (int i = 0; !s && !wait && i < an_data_most; i++) if (!an_data_seats[i].busy && !an_data_seats[i].depth) s = &an_data_seats[i];
+    for (int i = 0; writes && b->kind == AN_DB_SQLITE && i < b->most; i++) wait |= b->seats[i].writing || b->seats[i].depth;
+    for (int i = 0; !s && !wait && i < b->most; i++) if (!b->seats[i].busy && !b->seats[i].depth) s = &b->seats[i];
     if (s && !s->busy) break;
     an_sleep(1);
-    s = an_data_open();
+    s = an_data_open(b);
   }
   if (an_task_now) an_data_remember(an_data_leave_early, s);
 #endif
-  if (!s) s = &an_data_seats[0];
+  if (!s) s = &b->seats[0];
+  s->base = b;
   s->busy = true;
   s->writing = writes;
   if (!s->depth && s->db && !s->db->lost && s->db->driver->gone && s->db->driver->gone(s->db)) s->db->lost = true;
-  if (!s->depth && (!s->db || s->db->lost) && an_data_url) {
+  if (!s->depth && (!s->db || s->db->lost) && b->url) {
 #ifdef AN_TASK_H
     an_owner *owner = an_owner_use(NULL);
     an_db_away(an_data_connect, s); // the memory of this task is not used in here, so it may stop
@@ -136,9 +153,22 @@ static bool an_data_writes(const an_query *q) {
   return true;
 }
 
+// A transaction protects one database. So inside it, nothing else can be changed: that could not be undone.
+static bool an_data_may_change(an_database *b, an_db_error *e) {
+  AN_EACH_DATABASE(other) {
+    an_data_seat *open = other == b ? NULL : an_data_open(other);
+    if (!open) continue;
+    open->db->failed = true;
+    return an_db_fail(e, AN_DB_BAD_USE, "`%s` cannot be changed inside `%s.transaction`, because that can only undo changes of `%s`. Do it before or after the block. Reading is fine", b->name ? b->name : "db", other->name ? other->name : "db", other->name ? other->name : "db");
+  }
+  return true;
+}
+
 // Runs one command on a free connection. `rows` and `changed` may be NULL.
-static bool an_data_command(const an_query *q, an_db_rows *rows, int64_t max_rows, int64_t *changed, an_db_error *e) {
-  an_data_seat *seat = an_data_take(an_data_writes(q));
+static bool an_data_command(an_database *b, const an_query *q, an_db_rows *rows, int64_t max_rows, int64_t *changed, an_db_error *e) {
+  bool writes = an_data_writes(q);
+  if (writes && !an_data_may_change(b, e)) return false;
+  an_data_seat *seat = an_data_take(b, writes);
   bool ok = seat->db && an_db_do(seat->db, q, rows ? &seat->rows : NULL, max_rows, changed, NULL, &seat->error);
   if (ok && rows) *rows = seat->rows, seat->rows = (an_db_rows){0};
   if (!ok) *e = seat->error, seat->error = (an_db_error){0};
@@ -146,8 +176,9 @@ static bool an_data_command(const an_query *q, an_db_rows *rows, int64_t max_row
   return ok;
 }
 
-static bool an_data_add(const an_db_table *table, int count, const int *fields, const an_db_value *values, an_db_rows *rows, an_db_error *e) {
-  an_data_seat *seat = an_data_take(true);
+static bool an_data_add(an_database *b, const an_db_table *table, int count, const int *fields, const an_db_value *values, an_db_rows *rows, an_db_error *e) {
+  if (!an_data_may_change(b, e)) return false;
+  an_data_seat *seat = an_data_take(b, true);
   bool ok = seat->db && an_db_insert(seat->db, table, count, fields, values, rows ? &seat->rows : NULL, &seat->error);
   if (ok && rows) *rows = seat->rows, seat->rows = (an_db_rows){0};
   if (!ok) *e = seat->error, seat->error = (an_db_error){0};
@@ -155,10 +186,13 @@ static bool an_data_add(const an_db_table *table, int count, const int *fields, 
   return ok;
 }
 
-static void an_data_fail(an_db_error *e, int line) {
+static void an_data_fail(const an_database *b, an_db_error *e, int line) {
   const char *kind = e->kind == AN_DB_UNIQUE ? "duplicate" : e->kind == AN_DB_REFERENCE ? "reference" : e->kind == AN_DB_REQUIRED ? "missing"
     : e->kind == AN_DB_REFUSED ? "refused" : e->kind == AN_DB_BUSY ? "busy" : e->kind == AN_DB_LOST ? "noConnection" : "server";
-  an_fail_as(kind, e->message ? an_db_copy(e->message->data, e->message->len) : an_from_c("The database did not answer"), line);
+  an_db_buf text = {0};
+  if (b->name) an_db_puts(&text, "Database `"), an_db_puts(&text, b->name), an_db_puts(&text, "`: ");
+  if (e->message) an_db_put(&text, e->message->data, (size_t)e->message->len); else an_db_puts(&text, "The database did not answer");
+  an_fail_as(kind, an_db_finish(&text), line);
   an_db_error_free(e);
 }
 
@@ -277,10 +311,12 @@ typedef struct {
   an_str **pieces;
   an_db_value *values;
   int count, room;
+  an_database *base; // NULL: an_data_at
 } an_data_sql;
+static an_database *an_data_base(const an_data_sql *s) { return s->base ? s->base : an_data_at; }
 
 static void an_data_put(an_data_sql *s, const char *text) { an_db_puts(&s->text, text); }
-static void an_data_put_name(an_data_sql *s, const char *name) { an_db_put_name(&s->text, an_data_kind, name); }
+static void an_data_put_name(an_data_sql *s, const char *name) { an_db_put_name(&s->text, an_data_base(s)->kind, name); }
 
 static void an_data_put_value(an_data_sql *s, an_db_value v) {
   if (s->count == s->room) {
@@ -297,9 +333,10 @@ static void an_data_put_list(an_data_sql *s, const an_sql_items *items) {
   static const char *const types[] = {[AN_BOOL] = "boolean", [AN_INT] = "bigint", [AN_FLOAT] = "double precision", [AN_DECIMAL] = "numeric", [AN_TIME] = "bigint", [AN_TEXT] = "text"};
   const an_list *l = items->list;
   const an_type *t = items->type->item;
+  an_db_kind kind = an_data_base(s)->kind;
   if (!l->len) { // SQL has no empty list. This one is right for `in` and for `not in`
-    an_data_put(s, an_data_kind == AN_DB_MYSQL ? "(select null from dual where 1 = 0)" : an_data_kind == AN_DB_SQLITE ? "(select null where 1 = 0)" : "(select null::");
-    if (an_data_kind == AN_DB_POSTGRES) an_data_put(s, t->kind <= AN_TEXT ? types[t->kind] : "text"), an_data_put(s, " where false)");
+    an_data_put(s, kind == AN_DB_MYSQL ? "(select null from dual where 1 = 0)" : kind == AN_DB_SQLITE ? "(select null where 1 = 0)" : "(select null::");
+    if (kind == AN_DB_POSTGRES) an_data_put(s, t->kind <= AN_TEXT ? types[t->kind] : "text"), an_data_put(s, " where false)");
     return;
   }
   an_data_put(s, "(");
@@ -330,7 +367,7 @@ static bool an_data_go(an_data_sql *s, an_db_rows *rows, int64_t max_rows, int64
   if (!s->room) s->pieces = an_db_zeroed(1, sizeof *s->pieces);
   s->pieces[s->count] = an_db_finish(&s->text);
   an_query q = {s->count, s->pieces, s->values, 0};
-  bool ok = an_data_command(&q, rows, max_rows, changed, e);
+  bool ok = an_data_command(an_data_base(s), &q, rows, max_rows, changed, e);
   for (int i = 0; i <= s->count; i++) an_release(s->pieces[i]);
   for (int i = 0; i < s->count; i++) if (an_db_has_text(&s->values[i]) && s->values[i].s->count == AN_DATA_OWN) an_db_disown(s->values[i].s);
   free(s->pieces);
@@ -407,14 +444,14 @@ static void an_data_put_view(an_data_sql *s, const an_data_view *v) {
 }
 
 // `q` is NULL for all rows of the table, and `view` when there is no sorting or paging.
-static an_list *an_data_all(const an_type *list, const an_db_table *t, const an_query *q, const an_data_which *w, const an_data_view *view, int line) {
+static an_list *an_data_all(an_database *b, const an_type *list, const an_db_table *t, const an_query *q, const an_data_which *w, const an_data_view *view, int line) {
   an_db_rows rows;
   an_db_error e = {0};
-  an_data_sql s = {0};
+  an_data_sql s = {.base = b};
   if (q) an_data_put_query(&s, q);
   else an_data_put(&s, "select * from "), an_data_put_name(&s, t->name), an_data_put_where(&s, t, w);
   if (view) an_data_put_view(&s, view);
-  if (!an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e)) return an_data_fail(&e, line), NULL;
+  if (!an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e)) return an_data_fail(b, &e, line), NULL;
   an_list *l = NULL;
   int *columns = an_data_columns(list->item, &rows, &e);
   if (columns) l = an_new_list(list, rows.count);
@@ -425,21 +462,21 @@ static an_list *an_data_all(const an_type *list, const an_db_table *t, const an_
   }
   free(columns);
   an_db_rows_free(&rows);
-  if (!l) an_data_fail(&e, line);
+  if (!l) an_data_fail(b, &e, line);
   return l;
 }
 
-static void *an_data_one(const an_type *object, const an_db_table *t, const an_query *q, const an_data_which *w, int line) {
+static void *an_data_one(an_database *b, const an_type *object, const an_db_table *t, const an_query *q, const an_data_which *w, int line) {
   an_db_rows rows;
   an_db_error e = {0};
-  an_data_sql s = {0};
+  an_data_sql s = {.base = b};
   void *result = NULL;
   if (q) an_data_put_query(&s, q);
   else an_data_put(&s, "select * from "), an_data_put_name(&s, t->name), an_data_put_where(&s, t, w);
-  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(&e, line), NULL;
+  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line), NULL;
   int *columns = rows.count ? an_data_columns(object, &rows, &e) : NULL;
   if (columns) result = an_data_object(object, &rows, 0, columns, &e);
-  if (rows.count && !result) an_data_fail(&e, line);
+  if (rows.count && !result) an_data_fail(b, &e, line);
   free(columns);
   an_db_rows_free(&rows);
   return result;
@@ -447,24 +484,49 @@ static void *an_data_one(const an_type *object, const an_db_table *t, const an_q
 
 static an_str *an_server_db_kind(int line) { (void)line; return an_from_c(an_db_names[an_data_kind]); }
 
+static an_str *an_data_kind_of(const an_database *b) { return an_from_c(an_db_names[b->kind]); }
+
 // Asks the database itself, so it also shows if the database answers.
-static an_str *an_data_version(int line) {
+static an_str *an_data_version(an_database *b, int line) {
   an_db_rows rows;
   an_db_error e = {0};
-  an_data_sql s = {0};
-  an_data_put(&s, an_data_kind == AN_DB_SQLITE ? "select sqlite_version()" : "select version()");
-  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(&e, line), NULL;
+  an_data_sql s = {.base = b};
+  an_data_put(&s, b->kind == AN_DB_SQLITE ? "select sqlite_version()" : "select version()");
+  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line), NULL;
   const an_str *found = rows.count && (rows.cells[0].type == AN_DB_TEXT || rows.cells[0].type == AN_DB_BYTES) ? rows.cells[0].s : NULL;
   an_str *text = found ? an_db_copy(found->data, found->len) : an_from_c("");
   an_db_rows_free(&rows);
   return text;
 }
 
-static void an_data_run(const an_query *q, int line) {
+// Everything about the connection. It never fails: the reason is in `error`.
+typedef struct { bool works; an_str *error, *version; int64_t ping, connections; } an_data_state;
+static int64_t an_data_ping_us(void) { // in microseconds. Not clock_gettime: on Windows that needs a DLL of gcc
+#ifdef AN_TASK_H
+  return an_net_us();
+#else
+  return (int64_t)GetTickCount64() * 1000;
+#endif
+}
+static an_data_state an_data_status(an_database *b, int line) {
+  an_data_state r = {0};
+  int64_t from = an_data_ping_us();
+  r.version = an_data_version(b, line);
+  int64_t took = an_data_ping_us() - from;
+  if (an_failure) {
+    r.error = an_take_failure();
+    r.version = an_from_c("");
+  } else r.works = true, r.error = an_from_c("");
+  r.ping = r.works ? took / 1000 : 0;
+  for (int i = 0; i < b->most; i++) r.connections += b->seats[i].db && !b->seats[i].db->lost;
+  return r;
+}
+
+static void an_data_run(an_database *b, const an_query *q, int line) {
   an_db_error e = {0};
-  an_data_sql s = {0};
+  an_data_sql s = {.base = b};
   an_data_put_query(&s, q);
-  if (!an_data_go(&s, NULL, 0, NULL, &e)) an_data_fail(&e, line);
+  if (!an_data_go(&s, NULL, 0, NULL, &e)) an_data_fail(b, &e, line);
 }
 
 // The time in UTC: 2026-12-23T14:30:00.000Z, or milliseconds since 1970 in a `time` or an `int`. As text it also sorts by time.
@@ -497,11 +559,11 @@ static bool an_web_row_used(const an_db_table *t, int count, const int *fields, 
 #define an_web_row_used(table, count, fields, e, line) false
 #endif
 
-static void *an_data_insert(const an_type *object, const an_db_table *table, int count, const int *fields, const an_db_value *values, int line) {
+static void *an_data_insert(an_database *b, const an_type *object, const an_db_table *table, int count, const int *fields, const an_db_value *values, int line) {
   an_db_rows rows;
   an_db_error e = {0};
   if (!an_web_row_fits(table, count, fields, values, line)) {
-    an_data_seat *open = an_data_open();
+    an_data_seat *open = an_data_open(b);
     if (open) open->db->failed = true;
     return NULL;
   }
@@ -514,7 +576,7 @@ static void *an_data_insert(const an_type *object, const an_db_table *table, int
     if (!has) all[n] = i, given[n++] = an_data_now(table->fields[i].type);
   }
   void *result = NULL;
-  if (an_data_add(table, n, all, given, &rows, &e)) {
+  if (an_data_add(b, table, n, all, given, &rows, &e)) {
     int *columns = an_data_columns(object, &rows, &e);
     if (columns) result = an_data_object(object, &rows, 0, columns, &e);
     free(columns);
@@ -522,20 +584,20 @@ static void *an_data_insert(const an_type *object, const an_db_table *table, int
   }
   while (n-- > count) if (an_db_has_text(&given[n])) an_release(given[n].s);
   if (!result && an_web_row_used(table, count, fields, &e, line)) an_db_error_free(&e);
-  else if (!result) an_data_fail(&e, line);
+  else if (!result) an_data_fail(b, &e, line);
   return result;
 }
 
 // Gives how many rows were changed.
-static int64_t an_data_update(const an_db_table *t, const an_data_which *w, int count, const int *fields, const an_db_value *values, int line) {
+static int64_t an_data_update(an_database *b, const an_db_table *t, const an_data_which *w, int count, const int *fields, const an_db_value *values, int line) {
   an_db_error e = {0};
-  an_data_sql s = {0};
+  an_data_sql s = {.base = b};
   int64_t changed = 0;
   for (int i = 0; i < count; i++)
     if (!an_db_check_field(&t->fields[fields[i]], &values[i], &e)) {
-      an_data_seat *open = an_data_open();
+      an_data_seat *open = an_data_open(b);
       if (open) open->db->failed = true;
-      return an_data_fail(&e, line), 0;
+      return an_data_fail(b, &e, line), 0;
     }
   an_data_put(&s, "update ");
   an_data_put_name(&s, t->name);
@@ -546,41 +608,41 @@ static int64_t an_data_update(const an_db_table *t, const an_data_which *w, int 
     an_data_put_value(&s, values[i]);
   }
   an_data_put_where(&s, t, w);
-  if (!an_data_go(&s, NULL, 0, &changed, &e)) an_data_fail(&e, line);
+  if (!an_data_go(&s, NULL, 0, &changed, &e)) an_data_fail(b, &e, line);
   return changed;
 }
 
-static int64_t an_data_delete(const an_db_table *t, const an_data_which *w, int line) {
+static int64_t an_data_delete(an_database *b, const an_db_table *t, const an_data_which *w, int line) {
   an_db_error e = {0};
-  an_data_sql s = {0};
+  an_data_sql s = {.base = b};
   int64_t changed = 0;
   an_data_put(&s, "delete from ");
   an_data_put_name(&s, t->name);
   an_data_put_where(&s, t, w);
-  if (!an_data_go(&s, NULL, 0, &changed, &e)) an_data_fail(&e, line);
+  if (!an_data_go(&s, NULL, 0, &changed, &e)) an_data_fail(b, &e, line);
   return changed;
 }
 
 // db.count, and db.sum with the position of a field. `out` starts as 0, which is also the answer without rows.
-static void an_data_total(const an_db_table *t, int field, const an_data_which *w, void *out, int line) {
+static void an_data_total(an_database *b, const an_db_table *t, int field, const an_data_which *w, void *out, int line) {
   an_db_rows rows;
   an_db_error e = {0};
-  an_data_sql s = {0};
+  an_data_sql s = {.base = b};
   an_db_type type = field < 0 ? AN_DB_INT : t->fields[field].type;
   if (field < 0) an_data_put(&s, "select count(*) from ");
   else {
     // SQLite would add up decimals as floats.
-    an_data_put(&s, type == AN_DB_DECIMAL && an_data_kind == AN_DB_SQLITE ? "select decimal_sum(" : "select sum(");
+    an_data_put(&s, type == AN_DB_DECIMAL && b->kind == AN_DB_SQLITE ? "select decimal_sum(" : "select sum(");
     an_data_put_name(&s, t->fields[field].name);
     an_data_put(&s, ") from ");
   }
   an_data_put_name(&s, t->name);
   an_data_put_where(&s, t, w);
-  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(&e, line);
+  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line);
   bool ok = an_db_is_null(&rows, 0, 0) || (type == AN_DB_INT ? an_db_read_int(&rows, 0, 0, out, &e)
     : type == AN_DB_FLOAT ? an_db_read_float(&rows, 0, 0, out, &e) : an_db_read_decimal(&rows, 0, 0, out, &e));
   an_db_rows_free(&rows);
-  if (!ok) an_data_fail(&e, line);
+  if (!ok) an_data_fail(b, &e, line);
 }
 
 // ---------- Transactions ----------
@@ -595,9 +657,10 @@ static void an_data_undo_seat(void *data) {
   an_data_leave(s);
 }
 
-static void an_data_begin(int line) {
-  an_data_seat *s = an_data_take(true);
+static void an_data_begin(an_database *b, int line) {
   an_db_error e = {0};
+  if (!an_data_may_change(b, &e)) return an_data_fail(b, &e, line);
+  an_data_seat *s = an_data_take(b, true);
   bool ok = s->db != NULL;
   if (ok && s->depth) ok = an_db_ready(s->db, &s->error);
   else if (ok) {
@@ -614,11 +677,11 @@ static void an_data_begin(int line) {
 #ifdef AN_TASK_H
   if (ok && an_task_now) an_data_remember(an_data_undo_seat, s);
 #endif
-  if (!ok) an_data_fail(&e, line);
+  if (!ok) an_data_fail(b, &e, line);
 }
 
-static void an_data_commit(int line) {
-  an_data_seat *s = an_data_take(true);
+static void an_data_commit(an_database *b, int line) {
+  an_data_seat *s = an_data_take(b, true);
   an_db_error e = {0};
   bool ok = s->depth > 1 ? an_db_ready(s->db, &s->error) : an_db_commit(s->db, &s->error);
   if (!ok) e = s->error, s->error = (an_db_error){0};
@@ -627,12 +690,12 @@ static void an_data_commit(int line) {
   an_data_forget(an_data_undo_seat);
 #endif
   if (!--s->depth) s->task = NULL;
-  if (!ok) an_data_fail(&e, line);
+  if (!ok) an_data_fail(b, &e, line);
 }
 
 // An inner block that fails also stops the outer one from being saved, even when the program handles the error.
-static void an_data_undo(void) {
-  an_data_seat *s = an_data_open();
+static void an_data_undo(an_database *b) {
+  an_data_seat *s = an_data_open(b);
   if (!s) return;
 #ifdef AN_TASK_H
   an_data_forget(an_data_undo_seat);
@@ -644,20 +707,20 @@ static void an_data_undo(void) {
 
 #ifdef AN_STD_H
 // Safe while the program works. An existing file is never overwritten.
-static void an_data_backup(const an_str *path, int line) {
+static void an_data_backup(an_database *b, const an_str *path, int line) {
   an_db_error e = {0};
   an_std_error wrong = {0};
   if (!an_path_ok(path, &wrong)) { an_std_failed(&wrong, line); return; }
-  if (an_data_kind != AN_DB_SQLITE) an_db_fail(&e, AN_DB_BAD_USE, "`db.backup` is only for SQLite. For %s, use the program %s", an_db_names[an_data_kind], an_data_kind == AN_DB_MYSQL ? "mysqldump" : "pg_dump");
-  else if (an_data_open()) an_db_fail(&e, AN_DB_BAD_USE, "`db.backup` cannot be used inside `db.transaction`");
+  if (b->kind != AN_DB_SQLITE) an_db_fail(&e, AN_DB_BAD_USE, "`db.backup` is only for SQLite. For %s, use the program %s", an_db_names[b->kind], b->kind == AN_DB_MYSQL ? "mysqldump" : "pg_dump");
+  else if (an_data_open(b)) an_db_fail(&e, AN_DB_BAD_USE, "`db.backup` cannot be used inside `db.transaction`");
   else if (an_std_exists(path)) an_db_fail(&e, AN_DB_BAD_USE, "The file for the backup already exists. Choose another name");
   else {
-    an_data_sql s = {0};
+    an_data_sql s = {.base = b};
     an_data_put(&s, "vacuum into ");
     an_data_put_value(&s, an_db_text((an_str *)path));
     an_data_go(&s, NULL, 0, NULL, &e);
   }
-  if (e.kind) an_data_fail(&e, line);
+  if (e.kind) an_data_fail(b, &e, line);
 }
 #endif
 
@@ -666,10 +729,15 @@ static void an_data_backup(const an_str *path, int line) {
 typedef struct { const char *name; void (*run)(void); } an_data_change; // change "2026-12 split names" { ... }
 
 static void an_data_end(void) {
-  for (int i = 0; i < AN_DATA_SEATS; i++) an_db_close(an_data_seats[i].db), an_data_seats[i] = (an_data_seat){0}; // this also undoes open transactions
-  an_db_disown(an_data_url), an_db_disown(an_data_password);
-  an_data_url = an_data_password = NULL;
-  an_data_most = 1;
+  an_database *next;
+  for (an_database *b = &an_db_main; b; b = next) {
+    for (int i = 0; i < AN_DATA_SEATS; i++) an_db_close(b->seats[i].db), b->seats[i] = (an_data_seat){0}; // this also undoes open transactions
+    an_db_disown(b->url), an_db_disown(b->password);
+    b->url = b->password = NULL;
+    b->most = 1;
+    next = b->next;
+    b->next = NULL;
+  }
 }
 
 static _Noreturn void an_data_stop(an_db_error *e) {
@@ -713,7 +781,7 @@ static bool an_data_look(const char *table, an_db_rows *r, an_db_error *e) {
   };
   an_str *name = an_from_c(table);
   an_db_value v = an_db_text(name);
-  bool ok = an_data_do(r, NULL, e, looks[an_data_kind], &v);
+  bool ok = an_data_do(r, NULL, e, looks[an_data_at->kind], &v);
   an_release(name);
   return ok;
 }
@@ -724,15 +792,15 @@ static bool an_data_same_type(const an_db_field *f, const an_db_rows *r, int64_t
     {"", "tinyint", "bigint", "double", "decimal", "longtext", "longblob"},
     {"", "boolean", "bigint", "double precision", "numeric", "text", "bytea"},
   };
-  if (an_data_is(r, row, 1, types[an_data_kind][f->type])) return true;
-  return an_data_kind == AN_DB_MYSQL && f->type >= AN_DB_TEXT && an_data_is(r, row, 1, f->type == AN_DB_TEXT ? "varchar" : "varbinary");
+  if (an_data_is(r, row, 1, types[an_data_at->kind][f->type])) return true;
+  return an_data_at->kind == AN_DB_MYSQL && f->type >= AN_DB_TEXT && an_data_is(r, row, 1, f->type == AN_DB_TEXT ? "varchar" : "varbinary");
 }
 
 static bool an_data_make(const an_db_table *t, an_db_error *e) {
-  an_str *sql = an_db_table_sql(an_data_kind, t, e);
+  an_str *sql = an_db_table_sql(an_data_at->kind, t, e);
   if (!sql) return false;
   an_query q = {0, &sql, NULL, 0};
-  bool ok = an_db_run(an_data, &q, NULL, e);
+  bool ok = an_db_run(an_data_at->seats[0].db, &q, NULL, e);
   an_release(sql);
   return ok;
 }
@@ -833,7 +901,7 @@ static bool an_data_rebuild(const an_db_table *t, const int64_t *from, const an_
   for (int64_t i = 0; ok && i < extra.count; i++) {
     an_str *sql = extra.cells[i].s;
     an_query q = {0, &sql, NULL, 0};
-    ok = an_db_run(an_data, &q, NULL, e);
+    ok = an_db_run(an_data_at->seats[0].db, &q, NULL, e);
   }
   for (int i = 0; i < t->count; i++) an_data_fill_end(&fills[i]);
   free(fills);
@@ -879,7 +947,7 @@ static bool an_data_fit_sqlite(const an_db_table *t, const an_db_rows *old, int6
 
 // MySQL and PostgreSQL: changes column by column. Other values for `max`, `unique` and `references` are not found here.
 static bool an_data_fit_server(const an_db_table *t, const an_db_rows *old, const int64_t *from, an_db_error *e) {
-  bool ok = true, my = an_data_kind == AN_DB_MYSQL;
+  bool ok = true, my = an_data_at->kind == AN_DB_MYSQL;
   for (int i = 0; ok && i < t->removed_count; i++)
     if (an_data_find(old, t->removed[i]) >= 0) ok = an_data_do(NULL, NULL, e, "alter table %n drop column %n", t->name, t->removed[i]);
   for (int i = 0; ok && i < t->count; i++) {
@@ -895,8 +963,8 @@ static bool an_data_fit_server(const an_db_table *t, const an_db_rows *old, cons
     strict.nullable = f->nullable;
     strict.unique = false;
     an_db_buf a = {0}, b = {0};
-    an_db_put_column(&a, an_data_kind, &loose);
-    an_db_put_column(&b, an_data_kind, &strict);
+    an_db_put_column(&a, an_data_at->kind, &loose);
+    an_db_put_column(&b, an_data_at->kind, &strict);
     an_str *add = an_db_finish(&a), *set = an_db_finish(&b);
     if (!needed) ok = an_data_do(NULL, NULL, e, "alter table %n add column %t", t->name, add->data);
     an_db_value v;
@@ -935,7 +1003,7 @@ static bool an_data_fit_indexes(const an_db_table *t, an_db_error *e) {
   an_db_rows old;
   an_str *table = an_from_c(t->name);
   an_db_value v = an_db_text(table);
-  bool ok = an_data_do(&old, NULL, e, looks[an_data_kind], &v);
+  bool ok = an_data_do(&old, NULL, e, looks[an_data_at->kind], &v);
   an_release(table);
   if (!ok) return false;
   bool *keep = an_db_zeroed(old.count, sizeof *keep);
@@ -944,7 +1012,7 @@ static bool an_data_fit_indexes(const an_db_table *t, an_db_error *e) {
     an_db_index one = {false, 1, &i}, x = f ? one : t->indexes[i - t->count];
     char name[64];
     // MySQL makes its own index for `references`, and `unique` already has one.
-    if (f && (f->unique || f->automatic || !(f->index || (f->references && an_data_kind != AN_DB_MYSQL)))) continue;
+    if (f && (f->unique || f->automatic || !(f->index || (f->references && an_data_at->kind != AN_DB_MYSQL)))) continue;
     an_data_index_name(t, x.unique, x.count, x.fields, name);
     int64_t at = an_data_find(&old, name);
     if (at >= 0) { keep[at] = true; continue; }
@@ -963,7 +1031,7 @@ static bool an_data_fit_indexes(const an_db_table *t, an_db_error *e) {
     if (keep[i] || n->len > 63 || !(an_db_starts(n, "an_index_") || an_db_starts(n, "an_unique_"))) continue;
     char name[64];
     snprintf(name, sizeof name, "%.*s", (int)n->len, n->data);
-    ok = an_data_kind == AN_DB_MYSQL ? an_data_do(NULL, NULL, e, "drop index %n on %n", name, t->name) : an_data_do(NULL, NULL, e, "drop index %n", name);
+    ok = an_data_at->kind == AN_DB_MYSQL ? an_data_do(NULL, NULL, e, "drop index %n on %n", name, t->name) : an_data_do(NULL, NULL, e, "drop index %n", name);
   }
   free(keep);
   an_db_rows_free(&old);
@@ -978,7 +1046,7 @@ static bool an_data_fit(const an_db_table *t, an_db_error *e) {
   if (!old.count) ok = an_data_make(t, e);
   else {
     int64_t *from = an_db_zeroed(t->count, sizeof *from);
-    ok = an_data_compare(t, &old, from, e) && (an_data_kind == AN_DB_SQLITE ? an_data_fit_sqlite(t, &old, from, e) : an_data_fit_server(t, &old, from, e));
+    ok = an_data_compare(t, &old, from, e) && (an_data_at->kind == AN_DB_SQLITE ? an_data_fit_sqlite(t, &old, from, e) : an_data_fit_server(t, &old, from, e));
     free(from);
   }
   an_db_rows_free(&old);
@@ -1056,7 +1124,7 @@ static bool an_data_fit_all(const an_db_table *const *tables, int count, an_db_e
       for (int k = 0; ready && k < tables[i]->count; k++)
         for (int j = 0; j < count; j++)
           if (j != i && !state[j] && tables[i]->fields[k].references && !strcmp(tables[j]->name, tables[i]->fields[k].references)) ready = false;
-      if (ready || (!state[i] && left == before && i == count - 1 && an_data_kind == AN_DB_SQLITE)) ok = an_data_fit(tables[i], e), state[i] = 1, left--;
+      if (ready || (!state[i] && left == before && i == count - 1 && an_data_at->kind == AN_DB_SQLITE)) ok = an_data_fit(tables[i], e), state[i] = 1, left--;
     }
     if (ok && left == before) ok = an_db_fail(e, AN_DB_BAD_USE, "Some tables point to each other in a circle, so none of them can be made first");
   }
@@ -1112,21 +1180,25 @@ static void an_data_add_part(an_db_buf *b, const an_str *s) {
   }
 }
 
+#define AN_WRONG(text) (snprintf(wrong, sizeof wrong, "%s " text, what), an_stop(line, wrong))
 // db.connect("mysql", host: ..., name: ...) or db.connect("mysql://..."). A value that is not in the .env file is NULL.
-// Takes over all the texts.
-static void an_data_from_code(int line, an_str *first, an_str *host, an_str *port, an_str *user, an_str *password, an_str *name, an_str *ca) {
+// The same for Database(...). Takes over all the texts, and gives a new url and password.
+typedef struct { an_str *url, *password; } an_data_login;
+static an_data_login an_data_address(const char *what, int line, an_str *first, an_str *host, an_str *port, an_str *user, an_str *password, an_str *name, an_str *ca) {
+  char wrong[300];
+  an_str *url;
   an_str *all[] = {host, port, user, name, ca};
-  if (!first || !first->len) an_stop(line, "db.connect has no kind or address: the first value is missing or empty. Is it in the file .env?");
+  if (!first || !first->len) AN_WRONG("has no kind or address: the first value is missing or empty. Is it in the file .env?");
   bool whole = memchr(first->data, ':', (size_t)first->len);
   if (whole) {
-    for (int i = 0; i < 5; i++) if (all[i]) an_stop(line, "db.connect has a whole address, so only `password` can come after it");
-    an_data_code_url = first;
+    for (int i = 0; i < 5; i++) if (all[i]) AN_WRONG("has a whole address, so only `password` can come after it");
+    url = first;
   } else {
     bool my = an_data_word(first, "mysql") || an_data_word(first, "mariadb");
     if (!my && !an_data_word(first, "postgres") && !an_data_word(first, "postgresql"))
-      an_stop(line, "db.connect does not know this kind of database. Use \"mysql\", \"mariadb\" or \"postgres\", or an address such as \"sqlite:app.db\"");
-    if (!user || !user->len) an_stop(line, "db.connect has no `user`, or it is empty. Is it in the file .env?");
-    if (!name || !name->len) an_stop(line, "db.connect has no `name` of a database, or it is empty. Is it in the file .env?");
+      AN_WRONG("does not know this kind of database. Use \"mysql\", \"mariadb\" or \"postgres\", or an address such as \"sqlite:app.db\"");
+    if (!user || !user->len) AN_WRONG("has no `user`, or it is empty. Is it in the file .env?");
+    if (!name || !name->len) AN_WRONG("has no `name` of a database, or it is empty. Is it in the file .env?");
     an_db_buf b = {0};
     an_db_puts(&b, my ? "mysql://" : "postgres://");
     an_data_add_part(&b, user);
@@ -1139,11 +1211,76 @@ static void an_data_from_code(int line, an_str *first, an_str *host, an_str *por
     an_db_puts(&b, "/");
     an_data_add_part(&b, name);
     if (ca && ca->len) an_db_puts(&b, "?ca="), an_data_add_part(&b, ca);
-    an_data_code_url = an_db_finish(&b);
+    url = an_db_finish(&b);
     an_release(first);
   }
   for (int i = 0; i < 5; i++) if (all[i]) an_release(all[i]);
-  an_data_code_password = password ? password : whole ? NULL : an_from_c("");
+  return (an_data_login){url, password ? password : whole ? NULL : an_from_c("")};
+}
+#undef AN_WRONG
+
+static void an_data_from_code(int line, an_str *first, an_str *host, an_str *port, an_str *user, an_str *password, an_str *name, an_str *ca) {
+  an_data_login l = an_data_address("db.connect", line, first, host, port, user, password, name, ca);
+  an_data_code_url = l.url, an_data_code_password = l.password;
+}
+
+// Keeps what is needed to connect. After an error, nothing is kept.
+static bool an_data_remember_address(an_database *b, const an_str *url, const an_str *password, an_db_error *e) {
+  an_db_address a;
+  bool ok = an_db_parse_address(url, password, &a, e);
+  if (ok) {
+    b->kind = a.kind;
+    b->port = a.port;
+    memcpy(b->host, a.host, sizeof b->host);
+    memcpy(b->user, a.user, sizeof b->user);
+    snprintf(b->place, sizeof b->place, "%s", a.kind == AN_DB_SQLITE ? a.path : a.name);
+    b->url = an_db_own(url->data, url->len);
+    if (password) b->password = an_db_own(password->data, password->len);
+  }
+  an_db_wipe(&a, sizeof a);
+  return ok;
+}
+
+static bool an_data_in_memory(const an_str *url) {
+  for (int64_t i = 0; i + 8 <= url->len; i++) if (!memcmp(url->data + i, ":memory:", 8)) return true;
+  return false;
+}
+
+static void an_database_add(an_database *b) {
+  an_database *last = &an_db_main;
+  while (last->next) last = last->next;
+  last->next = b;
+}
+
+static void an_database_open(an_database *b) { // only a database in memory: a new connection would be an empty database
+  an_db_error e = {0};
+  b->most = 1;
+  b->seats[0].db = an_db_open(b->url, b->password, &e);
+  an_db_disown(b->url), b->url = NULL;
+  if (!b->seats[0].db) an_data_stop(&e);
+}
+
+// let oldShop = Database("mysql", host: ...). It connects when it is used for the first time, so the program also starts without it.
+static void an_database_start(an_database *b, int line, an_str *first, an_str *host, an_str *port, an_str *user, an_str *password, an_str *name, an_str *ca) {
+  char what[200], text[700];
+  an_db_error e = {0};
+  snprintf(what, sizeof what, "Database `%s`", b->name);
+  an_data_login l = an_data_address(what, line, first, host, port, user, password, name, ca);
+#ifdef AN_TASK_H
+  an_owner *owner = an_owner_use(NULL);
+  b->most = AN_DATA_SEATS;
+#endif
+  if (!an_data_remember_address(b, l.url, l.password, &e)) {
+    snprintf(text, sizeof text, "%s: %.*s", what, (int)(e.message->len > 480 ? 480 : e.message->len), e.message->data);
+    an_stop(line, text);
+  }
+  if (an_data_in_memory(l.url)) an_database_open(b);
+#ifdef AN_TASK_H
+  an_owner_use(owner);
+#endif
+  an_db_wipe(l.url->data, (size_t)l.url->len), an_release(l.url);
+  if (l.password) an_db_wipe(l.password->data, (size_t)l.password->len), an_release(l.password);
+  an_database_add(b);
 }
 
 // Opens the database from db.connect, or from the setting DATABASE_URL, or the file app.db, and makes the tables fit
@@ -1159,23 +1296,19 @@ static void an_data_start(const an_db_table *const *tables, int count, const an_
   an_owner *owner = an_owner_use(NULL);
   an_db_away = an_data_away;
 #endif
-  an_data_url = an_db_own(url->data, url->len);
-  if (password) an_data_password = an_db_own(password->data, password->len);
-  bool in_memory = false;
-  for (int64_t i = 0; i + 8 <= url->len; i++) in_memory |= !memcmp(url->data + i, ":memory:", 8);
+  bool in_memory = an_data_in_memory(url);
 #ifdef AN_TASK_H
-  if (!in_memory) an_data_most = AN_DATA_SEATS;
+  if (!in_memory) an_db_main.most = AN_DATA_SEATS;
 #endif
-  an_data = an_db_open(an_data_url, an_data_password, &e);
+  if (an_data_remember_address(&an_db_main, url, password, &e)) an_data = an_db_open(an_db_main.url, an_db_main.password, &e);
 #ifdef AN_TASK_H
   an_owner_use(owner);
 #endif
-  if (in_memory) an_db_disown(an_data_url), an_data_url = NULL; // a new connection would be an empty database
+  if (in_memory) an_db_disown(an_db_main.url), an_db_main.url = NULL; // a new connection would be an empty database
   an_db_wipe(url->data, (size_t)url->len);
   an_release(url);
   if (password) an_db_wipe(password->data, (size_t)password->len), an_release(password);
   if (!an_data) an_data_stop(&e);
-  an_data_kind = an_data->kind;
   if (!count && !change_count) return;
 
   bool lite = an_data_kind == AN_DB_SQLITE, my = an_data_kind == AN_DB_MYSQL;
@@ -1199,6 +1332,26 @@ static void an_data_start(const an_db_table *const *tables, int count, const an_
   if (ok && lite) ok = an_sqlite_setting(an_data, "pragma foreign_keys = on", "pragma foreign_keys", "1", &e);
   an_data_seats[0].depth = 0;
   an_data_seats[0].task = NULL;
+  if (!ok) an_data_stop(&e);
+}
+
+// In tests, every other database is empty and in memory too, with the tables that the program uses there.
+static void an_database_test(an_database *b, const an_db_table *const *tables, int count) {
+  an_db_error e = {0};
+  an_str *url = an_from_c("sqlite::memory:");
+#ifdef AN_TASK_H
+  an_owner *owner = an_owner_use(NULL);
+#endif
+  if (!an_data_remember_address(b, url, NULL, &e)) an_data_stop(&e);
+  an_database_open(b);
+#ifdef AN_TASK_H
+  an_owner_use(owner);
+#endif
+  an_release(url);
+  an_database_add(b);
+  an_data_at = b;
+  bool ok = an_data_fit_all(tables, count, &e);
+  an_data_at = &an_db_main;
   if (!ok) an_data_stop(&e);
 }
 

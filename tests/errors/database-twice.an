@@ -1,0 +1,13 @@
+// expect: The database `oldShop` already exists
+let oldShop = Database("sqlite:old.db")
+class Old {
+  id: int
+  title: string
+}
+table things of Old in oldShop { id: auto }
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+let oldShop = Database("sqlite:b.db")

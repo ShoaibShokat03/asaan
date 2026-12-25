@@ -331,7 +331,7 @@ static Content *fetch(const char *from, const char **version) {
 // What a package can do, for the person who gets it. It looks at words, so it can say too much, but not too little.
 static const char *powers_of(const Content *c) {
   static const char *const words[][2] = {{"file", "files"}, {"image", "files"}, {"sendFile", "files"}, {"save", "files"}, {"http", "the internet"}, {"email", "email"}, {"env", "settings"},
-    {"db", "the database"}, {"auth", "logins"}, {"cookie", "cookies"}, {"visitor", "data of visitors"}, {"js", "JavaScript"}, {"script", "JavaScript"}, {"raw", "its own HTML"}};
+    {"db", "the database"}, {"Database", "the database"}, {"auth", "logins"}, {"cookie", "cookies"}, {"visitor", "data of visitors"}, {"js", "JavaScript"}, {"script", "JavaScript"}, {"raw", "its own HTML"}};
   Buf out = {0};
   for (size_t w = 0; w < sizeof words / sizeof *words; w++) {
     bool found = false;
@@ -350,7 +350,9 @@ static const char *powers_of(const Content *c) {
             a = a + 1 < end ? a + 2 : end;
           } else break;
         }
-        found = a < end && (*a == '.' || *a == '(' || *a == '"');
+        bool ends = s + n == end || !(((s[n] | 32) >= 'a' && (s[n] | 32) <= 'z') || s[n] == '_' || (s[n] >= '0' && s[n] <= '9'));
+        found = !strcmp(words[w][1], "the database") ? ends : // a database can also be given to a function: countOrders(db)
+          a < end && (*a == '.' || *a == '(' || *a == '"');
       }
     }
     if (!found || (out.data && strstr(out.data, words[w][1]))) continue;

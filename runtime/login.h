@@ -62,7 +62,7 @@ static void *an_login_load(int64_t id, int line) {
   an_db_puts(&b, " = ");
   an_str *pieces[] = {an_db_finish(&b), an_from_c("")};
   an_db_value value = an_db_int(id);
-  void *user = an_data_one(an_login_users.type, NULL, &(an_query){1, pieces, &value, 0}, NULL, line);
+  void *user = an_data_one(&an_db_main, an_login_users.type, NULL, &(an_query){1, pieces, &value, 0}, NULL, line);
   an_release(pieces[0]);
   an_release(pieces[1]);
   return user;

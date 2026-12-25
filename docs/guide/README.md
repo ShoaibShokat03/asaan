@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.8.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.8.1: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
@@ -61,7 +61,7 @@ The first steps:
 2. [Design](design.md): cards, colours, dark mode
 3. [One layout for all pages](layout.md), and search engines
 4. [Forms](forms.md)
-5. [Database](database.md)
+5. [Database](database.md), and [more than one](databases.md)
 6. [Api](api.md), and [what each return type sends](api.md#what-each-return-type-sends)
 7. [Logins](logins.md)
 8. [Live screens](live-screens.md): pages that change while they are open

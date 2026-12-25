@@ -494,6 +494,9 @@ DATABASE_URL=postgres://user@host/app
 ```
 
 - The password comes from `env`, never from the code.
+- `let oldShop = Database("mysql", host: ...)`, outside of functions, is another database with the same calls. `Database` is a type, and
+  `db` is a value of it. `table orders of Order in oldShop { }` is a table that exists there: Asaan never makes or changes it.
+- `await db.status()` gives a `DatabaseStatus`: isConnected, error, kind, version, host, port, name, user, ping and connections.
 - `db.connect("mysql", host: env("DB_HOST"), user: ..., password: ..., name: ...)`, once, outside of functions, does the
   same in the code and comes before `DATABASE_URL`. A password as plain text in the code is refused.
 - `DATABASE_URL`, `DATABASE_PASSWORD`, `PORT` and `HOST` may also be in the file `.env`. A value of the

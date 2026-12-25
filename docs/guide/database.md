@@ -465,7 +465,8 @@ db.connect(
 
 - The first value is `"mysql"`, `"mariadb"` or `"postgres"`. There are also `port:` and `ca:`, the certificate file of the server. Without `host:` it is this computer.
 - The program connects once, when it starts, and stops with a message when that does not work. You never connect in a page or close anything.
-- A password as plain text in the code is refused. A program has one database, and [tests](tests.md#testing-the-database) do not use it.
+- A password as plain text in the code is refused. [Tests](tests.md#testing-the-database) do not use this database.
+- For a second database, see [More than one database](databases.md). `await db.status()` shows [if the connection works](databases.md#is-it-working-status).
 
 One whole address is possible too: `db.connect(env("SHOP_DB"))`. Or write no `db.connect` at all, and put the address in the setting `DATABASE_URL`. When there are both, `db.connect` wins.
 

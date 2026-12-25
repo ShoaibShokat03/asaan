@@ -1,0 +1,5 @@
+// expect: There is no other database called `nope`
+class Note {
+  id: int
+}
+table notes of Note in nope { id: auto }

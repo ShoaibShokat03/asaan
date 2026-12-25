@@ -9,7 +9,7 @@ static const Node *not_constant(const Node *n) {
   const Node *bad = NULL;
   if (!n) return NULL;
   switch (n->kind) {
-    case N_INT: case N_FLOAT: case N_BOOL: case N_NULL: case N_TEXT: case N_NAME: return NULL;
+    case N_INT: case N_FLOAT: case N_BOOL: case N_NULL: case N_TEXT: case N_NAME: case N_DATABASE: return NULL;
     case N_STRING: case N_NEGATE: case N_NOT: case N_BINARY: case N_LIST: case N_MAP: case N_SPREAD: case N_MANY: break;
     case N_CALL:
       if (strcmp(n->name, "Set") || find_fn(n->name) || find_class(n->name)) return n;

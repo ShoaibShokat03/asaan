@@ -70,13 +70,24 @@ static const char *put_fields(Node *n, int first, bool defaults, DbValues *all) 
   return all->count ? text_format("%d, (int[]){%s}, (an_db_value[]){%s}", all->count, places.data, list.data) : "0, NULL, NULL";
 }
 
+// The C code for the database before the point.
+static const char *put_base(const Node *n) {
+  if (!n->c) return "(&an_db_main)";
+  const char *name = new_name();
+  Value v = value(n->c);
+  EMIT("an_database *%s = (an_database *)%s;\n", name, v.c); // it lives as long as the program
+  done_with(v, n->c->type);
+  return name;
+}
+
 static Value db_transaction(Node *n) {
+  const char *base = put_base(n);
   Catcher here = {next_id++, held_count}, *outer = catcher, *outer_transaction = transaction;
   bool gives = n->type->kind != TY_NOTHING;
   const char *name = new_name();
   int line = place_of(n->loc.pos), start = held_count;
   if (gives) EMIT("%s %s;\n", c_type(n->type), name);
-  EMIT("an_data_begin(%d);\n", line);
+  EMIT("an_data_begin(%s, %d);\n", base, line);
   check_failure();
   catcher = transaction = &here;
   EMIT("{\n");
@@ -91,9 +102,9 @@ static Value db_transaction(Node *n) {
   held_count = start;
   catcher = outer;
   transaction = outer_transaction;
-  EMIT("}\nan_data_commit(%d);\n", line);
+  EMIT("}\nan_data_commit(%s, %d);\n", base, line);
   if (gives && is_counted(n->type)) EMIT("if (an_failure != NULL) "), release((Held){name, is_text(n->type)});
-  EMIT("goto done%d;\ncatch%d:;\nan_data_undo();\ndone%d:;\n", here.id, here.id, here.id);
+  EMIT("goto done%d;\ncatch%d:;\nan_data_undo(%s);\ndone%d:;\n", here.id, here.id, base, here.id);
   check_failure();
   return gives ? hold(name, n->type) : (Value){"", PLAIN};
 }
@@ -116,7 +127,7 @@ static const char *put_which(Node *n, const char *query, const char *id, DbValue
   return text_format("&%s", which);
 }
 
-static Value db_all(Node *n, int line) {
+static Value db_all(Node *n, int line, const char *base) {
   static const char *const ends[] = {"", "sort", "", "page", "size"};
   DbValues all = {0}, own = {0};
   Value extra[5] = {{0}};
@@ -147,7 +158,7 @@ static Value db_all(Node *n, int line) {
     view = text_format("&%s", view);
   }
   const char *which = sql ? "NULL" : put_which(n, "NULL", NULL, &own);
-  EMIT("an_list *%s = an_data_all(%s, %s, %s, %s, %s, %d);\n", name, type_ref(n->type), table, query, which, view, line);
+  EMIT("an_list *%s = an_data_all(%s, %s, %s, %s, %s, %s, %d);\n", name, base, type_ref(n->type), table, query, which, view, line);
   end_values(&own);
   end_values(&all);
   if (extra[1].c) done_with(extra[1], optional_of(&type_string));
@@ -158,17 +169,29 @@ static Value db_all(Node *n, int line) {
 static Value call_db(Node *n) {
   int line = place_of(n->loc.pos);
   if (n->op == DB_TRANSACTION) return db_transaction(n);
-  if (n->op == DB_ALL) return db_all(n, line);
+  const char *base = put_base(n);
+  if (n->op == DB_ALL) return db_all(n, line, base);
   DbValues query_values = {0}, field_values = {0}, own = {0};
   const char *name = new_name(), *query = "NULL", *id = NULL, *which = NULL, *table = n->table ? text_format("&table%d", n->table->id) : "NULL";
   if (n->op == DB_VERSION) {
-    EMIT("an_str *%s = an_data_version(%d);\n", name, line);
+    EMIT("an_str *%s = an_data_version(%s, %d);\n", name, base, line);
     check_failure();
+    return hold(name, n->type);
+  }
+  if (n->op == DB_KIND) {
+    EMIT("an_str *%s = an_data_kind_of(%s);\n", name, base);
+    return hold(name, n->type);
+  }
+  if (n->op == DB_STATUS) {
+    const char *state = new_name(), *type = text_format("c%d", status_class.id);
+    EMIT("an_data_state %s = an_data_status(%s, %d);\n", state, base, line);
+    EMIT("an_head *%s = an_new(%s, sizeof(%s));\n", name, type_ref(status_class.type), type);
+    EMIT("*(%s *)%s = (%s){*%s, .f_isConnected = %s.works, .f_error = %s.error, .f_kind = an_data_kind_of(%s), .f_version = %s.version, .f_host = an_from_c(%s->host), .f_port = %s->port, .f_name = an_from_c(%s->place), .f_user = an_from_c(%s->user), .f_ping = %s.ping, .f_connections = %s.connections};\n", type, name, type, name, state, state, base, state, base, base, base, base, state, state);
     return hold(name, n->type);
   }
   if (n->op == DB_BACKUP) {
     Value path = value(n->args[0].value);
-    EMIT("an_data_backup(%s, %d);\n", path.c, line);
+    EMIT("an_data_backup(%s, %s, %d);\n", base, path.c, line);
     done_with(path, &type_string);
     check_failure();
     return (Value){"", PLAIN};
@@ -181,20 +204,20 @@ static Value call_db(Node *n) {
   bool complete = n->op == DB_RUN || (n->op == DB_ONE && !id); // a whole command, not a condition
   if (n->op != DB_INSERT && !complete) which = put_which(n, query, id, &own);
   switch (n->op) {
-    case DB_RUN: EMIT("an_data_run(%s, %d);\n", query, line); break;
-    case DB_ONE: EMIT("an_head *%s = an_data_one(%s, %s, %s, %s, %d);\n", name, type_ref(n->declared), table, complete ? query : "NULL", which ? which : "NULL", line); break;
+    case DB_RUN: EMIT("an_data_run(%s, %s, %d);\n", base, query, line); break;
+    case DB_ONE: EMIT("an_head *%s = an_data_one(%s, %s, %s, %s, %s, %d);\n", name, base, type_ref(n->declared), table, complete ? query : "NULL", which ? which : "NULL", line); break;
     case DB_INSERT: {
       const char *fields = put_fields(n, 0, true, &field_values);
-      EMIT("an_head *%s = an_data_insert(%s, %s, %s, %d);\n", name, type_ref(n->declared), table, fields, line);
+      EMIT("an_head *%s = an_data_insert(%s, %s, %s, %s, %d);\n", name, base, type_ref(n->declared), table, fields, line);
       break;
     }
     case DB_UPDATE: {
       const char *fields = put_fields(n, 1, false, &field_values);
-      EMIT("int64_t %s = an_data_update(%s, %s, %s, %d);\n", name, table, which, fields, line);
+      EMIT("int64_t %s = an_data_update(%s, %s, %s, %s, %d);\n", name, base, table, which, fields, line);
       break;
     }
-    case DB_DELETE: EMIT("int64_t %s = an_data_delete(%s, %s, %d);\n", name, table, which, line); break;
-    default: EMIT("%s %s = 0;\nan_data_total(%s, %d, %s, &%s, %d);\n", c_type(n->type), name, table, at ? n->args[0].input : -1, which, name, line);
+    case DB_DELETE: EMIT("int64_t %s = an_data_delete(%s, %s, %s, %d);\n", name, base, table, which, line); break;
+    default: EMIT("%s %s = 0;\nan_data_total(%s, %s, %d, %s, &%s, %d);\n", c_type(n->type), name, base, table, at ? n->args[0].input : -1, which, name, line);
   }
   end_values(&field_values);
   end_values(&own);

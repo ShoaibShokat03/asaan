@@ -1,2 +1,2 @@
-// expect: `db` is not a value
-let a = db
+// expect: `Database` cannot be shown as text
+print("{db}")

@@ -80,7 +80,7 @@ Run 'after the race' ((Notes "  personId: int`n  body: string`n  price: decimal 
 if ($exe) { Remove-Item $exe.FullName }
 "$($script:count - $script:bad) of $script:count store tests passed"
 Remove-Item env:DATABASE_URL, env:ASAAN_CHECK_MEMORY
-foreach ($part in 'owner', 'together') {
+foreach ($part in 'owner', 'together', 'databases') {
   powershell -NoProfile -ExecutionPolicy Bypass -File "tests\store\$part.ps1"
   if ($LASTEXITCODE) { $script:bad++ }
 }

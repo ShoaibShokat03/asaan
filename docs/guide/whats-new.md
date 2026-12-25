@@ -1,5 +1,10 @@
 # What is new
 
+## Asaan 0.8.1
+
+- [`let oldShop = Database("mysql", ...)`](databases.md): more than one database. It has all calls of `db`, and you can give it to a function.
+- [`await db.status()`](databases.md#is-it-working-status) shows if the database answers, its server, version and error.
+
 ## Asaan 0.8.0
 
 - [C libraries](c-libraries.md): `unsafe library "./lib/shapes.dll" { }`. Each call says `unsafe`, because a mistake in C code can stop the whole program. Windows only.

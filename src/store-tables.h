@@ -30,6 +30,7 @@ static void check_table_index(TableIndex *index, const Class *c, const TableFiel
 
 static void check_table(Table *t) {
   here = file_of(t->loc.pos);
+  find_table_database(t);
   Class *c = find_class(t->class_name.name);
   if (!c) {
     error_at(t->class_name.loc, import_help(t->class_name.name), "There is no class called `%s`", t->class_name.name);
@@ -102,6 +103,7 @@ static void check_tables(void) {
       for (int j = 0; j < program->table_count; j++)
         if (!strcmp(program->tables[j]->name, t->fields[k].references)) found = program->tables[j];
       if (!found || (!is_table_here(found) && !t->fields[k].is_owner)) error_at(t->fields[k].references_loc, found ? text_format("It is in %s. Write `export` before it there, and add it to an `import` here.", files[file_of(found->loc.pos)].name) : NULL, "There is no table called `%s`", t->fields[k].references);
+      else if (found->base != t->base) error_at(t->fields[k].references_loc, t->fields[k].is_owner ? "Write sql\"user_id = {user.id}\" yourself for this table." : "Remove `references` here.", "`%s` is in `%s` and `%s` is in `%s`, and a database only knows its own tables", t->name, database_name(t->base), found->name, database_name(found->base));
     }
   }
   for (int i = 0; i < program->change_count; i++) {

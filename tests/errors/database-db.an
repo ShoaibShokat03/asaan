@@ -1,0 +1,2 @@
+// expect: `db` is already the name of the main database
+let db = Database("sqlite:b.db")

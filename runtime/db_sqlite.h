@@ -225,8 +225,9 @@ static bool an_sqlite_setting(an_db *db, const char *command, const char *check,
 static bool an_sqlite_open(an_db *db, const an_db_address *a, an_db_error *e) {
   if (!an_sqlite_load(e)) return false;
   if (an_sqlite.libversion_number() < 3031000) return an_db_fail(e, AN_DB_FAILED, "The SQLite on this computer is too old. Version 3.31 or newer is needed");
-  int r = an_sqlite.open_v2(a->path, &db->handle, 2 | 4 | 0x10000, NULL); // read and write, create, safe between threads
+  int r = an_sqlite.open_v2(a->path, &db->handle, 2 | (a->existing ? 0 : 4) | 0x10000, NULL); // read and write, create, safe between threads
   if (db->handle) an_live_dbs++;
+  if (r == 14 && a->existing) return an_db_fail(e, AN_DB_LOST, "There is no SQLite file with this name, or it cannot be opened: %s", a->path);
   if (r) return db->handle ? an_db_fail(e, AN_DB_FAILED, "SQLite could not open the database file: %s", an_sqlite.errmsg(db->handle)) : an_db_fail(e, AN_DB_FAILED, "SQLite could not start");
   void *h = db->handle;
   // Wait up to 5 seconds when another program is writing.
@@ -236,7 +237,7 @@ static bool an_sqlite_open(an_db *db, const an_db_address *a, an_db_error *e) {
       || an_sqlite.create_function_v2(h, "decimal_sum", 1, 1 | 0x800 | 0x200000, NULL, NULL, an_sqlite_sum_step, an_sqlite_sum_end, NULL)) return an_sqlite_error(db, e);
   return an_sqlite_setting(db, "pragma trusted_schema = off", "pragma trusted_schema", "0", e)
     && an_sqlite_setting(db, "pragma foreign_keys = on", "pragma foreign_keys", "1", e)
-    && an_sqlite_setting(db, "pragma journal_mode = wal", "pragma journal_mode", strcmp(a->path, ":memory:") ? "wal" : "memory", e);
+    && (a->existing || an_sqlite_setting(db, "pragma journal_mode = wal", "pragma journal_mode", strcmp(a->path, ":memory:") ? "wal" : "memory", e));
 }
 
 static const an_db_driver an_sqlite_driver = {an_sqlite_open, an_sqlite_close, "begin immediate", an_sqlite_exec, an_sqlite_query, NULL};

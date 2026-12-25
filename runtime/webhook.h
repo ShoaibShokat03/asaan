@@ -150,7 +150,7 @@ static void an_webhook_take(an_web_call *c, an_view id) {
   c->hook_until = until;
   an_db_value key = an_db_text(c->hook_message), ends = an_db_int(until);
   const an_db_value values[] = {key, ends, an_db_int(0)};
-  if (an_data_add(&an_webhook_table, 3, fields, values, NULL, &e)) { c->hook_taken = true; return; }
+  if (an_data_add(&an_db_main, &an_webhook_table, 3, fields, values, NULL, &e)) { c->hook_taken = true; return; }
   if (e.kind != AN_DB_UNIQUE) return an_webhook_problem(c, "The message could not be saved.", &e), an_web_refuse(c, 503, "Try again later");
   an_db_error_free(&e);
   int64_t was = 0, done = 0, changed = 0, found = 0;
