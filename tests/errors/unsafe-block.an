@@ -1,0 +1,4 @@
+// expect: There is no `unsafe { }`
+unsafe {
+  print(1)
+}

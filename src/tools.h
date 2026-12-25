@@ -18,6 +18,8 @@ char *narrow(const wchar_t *w);
 #endif
 const char *read_from(const char *folder, const char *name, int *len, const char **problem);
 const char *read_main_file(const char *path, int *len);
+const char *own_folder(void);   // of this program, or NULL
+const char *cache_folder(void); // for what can be made again, or NULL
 extern const char *main_folder; // with a slash at the end, or empty
 const char *find_c_compiler(void);
 const char *new_temp_folder(void);
@@ -30,6 +32,7 @@ void take_local_packages(void); // for `asaan dev`: packages that come from a fo
 int local_package_folders(const char ***list);
 int dev(const char *path, bool https);
 int language_server(void);
+int learn(const char *word, const char *to); // both can be NULL
 extern bool is_dev;                 // the program that is built gets the reload helper
 bool was_stopped(void);             // Ctrl+C was pressed in `asaan dev`
 

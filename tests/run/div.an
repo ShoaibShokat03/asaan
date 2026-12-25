@@ -1,0 +1,24 @@
+// `div` with two numbers divides. Everything else is the tag.
+fn half(n: int): int { return div(n, 2) }
+fn name(): string { return "<b>" }
+
+let a = 17
+print("{div(7, 2)} {div(-7, 2)} {div(div(a, 2), 3)} {div(a + 1, half(4))} {div("abcd".length, 3)}")
+print(div(a, 5) == 3)
+print(div("Hello") == html"<div>Hello</div>")
+print(div({ class: "x" }, half(9)) == html"<div class=\"x\">4</div>")
+print(div(name(), a) == html"<div>&lt;b&gt;17</div>")
+print(div(a, name()) == html"<div>17&lt;b&gt;</div>")
+print(div({}, 7, 2) == html"<div>72</div>")
+print(div(p("a"), p("b")) == html"<div><p>a</p><p>b</p></div>")
+print(p(div(7, 2)) == html"<p>3</p>")
+print(div(p("a"), div(7, 2)) == html"<div><p>a</p>3</div>")
+let link = a2(name())
+print(link == html"<a href=\"/x?n=%3Cb%3E\" title=\"&lt;b&gt;\">Buy</a>")
+print(input({ name: "a", disabled: false, required: true }) == html"<input name=\"a\" required>")
+print(ul([1, 2].map((n) => li("{n}"))) == html"<ul><li>1</li><li>2</li></ul>")
+print(br() == html"<br>")
+
+fn a2(word: string): html {
+  return a({ href: "/x?n={word}", title: word }, "Buy")
+}

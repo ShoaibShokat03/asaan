@@ -203,6 +203,8 @@ static Js type_name(Type *t, Loc loc) {
       bool has_child = t->class->is_interface;
       for (int i = 0; i < program->class_count; i++) has_child |= program->classes[i]->parent == t->class;
       if (t->class == &pdf_class) return cannot_send(loc, t, ". Make it in an `api`, and send it with: try sendPdf(doc)"), "an.nothing";
+      if (t->class == &run_class) return cannot_send(loc, t, ". Send the parts that you need, like: result.text"), "an.nothing";
+      if (t->class->is_handle) return cannot_send(loc, t, ", because it is a handle of C code"), "an.nothing";
       if (t->class == &json_class) return cannot_send(loc, t, ". Send the parts that you need, like: data[\"name\"].text"), "an.nothing";
       if (t->class == &picture_class) return cannot_send(loc, t, ". Save it in the folder `public`, and send its address"), "an.nothing";
       if (has_child || t->class == &error_class || t->class->is_error) cannot_send(loc, t, t->class->is_error ? ", because it is an error" : has_child ? ", because other classes are made from it" : "");
@@ -604,7 +606,7 @@ static Js binary(Node *n) {
   }
   (void)compare;
   many((Node *[]){n->a, n->b}, 2, v, false);
-  const char *op = n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
+  const char *op = n->op == '&' ? "and" : n->op == '|' ? "or" : n->op == '^' ? "xor" : n->op == T_SHL ? "left" : n->op == T_SHR ? "right" : n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
   const char *kind = t->kind == TY_DECIMAL ? "Dec" : t->kind == TY_FLOAT || n->op == '/' ? "Float" : "Int";
   return text_format("an.%s%s(%s, %s)", op, kind, v[0], v[1]);
 }
@@ -1037,6 +1039,7 @@ static Js value_of(Node *n) {
     }
     case N_CALL:
       if (n->builtin) return call_builtin(n);
+      if (n->fn->library) return cannot(n, text_format("The C function `%s`", n->fn->name));
       return call(n->fn->is_local ? safe_name(n->fn->name) : fn_name(n->fn), n, n->fn);
     case N_CALL_VALUE: {
       Js *v = mem(sizeof *v * (size_t)(n->arg_count + 2));
@@ -1131,7 +1134,7 @@ static Js value_of(Node *n) {
     case N_AUTH: return cannot(n, "`auth`");
     case N_FILE: return cannot(n, "`file`");
     case N_JSON: return cannot(n, "`json`");
-    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op == MORE_ARGS ? "`program`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
+    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op <= MORE_RUN ? "`program`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
     default: return cannot(n, "This");
   }
 }
@@ -1249,8 +1252,26 @@ static void statement(Node *n) {
     case N_WHILE: {
       Buf b;
       Outer before = enter(&b);
+      if (n->op) depth++;
       Js c = value(n->a);
+      if (n->op) depth--;
       bool lines = b.len > 0;
+      if (n->op) { // do { } while. With more lines for the condition, the first turn leaves them out
+        awaits |= leave(before);
+        Js first = lines ? new_temp() : NULL;
+        if (lines) LINE("for (let %s = true;; %s = false) {", first, first); else LINE("do {");
+        depth++;
+        if (lines) {
+          LINE("if (!%s) {", first);
+          buf_text(out, b.data);
+          LINE("  if (!(%s)) break", c);
+          LINE("}");
+        }
+        block(n->b);
+        depth--;
+        if (lines) LINE("}"); else LINE("} while (%s)", c);
+        break;
+      }
       if (lines) LINE("if (!(%s)) break", c);
       awaits |= leave(before);
       LINE("while (%s) {", lines ? "true" : c);

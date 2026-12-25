@@ -248,7 +248,10 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
   }
 }
 @media (max-width: 600px) { .an-menu { margin-top: -16px; } }
-@media print { .an-menu { position: static; margin: 0; background: none; box-shadow: none; } }
+/* In a layout, the menu is outside the page. So it keeps its own space at the sides, in line with the page. */
+.an-menu:where(:not(#an *)) { margin-top: 0; padding-inline: max(24px, calc(50% - 34rem + 24px)); }
+@media (max-width: 600px) { .an-menu:where(:not(#an *)) { padding-inline: 16px; } }
+@media print { .an-menu { position: static; margin: 0; padding: 0; background: none; box-shadow: none; } }
 
 /*= footer */
 .an-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 24px; padding-block: 24px 8px; border-top: 1px solid var(--t-border-edge); color: var(--t-muted); font-size: .9375rem; }

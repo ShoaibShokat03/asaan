@@ -1,3 +1,8 @@
 // expect: `state` can only be used directly inside a `page` or `view`
-state a = 5
-fn main() { }
+// (or at the top of the file, for the whole website)
+page "/" () allow public {
+  if true {
+    state a = 5
+    p("{a}")
+  }
+}

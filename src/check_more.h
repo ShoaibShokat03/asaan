@@ -79,13 +79,13 @@ static bool is_more_group(const char *name) {
 #define CACHE_HELP "Write it like: try await cache.get(\"top\", minutes: 10, () => loadTop())"
 #define EMAIL_HELP "Write it like: try await email.send(to: address, subject: \"Hello\", text: \"Your order is ready\")"
 static const char *more_help(const char *name) {
-  return !strcmp(name, "program") ? "Write it like: for word in program.args { }" : !strcmp(name, "cache") ? CACHE_HELP : !strcmp(name, "image") ? IMAGE_HELP : EMAIL_HELP;
+  return !strcmp(name, "program") ? "Write it like: for word in program.args { }. To start another program: try await program.run(\"git\", [\"log\"])" : !strcmp(name, "cache") ? CACHE_HELP : !strcmp(name, "image") ? IMAGE_HELP : EMAIL_HELP;
 }
 
 // Gives the function inside the type that cannot be kept, or NULL.
 static const Type *not_for_cache(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN) return t;
+  if (t->kind == TY_FN || (t->kind == TY_CLASS && t->class->is_handle)) return t;
   if (t->visiting) return NULL;
   t->visiting = true;
   if (t->item) bad = not_for_cache(t->item);
@@ -207,14 +207,17 @@ static Type *check_email(Node *n) {
   return more(n, MORE_EMAIL, &type_nothing);
 }
 
+#include "run_check.h"
+
 static Type *check_more(Node *n) {
   if (!strcmp(n->a->name, "cache")) return check_cache(n);
   if (!strcmp(n->a->name, "email")) return check_email(n);
   if (!strcmp(n->a->name, "image")) return check_image(n);
+  if (!strcmp(n->name, "run")) return check_run(n);
   if (strcmp(n->name, "args") || n->kind != N_FIELD || n->flag) {
     bool args = !strcmp(n->name, "args");
     check_args_only(n);
-    error_at(args ? n->loc : n->loc2, "`program` has only `args`, a list of text. Write it like: for word in program.args { }", args ? "`program.args` is not a function" : "`program` has nothing called `%s`", n->name);
+    error_at(args ? n->loc : n->loc2, args ? "It is a list of text. Write it like: for word in program.args { }" : "`program` has: args and run.", args ? "`program.args` is not a function" : "`program` has nothing called `%s`", n->name);
     return args ? list_of(&type_string) : &type_error;
   }
   uses_args = true;

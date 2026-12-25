@@ -953,6 +953,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   if (an_https.own) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
   puts("Press Ctrl+C to stop it.");
   fflush(stdout);
+  an_print_at_once = true;
   an_web_began = an_net_ms();
   an_web_jobs_start();
   an_http_run(an_web_server);

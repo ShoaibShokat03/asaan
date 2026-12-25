@@ -340,6 +340,14 @@ export const addInt = (a, b) => whole(a + b)
 export const subInt = (a, b) => whole(a - b)
 export const mulInt = (a, b) => whole(a * b)
 export const restInt = (a, b) => (b === 0 ? stop(ZERO) : (a % b) + 0)
+// The signs of JavaScript only use 32 bits, but an `int` has 64.
+const small = (a, b) => (a | 0) === a && (b | 0) === b
+const shift = (b) => (b >= 0 && b <= 63 ? 2 ** b : stop("The number after `<<` and `>>` must be from 0 to 63"))
+export const andInt = (a, b) => (small(a, b) ? a & b : whole(Number(BigInt(a) & BigInt(b))))
+export const orInt = (a, b) => (small(a, b) ? a | b : whole(Number(BigInt(a) | BigInt(b))))
+export const xorInt = (a, b) => (small(a, b) ? a ^ b : whole(Number(BigInt(a) ^ BigInt(b))))
+export const leftInt = (a, b) => whole(a * shift(b))
+export const rightInt = (a, b) => Math.floor(a / shift(b)) + 0
 export const div = (a, b) => (b === 0 ? stop(ZERO) : (a - (a % b)) / b + 0)
 export const addFloat = (a, b) => real(a + b)
 export const subFloat = (a, b) => real(a - b)
@@ -1264,7 +1272,7 @@ async function travel(url, push) {
   connect()
   const target = url.hash && document.getElementById(url.hash.slice(1))
   if (target) target.scrollIntoView()
-  else window.scrollTo(0, push ? 0 : scrolls.get(visit) ?? 0)
+  else window.scrollTo({ top: push ? 0 : scrolls.get(visit) ?? 0, behavior: "instant" }) // as when the browser opens a page
   if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }) // so that a screen reader starts here
 }
 
@@ -1390,7 +1398,11 @@ if (typeof document !== "undefined" && document.getElementById("an-data")) {
   })
   visit = history.state?.visit ?? 0
   window.addEventListener("popstate", () => {
-    if (location.pathname + location.search === shownPath) return // only the part after # changed
+    if (location.pathname + location.search === shownPath) { // only the part after # changed, and the browser scrolls
+      visit = history.state?.visit ?? 0
+      if (!visit) history.replaceState({ ...history.state, visit: (visit = Date.now()) }, "")
+      return
+    }
     travel(new URL(location.href), false)
     visit = history.state?.visit ?? 0
   })

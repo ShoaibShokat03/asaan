@@ -1,0 +1,3 @@
+// expect: Write it like: flags = flags | 4
+var flags = 1
+flags |= 4

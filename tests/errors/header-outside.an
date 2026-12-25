@@ -1,0 +1,4 @@
+// expect: `header` can only be used inside an `api` or a `page`
+fn main() {
+  header("Vary", "Accept")
+}

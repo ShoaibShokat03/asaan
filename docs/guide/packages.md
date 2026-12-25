@@ -19,6 +19,8 @@ A path with `./` is your own [file](imports.md). A name without it is a package.
 
 `user/shop` is only an example here. Asaan is new, so there are few packages yet.
 
+A package cannot use [C libraries](c-libraries.md), so its code is always checked.
+
 ## The commands
 
 Run them in the folder of your main file.

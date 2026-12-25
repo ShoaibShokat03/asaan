@@ -82,7 +82,7 @@ static const char *help_for_word(const Token *t) {
     {"echo", "Use print(...) to show something."}, {"printf", "Use print(...) to show something."},
     {"elseif", "Write `else if` as two words."}, {"elif", "Write `else if`."},
     {"switch", "Use `match`, like: match status { 200 => \"OK\" ... }"},
-    {"do", "Use `while condition { }`"}, {"until", "Use `while !condition { }`"},
+    {"do", "Write it like: do { ... } while tries < 3"}, {"until", "Use `while !condition { }`"},
     {"and", "Write && for \"and\"."}, {"or", "Write || for \"or\"."}, {"not", "Write ! for \"not\"."},
     {"int", "Write the name first: `let count: int = 5`"}, {"float", "Write the name first: `let size: float = 1.5`"},
     {"string", "Write the name first: `let name: string = \"Ali\"`"}, {"bool", "Write the name first: `let ready: bool = true`"},
@@ -138,12 +138,15 @@ static void add_line(Node *block, int *cap, Node *line) {
 static Type *parse_type(void);
 static int find_file(const char *name, Loc loc);
 static const char *import_name(const Token *t);
+static bool starts_unsafe(void); // see unsafe_parse.h
+static Node *parse_unsafe(void);
 
 static bool own_json, own_picture, own_pdf; // this file makes its own type with the name `Json` or `Picture`
 
 // The file that a type name comes from. An imported one is the same type as in its own file.
 static const char *imported_from; // set while the type of an alias in another file is read. See aliases.h
 static int scanned_file(const char **own);
+static bool makes_type(const Token *t, int count, const char *name);
 // `own` becomes the name that it has there, which is another one after: import { total as shopTotal }
 static int file_with(const char **own) {
   const char *name = *own;
@@ -151,6 +154,7 @@ static int file_with(const char **own) {
   int from = strcmp(name, "Error") && strcmp(name, "HttpReply") && strcmp(name, "Upload") ? file : 0;
   if ((!own_json && !strcmp(name, "Json")) || (!own_pdf && !strcmp(name, "Pdf"))) from = JSON_FILE;
   if (!own_picture && !strcmp(name, "Picture")) from = PICTURE_FILE;
+  if (!strcmp(name, "ProgramResult") && !makes_type(tokens, token_count, name)) from = JSON_FILE;
   for (int i = program->import_count - 1; i >= 0 && program->imports[i].file == file; i--)
     if (!strcmp(program->imports[i].name, name)) from = program->imports[i].from, *own = program->imports[i].own;
   return from;
@@ -881,6 +885,16 @@ static Node *parse_unary(void) {
     n = node(t->kind == '-' ? N_NEGATE : N_NOT, t->loc);
     n->a = parse_unary();
     n->loc = span(t->loc, n->a->loc);
+  } else if (t->kind == '~') { // ~a is the same as a ^ -1
+    next();
+    n = node(N_BINARY, t->loc);
+    n->op = '^';
+    n->flag = true;
+    n->a = parse_unary();
+    n->loc = span(t->loc, n->a->loc);
+    n->b = node(N_NEGATE, t->loc);
+    n->b->a = node(N_INT, t->loc);
+    n->b->a->name = "1";
   } else if (is_word(t, "try") || is_word(t, "await")) {
     next();
     if (is('{') && is_word(t, "try")) fatal_at(t->loc, "Write it as a line of its own: try { ... } catch err { ... }. For one value: let text = load() catch \"\"", "`try { }` does not give a value");
@@ -888,7 +902,7 @@ static Node *parse_unary(void) {
     n->a = parse_unary();
     n->loc = span(t->loc, n->a->loc);
   } else {
-    n = parse_simple();
+    n = starts_unsafe() ? parse_unsafe() : parse_simple();
     if (is('.') && is_word(t, "console")) fatal_at(t->loc, help_for_word(t), "`console` is not known here");
     n = parse_postfix(n);
   }
@@ -903,10 +917,27 @@ static int strength(int kind) {
     case T_AND: return 3;
     case T_EQ: case T_NE: return 4;
     case '<': case '>': case T_LE: case T_GE: return 5;
-    case '+': case '-': return 6;
-    case '*': case '/': case '%': return 7;
+    case '|': return 6;
+    case '^': return 7;
+    case '&': return 8;
+    case T_SHL: case T_SHR: return 9;
+    case '+': case '-': return 10;
+    case '*': case '/': case '%': return 11;
     default: return 0;
   }
+}
+
+static bool is_joined(int i) { return i + 1 < token_count && tokens[i].loc.pos + tokens[i].loc.len == tokens[i + 1].loc.pos; }
+
+// The sign between two values. `>>` is two parts, because of Page<Page<int>>
+static int operator_here(void) { return is('>') && is_joined(now) && peek_after()->kind == '>' ? T_SHR : peek()->kind; }
+
+// flags |= 4 and a >>> 2
+static void check_bit_sign(int op, const Token *t) {
+  const char *sign = op == T_SHL ? "<<" : op == T_SHR ? ">>" : text_format("%c", op);
+  if (!is_joined(now - 1)) return;
+  if (op == T_SHR && is('>')) fatal_at(span(t->loc, peek()->loc), "Use `>>`. It keeps the minus of a number below 0.", "This language has no `>>>`");
+  if (is('=') || is(T_GE)) fatal_at(span(t->loc, peek()->loc), text_format("Write it like: flags = flags %s 4", sign), "This language has no `%s=`", sign);
 }
 
 // shape is Circle
@@ -915,9 +946,10 @@ static bool starts_is(void) { return is(T_NAME) && is_word(peek(), "is") && (pee
 static Node *parse_binary(int lowest) {
   Token *first = peek();
   Node *left = parse_unary();
-  while (strength(peek()->kind) >= lowest || (lowest <= 4 && starts_is())) {
+  for (int op; strength(op = operator_here()) >= lowest || (lowest <= 4 && starts_is());) {
     grow_taller();
     Token *t = next();
+    if (op == T_SHR) next();
     if (t->kind == T_NAME) {
       Node *test = node(N_IS, left->loc);
       if (is_word(peek(), "not")) fatal_at(peek()->loc, "Write it like: !(shape is Circle)", "`is not` cannot be used here");
@@ -929,10 +961,12 @@ static Node *parse_binary(int lowest) {
       left = test;
       continue;
     }
-    int s = strength(t->kind);
+    int s = strength(op);
+    if (s >= 6 && s <= 9) check_bit_sign(op, t);
+    if (op == '>' && is(T_GE) && is_joined(now - 1)) check_bit_sign(T_SHR, t);
     skip_newlines();
-    Node *n = node(t->kind == T_DEFAULT ? N_DEFAULT : N_BINARY, t->loc);
-    n->op = t->kind;
+    Node *n = node(op == T_DEFAULT ? N_DEFAULT : N_BINARY, t->loc);
+    n->op = op;
     n->a = left;
     Token *second = peek();
     // a ?? b ?? c tries them from left to right, so the right side is read first.
@@ -943,11 +977,10 @@ static Node *parse_binary(int lowest) {
     bool mixed = t->kind == T_DEFAULT && ((left->kind == N_BINARY && (left->op == T_AND || left->op == T_OR) && first->kind != '(') ||
                                           (n->b->kind == N_BINARY && (n->b->op == T_AND || n->b->op == T_OR) && second->kind != '('));
     if (mixed) fatal_at(t->loc, "Add ( ) to show what belongs together, like: (a ?? false) && b", "`??` cannot be mixed with && or || like this");
-    if ((s == 4 || s == 5) && strength(peek()->kind) == s)
+    if ((s == 4 || s == 5) && strength(operator_here()) == s)
       fatal_at(peek()->loc, "Join two comparisons with &&, like: a < b && b < c", "Only two values can be compared at a time");
     left = n;
   }
-  if (is('|')) fatal_at(peek()->loc, "For \"or\", write ||", "`|` cannot be used here");
   return left;
 }
 
@@ -1340,6 +1373,30 @@ static bool starts_yield(void) {
   return after == T_NAME || after == T_INT || after == T_FLOAT || after == T_STRING;
 }
 
+static bool uses_name(const Node *n, const char *name);
+
+// do { ... } while tries < 3
+static Node *parse_do(void) {
+  static const char *const help = "Write it like: do { ... } while tries < 3";
+  Node *n = node(N_WHILE, next()->loc);
+  n->op = 1;
+  n->b = parse_block();
+  skip_newlines(); // `while` can be on the next line
+  if (is_word(peek(), "until")) fatal_at(peek()->loc, "Write the opposite with `while`, like: do { ... } while !done", "There is no `until`");
+  if (!is_word(peek(), "while")) fatal_at(n->loc, help, "`do { }` needs `while` and a condition after it");
+  next();
+  if (is(T_NEWLINE) || is(T_EOF)) fatal_at(peek()->loc, help, "`while` needs a condition");
+  n->a = parse_value();
+  if (is('=')) fatal_at(peek()->loc, "Use == to compare.", "`=` sets a value. It does not compare");
+  if (is('{')) fatal_at(peek()->loc, "The code of the loop stands before `while`: do { ... } while tries < 3. For a loop that checks first, leave out `do { }`.", "This `{ }` cannot be here");
+  for (int i = 0; i < n->b->item_count; i++) {
+    const Node *line = n->b->items[i];
+    if (line->kind == N_LET && line->name && uses_name(n->a, line->name))
+      fatal_at(n->a->loc, text_format("Make it before the loop, like: var %s = ..., and change it inside: %s = ...", line->name, line->name), "`%s` is made inside the `{ }`, so the condition after `while` cannot see it", line->name);
+  }
+  return n;
+}
+
 static Node *parse_statement(void) {
   Token *t = peek();
   Node *n;
@@ -1360,6 +1417,7 @@ static Node *parse_statement(void) {
     n->b = parse_block();
     return n;
   }
+  if (is_word(t, "do") && peek_after()->kind == '{') return parse_do();
   if (is_word(t, "for")) return parse_for();
   if (is_word(t, "foreach")) {
     int after = peek_after()->kind;
@@ -2288,8 +2346,9 @@ static Fn *parse_test(bool is_test) {
 
 // The name of a file, seen from the folder of the main file. A program only uses files from
 // that folder and the folders in it, so opening a program never reads other files of the computer.
+static const char *own_path(const Token *t, const char *path, const char *help); // it starts with ./ or ../
+
 static const char *import_name(const Token *t) {
-  static const char *const devices[] = {"con", "prn", "aux", "nul", "com", "lpt"};
   static const char *const help = "Write a path that starts with ./ or ../ and ends with " LANG_EXT ", like: \"./shop" LANG_EXT "\" or \"./parts/shop" LANG_EXT "\"";
   const char *path = t->part_count == 1 ? t->parts[0].text : NULL;
   if (!path) fatal_at(t->loc, help, "The path of a file must be plain text");
@@ -2297,6 +2356,12 @@ static const char *import_name(const Token *t) {
   if (package_name_ok(path, len)) return package_main(path, file, t->loc);
   if (strncmp(path, "./", 2) && strncmp(path, "../", 3)) fatal_at(t->loc, help, "The path of a file must start with `./` or `../`");
   if (len <= ext + 2 || strcmp(path + len - ext, LANG_EXT)) fatal_at(t->loc, help, "The path of a file must end with `" LANG_EXT "`");
+  return own_path(t, path, help);
+}
+
+static const char *own_path(const Token *t, const char *path, const char *help) {
+  static const char *const devices[] = {"con", "prn", "aux", "nul", "com", "lpt"};
+  size_t len = strlen(path);
   if (len > 1000) fatal_at(t->loc, NULL, "This path is too long");
   for (const char *c = path; *c; c++)
     if ((unsigned char)*c < 32 || *c == 127 || strchr("\\:*?\"<>|", *c)) fatal_at(t->loc, help, "`%s` cannot be used in a path", *c < 32 || *c == 127 ? "A control letter" : text_copy(c, 1));
@@ -2374,6 +2439,8 @@ static void parse_import(void) {
   for (int i = first; i < program->import_count; i++) program->imports[i].from = from;
 }
 
+#include "unsafe_parse.h"
+
 // const taxRate: decimal = 0.17
 static Constant *parse_constant(void) {
   next();
@@ -2424,7 +2491,7 @@ static void parse_file(void) {
       next();
       t = peek();
       bool can = is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_word(t, "view") && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
-      if (!can) fatal_at(t->loc, is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+      if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
     if (in_package(file)) check_package_part(t);
@@ -2433,7 +2500,8 @@ static void parse_file(void) {
       do level += is('{') ? 1 : is('}') ? -1 : 0, next(); while (!is(T_EOF) && (level || !is(T_NEWLINE)));
       continue;
     }
-    if (is_word(t, "fn") || (is_word(t, "async") && is_word(peek_after(), "fn"))) {
+    if (is_word(t, "unsafe") && (after == '{' || after == T_STRING || is_word(peek_after(), "library"))) parse_library();
+    else if (is_word(t, "fn") || (is_word(t, "async") && is_word(peek_after(), "fn"))) {
       allow_params = true;
       Fn *fn = parse_fn(true);
       allow_params = false;

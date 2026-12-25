@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
+extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -90,7 +90,7 @@ static const char *stamp_of(const char *path) {
   GetFileAttributesExW(wide(path), GetFileExInfoStandard, &info);
   return text_format("%s %lx %lx %lx", path, info.nFileSizeLow, info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime);
 }
-static const char *cache_folder(void) {
+const char *cache_folder(void) {
   const char *base = setting("LOCALAPPDATA");
   return base && is_full_path(base) ? text_format("%s/Asaan", base) : NULL;
 }
@@ -133,7 +133,7 @@ bool is_full_path(const char *p) {
   return (p[0] == '\\' && p[1] == '\\') || (p[0] && p[1] == ':' && (p[2] == '\\' || p[2] == '/'));
 }
 
-static const char *own_folder(void) {
+const char *own_folder(void) {
   wchar_t w[4096];
   DWORD n = GetModuleFileNameW(NULL, w, 4096);
   if (!n || n >= 4096) return NULL;
@@ -285,7 +285,7 @@ static const char *stamp_of(const char *path) {
   free(real);
   return stamp;
 }
-static const char *cache_folder(void) {
+const char *cache_folder(void) {
   const char *home = getenv("HOME"), *chosen = getenv("XDG_CACHE_HOME");
   if (chosen && chosen[0] == '/') home = chosen;
   else if (home && home[0] == '/') home = text_format("%s/.cache", home);
@@ -294,7 +294,7 @@ static const char *cache_folder(void) {
   return text_format("%s/asaan", home);
 }
 bool is_full_path(const char *p) { return p[0] == '/'; }
-static const char *own_folder(void) {
+const char *own_folder(void) {
   char path[4096];
 #ifdef __APPLE__
   char given[4096];
@@ -422,6 +422,7 @@ const char *main_folder; // with a slash at the end, or empty
 static const char *read_import_file(const char *name, int *len, const char **problem) { return read_from(main_folder, name, len, problem); }
 
 // Reads the main file of a program, and gets ready to read the files that it imports.
+static bool has_library(const char *name, bool is_system);
 const char *read_main_file(const char *path, int *len) {
   size_t path_len = strlen(path), ext_len = strlen(LANG_EXT);
   if (path_len <= ext_len || strcmp(path + path_len - ext_len, LANG_EXT)) stop("The file name must end with " LANG_EXT ": ", path);
@@ -429,6 +430,7 @@ const char *read_main_file(const char *path, int *len) {
   while (path_len && path[path_len - 1] != '/' && path[path_len - 1] != '\\') path_len--;
   main_folder = text_copy(path, path_len);
   read_import = read_import_file;
+  library_exists = has_library;
   check_package = check_installed;
   return text;
 }
@@ -494,7 +496,7 @@ static int runtime_parts(const char **parts) {
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
   parts[n++] = runtime_text;
   if (uses_library) parts[n++] = library_text;
-  if (uses_web || uses_std || uses_json || uses_task || uses_ask) parts[n++] = values_text;
+  if (uses_web || uses_std || uses_json || uses_task || uses_ask || uses_c) parts[n++] = values_text;
   if (uses_task) parts[n++] = task_text;
   if (uses_std) parts[n++] = std_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
@@ -509,6 +511,8 @@ static int runtime_parts(const char **parts) {
   if (uses_email) parts[n++] = email_text;
   if (uses_image) parts[n++] = image_text;
   if (uses_pdf) parts[n++] = pdf_text;
+  if (uses_run) parts[n++] = process_text;
+  if (uses_c) parts[n++] = c_library_text;
   return n;
 }
 
@@ -556,7 +560,7 @@ static bool is_clang(const char *compiler) {
 static const char *ready_runtime(const char *compiler, const char **parts, int count) {
   const char *top = cache_folder(), *stamp = stamp_of(compiler);
   // Without the big headers of Windows, reading the text again is just as fast.
-  if (!top || !(uses_web || uses_std) || setting("ASAAN_NO_CACHE")) return NULL;
+  if (!top || !(uses_web || uses_std || uses_c) || setting("ASAAN_NO_CACHE")) return NULL;
   uint64_t hash = 14695981039346656037u;
   for (int i = -1; i < count; i++)
     for (const char *c = i < 0 ? stamp : parts[i]; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
@@ -587,6 +591,30 @@ static const char *ready_runtime(const char *compiler, const char **parts, int c
   return ok && file_exists(header) ? folder : NULL; // another run was faster
 }
 
+// The full path of a file in the folder of the main file.
+static const char *library_path(const char *name) {
+  const char *path = text_format("%s%s", main_folder, name);
+  return is_full_path(path) ? path : text_format("%s/%s", current_folder(), path);
+}
+
+static bool has_library(const char *name, bool is_system) {
+#ifdef _WIN32
+  if (!is_system) return file_exists(library_path(name));
+  wchar_t folder[MAX_PATH + 1];
+  UINT n = GetSystemDirectoryW(folder, MAX_PATH);
+  return !n || n >= MAX_PATH || file_exists(text_format("%s/%s", narrow(folder), name));
+#else
+  return !is_system && file_exists(library_path(name));
+#endif
+}
+
+// `asaan run` keeps the program in a temporary folder, so it must know where the .dll files are.
+static void c_home(Buf *code) {
+  buf_text(code, "\n__attribute__((constructor)) static void c_home(void) { an_c_home = \"");
+  for (const char *c = library_path(""); *c; c++) buf_format(code, "\\%03o", (unsigned char)*c);
+  buf_text(code, "\"; }\n");
+}
+
 static int public_count; // files from the folder `public` in the program
 
 // Makes program.exe inside `folder`.
@@ -602,15 +630,19 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
       stop(problem, "");
     }
   }
+  if (uses_c && !fast_program) c_home(&all);
   code = all.data;
-  const char *parts[20];
+  const char *parts[24];
   int part_count = runtime_parts(parts);
+  bool uses_archive = false; // a .a file: a problem while joining it is not our mistake
   const char *ready = fast_program ? NULL : ready_runtime(compiler, parts, part_count);
   bool started = true;
   int result = 1;
   for (int attempt = ready ? 0 : 1; attempt < 2 && result && started && !(is_dev && was_stopped()); attempt++) { // 0: with the ready runtime
-    const char *args[28] = {compiler, "-std=gnu11", fast_program ? "-O2" : "-O0", "-w"};
+    const char **args = mem(sizeof *args * (size_t)(32 + last_program->library_count));
+    const char *const first[] = {compiler, "-std=gnu11", fast_program ? "-O2" : "-O0", "-w"};
     int count = 4;
+    memcpy(args, first, sizeof first);
     parts[part_count] = code;
 #ifndef _WIN32
     args[count++] = "-fsigned-char";
@@ -632,6 +664,8 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
 #ifdef _WIN32
     args[count++] = "-Wl,--stack,67108864";
 #endif
+    for (int i = 0; i < last_program->library_count; i++)
+      if (last_program->libraries[i]->is_archive) args[count++] = plain_name(library_path(last_program->libraries[i]->name)), uses_archive = true;
     if (uses_task) args[count++] = "-lws2_32";
     if (uses_std) args[count++] = "-lbcrypt";
     if (uses_http) args[count++] = "-lsecur32";
@@ -648,6 +682,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     stop("The C compiler could not start: ", compiler);
   }
   if (result && is_dev && was_stopped()) return;
+  if (result && uses_archive) stop("The .a file of an `unsafe library` could not be joined to the program. The text above says why. Check the names of the functions, and that it was made for 64-bit Windows. The C code is kept in ", c_path);
   if (result) stop("This is a mistake in the " LANG " compiler, not in your program. The C code is kept in ", c_path);
   remove_file(c_path);
 }
@@ -670,6 +705,13 @@ static bool copy_program(const char *from, const char *to) {
   return ok;
 }
 
+static void tell_libraries(void) {
+  for (int i = 0; i < last_program->library_count; i++) {
+    const CLibrary *l = last_program->libraries[i];
+    if (!l->is_system && !l->is_archive) printf("It needs the file %s, in this place next to the program. Copy it too when you move the program\n", l->name);
+  }
+}
+
 static void wait_for_enter(void) {
   fputs("\nPress Enter to close this window.", stderr);
   for (int c; (c = getchar()) != '\n' && c != EOF;) {}
@@ -677,6 +719,7 @@ static void wait_for_enter(void) {
 
 static int usage(void) {
   puts(LANG " " LANG_VERSION "\n\n"
+       "  " LANG " learn                     Open the guide and the tutorials in your browser. Or one page: learn loops\n"
        "  " LANG " new name                  Make a folder with a new website. Or: new name login, api, program or package\n"
        "  " LANG " dev file" LANG_EXT "               Run it, and start again after every change\n"
        "  " LANG " dev --https file" LANG_EXT "       The same with https, to try it on this computer\n"
@@ -734,7 +777,7 @@ int main(int argc, char **argv) {
     if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
     size_t n = strlen(output);
     if (n <= 4 || strcmp(output + n - 4, ".exe")) output = text_format("%s" EXE, output);
-    if (copy_program(exe, output)) printf(public_count ? "Made %s, with %d file%s from the folder public\n" : "Made %s\n", output, public_count, public_count == 1 ? "" : "s");
+    if (copy_program(exe, output)) printf(public_count ? "Made %s, with %d file%s from the folder public\n" : "Made %s\n", output, public_count, public_count == 1 ? "" : "s"), tell_libraries();
     else {
       fprintf(stderr, "Error: Cannot write the file %s\nCheck that the folder exists and that the program is not running.\n", output);
       result = 2;

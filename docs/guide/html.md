@@ -201,6 +201,7 @@ page "/" () allow public {
 - On its own line in a page, a tag is shown at once. You do not need `raw`.
 - `form`, `button`, `input`, `table`, `section`, `footer`, `select`, `textarea` and `video` are also [ready parts](design.md). On their own line they are the tag only when they
   start with `{ }`: `section({class: "a"}, "Hello")`. Inside another tag, `button("Buy")` is the tag.
+- `div(7, 2)` with two numbers is not a tag: it [divides](numbers.md#calculating). To show two numbers in a `div`, write `div({}, 7, 2)`.
 - Your own function with the same name comes first.
 - For a click that changes a `state`, use the ready part `button("Buy", onClick: ...)`.
 

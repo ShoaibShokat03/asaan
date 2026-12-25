@@ -35,7 +35,12 @@ page "/form" (from: string = "") allow public {
     <input name="password" value="{sent("password") ?? ""}"><i>{mistake() ?? ""}</i>
   </form>""")
 }
-page "/plain" () allow public { heading("Plain") }
+page "/plain" () allow public {
+  heading("Plain")
+  header("X-Page", "yes")
+  header(name: "Vary", value: "Accept")
+  header("Logo", "Menu")
+}
 page "/boxes" (kind: [Color], id: [int] = [7]) allow public {
   meta("author", "\"><script>{kind}")
   meta("og:type", "article")

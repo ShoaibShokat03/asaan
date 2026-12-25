@@ -5,6 +5,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 
 | Command | What it does |
 |---|---|
+| `asaan learn` | Opens the guide and the tutorials in your browser. See [Learn](#learn) |
 | `asaan run hello.an` | Runs the program |
 | `asaan dev hello.an` | Runs it, and starts it again after every change |
 | `asaan dev --https site.an` | The same for a website, with [`https`](https.md#try-it-at-home) |
@@ -21,6 +22,17 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 You can also right-click an `.an` file and choose **Run with Asaan**.
 
 Asaan always gets the main file. Files that it [imports](imports.md) are found by themselves.
+
+## Learn
+
+`asaan learn` opens this guide and the tutorials as web pages. They have a search, a dark mode and a **Copy** button on every example. They are on
+your computer, so you need no internet. `asaan teach me` does the same.
+
+| Command | What it does |
+|---|---|
+| `asaan learn` | Opens the first page |
+| `asaan learn loops` | Opens the page about loops |
+| `asaan learn --to pages` | Only makes the pages, in the folder `pages`. You can put this folder on a website |
 
 ## Run
 
@@ -90,6 +102,8 @@ asaan run copy.an one.txt two.txt
 ```js check
 for word in program.args { print(word) }
 ```
+
+To start another program from your code, see [Running other programs](run-programs.md).
 
 ## Exit codes
 

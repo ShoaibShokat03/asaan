@@ -49,6 +49,7 @@ static char *mess(const char *path, const char *text, int len, int *size) {
     for (int k = end; k < at; k++) comment |= source.text[k] == '/', line |= source.text[k] == '\n';
     if (comment || line) buf_add(&b, source.text + end, (size_t)(at - end));
     else if (at > end) buf_text(&b, i % 3 ? "   " : "\t ");
+    else if (i && t[i].kind == '>' && t[i - 1].kind == '>') {} // a >> 2 is not a > > 2
     else if (t[i].kind != T_NEWLINE && i && !(t[i].kind == T_STRING && t[i - 1].kind == T_NAME) && t[i].kind != T_EOF) buf_text(&b, " ");
     if (t[i].kind == T_EOF) break;
     buf_add(&b, source.text + at, (size_t)t[i].loc.len);

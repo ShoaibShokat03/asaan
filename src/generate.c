@@ -336,7 +336,11 @@ static Value binary(Node *n) {
     return (Value){name, PLAIN};
   }
   const Type *t = n->a->type;
-  const char *op = n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
+  if (n->op == '&' || n->op == '|' || n->op == '^') {
+    EMIT("int64_t %s = %s %c %s;\n", name, a.c, n->op, b.c);
+    return (Value){name, PLAIN};
+  }
+  const char *op = n->op == T_SHL ? "left" : n->op == T_SHR ? "right" : n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
   if (n->op == '/' && t->kind == TY_INT) t = &type_float;
   EMIT("%s %s = an_%s_%s(%s, %s, %d);\n", c_type(n->type), name, op, short_type(t), a.c, b.c, place_of(n->loc.pos));
   return (Value){name, PLAIN};
@@ -765,6 +769,7 @@ static Value call_fn(Node *n, const char *function, const Fn *fn, Value self, co
   for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) EMIT("%s%s", comma, inputs[i].c), comma = ", ";
   for (int i = 0; fn->is_local && i < fn->capture_count; i++) EMIT("%s%s", comma, var_name(fn->captures[i])), comma = ", ";
   if (fn->result->kind == TY_EACH) EMIT("%seach%d, &at%d", comma, each_call, each_call);
+  if (fn->library) EMIT("%s%d", comma, place_of(n->loc.pos));
   EMIT(");\n");
   return after_call(n, name, fn->result, inputs, fn, self, self_type);
 }
@@ -1630,6 +1635,7 @@ static Value value(Node *n) {
     case N_HTTP: return call_http(n);
     case N_SLEEP: {
       Value ms = value(n->args[0].value);
+      EMIT("fflush(stdout);\n"); // so that a log file has it before the wait
       EMIT("an_sleep(%s);\n", ms.c);
       return (Value){"", PLAIN};
     }
@@ -1794,9 +1800,13 @@ static void statement(Node *n) {
     case N_WHILE: {
       Loop outer = loop;
       loop = (Loop){false, 0, held_count, false};
+      int id = next_id++;
+      if (n->op) EMIT("bool first%d = true;\n", id); // do { } while: the first turn does not look at the condition
       EMIT("for (;;) {\nan_tick(%d);\n", place_of(n->loc.pos));
+      if (n->op) EMIT("if (!first%d) {\n", id);
       Value condition = value(n->a);
       EMIT("if (!%s) break;\n", condition.c);
+      if (n->op) EMIT("}\nfirst%d = false;\n", id);
       block(n->b);
       EMIT("}\n");
       loop = outer;
@@ -1914,8 +1924,11 @@ static void fn_start(const Fn *fn) {
     first = false;
   }
   if (fn->result->kind == TY_EACH) EMIT("%s%s", first ? "" : ", ", give_inputs(fn)), first = false;
+  if (fn->library) EMIT("%sint line", first ? "" : ", "), first = false;
   EMIT("%s)", first ? "void" : "");
 }
+
+#include "unsafe_generate.h"
 
 static void start_code(const Fn *fn, const Type *result) {
   current = fn;
@@ -2259,6 +2272,9 @@ static void number_classes(void) {
   reply_class.id = 2;
   reply_class.family = reply_class.next_member = NULL;
   reply_class.members = &reply_class;
+  run_class.id = p->class_count + 104;
+  run_class.family = run_class.next_member = NULL;
+  run_class.members = &run_class;
   json_class.id = p->class_count + 101;
   json_class.family = json_class.next_member = NULL;
   json_class.members = &json_class;
@@ -2322,12 +2338,13 @@ void generate(Program *p, Mode mode, Buf *result) {
   }
   for (int i = 0; i < p->default_count; i++) EMIT("static %s d%d(void);\n", c_type(p->defaults[i]->type), p->defaults[i]->id);
   if (p->job_count) EMIT("static const an_queue_job queue[%d];\n", p->job_count);
+  c_library_names(&values);
   out = &values;
   for (int i = 0; i < p->fn_count; i++)
     if (p->fns[i]->used_as_value) function_value(p->fns[i]);
 
   out = &body;
-  for (int i = 0; i < p->fn_count; i++) function(p->fns[i]);
+  for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->library) c_function(p->fns[i], i); else function(p->fns[i]);
   for (int i = 0; i < p->view_count; i++) function(p->views[i]);
   for (int i = 0; i < p->local_count; i++) function(p->locals[i]);
   for (int i = 0; i < p->class_count; i++)
@@ -2430,6 +2447,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   for (int i = 0; i < used_count; i++) describe_type(used_types[i], &choices);
   if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
   if (picture_class.type->id) class_struct(&structs, &picture_class);
+  if (run_class.type->id) class_struct(&structs, &run_class);
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);

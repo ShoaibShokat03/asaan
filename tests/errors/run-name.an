@@ -1,0 +1,4 @@
+// expect: must be plain text
+let name = env("NAME") ?? "git"
+let result = try await program.run(name)
+print(result.text)

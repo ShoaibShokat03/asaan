@@ -47,7 +47,7 @@ static void give_this(Fn *fn) {
 // The sign after `fn`, or NULL when it is a name.
 static Token *parse_sign(void) {
   static const int known[] = {'+', '-', '*', '/', '%', T_EQ, '<'};
-  static const int other[] = {T_NE, '>', T_LE, T_GE, T_AND, T_OR, '!', '=', T_ADD_SET, T_SUB_SET, T_MUL_SET, T_DIV_SET, T_DEFAULT, T_RANGE};
+  static const int other[] = {T_NE, '>', T_LE, T_GE, T_AND, T_OR, '!', '=', T_ADD_SET, T_SUB_SET, T_MUL_SET, T_DIV_SET, T_DEFAULT, T_RANGE, T_SHL, '&', '|', '^', '~'};
   Token *t = peek();
   bool can = false, is_other = false;
   for (size_t i = 0; i < sizeof known / sizeof *known; i++) can |= t->kind == known[i];

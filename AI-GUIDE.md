@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.7.4.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.8.0.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -15,6 +15,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.7.4.
 - Number types never mix: use `decimal(n)`, `float(n)`, `int(x)`, `string` text `"{n}"`. `div(a, b)` divides whole numbers.
 - Conditions must be `bool`. No brackets are needed: `if a > 1 && b { }`. There is no `===`. `ready ? 1 : 2` works. `x++` is a statement, not a value.
 - `for i in 1..3 { }` counts 1, 2, 3. `for x in list { }`, `for i, x in list { }`, `for key, value in map { }`. Also accepted, but not the normal style: `foreach (list as x)`, `for (let i = 0; i < 3; i++)`, `for (const x of list)`, `list.forEach(...)`.
+- `do { tries++ } while tries < 3` runs at least once. A name made inside the `{ }` cannot be used in its condition. No `until`.
+- Bits, only for `int`: `& | ^ ~ << >>`, `0xFF`, `0b1010`. `a & b == 0` means `(a & b) == 0`. No `|=`, `<<=`, `>>>` or `0o17`. For `bool` use `&&` and `||`.
 - Functions: `fn add(a: int, b: int = 1): int { return a + b }`. They cannot see names outside them, except `const`. Name an input with `b: 2`.
 - Short functions: `list.map((x) => x * 2)`.
 - `map[key]` and `list.get(i)` can be `null`. Use `?? other`, or check `if x != null { }` first.
@@ -41,6 +43,12 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.7.4.
 - Values one by one: `fn count(to: int): each int { var i = 1  while i <= to { yield i  i += 1 } }`, only used as `for n in count(5) { }` or `count(100).take(5)`.
   With errors: `each int fails` and `for n in try count(5) { }`. It is not a value or a list, and there is no `next()`.
 - JSON without a class: `let data = try json.read(text)`, then `data["user"]["name"].text ?? ""`. Words after the program: `program.args`.
+- Another program (server and Windows only): `let result = try await program.run("git", ["log", "-1"], folder: "site", timeoutMs: 10000)`, then `result.code`,
+  `result.text`, `result.errors` (type `ProgramResult`). The name is text in the code, the words are a list, never one command line. No `.bat` or `.cmd`. A code
+  that is not 0 is no error. Refuse a word of a visitor that starts with `-`.
+- C libraries (server and Windows only, only when the user asks for one): `unsafe library "./lib/shapes.dll" { handle Shape  fn area(width: int32, height: int32): int32 }`,
+  each `fn` and `handle` on its own line, then `unsafe area(3, 4)`. Types: `int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`, `bool`, `string`, `string?`,
+  `bytes` (input only) and a `handle`. No pointers, structs or `unsafe { }`. Export a normal function around it, and keep a handle in a `private` field.
 - Raw data: type `bytes`, `try await file.readBytes(path)`, `try await file.writeBytes(path, data)`, `data.length`, `"text".toBytes()`,
   `try data.toText()`. Not in JSON, the database or the browser.
 - Files: `try await file.read(path)`, `file.write(path, text)`, `file.append`, `file.list(path)`, `file.remove`, `file.makeFolder`;

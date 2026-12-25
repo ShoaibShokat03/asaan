@@ -4,6 +4,7 @@
 #include "library.h"
 #include "packages.h"
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 
 typedef enum { NOT_HANDLED, BY_TRY, BY_CATCH, BY_BLOCK } Handler;
@@ -752,6 +753,8 @@ static const char *op_text(int op) {
     case T_GE: return ">=";
     case T_AND: return "&&";
     case T_OR: return "||";
+    case T_SHL: return "<<";
+    case T_SHR: return ">>";
     default: return text_format("%c", op);
   }
 }
@@ -808,7 +811,30 @@ static const char *join_help(const Node *n) {
   return joined_text(n, &b) ? text_format("Join text by putting values inside it: \"%s\"", b.data) : "Join text by putting values inside it, like: \"{first} {last}\"";
 }
 
+static bool is_bit_sign(int op) { return op == '&' || op == '|' || op == '^' || op == T_SHL || op == T_SHR; }
+
+// a & b, a | b, a ^ b, a << b, a >> b, and ~a, which the parser writes as a ^ -1
+static Type *check_bits(Node *n) {
+  const char *sign = n->flag ? "~" : op_text(n->op);
+  check_needed(n->a, &type_int);
+  check_needed(n->b, &type_int);
+  for (int i = 0; i < 2; i++) {
+    Node *side = i ? n->b : n->a;
+    Type *t = side->type;
+    if (has_error(t)) return &type_int;
+    if (t->kind == TY_INT) continue;
+    if (t->kind == TY_OPTIONAL || t->kind == TY_NULL) return may_be_null(side), &type_int;
+    if (is_union(t)) return needs_one_type(side), &type_int;
+    const char *help = t->kind == TY_BOOL ? n->flag ? "For \"not\", write !" : n->op == '&' ? "For \"and\", write &&" : n->op == '|' ? "For \"or\", write ||" : n->op == '^' ? "To see if two values are different, write !=" : NULL
+      : t->kind == TY_FLOAT || t->kind == TY_DECIMAL ? text_format("Convert it: int(%s)", source_of(side)) : NULL;
+    error_at(n->loc, help, "`%s` is only for whole numbers, but this is `%s`", sign, t->name);
+    return &type_int;
+  }
+  return &type_int;
+}
+
 static Type *check_binary(Node *n, Type *want) {
+  if (is_bit_sign(n->op)) return check_bits(n);
   if (n->op == T_AND || n->op == T_OR) {
     check_condition(n->a);
     Safe *before = safe_names;
@@ -1874,14 +1900,68 @@ static Type *check_answer_word(Node *n, Builtin word) {
 static Type *check_html(Node *n);
 
 // div({class: "card"}, p("Hello")): is this call a tag, and not something of the program?
+static const char *only_text(const Node *n);
+static const Node *sent_header; // header("Cache-Control", "no-store") on its own line, which is not the tag
 static bool is_tag(const Node *n) {
-  return n->kind == N_CALL && !n->builtin && !n->a && !n->b && is_html_tag(n->name) && !find_fn(n->name) && !find_class(n->name) && !find_var(n->name);
+  return n != sent_header && n->kind == N_CALL && !n->builtin && !n->a && !n->b && is_html_tag(n->name) && !find_fn(n->name) && !find_class(n->name) && !find_var(n->name);
+}
+
+// `header` is also the name of a tag. On its own line outside a page a tag does nothing, so there it always sends a header.
+// In a page it is the tag, but not with the name of a header with a `-`, or with the names of the inputs.
+static bool is_sent_header(const Node *n) {
+  if (!is_tag(n) || strcmp(n->name, "header")) return false;
+  if (!is_in(true)) return true;
+  if (n->arg_count != 2) return false;
+  if (n->args[0].name || n->args[1].name) return true;
+  const char *name = only_text(n->args[0].value);
+  if (!name || !strchr(name, '-') || *name == '-') return false;
+  for (const char *p = name; *p; p++) if (!isalnum((unsigned char)*p) && *p != '-') return false;
+  return true;
+}
+
+// `div` is also the name of a tag. div(7, 2) with two numbers divides them, and everything else is the tag.
+static bool may_divide(const Node *n) {
+  if (!is_tag(n) || strcmp(n->name, "div") || n->arg_count != 2) return false;
+  for (int i = 0; i < 2; i++) {
+    const Node *v = n->args[i].value;
+    if (n->args[i].name || v->kind == N_STRING || v->kind == N_TEXT || v->kind == N_HTML || v->kind == N_MAP || v->kind == N_LIST || v->kind == N_NULL || v->kind == N_BOOL || (is_tag(v) && !may_divide(v))) return false;
+  }
+  return true;
+}
+
+// Checks both values. Gives the type when this divides, or NULL when it is the tag.
+static Type *check_divide(Node *n) {
+  bool numbers = true, error = false;
+  for (int i = 0; i < 2; i++) {
+    Node *v = n->args[i].value;
+    const Type *t = check_needed(v, NULL);
+    v->is_checked = true;
+    error |= has_error(t);
+    numbers &= is_number(plain((Type *)t));
+  }
+  if (error) return &type_error;
+  if (!numbers) return NULL;
+  for (int i = 0; i < 2; i++) require(n->args[i].value, &type_int);
+  n->builtin = B_DIV;
+  return &type_int;
 }
 
 static Node *piece(Loc loc, const char *text) {
   Node *n = new_node(N_TEXT, loc);
   n->name = text;
   return n;
+}
+
+// Two texts next to each other become one, because each value of html has one text before it and one after it.
+static Node **add_piece(Node **items, int *count, int *cap, Loc loc, const char *text) {
+  Node *last = *count ? items[*count - 1] : NULL;
+  if (last && last->kind == N_TEXT) {
+    Buf b = {0};
+    buf_text(&b, last->name);
+    buf_text(&b, text);
+    last->name = b.data;
+  } else LIST_ADD(items, *count, *cap, piece(loc, text));
+  return items;
 }
 
 static const char *only_text(const Node *n) {
@@ -1910,29 +1990,29 @@ static void make_tag(Node *n) {
         for (const char *p = name; good && *p; p++) good = (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || strchr("-_:", *p);
         if (!good) { error_at(a->items[i]->loc, "Write it in the code, like: {class: \"card\", \"data-id\": id}", "This is not the name of an attribute"); continue; }
         if (v->kind == N_NULL || (v->kind == N_BOOL && !v->flag && strncmp(name, "aria-", 5))) continue;
-        if (v->kind == N_BOOL && v->flag && strncmp(name, "aria-", 5)) { LIST_ADD(items, count, cap, piece(v->loc, text_format(" %s", name))); continue; }
+        if (v->kind == N_BOOL && v->flag && strncmp(name, "aria-", 5)) { items = add_piece(items, &count, &cap, v->loc, text_format(" %s", name)); continue; }
         bool quoted = v->kind == N_STRING;
-        LIST_ADD(items, count, cap, piece(v->loc, text_format(quoted ? " %s=\"" : " %s=", name)));
+        items = add_piece(items, &count, &cap, v->loc, text_format(quoted ? " %s=\"" : " %s=", name));
         if (quoted) for (int k = 0; k < v->item_count; k++) { // text and values, each made safe
           Node *part = v->items[k];
           if (part->kind != N_TEXT) { LIST_ADD(items, count, cap, part); continue; }
           Buf b = {0};
           for (const char *p = part->name; *p; p++) if (*p == '"') buf_text(&b, "&quot;"); else if (*p == '&') buf_text(&b, "&amp;"); else buf_add(&b, p, 1);
-          if (b.len) LIST_ADD(items, count, cap, piece(part->loc, b.data));
+          if (b.len) items = add_piece(items, &count, &cap, part->loc, b.data);
         } else LIST_ADD(items, count, cap, v);
-        if (quoted) LIST_ADD(items, count, cap, piece(v->loc, "\""));
+        if (quoted) items = add_piece(items, &count, &cap, v->loc, "\"");
       }
     } else if (a->kind == N_NULL || (text && !*text && n->arg_count > 1)) first = 1; // no attributes
   }
-  LIST_ADD(items, count, cap, piece(n->loc, ">"));
+  items = add_piece(items, &count, &cap, n->loc, ">");
   if (alone && n->arg_count > first) error_at(n->loc, text_format("Write only its attributes, like: %s({class: \"wide\"})", tag), "`%s` can have nothing inside", tag);
   for (int i = first; i < n->arg_count; i++) {
     Node *v = n->args[i].value;
     if (v->kind == N_NULL) continue;
-    if (is_tag(v)) make_tag(v); // also button("Save"), which is a part of the screen on its own line
+    if (is_tag(v) && !may_divide(v)) make_tag(v); // also button("Save"), which is a part of the screen on its own line
     LIST_ADD(items, count, cap, v);
   }
-  if (!alone) LIST_ADD(items, count, cap, piece(n->loc, text_format("</%s>", tag)));
+  if (!alone) items = add_piece(items, &count, &cap, n->loc, text_format("</%s>", tag));
   n->kind = N_HTML;
   n->items = items;
   n->item_count = count;
@@ -1942,7 +2022,12 @@ static void make_tag(Node *n) {
 
 static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->args[0].name && n->args[0].value->kind == N_MAP; }
 
+#include "unsafe_check.h"
+
 static Type *check_call(Node *n) {
+  if (!check_unsafe(n)) return &type_error;
+  Type *divided = may_divide(n) ? check_divide(n) : NULL;
+  if (divided) return divided;
   if (is_tag(n) && (starts_with_attributes(n) || find_screen_part(n->name) < 0)) return make_tag(n), check_html(n);
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
   if (screen_part >= 0 && !strcmp(n->name, "checkboxes") && find_var(n->name)) screen_part = -1; // a name in a program from before this part
@@ -1988,6 +2073,11 @@ static Type *check_call(Node *n) {
   if (c) {
     n->kind = N_NEW;
     n->class = c;
+    if (c->is_handle) {
+      check_args_only(n);
+      error_at(n->loc, "It comes from a function of its `unsafe library`.", "`%s` is a handle, so it cannot be made here", c->name);
+      return c->type;
+    }
     if (c->is_interface) {
       check_args_only(n);
       error_at(n->loc, "Make an object of a class that has this interface.", "`%s` is an interface, so it cannot be made", c->name);
@@ -2170,7 +2260,7 @@ static Type *check_html(Node *n) {
       part->name = html_read(&html, part->name);
       continue;
     }
-    Type *t = check_needed(part, NULL);
+    Type *t = part->is_checked ? part->type : check_needed(part, NULL); // see check_divide
     if (problem) continue;
     char place = html_place(&html, &problem, &help);
     bool is_html = t->kind == TY_HTML || (t->kind == TY_LIST && t->item->kind == TY_HTML);
@@ -2241,7 +2331,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class == &reply_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2593,7 +2683,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -3194,6 +3284,10 @@ static Type *check_name(Node *n, Type *want) {
       }
       return check_lambda(n, NULL);
     }
+    if (fn->library) {
+      error_at(n->loc, text_format("Write a function around it, like: () => unsafe %s(...)", fn->name), "`%s` is a C function, so it is not a value", fn->name);
+      return &type_error;
+    }
     if (fn->needs_user && !in_event()) error_at(n->loc, "Call it, inside `allow user`.", "`%s` needs a signed-in user, so it is not a value here", fn->name);
     n->fn = fn;
     fn->used_as_value = true;
@@ -3425,7 +3519,8 @@ static void check_loop(Node *n) {
   // The loop may run again after its own changes.
   forget_changed(n);
   Safe *before = safe_names;
-  if (n->kind == N_WHILE) {
+  bool ends = n->kind == N_WHILE && n->op; // do { } while a
+  if (n->kind == N_WHILE && !ends) {
     check_condition(n->a);
     learn(n->a, true);
   }
@@ -3439,6 +3534,10 @@ static void check_loop(Node *n) {
   each_loop = outer_each;
   current_loop = outer;
   safe_names = before;
+  if (ends) {
+    check_condition(n->a);
+    if (n->flag) safe_names = before;
+  }
   if (n->kind == N_WHILE && !n->flag) learn(n->a, false);
   end_names(start);
 }
@@ -3454,7 +3553,7 @@ static bool does_something(const Node *n) {
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
     case N_LOG: case N_QUEUE: return true;
-    case N_MORE: return n->op >= MORE_CACHE_GET && (n->op <= MORE_EMAIL || n->op == MORE_IMAGE_SAVE || (n->op >= MORE_PDF_HEADING && n->op != MORE_PDF_BYTES));
+    case N_MORE: return n->op >= MORE_RUN && (n->op <= MORE_EMAIL || n->op == MORE_IMAGE_SAVE || (n->op >= MORE_PDF_HEADING && n->op != MORE_PDF_BYTES));
     case N_LIBRARY: return n->type->kind == TY_NOTHING;
     case N_METHOD: return (n->fn && !n->op) || n->type->kind == TY_NOTHING;
     case N_TRY: case N_CATCH: return does_something(n->a);
@@ -3495,6 +3594,7 @@ static void check_expression(Node *n) {
   if (a->kind == N_IF) a->type = check_if(a, NULL, false);
   else if (a->kind == N_MATCH) a->type = check_match(a, NULL, false);
   else {
+    if (is_sent_header(a)) sent_header = a;
     if (is_in(true) && ((is_tag(a) && (starts_with_attributes(a) || find_screen_part(a->name) < 0)) || a->kind == N_HTML)) { // div(...) on its own line of a page is shown
       Node *shown = new_node(N_CALL, a->loc);
       shown->name = "raw";
@@ -3838,6 +3938,14 @@ static void check_block(Node *block) {
 }
 
 static void check_fn(Fn *fn) {
+  if (fn->library) { // C code: there is nothing to check
+    for (int i = 0; i < fn->input_count; i++) { // never seen by other code, so any name is fine
+      Input *in = &fn->inputs[i];
+      in->var = mem(sizeof *in->var);
+      *in->var = (Var){.name = in->name, .type = in->type, .kind = VAR_INPUT, .id = next_id++, .loc = in->loc, .owner = fn};
+    }
+    return;
+  }
   error_note = fn->copy ? text_format("(in %s%s)", fn->name, fn->given ? given_names(fn->given, fn->given_count) : "") : fn->class && fn->class->copy ? text_format("(in %s)", fn->class->name) : NULL;
   here = file_of(fn->loc.pos);
   current = fn;
@@ -3898,6 +4006,10 @@ static Class *find_class_named(Name name, bool is_interface) {
   }
   if (c->param_count) {
     error_at(name.loc, "Keep an object of it in a field.", "`%s` has types in < >, so it cannot be a parent", name.name);
+    return NULL;
+  }
+  if (c->is_handle) {
+    error_at(name.loc, "Keep it in a `private` field.", "`%s` is a handle, so it cannot be a parent", name.name);
     return NULL;
   }
   if (c->is_error && !is_interface) {
@@ -4075,7 +4187,7 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class == &picture_class || t->class == &pdf_class))) return t;
+  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class == &picture_class || t->class == &pdf_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
   if (is_union(t) && !apart_in_json(t)) return t;
   t->visiting = true;
@@ -4089,6 +4201,7 @@ static const Type *not_for_json(Type *t) {
 
 static const char *json_help(const Type *bad, const char *help) {
   if (bad && bad->kind == TY_CLASS && bad->class == &pdf_class) return "In an `api`, write: try sendPdf(doc, name: \"invoice.pdf\")";
+  if (bad && bad->kind == TY_CLASS && bad->class->is_handle) return "A handle only has a meaning inside this program. Send the numbers or the text that you need.";
   if (is_union(bad)) return union_json_help(bad);
   return bad && bad->kind == TY_BYTES ? "Send it as text: photo.toBase64(). To read that text, write: try base64.toBytes(text)" : help;
 }
@@ -4242,6 +4355,7 @@ static void check_type_names(void) {
   start_json_class();
   start_picture_class();
   start_pdf_class();
+  start_run_class();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
   for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
   for (int i = 0; i < p->view_count; i++) add_global((Global){.name = p->views[i]->name, .loc = p->views[i]->loc, .fn = p->views[i]});
@@ -4327,6 +4441,7 @@ void check(Program *p, Mode mode) {
   for (int i = 0; i < p->class_count; i++) check_class(p->classes[i]); // the parents of all classes must be known first
   for (int i = 0; i < p->class_count; i++) prepare_class(p->classes[i]);
   classes_ready = true;
+  check_handles();
   for (int i = 0; each_type(i); i++) if (!has_param(each_type(i))) check_union(each_type(i), each_type(i)->loc); // now with the parents of classes
   for (int i = 0; i < limit_count; i++) here = file_of(limits[i].loc.pos), check_limits(&limits[i]);
   check_members();

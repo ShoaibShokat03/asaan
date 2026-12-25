@@ -1,0 +1,22 @@
+var tries = 0
+do {
+  tries++
+  if tries == 2 { continue }
+  print("try {tries}")
+} while tries < 3
+do { print("once") } while false
+do {
+  tries++
+  if tries > 5 { break }
+} while true
+print(tries)
+var do = 3
+do = do + 1
+print(do)
+
+fn first(): int {
+  do {
+    return 4
+  } while true
+}
+print(first())

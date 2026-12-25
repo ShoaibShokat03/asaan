@@ -13,6 +13,7 @@ Many websites are attacked by programs that try every site they find. This page 
 | A form on another website sends to your site (*CSRF*) | It is refused with status 403. Only `GET` is allowed |
 | `goTo` leads to another website | Refused |
 | A visitor asks for `../../secret.txt` | Pages can only use files in your folder, and never `.env`, code or databases |
+| A visitor types a command (*command injection*) | [`program.run`](run-programs.md#text-from-a-visitor) uses no command line that is read as commands. Each text stays one word |
 | Too big or too many requests | There are limits for size, time and connections |
 | Wrong or missing inputs | Every input is checked before your code runs |
 | Errors show secrets | A visitor only sees a number. The message stays in your terminal |
@@ -43,6 +44,8 @@ GET /?name=%3Cscript%3Ealert(1)%3C/script%3E
 - **Set a [`limit`](server.md#not-too-many-requests-limit)** on an `api` that sends email or saves files.
 - **Keep secrets in [`.env`](env.md),** not in your code, and never in Git.
 - **Do not print secrets.** The terminal and its logs can be read by others.
+- **Use [C libraries](c-libraries.md) only when you must.** A mistake in C code can stop the whole website, or let somebody in. Search for `unsafe` to find
+  all these places.
 - **Set limits.** Write `limit 100` in your SQL, and `max` in your tables.
 - **Use `https`** when the site is online. See [Going online](online.md) and [HTTPS](https.md).
 - **Make copies of your data,** and keep one on another computer.

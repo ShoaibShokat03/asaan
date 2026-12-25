@@ -236,7 +236,7 @@ static void read_string(int open, int after, bool raw, Token *token) {
 static const struct { const char *text; int kind; } symbols[] = {
   {"==", T_EQ}, {"!=", T_NE}, {"<=", T_LE}, {">=", T_GE}, {"&&", T_AND}, {"||", T_OR},
   {"+=", T_ADD_SET}, {"-=", T_SUB_SET}, {"*=", T_MUL_SET}, {"/=", T_DIV_SET}, {"..", T_RANGE},
-  {"??", T_DEFAULT}, {"?.", T_SAFE}, {"=>", T_ARROW}, {"++", T_ADD_ONE}, {"--", T_SUB_ONE},
+  {"??", T_DEFAULT}, {"?.", T_SAFE}, {"=>", T_ARROW}, {"++", T_ADD_ONE}, {"--", T_SUB_ONE}, {"<<", T_SHL},
 };
 
 // Goes past the digits of a number, such as 1_000_000.
@@ -254,6 +254,31 @@ static const char *without_lines(const char *s, int len) {
   return b.data;
 }
 
+// 0xFF and 0b1010. The text of the token becomes 255 and 10, so the rest of the compiler only knows normal numbers.
+static int read_bits(int i, Token *t) {
+  bool hex = at(i + 1) == 'x';
+  static const char *const helps[] = {"Write it like: 0b1010", "Write it like: 0xFF"};
+  int k = i + 2, digits = 0;
+  unsigned long long n = 0;
+  if (at(i + 1) == 'X' || at(i + 1) == 'B') fatal_at((Loc){i, 2}, text_format("Write a small letter: 0%c", at(i + 1) | 32), "This number is not correct");
+  if (at(i + 1) == 'o' || at(i + 1) == 'O') fatal_at((Loc){i, 2}, "Write a normal number, like 8, or one with 0x, like 0xFF, or with 0b, like 0b1010.", "Numbers with `0o` are not used here");
+  for (; hex_value(at(k)) >= 0 || at(k) == '_'; k++) {
+    if (at(k) == '_') {
+      if (!digits || hex_value(at(k + 1)) < 0) fatal_at((Loc){k, 1}, hex ? "Write it like: 0xFF_FF" : "Write it like: 0b1010_1010", "In a number, `_` can only be between two digits");
+      continue;
+    }
+    int digit = hex_value(at(k));
+    if (!hex && digit > 1) fatal_at((Loc){k, 1}, helps[0], "After `0b`, a number has only the digits 0 and 1");
+    if (n > (unsigned long long)INT64_MAX >> (hex ? 4 : 1)) fatal_at((Loc){i, k - i + 1}, hex ? "The biggest one is 0x7FFF_FFFF_FFFF_FFFF." : "The biggest one has 63 digits.", "This number is too big for `int`");
+    n = n * (hex ? 16 : 2) + (unsigned)digit;
+    digits++;
+  }
+  if (!digits) fatal_at((Loc){i, 2}, helps[hex], "There are no digits after `0%c`", at(i + 1));
+  if (is_letter(at(k)) || (at(k) == '.' && is_digit(at(k + 1)))) fatal_at((Loc){i, k - i + 1}, hex ? "After `0x`, use 0 to 9 and A to F, like: 0xFF" : helps[0], "This number is not correct");
+  t->text = text_format("%llu", n);
+  return k;
+}
+
 static void explain_symbol(int i, bool in_brackets) {
   Loc one = {i, 1}, two = {i, 2};
   switch (at(i)) {
@@ -269,8 +294,6 @@ static void explain_symbol(int i, bool in_brackets) {
       one.pos = i;
       fatal_at(one, "Remove the $. Create a name with `let` or `var`.", "Names do not start with $");
     case '#': fatal_at(one, "Start a comment with //", "`#` does not start a comment here");
-    case '&': if (at(i + 1) != '&') fatal_at(one, "For \"and\", write &&", "`&` cannot be used here");
-      break;
   }
   if ((at(i) == '=' && at(i + 1) == '=' && at(i + 2) == '=') || (at(i) == '!' && at(i + 1) == '=' && at(i + 2) == '='))
     fatal_at((Loc){i, 3}, "Use == or != instead. They never convert types by themselves.", "This language has no `===` or `!==`");
@@ -318,6 +341,11 @@ Token *lex(int start, int end, bool in_brackets, int *count) {
         if (!strcmp(keywords[w], t.text)) t.kind = T_KEYWORD;
       t.loc.len = k - i;
       i = k;
+    } else if (c == '0' && at(i + 1) && strchr("xXbBoO", at(i + 1))) {
+      int k = read_bits(i, &t);
+      t.kind = T_INT;
+      t.loc.len = k - i;
+      i = k;
     } else if (is_digit(c)) {
       int k = skip_digits(i);
       t.kind = T_INT;
@@ -344,7 +372,7 @@ Token *lex(int start, int end, bool in_brackets, int *count) {
       for (size_t s = 0; !t.kind && s < sizeof symbols / sizeof *symbols; s++)
         if (c == symbols[s].text[0] && at(i + 1) == symbols[s].text[1]) t.kind = symbols[s].kind, t.loc.len = 2;
       if (!t.kind) {
-        if (!strchr("(){}[]+-*/%<>=!,:.?|", c)) {
+        if (!strchr("(){}[]+-*/%<>=!,:.?|&^~", c)) {
           if ((unsigned char)c >= 0x80) fatal_at(t.loc, "Names use English letters, digits and _. Other letters are fine inside text.", "This character cannot be used here");
           fatal_at(t.loc, NULL, "`%c` cannot be used here", c);
         }

@@ -1,3 +1,3 @@
-// expect: `|` cannot be used here
+// expect: For "or", write ||
 let a = true | false
 print("{a}")

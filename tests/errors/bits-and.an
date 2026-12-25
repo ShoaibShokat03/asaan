@@ -1,0 +1,2 @@
+// expect: `&` is only for whole numbers, but this is `bool`
+print(true & false)

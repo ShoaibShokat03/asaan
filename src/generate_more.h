@@ -28,6 +28,18 @@ static Value call_more(Node *n) {
     case MORE_ARGS:
       EMIT("an_list *%s = an_args(%s);\n", name, type_ref(n->type));
       return hold(name, n->type);
+    case MORE_RUN: {
+      Value v[4] = {0};
+      for (int i = 0; i < n->arg_count; i++) if (n->args[i].value) v[i] = value(n->args[i].value);
+      const char *code = new_name(), *text = new_name(), *errors = new_name(), *type = text_format("c%d", run_class.id);
+      EMIT("int64_t %s = 0;\nan_str *%s = NULL, *%s = NULL;\n", code, text, errors);
+      EMIT("an_program_run(&(an_run){%s, %s, %s, %s}, &%s, &%s, &%s, %d);\n", v[0].c, v[1].c ? v[1].c : "NULL", v[2].c ? v[2].c : "NULL", v[3].c ? v[3].c : "30000", code, text, errors, line);
+      for (int i = n->arg_count - 1; i >= 0; i--) if (n->args[i].value) done_with(v[i], n->args[i].value->type);
+      check_failure();
+      EMIT("an_head *%s = an_new(%s, sizeof(%s));\n", name, type_ref(run_class.type), type);
+      EMIT("((%s *)%s)->f_code = %s;\n((%s *)%s)->f_text = %s;\n((%s *)%s)->f_errors = %s;\n", type, name, code, type, name, text, type, name, errors);
+      return hold(name, n->type);
+    }
     case MORE_CACHE_GET: {
       Value key = value(n->args[0].value), minutes = value(n->args[1].value), load = value(n->args[2].value);
       const char *place = new_name();

@@ -12,6 +12,10 @@
       { "match": "^\\s*(?:(export)\\s+)?(const)\\s+([A-Za-z_][A-Za-z0-9_]*)", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" }, "3": { "name": "variable.other.constant.asaan" } } },
       { "match": "^\\s*(?:(export)\\s+)?(error)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\{)", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" }, "3": { "name": "entity.name.type.asaan" } } },
       { "match": "^\\s*(?:(export)\\s+)?(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*=)", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" }, "3": { "name": "entity.name.type.asaan" } } },
+      { "match": "^\\s*(unsafe)\\s+(library)(?=\\s*\")", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" } } },
+      { "match": "\\b(unsafe)\\s+(?=[A-Za-z_][A-Za-z0-9_]*\\s*\\()", "captures": { "1": { "name": "keyword.control.asaan" } } },
+      { "match": "^\\s*(handle)\\s+([A-Z][A-Za-z0-9_]*)\\s*$", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "entity.name.type.asaan" } } },
+      { "match": "(?:^|(?<=\\{))\\s*(do)(?=\\s*\\{)", "captures": { "1": { "name": "keyword.control.asaan" } } },
       { "match": "^\\s*(static)\\s+(?=(?:async\\s+)?fn\\b)", "captures": { "1": { "name": "storage.modifier.asaan" } } },
       { "match": "^\\s*(get)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*:)", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "variable.other.member.asaan" } } },
       { "match": "^\\s*(group|socket|offline|translate)(?=\\s*\")", "captures": { "1": { "name": "storage.type.asaan" } } },
@@ -42,12 +46,12 @@
       { "name": "storage.type.asaan", "match": "(?<!\\.)\\b(let|var|fn|class|interface|enum)\\b" },
       { "name": "constant.language.asaan", "match": "\\b(true|false|null)\\b" },
       { "name": "variable.language.asaan", "match": "\\b(this|super|user(?=\\.))\\b" },
-      { "name": "support.type.asaan", "match": "(?<!\\.)\\b(int|float|decimal|bool|string|bytes|html)\\b(?!\\s*[:=(]|\")" },
+      { "name": "support.type.asaan", "match": "(?<!\\.)\\b(int|float|decimal|bool|string|bytes|html|u?int(?:8|16|32|64)|float(?:32|64))\\b(?!\\s*[:=(]|\")" },
       { "name": "support.class.asaan", "match": "(?<!\\.)\\b(db|file|json|http|auth|env|log|time|cache|email|program)\\b(?=\\s*[.(])" },
-      { "name": "constant.numeric.asaan", "match": "\\b[0-9][0-9_]*(\\.[0-9][0-9_]*)?\\b" },
+      { "name": "constant.numeric.asaan", "match": "\\b0x[0-9A-Fa-f_]+\\b|\\b0b[01_]+\\b|\\b[0-9][0-9_]*(\\.[0-9][0-9_]*)?\\b" },
       { "name": "entity.name.function.asaan", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\()" },
       { "name": "entity.name.type.asaan", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" },
-      { "name": "keyword.operator.asaan", "match": "=>|&&|\\|\\||\\?\\?|\\?\\.|[=!<>]=|\\.\\.\\.?|[-+*/%=<>!?|]" }
+      { "name": "keyword.operator.asaan", "match": "=>|&&|\\|\\||\\?\\?|\\?\\.|[=!<>]=|\\.\\.\\.?|<<|>>|[-+*/%=<>!?|&^~]" }
     ] },
     "comments": { "patterns": [
       { "name": "comment.line.double-slash.asaan", "match": "//.*$" },

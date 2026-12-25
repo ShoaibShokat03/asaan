@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.7.4"
+#define LANG_VERSION "0.8.0"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -79,6 +79,8 @@ int add_file(const char *path, const char *name, const char *text, int len);
 // a `problem` when it cannot be used. The command line sets this.
 typedef const char *(*ReadImport)(const char *name, int *len, const char **problem);
 extern ReadImport read_import;
+// Is there such a C library? `is_system`: one of Windows. NULL: nobody looks. The command line sets it.
+extern bool (*library_exists)(const char *name, bool is_system);
 extern const char *file_tip; // help for a file that is not there, or NULL. Set by `read_import`
 extern int program_top; // the letters of the folder of the program in the path given to `compile`. 0: the folder of the file itself
 
@@ -109,7 +111,8 @@ enum {
   T_ADD_SET, T_SUB_SET, T_MUL_SET, T_DIV_SET, T_RANGE,
   T_DEFAULT, T_SAFE, T_ARROW, // ?? ?. =>
   T_SPREAD, // ...
-  T_ADD_ONE, T_SUB_ONE // ++ --
+  T_ADD_ONE, T_SUB_ONE, // ++ --
+  T_SHL, T_SHR // << and >>. The lexer gives two `>`, because of Page<Page<int>>. The parser joins them
 };
 
 // Text is a list of parts: plain text, or the place of an expression.
@@ -138,6 +141,15 @@ typedef struct Table Table;
 typedef struct Type Type;
 typedef struct LibFn LibFn; // a ready function. See library.h
 typedef struct Constant Constant;
+
+// The types of C code, in: unsafe library "./lib/shapes.dll" { }
+typedef enum { C_NONE, C_INT8, C_INT16, C_INT32, C_INT64, C_UINT8, C_UINT16, C_UINT32, C_UINT64, C_FLOAT32, C_FLOAT64, C_BOOL, C_STRING, C_BYTES, C_HANDLE } CType;
+typedef struct {
+  const char *name; // its path from the folder of the main file, or the name of a library of Windows
+  Loc loc;
+  bool is_system, is_archive; // is_archive: a .a file, which becomes a part of the program
+  int file, number;
+} CLibrary;
 
 // type UserId = int
 typedef struct { const char *name; Loc loc; bool is_exported; } Alias;
@@ -308,7 +320,7 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
   MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
 } MoreCall;
@@ -362,9 +374,11 @@ struct Node {
   Type *type;
   const char *name; // name, or the digits of a number
   int op;           // operator token. N_METHOD: a SIGN_... N_FOR: ForKind. N_SET: 0 after `x += 1` became `x = old + 1`
-  bool flag;        // N_BOOL: value. N_LET: is `var`. N_WHILE: has a break. N_BLOCK: gives a value.
+  bool flag;        // N_BOOL: value. N_LET: is `var`. N_WHILE: has a break (op 1: do { } while a). N_BLOCK: gives a value.
                     // N_FIELD, N_METHOD: written with `?.`. N_CATCH: b is a block. N_FAIL: is a PublicError
   bool fails;       // this call can fail
+  bool is_checked; // its value was already checked, to tell div(7, 2) from the tag `div`
+  bool is_unsafe;   // N_CALL: written with `unsafe`
   signed char written; // is a number written in the code? 0 not known, 1 no, 2 yes, 3 yes with a point
   Node *by;         // N_FOR: what tells the items apart on the screen. FOR_RANGE: the `step`, or NULL
   Node *a, *b, *c;  // N_CALL: b is the block of a screen part. N_SET: a is the new value, b is what changes, c is the N_TEMP for the old value
@@ -408,6 +422,7 @@ typedef struct {
   Var *var;
   Rules *rules;
   bool is_rest; // ...numbers: int. `type` is then [int]
+  CType c_type; // of a C function
 } Input;
 
 // The T of: fn first<T: Shape>(items: [T]): T
@@ -478,6 +493,8 @@ struct Fn {
   Type **given;   // of a copy: its types
   int given_count;
   Fn *next_copy;  // of the function itself: its copies
+  const CLibrary *library; // of a C function, which has no body. NULL for all others
+  CType c_result;
 };
 
 typedef struct {
@@ -512,6 +529,7 @@ struct Class {
   bool from_json; // json.parse can make objects of it
   bool in_browser, js_type; // JavaScript needs the class, or also how to read it from JSON
   bool is_error;  // error OutOfStock { }
+  bool is_handle; // handle Shape: a pointer that only C code can open
   bool is_many;   // the hidden class of (int, int), see many.c
   Param *params;  // class Page<T> { }. Like those of a function
   int param_count, copy;
@@ -707,6 +725,8 @@ typedef struct {
   int lambda_count, lambda_cap;
   Class **classes;
   int class_count, class_cap;
+  CLibrary **libraries;
+  int library_count, library_cap;
   Enum **enums;
   int enum_count, enum_cap;
   Table **tables;
@@ -758,6 +778,7 @@ extern Class error_class; // what `catch err` gives
 extern Class upload_class; // a file from a visitor
 extern Class reply_class; // what `http.get` gives
 extern Class pdf_class;   // what `Pdf("title")` makes
+extern Class run_class;   // what `program.run` gives
 extern Class json_class;  // what `json.read` gives
 extern Class picture_class; // what `image.read` gives
 #define PICTURE_FILE (-2) // the same as JSON_FILE, for `Picture`
@@ -831,6 +852,8 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
 extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
+extern bool uses_run; // program.run(...)
+extern bool uses_c; // unsafe library "..." { }
 extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.

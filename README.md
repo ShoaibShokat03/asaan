@@ -40,6 +40,7 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 
 ## Learn Asaan
 
+- `asaan learn`: opens the guide and the tutorials in your browser
 - **[Learn Asaan on one page](LEARN.md)**: from the first variable to a website with logins
 - **[Start here](GUIDE.md)**: install, first program, first website
 - **[The complete guide](docs/guide/README.md)**: every feature, one page for each
@@ -105,6 +106,18 @@ build.bat
 build\asaan.exe run samples\01-hello.an
 powershell -ExecutionPolicy Bypass -File test.ps1
 ```
+
+## Make a release
+
+```text
+powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
+```
+
+This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
+`v0.8.0`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+
+It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
+safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.
 
 ## The goal
 

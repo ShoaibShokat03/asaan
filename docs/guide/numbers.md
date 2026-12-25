@@ -29,6 +29,18 @@ let big = 1_000_000
 print(big)
 ```
 
+A number can also be written in base 16 with `0x`, or in base 2 with `0b`. It is a normal `int`:
+
+```js
+print(0xFF)
+print(0b1010)
+```
+
+```output
+255
+10
+```
+
 ## Money is always `decimal`
 
 A `float` keeps numbers in a fast way that is not exact. Small mistakes grow when you add many of them.
@@ -194,6 +206,46 @@ if people == 0 { print("Nobody is here") } else { print(100 / people) }
 Nobody is here
 ```
 
+## Single bits
+
+You only need this for a few things, such as colours, files of other programs, and many yes-or-no answers in one number. It is only for `int`.
+
+| Sign | Meaning |
+|---|---|
+| `a & b` | the bits that are in both |
+| `a \| b` | the bits that are in one of them, or both |
+| `a ^ b` | the bits that are in only one of them |
+| `~a` | all bits the other way round. `~5` is `-6` |
+| `a << 3` | move the bits 3 places to the left |
+| `a >> 3` | move them to the right. A number below 0 stays below 0 |
+
+```js
+const canRead = 0b001
+const canWrite = 0b010
+
+let rights = canRead | canWrite
+print(rights)
+print(rights & canWrite == 0)
+print(rights & ~canWrite)
+print(0x336699 >> 8 & 0xFF)
+```
+
+```output
+3
+false
+1
+102
+```
+
+- `rights & canWrite == 0` means `(rights & canWrite) == 0`. In C, PHP and JavaScript you need the `( )` there. In Asaan you do not.
+- Calculating goes first, then `<<` and `>>`, then `&`, then `^`, then `|`, and then `==` and the others.
+- `<<` stops the program when the result does not fit. The number after `<<` and `>>` is from 0 to 63.
+- In a page, the answers are the same as on the server. In JavaScript itself they are not, because it only uses 32 bits there. A number above
+  9007199254740991 is an error in the browser.
+- There is no `|=` or `<<=`. Write `rights = rights | canWrite`.
+
+In a type, `|` means something else: [`int | string`](one-of-several.md).
+
 ## Common mistakes
 
 | You wrote | Write this |
@@ -201,6 +253,8 @@ Nobody is here
 | `1,000` | `1000` or `1_000` |
 | `let price = 9.99` for money | `let price: decimal = 9.99` |
 | `7 / 2` when you want `3` | `div(7, 2)` |
+| `ready & open`, for two `bool` values | `ready && open` |
+| `0o17` or `017` | `15` or `0xF` |
 | `"5" + 1` | `(int.parse("5") catch 0) + 1` |
 
 Square roots, random numbers and others are in [Ready functions](ready-functions.md).

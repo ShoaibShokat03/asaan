@@ -25,7 +25,7 @@ const check = async (name, expression, want) => {
 const open = async (url) => { await send("Page.navigate", { url }); await check(`open ${url.replace(/.*:\d+/, "")}`, "document.readyState + location.href", "complete" + url); await sleep(300) }
 const at = (find) => `[...document.querySelectorAll("${find.split("|")[0]}")].find((e) => e.textContent.includes("${find.split("|")[1] ?? ""}"))`
 const click = async (find) => {
-  const place = await page(`(() => { const e = ${at(find)}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }) })()`)
+  const place = await page(`(() => { const e = ${at(find)}; e.scrollIntoView({ block: "center", behavior: "instant" }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }) })()`)
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...JSON.parse(place), button: "left", clickCount: 1 })
 }
 const write = async (find, text) => { await page(`${at(find)}.focus()`); await send("Input.insertText", { text }) }

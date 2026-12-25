@@ -11,6 +11,11 @@ class Node {
   get nextSibling() { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null }
   get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n instanceof Page }
   get ownerPage() { let n = this; while (n.parentNode) n = n.parentNode; return n instanceof Page ? n : null }
+  isEqualNode(other) { // the order of the attributes does not count
+    if (!other || this.nodeName !== other.nodeName || this.data !== other.data || this.childNodes.length !== other.childNodes.length) return false
+    if (this.nodeType === 1 && (this.attributes.size !== other.attributes.size || [...this.attributes].some(([name, value]) => other.getAttribute(name) !== value))) return false
+    return this.childNodes.every((n, i) => n.isEqualNode(other.childNodes[i]))
+  }
   contains(other) { for (let n = other; n; n = n.parentNode) if (n === this) return true; return false }
   get children() { return this.childNodes.filter((n) => n.nodeType === 1) }
   replaceChildren(...nodes) { for (const n of [...this.childNodes]) n.remove(); for (const n of nodes) this.appendChild(n) }
@@ -248,5 +253,5 @@ export class Page extends Element {
   dispatchEvent(event) { this.fire(event.type) }
   createElement(tag) { return new Element(tag) }
   createComment(text) { return new Comment(text) }
-  importNode(node) { return node.copy() }
+  importNode(node) { return node.nodeType === 1 ? node.copy() : node.nodeType === 3 ? new Text(node.data) : new Comment(node.data) }
 }

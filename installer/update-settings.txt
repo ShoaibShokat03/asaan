@@ -1,5 +1,5 @@
-# Where the Update button looks for a newer version. Empty means: only from a setup file.
+# Where the Update button looks for a newer version: the newest release on GitHub. See make-release.ps1.
 # address: an https address of the file update.txt
-# key: the public signing key, on one line
-address=
-key=
+# key: the public half of the signing key, on one line. It is not a secret. See make-key.ps1.
+address=https://github.com/ShoaibShokat03/asaan/releases/latest/download/update.txt
+key=<RSAKeyValue><Modulus>trjW6XUrcXqsS+UFH2FRiyG3jYaSmZ4Btcn4h1vk/rI3gwJDtxVdZops4o+myUyB3SuIUt9Jphx8cj2UuYyhagMWPSh8TaDEQJf3pt7d1YoiQwlzDaljywEvOHrhLTc+9zUWWPE7oo8xtPzpqJ7yULkXpvwvoOEYXUrOW5VSjzBkhzGgvqi8uIXYzGSGs7+YtQbt4K02vNd6W8Trzs/BaLr6HoU/HJEUzwQhhhKlK1UetJnToK2NIGM+K9XNghWn2sqkxAdw66bvxGzcBkV8yWrx7EC+BTh8iqZ6HKTf0ujfjbs4cKRXfr4bqx8chN9nZTkfEIL/Qfjf+d9yGGywwqv0xmVnSeXrviCdehNXaZkZjMEmU91dKz5rCEQS7ONdQtjH9j8zM8rwhoGJRo6U+t1NeWR7q1XEUrLXErqK5Cs7nzDVfxUJmcMAPs9dJ7g/K7KnU/DcXKhTA78P3i+QyEJCIchPIrcdUQNY4TW8tB8K9v2srF7MXemS2QeIXp/J</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>

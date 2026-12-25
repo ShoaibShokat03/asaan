@@ -37,7 +37,7 @@ static const char *const parts[][3] = {
   {"auth", "newCode", "auth.newCode()"}, {"auth", "codeImage", "raw(auth.codeImage(user.codeSecret, name: user.email))"}, {"auth", "checkCode", "try await auth.checkCode(code, user.codeSecret, login: user.email)"},
   {"http", "get", "try await http.get(url, query: {\"name\": value}, timeoutMs: 5000)"}, {"http", "post", "try await http.post(url, value)"},
   {"http", "put", "try await http.put(url, value)"}, {"http", "patch", "try await http.patch(url, value)"}, {"http", "delete", "try await http.delete(url)"},
-  {"json", "read", "try json.read(text)"}, {"program", "args", "program.args"},
+  {"json", "read", "try json.read(text)"}, {"program", "args", "program.args"}, {"program", "run", "let result = try await program.run(\"git\", [\"log\", \"-1\"])"},
   {"cache", "get", "try await cache.get(\"top\", minutes: 10, () => loadTop())"}, {"cache", "remove", "cache.remove(\"top\")"}, {"cache", "clear", "cache.clear()"},
   {"image", "read", "let picture = try await image.read(path)"}, {"image", "from", "let picture = try await image.from(photo.bytes)"},
   {"Picture", "fit", "picture.fit(800, 600)"}, {"Picture", "crop", "picture.crop(200, 200)"}, {"Picture", "save", "try await picture.save(\"public/photo.jpg\", quality: 80)"}, {"Picture", "toBytes", "try await picture.toBytes(\"jpg\")"},
@@ -108,6 +108,7 @@ static const char *about_constant(const Constant *c, const Type *t) {
 
 static const char *about_fn(const Fn *fn) {
   Buf b = {0};
+  if (fn->library) buf_text(&b, "unsafe ");
   buf_format(&b, "%sfn %s%s%s", fn->is_async ? "async " : "", fn->class ? fn->class->name : "", fn->class ? "." : "", strcmp(fn->name, "-()") ? fn->name : "-");
   about_params(&b, fn->params, fn->param_count);
   if (fn->is_getter) return text_format("get %s: %s", b.data + 3, type_name(fn->result));
@@ -205,7 +206,7 @@ static void walk(Node *n) {
       }
       break;
     case N_DB: case N_FILE: case N_JSON: case N_AUTH: case N_HTTP: case N_MORE: {
-      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op == MORE_ARGS ? "program" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
+      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op <= MORE_RUN ? "program" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
       for (size_t i = 0; asked(member) && n->name && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], group) && !strcmp(parts[i][1], n->name)) found_at(member, (Loc){0}, text_format("%s\ngives %s", parts[i][2], type_name(n->type)));
       break;
@@ -501,8 +502,8 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 }
 
 static void suggest_names(Program *p) {
-  static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
-                                      "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get",
+  static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
+                                      "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
                                       "page", "page 404", "layout", "sitemap", "view", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set"};

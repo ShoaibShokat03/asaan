@@ -1,0 +1,3 @@
+// expect: The words for the program must be a list
+let result = try await program.run("git", "log")
+print(result.text)

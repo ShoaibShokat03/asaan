@@ -65,8 +65,8 @@ static Type *check_with(Node *n) {
   Class *c = t->kind == TY_CLASS ? t->class : NULL;
   if (t->kind == TY_OPTIONAL) may_be_null(n->a);
   else if (!c && !has_error(t)) error_at(n->loc2, t->kind == TY_LIST || t->kind == TY_MAP ? "Copy it with `var`, and change the copy." : NULL, "`with` is only for an object of a class, but this is `%s`", t->name);
-  else if (c && (c->is_interface || c->is_error || c == &error_class || c == &reply_class || c == &upload_class)) {
-    error_at(n->loc2, c->is_interface ? "Use it where the class is known." : NULL, "`with` cannot be used with %s, but this is `%s`", c->is_interface ? "an interface" : "an error or a ready object", c->name);
+  else if (c && (c->is_interface || c->is_error || c->is_handle || c == &error_class || c == &reply_class || c == &run_class || c == &upload_class)) {
+    error_at(n->loc2, c->is_interface ? "Use it where the class is known." : NULL, "`with` cannot be used with %s, but this is `%s`", c->is_interface ? "an interface" : c->is_handle ? "a handle" : "an error or a ready object", c->name);
     c = NULL;
   }
   if (!c) {

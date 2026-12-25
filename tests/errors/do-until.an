@@ -1,0 +1,4 @@
+// expect: There is no `until`
+do {
+  print(1)
+} until true

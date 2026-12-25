@@ -1,5 +1,19 @@
 # What is new
 
+## Asaan 0.8.0
+
+- [C libraries](c-libraries.md): `unsafe library "./lib/shapes.dll" { }`. Each call says `unsafe`, because a mistake in C code can stop the whole program. Windows only.
+- [Single bits](numbers.md#single-bits) with `&`, `|`, `^`, `~`, `<<` and `>>`, and numbers such as `0xFF` and `0b1010`.
+- [`program.run("git", ["log", "-1"])`](run-programs.md) starts another program, without a command line. Windows only.
+- [`do { } while tries < 3`](loops.md#at-least-once-do) runs its code at least once.
+- [`asaan learn`](commands.md#learn) opens this guide and the tutorials in your browser, with a search. It needs no internet.
+- The setup finds a newer version by itself: open **Asaan** in the Start menu, and click **Update**.
+- Repaired: [`header("Cache-Control", "max-age=60")`](server.md#other-answers) sends a header again, and is not taken for the HTML tag `header`.
+- Repaired: a `menu` in a [`layout`](layout.md) has space at the sides, in line with the page, and does not cover what is above it.
+- Repaired: the back button finds your place on the page again, also after a link with `#`.
+- Repaired: `print` in a website is written to a [log file](online.md) at once.
+- Repaired: `div(7, 2)` divides again, and [tags as functions](html.md#tags-as-functions) no longer lose a part of their HTML.
+
 ## Asaan 0.7.4
 
 - [`app.port(3000)`, `app.spa()`, `app.start(...)`](settings.md#the-settings-in-your-code-app) and more settings in your code.
@@ -23,7 +37,7 @@
 
 ## Asaan 0.7.2
 
-- [`age > 17 ? "adult" : "child"`](choices.md#the-short-form---) chooses between two values.
+- [`age > 17 ? "adult" : "child"`](choices.md#the-short-form--) chooses between two values.
 - [Loops as in PHP and JavaScript](loops.md#loops-as-in-php-and-javascript): `foreach (names as name)`, `for (let i = 0; i < 3; i++)`, `for (const name of names)` and `names.forEach(...)`.
 - `count++` and `count--`.
 

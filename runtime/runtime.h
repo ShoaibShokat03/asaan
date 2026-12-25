@@ -364,9 +364,12 @@ static an_str *an_join(int n, an_str **parts) {
   return s;
 }
 
+static bool an_print_at_once; // a website runs for days, so what it prints must not wait for more
+
 static void an_print(const an_str *s) {
   fwrite(s->data, 1, (size_t)s->len, stdout);
   putchar('\n');
+  if (an_print_at_once) fflush(stdout);
 }
 
 // ---------- Numbers ----------
@@ -400,6 +403,18 @@ static inline int64_t an_div(int64_t a, int64_t b, int line) {
 static inline int64_t an_rest_int(int64_t a, int64_t b, int line) {
   if (!b) an_stop(line, AN_ZERO);
   return b == -1 ? 0 : a % b;
+}
+
+#define AN_SHIFT "The number after `<<` and `>>` must be from 0 to 63"
+static inline int64_t an_left_int(int64_t a, int64_t b, int line) {
+  if (b < 0 || b > 63) an_stop(line, AN_SHIFT);
+  int64_t r = (int64_t)((uint64_t)a << b);
+  if (r >> b != a) an_stop(line, AN_TOO_BIG); // bits fell off
+  return r;
+}
+static inline int64_t an_right_int(int64_t a, int64_t b, int line) {
+  if (b < 0 || b > 63) an_stop(line, AN_SHIFT);
+  return a >> b;
 }
 
 // Too big, or not a number at all.

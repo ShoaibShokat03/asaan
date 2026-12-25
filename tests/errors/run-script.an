@@ -1,0 +1,3 @@
+// expect: cannot start a `.bat` file
+let result = try await program.run("a.bat")
+print(result.text)

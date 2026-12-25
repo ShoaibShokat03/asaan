@@ -1,0 +1,6 @@
+// expect: `header` is not used correctly
+// On its own line this sends a header, and is not the tag.
+api GET "/a" (): string allow public {
+  header("X-Kind")
+  return "a"
+}

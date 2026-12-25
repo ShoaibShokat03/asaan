@@ -37,7 +37,7 @@ static bool goes_on(int i) {
   switch (kind_at(i)) {
     case T_EQ: case T_NE: case T_LE: case T_GE: case T_AND: case T_OR: case T_ADD_SET: case T_SUB_SET: case T_MUL_SET:
     case T_DIV_SET: case T_RANGE: case T_DEFAULT: case T_SAFE: case T_ARROW:
-    case '+': case '-': case '*': case '/': case '<': case '>': case '=': case '.': case ':': case '|': return true;
+    case '+': case '-': case '*': case '/': case '<': case '>': case '=': case '.': case ':': case '|': case '&': case '^': case T_SHL: return true;
     case '?': return roles[i] == CHOICE;
     default: return false;
   }
@@ -47,7 +47,7 @@ static bool goes_on(int i) {
 static bool is_yield(int i) {
   int before = kind_at(i - 1), after = kind_at(i + 1);
   return is_word(i, "yield") && (before == T_NEWLINE || before == T_EOF || before == '{' || before == '}') &&
-         (after == T_NAME || after == T_KEYWORD || after == T_INT || after == T_FLOAT || after == T_STRING || after == '-' || after == '!' || is_open(after));
+         (after == T_NAME || after == T_KEYWORD || after == T_INT || after == T_FLOAT || after == T_STRING || after == '-' || after == '!' || after == '~' || is_open(after));
 }
 
 // The `step` of: for i in 0..100 step 5. Other words with a value or a type after them: `x is [int]`, `: each [int]`, `yield [1]`
@@ -116,6 +116,7 @@ static void find_roles(void) {
       int other = other_choice(i);
       if (other) roles[i] = roles[other] = CHOICE;
     }
+    if (kind == '~') roles[i] = BEFORE_VALUE;
     if ((kind == '-' || kind == '!') && (!ends_value(i - 1) || is_step(i - 1) || roles[i - 1] == CHOICE)) roles[i] = BEFORE_VALUE;
     if (kind == '<' && !roles[i]) {
       int end = type_end(i);
@@ -155,6 +156,7 @@ static bool has_space(int a, int b) {
   if (p == ';') return c != ')';
   if (c == '(' && is_word(a, "foreach")) return true;
   if (roles[a] == BEFORE_VALUE || roles[a] == TYPE_OPEN || roles[b] == TYPE_CLOSE) return false;
+  if (p == '>' && c == '>' && roles[a] != TYPE_CLOSE) return apart; // flags >> 2
   if (p == '{' && c == '}') return !empty_map[a];
   if (is_spread(a)) return false;
   if (is_step(a)) return true;
@@ -166,7 +168,7 @@ static bool has_space(int a, int b) {
   if (c == '(') return p != T_NAME && p != ')' && p != ']' && roles[a] != TYPE_CLOSE && !is_word(a, "fn");
   if (c == '[') return p != T_NAME && p != ')' && p != ']' && p != T_STRING && !is_word(a, "this");
   if (c == T_STRING && p == T_NAME) return apart; // sql"..."
-  if (p < T_EOF && !strchr("(){}[]+-*/%<>=!,:.?|", p)) return apart;
+  if (p < T_EOF && !strchr("(){}[]+-*/%<>=!,:.?|&^~", p)) return apart;
   return true;
 }
 

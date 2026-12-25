@@ -153,6 +153,9 @@ bool run_tool(int argc, char **argv, int *code) {
     *code = package_command(command, argc == 3 ? argv[2] : NULL);
   else if (!strcmp(command, "dev") && argc == 3 && strcmp(argv[2], "--https")) *code = dev(argv[2], false);
   else if (!strcmp(command, "dev") && argc == 4 && (!strcmp(argv[2], "--https") || !strcmp(argv[3], "--https"))) *code = dev(argv[strcmp(argv[2], "--https") ? 2 : 3], true);
+  else if (!strcmp(command, "learn") && argc == 4 && !strcmp(argv[2], "--to")) *code = learn(NULL, argv[3]);
+  else if (!strcmp(command, "learn") && (argc == 2 || (argc == 3 && argv[2][0] != '-'))) *code = learn(argc == 3 ? argv[2] : NULL, NULL);
+  else if (!strcmp(command, "teach") && argc == 3 && !strcmp(argv[2], "me")) *code = learn(NULL, NULL);
   else if (!strcmp(command, "lsp") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "--stdio")))) *code = language_server();
   else if (!strcmp(command, "format") && argc >= 4 && !strcmp(argv[2], "--check")) *code = format_files(argc - 3, argv + 3, true);
   else if (!strcmp(command, "format") && argc >= 4 && !strcmp(argv[argc - 1], "--check")) *code = format_files(argc - 3, argv + 2, true);

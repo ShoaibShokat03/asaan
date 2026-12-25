@@ -177,6 +177,7 @@ Start-Site
 if (-not $server.HasExited) {
   Visit 'wrong status' @("$site/status?code=99") '500'
   Visit 'status 302' @("$site/status?code=302") '500'
+  Visit 'header in a page, and the tag' @("$site/plain") 'X-Page: yes[\s\S]*Vary: Accept[\s\S]*<header>LogoMenu</header>' 'Logo: Menu'
   Visit 'second header' @("$site/head?value=a%0d%0aSet-Cookie:%20x=1") '500' 'x=1|max-age=60|X-Value|Set-Cookie'
   Visit 'second header, one letter' @("$site/head?value=a%0aX:1") '500' 'X-Value'
   Visit 'text as html' @('-G', '--data-urlencode', 'type=text/HTML', "$site/text") '500' 'Hello'

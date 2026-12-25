@@ -1,4 +1,2 @@
-// expect: Use `while condition { }`
-do {
-  print("a")
-} while (true)
+// expect: Write it like: do { ... } while tries < 3
+do print("a") while (true)

@@ -1,0 +1,4 @@
+// expect: needs `while` and a condition
+do {
+  print(1)
+}

@@ -210,6 +210,7 @@ const char *package_main(const char *name, int file, Loc loc) {
 void check_package_part(const Token *t) {
   static const char *const closed[] = {"page", "api", "webhook", "socket", "group", "server", "sitemap", "layout", "offline", "job", "every", "table", "change", "theme", "state", "saved"};
   const Token *after = t + 1;
+  if (t->kind == T_NAME && !strcmp(t->text, "unsafe") && after->kind == T_NAME) fatal_at(t->loc, "A mistake in C code can break the whole program, so only the program itself can use it.", "A package cannot use C libraries");
   if (t->kind != T_NAME && t->kind != T_KEYWORD) return;
   for (size_t i = 0; i < sizeof closed / sizeof *closed; i++)
     if (!strcmp(t->text, closed[i]) && (after->kind == T_NAME || after->kind == T_STRING || after->kind == T_INT || after->kind == T_KEYWORD || after->kind == '{' || after->kind == '('))

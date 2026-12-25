@@ -58,6 +58,9 @@ You must write them for function inputs, function results and class fields.
 - `bytes` is not text. `data.length` counts bytes, `"Salam".toBytes()` makes bytes from text, and `try data.toText()` makes text
   and fails when it is not real text. Read and save them with `file.readBytes` and `file.writeBytes`. They cannot be shown,
   and they cannot go into JSON, the database or the browser.
+- `0xFF` and `0b1010` are other ways to write an `int`.
+- `&`, `|`, `^`, `~`, `<<` and `>>` work on the 64 bits of an `int`, and on nothing else. They go before `==`, so `a & b == 0` means `(a & b) == 0`.
+  `<<` is an error when the result does not fit. `>>` keeps the minus. The browser gives the same answers.
 - `div(-7, 2)` is `-3`, and `-7 % 2` is `-1`.
 - A `decimal` holds up to about 170000000000000000000000000. Results round to 12 digits, and an
   exact half goes to the even digit. In JSON a decimal is text, so it stays exact.
@@ -130,7 +133,7 @@ greet("Ali", polite: true)
 - `items[1..3]` is a new list with the items at positions 1, 2 and 3.
 - `[...first, ...second]` makes a new list from others. Single items can stand between them: `[...first, 5]`.
 - `Set([1, 2, 2])` keeps each value once. It has `add`, `has` and `length`, and it works in a loop.
-- `while condition { }`, `break`, `continue`.
+- `while condition { }`, `break`, `continue`. `do { } while condition` runs at least once. Its condition cannot see names made inside the `{ }`.
 - Ready functions such as `sort`, `find`, `groupBy`, `slug` and `format` are in docs/library.md. There is
   one name for one thing. A name from PHP or JavaScript that is not used here gives an error with the right one.
 - `sort`, `reverse`, `slice`, `unique` give a new list. `add`, `insert`, `addAll`, `remove` change it.
@@ -293,6 +296,10 @@ fn show(id: int | string): string {
 - Always available: `print`, `input`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
   `random`, `hash`, `base64`, `url`, `csv`, `cache`, `email`, `program`.
 - `program.args` is the list of words after the name of the program when it was started.
+- `program.run("git", ["log"])` starts another program on the server, without a shell. Its name must be text in the code, and `.bat` and `.cmd` are
+  refused. A code that is not 0 is a normal answer. It fails when it cannot start, takes too long, or writes more than 10 MB. Windows only.
+- `unsafe library "./lib/shapes.dll" { }` names functions of C. Each call says `unsafe`. A pointer is only a closed `handle`: it cannot be read, shown,
+  exported, saved or sent. Numbers are checked, and text is copied. Not in the browser or in a package. Windows only.
 - `try json.parse<Settings>(text)` reads JSON into a class. `try json.read(text)` reads JSON of any shape:
   `data["user"]["name"].text` is the text, or `null` when it is not there.
 - `Pdf("Title")` makes a PDF file. Text in Urdu, Arabic or Hebrew starts at the right, and its letters join. A letter that
@@ -538,8 +545,8 @@ table users of User {
 
 ## 19. Left out on purpose
 
-Rust's borrowing rules, multiple inheritance, macros, hidden type conversion, `eval`,
-`a ? b : c`, `x++`, and global variables that can change.
+Rust's borrowing rules, multiple inheritance, macros, hidden type conversion, `eval`, raw pointers, `malloc` and `free`,
+`goto`, inline assembly, and global variables that can change.
 
 ## 20. Still to decide
 

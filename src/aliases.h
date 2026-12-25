@@ -60,7 +60,7 @@ static int scanned_file(const char **own) {
     if (found) *own = found;
     if (found && i + 2 < s.count && s.tokens[i + 2].kind == T_STRING) return find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc);
   }
-  if ((!strcmp(name, "Json") || !strcmp(name, "Pdf")) && !makes_type(s.tokens, s.count, name)) return JSON_FILE;
+  if ((!strcmp(name, "Json") || !strcmp(name, "Pdf") || !strcmp(name, "ProgramResult")) && !makes_type(s.tokens, s.count, name)) return JSON_FILE;
   if (!strcmp(name, "Picture") && !makes_type(s.tokens, s.count, "Picture")) return PICTURE_FILE;
   return !strcmp(name, "Error") || !strcmp(name, "HttpReply") || !strcmp(name, "Upload") ? 0 : file;
 }

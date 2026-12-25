@@ -48,6 +48,7 @@ Everything works as in the guide, with these differences:
 
 - The finished program is `site` and not `site.exe`. Start it with `./site`.
 - A setting for one try is written in front: `PORT=8081 asaan run site.an`.
+- [C libraries](guide/c-libraries.md) and [`program.run`](guide/run-programs.md) do not work there yet. The compiler tells you.
 - `Photo.jpg` and `photo.jpg` are two different files on Linux. Write names with the same big and small letters everywhere.
 - A program that you build on Linux runs only on Linux, and only on the same kind of processor. Build it on the server itself, or on a computer
   with the same or an older Linux.

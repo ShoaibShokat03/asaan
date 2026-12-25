@@ -30,6 +30,10 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   email_text runtime/email.h \
   image_text runtime/image.h \
   pdf_text runtime/pdf.h \
+  process_text runtime/program_run.h \
+  c_library_text runtime/c_library.h \
+  learn_css runtime/learn.css \
+  learn_js runtime/learn.js \
   website_text templates/website.an \
   api_text templates/api.an \
   accounts_text samples/12-private-notes.an \

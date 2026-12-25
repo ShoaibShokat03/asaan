@@ -1,0 +1,2 @@
+// expect: This number is too big for `int`
+print(0xFFFFFFFFFFFFFFFF)

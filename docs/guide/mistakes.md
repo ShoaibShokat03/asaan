@@ -92,6 +92,10 @@ Error: Position 3 is not in this list. Its positions are 0 to 0
 | Semicolons are not used in this language | Remove the `;` |
 | Unexpected ... Put the next part on a new line | Two statements stand on one line, or a word is wrong |
 | Unexpected `++` | Write it on a line of its own: `x++` |
+| `&` is only for whole numbers, but this is `bool` | For "and", write `&&`. For "or", write `\|\|` |
+| This language has no `\|=` | `flags = flags \| 4` |
+| `done` is made inside the `{ }`, so the condition after `while` cannot see it | Make it [before the loop](loops.md#at-least-once-do) |
+| ... is a C function, so its call needs `unsafe` | See [C libraries](c-libraries.md) |
 
 ## Websites
 

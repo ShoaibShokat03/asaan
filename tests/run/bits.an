@@ -1,0 +1,24 @@
+const canRead = 0b001
+const canWrite = 1 << 1
+const all = canRead | canWrite | 0x4
+
+class Page<T> {
+  items: [T]
+}
+
+fn kind(value: int | string): string {
+  if value is int { return "number" }
+  return "text"
+}
+
+fn deep(page: Page<Page<int>>): int {
+  return page.items.length
+}
+
+let rights = canRead | canWrite
+print(rights & canWrite == 0)
+print("{0xFF} {0xFF_FF} {0b1010_1010} {0x7FFF_FFFF_FFFF_FFFF} {all}")
+print("{~5} {~~5} {6 ^ 3} {-1 & 0xFF} {-17 >> 2} {1 << 62} {5_000_000_000 | 1} {-5_000_000_000 ^ 77}")
+print(1 | 2 ^ 3 & 4 << 1 + 1)
+print("{kind(5)} {kind("a")} {deep(Page([Page([1])]))}")
+print(256 >> 2 >> 1)

@@ -1,6 +1,6 @@
 # Start with Asaan
 
-For version 0.7.4. In ten minutes you install Asaan, run a program, and open your first website.
+For version 0.8.0. In ten minutes you install Asaan, run a program, and open your first website.
 
 1. [Install](#1-install)
 2. [Your first program](#2-your-first-program)
@@ -22,6 +22,8 @@ asaan version
 ```
 
 You should see `asaan` and a number. If the terminal does not know `asaan`, close it and open a new one.
+
+To read the guide and the tutorials in your browser, type `asaan learn`.
 
 ## 2. Your first program
 
@@ -145,7 +147,8 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 
 ## 5. Update, repair, uninstall
 
-- **Update:** open the newer `AsaanSetup.exe` and click **Install**, with the new version on the button. Your own files stay. A sample that you changed is kept with `.old` in its name.
+- **Update:** open **Asaan** in the Start menu, and click **Update**. It gets the newest version from the internet, and checks that it is really from the Asaan project.
+  Version 0.7.4 and older cannot do this yet: open the newer `AsaanSetup.exe` once, and click **Install**. Your own files stay. A sample that you changed is kept with `.old` in its name.
 - **Repair:** open the setup of the same version again.
 - **Uninstall:** open Windows **Settings > Apps**, choose Asaan, and click **Uninstall**. **Keep my files** leaves the files that you made or changed
   in the Asaan folder. **Delete everything** deletes the whole folder. Programs in other folders always stay.
@@ -157,6 +160,7 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 | The language, files, JSON, tests | Ready to learn and try |
 | Websites with SQLite, forms, logins, uploads and live screens | Ready to learn and try |
 | Jobs, webhooks, sockets, tokens, email, cache | Ready to learn and try |
+| [Running other programs](docs/guide/run-programs.md), [C libraries](docs/guide/c-libraries.md), bits, `do { } while` | New, and the first two only on Windows |
 | Two-step login, pictures, PDF files, `defer`, smaller pages with gzip | New in this version |
 | MySQL, MariaDB and PostgreSQL | Built in. Used with a real MariaDB server; not yet with PostgreSQL or MySQL 8 |
 | Linux and macOS | Not possible |

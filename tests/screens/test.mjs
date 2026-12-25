@@ -48,7 +48,7 @@ async function open(html, app, path = "/", before) {
     go(n) { entry += n; at(entries[entry].href); events.popstate?.() },
     entries,
   }
-  const window = { scrollY: 0, scrollTo(_, y) { this.scrollY = y }, addEventListener(name, f) { events[name] = f } }
+  const window = { scrollY: 0, scrollTo(to) { this.scrollY = to.top }, addEventListener(name, f) { events[name] = f } }
   Object.assign(globalThis, { document: page, location, history, window, DOMParser: class { parseFromString(s) { return new Page(s) } } })
   before?.(page)
   log.changes = 0
@@ -934,6 +934,26 @@ await test("goTo and links only follow safe addresses", async () => {
   equal(page.getElementById("an").textContent + page.title + location.pathname + window.scrollY, "twoTwo/two0", "the page")
   equal(page.querySelectorAll('link').map((l) => l.getAttribute("href")).join(), "/_an/test/style.css,/_an/test/page-2.css", "styles")
   equal(calls.length, 1, "one request")
+})
+
+await test("back finds the place again, also after a link with #", async () => {
+  const code = inline("an.page(1, (p) => { p.show((at) => { at.text({ text: 'page' }) }) })")
+  const { history, an, window, location } = await open(pageOf({}), code, "/one")
+  fakeServer({ "/one": () => ({ body: pageOf({}) }), "/two": () => ({ body: pageOf({}) }) })
+  history.pushState(null, "", "/one#far") // as the browser does it
+  history.go(0)
+  history.go(-1)
+  window.scrollY = 900
+  an.goTo("/two")
+  await wait(20)
+  equal(location.pathname + window.scrollY, "/two0", "a new page starts at the top")
+  window.scrollY = 50
+  history.go(-1)
+  await wait(20)
+  equal(location.pathname + window.scrollY, "/one900", "back")
+  history.go(1)
+  await wait(20)
+  equal(location.pathname + window.scrollY, "/two50", "forward")
 })
 
 await test("goTo lets the browser open what it cannot show", async () => {

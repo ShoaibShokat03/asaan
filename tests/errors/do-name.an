@@ -1,0 +1,4 @@
+// expect: is made inside the `{ }`
+do {
+  let done = true
+} while !done

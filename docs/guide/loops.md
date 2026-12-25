@@ -130,6 +130,29 @@ while money >= 4 {
 2 left
 ```
 
+## At least once: `do`
+
+`while` checks first, so its code can run zero times. `do` runs the code first, and checks after it:
+
+```js
+var tries = 0
+do {
+  tries++
+  print("Try {tries}")
+} while tries < 3
+```
+
+```output
+Try 1
+Try 2
+Try 3
+```
+
+- `continue` goes to the condition, and `break` leaves the loop.
+- A name that is made inside the `{ }` cannot be used in the condition. Make it before the loop, with `var`.
+
+## Loops that never end
+
 Something inside the loop must change the condition. If nothing does, the loop never ends. Press **Ctrl+C** in the
 terminal to stop a program.
 
@@ -217,6 +240,7 @@ Error: `i` cannot change
 | `for (const i in list)` | `for (const item of list)` |
 | `for x in "abc"` | `for x in "abc".split("")` |
 | `for i in 5` | `for i in 1..5` |
+| `do { } until done` | `do { } while !done` |
 | `for i in 0..list.length` | `for i, item in list` |
 
 The last one goes one step too far, because the positions of a list end at `length - 1`.

@@ -72,6 +72,9 @@ api GET "/notes/{id}" (id: int): Note fails allow public {
 
 `status` before `fail PublicError(...)` is the status of the problem.
 
+In a `page`, `header("Hello")` is also [the HTML tag](html.md). Write the names there to send a header: `header(name: "Vary", value: "Accept")`.
+A name with a `-`, such as `Cache-Control`, works without them.
+
 ## Cookies
 
 A cookie is a small text that the browser keeps, and sends with each visit.

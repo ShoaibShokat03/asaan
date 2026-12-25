@@ -1,8 +1,10 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.7.4: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.8.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
+
+**Do you like to read this in your browser?** Type `asaan learn`. See [Commands](commands.md#learn).
 
 **You know PHP or JavaScript?** Start with the [words side by side](words.md).
 
@@ -13,9 +15,9 @@ What changed in this version: [What is new](whats-new.md).
 1. [Names and values](names.md): `let`, `var`, comments
 2. [Types](types.md): all types, and how to change one to another
 3. [Text](text.md)
-4. [Numbers and decimal](numbers.md): calculating, money
+4. [Numbers and decimal](numbers.md): calculating, money, bits
 5. [Choices](choices.md): `if`, `else`, conditions
-6. [Loops](loops.md): `for`, `while`
+6. [Loops](loops.md): `for`, `while`, `do`
 7. [Functions](functions.md)
    - [Your own functions on text, numbers and lists](own-methods.md): `name.shout()`
 8. [Return types](return-types.md)
@@ -48,6 +50,8 @@ What changed in this version: [What is new](whats-new.md).
 9. [Tests](tests.md)
 10. [Commands](commands.md)
 11. [Asaan in your editor](editor.md)
+12. [Running other programs](run-programs.md): `program.run`
+13. [C libraries](c-libraries.md): `unsafe`
 
 ## Websites
 
@@ -120,5 +124,6 @@ the visitor, and 500 is a problem in the program.
 - PostgreSQL and MySQL 8 are built in, but nobody has used them with a real server yet. MariaDB was tried.
 - Asaan is made for Windows. [Linux and macOS](../linux.md) are new and early: you build Asaan there yourself, `https` inside Asaan does not
   work there, and some tests still fail.
+- [C libraries](c-libraries.md) and [`program.run`](run-programs.md) are new, and only work on Windows.
 - `https` and HTTP/2 inside Asaan are new. For a real website, a program such as Caddy in front is still the safer choice.
 - Nobody outside the project has checked the security. **Do not use Asaan for a real business yet.** See [Security](security.md#do-not-use-it-for-this-yet).
