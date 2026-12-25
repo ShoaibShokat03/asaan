@@ -36,7 +36,7 @@ Lahore: 13
 Start with `let`. Change it to `var` when Asaan tells you that the value cannot change. Then a reader of
 your code knows at once which values stay the same.
 
-`visitors += 1` is short for `visitors = visitors + 1`. There are four short forms: `+=`, `-=`, `*=`, `/=`.
+`visitors += 1` is short for `visitors = visitors + 1`. There are four short forms: `+=`, `-=`, `*=`, `/=`. To add or take away 1, write `visitors++` or `visitors--`, on a line of its own.
 
 ## The value must be there from the start
 

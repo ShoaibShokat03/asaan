@@ -20,14 +20,14 @@ A quick list for people who know PHP or JavaScript. For JavaScript with examples
 | `implode(",", $list)` | `list.join(",")` | `list.join(",")` |
 | `(int) $t` | `parseInt(t)` | `int.parse(t) catch 0` |
 | `intdiv(7, 2)` | `Math.trunc(7 / 2)` | `div(7, 2)` |
-| `$i++` | `i++` | `i += 1` |
+| `$i++` | `i++` | `i++` |
 | `===`, `!==` | `===`, `!==` | `==`, `!=` |
-| `$a ? $b : $c` | `a ? b : c` | `if a { b } else { c }` |
+| `$a ? $b : $c` | `a ? b : c` | `a ? b : c` |
 | `elseif` | `else if` | `else if` |
 | `switch`, `match` | `switch` | `match` |
-| `for ($i = 1; $i <= 3; $i++)` | `for (let i = 1; i <= 3; i++)` | `for i in 1..3` |
-| `foreach ($list as $x)` | `for (const x of list)` | `for x in list` |
-| `foreach ($map as $k => $v)` | `Object.entries(map)` | `for k, v in map` |
+| `for ($i = 1; $i <= 3; $i++)` | `for (let i = 1; i <= 3; i++)` | the same as JavaScript, or `for i in 1..3` |
+| `foreach ($list as $x)` | `for (const x of list)` | `foreach (list as x)`, or `for x in list` |
+| `foreach ($map as $k => $v)` | `Object.entries(map)` | `foreach (map as k => v)`, or `for k, v in map` |
 
 ## Lists, maps and objects
 

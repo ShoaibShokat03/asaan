@@ -54,7 +54,7 @@ Ali
 ```
 
 - Use `let` first. Use `var` only when the value must change.
-- `age += 1` adds 1. There is no `age++`.
+- `age += 1` adds 1. `age++` does the same.
 
 ## 3. Types
 
@@ -188,6 +188,8 @@ Hello Sara
 ```
 
 `break` leaves the loop. `continue` goes to the next turn.
+
+You can also write `foreach (names as name) { }`, `for (let i = 0; i < 3; i++) { }` or `names.forEach((name) => print(name))`. To choose between two values: `age > 17 ? "adult" : "child"`.
 
 > **Try it:** print the table of 7, from `7 x 1 = 7` to `7 x 10 = 70`.
 

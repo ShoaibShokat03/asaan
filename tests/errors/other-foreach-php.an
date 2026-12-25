@@ -1,2 +1,2 @@
-// expect: Write a loop: for item in list { ... }
+// expect: Remove the $, like: foreach (names as name)
 foreach ([1] as $x) { print(1) }

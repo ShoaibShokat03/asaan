@@ -3,7 +3,7 @@
 #include "asaan.h"
 #include <string.h>
 
-typedef enum { PLAIN, BEFORE_VALUE, TYPE_OPEN, TYPE_CLOSE } Role; // BEFORE_VALUE: the - of -5
+typedef enum { PLAIN, BEFORE_VALUE, TYPE_OPEN, TYPE_CLOSE, CHOICE } Role; // BEFORE_VALUE: the - of -5. CHOICE: the ? and : of  a ? b : c
 
 static Token *tokens;
 static Role *roles;
@@ -38,6 +38,7 @@ static bool goes_on(int i) {
     case T_EQ: case T_NE: case T_LE: case T_GE: case T_AND: case T_OR: case T_ADD_SET: case T_SUB_SET: case T_MUL_SET:
     case T_DIV_SET: case T_RANGE: case T_DEFAULT: case T_SAFE: case T_ARROW:
     case '+': case '-': case '*': case '/': case '<': case '>': case '=': case '.': case ':': case '|': return true;
+    case '?': return roles[i] == CHOICE;
     default: return false;
   }
 }
@@ -85,6 +86,23 @@ static int type_end(int i) {
   return 0;
 }
 
+// `i` is at a `?`. Gives the place of its `:` in  a ? b : c, or 0 for a type such as int?
+static int other_choice(int i) {
+  int after = kind_at(i + 1), level = 0, inner = 0;
+  if (after == ')' || after == ',' || after == '=' || after == ']' || after == '}' || after == '|' || after == '>' || after == ':' || after == '?') return 0;
+  for (int k = i + 1; k < count; k++) {
+    int kind = tokens[k].kind;
+    if (is_open(kind)) level++;
+    else if (is_close(kind)) {
+      if (!level--) return 0;
+    } else if (level) continue;
+    else if (kind == ',' || kind == ';' || (kind == T_NEWLINE && kind_at(k + 1) != ':' && kind_at(k + 1) != '?')) return 0;
+    else if (kind == '?') inner++;
+    else if (kind == ':' && !inner--) return k;
+  }
+  return 0;
+}
+
 // The `else` of an `if`, and not the last line of a `match`.
 static bool is_else_of_if(const Token *t) { return t->kind == T_KEYWORD && !strcmp(t->text, "else") && t[1].kind != T_ARROW; }
 
@@ -94,7 +112,11 @@ static void find_roles(void) {
   empty_map = mem((size_t)count + 1);
   for (int i = 0; i < count; i++) {
     int kind = tokens[i].kind, before = kind_at(i - 1);
-    if ((kind == '-' || kind == '!') && (!ends_value(i - 1) || is_step(i - 1))) roles[i] = BEFORE_VALUE;
+    if (kind == '?' && !roles[i]) {
+      int other = other_choice(i);
+      if (other) roles[i] = roles[other] = CHOICE;
+    }
+    if ((kind == '-' || kind == '!') && (!ends_value(i - 1) || is_step(i - 1) || roles[i - 1] == CHOICE)) roles[i] = BEFORE_VALUE;
     if (kind == '<' && !roles[i]) {
       int end = type_end(i);
       if (end) roles[i] = TYPE_OPEN, roles[end] = TYPE_CLOSE;
@@ -108,7 +130,7 @@ static void find_roles(void) {
       bool type = kind_at(i + 1) == T_NAME && kind_at(i + 2) == ':' && kind_at(i + 3) != T_NEWLINE &&
                   (is_word(i + 1, "string") || is_word(i + 1, "int") || is_word(i + 1, "bool") || (tokens[i + 1].text[0] >= 'A' && tokens[i + 1].text[0] <= 'Z'));
       if (type) roles[i] = TYPE_OPEN;
-      empty_map[i] = kind_at(i + 1) == '}' && (is_open(before) || before == '=' || before == ',' || before == ':' || before == T_DEFAULT || is_word(i - 1, "return"));
+      empty_map[i] = kind_at(i + 1) == '}' && (is_open(before) || before == '=' || before == ',' || before == ':' || before == T_DEFAULT || is_word(i - 1, "return") || (i && roles[i - 1] == CHOICE));
     }
     if (is_close(kind)) {
       int start = level ? open[--level] : -1, wanted = kind == ')' ? '(' : kind == ']' ? '[' : '{';
@@ -126,6 +148,12 @@ static bool has_space(int a, int b) {
   char last = source.text[end_of(a) - 1], next = source.text[tokens[b].loc.pos];
   if (apart && ((last == '?' && (next == '?' || next == '.')) || (last == '.' && next == '.') || (last == '!' && next == '=') || (last == '-' && next == '-'))) return true; // together they mean something else
   if (apart && p != T_RANGE && c != T_RANGE && ((last == '.' && next >= '0' && next <= '9') || (p == T_INT && next == '.'))) return true; // 2. 5 is not 2.5
+  if (roles[a] == CHOICE || roles[b] == CHOICE) return true;
+  if (p == T_ADD_ONE || p == T_SUB_ONE) return c == '{' || (ends_value(a - 1) && c != ')' && c != ',' && c != ';');
+  if (c == T_ADD_ONE || c == T_SUB_ONE) return !ends_value(a) && p != '(' && p != '[';
+  if (c == ';') return false;
+  if (p == ';') return c != ')';
+  if (c == '(' && is_word(a, "foreach")) return true;
   if (roles[a] == BEFORE_VALUE || roles[a] == TYPE_OPEN || roles[b] == TYPE_CLOSE) return false;
   if (p == '{' && c == '}') return !empty_map[a];
   if (is_spread(a)) return false;
@@ -190,7 +218,7 @@ static void put_gap(int from, int to, int a, int b, int inside, int closing) {
   const char *s = source.text;
   int lines = 0, i = from;
   bool after_comment = false, first = a < 0, line_comment = false;
-  int more = a >= 0 && goes_on(a) && roles[a] != TYPE_CLOSE ? 1 : 0;
+  int more = (a >= 0 && goes_on(a) && roles[a] != TYPE_CLOSE) || (b < count && roles[b] == CHOICE) ? 1 : 0;
   int level = inside + more;
   for (;;) {
     int spaces = 0;
@@ -241,7 +269,7 @@ static void write_all(const SourceFile *f) {
     // Inside ( ) and [ ], the lines are already moved in.
     bool plain = !open || kinds[open - 1] == '{';
     if (is_close(kind)) open--;
-    put_gap(end, i < count ? tokens[i].loc.pos : f->end, last, i, plain || last < 0 || !goes_on(last) ? inside : inside - 1, levels[open]);
+    put_gap(end, i < count ? tokens[i].loc.pos : f->end, last, i, plain || last < 0 || !(goes_on(last) || (i < count && roles[i] == CHOICE)) ? inside : inside - 1, levels[open]);
     if (i == count) break;
     if (is_open(kind)) levels[open] = line_level, kinds[open++] = kind;
     put_token(i);

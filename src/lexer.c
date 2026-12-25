@@ -236,7 +236,7 @@ static void read_string(int open, int after, bool raw, Token *token) {
 static const struct { const char *text; int kind; } symbols[] = {
   {"==", T_EQ}, {"!=", T_NE}, {"<=", T_LE}, {">=", T_GE}, {"&&", T_AND}, {"||", T_OR},
   {"+=", T_ADD_SET}, {"-=", T_SUB_SET}, {"*=", T_MUL_SET}, {"/=", T_DIV_SET}, {"..", T_RANGE},
-  {"??", T_DEFAULT}, {"?.", T_SAFE}, {"=>", T_ARROW},
+  {"??", T_DEFAULT}, {"?.", T_SAFE}, {"=>", T_ARROW}, {"++", T_ADD_ONE}, {"--", T_SUB_ONE},
 };
 
 // Goes past the digits of a number, such as 1_000_000.
@@ -258,14 +258,14 @@ static void explain_symbol(int i, bool in_brackets) {
   Loc one = {i, 1}, two = {i, 2};
   switch (at(i)) {
     case ';':
-      if (in_brackets) fatal_at(one, "To count, write: for i in 1..10 { ... }", "`for` does not use ( ) and semicolons");
+      if (in_brackets) fatal_at(one, "Use `,` between values.", "`;` cannot be used here");
       fatal_at(one, "Remove it. Each statement goes on its own line.", "Semicolons are not used in this language");
     case '\'': fatal_at(one, "Use double quotes: \"text\"", "Text uses double quotes, not single quotes");
     case '`': fatal_at(one, "Use double quotes: \"Hello {name}\"", "Text uses double quotes, not back quotes");
     case '$':
       while (one.pos && at(one.pos - 1) != '\n') one.pos--;
       while (at(one.pos) == ' ' || at(one.pos) == '\t') one.pos++;
-      if (!strncmp(source.text + one.pos, "foreach", 7)) fatal_at((Loc){one.pos, 7}, "Write a loop: for item in list { ... }", "`foreach` is not used like this");
+      if (!strncmp(source.text + one.pos, "foreach", 7)) fatal_at((Loc){i, 1}, "Remove the $, like: foreach (names as name) { ... }", "Names do not start with $");
       one.pos = i;
       fatal_at(one, "Remove the $. Create a name with `let` or `var`.", "Names do not start with $");
     case '#': fatal_at(one, "Start a comment with //", "`#` does not start a comment here");
@@ -274,8 +274,6 @@ static void explain_symbol(int i, bool in_brackets) {
   }
   if ((at(i) == '=' && at(i + 1) == '=' && at(i + 2) == '=') || (at(i) == '!' && at(i + 1) == '=' && at(i + 2) == '='))
     fatal_at((Loc){i, 3}, "Use == or != instead. They never convert types by themselves.", "This language has no `===` or `!==`");
-  if ((at(i) == '+' && at(i + 1) == '+') || (at(i) == '-' && at(i + 1) == '-' ))
-    fatal_at(two, "Write `x += 1` or `x -= 1`.", "This language has no `++` or `--`");
   if (at(i) == '<' && at(i + 1) == '?') fatal_at(two, "Remove it. Everything in the file is code.", "`<?` is not used here");
   if (at(i) == ':' && at(i + 1) == ':') fatal_at(two, "Use a dot, like: Color.red", "`::` is not used here");
   if (at(i) == '*' && at(i + 1) == '*') fatal_at(two, "Multiply the value by itself.", "This language has no `**`");
@@ -289,6 +287,7 @@ Token *lex(int start, int end, bool in_brackets, int *count) {
   char *open = NULL;
   int open_count = 0, open_cap = 0;
   LIST_ADD(open, open_count, open_cap, in_brackets ? '(' : '{');
+  int count_loop = 0; // how many brackets are open inside the ( ) of: for (let i = 0; i < 3; i++)
 
   while (i < end) {
     char c = at(i);
@@ -339,7 +338,8 @@ Token *lex(int start, int end, bool in_brackets, int *count) {
       t.loc.len = after - i;
       i = after;
     } else {
-      explain_symbol(i, n && open[open_count - 1] == '(' && open_count > 1);
+      if (c == ';' && count_loop && open_count == count_loop) t.kind = c;
+      else explain_symbol(i, n && open[open_count - 1] == '(' && open_count > 1);
       if (c == '.' && at(i + 1) == '.' && at(i + 2) == '.') t.kind = T_SPREAD, t.loc.len = 3;
       for (size_t s = 0; !t.kind && s < sizeof symbols / sizeof *symbols; s++)
         if (c == symbols[s].text[0] && at(i + 1) == symbols[s].text[1]) t.kind = symbols[s].kind, t.loc.len = 2;
@@ -351,7 +351,9 @@ Token *lex(int start, int end, bool in_brackets, int *count) {
         t.kind = c;
       }
       if (c == '(' || c == '[' || c == '{') LIST_ADD(open, open_count, open_cap, c);
+      if (c == '(' && n && tokens[n - 1].text && !strcmp(tokens[n - 1].text, "for")) count_loop = open_count;
       if ((c == ')' || c == ']' || c == '}') && open_count > 1) open_count--;
+      if (open_count < count_loop) count_loop = 0;
       i += t.loc.len;
     }
     LIST_ADD(tokens, n, cap, t);

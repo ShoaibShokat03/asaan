@@ -1850,6 +1850,27 @@ static void not_in_try(const Node *n) {
   if (in_try) error_at(n->loc, "Get the values in `try { }`, and show them after it.", "`%s` cannot be inside `try { }`, because it shows something on the page", n->name);
 }
 
+// isLoading(price), errorOf(price) and reload(price), for: computed price = await getPrice(size)
+static Builtin answer_word(const char *name) {
+  return !strcmp(name, "isLoading") ? B_IS_LOADING : !strcmp(name, "errorOf") ? B_ERROR_OF : !strcmp(name, "reload") ? B_RELOAD : B_NONE;
+}
+
+static Type *check_answer_word(Node *n, Builtin word) {
+  Node *a = n->arg_count == 1 && !n->args[0].name ? n->args[0].value : NULL;
+  Var *var = a && a->kind == N_NAME ? find_var(a->name) : NULL;
+  if (!var || !var->is_answer) {
+    check_args_only(n);
+    error_at(n->loc, text_format("Give it the name of a value such as: computed price = await getPrice(size). Then write: %s(price)", n->name), "`%s` is not used correctly", n->name);
+    return &type_error;
+  }
+  if (word == B_RELOAD && is_in(true)) error_at(n->loc, text_format("Do it in an event, like: onClick: () => reload(%s)", var->name), "`reload` cannot run while the page is made");
+  use_var(var);
+  a->var = var;
+  a->type = var->type;
+  n->builtin = word;
+  return word == B_IS_LOADING ? &type_bool : word == B_ERROR_OF ? &type_string : &type_nothing;
+}
+
 static Type *check_call(Node *n) {
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
   if (screen_part >= 0 && !strcmp(n->name, "checkboxes") && find_var(n->name)) screen_part = -1; // a name in a program from before this part
@@ -1905,6 +1926,8 @@ static Type *check_call(Node *n) {
       if (c->fields[i]->is_private && c->fields[i]->fallback) use_default(c->fields[i]->fallback);
     return c->type;
   }
+  Builtin answer = answer_word(n->name);
+  if (answer && is_in(false) && !find_var(n->name)) return check_answer_word(n, answer);
   int part = PAGE_PART_COUNT;
   while (--part >= 0 && strcmp(page_parts[part].name, n->name)) {}
   bool is_go_to = part >= 0 && page_parts[part].builtin == B_GO_TO;
@@ -3349,7 +3372,7 @@ static void check_loop(Node *n) {
 // Does this do something, so that its value may be left unused?
 static bool does_something(const Node *n) {
   switch (n->kind) {
-    case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || n->builtin >= B_EXPECT;
+    case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
     case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
     case N_DB: return n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM;
@@ -3368,6 +3391,7 @@ static bool does_something(const Node *n) {
 
 // try { b } catch name { c }
 static void check_try_block(Node *n) {
+  if (n->flag && !in_event()) error_at(n->loc, "Use it in an `async fn` of a page, or in an event such as `onClick`.", "`optimistic` only works in the browser");
   Handler outer = handler;
   bool outer_try = in_try, seen = fail_seen;
   int errors = mistakes();
@@ -3376,7 +3400,7 @@ static void check_try_block(Node *n) {
   in_try = true;
   fail_seen = false;
   check_block(n->b);
-  if (!fail_seen && mistakes() == errors) warn_at(n->loc, "Remove `try` and the `catch` part.", "Nothing in this `try { }` can fail");
+  if (!fail_seen && mistakes() == errors) warn_at(n->loc, n->flag ? "Call a `server fn` in it, or remove `optimistic` and the `catch` part." : "Remove `try` and the `catch` part.", "Nothing in this `%s { }` can fail", n->flag ? "optimistic" : "try");
   handler = outer;
   in_try = outer_try;
   fail_seen = seen;
@@ -3457,7 +3481,44 @@ static void check_return(Node *n) {
 }
 
 // state, computed and load
+// computed price = await getPrice(size). The browser asks, so the server starts with null.
+static void check_asked(Node *n) {
+  Node *call = n->a->a, *empty = new_node(N_NULL, n->a->loc);
+  Fn *page = current, *asks = mem(sizeof *asks);
+  Handler outer = handler;
+  bool seen = fail_seen;
+  int errors = mistakes();
+  *asks = (Fn){.name = "", .is_short = true, .is_event = true, .outer = page};
+  current = asks;
+  handler = BY_TRY;
+  awaited = call;
+  Type *t = check_needed(call, n->declared ? plain(n->declared) : NULL);
+  awaited = NULL;
+  handler = outer;
+  fail_seen = seen;
+  current = page;
+  if (mistakes() == errors && (call->kind != N_CALL || !call->fn || !call->fn->is_server))
+    error_at(call->loc, "Write it like: computed price = await getPrice(size), where `getPrice` is a `server fn`.", "`computed` with `await` needs one call to a `server fn`");
+  else if (t->kind == TY_NOTHING) error_at(call->loc, "Call it in an event, such as `onClick`.", "This gives no value, so `computed` cannot hold it"), t = &type_error;
+  if (!has_error(t) && t->kind != TY_OPTIONAL) t = optional_of(t);
+  if (n->declared && !has_error(t) && n->declared != t)
+    error_at(n->loc, text_format("Write: computed %s: %s = ...", n->name, t->name), "`%s` is null until the answer is there, so its type is `%s`", n->name, t->name);
+  if (!has_error(t)) check_needed(empty, t), require(empty, t); else empty->type = t;
+  n->b = call;
+  n->a = empty;
+  n->var = declare(n->name, n->loc, t, VAR_COMPUTED);
+  n->var->follows = n->var->is_answer = true;
+}
+
 static void check_live_name(Node *n) {
+  if (n->op == LET_COMPUTED && n->a->kind == N_CATCH && n->a->a->kind == N_AWAIT) {
+    error_at(n->a->loc, text_format("Leave `catch` out. errorOf(%s) gives the message.", n->name), "`computed` with `await` keeps the error by itself");
+    n->a = n->a->a;
+  }
+  if (n->op == LET_COMPUTED && n->a->kind == N_AWAIT) {
+    check_asked(n);
+    return;
+  }
   static const char *const kinds[] = {"let", "state", "computed", "load"};
   Type *t;
   if (n->op == LET_LOAD) {
@@ -3545,10 +3606,73 @@ static void share_captures(void) {
 static void check_block(Node *block);
 #include "defer.h"
 
+// `return` in the function of forEach only ends the turn of this item, so in a loop it is `continue`.
+static void return_to_next(Node *n, bool in_loop) {
+  if (!n) return;
+  if (n->kind == N_RETURN) {
+    if (n->a) error_at(n->a->loc, "Write only: return", "`forEach` does not use a value");
+    if (in_loop) fatal_at(n->loc, "Use a loop: for item in list { ... }", "`return` in `forEach` cannot be inside another loop");
+    n->kind = N_CONTINUE;
+    n->a = NULL;
+    return;
+  }
+  in_loop |= n->kind == N_FOR || n->kind == N_WHILE;
+  return_to_next(n->a, in_loop);
+  return_to_next(n->b, in_loop);
+  return_to_next(n->c, in_loop);
+  for (int i = 0; i < n->item_count; i++) return_to_next(n->items[i], in_loop);
+  for (int i = 0; i < n->arg_count; i++) return_to_next(n->args[i].value, in_loop);
+  for (int i = 0; i < n->arm_count; i++) return_to_next(n->arms[i].body, in_loop);
+}
+
+// Is there a class with its own `forEach`, or fn [int].forEach() ?
+static bool has_own_each(void) {
+  for (int i = 0; i < program->class_count; i++)
+    for (int k = 0; k < program->classes[i]->method_count; k++) if (!strcmp(program->classes[i]->methods[k]->name, "forEach")) return true;
+  for (int i = 0; i < program->fn_count; i++) {
+    const char *dot = strrchr(program->fns[i]->name, '.');
+    if (dot && !strcmp(dot + 1, "forEach")) return true;
+  }
+  return false;
+}
+
+// list.forEach((item, i) => { ... }) becomes a loop: for i, item in list { ... }. So it can also change names
+// outside it, wait and fail. For a map it is (value, key).
+static bool each_to_loop(Node *n) {
+  static int number;
+  Node *a = n->a;
+  if (a->kind != N_METHOD || strcmp(a->name, "forEach") || a->arg_count != 1 || a->args[0].name || a->args[0].value->kind != N_LAMBDA) return false;
+  Fn *f = a->args[0].value->fn;
+  if (f->is_async || f->input_count < 1 || f->input_count > 2 || has_own_each()) return false;
+  return_to_next(f->body, false);
+  const char *given[2] = {NULL, NULL};
+  Node *body = f->body, *all = new_node(N_BLOCK, body->loc);
+  int cap = 0;
+  for (int i = 0; i < f->input_count; i++) {
+    const Input *in = &f->inputs[i];
+    given[i] = in->name;
+    if (!in->type) continue;
+    // (item: int) => ... : the value goes through a `let` with this type.
+    Node *line = new_node(N_LET, in->loc), *from = new_node(N_NAME, in->loc);
+    given[i] = from->name = text_format("_each%d", ++number);
+    line->name = in->name;
+    line->declared = in->type;
+    line->a = from;
+    LIST_ADD(all->items, all->item_count, cap, line);
+  }
+  if (all->item_count) {
+    LIST_ADD(all->items, all->item_count, cap, body);
+    body = all;
+  }
+  bool two = f->input_count == 2;
+  *n = (Node){.kind = N_FOR, .loc = f->inputs[two].loc, .op = FOR_LIST, .a = a->a, .c = body, .name = given[two], .name2 = two ? given[0] : NULL, .loc2 = f->inputs[0].loc};
+  return true;
+}
+
 static void check_statement(Node *n) {
   if ((n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH) {
     if (!is_in(true) || top_level != current) {
-      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->op == LET_LOAD ? "load" : "computed";
+      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->op == LET_LOAD ? "load" : "computed";
       fatal_at(n->loc, "Move it out of the { }, to the top of the page.", "`%s` can only be used directly inside a `page` or `view`", what);
     }
   }
@@ -3556,6 +3680,10 @@ static void check_statement(Node *n) {
     case N_LOCAL_FN: check_local_fn(n->fn); break;
     case N_WATCH: {
       Type *run = fn_type(NULL, 0, &type_nothing, false);
+      if (n->op) {
+        check_event(n->b, run);
+        break;
+      }
       check_needed(n->a, n->flag ? &type_int : NULL);
       if (n->flag) require(n->a, &type_int);
       if (n->flag && n->a->kind == N_INT && strtoll(n->a->name, NULL, 10) < 50) error_at(n->a->loc, "Use 50 or more. 1000 is one second.", "A `timer` waits at least 50 milliseconds");
@@ -3585,7 +3713,10 @@ static void check_statement(Node *n) {
     }
     case N_LET_GROUP: check_let_group(n); break;
     case N_SET: check_set(n); break;
-    case N_EXPR: check_expression(n); break;
+    case N_BLOCK: check_block(n); break; // of for (let i = 0; i < 3; i++) { }
+    case N_EXPR:
+      if (each_to_loop(n)) check_loop(n); else check_expression(n);
+      break;
     case N_WHILE: case N_FOR: check_loop(n); break;
     case N_TRY_BLOCK: check_try_block(n); break;
     case N_DEFER: check_defer(n); break;

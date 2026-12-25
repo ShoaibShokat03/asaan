@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.7.1.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.7.3.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -13,8 +13,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.7.1.
 - `match`: for an enum, one line for each choice and no `else`: `match pay { cash => "..."  card(last4) => "..." }`. For numbers and text,
   `else` is required: `match status { 200 => "OK"  400..499 => "..."  500, 503 => "..."  else => "..." }`. Each line of it on its own line, no `case`.
 - Number types never mix: use `decimal(n)`, `float(n)`, `int(x)`, `string` text `"{n}"`. `div(a, b)` divides whole numbers.
-- Conditions must be `bool`. No brackets are needed: `if a > 1 && b { }`. There is no `===`, `++` or `? :`.
-- `for i in 1..3 { }` counts 1, 2, 3. `for x in list { }`, `for i, x in list { }`, `for key, value in map { }`.
+- Conditions must be `bool`. No brackets are needed: `if a > 1 && b { }`. There is no `===`. `ready ? 1 : 2` works. `x++` is a statement, not a value.
+- `for i in 1..3 { }` counts 1, 2, 3. `for x in list { }`, `for i, x in list { }`, `for key, value in map { }`. Also accepted, but not the normal style: `foreach (list as x)`, `for (let i = 0; i < 3; i++)`, `for (const x of list)`, `list.forEach(...)`.
 - Functions: `fn add(a: int, b: int = 1): int { return a + b }`. They cannot see names outside them, except `const`. Name an input with `b: 2`.
 - Short functions: `list.map((x) => x * 2)`.
 - `map[key]` and `list.get(i)` can be `null`. Use `?? other`, or check `if x != null { }` first.
@@ -121,6 +121,11 @@ page "/" () allow public {
 ```
 
 - `state`, `computed`, `load`, `watch`, `timer` and `fn` come first in a `page` or `view`. Call a `server fn` with `await` and `catch`.
+- `app.singlePage()` outside pages: links change pages without loading everything again, also without `state`.
+- `computed price = await getPrice(size)` asks a `server fn` and is null until the answer. Use `isLoading(price)`, `errorOf(price)` (`""` when well) and `reload(price)`. No `catch`.
+- `optimistic { likes += 1  await like() } catch err { }` (one statement a line) in an `async fn` puts changes before the first `await` back when it fails.
+- `onMount { }` and `onDestroy { }` in a page or view, with the first lines.
+- On every part: `class: "a b"`, `style: done ? finished : open`, `attributes: {"data-id": id}`.
 - Drag and drop: `box(draggable: item.id, onDrop: (id) => move(id)) { }`.
 - Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text.
 - `offline "/notes"` outside pages: that page also opens without internet.

@@ -1,2 +1,0 @@
-// expect: for item in list
-[1].forEach((x) => print(x))

@@ -32,12 +32,14 @@ Each visitor has their own values, and they start again when the page is loaded 
 | `state x = 0` | a value that can change |
 | `computed y = x * 2` | worked out from other values. You cannot set it |
 | `load z = getTasks()` | the server gets it before the page is sent. Then it acts like `state` |
+| `computed z = await getPrice(x)` | the browser asks the server, and asks again when `x` changes |
 | `watch x { }` | runs each time `x` changes |
+| `onMount { }`, `onDestroy { }` | runs when the page or view comes, and when it goes |
 | `fn add() { }` | a function of this page. `async fn` when it waits |
 | `view Row(task: Task) { }` | a piece of screen that you can use many times |
 | `server fn save() { }` | runs on the server, and the page can call it |
 
-**The order:** first `state`, `computed`, `load`, `watch` and `fn`, and then the parts that the visitor sees.
+**The order:** first `state`, `computed`, `load`, `watch`, `onMount`, `onDestroy` and `fn`, and then the parts that the visitor sees.
 
 ## Buttons
 
@@ -246,6 +248,90 @@ Ask the price
 | `notAllowed` | it says `allow role(...)`, and the visitor has another role |
 | `oldPage` | you put a new version online while this page was open |
 
+## An answer that follows: `await` in `computed`
+
+```js website check
+server fn getPrice(size: string): int fails allow public {
+  if size == "" { fail PublicError("Choose a size") }
+  return size.length * 100
+}
+
+page "/" () allow public {
+  state size = "Small"
+  computed price = await getPrice(size)
+
+  select(label: "Size", options: ["Small", "Big"], bind: size)
+  if isLoading(price) { loading("Asking the price") }
+  if price != null { text("Rs {price}") }
+  if errorOf(price) != "" {
+    alert(errorOf(price), kind: "bad")
+    button("Try again", onClick: () => reload(price))
+  }
+}
+```
+
+- When `size` changes, the page asks again. Only the newest answer counts.
+- `price` is `null` until the first answer. So it is an `int?`, and you check it before you use it. During the next question it keeps the old answer.
+- `isLoading(price)` is true while the page waits. `errorOf(price)` is the message when it went wrong, and `""` when all is well.
+- `reload(price)` asks again, in an event.
+- There is no `catch`, because `errorOf` has the error. The part after `await` must be one call to a `server fn`.
+
+Use `load` when the visitor must see it at once. Use `computed` with `await` when it follows something that the visitor chooses.
+
+## Show it at once: `optimistic`
+
+A "like" should not wait for the server. `optimistic` changes the screen first. When the server says no, it puts the old values back:
+
+```js website check
+server fn like() fails allow public {
+  print("Somebody likes it")
+}
+
+page "/" () allow public {
+  state likes = 0
+  state problem = ""
+
+  async fn addLike() {
+    optimistic {
+      likes += 1
+      await like()
+    } catch err {
+      problem = err.message
+    }
+  }
+
+  button("Like ({likes})", onClick: addLike)
+  if problem != "" { alert(problem, kind: "bad") }
+}
+```
+
+Put the changes **before** the first `await`. Changes after it are not put back.
+
+## When it comes and goes: `onMount` and `onDestroy`
+
+```js website check
+view Clock() {
+  state seconds = 0
+  timer 1000 { seconds += 1 }
+
+  onMount { print("The clock is on the screen") }
+  onDestroy { print("The clock is gone") }
+
+  text("{seconds} seconds")
+}
+
+page "/" () allow public {
+  state open = false
+
+  button("Show or hide", onClick: () => open = !open)
+  if open { Clock() }
+}
+```
+
+- They work in a `page` and in a `view`, and both can use `await`.
+- `onDestroy` runs when an `if` or `for` takes the view away, or when the visitor goes to another page of your app. It does not run when they close the browser.
+- A `timer` stops by itself. You do not need `onDestroy` for it.
+
 ## Data from the start: `load`
 
 `load` gets something on the server before the page is sent, so the visitor sees it at once:
@@ -368,7 +454,7 @@ Use `computed` when you only want to work something out. Use `watch` when someth
 
 ## What goes to the browser
 
-A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this. When a page does need it, Asaan sends two files of its own:
+A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this, unless you write [`app.singlePage()`](pages.md#a-single-page-app). When a page does need it, Asaan sends two files of its own:
 one that is the same for all pages, and one with your functions of the pages, made into JavaScript.
 
 **These stay on the server:** the code of a `server fn`, the database, files, `env`, and fields with `private` or `secret`.

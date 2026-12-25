@@ -183,7 +183,7 @@ struct an_web_call {
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch; } an_web_look;
+typedef struct { const char *home; bool can_switch, single; } an_web_look; // single: app.singlePage()
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 #define an_web_now ((an_web_call *)(an_now ? an_now->visit : NULL)) // each visit has its own
@@ -445,6 +445,11 @@ static void an_web_put_file(an_buf *b, const char *open, const char *name, const
 // The place that browser.js works in, with the values that it needs.
 static void an_web_put_main(an_web_call *c, bool alone) {
   an_buf b = {0};
+  if (an_web_site_look->single && !c->data_text) { // a page without `state`. Its number is 0
+    char data[200];
+    snprintf(data, sizeof data, "{\"page\":0,\"home\":\"%s\",\"values\":{}}", an_web_site_look->home);
+    c->data_text = an_from_c(data);
+  }
   an_put_c(&b, alone ? "<main id=\"an\"" : "<div id=\"an\""); // a layout has its own <main>
   if (c->translated) an_put_c(&b, " data-language=\""), an_put_c(&b, c->language), an_put_c(&b, "\""); // for browser.js
   an_put_c(&b, c->data_text ? " tabindex=\"-1\">\n" : ">\n");
@@ -529,6 +534,8 @@ static void an_web_clear(an_web_call *c) {
   c->body = (an_buf){0};
   an_grow_free(&c->parts.body);
   an_grow_free(&c->parts.style);
+  an_grow_free(&c->parts.more);
+  an_grow_free(&c->parts.look);
   if (c->live) an_grow_free(&c->data.bytes); // not sent, because of an error or goTo
   c->live = 0;
   if (c->data_text) an_release(c->data_text);

@@ -49,6 +49,8 @@ static void an_page_safe(an_bytes *g, const char *s, int64_t len) {
 typedef struct {
   an_bytes body;
   an_bytes style; // for the next part
+  an_bytes more;  // the same: `attributes:`
+  an_bytes look;  // the classes of the next part, with `class:`
   bool styled;
 } an_page;
 
@@ -85,6 +87,46 @@ static void an_ui_attribute(an_page *p, const char *name, const an_str *value) {
   an_page_put(&p->body, "\"");
 }
 
+// class: active ? "tab active" : "tab"
+static const char *an_ui_look(an_page *p, const char *look, const an_str *more) {
+  if (look != p->look.data || !look) {
+    p->look.len = 0;
+    if (look) an_page_put(&p->look, look);
+  } else p->look.len--; // more than one: after the ones before
+  if (p->look.len) an_page_put(&p->look, " ");
+  for (int64_t i = 0; i < more->len; i++)
+    if (more->data[i]) an_page_put(&p->look, (char[]){more->data[i], 0});
+  an_grow_add(&p->look, "", 1);
+  return p->look.failed ? NULL : p->look.data;
+}
+
+// Only names that cannot run code or break the part. browser.js has the same list.
+static bool an_ui_attribute_ok(const an_str *name) {
+  static const char *const list[] = {"title", "role", "lang", "dir", "tabindex", "translate", "hidden", "inputmode", "autocomplete", "enterkeyhint", "spellcheck"};
+  for (size_t i = 0; i < sizeof list / sizeof *list; i++)
+    if ((int64_t)strlen(list[i]) == name->len && !memcmp(list[i], name->data, (size_t)name->len)) return true;
+  if (name->len < 6 || (memcmp(name->data, "data-", 5) && memcmp(name->data, "aria-", 5))) return false;
+  for (int64_t i = 5; i < name->len; i++) {
+    char c = name->data[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
+  }
+  return true;
+}
+
+// attributes: {"aria-current": active ? "page" : ""}. An empty value leaves it out.
+static void an_ui_attributes(an_page *p, const an_map *all) {
+  for (int64_t i = 0; i < all->used; i++) {
+    if (!all->hashes[i]) continue;
+    const an_str *name = all->keys[i].s, *value = ((an_str *const *)(const void *)all->values)[i];
+    if (!value->len || !an_ui_attribute_ok(name)) continue;
+    an_page_put(&p->more, " ");
+    an_page_safe(&p->more, name->data, name->len);
+    an_page_put(&p->more, "=\"");
+    an_page_safe(&p->more, value->data, value->len);
+    an_page_put(&p->more, "\"");
+  }
+}
+
 static void an_ui_start(an_page *p, const char *tag, const char *kind, const char *look) {
   an_bytes *b = &p->body;
   an_page_put(b, "<");
@@ -96,6 +138,10 @@ static void an_ui_start(an_page *p, const char *tag, const char *kind, const cha
     an_page_safe(b, look, (int64_t)strlen(look));
   }
   an_page_put(b, "\"");
+  if (p->more.len) {
+    an_grow_add(b, p->more.data, p->more.len);
+    p->more.len = 0;
+  }
   if (p->style.len) {
     an_page_put(b, " style=\"");
     an_page_safe(b, p->style.data, p->style.len);

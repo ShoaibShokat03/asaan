@@ -91,7 +91,7 @@ Error: Position 3 is not in this list. Its positions are 0 to 0
 | Text uses double quotes, not single quotes | `"text"` |
 | Semicolons are not used in this language | Remove the `;` |
 | Unexpected ... Put the next part on a new line | Two statements stand on one line, or a word is wrong |
-| This language has no `++` or `--` | `x += 1` |
+| Unexpected `++` | Write it on a line of its own: `x++` |
 
 ## Websites
 

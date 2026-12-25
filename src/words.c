@@ -85,7 +85,7 @@ const char *help_for_planned(const char *word) {
     {"log", "Use print(...)."}, {"time", "To wait, write: await sleep(500)"}, {"db", "Write it like: db.all<Note>(sql\"select * from notes\")"},
     {"view", "Write a function that gives html: fn card(name: string): html { return html\"<b>{name}</b>\" }"},
     {"theme", STYLE}, {"style", STYLE},
-    {"state", PAGE}, {"computed", PAGE}, {"load", PAGE}, {"watch", PAGE},
+    {"state", PAGE}, {"computed", PAGE}, {"load", PAGE}, {"watch", PAGE}, {"onMount", PAGE}, {"onDestroy", PAGE},
   };
   return LOOK_UP(now, word);
 }

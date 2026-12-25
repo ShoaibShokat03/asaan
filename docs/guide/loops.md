@@ -36,10 +36,10 @@ The steps are 1. For other steps, write `step`:
 for i in 0..100 step 25 { print(i) }
 ```
 
-This prints 0, 25, 50, 75 and 100. A loop always goes up, so `3..1` does nothing. To count down, calculate:
+This prints 0, 25, 50, 75 and 100. Without `step`, a loop goes up, so `3..1` does nothing. To count down, use a step below 0:
 
 ```js
-for i in 0..2 { print(3 - i) }
+for i in 3..1 step -1 { print(i) }
 ```
 
 ```output
@@ -67,6 +67,39 @@ With two names, the first one is the position. It starts at 0.
 
 The loop goes through the list as it was at the start. Adding items inside the loop is safe, and does not make the loop
 longer.
+
+## Loops as in PHP and JavaScript
+
+You can also write loops in the way you already know. All of these do the same as the loops above:
+
+```js
+let names = ["Ali", "Sara"]
+foreach (names as name) { print(name) }
+foreach (names as i => name) { print("{i}: {name}") }
+for (const name of names) { print(name) }
+names.forEach((name) => print(name))
+for (let i = 0; i < 2; i++) { print(i) }
+```
+
+```output
+Ali
+Sara
+0: Ali
+1: Sara
+Ali
+Sara
+Ali
+Sara
+0
+1
+```
+
+- For a map, write `foreach (ages as name => age) { }`, or `for (const [name, age] of ages) { }`.
+- `forEach` can also give the position: `names.forEach((name, i) => print("{i}: {name}"))`. In its function, `return` goes on with the next item.
+- In `for (let i = 0; i < 2; i++)`, each of the three parts can be empty. Put a second change inside the `{ }`.
+- Directly in a page, this form can only count: from a number to a number, with a fixed step.
+
+The short forms, such as `for name in names`, are the normal style of Asaan. Use one style in your program.
 
 ## Going through a map
 
@@ -180,10 +213,9 @@ Error: `i` cannot change
 
 | You wrote | Write this |
 |---|---|
-| `for (let i = 0; i < 3; i++)` | `for i in 0..2` |
-| `foreach ($list as $item)` | `for item in list` |
+| `foreach ($list as $item)` | `foreach (list as item)` |
+| `for (const i in list)` | `for (const item of list)` |
 | `for x in "abc"` | `for x in "abc".split("")` |
-| `for (let i = 0; i <= 100; i += 5)` | `for i in 0..100 step 5` |
 | `for i in 5` | `for i in 1..5` |
 | `for i in 0..list.length` | `for i, item in list` |
 

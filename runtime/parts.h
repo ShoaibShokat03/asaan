@@ -9,9 +9,9 @@
 
 static void an_part_done(an_page *p) {
   if (!an_web_now || p != an_ui) return; // only in tests
-  if (p->body.failed || p->style.failed) an_stop(0, "There is not enough memory");
+  if (p->body.failed || p->style.failed || p->more.failed || p->look.failed) an_stop(0, "There is not enough memory");
   if (p->body.len) an_put(&an_web_now->body, p->body.data, p->body.len);
-  p->body.len = p->style.len = 0;
+  p->body.len = p->style.len = p->more.len = 0;
   an_web_now->styled |= p->styled;
   p->styled = false;
 }
@@ -322,6 +322,13 @@ static void an_part_avatar(an_page *p, const char *look, const an_str *name, con
       int size = an_utf8_size(name->data + starts[i], name->len - starts[i]);
       an_page_safe(&p->body, name->data + starts[i], size ? size : 1);
     }
+  an_part_close(p, "</span>\n");
+}
+
+static void an_part_loading(an_page *p, const char *look, const an_str *text) {
+  an_ui_start(p, "span", "an-loading", look);
+  an_part_put(p, " role=\"status\">");
+  an_part_safe(p, text);
   an_part_close(p, "</span>\n");
 }
 

@@ -13,6 +13,25 @@ if age >= 18 {
 Welcome
 ```
 
+## The short form: `? :`
+
+To choose between two values, write the question, `?`, the value for yes, `:`, and the value for no:
+
+```js
+let age = 20
+print(age > 17 ? "adult" : "child")
+let price = age > 60 ? 5 : age > 17 ? 10 : 7
+print(price)
+```
+
+```output
+adult
+10
+```
+
+It is the same as `if age > 17 { "adult" } else { "child" }`. Both values must have the same type. For a value that can be `null`, use
+`name ?? "nobody"`.
+
 ## More than two ways
 
 ```js

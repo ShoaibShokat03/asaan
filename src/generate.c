@@ -900,9 +900,15 @@ static Value screen_part(Node *n) {
     const char *word = !strcmp(a->name, "color") && !strcmp(n->name, "button") ? "fill" : a->name;
     EMIT("an_ui_%s(an_ui, \"%s\", %s);\n", a->value->type->kind == TY_STRING ? "word" : "number", word, all[i].c);
   }
-  EMIT("an_part_%s(an_ui, ", part->name);
-  if (n->look) EMIT("\"%s\"", n->look);
-  else EMIT("NULL");
+  const char *look = n->look ? text_format("\"%s\"", n->look) : "NULL";
+  for (int i = 0; i < n->arg_count; i++) {
+    if (n->args[i].input == LOOK_ATTRIBUTES) EMIT("an_ui_attributes(an_ui, %s);\n", all[i].c);
+    if (n->args[i].input != LOOK_CLASS) continue;
+    const char *classes = new_name();
+    EMIT("const char *%s = an_ui_look(an_ui, %s, %s);\n", classes, look, all[i].c);
+    look = classes;
+  }
+  EMIT("an_part_%s(an_ui, %s", part->name, look);
   for (int i = 0; part->inputs[i].name; i++) {
     const PartInput *in = &part->inputs[i];
     if (bound && (!strcmp(in->name, "value") || !strcmp(in->name, "values") || !strcmp(in->name, "checked"))) inputs[i] = bound;
@@ -948,7 +954,7 @@ static void screen_files(void) {
     for (size_t k = 0; k < all[i].len; k++) hash = (hash ^ (unsigned char)all[i].data[k]) * 1099511628211u;
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s};\n", (unsigned long long)hash, can_switch ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false");
 }
 
 static Value call_builtin(Node *n) {
@@ -979,6 +985,10 @@ static Value call_builtin(Node *n) {
       return hold(answer, n->type);
     }
     case B_EXPECT: expect(first, line); return (Value){"", PLAIN};
+    // The browser asks, so on the server there is no answer yet.
+    case B_IS_LOADING: return (Value){"true", PLAIN};
+    case B_ERROR_OF: return constant_text("");
+    case B_RELOAD: return (Value){"", PLAIN};
     case B_DIV: {
       Value a = value(first), b = value(n->args[1].value);
       EMIT("int64_t %s = an_div(%s, %s, %d);\n", name, a.c, b.c, line);
@@ -1779,6 +1789,7 @@ static void statement(Node *n) {
       }
       break;
     case N_TRY_BLOCK: try_block(n); break;
+    case N_BLOCK: block(n); break;
     case N_YIELD: yield(n); break;
     case N_WHILE: {
       Loop outer = loop;

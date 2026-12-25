@@ -225,6 +225,29 @@ Error: A style has no value called `paddin`
   Help: Did you mean `padding`?
 ```
 
+## Classes and attributes that change
+
+```js website check
+style open { padding: 2 }
+style finished {
+  padding: 2
+  color: "#1a7f37"
+}
+
+page "/" () allow public {
+  state done = false
+
+  box(style: done ? finished : open, class: done ? "task is-done" : "task", attributes: {"data-state": done ? "done" : "open"}) {
+    checkbox(label: "Done", bind: done)
+  }
+}
+```
+
+- `style:` can choose between two names.
+- `class:` gives your own classes, for a CSS file that you add with `stylesheet`. Write several with a space between them.
+- `attributes:` sets other HTML attributes: names with `data-` or `aria-` before them, and `title`, `role`, `lang`, `dir`, `tabindex`, `translate`, `hidden`, `inputmode`, `autocomplete`, `enterkeyhint` and `spellcheck`. An empty text leaves the attribute out.
+- All three work on every part of the screen. In a [live screen](live-screens.md) they follow the `state`.
+
 ## `theme`: your colours in one place
 
 ```js website

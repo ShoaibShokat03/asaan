@@ -1,0 +1,2 @@
+// expect: age > 17 ? "adult" : "child"
+let x = true ? 1

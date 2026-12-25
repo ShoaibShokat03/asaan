@@ -1,5 +1,20 @@
 # What is new
 
+## Asaan 0.7.3
+
+- [`app.singlePage()`](pages.md#a-single-page-app): all links open without loading the whole page again, also in pages without `state`.
+- [`computed price = await getPrice(size)`](live-screens.md#an-answer-that-follows-await-in-computed) asks the server by itself, with `isLoading(price)`, `errorOf(price)` and `reload(price)`.
+- [`optimistic { }`](live-screens.md#show-it-at-once-optimistic) shows a change at once, and puts it back when the server says no.
+- [`onMount { }` and `onDestroy { }`](live-screens.md#when-it-comes-and-goes-onmount-and-ondestroy).
+- [`class:`, `attributes:` and `style: done ? finished : open`](design.md#classes-and-attributes-that-change) on every part of the screen.
+- `loading("One moment")` shows a small turning circle with a text.
+
+## Asaan 0.7.2
+
+- [`age > 17 ? "adult" : "child"`](choices.md#the-short-form---) chooses between two values.
+- [Loops as in PHP and JavaScript](loops.md#loops-as-in-php-and-javascript): `foreach (names as name)`, `for (let i = 0; i < 3; i++)`, `for (const name of names)` and `names.forEach(...)`.
+- `count++` and `count--`.
+
 ## Asaan 0.7.1
 
 - [`db.connect(...)`](database.md#other-databases) chooses the database in your code, with values from the `.env` file.

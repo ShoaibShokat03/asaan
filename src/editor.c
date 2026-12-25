@@ -501,9 +501,9 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 }
 
 static void suggest_names(Program *p) {
-  static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "for", "in", "break", "continue", "return", "true", "false", "null",
+  static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get",
-                                      "page", "page 404", "layout", "sitemap", "view", "state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
+                                      "page", "page 404", "layout", "sitemap", "view", "state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set"};
   const char *as;

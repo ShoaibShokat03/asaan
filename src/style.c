@@ -47,6 +47,7 @@ const ScreenPart screen_parts[] = {
   {"badge", "badge(\"New\", kind: \"good\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", MOODS)}},
   {"alert", "alert(\"Saved\", kind: \"good\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", MOODS)}},
   {"avatar", "avatar(\"Sara Khan\")", 0, 1, NULL, {NEEDED("name", PART_TEXT), TEXT("image")}},
+  {"loading", "loading(\"One moment\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
   {"progress", "progress(40, label: \"Done\")", 0, 1, NULL, {NEEDED("value", PART_FLOAT), NEEDED("label", PART_TEXT), NORMAL("max", PART_FLOAT, "100")}},
   {"table", "table([\"Name\", \"Price\"], [[\"Tea\", \"50\"]])", 0, 2, NULL, {NEEDED("columns", PART_TEXTS), NEEDED("rows", PART_ROWS), TEXT("label")}},
   {"chart", "chart([\"May\", \"June\"], [120, 150], label: \"Sales\")", 0, 2, NULL,
@@ -232,7 +233,7 @@ static void finish_colors(Buf *css, const Colors *all, bool has_color, Loc loc) 
 static const char *look_help(const char *name) {
   static const char *const others[][2] = {
     {"backgroundColor", "background"}, {"bg", "background"}, {"borderRadius", "radius"}, {"rounded", "radius"}, {"textColor", "color"}, {"size", "fontSize"}, {"fontWeight", "weight"},
-    {"boxShadow", "shadow"}, {"alignItems", "align"}, {"justifyContent", "justify"}, {"aspectRatio", "ratio"}, {"class", "style"}, {"space", "gap"}, {"spacing", "gap"},
+    {"boxShadow", "shadow"}, {"alignItems", "align"}, {"justifyContent", "justify"}, {"aspectRatio", "ratio"}, {"space", "gap"}, {"spacing", "gap"},
   };
   const char *best = NULL;
   int limit = strlen(name) <= 3 ? 2 : 3;
@@ -409,6 +410,36 @@ static void check_style_name(Buf *classes, Node *n) {
   error_at(n->loc, best ? text_format("Did you mean `%s`?", best) : "Make it at the top level of the file, like: style card { padding: 4 }", "There is no style called `%s`", name);
 }
 
+// The names for `attributes:`. screen.h and browser.js have the same list.
+static bool attribute_ok(const char *name) {
+  static const char *const list = " title role lang dir tabindex translate hidden inputmode autocomplete enterkeyhint spellcheck ";
+  if ((!strncmp(name, "data-", 5) || !strncmp(name, "aria-", 5)) && name[5]) return strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789-") == strlen(name);
+  return *name && !strchr(name, ' ') && strstr(list, text_format(" %s ", name));
+}
+
+// style: done ? finished : open. The names become the classes that the CSS file has for them.
+static void style_choice(Node *n) {
+  for (int i = 0; i < 2; i++) {
+    Node *block = i ? n->c : n->b, *last = block && block->item_count ? block->items[block->item_count - 1] : NULL;
+    if (!last || last->kind != N_EXPR) {
+      error_at(n->loc, "Write it like: style: done ? finished : open", "`style` needs the name of a style on both sides");
+      return;
+    }
+    Node *name = last->a;
+    if (name->kind == N_IF) {
+      style_choice(name);
+      continue;
+    }
+    Buf class = {0};
+    check_style_name(&class, name);
+    Node *text = mem(sizeof *text), *string = mem(sizeof *string), **items = mem(sizeof *items);
+    *text = (Node){.kind = N_TEXT, .loc = name->loc, .name = class.len ? class.data : ""};
+    *items = text;
+    *string = (Node){.kind = N_STRING, .loc = name->loc, .items = items, .item_count = 1};
+    last->a = string;
+  }
+}
+
 static int find_input(const ScreenPart *part, const char *name) {
   for (int i = 0; part->inputs[i].name; i++)
     if (!strcmp(part->inputs[i].name, name)) return i;
@@ -502,6 +533,21 @@ void check_screen_part(Node *n) {
       a->input = at;
       given[at] = true;
       check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 ? list_of(&type_string) : &type_string);
+    } else if (!strcmp(a->name, "style") && a->value->kind == N_IF) {
+      style_choice(a->value);
+      check_as(a->value, &type_string);
+      a->input = LOOK_CLASS;
+    } else if (!strcmp(a->name, "class")) {
+      check_as(a->value, &type_string);
+      a->input = LOOK_CLASS;
+    } else if (!strcmp(a->name, "attributes")) {
+      check_as(a->value, map_of(&type_string, &type_string));
+      const Node *map = a->value->kind == N_CONVERT ? a->value->a : a->value;
+      for (int k = 0; map->kind == N_MAP && k < map->item_count; k += 2) {
+        const char *name = fixed_text(map->items[k]);
+        if (name && !attribute_ok(name)) error_at(map->items[k]->loc, "Possible are names with `data-` or `aria-` before them, in small letters, and: title, role, lang, dir, tabindex, translate, hidden, inputmode, autocomplete, enterkeyhint, spellcheck.", "`attributes` cannot set `%s`", name);
+      }
+      a->input = LOOK_ATTRIBUTES;
     } else if (!strcmp(a->name, "style")) {
       check_style_name(&classes, a->value);
     } else if (is_look(a->name)) {

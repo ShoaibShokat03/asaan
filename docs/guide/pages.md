@@ -231,6 +231,39 @@ Put them in the folder `public`. See [Pictures, CSS and JavaScript files](own-fi
 
 See [Live screens](live-screens.md).
 
+## A single-page app
+
+Write this line once, outside the pages:
+
+```js website check
+app.singlePage()
+
+layout(content: html) {
+  menu("App-1") {
+    link("Home", to: "/")
+    link("About", to: "/about")
+  }
+  raw(content)
+}
+
+page "/" () allow public {
+  title("Home")
+  heading("Home")
+}
+
+page "/about" () allow public {
+  title("About")
+  heading("About")
+}
+```
+
+Now a link changes only what is on the screen. The browser does not load the whole page again. You do not need a `state` for it, and it works with links in your own HTML too.
+
+- The address, the back button and the title keep working. Every page also opens by its own address, so Google can find it.
+- What is the same on all pages goes in the [`layout`](layout.md), so you write it once.
+- These still load the whole page: links to other websites and to files, links with `target`, a form with `to:`, and pages that add their own JavaScript with `script`.
+- Without this line, only pages with a `state` or an event do this.
+
 ## Common mistakes
 
 | You wrote | Write this |

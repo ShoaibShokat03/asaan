@@ -85,7 +85,7 @@ static const PartInput *input_of(const Node *n, int i) {
 }
 
 static bool needs_browser(const Node *n) {
-  if ((n->kind == N_LET && n->op == LET_STATE) || n->kind == N_WATCH) return true;
+  if ((n->kind == N_LET && (n->op == LET_STATE || (n->op == LET_COMPUTED && n->b))) || n->kind == N_WATCH) return true;
   if (n->kind != N_CALL) return false;
   if (n->fn && n->fn->is_view) return n->fn->is_live;
   for (int i = 0; i < n->arg_count; i++) {
@@ -837,6 +837,10 @@ static Js call_builtin(Node *n) {
       return text_format("an.%sTo%s(%s)", from[first->type->kind], to[n->type->kind], v);
     }
     case B_GO_TO: return go_to(n);
+    case B_IS_LOADING: case B_ERROR_OF: case B_RELOAD:
+      follows = true;
+      compound = false;
+      return text_format("%s.%s", safe_name(first->var->name), n->builtin == B_IS_LOADING ? "loading.v" : n->builtin == B_ERROR_OF ? "error.v" : "again()");
     case B_ENV: return cannot(n, "`env`");
     default: return cannot(n, text_format("`%s`", n->name));
   }
@@ -1215,7 +1219,9 @@ static void statement(Node *n) {
       LINE("yield %s", v);
       break;
     }
-    case N_TRY_BLOCK:
+    case N_TRY_BLOCK: {
+      Js undo = n->flag ? new_temp() : NULL;
+      if (undo) LINE("const %s = an.optimistic()", undo);
       LINE("try {");
       depth++;
       block(n->b);
@@ -1223,11 +1229,13 @@ static void statement(Node *n) {
       LINE("} catch (e) {");
       depth++;
       n->var->here = true;
+      if (undo) LINE("%s()", undo);
       LINE("const %s = an.caught(e)", safe_name(n->name));
       block(n->c);
       depth--;
       LINE("}");
       break;
+    }
     case N_WHILE: {
       Buf b;
       Outer before = enter(&b);
@@ -1244,6 +1252,13 @@ static void statement(Node *n) {
       break;
     }
     case N_FOR: for_each(n); break;
+    case N_BLOCK:
+      LINE("{");
+      depth++;
+      block(n);
+      depth--;
+      LINE("}");
+      break;
     case N_BREAK: LINE("break"); break;
     case N_CONTINUE: LINE("continue"); break;
     case N_FAIL:
@@ -1448,11 +1463,16 @@ static void screen_part(Node *n) {
   const ScreenPart *part = part_of(n);
   use_icons(n, part);
   bool on_button = !strcmp(part->name, "button");
-  Buf props = {0}, css = {0};
+  Buf props = {0}, css = {0}, classes = {0};
   for (int i = 0; i < n->arg_count; i++)
     if (n->args[i].input == LOOK_LATER) buf_format(&css, "%s%s: %s", css.len ? ", " : "", on_button && !strcmp(n->args[i].name, "color") ? "fill" : n->args[i].name, on_part(n->args[i].value));
 #define PROP(name, v) buf_format(&props, "%s%s: %s", props.len ? ", " : "", name, v)
-  if (n->look) PROP("class", quoted(n->look));
+  for (int i = 0; i < n->arg_count; i++) {
+    if (n->args[i].input == LOOK_CLASS) buf_format(&classes, ", %s", on_part(n->args[i].value));
+    if (n->args[i].input == LOOK_ATTRIBUTES) PROP("attributes", on_part(n->args[i].value));
+  }
+  if (classes.len) PROP("class", text_format("an.classes(%s%s)", quoted(n->look ? n->look : ""), classes.data));
+  else if (n->look) PROP("class", quoted(n->look));
   if (css.len) PROP("css", text_format("{ %s }", css.data));
   for (int k = 0; part->inputs[k].name; k++)
     for (int i = 0; i < n->arg_count; i++) {
@@ -1618,9 +1638,17 @@ static void show_let_group(Node *n) {
 static void live_line(Node *n) {
   Js name = n->var ? safe_name(n->name) : "";
   if (n->kind == N_LOCAL_FN) function(n->fn, text_format("function %s", safe_name(n->fn->name)));
+  else if (n->kind == N_WATCH && n->op) LINE("an.%s(%s)", n->op == WATCH_MOUNT ? "onMount" : "onDestroy", event(n->b));
   else if (n->kind == N_WATCH) {
     Js what = later(n->a, "()");
     LINE("an.%s(%s, %s)", n->flag ? "timer" : "watch", what, event(n->b));
+  } else if (n->op == LET_COMPUTED && n->b) {
+    Buf b;
+    Outer before = enter(&b);
+    Js v = value(n->b);
+    LINE("return %s", v);
+    leave(before);
+    LINE("const %s = an.asked(async () => %s)", name, braces(&b));
   } else if (n->op == LET_COMPUTED) LINE("const %s = an.computed(%s)", name, later(n->a, "()"));
   // When the browser could get another value than the server, it gets the one of the server.
   else if (n->op == LET_LOAD || (owner->is_page && any(n->a, runs_code))) send(n->var, n->loc, true);
@@ -1635,7 +1663,7 @@ static bool is_live_line(const Node *n) { return (n->kind == N_LET && n->op) || 
 static void parts(Node *body, int from) {
   for (int i = from; i < body->item_count; i++) {
     Node *n = body->items[i], *a = n->kind == N_EXPR ? n->a : n;
-    if (is_live_line(n)) error_at(n->loc, "Move it above the first part.", "`state`, `computed`, `load`, `watch`, `timer` and `fn` must come before what the page shows");
+    if (is_live_line(n)) error_at(n->loc, "Move it above the first part.", "`state`, `computed`, `load`, `watch`, `timer`, `onMount`, `onDestroy` and `fn` must come before what the page shows");
     else if (n->kind == N_LET) show_let(n);
     else if (n->kind == N_LET_GROUP && is_many(n->a->type)) show_let_group(n);
     else if (n->kind == N_FOR) show_each(n);
@@ -1715,7 +1743,7 @@ static void find_live(void) {
     if (program->routes[i]->special) error_at(fn->loc, "Put that part in the pages, or in a `view` that they use.", "`state` and events cannot be in `%s`", fn->name);
     fn->is_live = true, fn->page_number = ++count;
   }
-  uses_browser = count > 0;
+  uses_browser = count > 0 || (program->single_page && program->route_count);
   uses_library_js = false;
 }
 

@@ -1,0 +1,31 @@
+let names = ["Ali", "Sara"]
+let ages = { "Ali": 30, "Sara": 25 }
+var total = 0
+
+for (let i = 0; i < 6; i++) {
+  if i == 1 { continue }
+  if i == 4 { break }
+  print("a{i}")
+}
+for (let i = 10; i >= 0; i -= 5) { print("b{i}") }
+for (const name of names) { print(name) }
+for (const [name, age] of ages) { print("{name} {age}") }
+foreach (names as name) { print(name) }
+foreach (names as i => name) { print("{i} {name}") }
+foreach (ages as name => age) { print("{name} {age}") }
+foreach (1..2 as n) { print(n) }
+foreach name in names { print(name) }
+names.forEach((name) => print(name))
+names.forEach((name, i) => print("{name} {i}"))
+[1, 2, 3].forEach((n) => {
+  if n == 2 { return }
+  total += n
+})
+print(total)
+for i in 3..1 step -1 { print(i) }
+total++
+total--
+total++
+print(total > 4 ? "big" : "small")
+let size = total > 9 ? "large" : total > 4 ? "medium" : "small"
+print("{size} {total == 5 ? "five" : "other"}")

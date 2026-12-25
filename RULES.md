@@ -123,7 +123,10 @@ greet("Ali", polite: true)
 - `text.length` counts characters, not bytes, everywhere.
 - A loop goes over the list as it was at the start.
 - `for x in list`, `for i, x in list`, `for key, value in map`, `for i in 1..10` (includes 10).
-- `for i in 0..100 step 5` takes bigger steps.
+- `for i in 0..100 step 5` takes bigger steps, and `for i in 3..1 step -1` counts down.
+- The same loops can be written as `foreach (list as x)`, `foreach (map as key => value)`, `for (const x of list)`,
+  `list.forEach((x) => ...)` and `for (let i = 0; i < 3; i++)`.
+- `a ? b : c` is short for `if a { b } else { c }`. `x++` and `x--` are statements, not values.
 - `items[1..3]` is a new list with the items at positions 1, 2 and 3.
 - `[...first, ...second]` makes a new list from others. Single items can stand between them: `[...first, 5]`.
 - `Set([1, 2, 2])` keeps each value once. It has `add`, `has` and `length`, and it works in a loop.
@@ -381,13 +384,19 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 | `computed y = x * 2` | Updates by itself when `x` changes |
 | `load z = getData()` | Gets data on the server before the page is sent. Then acts like `state` |
 | `watch x { }` | Runs code when `x` changes |
+| `computed p = await getPrice(x)` | Asks a `server fn` in the browser, again when `x` changes. `null` until the answer |
+| `onMount { }`, `onDestroy { }` | Runs when the page or view comes on the screen, and when it goes |
 
 - Changing a list or map in `state`, at any depth, updates the screen. Copies made before keep the
   old values, and changing a copy does not change the state.
 - They come at the top of a `page` or `view`, before the first part of the screen.
 - A page without `state` and events has no JavaScript at all.
 - An `int` in the browser goes up to 9007199254740991. A larger one is an error, never a wrong number.
-- `computed` cannot change state or wait. `load` waits by itself. If it fails, the page shows the
+- `isLoading(p)`, `errorOf(p)` and `reload(p)` are for a `computed` with `await`. Only its newest answer counts.
+- `optimistic { } catch err { }` puts the changes before its first `await` back when something fails.
+- `app.singlePage()` at the top level gives every page the JavaScript that changes pages without loading them again.
+- Every part takes `class:`, `attributes:` and a `style:` that chooses between names.
+- `computed` cannot change state, and waits only for one `server fn`. `load` waits by itself. If it fails, the page shows the
   error page, unless you write `catch`.
 - While an async event is running, the same event is ignored, so a double click is safe.
 - Screen parts such as `text` and `input` are only special inside `page` and `view`.

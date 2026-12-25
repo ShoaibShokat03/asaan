@@ -76,7 +76,7 @@ print((2 + 3) * 4)
 
 `*`, `/` and `%` go before `+` and `-`, as in school. Use `( )` when you want another order.
 
-There is no `++`. Write `count += 1`.
+`count++` adds 1, and `count--` takes 1 away. They stand on a line of their own, and are not values.
 
 ## Two types do not mix
 

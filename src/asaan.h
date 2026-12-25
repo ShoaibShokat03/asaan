@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.7.1"
+#define LANG_VERSION "0.7.3"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -108,7 +108,8 @@ enum {
   T_EQ, T_NE, T_LE, T_GE, T_AND, T_OR,
   T_ADD_SET, T_SUB_SET, T_MUL_SET, T_DIV_SET, T_RANGE,
   T_DEFAULT, T_SAFE, T_ARROW, // ?? ?. =>
-  T_SPREAD // ...
+  T_SPREAD, // ...
+  T_ADD_ONE, T_SUB_ONE // ++ --
 };
 
 // Text is a list of parts: plain text, or the place of an expression.
@@ -222,6 +223,7 @@ struct Var {
   const Fn *made; // of `fn add() { }` inside a function
   Var *next;    // with the same place in the table of names
   int place;
+  bool is_answer; // computed price = await getPrice(size)
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
 
@@ -289,13 +291,14 @@ typedef enum {
   N_BLOCK, N_LET, N_SET, N_EXPR, N_WHILE, N_FOR, N_BREAK, N_CONTINUE, N_RETURN, N_FAIL,
   N_DEFER,     // defer { b }
   N_YIELD,     // yield a
-  N_TRY_BLOCK, // try { b } catch name { c }
+  N_TRY_BLOCK, // try { b } catch name { c }. flag: optimistic { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
-  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }
+  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a
   N_TRANSLATE // t"Hello {name}". items, like N_STRING. After check: name is the text to look for
 } NodeKind;
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
+  B_IS_LOADING, B_ERROR_OF, B_RELOAD, // of: computed price = await getPrice(size)
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART // a screen part. op: its number in screen_parts
@@ -323,6 +326,7 @@ typedef enum {
 } Method;
 
 typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
+enum { WATCH_MOUNT = 1, WATCH_DESTROY }; // op of N_WATCH
 typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP, FOR_EACH } ForKind; // FOR_EACH: a calls a function with `yield`. b: the most values to take, or NULL
 
 typedef struct {
@@ -600,7 +604,7 @@ enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. 
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
-enum { LOOK_FIXED = -1, LOOK_LATER = -2 }; // LOOK_LATER: not known before the program runs
+enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4 }; // LOOK_LATER: not known before the program runs
 
 // style card { padding: 4  hover { }  when width < 600 { } }
 typedef struct {
@@ -712,6 +716,7 @@ typedef struct {
   Default *connect[7]; // db.connect(...): the kind or address, host, port, user, password, name, ca. NULL: not given
   Loc connect_loc; // len 0: there is none
   Loc theme_loc; // len 0: there is no theme
+  bool single_page; // app.singlePage()
   bool uses_db, uses_env;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;

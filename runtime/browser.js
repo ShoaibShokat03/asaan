@@ -41,6 +41,7 @@ function problem(e) {
 
 let reader = null // what is being worked out now
 let owner = null // the piece of screen that new things belong to
+let journal = null // what `optimistic` changed
 let waiting = [], inOrder = true, planned = false, nextId = 1, round = 0
 
 class Source {
@@ -71,6 +72,7 @@ class State extends Source {
   get v() { this.used(); return this.value }
   set v(value) {
     if (value === this.value) return
+    if (journal && !journal.has(this)) journal.set(this, this.value)
     this.value = value
     this.changed()
   }
@@ -178,6 +180,64 @@ export const computed = (work) => new Computed(work)
 export function watch(work, use) {
   const w = new Watcher(work, use, (a, b) => same(a, b, false))
   w.value = follow(w, work)
+}
+
+// optimistic { likes += 1  await like() } catch err { }. What changes before the first `await` is
+// shown at once. The function that this gives puts it back, except what something else changed since.
+export function optimistic() {
+  const before = new Map(), now = new Map(), outer = journal
+  const stop = () => {
+    if (journal !== before) return
+    journal = outer
+    for (const s of before.keys()) now.set(s, s.value)
+  }
+  journal = before
+  queueMicrotask(stop)
+  return () => {
+    stop()
+    for (const [s, value] of before) if (s.value === now.get(s)) s.v = value
+  }
+}
+
+// computed price = await getPrice(size): asks again when what it uses changes. Only the newest
+// answer counts, and the last good one stays until then.
+export function asked(work) {
+  const result = state(null), loading = state(true), error = state(""), times = state(0)
+  let turn = 0, ended = false
+  owner?.things.push({ end() { ended = true } })
+  const use = async (answer) => {
+    const mine = ++turn
+    let value, failed = null
+    loading.v = true
+    try { value = await answer } catch (e) { failed = e }
+    if (ended || mine !== turn) return
+    if (failed && !(failed instanceof Failure)) problem(failed)
+    if (!failed) result.v = value
+    error.v = failed ? (failed instanceof Failure && failed.message) || "Something went wrong" : ""
+    loading.v = false
+  }
+  const w = new Watcher(() => { times.v; return work() }, use, () => false)
+  w.value = follow(w, w.work)
+  quietly(() => use(w.value))
+  return Object.assign(result, { loading, error, again() { times.v = times.value + 1 } })
+}
+
+// onMount { } runs when the page or view is on the screen, and onDestroy { } when it goes away.
+export function onMount(work) {
+  let ended = false
+  owner?.things.push({ end() { ended = true } })
+  queueMicrotask(async () => {
+    if (ended) return
+    try { await work() } catch (e) { problem(e) }
+  })
+}
+export function onDestroy(work) {
+  let shown = false
+  queueMicrotask(() => { shown = true })
+  owner?.things.push({ async end() {
+    if (!shown) return // it was never on the screen
+    try { await quietly(work) } catch (e) { problem(e) }
+  } })
 }
 
 // Runs `work` again and again. The time starts again when the work is done, so it never runs twice at once.
@@ -551,6 +611,8 @@ const styleWords = {
 
 const attr = (name, value) => (value === undefined || value === null || value === false ? "" : ` ${name}="${value === true ? "" : escape(value)}"`)
 const cls = (kind, p) => attr("class", p?.class ? `${kind} ${p.class}` : kind)
+export const classes = (...all) => () => all.map((c) => (typeof c === "function" ? c() : c)).filter(Boolean).join(" ")
+const ownAttribute = (name) => /^(title|role|lang|dir|tabindex|translate|hidden|inputmode|autocomplete|enterkeyhint|spellcheck|(data|aria)-[a-z0-9-]+)$/.test(name) // as in screen.h
 const tag = (name, start, inside = "") => `<${name}${start}>${inside}</${name}>`
 const either = (value, all, normal) => (all.split(" ").includes(value) ? value : normal)
 const limit = (n, from, to) => Math.min(Math.max(n, from), to)
@@ -625,6 +687,7 @@ const parts = {
     const words = p.name.split(" ").filter(Boolean), last = words.length > 1 ? words.at(-1) : ""
     return tag("span", cls("an-avatar", p) + ' role="img"' + attr("aria-label", p.name), escape(([...(words[0] ?? "")][0] ?? "") + ([...last][0] ?? "")))
   }],
+  loading: [(p) => tag("span", cls("an-loading", p) + ' role="status"', escape(p.text))],
   progress: [(p) => {
     const max = p.max > 0 ? p.max : 100, digits = (n) => String(Number(n.toPrecision(10)))
     return tag("label", cls("an-progress", p), maybeTag("span", "an-label", p.label) + tag("progress", ` max="${digits(max)}" value="${digits(limit(p.value, 0, max))}"`))
@@ -826,6 +889,15 @@ class Place {
         for (const [name] of had) if (!now.some((n) => n[0] === name)) el.style.removeProperty(name)
         for (const [name, text] of now) if (el.style.getPropertyValue(name) !== text) el.style.setProperty(name, text)
         had = now
+      })
+    }
+    if (props.attributes) {
+      let had = []
+      each(props.attributes, (now) => {
+        const el = main(), names = []
+        for (const [name, value] of now) if (value && ownAttribute(name)) el.setAttribute(name, clean(value)), names.push(name)
+        for (const name of had) if (!names.includes(name)) el.removeAttribute(name)
+        had = names
       })
     }
     if (fill && inside) fill(new Place(this.page, inside, this.found ? inside.childNodes[count] ?? null : null, this.found))
@@ -1067,6 +1139,12 @@ export function page(id, build) {
 }
 
 function connect() {
+  if (arrived?.page === 0) { // app.singlePage(), and this page has nothing that changes
+    current = new Page(arrived, document.getElementById("an"))
+    arrived = null
+    document.dispatchEvent(new Event("an-show"))
+    return
+  }
   const build = arrived && pages.get(arrived.page)
   if (!build) return
   const data = arrived, root = document.getElementById("an")
@@ -1108,7 +1186,7 @@ async function travel(url, push) {
     next = new DOMParser().parseFromString(await answer.text(), "text/html")
     const data = readData(next)
     // Another kind of answer, or the app was updated: let the browser open it.
-    if (data.home !== home.pathname || !pages.has(data.page) || !next.getElementById("an")) throw new Error("not ours")
+    if (data.home !== home.pathname || (data.page !== 0 && !pages.has(data.page)) || !next.getElementById("an")) throw new Error("not ours")
     if (mine !== trip) return
     // A page with scripts of its own must start from the beginning.
     if ([next, document].some((d) => [...d.querySelectorAll("script[src]")].some((el) => !el.getAttribute("src").startsWith(data.home) && !el.getAttribute("src").startsWith("/-asaan/")))) throw new Error("has scripts")
@@ -1192,6 +1270,7 @@ export function server(name, inputs, result) {
 if (typeof document !== "undefined" && document.getElementById("an-data")) {
   arrived = readData(document)
   shownPath = location.pathname + location.search
+  if (arrived.page === 0) connect()
   document.addEventListener("click", (e) => { // a link to a page of this app does not load everything again
     const a = e.target.closest?.("a[href]"), to = a?.getAttribute("href")
     if (!to || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.hasAttribute("target") || a.hasAttribute("download") || !/^\/(?![/\\])/.test(to)) return

@@ -15,6 +15,7 @@ static int param_count;
 static Node *parse_value(void);
 static Node *parse_block(void);
 static Node *parse_statement(void);
+static Node *parse_let(void);
 
 static Token *peek(void) { return &tokens[now]; }
 static Token *peek_after(void) { return &tokens[now + 1 < token_count ? now + 1 : now]; }
@@ -80,7 +81,7 @@ static const char *help_for_word(const Token *t) {
     {"def", "Use `fn` to make a function."}, {"fun", "Use `fn` to make a function."},
     {"echo", "Use print(...) to show something."}, {"printf", "Use print(...) to show something."},
     {"elseif", "Write `else if` as two words."}, {"elif", "Write `else if`."},
-    {"foreach", "Write a loop: for item in list { ... }"}, {"switch", "Use `match`, like: match status { 200 => \"OK\" ... }"},
+    {"switch", "Use `match`, like: match status { 200 => \"OK\" ... }"},
     {"do", "Use `while condition { }`"}, {"until", "Use `while !condition { }`"},
     {"and", "Write && for \"and\"."}, {"or", "Write || for \"or\"."}, {"not", "Write ! for \"not\"."},
     {"int", "Write the name first: `let count: int = 5`"}, {"float", "Write the name first: `let size: float = 1.5`"},
@@ -350,7 +351,7 @@ static void parse_args(Node *n) {
   in_guard = false;
   while (!is(')')) {
     Arg arg = {.loc = peek()->loc};
-    if (is(T_NAME) && peek_after()->kind == ':') {
+    if ((is(T_NAME) || is_word(peek(), "class")) && peek_after()->kind == ':') {
       arg.name = next()->text;
       next();
     } else if (n->arg_count && n->args[n->arg_count - 1].name && !is_cache_get(n)) {
@@ -913,12 +914,46 @@ static Node *parse_binary(int lowest) {
   return left;
 }
 
+// Long choices can have their `?` and `:` at the start of the next lines.
+static bool next_line_starts(int kind) {
+  int i = now;
+  while (tokens[i].kind == T_NEWLINE) i++;
+  return i > now && tokens[i].kind == kind;
+}
+
+// One of the values of a choice, as the block of an `if`.
+static Node *choice_part(void) {
+  skip_newlines();
+  Node *v = parse_value(), *line = node(N_EXPR, v->loc), *block = node(N_BLOCK, v->loc);
+  int cap = 0;
+  line->a = v;
+  LIST_ADD(block->items, block->item_count, cap, line);
+  return block;
+}
+
+// ready ? 1 : 2  is the same as  if ready { 1 } else { 2 }
+static Node *parse_choice(Node *test) {
+  static const char *const help = "Write it like: age > 17 ? \"adult\" : \"child\"";
+  Loc mark = next()->loc;
+  if (is(':')) fatal_at(span(mark, peek()->loc), "For a value that can be `null`, write: name ?? \"nobody\"", "`?:` is not used here");
+  Node *n = node(N_IF, test->loc);
+  n->a = test;
+  n->b = choice_part();
+  if (next_line_starts(':')) skip_newlines();
+  if (!is(':')) fatal_at(peek()->loc, help, "Expected `:` and the other value, but found %s", describe(peek()));
+  next();
+  n->c = choice_part();
+  n->loc = span(test->loc, n->c->loc);
+  return n;
+}
+
 static Node *parse_value(void) {
   int outer = height;
   go_deeper();
   height = 0;
   Node *n = parse_binary(1);
-  if (is('?')) fatal_at(peek()->loc, "To choose between values: if ready { 1 } else { 2 }", "`?` cannot be used here");
+  if (next_line_starts('?')) skip_newlines();
+  if (is('?')) n = parse_choice(n);
   if (is_word(peek(), "catch")) {
     Node *left = n;
     n = node(N_CATCH, next()->loc);
@@ -1019,30 +1054,174 @@ static Node *parse_let(void) {
   return n;
 }
 
-static Node *parse_for(void) {
-  Node *n = node(N_FOR, next()->loc);
-  if (is('(')) fatal_at(peek()->loc, "Write it like: for i in 1..10 { }", "`for` does not use ( )");
-  Token *name = expect_name("a name");
-  n->name = name->text;
-  n->loc = name->loc;
-  if (take(',')) {
-    Token *second = expect_name("a second name");
-    n->name2 = second->text;
-    n->loc2 = second->loc;
+// Is there a `;` in the ( ) that starts here?
+static bool has_semicolon(void) {
+  int level = 0;
+  for (int i = now; i < token_count; i++) {
+    int kind = tokens[i].kind;
+    if (kind == ';' && level == 1) return true;
+    level += (kind == '(' || kind == '[' || kind == '{') - (kind == ')' || kind == ']' || kind == '}');
+    if (!level) return false;
   }
-  static const char *const help = "Write it like: for item in list { }, or: for i in 1..10 { }";
-  if (!take_word("in")) fatal_at(peek()->loc, help, "Expected `in`, but found %s", describe(peek()));
-  n->a = parse_value();
+  return false;
+}
+
+static bool sets_name(const Node *n, const char *name) {
+  if (!n) return false;
+  if (n->kind == N_SET && n->b->kind == N_NAME && !strcmp(n->b->name, name)) return true;
+  if (sets_name(n->a, name) || sets_name(n->b, name) || sets_name(n->c, name)) return true;
+  for (int i = 0; i < n->item_count; i++) if (sets_name(n->items[i], name)) return true;
+  for (int i = 0; i < n->arg_count; i++) if (sets_name(n->args[i].value, name)) return true;
+  for (int i = 0; i < n->arm_count; i++) if (sets_name(n->arms[i].body, name)) return true;
+  return false;
+}
+
+static Node *new_line(Node *v) {
+  Node *n = node(N_EXPR, v->loc);
+  n->a = v;
+  return n;
+}
+
+static Node *new_name(const char *name, Loc loc) {
+  Node *n = node(N_NAME, loc);
+  n->name = name;
+  return n;
+}
+
+static Node *new_bool(bool value, Loc loc) {
+  Node *n = node(N_BOOL, loc);
+  n->flag = value;
+  return n;
+}
+
+static Node *new_block(Node *a, Node *b, Node *c, Loc loc) {
+  Node *n = node(N_BLOCK, loc), *all[] = {a, b, c};
+  int cap = 0;
+  for (int i = 0; i < 3; i++) if (all[i]) LIST_ADD(n->items, n->item_count, cap, all[i]);
+  return n;
+}
+
+// A page shows its parts again when a value changes, so there a loop that only counts becomes: for i in 0..9 { }
+static Node *simple_count(Node *start, Node *test, Node *step, Node *body) {
+  if (!start || start->kind != N_LET || start->declared || !test || test->kind != N_BINARY || !step || step->kind != N_SET) return NULL;
+  bool up = step->op == T_ADD_SET, edge = test->op == T_LE || test->op == T_GE;
+  if (test->op != (up ? edge ? T_LE : '<' : edge ? T_GE : '>') || (!up && step->op != T_SUB_SET)) return NULL;
+  if (test->a->kind != N_NAME || strcmp(test->a->name, start->name) || step->b->kind != N_NAME || strcmp(step->b->name, start->name)) return NULL;
+  if (step->a->kind != N_INT || sets_name(body, start->name)) return NULL;
+  Node *n = node(N_FOR, start->loc);
+  n->op = FOR_RANGE;
+  n->name = start->name;
+  n->a = start->a;
+  n->b = test->b;
+  if (!edge) { // i < 10 ends at 9
+    n->b = node(N_BINARY, test->b->loc);
+    n->b->op = up ? '-' : '+';
+    n->b->a = test->b;
+    n->b->b = node(N_INT, test->b->loc);
+    n->b->b->name = "1";
+  }
+  n->by = step->a;
+  if (!up) n->by = node(N_NEGATE, step->a->loc), n->by->a = step->a;
+  n->c = body;
+  return n;
+}
+
+// for (let i = 0; i < 3; i++) { ... }  becomes
+// { var i = 0  var first = true  while true { if first { first = false } else { i += 1 }  if !(i < 3) { break }  { ... } } }
+// So `continue` also goes on with the last part, i++.
+static Node *parse_count_for(Loc loc, Loc open) {
+  static const char *const help = "Write it like: for (let i = 0; i < 10; i++) { }";
+  Node *start = NULL, *test = NULL, *step = NULL;
+  if (!is(';')) {
+    start = is_word(peek(), "let") || is_word(peek(), "var") ? parse_let() : parse_statement();
+    if (start->kind == N_LET && !start->op && !start->name2) start->flag = true; // it changes
+    else if (start->kind != N_SET && start->kind != N_EXPR) fatal_at(start->loc, help, "This cannot be the first part of `for ( )`");
+  }
+  expect_token(';', "`;`", help);
+  if (!is(';')) test = parse_value();
+  expect_token(';', "`;`", help);
+  if (!is(')')) {
+    step = parse_statement();
+    if (step->kind != N_SET && step->kind != N_EXPR) fatal_at(step->loc, help, "This cannot be the last part of `for ( )`");
+  }
+  if (is(',')) fatal_at(peek()->loc, "Put the other change inside the { }.", "Only one thing can change in the last part of `for ( )`");
+  expect_close(')', "`)`", open);
+  Node *body = parse_block(), *simple = in_screen ? simple_count(start, test, step, body) : NULL;
+  if (simple) return simple;
+
+  Node *first = NULL, *turn = NULL, *stop = NULL;
+  if (step) {
+    const char *name = text_format("_first%d", ++taken_count);
+    first = node(N_LET, step->loc);
+    first->name = name;
+    first->flag = true;
+    first->a = new_bool(true, step->loc);
+    Node *done = node(N_SET, step->loc), *choose = node(N_IF, step->loc);
+    done->op = '=';
+    done->a = new_bool(false, step->loc);
+    done->b = new_name(name, step->loc);
+    choose->a = new_name(name, step->loc);
+    choose->b = new_block(done, NULL, NULL, step->loc);
+    choose->c = new_block(step, NULL, NULL, step->loc);
+    turn = new_line(choose);
+  }
+  if (test) {
+    Node *end = node(N_IF, test->loc);
+    end->a = node(N_NOT, test->loc);
+    end->a->a = test;
+    end->b = new_block(node(N_BREAK, test->loc), NULL, NULL, test->loc);
+    stop = new_line(end);
+  }
+  Node *loop = node(N_WHILE, loc);
+  loop->a = new_bool(true, loc);
+  loop->b = new_block(turn, stop, body, body->loc);
+  return new_block(start, first, loop, span(loc, body->loc));
+}
+
+// for item in list { }, for i in 1..10 { }, for (const item of list) { }, foreach (list as item) { }, foreach (map as key => value) { }
+static Node *parse_for(void) {
+  static const char *const helps[] = {"Write it like: for item in list { }, or: for i in 1..10 { }", "Write it like: foreach (list as item) { }, or: foreach (map as key => value) { }"};
+  Token *word = next();
+  bool each = is_word(word, "foreach"), round = is('(');
+  const char *help = helps[each];
+  Loc open = peek()->loc;
+  if (round && !each && has_semicolon()) return next(), parse_count_for(word->loc, open);
+  if (round) next();
+  Node *n = node(N_FOR, word->loc);
+  Token *first, *second = NULL;
+  bool made = round && (take_word("const") || take_word("let") || take_word("var"));
+  bool names_first = made || !each || (is(T_NAME) && (is_word(peek_after(), "in") || is_word(peek_after(), "of") || peek_after()->kind == ','));
+  if (names_first) {
+    bool pair = made && take('['); // const [key, value] of map
+    first = expect_name("a name");
+    if (take(',')) second = expect_name("a second name");
+    if (pair) expect_token(']', "`]`", "Write it like: for (const [key, value] of map) { }");
+    if (made && !each && is_word(peek(), "in")) fatal_at(peek()->loc, "Write it like: for (const item of list) { }, or: for i, item in list { }", "Use `of` here, to get the items and not their positions");
+    if (!take_word("in") && !take_word("of")) fatal_at(peek()->loc, help, "Expected `in`, but found %s", describe(peek()));
+    n->a = parse_value();
+  } else {
+    n->a = parse_value();
+  }
   if (take(T_RANGE)) {
     n->b = parse_value();
-    if (n->name2) fatal_at(n->loc2, "Write it like: for i in 1..10 { }", "Counting with `..` uses only one name");
+    if (names_first && second) fatal_at(second->loc, "Write it like: for i in 1..10 { }", "Counting with `..` uses only one name");
     if (take_word("step")) n->by = parse_value();
   } else {
     n->op = FOR_LIST;
-    if (in_screen && take_word("by")) n->by = parse_value();
     if (is_word(peek(), "step")) fatal_at(peek()->loc, "Write it like: for i in 0..100 step 5 { }", "`step` is only for counting with `..`");
-    if (!is('{')) fatal_at(peek()->loc, help, "Expected `{` or `..`, but found %s", describe(peek()));
   }
+  if (!names_first) {
+    if (!take_word("as")) fatal_at(peek()->loc, help, "Expected `as`, but found %s", describe(peek()));
+    first = expect_name("a name");
+    if (take(T_ARROW)) second = expect_name("a second name");
+    if (n->op == FOR_RANGE && second) fatal_at(second->loc, "Write it like: foreach (1..10 as i) { }", "Counting with `..` uses only one name");
+  }
+  if (n->op == FOR_LIST && in_screen && take_word("by")) n->by = parse_value();
+  n->name = first->text;
+  n->loc = first->loc;
+  if (second) n->name2 = second->text, n->loc2 = second->loc;
+  if (round) expect_close(')', "`)`", open);
+  else if (!is('{')) fatal_at(peek()->loc, help, n->op == FOR_LIST ? "Expected `{` or `..`, but found %s" : "Expected `{`, but found %s", describe(peek()));
   n->c = parse_block();
   return n;
 }
@@ -1059,6 +1238,14 @@ static Node *parse_screen_statement(void) {
     Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
     n->flag = is_timer;
     n->a = parse_value();
+    run->fn = mem(sizeof *run->fn);
+    *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
+    return n;
+  }
+  bool mounts = is_word(t, "onMount");
+  if (after == '{' && (mounts || is_word(t, "onDestroy"))) {
+    Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
+    n->op = mounts ? WATCH_MOUNT : WATCH_DESTROY;
     run->fn = mem(sizeof *run->fn);
     *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
     return n;
@@ -1137,6 +1324,11 @@ static Node *parse_statement(void) {
     return n;
   }
   if (is_word(t, "for")) return parse_for();
+  if (is_word(t, "foreach")) {
+    int after = peek_after()->kind;
+    bool apart = t->loc.pos + t->loc.len < peek_after()->loc.pos; // foreach[0] is a place in a list
+    if (after == '(' || after == T_NAME || after == T_INT || after == T_STRING || (after == '[' && apart)) return parse_for();
+  }
   if (is_word(t, "break")) return node(N_BREAK, next()->loc);
   if (is_word(t, "continue")) return node(N_CONTINUE, next()->loc);
   if (is_word(t, "return")) {
@@ -1150,12 +1342,14 @@ static Node *parse_statement(void) {
     n->a = parse_value();
     return n;
   }
-  if (is_word(t, "try") && peek_after()->kind == '{') {
-    static const char *const form = "Write it like: try { ... } catch err { ... }";
+  bool optimistic = is_word(t, "optimistic");
+  if ((optimistic || is_word(t, "try")) && peek_after()->kind == '{') {
+    const char *form = optimistic ? "Write it like: optimistic { ... } catch err { ... }" : "Write it like: try { ... } catch err { ... }";
     n = node(N_TRY_BLOCK, next()->loc);
+    n->flag = optimistic;
     n->b = parse_block();
     skip_newlines(); // `catch` can be on the next line
-    if (!is_word(peek(), "catch")) fatal_at(is_word(peek(), "finally") ? peek()->loc : t->loc, is_word(peek(), "finally") ? "Leave `finally` out, and put that code after the `catch` part." : form, "`try { }` needs a `catch` part");
+    if (!is_word(peek(), "catch")) fatal_at(is_word(peek(), "finally") ? peek()->loc : t->loc, is_word(peek(), "finally") ? "Leave `finally` out, and put that code after the `catch` part." : form, "`%s { }` needs a `catch` part", t->text);
     next();
     if (is('(')) fatal_at(peek()->loc, "Write it without ( ): catch err { ... }", "`catch` has no ( )");
     if (!is(T_NAME)) fatal_at(peek()->loc, form, "The error needs a name here");
@@ -1173,16 +1367,28 @@ static Node *parse_statement(void) {
     const char *help = help_for_word(t);
     if (kind == ':') fatal_at(t->loc, "Start with `let` or `var`, like: let count: int = 0", "A new name needs `let` or `var`");
     if (is_word(t, "print") && (kind == T_STRING || kind == T_NAME || kind == T_INT)) fatal_at(t->loc, "Write it like: print(\"Hello\")", "`print` needs ( )");
-    static const char *const blocks[] = {"foreach", "switch", "elif", "elseif", "until", "unless"}; // never the names of functions
+    static const char *const blocks[] = {"switch", "elif", "elseif", "until", "unless"}; // never the names of functions
     bool is_block = kind == '{';
     if (in_screen && kind == '(' && find_screen_part(t->text) >= 0) help = NULL; // switch(label: ...)
     for (size_t i = 0; (kind == '(' || kind == T_INT || kind == T_FLOAT || kind == T_KEYWORD) && i < sizeof blocks / sizeof *blocks; i++) is_block |= is_word(t, blocks[i]);
     if (help && (kind == T_NAME || kind == T_STRING || is_block)) fatal_at(t->loc, help, "`%s` is not used like this", t->text);
     if (kind == T_NAME && planned_stage(t->text)) check_stage(t);
   }
+  Token *one = is(T_ADD_ONE) || is(T_SUB_ONE) ? next() : NULL; // ++count
   n = node(N_EXPR, t->loc);
   n->a = parse_value();
   n->loc = n->a->loc;
+  if (!one && (is(T_ADD_ONE) || is(T_SUB_ONE))) one = next(); // count++
+  if (one) { // count += 1
+    if ((n->a->kind != N_NAME && n->a->kind != N_FIELD && n->a->kind != N_INDEX) || n->a->c || (n->a->name && !strcmp(n->a->name, "this")))
+      fatal_at(one->loc, "Use it after a name, a field or a place in a list or map, like: count++", "%s cannot be used here", describe(one));
+    n->kind = N_SET;
+    n->op = one->kind == T_ADD_ONE ? T_ADD_SET : T_SUB_SET;
+    n->b = n->a;
+    n->a = node(N_INT, one->loc);
+    n->a->name = "1";
+    return n;
+  }
   // A screen part with others inside: row(gap: 2) { }, or only: row { }
   if (is('{') && (n->a->kind == N_CALL || (n->a->kind == N_NAME && t->kind == T_NAME && !help_for_word(t)))) {
     n->a->kind = N_CALL;
@@ -1226,7 +1432,7 @@ static Node *parse_block(void) {
     add_line(block, &cap, parse_statement());
     operators = outer;
     if (!is(T_NEWLINE) && !is('}') && !is(T_EOF)) {
-      const char *help = is(',') ? "To give back more than one value, write: return (a, b)" : help_for_word(peek());
+      const char *help = is(',') ? "To give back more than one value, write: return (a, b)" : is(T_ADD_ONE) || is(T_SUB_ONE) ? "Write it on a line of its own: count++" : help_for_word(peek());
       fatal_at(peek()->loc, help ? help : "Put the next statement on a new line.", "Unexpected %s", describe(peek()));
     }
   }
@@ -2106,6 +2312,12 @@ static void parse_file(void) {
     else if (is_word(t, "translate") && after == T_STRING) parse_translate();
     else if (is_word(t, "db") && after == '.' && is_word(&tokens[now + 2], "connect") && tokens[now + 3].kind == '(') parse_connect();
     else if (is_word(t, "offline") && after == T_STRING) parse_offline();
+    else if (is_word(t, "app") && after == '.' && is_word(&tokens[now + 2], "singlePage")) { // app.singlePage()
+      next(), next(), next();
+      if (!is('(') || peek_after()->kind != ')') fatal_at(t->loc, "Write it like: app.singlePage()", "`app.singlePage` is not used correctly");
+      next(), next();
+      p->single_page = true;
+    }
     else if ((is_word(t, "sitemap") && after == '{') || (is_word(t, "layout") && after == '(' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == ':'))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
     else if ((is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
