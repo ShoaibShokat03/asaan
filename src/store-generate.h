@@ -161,6 +161,11 @@ static Value call_db(Node *n) {
   if (n->op == DB_ALL) return db_all(n, line);
   DbValues query_values = {0}, field_values = {0}, own = {0};
   const char *name = new_name(), *query = "NULL", *id = NULL, *which = NULL, *table = n->table ? text_format("&table%d", n->table->id) : "NULL";
+  if (n->op == DB_VERSION) {
+    EMIT("an_str *%s = an_data_version(%d);\n", name, line);
+    check_failure();
+    return hold(name, n->type);
+  }
   if (n->op == DB_BACKUP) {
     Value path = value(n->args[0].value);
     EMIT("an_data_backup(%s, %d);\n", path.c, line);

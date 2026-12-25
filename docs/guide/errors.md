@@ -189,8 +189,9 @@ Every error has a `message` and a `kind`. Both are text.
 |---|---|
 | `"public"` | Made with `fail PublicError("...")`. A visitor may read it |
 | `"badInput"` | Text, JSON or a file name could not be read |
-| `"server"` | All others, such as `fail "..."`, files and the database |
+| `"server"` | All others, such as `fail "..."` and files |
 | `"network"` | [Another server](http.md) could not be reached. In a page: the server of your website |
+| `"duplicate"`, `"busy"` and others | Only from the [database](database.md#the-kind-of-a-database-error) |
 | `"signedOut"`, `"notAllowed"` | Only in a [live screen](live-screens.md): the visitor must sign in, or may not do this |
 | the name, such as `"OutOfStock"` | [An error of your own](#errors-of-your-own-error) |
 

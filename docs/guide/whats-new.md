@@ -1,5 +1,17 @@
 # What is new
 
+## Asaan 0.7.4
+
+- [`app.port(3000)`, `app.spa()`, `app.start(...)`](settings.md#the-settings-in-your-code-app) and more settings in your code.
+- [`page.head { }`, `page.meta.title("...")` and `page.body { }`](layout.md#the-parts-of-a-page-pagehead-pagemeta-and-pagebody).
+- [Tags as functions](html.md#tags-as-functions): `div({class: "card"}, p("Hello"))`.
+- [`request.get`, `request.post`, `request.file`](server.md#the-request) and more, also `visitor`, `server`, `db.kind()` and `db.version()`.
+- [`photo.save("uploads", replaces: old, type: "jpg", maxWidth: 1200, quality: 80)`](uploads.md#smaller-another-kind-or-in-the-place-of-an-old-file).
+- [`err.kind`](database.md#the-kind-of-a-database-error) says why the database refused something.
+- [`/llms.txt`](layout.md#ai-assistants-llmstxt) for AI assistants.
+- [`state` outside the pages](live-screens.md#state-for-the-whole-website), for all pages, menus and footers. Also `saved state` and `page state`.
+- With [`app.spa()`](pages.md#a-single-page-app), a link changes only the parts that are different.
+
 ## Asaan 0.7.3
 
 - [`app.singlePage()`](pages.md#a-single-page-app): all links open without loading the whole page again, also in pages without `state`.

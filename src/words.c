@@ -80,7 +80,7 @@ const char *help_for_planned(const char *word) {
 #define PAGE "A page is made on the server, and does not change by itself. For now, use JavaScript: script(js\"alert('Hello')\")"
 #define STYLE "Write CSS in a page: stylesheet(css\"h1 { color: green }\")"
   static const Pair now[] = {
-    {"server", "Write a `page` or an `api`: then the program is a server. The setting PORT chooses its port."},
+    {"server", "Write a `page` or an `api`: then the program is a server. To choose the port, write: app.port(3000)"},
     {"migration", "Change the table with a tool for your database, and then change the class."},
     {"log", "Use print(...)."}, {"time", "To wait, write: await sleep(500)"}, {"db", "Write it like: db.all<Note>(sql\"select * from notes\")"},
     {"view", "Write a function that gives html: fn card(name: string): html { return html\"<b>{name}</b>\" }"},

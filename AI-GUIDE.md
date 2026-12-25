@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.7.3.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.7.4.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -99,6 +99,12 @@ api POST "/add" (title: string) fails allow public {
 - Page parts: `title`, `heading`, `text`, `link("Text", to: "/path")`, `raw(html"...")`.
 - In `<head>`: `description(text)`, `canonical(path)`, `shareImage(path)`, `jsonLd(object)`, `meta("og:type", "article")`,
   `headLink("alternate", to: "/ur", language: "ur")`. No `<head>`, no `http-equiv`.
+- Settings outside pages: `app.port(3000)`, or `app.start(port: 3000, spa: true, name: "Shop", logs: true)`. `.env` comes first.
+- Optional names: `page.head { page.title("A") page.meta.author("B") }` (one a line) and `page.body { }`.
+- Tags as functions: `div({class: "a"}, p("Hi"), ul(names.map((n) => li(n))))` gives `html`, and is shown on its own line of a page.
+- Without inputs: `request.get("q")`, `request.post("email")`, `request.all("tags")` (text or null), `try request.file("photo", only: ".jpg .png", maxMb: 5)`, `try request.files("docs")`.
+- `try await photo.save("uploads", replaces: old, type: "jpg", maxWidth: 1200, quality: 80)`; `name: "7.jpg"` writes over; `compress: true` makes `.gz`.
+- `server.port()`, `server.visits()`, `visitor.isAiAgent()`, `db.kind()`, `try await db.version()`. Database `err.kind`: `duplicate`, `reference`, `missing`, `refused`, `busy`, `noConnection`.
 - Many values with one name (checkboxes, `<select multiple>`, `?tag=a&tag=b`): a list input, `tags: [string] max 5`. Nothing sent is `[]`.
   The ready part: `checkboxes(label: "Extras", name: "extras", options: ["Milk", "Sugar"])`. After a mistake: `sentAll("extras")`.
 - Inputs come from `{name}` in the path, then from `?name=` (page, `api GET`) or from the form or JSON (other methods).
@@ -121,7 +127,8 @@ page "/" () allow public {
 ```
 
 - `state`, `computed`, `load`, `watch`, `timer` and `fn` come first in a `page` or `view`. Call a `server fn` with `await` and `catch`.
-- `app.singlePage()` outside pages: links change pages without loading everything again, also without `state`.
+- Shared state, outside pages: `state cart: [Item] = []` (all pages and views use it by name), `saved state` (the browser keeps it), `page state` (only the parts of one page). Fixed first value. Not in `layout`, `api` or `server fn`.
+- `app.spa()` outside pages: links change pages without loading everything again, also without `state`.
 - `computed price = await getPrice(size)` asks a `server fn` and is null until the answer. Use `isLoading(price)`, `errorOf(price)` (`""` when well) and `reload(price)`. No `catch`.
 - `optimistic { likes += 1  await like() } catch err { }` (one statement a line) in an `async fn` puts changes before the first `await` back when it fails.
 - `onMount { }` and `onDestroy { }` in a page or view, with the first lines.

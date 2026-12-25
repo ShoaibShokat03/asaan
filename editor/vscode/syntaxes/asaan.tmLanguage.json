@@ -30,7 +30,7 @@
       { "match": "^\\s*(api)\\s+(GET|POST|PUT|PATCH|DELETE)\\b", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "constant.language.asaan" } } },
       { "match": "^\\s*(page|test)(?=\\s*\")", "captures": { "1": { "name": "storage.type.asaan" } } },
       { "match": "\\b(server)\\s+(?=fn\\b)", "captures": { "1": { "name": "storage.modifier.asaan" } } },
-      { "match": "^\\s*(?:(export)\\s+)?(view|style|theme|state|computed|load)\\b(?=\\s+[A-Za-z_{])", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" } } },
+      { "match": "^\\s*(?:(export)\\s+)?(view|style|theme|(?:(?:saved|page)\\s+)?state|computed|load)\\b(?=\\s+[A-Za-z_{])", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" } } },
       { "match": "^\\s*(watch|when)\\b(?=\\s+[A-Za-z_])", "captures": { "1": { "name": "keyword.control.asaan" } } },
       { "match": "\\b(allow)\\s+(public|user|role|token)\\b", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "constant.language.asaan" } } },
       { "match": "^\\s*(private|override|secret)\\s+(?:(private|override|secret)\\s+)?(?=[A-Za-z_])", "captures": { "1": { "name": "storage.modifier.asaan" }, "2": { "name": "storage.modifier.asaan" } } },

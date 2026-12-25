@@ -523,6 +523,16 @@ static Js html_value(Node *n) {
     const Type *t = shown->type;
     char place = n->name[k];
     Js v = values[k++];
+    if (place <= 'Z') { // a whole attribute: attr={value}, which is left out for null and false
+      int at = b.len;
+      while (at && !strchr(" \n\t", b.data[at - 1])) at--;
+      const char *name = text_copy(b.data + at, (size_t)(b.len - at - 1));
+      b.len = at ? at - 1 : 0;
+      b.data[b.len] = 0;
+      bool text = t->kind == TY_STRING || t->kind == TY_BOOL;
+      buf_format(&b, "${an.attribute(\"%s\", %s, %s)}", name, text || t->kind == TY_OPTIONAL ? v : show_value(shown, v), place == 'U' ? "true" : place == 'W' ? "null" : "false");
+      continue;
+    }
     if (t->kind == TY_HTML) buf_format(&b, "${%s}", v);
     else if (t->kind == TY_LIST) buf_format(&b, "${%s.join(\"\")}", v);
     else buf_format(&b, "${an.%s(%s)}", place == 'u' ? "address" : place == 'p' ? "addressPart" : "escape", show_value(shown, v));
@@ -1650,6 +1660,11 @@ static void live_line(Node *n) {
     leave(before);
     LINE("const %s = an.asked(async () => %s)", name, braces(&b));
   } else if (n->op == LET_COMPUTED) LINE("const %s = an.computed(%s)", name, later(n->a, "()"));
+  else if (n->shared) {
+    if (any(n->a, runs_code)) error_at(n->a->loc, "Start with a value such as 0, \"\", [] or null, and change it in an event or in onMount.", "A `state` outside the pages must start with a fixed value");
+    Js v = later(n->a, "()"), t = n->shared == SHARED_SAVED ? type_name(n->var->type, n->loc) : "null";
+    LINE("const %s = an.shared(%s, %s, %s%s)", name, quoted(n->name), v, t, n->shared == SHARED_PAGE ? ", true" : "");
+  }
   // When the browser could get another value than the server, it gets the one of the server.
   else if (n->op == LET_LOAD || (owner->is_page && any(n->a, runs_code))) send(n->var, n->loc, true);
   else {

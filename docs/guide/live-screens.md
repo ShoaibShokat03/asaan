@@ -448,13 +448,57 @@ Changed 0 times
 
 Use `computed` when you only want to work something out. Use `watch` when something must be done.
 
+## State for the whole website
+
+A `state` inside a page belongs to that page. Write it **outside** the pages when more than one part needs it. Then every page and every `view`, such as a
+menu or a footer, uses it by its name. You do not pass it along, and you do not need a library.
+
+```js website check
+app.spa()
+
+state name = "Guest"
+saved state cart: [string] = []
+page state menuOpen = false
+
+view Menu() {
+  text("{name}: {cart.length} in the cart")
+  button("Menu", onClick: () => menuOpen = !menuOpen)
+  if menuOpen { link("Shop", to: "/shop") }
+}
+
+page "/" () allow public {
+  Menu()
+  input(label: "Your name", bind: name)
+}
+
+page "/shop" () allow public {
+  Menu()
+  button("Add tea", onClick: () => cart.add("Tea"))
+}
+```
+
+| Write | Who can use it | How long it stays |
+|---|---|---|
+| `state` in a `page` or `view` | only that page or view | until the visitor leaves the page |
+| `page state` outside | all parts of the page: menu, content, footer | until the visitor leaves the page. The next page starts again |
+| `state` outside | all pages and views | until the website is loaded again or closed |
+| `saved state` outside | all pages and views, also in other tabs | the browser keeps it, also after it was closed |
+
+- Use `app.spa()` with a `state` outside. Else a link to a page without any `state` loads the website again, and the value starts again. A `saved state` stays.
+- It can be in any file, and works in all files without `import`. Two of them cannot have the same name.
+- It starts with a fixed value, such as `0`, `""`, `[]` or `null`.
+- The server does not know the value. It always sends the page with the first value, and the browser shows the right one directly after. So an `api`, a `layout` and a `server fn`
+  cannot read it. Give the value to a `server fn` as an input.
+- A `saved state` can be read and changed by the visitor, and it stays after they sign out. Never keep passwords in it, and look up prices again on the server.
+- Things that belong to a user, such as orders, go in the [database](database.md).
+
 ## Another page
 
-`goTo("/thanks")` in a function opens another page. Links and `goTo` change only what is inside the page, so it is fast.
+`goTo("/thanks")` in a function opens another page. Links and `goTo` change only the parts that are different, so it is fast.
 
 ## What goes to the browser
 
-A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this, unless you write [`app.singlePage()`](pages.md#a-single-page-app). When a page does need it, Asaan sends two files of its own:
+A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this, unless you write [`app.spa()`](pages.md#a-single-page-app). When a page does need it, Asaan sends two files of its own:
 one that is the same for all pages, and one with your functions of the pages, made into JavaScript.
 
 **These stay on the server:** the code of a `server fn`, the database, files, `env`, and fields with `private` or `secret`.

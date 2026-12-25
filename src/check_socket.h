@@ -47,11 +47,11 @@ static Type *check_send(Node *n) {
 
 // status, cookie.set and others change the one answer of an `api`. A socket has none, and a stream has it already.
 static bool has_no_answer(const Node *n, const char *what, const char *code) {
-  static const char *const reads[] = {"cookie_get", "visitor_address", "visitor_header", "send_message"}, *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "listen", "go_to"};
+  static const char *const reads[] = {"cookie_get", "visitor_address", "visitor_header", "visitor_is_ai", "visitor_is_secure", "visitor_method", "visitor_path", "visitor_query", "visitor_url", "visitor_host", "visitor_language", "visitor_headers", "send_message"}, *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "listen", "go_to"};
   const Fn *fn = outer_fn();
   bool found = false;
   if (!fn || (!fn->is_socket && !fn->gives_stream)) return false;
-  for (size_t i = 0; i < sizeof reads / sizeof *reads && fn->is_socket; i++) found |= !strcmp(reads[i], code);
+  for (size_t i = 0; i < sizeof reads / sizeof *reads && fn->is_socket; i++) found |= !strcmp(reads[i], code) || !strncmp(code, "request_", 8);
   for (size_t i = 0; i < sizeof answers / sizeof *answers && fn->gives_stream; i++) found |= !strcmp(answers[i], code);
   if (found == fn->is_socket) return false;
   if (fn->is_socket) error_at(n->loc, "Use send(...) or sendAll(...).", "`%s` cannot be used in a `socket`, because it only sends messages", what);

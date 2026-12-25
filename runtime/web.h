@@ -125,6 +125,7 @@ typedef struct {
   const an_webhook *hook; // or NULL
   bool by_token;  // `allow token`: the cookie does not count here
   bool is_stream; // see stream.h
+  int64_t file_bytes; // the most that request.file(...) takes
   const struct an_web_socket *socket; // see socket.h, or NULL
 } an_web_route;
 typedef struct { const an_web_route *routes; int count; } an_web_site;
@@ -635,10 +636,38 @@ static void an_web_send_sitemap(an_web_call *c, an_http_response *out) {
   an_http_send(out, 200, "application/xml; charset=utf-8", (an_view){c->body.data, c->body.len});
 }
 
+// llms.txt tells AI assistants what the website is, and which pages it has. The same pages as in the sitemap.
+static void an_web_send_llms(an_web_call *c, an_http_response *out) {
+  an_str *name = an_web_setting("APP_NAME"), *about = an_web_setting("APP_ABOUT");
+  an_view host = {0};
+  an_put_c(&c->body, "# ");
+  if (name) an_site_put_line(&c->body, name);
+  else if (an_http_header(c->request, "host", &host)) an_web_escape(&c->body, host.data, host.len);
+  if (about) an_put_c(&c->body, "\n\n> "), an_site_put_line(&c->body, about);
+  an_put_c(&c->body, "\n\n## Pages\n\n");
+  for (int i = 0; i < an_web_all.count; i++) {
+    const an_web_route *r = &an_web_all.routes[i];
+    if (!r->is_page || r->special || r->no_index || strchr(r->path, '{')) continue;
+    an_put_c(&c->body, "- [");
+    an_put_c(&c->body, strcmp(r->path, "/") ? r->path + 1 : "Home");
+    an_put_c(&c->body, "](");
+    an_site_put_home(&c->body, c->request);
+    an_put_c(&c->body, r->path);
+    an_put_c(&c->body, ")\n");
+  }
+  an_put_c(&c->body, "\n## More\n\n- [All addresses](");
+  an_site_put_home(&c->body, c->request);
+  an_put_c(&c->body, "/sitemap.xml)\n");
+  if (name) an_release(name);
+  if (about) an_release(about);
+  an_http_send(out, 200, "text/plain; charset=utf-8", (an_view){c->body.data, c->body.len});
+}
+
 // Addresses that no page has: automatic files, and /about/ for /about.
 static bool an_web_send_extra(an_web_call *c, an_http_response *out) {
   const an_str *path = c->request->path;
   if (an_view_is(an_str_view(path), "/robots.txt")) return an_site_send_robots(c->request, out), true;
+  if (an_view_is(an_str_view(path), "/llms.txt") && an_site_for_ai) return an_web_send_llms(c, out), true;
   if (an_view_is(an_str_view(path), "/sitemap.xml")) return an_web_send_sitemap(c, out), true;
   if (path->len < 2 || path->data[path->len - 1] != '/') return false;
   for (int i = 0; i < an_web_all.count; i++) {
@@ -672,7 +701,7 @@ static void an_web_read_body(an_web_call *c) {
     c->has_form = an_view_is(first, "application/x-www-form-urlencoded");
     return;
   }
-  bool files = false;
+  bool files = c->route->file_bytes > 0;
   for (int i = 0; i < c->route->input_count; i++) files |= c->route->inputs[i].rules && c->route->inputs[i].rules->only;
   if (!files && c->request->body.len > an_web_setup.max_body) {
     an_web_refuse(c, 413, "The request is too big");
@@ -784,6 +813,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
   const an_web_site *site = data;
   int64_t started = an_net_ms();
+  an_web_visits++;
   char allowed[200];
   an_https_mark(r, out);
   if (an_https_proof(r, out)) return;
@@ -906,7 +936,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
 #endif
   an_web_server = an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
   if (!an_web_server) {
-    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, set PORT. For example: " AN_WEB_PORT_EXAMPLE, (long long)port, reason);
+    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, write app.port(8081) in the program, or set PORT. For example: " AN_WEB_PORT_EXAMPLE, (long long)port, reason);
     an_stop(0, message);
   }
   bool https = an_https.keys;
@@ -923,6 +953,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   if (an_https.own) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
   puts("Press Ctrl+C to stop it.");
   fflush(stdout);
+  an_web_began = an_net_ms();
   an_web_jobs_start();
   an_http_run(an_web_server);
   an_web_server = NULL;

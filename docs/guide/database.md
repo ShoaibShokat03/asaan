@@ -332,6 +332,38 @@ FAIL  a transaction
 1 passed, 3 failed
 ```
 
+### The kind of a database error
+
+`err.kind` says what went wrong, so that you can choose what to do:
+
+| `err.kind` | When |
+|---|---|
+| `"duplicate"` | a `unique` value is already there |
+| `"reference"` | it points to a row that does not exist, or other rows still point to it |
+| `"missing"` | a value that is needed is not there |
+| `"refused"` | too long, or not allowed by the table |
+| `"busy"` | another program changes the same data. Trying again can help |
+| `"noConnection"` | the database does not answer |
+| `"server"` | all others |
+
+```js check
+class Member {
+  id: int
+  email: string
+}
+table members of Member {
+  id: auto
+  email: unique, max 200
+}
+
+async fn join(email: string) fails {
+  await db.insert<Member>(email: email) catch err {
+    if err.kind == "duplicate" { fail PublicError("This email is already used") }
+    fail err.message
+  }
+}
+```
+
 ## All or nothing: `db.transaction`
 
 Sometimes two changes belong together: an order, and its bill. When the second one fails, the first one must not stay. Put them in a `db.transaction`:

@@ -208,7 +208,7 @@ const char *package_main(const char *name, int file, Loc loc) {
 }
 
 void check_package_part(const Token *t) {
-  static const char *const closed[] = {"page", "api", "webhook", "socket", "group", "server", "sitemap", "layout", "offline", "job", "every", "table", "change", "theme"};
+  static const char *const closed[] = {"page", "api", "webhook", "socket", "group", "server", "sitemap", "layout", "offline", "job", "every", "table", "change", "theme", "state", "saved"};
   const Token *after = t + 1;
   if (t->kind != T_NAME && t->kind != T_KEYWORD) return;
   for (size_t i = 0; i < sizeof closed / sizeof *closed; i++)

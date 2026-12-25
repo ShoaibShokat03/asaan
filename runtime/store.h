@@ -156,7 +156,9 @@ static bool an_data_add(const an_db_table *table, int count, const int *fields, 
 }
 
 static void an_data_fail(an_db_error *e, int line) {
-  an_fail(e->message ? an_db_copy(e->message->data, e->message->len) : an_from_c("The database did not answer"), false, line);
+  const char *kind = e->kind == AN_DB_UNIQUE ? "duplicate" : e->kind == AN_DB_REFERENCE ? "reference" : e->kind == AN_DB_REQUIRED ? "missing"
+    : e->kind == AN_DB_REFUSED ? "refused" : e->kind == AN_DB_BUSY ? "busy" : e->kind == AN_DB_LOST ? "noConnection" : "server";
+  an_fail_as(kind, e->message ? an_db_copy(e->message->data, e->message->len) : an_from_c("The database did not answer"), line);
   an_db_error_free(e);
 }
 
@@ -441,6 +443,21 @@ static void *an_data_one(const an_type *object, const an_db_table *t, const an_q
   free(columns);
   an_db_rows_free(&rows);
   return result;
+}
+
+static an_str *an_server_db_kind(int line) { (void)line; return an_from_c(an_db_names[an_data_kind]); }
+
+// Asks the database itself, so it also shows if the database answers.
+static an_str *an_data_version(int line) {
+  an_db_rows rows;
+  an_db_error e = {0};
+  an_data_sql s = {0};
+  an_data_put(&s, an_data_kind == AN_DB_SQLITE ? "select sqlite_version()" : "select version()");
+  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(&e, line), NULL;
+  const an_str *found = rows.count && (rows.cells[0].type == AN_DB_TEXT || rows.cells[0].type == AN_DB_BYTES) ? rows.cells[0].s : NULL;
+  an_str *text = found ? an_db_copy(found->data, found->len) : an_from_c("");
+  an_db_rows_free(&rows);
+  return text;
 }
 
 static void an_data_run(const an_query *q, int line) {
@@ -1047,7 +1064,19 @@ static bool an_data_fit_all(const an_db_table *const *tables, int count, an_db_e
   return ok;
 }
 
-// From the system, or from the .env file. NULL when it is not there, or empty.
+// What app.port(3000) and the others in the program say. A setting from the system or from .env comes first.
+static struct { const char *name; an_str *value; } an_app[20];
+static int an_app_count;
+
+static void an_app_set(const char *name, an_str *value) { // takes the value over. NULL: not given
+  if (!value) return;
+  an_app[an_app_count].name = name;
+  an_app[an_app_count++].value = value;
+}
+
+static void an_app_end(void) { while (an_app_count) an_release(an_app[--an_app_count].value); }
+
+// From the system, or from the .env file, or from app.port(...) in the program. NULL when it is not there, or empty.
 static an_str *an_web_setting(const char *name) {
 #ifdef AN_STD_H
   an_str *key = an_from_c(name), *value = an_env(key);
@@ -1057,6 +1086,8 @@ static an_str *an_web_setting(const char *name) {
   an_str *value = text ? an_from_c(text) : NULL;
 #endif
   if (value && !value->len) an_release(value), value = NULL;
+  for (int i = 0; !value && i < an_app_count; i++)
+    if (!strcmp(an_app[i].name, name) && an_app[i].value->len) value = an_keep(an_app[i].value);
   return value;
 }
 

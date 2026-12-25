@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.7.3"
+#define LANG_VERSION "0.7.4"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -314,7 +314,7 @@ typedef enum {
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
-typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_TRANSACTION } DbCall;
+typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_VERSION, DB_TRANSACTION } DbCall;
 
 typedef enum {
   M_NONE, M_PARSE,
@@ -325,6 +325,7 @@ typedef enum {
   M_SET_ADD, M_SET_REMOVE
 } Method;
 
+enum { SHARED_ALL = 1, SHARED_SAVED, SHARED_PAGE }; // state, saved state, page state
 typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
 enum { WATCH_MOUNT = 1, WATCH_DESTROY }; // op of N_WATCH
 typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP, FOR_EACH } ForKind; // FOR_EACH: a calls a function with `yield`. b: the most values to take, or NULL
@@ -387,6 +388,7 @@ struct Node {
   Method method;
   const LibFn *lib;
   const char *look; // a screen part: its CSS classes, or NULL
+  char shared;      // N_LET with LET_STATE, written outside the pages: SHARED_...
 };
 
 // What an input of an api or page must be: title: string min 3 max 100
@@ -448,6 +450,7 @@ struct Fn {
   bool needs_user;  // `allow user` or `allow role(...)`
   const char *role; // NULL without one
   bool needs_token; // `allow token`. `needs_user` is then true too
+  int64_t file_bytes; // the most that request.file(...) and request.files(...) take
   bool gives_stream; // an api with the result `stream`
   bool is_socket;   // a part of a socket: open, message or close
   const char *socket_part;
@@ -601,6 +604,7 @@ typedef struct {
 
 extern const ScreenPart screen_parts[];
 enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
+bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
@@ -716,7 +720,11 @@ typedef struct {
   Default *connect[7]; // db.connect(...): the kind or address, host, port, user, password, name, ca. NULL: not given
   Loc connect_loc; // len 0: there is none
   Loc theme_loc; // len 0: there is no theme
-  bool single_page; // app.singlePage()
+  bool single_page; // app.spa()
+  Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
+  int shared_count, shared_cap;
+  struct { const char *name; Default *value; Loc loc; } app[20]; // app.port(3000) and others, with the name of the setting
+  int app_count;
   bool uses_db, uses_env;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
@@ -823,7 +831,7 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
 extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
-extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
+extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);

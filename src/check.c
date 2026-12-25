@@ -1871,7 +1871,79 @@ static Type *check_answer_word(Node *n, Builtin word) {
   return word == B_IS_LOADING ? &type_bool : word == B_ERROR_OF ? &type_string : &type_nothing;
 }
 
+static Type *check_html(Node *n);
+
+// div({class: "card"}, p("Hello")): is this call a tag, and not something of the program?
+static bool is_tag(const Node *n) {
+  return n->kind == N_CALL && !n->builtin && !n->a && !n->b && is_html_tag(n->name) && !find_fn(n->name) && !find_class(n->name) && !find_var(n->name);
+}
+
+static Node *piece(Loc loc, const char *text) {
+  Node *n = new_node(N_TEXT, loc);
+  n->name = text;
+  return n;
+}
+
+static const char *only_text(const Node *n) {
+  return n->kind != N_STRING || n->item_count > 1 || (n->item_count && n->items[0]->kind != N_TEXT) ? NULL : n->item_count ? n->items[0]->name : "";
+}
+
+// Makes html"<div class=\"card\">...</div>" of it. check_html then makes every value safe for its place.
+static void make_tag(Node *n) {
+  static const char *const empty = " br col hr img input source track wbr ";
+  const char *tag = n->name;
+  Node **items = NULL;
+  int count = 0, cap = 0, first = 0;
+  bool alone = strstr(empty, text_format(" %s ", tag)) != NULL;
+  for (int i = 0; i < n->arg_count; i++)
+    if (n->args[i].name) error_at(n->args[i].loc, text_format("Write attributes like: %s({%s: ...})", tag, n->args[i].name), "`%s` is a tag, and its attributes go in { }", tag);
+  LIST_ADD(items, count, cap, piece(n->loc, text_format("<%s", tag)));
+  if (n->arg_count) {
+    const Node *a = n->args[0].value;
+    const char *text = only_text(a);
+    if (a->kind == N_MAP) {
+      first = 1;
+      for (int i = 0; i + 1 < a->item_count; i += 2) {
+        const char *name = only_text(a->items[i]);
+        Node *v = a->items[i + 1];
+        bool good = name && *name && v->kind != N_SPREAD;
+        for (const char *p = name; good && *p; p++) good = (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || strchr("-_:", *p);
+        if (!good) { error_at(a->items[i]->loc, "Write it in the code, like: {class: \"card\", \"data-id\": id}", "This is not the name of an attribute"); continue; }
+        if (v->kind == N_NULL || (v->kind == N_BOOL && !v->flag && strncmp(name, "aria-", 5))) continue;
+        if (v->kind == N_BOOL && v->flag && strncmp(name, "aria-", 5)) { LIST_ADD(items, count, cap, piece(v->loc, text_format(" %s", name))); continue; }
+        bool quoted = v->kind == N_STRING;
+        LIST_ADD(items, count, cap, piece(v->loc, text_format(quoted ? " %s=\"" : " %s=", name)));
+        if (quoted) for (int k = 0; k < v->item_count; k++) { // text and values, each made safe
+          Node *part = v->items[k];
+          if (part->kind != N_TEXT) { LIST_ADD(items, count, cap, part); continue; }
+          Buf b = {0};
+          for (const char *p = part->name; *p; p++) if (*p == '"') buf_text(&b, "&quot;"); else if (*p == '&') buf_text(&b, "&amp;"); else buf_add(&b, p, 1);
+          if (b.len) LIST_ADD(items, count, cap, piece(part->loc, b.data));
+        } else LIST_ADD(items, count, cap, v);
+        if (quoted) LIST_ADD(items, count, cap, piece(v->loc, "\""));
+      }
+    } else if (a->kind == N_NULL || (text && !*text && n->arg_count > 1)) first = 1; // no attributes
+  }
+  LIST_ADD(items, count, cap, piece(n->loc, ">"));
+  if (alone && n->arg_count > first) error_at(n->loc, text_format("Write only its attributes, like: %s({class: \"wide\"})", tag), "`%s` can have nothing inside", tag);
+  for (int i = first; i < n->arg_count; i++) {
+    Node *v = n->args[i].value;
+    if (v->kind == N_NULL) continue;
+    if (is_tag(v)) make_tag(v); // also button("Save"), which is a part of the screen on its own line
+    LIST_ADD(items, count, cap, v);
+  }
+  if (!alone) LIST_ADD(items, count, cap, piece(n->loc, text_format("</%s>", tag)));
+  n->kind = N_HTML;
+  n->items = items;
+  n->item_count = count;
+  n->args = NULL;
+  n->arg_count = 0;
+}
+
+static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->args[0].name && n->args[0].value->kind == N_MAP; }
+
 static Type *check_call(Node *n) {
+  if (is_tag(n) && (starts_with_attributes(n) || find_screen_part(n->name) < 0)) return make_tag(n), check_html(n);
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
   if (screen_part >= 0 && !strcmp(n->name, "checkboxes") && find_var(n->name)) screen_part = -1; // a name in a program from before this part
   if (screen_part >= 0 && is_in(true)) {
@@ -3130,6 +3202,8 @@ static Type *check_name(Node *n, Type *want) {
     return fn->is_async ? async_fn_type(inputs, fn->input_count, fn->result, fn->fails) : fn_type(inputs, fn->input_count, fn->result, fn->fails);
   }
   if (!is_new_mistake(n->name)) return &type_error;
+  for (int i = 0; i < program->shared_count; i++)
+    if (!strcmp(program->shared[i]->name, n->name)) return error_at(n->loc, "It lives in the browser. Give its value to the server as an input of a `server fn`.", "The `state` `%s` can only be used in a `page` or `view`", n->name), &type_error;
   int stage = planned_stage(n->name);
   Enum *e = find_enum(n->name);
   if (find_builtin(n->name)) error_at(n->loc, text_format("To call it, write: %s(...)", n->name), "`%s` is a function, not a value", n->name);
@@ -3375,7 +3449,7 @@ static bool does_something(const Node *n) {
     case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
     case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
-    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM;
+    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM && n->op != DB_VERSION;
     case N_SERVER: return n->type->kind == TY_NOTHING;
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
@@ -3421,6 +3495,14 @@ static void check_expression(Node *n) {
   if (a->kind == N_IF) a->type = check_if(a, NULL, false);
   else if (a->kind == N_MATCH) a->type = check_match(a, NULL, false);
   else {
+    if (is_in(true) && ((is_tag(a) && (starts_with_attributes(a) || find_screen_part(a->name) < 0)) || a->kind == N_HTML)) { // div(...) on its own line of a page is shown
+      Node *shown = new_node(N_CALL, a->loc);
+      shown->name = "raw";
+      shown->arg_count = 1;
+      shown->args = mem(sizeof *shown->args);
+      shown->args[0] = (Arg){.value = a, .loc = a->loc};
+      n->a = a = shown;
+    }
     group_place = inside_try(a);
     if (a->kind == N_CATCH) a->type = check_catch(a, &any_many, false); else check_value(a, a->kind == N_MANY ? NULL : &any_many);
     group_place = NULL;
@@ -3541,6 +3623,7 @@ static void check_live_name(Node *n) {
   if (plain(t)->kind == TY_FN) error_at(n->a->loc, NULL, "`%s` cannot hold a function", kinds[n->op]);
   n->var = declare(n->name, n->loc, t, n->op == LET_COMPUTED ? VAR_COMPUTED : VAR_STATE);
   n->var->follows = true;
+  if (n->shared) n->var->used = true; // it can be only for another page
 }
 
 // fn, inside a page or view

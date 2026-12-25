@@ -100,9 +100,64 @@ page "/" () allow public {
 
 For logins you do not need cookies yourself. See [Logins](logins.md).
 
+## The request
+
+These work in every `page` and `api`:
+
+| Write | Gives |
+|---|---|
+| `request.get("page")` | a value from the address, `?page=2`, or `null` |
+| `request.post("email")` | a value from a form or from JSON, or `null`. For `POST`, `PUT`, `PATCH` and `DELETE` |
+| `request.value("email")` | first looks in the form, then in the address |
+| `request.all("colors")` | all values with this name, as a list |
+| `request.body()` | the whole form or JSON, as it was sent |
+| `try request.file("photo")`, `try request.files("photos")` | [files](uploads.md#files-without-an-input) |
+| `request.method()`, `request.path()`, `request.query()`, `request.url()` | `GET`, `/shop`, `page=2`, and the full address |
+| `request.header("Accept")`, `request.headers()` | one header or `null`, or all as a list. Cookies and logins are left out of the list |
+
+```js website check
+api POST "/contact" () fails allow public {
+  let email = request.post("email") ?? ""
+  if email == "" { fail PublicError("Please write your email") }
+  print(email)
+  goTo("/")
+}
+```
+
+All these values are text. For numbers, dates and rules, inputs are safer and shorter: `api POST "/contact" (email: string email, age: int min 18)`.
+
 ## The visitor
 
-`visitor.address()` gives the internet address of the visitor. `visitor.header("User-Agent")` gives a header, or `null`.
+| Write | Gives |
+|---|---|
+| `visitor.address()` | the internet address |
+| `visitor.header("User-Agent")` | a header, or `null` |
+| `visitor.language()` | the first language of the browser, such as `ur-PK`, or `null` |
+| `visitor.host()` | the name of the website that was opened, such as `shop.pk` |
+| `visitor.isSecure()` | did it come over `https`? |
+| `visitor.isAiAgent()` | is it a known AI program, such as ChatGPT or Claude? Programs say this themselves, so never use it to protect something |
+
+## The server and the database
+
+| Write | Gives |
+|---|---|
+| `server.port()` | the port |
+| `server.uptime()` | the seconds since the start |
+| `server.visits()` | how many requests came since the start |
+| `server.connections()` | how many connections are open now |
+| `server.system()`, `server.version()` | `Windows`, and the version of Asaan |
+| `db.kind()` | `SQLite`, `MySQL` or `PostgreSQL` |
+| `try await db.version()` | asks the database for its version. An error means that it does not answer |
+
+```js website check
+page "/status" () allow public {
+  heading("Status")
+  text("{server.system()}, {server.visits()} visits, {server.uptime()} seconds")
+  text("{db.kind()} {try await db.version()}")
+}
+```
+
+In a real website, use `allow role("admin")` for such a page.
 
 ## Not too many requests: `limit`
 

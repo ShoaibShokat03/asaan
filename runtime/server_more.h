@@ -3,7 +3,7 @@
 #ifndef AN_SERVER_MORE_H
 #define AN_SERVER_MORE_H
 
-static an_http_server *an_web_server;
+// an_web_server is in server.h
 static void an_web_send_problem(an_web_call *c, an_http_response *out, int status, const char *message, int64_t len);
 
 // ---------- Files that visitors send: photo: Upload max 5 mb only ".jpg .png" ----------
@@ -31,6 +31,7 @@ static int64_t an_web_most_body(const an_web_site *site) {
       int64_t count = in->type->kind != AN_LIST ? 1 : in->rules->has_max ? (int64_t)(in->rules->max / AN_ONE) : 10;
       files += in->rules->max_bytes * (count > 50 ? 50 : count);
     }
+    files += site->routes[i].file_bytes;
     if (files && files + an_web_setup.max_body > most) most = files + an_web_setup.max_body;
   }
   return most > 1000 << 20 ? 1000 << 20 : most;
@@ -54,18 +55,24 @@ static an_view an_web_name_end(an_view name) { // "jpg" of "me.JPG", as it was w
   return (an_view){0};
 }
 
+// False when the file is not what was asked for. Then `b` says why.
+static bool an_web_file_ok(const char *only, int64_t most, const an_http_part *part, char b[200]) {
+  an_view end = an_web_name_end(an_str_view(part->filename)), rest = an_view_of(only), one;
+  bool found = !strcmp(only, "*");
+  while (!found && an_view_next(&rest, ' ', &one)) found = one.len > 1 && an_view_same((an_view){one.data + 1, one.len - 1}, end);
+  if (!found) snprintf(b, 200, "must be one of these files: %.120s", only);
+  else if (part->data.len > most) {
+    bool mb = most >= 1 << 20;
+    snprintf(b, 200, "is too big. It can be at most %lld %s", (long long)(most >> (mb ? 20 : 10)), mb ? "MB" : "KB");
+  } else if (!part->data.len) snprintf(b, 200, "is an empty file");
+  else if (!an_web_is_real(end, part->data)) snprintf(b, 200, "is not a real .%.*s file", (int)(end.len > 20 ? 20 : end.len), end.data);
+  else return true;
+  return false;
+}
+
 static bool an_web_upload_ok(an_web_call *c, const an_web_input *in, const an_http_part *part) {
   char b[200];
-  an_view end = an_web_name_end(an_str_view(part->filename)), rest = an_view_of(in->rules->only), one;
-  bool found = !strcmp(in->rules->only, "*");
-  while (!found && an_view_next(&rest, ' ', &one)) found = an_view_same((an_view){one.data + 1, one.len - 1}, end);
-  if (!found) snprintf(b, sizeof b, "must be one of these files: %.120s", in->rules->only);
-  else if (part->data.len > in->rules->max_bytes) {
-    bool mb = in->rules->max_bytes >= 1 << 20;
-    snprintf(b, sizeof b, "is too big. It can be at most %lld %s", (long long)(in->rules->max_bytes >> (mb ? 20 : 10)), mb ? "MB" : "KB");
-  } else if (!part->data.len) snprintf(b, sizeof b, "is an empty file");
-  else if (!an_web_is_real(end, part->data)) snprintf(b, sizeof b, "is not a real .%.*s file", (int)end.len, end.data);
-  else return true;
+  if (an_web_file_ok(in->rules->only, in->rules->max_bytes, part, b)) return true;
   an_web_wrong(c, in->name, b);
   return false;
 }
@@ -117,34 +124,173 @@ static bool an_web_read_files(an_web_call *c, const an_web_input *in, void *plac
   return an_web_rules_ok(c, in, place);
 }
 
-// Saves the file under a new name that nobody can guess, and gives that name. So a visitor can never
-// write over another file, or choose a harmful name.
-static an_str *an_server_upload_save(const an_head *upload, const an_str *folder, int line) {
-  const an_str *name = *(an_str *const *)((const char *)upload + upload->type->fields[0].offset);
-  const an_str *data = *(an_str *const *)((const char *)upload + upload->type->fields[2].offset);
-  unsigned char random[12];
-  char file[48];
-  an_view end = an_web_name_end(an_str_view(name));
-  if (!an_random(random, sizeof random)) an_stop(line, AN_SYSTEM " gives no random numbers, so the file cannot get a safe name");
-  int n = 0;
-  for (size_t i = 0; i < sizeof random; i++) n += snprintf(file + n, sizeof file - (size_t)n, "%02x", random[i]);
-  bool plain = end.len && end.len <= 8;
-  for (int64_t i = 0; i < end.len && plain; i++) plain = (end.data[i] >= '0' && end.data[i] <= '9') || (an_lower(end.data[i]) >= 'a' && an_lower(end.data[i]) <= 'z');
-  if (plain) {
-    file[n++] = '.';
-    for (int64_t i = 0; i < end.len; i++) file[n++] = an_lower(end.data[i]);
-    file[n] = 0;
+// ---------- request.get, post, file and others ----------
+
+static an_str *an_server_request_get(const an_str *name, int line) {
+  (void)line;
+  const an_http_pairs *p = an_web_now->request->query;
+  for (int i = 0; p && i < p->count; i++) if (an_same(p->items[i].name, name)) return an_keep(p->items[i].value);
+  return NULL;
+}
+
+static an_str *an_web_json_as_text(const an_json *v) {
+  const char *reason;
+  return v->kind == AN_JSON_NULL ? NULL : v->kind == AN_JSON_TEXT ? an_keep(v->text) : an_json_text(v, &reason);
+}
+
+// From a form or from JSON, with POST, PUT, PATCH or DELETE.
+static an_str *an_server_request_post(const an_str *name, int line) {
+  (void)line;
+  const an_web_call *c = an_web_now;
+  for (int i = 0; i < c->form.count; i++) if (an_same(c->form.items[i].name, name)) return an_keep(c->form.items[i].value);
+  const an_json *v = c->has_json ? an_json_find(&c->json, name->data, name->len) : NULL;
+  return v ? an_web_json_as_text(v) : NULL;
+}
+
+static an_str *an_server_request_value(const an_str *name, int line) {
+  an_str *s = an_server_request_post(name, line);
+  return s ? s : an_server_request_get(name, line);
+}
+
+static an_list *an_server_request_all(const an_type *t, const an_str *name, int line) {
+  (void)line;
+  const an_web_call *c = an_web_now;
+  an_list *l = an_new_list(t, 0);
+  const an_http_pairs *both[] = {c->request->query, &c->form};
+  for (int k = 0; k < 2; k++)
+    for (int i = 0; both[k] && i < both[k]->count; i++) {
+      if (!an_same(both[k]->items[i].name, name)) continue;
+      an_str *s = an_keep(both[k]->items[i].value);
+      an_list_add(&l, &s);
+    }
+  const an_json *v = c->has_json ? an_json_find(&c->json, name->data, name->len) : NULL;
+  for (int i = 0; v && i < (v->kind == AN_JSON_LIST ? v->count : 1); i++) {
+    an_str *s = an_web_json_as_text(v->kind == AN_JSON_LIST ? &v->items[i] : v);
+    if (s) an_list_add(&l, &s);
   }
-  an_std_make_folder(folder, line);
-  if (an_failure) return NULL;
+  return l;
+}
+
+static an_str *an_server_request_body(int line) { // as it was sent
+  (void)line;
+  an_str *s = an_view_text(an_web_now->request->body);
+  return s ? s : an_from_c("");
+}
+
+static bool an_web_name_is(const an_str *a, const an_str *b) { return a && an_same(a, b); }
+
+// The next file with this name. False after an error, and `found` is NULL when there is no other file.
+static bool an_web_take_file(const an_str *name, const an_str *only, int64_t mb, int *at, const an_http_part **found, int line) {
+  const an_web_call *c = an_web_now;
+  char why[200], b[400];
+  *found = NULL;
+  if (mb < 0 || mb > 1000) an_stop(line, "`maxMb` must be 1 to 1000");
+  while (*at < c->files.count && !*found) {
+    const an_http_part *p = &c->files.items[(*at)++];
+    if (p->filename && p->filename->len && an_web_name_is(p->name, name)) *found = p;
+  }
+  if (!*found || an_web_file_ok(only ? only->data : "*", (mb ? mb : 5) << 20, *found, why)) return true;
+  snprintf(b, sizeof b, "The file %s", why);
+  an_fail(an_from_c(b), true, line); // the visitor may read it
+  return false;
+}
+
+static an_head *an_server_request_file(const an_type *t, const an_str *name, const an_str *only, int64_t mb, int line) {
+  int at = 0;
+  const an_http_part *p;
+  return an_web_take_file(name, only, mb, &at, &p, line) && p ? an_web_new_upload(t, p) : NULL;
+}
+
+static an_list *an_server_request_files(const an_type *t, const an_str *name, const an_str *only, int64_t mb, int line) {
+  int at = 0;
+  const an_http_part *p;
+  an_list *l = an_new_list(t, 0);
+  while (an_web_take_file(name, only, mb, &at, &p, line)) {
+    if (!p) return l;
+    an_head *o = an_web_new_upload(t->item, p);
+    an_list_add(&l, &o);
+  }
+  an_drop(l);
+  return NULL;
+}
+
+// ---------- Saving the file of a visitor ----------
+
+// From image.h, when the program makes pictures smaller.
+static an_str *(*an_web_shrink)(const an_str *data, const char *ending, int64_t width, int64_t height, int64_t quality, int line);
+
+static an_str *an_web_gzip(const an_str *data) {
+  int64_t room = data->len + data->len / 100 + 1000;
+  an_str *memory = an_new_text((int64_t)sizeof(an_gzip) + 64), *to = an_new_text(room);
+  an_gzip *z = (an_gzip *)(((uintptr_t)memory->data + 63) & ~(uintptr_t)63);
+  int64_t len = an_gzip_run(z, data->data, data->len, to->data, room);
+  an_release(memory);
+  an_str *made = len ? an_new_text(len) : NULL;
+  if (made) memcpy(made->data, to->data, (size_t)len);
+  an_release(to);
+  return made;
+}
+
+// A name for a file in a folder: never another folder, a hidden file or a device.
+static bool an_web_file_name_ok(const an_str *s) {
+  if (!s->len || s->len > 200 || s->data[0] == '.' || s->data[s->len - 1] == '.' || s->data[s->len - 1] == ' ') return false;
+  for (int64_t i = 0; i < s->len; i++) if ((unsigned char)s->data[i] < 32 || strchr("/\\:*?\"<>|", s->data[i])) return false;
+  return true;
+}
+
+static an_str *an_web_path_in(const an_str *folder, const char *file, int64_t len) {
   an_buf path = {0};
   an_put(&path, folder->data, folder->len);
   an_put_c(&path, "/");
-  an_put_c(&path, file);
-  an_str *to = an_buf_text(&path);
-  an_std_write(to, data, line);
-  an_release(to);
-  return an_failure ? NULL : an_from_c(file);
+  an_put(&path, file, len);
+  return an_buf_text(&path);
+}
+
+// Saves the file, and gives its name. Without `name` it is a new one that nobody can guess, so a visitor can never
+// write over another file, or choose a harmful name. `replaces` is an older file of this folder, removed at the end.
+static an_str *an_server_upload_save(const an_head *upload, const an_str *folder, const an_str *name, const an_str *replaces, const an_str *kind,
+                                     int64_t width, int64_t height, int64_t quality, bool compress, int line) {
+  const an_str *sent = *(an_str *const *)((const char *)upload + upload->type->fields[0].offset);
+  const an_str *data = *(an_str *const *)((const char *)upload + upload->type->fields[2].offset);
+  char file[260], ending[12] = "";
+  if (name && !an_web_file_name_ok(name)) return an_fail_as("badInput", an_from_c("The `name` for a file cannot have a folder or special characters in it"), line), NULL;
+  if (replaces && replaces->len && !an_web_file_name_ok(replaces)) return an_fail_as("badInput", an_from_c("`replaces` must be the name of a file in the same folder"), line), NULL;
+  if (width < 0 || height < 0 || quality < 0 || quality > 100) an_stop(line, "`maxWidth` and `maxHeight` must be more than 0, and `quality` 1 to 100");
+  an_view end = kind ? an_str_view(kind) : (an_view){0}, own = name ? an_web_name_end(an_str_view(name)) : (an_view){0};
+  if (!end.len) end = own.len ? own : an_web_name_end(an_str_view(sent));
+  bool plain = end.len && end.len <= 8;
+  for (int64_t i = 0; i < end.len && plain; i++) plain = (end.data[i] >= '0' && end.data[i] <= '9') || (an_lower(end.data[i]) >= 'a' && an_lower(end.data[i]) <= 'z');
+  for (int64_t i = 0; i < end.len && plain; i++) ending[i] = an_lower(end.data[i]), ending[i + 1] = 0;
+  bool shrink = kind || width || height || quality;
+  if (shrink && own.len && !an_view_same(own, an_view_of(ending))) return an_fail_as("badInput", an_from_c("`name` and `type` have different endings"), line), NULL;
+  if (name) snprintf(file, sizeof file, "%.*s", (int)name->len, name->data);
+  else {
+    unsigned char random[12];
+    if (!an_random(random, sizeof random)) an_stop(line, AN_SYSTEM " gives no random numbers, so the file cannot get a safe name");
+    int n = 0;
+    for (size_t i = 0; i < sizeof random; i++) n += snprintf(file + n, sizeof file - (size_t)n, "%02x", random[i]);
+  }
+  size_t n = strlen(file);
+  if (!own.len && *ending) n += (size_t)snprintf(file + n, sizeof file - n, ".%s", ending);
+  if (compress) snprintf(file + n, sizeof file - n, ".gz");
+  an_str *made = shrink ? an_web_shrink(data, ending, width, height, quality, line) : compress ? an_web_gzip(data) : NULL;
+  if (an_failure) return NULL;
+  if (compress && !made) return an_fail(an_from_c("The file could not be compressed"), false, line), NULL;
+  an_std_make_folder(folder, line);
+  if (!an_failure) {
+    an_str *to = an_web_path_in(folder, file, (int64_t)strlen(file));
+    an_std_write(to, made ? made : data, line);
+    an_release(to);
+  }
+  if (made) an_release(made);
+  if (an_failure) return NULL;
+  if (replaces && replaces->len && !an_view_same(an_str_view(replaces), an_view_of(file))) { // the new file is safe now
+    an_str *old = an_web_path_in(folder, replaces->data, replaces->len);
+    if (an_std_exists(old)) an_std_remove(old, line);
+    an_release(old);
+    if (an_failure) an_release(an_take_failure()); // the old file is in use: it stays, and the new one counts
+  }
+  return an_from_c(file);
 }
 
 // ---------- Files as an answer ----------

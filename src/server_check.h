@@ -5,7 +5,7 @@ typedef struct {
   const char *code;         // an_server_...
   const char *inputs[3];    // the letter is the type: s string, i int, r rows, p Pdf
   int needed;
-  char result;              // s string, o string or null, l list of string, 0 nothing
+  char result;              // s string, o string or null, l list of string, i int, b bool, u Upload or null, U list of Upload, 0 nothing
   bool page_only, api_only;
   const char *usage;
 } ServerCall;
@@ -27,6 +27,35 @@ static const ServerCall server_calls[] = {
   {"cookie", "remove", "cookie_remove", {"s:name"}, 1, 0, false, false, "cookie.remove(\"color\")"},
   {"visitor", "address", "visitor_address", {NULL}, 0, 's', false, false, "visitor.address()"},
   {"visitor", "header", "visitor_header", {"s:name"}, 1, 'o', false, false, "visitor.header(\"User-Agent\")"},
+  {"visitor", "isAiAgent", "visitor_is_ai", {NULL}, 0, 'b', false, false, "visitor.isAiAgent()"},
+  {"visitor", "isSecure", "visitor_is_secure", {NULL}, 0, 'b', false, false, "visitor.isSecure()"},
+  {"visitor", "method", "visitor_method", {NULL}, 0, 's', false, false, "visitor.method()"},
+  {"visitor", "path", "visitor_path", {NULL}, 0, 's', false, false, "visitor.path()"},
+  {"visitor", "query", "visitor_query", {NULL}, 0, 's', false, false, "visitor.query()"},
+  {"visitor", "url", "visitor_url", {NULL}, 0, 's', false, false, "visitor.url()"},
+  {"visitor", "host", "visitor_host", {NULL}, 0, 's', false, false, "visitor.host()"},
+  {"visitor", "language", "visitor_language", {NULL}, 0, 'o', false, false, "visitor.language()"},
+  {"visitor", "headers", "visitor_headers", {NULL}, 0, 'l', false, false, "visitor.headers()"},
+  {"server", "port", "server_port", {NULL}, 0, 'i', false, false, "server.port()"},
+  {"server", "uptime", "server_uptime", {NULL}, 0, 'i', false, false, "server.uptime()"},
+  {"server", "visits", "server_visits", {NULL}, 0, 'i', false, false, "server.visits()"},
+  {"server", "connections", "server_connections", {NULL}, 0, 'i', false, false, "server.connections()"},
+  {"server", "system", "server_system", {NULL}, 0, 's', false, false, "server.system()"},
+  {"server", "version", "server_version", {NULL}, 0, 's', false, false, "server.version()"},
+  {"db", "kind", "db_kind", {NULL}, 0, 's', false, false, "db.kind()"},
+  {"request", "get", "request_get", {"s:name"}, 1, 'o', false, false, "request.get(\"page\")"},
+  {"request", "post", "request_post", {"s:name"}, 1, 'o', false, false, "request.post(\"email\")"},
+  {"request", "value", "request_value", {"s:name"}, 1, 'o', false, false, "request.value(\"email\")"},
+  {"request", "all", "request_all", {"s:name"}, 1, 'l', false, false, "request.all(\"colors\")"},
+  {"request", "body", "request_body", {NULL}, 0, 's', false, false, "request.body()"},
+  {"request", "file", "request_file", {"s:name", "s:only", "i:maxMb"}, 1, 'u', false, false, "try request.file(\"photo\", only: \".jpg .png\", maxMb: 5)"},
+  {"request", "files", "request_files", {"s:name", "s:only", "i:maxMb"}, 1, 'U', false, false, "try request.files(\"photos\", only: \".jpg .png\", maxMb: 5)"},
+  {"request", "method", "visitor_method", {NULL}, 0, 's', false, false, "request.method()"},
+  {"request", "path", "visitor_path", {NULL}, 0, 's', false, false, "request.path()"},
+  {"request", "query", "visitor_query", {NULL}, 0, 's', false, false, "request.query()"},
+  {"request", "url", "visitor_url", {NULL}, 0, 's', false, false, "request.url()"},
+  {"request", "header", "visitor_header", {"s:name"}, 1, 'o', false, false, "request.header(\"User-Agent\")"},
+  {"request", "headers", "visitor_headers", {NULL}, 0, 'l', false, false, "request.headers()"},
   {NULL, "setLanguage", "set_language", {"s:code"}, 1, 0, false, true, "setLanguage(\"ur\")"},
 };
 #define SERVER_CALL_COUNT (int)(sizeof server_calls / sizeof *server_calls)
@@ -72,7 +101,7 @@ static Type *check_rows(Node *n) {
 // `n` is a call, or a member such as cookie.get("color").
 static Type *check_server(Node *n, const char *group) {
   const ServerCall *call = find_server_call(group, n->name);
-  Type *result = call && call->result == 's' ? &type_string : call && call->result == 'l' ? list_of(&type_string) : call && call->result ? optional_of(&type_string) : &type_nothing;
+  Type *result = call && call->result == 's' ? &type_string : call && call->result == 'u' ? optional_of(upload_class.type) : call && call->result == 'U' ? list_of(upload_class.type) : call && call->result == 'i' ? &type_int : call && call->result == 'b' ? &type_bool : call && call->result == 'l' ? list_of(&type_string) : call && call->result ? optional_of(&type_string) : &type_nothing;
   if (!call) {
     Buf all = {0};
     for (int i = 0; i < SERVER_CALL_COUNT; i++)
@@ -98,7 +127,9 @@ static Type *check_server(Node *n, const char *group) {
     return result;
   }
   bool timed = current && (current->seconds || current->queue) && !strcmp(call->code, "send_message");
-  if ((!is_in(call->page_only) && !timed) || (call->api_only && is_in(true))) {
+  bool anywhere = group && (!strcmp(group, "server") || !strcmp(group, "db")); // about the program, not about a visit
+  if (anywhere) uses_web = true;
+  if ((!is_in(call->page_only) && !timed && !anywhere) || (call->api_only && is_in(true))) {
     check_args_only(n);
     if (!strcmp(call->code, "set_language")) error_at(n->loc, "Write it like: button(\"English\", onClick: () => setLanguage(\"en\"))", "`setLanguage` can only be used in an event or an `api`");
     else error_at(n->loc, NULL, call->page_only ? "`%s%s%s` can only be used inside a `page`" : call->api_only ? "`%s%s%s` can only be used inside an `api`" : "`%s%s%s` can only be used inside an `api` or a `page`", group ? group : "", group ? "." : "", n->name);
@@ -126,7 +157,18 @@ static Type *check_server(Node *n, const char *group) {
     fn->shows_mistakes = true;
   }
   if (!strcmp(call->code, "send_pdf")) uses_std = uses_pdf = true, can_fail(n, "`sendPdf`");
-  if (call->result == 'l') n->declared = result;
+  if (call->result == 'l' || call->result == 'u' || call->result == 'U') n->declared = result;
+  if (call->result == 'u' || call->result == 'U') {
+    const Node *most = given[2];
+    long mb = most->kind == N_INT ? strtol(most->name, NULL, 10) : most->kind == N_NEGATE ? -1 : 100; // 100: known only while the program runs
+    if (!mb) mb = 5;
+    if (mb < 0 || mb > 1000) error_at(most->loc, NULL, "`maxMb` must be 1 to 1000"), mb = 5;
+    Fn *fn = current;
+    while (fn->outer) fn = fn->outer;
+    int64_t bytes = (int64_t)mb << 20;
+    fn->file_bytes += call->result == 'U' ? bytes * 10 : bytes;
+    can_fail(n, text_format("`request.%s`", call->name));
+  }
   n->kind = N_SERVER;
   n->item_count = count;
   n->arg_count = 0;
@@ -171,9 +213,20 @@ static bool can_come_from_json(Type *t, Loc loc);
 
 // try await photo.save("uploads")
 static Type *check_upload_save(Node *n) {
-  if (n->kind != N_METHOD || n->flag || n->arg_count != 1 || n->args[0].name) {
+  // photo.save("uploads", replaces: old, type: "jpg", maxWidth: 1200, quality: 80)
+  enum { NAME = 2, REPLACES, KIND, WIDTH, HEIGHT, QUALITY, COMPRESS, ALL };
+  static const char *const options[ALL] = {NULL, NULL, "name", "replaces", "type", "maxWidth", "maxHeight", "quality", "compress"};
+  Node *given[ALL] = {n->a};
+  bool right = n->kind == N_METHOD && !n->flag && n->arg_count && !n->args[0].name;
+  if (right) given[1] = n->args[0].value;
+  for (int i = 1; i < n->arg_count && right; i++) {
+    int at = NAME;
+    while (at < ALL && (!n->args[i].name || strcmp(options[at], n->args[i].name))) at++;
+    if (at == ALL || given[at]) right = false; else given[at] = n->args[i].value;
+  }
+  if (!right) {
     check_args_only(n);
-    error_at(n->loc, "Use it like: let name = try await photo.save(\"uploads\")", "`save` is not used correctly");
+    error_at(n->loc, "Use it like: let name = try await photo.save(\"uploads\"). It can also have: name, replaces, type, maxWidth, maxHeight, quality and compress.", "`save` is not used correctly");
     if (awaited == n) awaited = NULL;
     fail_seen = true;
     return &type_error;
@@ -181,10 +234,19 @@ static Type *check_upload_save(Node *n) {
   takes_time(n, "save");
   check_arg(n, 0, &type_string);
   can_fail(n, "`save`");
-  n->items = mem(sizeof *n->items * 2);
-  n->items[0] = n->a;
-  n->items[1] = n->args[0].value;
-  n->item_count = 2;
+  bool picture = given[KIND] || given[WIDTH] || given[HEIGHT] || given[QUALITY];
+  if (picture && given[COMPRESS]) error_at(given[COMPRESS]->loc, "Pictures get smaller with maxWidth and quality.", "`compress` is for other files, and not for pictures");
+  if (picture) uses_task = uses_std = uses_image = shrinks_uploads = true;
+  for (int i = NAME; i < ALL; i++) {
+    Type *want = i == REPLACES ? optional_of(&type_string) : i < WIDTH ? &type_string : i == COMPRESS ? &type_bool : &type_int;
+    if (given[i]) { check_needed(given[i], want), require(given[i], want); continue; }
+    given[i] = new_node(i < WIDTH ? N_NULL : i == COMPRESS ? N_BOOL : N_INT, n->loc);
+    given[i]->type = i < WIDTH ? &type_null : want;
+    given[i]->name = "0";
+  }
+  n->items = mem(sizeof *n->items * ALL);
+  memcpy(n->items, given, sizeof given);
+  n->item_count = ALL;
   n->arg_count = 0;
   n->a = NULL;
   n->kind = N_SERVER;

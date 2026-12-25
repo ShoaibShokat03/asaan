@@ -107,6 +107,44 @@ hreflang="ur"
 
 Set `SITE_URL` to your real address in [`.env`](env.md), such as `https://shop.pk`. Then the addresses for Google and WhatsApp are complete.
 
+## The parts of a page: `page.head`, `page.meta` and `page.body`
+
+```js website check
+page "/news" () allow public {
+  page.head {
+    page.title("News")
+    page.meta.description("What is new")
+    page.meta.author("Sara Khan")
+    page.meta.ogType("article")
+    page.link("icon", to: "/news.png")
+  }
+  page.body {
+    heading("News")
+  }
+}
+```
+
+| Write | The same as |
+|---|---|
+| `page.title("News")`, `page.meta.title("News")` | `title("News")` |
+| `page.meta.description("...")` | `description("...")` |
+| `page.meta.image("/a.jpg")` | `shareImage("/a.jpg")` |
+| `page.meta.author("Sara")` | `meta("author", "Sara")` |
+| `page.meta.themeColor("#fff")` | `meta("theme-color", "#fff")` |
+| `page.meta.ogType("article")`, `page.meta.twitterSite("@a")` | `meta("og:type", ...)`, `meta("twitter:site", ...)` |
+| `page.link("icon", to: "/a.png")` | `headLink("icon", to: "/a.png")` |
+| `page.canonical`, `page.language`, `page.noIndex`, `page.jsonLd`, `page.stylesheet`, `page.script` | the same words without `page.` |
+
+`page.head { }` and `page.body { }` only put your code in order. You can leave them out. `state` lines still come before all of this.
+
+## AI assistants: `llms.txt`
+
+Asaan makes `/llms.txt` for you. AI assistants read there what your website is, and which pages it has. The pages are the same as in the sitemap. Say more with
+`app.name("My shop")` and `app.about("Fresh bread in Lahore")`.
+
+`app.aiAgents(false)` writes in `robots.txt` that programs such as GPTBot and ClaudeBot may not read the website, and removes `/llms.txt`. Good programs follow it, but
+it is not a lock. For private pages use `allow user`.
+
 ## The list of pages: `sitemap`
 
 Asaan makes `/sitemap.xml` and `/robots.txt` for you. All pages without inputs are in the list. Add the others yourself:

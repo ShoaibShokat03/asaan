@@ -398,6 +398,22 @@ static an_str *an_image_encode(const an_head *object, const char *ending, int64_
 
 static an_str *an_image_bytes(const an_head *object, const an_str *kind, int64_t quality, int line) { return an_image_encode(object, kind->data, kind->len, quality, line); }
 
+// For photo.save("uploads", type: "jpg", maxWidth: 1200, quality: 80). 0: not given. NULL after an error.
+static an_str *an_image_shrink(const an_str *data, const char *ending, int64_t width, int64_t height, int64_t quality, int line) {
+  an_image_job *j = an_image_job_new(data);
+  if (!an_image_run(j, line)) return NULL;
+  an_picture p = {.width = j->width, .height = j->height, .data = (an_str *)data, .w = (double)j->width, .h = (double)j->height};
+  an_image_job_free(j);
+  double by = 1;
+  if (width && (double)width / (double)p.width < by) by = (double)width / (double)p.width;
+  if (height && (double)height / (double)p.height < by) by = (double)height / (double)p.height;
+  p.width = (int64_t)((double)p.width * by + 0.5), p.height = (int64_t)((double)p.height * by + 0.5);
+  if (p.width < 1) p.width = 1;
+  if (p.height < 1) p.height = 1;
+  bool png = !strcmp(ending, "png"); // it keeps every dot, so it has no quality
+  return an_image_encode(&p.head, ending, (int64_t)strlen(ending), quality && !png ? quality : AN_IMAGE_NO_QUALITY, line);
+}
+
 static void an_image_save(const an_head *object, const an_str *path, int64_t quality, int line) {
   int64_t at = path->len;
   while (at && !strchr("./\\", path->data[at - 1])) at--;

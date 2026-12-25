@@ -665,6 +665,96 @@ static an_str *an_server_visitor_header(const an_str *name, int line) {
   return an_http_header(an_web_now->request, want, &value) ? an_view_text(value) : NULL;
 }
 
+static bool an_server_visitor_is_secure(int line) { (void)line; return an_web_now->request->secure || !strncmp(an_site_url, "https://", 8); }
+static an_str *an_server_visitor_method(int line) { (void)line; return an_view_text(an_web_now->request->method); }
+static an_str *an_server_visitor_path(int line) { (void)line; return an_keep(an_web_now->request->path); }
+
+static an_str *an_server_visitor_query(int line) { // as it was sent
+  (void)line;
+  an_view all = an_web_now->request->target;
+  const char *at = memchr(all.data, '?', (size_t)all.len);
+  an_str *s = at ? an_view_text((an_view){at + 1, all.data + all.len - at - 1}) : NULL;
+  return s ? s : an_from_c("");
+}
+
+static an_str *an_server_visitor_host(int line) {
+  (void)line;
+  an_view host;
+  an_str *s = an_http_header(an_web_now->request, "host", &host) ? an_view_text(host) : NULL;
+  return s ? s : an_from_c("");
+}
+
+static an_str *an_server_visitor_url(int line) {
+  (void)line;
+  an_buf b = {0};
+  an_site_put_home(&b, an_web_now->request);
+  an_put(&b, an_web_now->request->target.data, an_web_now->request->target.len);
+  return an_buf_text(&b);
+}
+
+// The first language that the browser asks for, such as ur-PK.
+static an_str *an_server_visitor_language(int line) {
+  (void)line;
+  an_view all;
+  if (!an_http_header(an_web_now->request, "accept-language", &all)) return NULL;
+  int64_t n = 0;
+  while (n < all.len && n < 20 && ((all.data[n] | 32) >= 'a' && (all.data[n] | 32) <= 'z' ? true : all.data[n] == '-' || (all.data[n] >= '0' && all.data[n] <= '9'))) n++;
+  return n ? an_view_text((an_view){all.data, n}) : NULL;
+}
+
+// Every program says itself who it is, so this can be wrong. Never use it to keep something safe.
+static bool an_server_visitor_is_ai(int line) {
+  (void)line;
+  an_view who;
+  if (!an_http_header(an_web_now->request, "user-agent", &who)) return false;
+  for (size_t i = 0; i < sizeof an_site_ai / sizeof *an_site_ai; i++) {
+    int64_t n = (int64_t)strlen(an_site_ai[i]);
+    for (int64_t k = 0; k + n <= who.len; k++) if (an_view_same((an_view){who.data + k, n}, an_view_of(an_site_ai[i]))) return true;
+  }
+  return false;
+}
+
+// "name: value" of every header, without the ones that hold a login.
+static an_list *an_server_visitor_headers(const an_type *t, int line) {
+  (void)line;
+  an_list *l = an_new_list(t, 0);
+  const an_http_parser *p = an_web_now->request->parser;
+  for (int i = 0; p && i < p->count; i++) {
+    an_view name = an_http_header_name(p, i), value = an_http_header_value(p, i);
+    if (an_view_same(name, an_view_of("cookie")) || an_view_same(name, an_view_of("authorization"))) continue;
+    an_buf b = {0};
+    an_put(&b, name.data, name.len);
+    an_put_c(&b, ": ");
+    an_put(&b, value.data, value.len);
+    if (!an_utf8_ok(b.data, b.len)) { free(b.data); continue; }
+    an_str *s = an_buf_text(&b);
+    an_list_add(&l, &s);
+  }
+  return l;
+}
+
+// ---------- The program itself ----------
+
+#ifdef _WIN32
+#define AN_WEB_SYSTEM "Windows"
+#elif defined(__APPLE__)
+#define AN_WEB_SYSTEM "macOS"
+#else
+#define AN_WEB_SYSTEM "Linux"
+#endif
+static const char *an_lang_version = ""; // the compiler gives it
+
+static int64_t an_web_began, an_web_visits;
+static an_http_server *an_web_server;
+static int64_t an_web_open(void) { return an_web_server ? an_web_server->count : 0; }
+static int64_t an_web_port(void) { return an_web_server ? an_web_server->port : 0; }
+static int64_t an_server_server_port(int line) { (void)line; return an_web_port(); }
+static int64_t an_server_server_uptime(int line) { (void)line; return an_web_began ? (an_net_ms() - an_web_began) / 1000 : 0; }
+static int64_t an_server_server_visits(int line) { (void)line; return an_web_visits; }
+static int64_t an_server_server_connections(int line) { (void)line; return an_web_open(); }
+static an_str *an_server_server_system(int line) { (void)line; return an_from_c(AN_WEB_SYSTEM); }
+static an_str *an_server_server_version(int line) { (void)line; return an_from_c(an_lang_version); }
+
 static void an_web_send_own(an_str *text, const char *type) {
   if (an_web_now->sent) an_release(an_web_now->sent);
   an_web_now->sent = text;

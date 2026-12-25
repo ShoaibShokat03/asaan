@@ -236,7 +236,7 @@ See [Live screens](live-screens.md).
 Write this line once, outside the pages:
 
 ```js website check
-app.singlePage()
+app.spa()
 
 layout(content: html) {
   menu("App-1") {
@@ -260,8 +260,12 @@ page "/about" () allow public {
 Now a link changes only what is on the screen. The browser does not load the whole page again. You do not need a `state` for it, and it works with links in your own HTML too.
 
 - The address, the back button and the title keep working. Every page also opens by its own address, so Google can find it.
+- Only the parts that are different change. A menu, a picture or a video that is the same on both pages stays as it is. An open phone menu or dialog closes.
+- What the visitor typed in the page goes away. In the [`layout`](layout.md) around the pages it stays, such as in a search box.
+- A value for more than one page: [state for the whole website](live-screens.md#state-for-the-whole-website).
 - What is the same on all pages goes in the [`layout`](layout.md), so you write it once.
 - These still load the whole page: links to other websites and to files, links with `target`, a form with `to:`, and pages that add their own JavaScript with `script`.
+- `app.singlePage()` is the same as `app.spa()`. More settings: [`app`](settings.md#the-settings-in-your-code-app).
 - Without this line, only pages with a `state` or an event do this.
 
 ## Common mistakes

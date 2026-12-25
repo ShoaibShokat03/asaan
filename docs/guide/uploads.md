@@ -51,6 +51,46 @@ show it. The folder is made when it is missing.
 
 Do not save in `public`. Everybody could open the files there.
 
+## Smaller, another kind, or in the place of an old file
+
+`save` can do more at once:
+
+```js website check
+api POST "/avatar" (photo: Upload max 8 mb only ".jpg .png", old: string?) fails allow public {
+  let file = try await photo.save("uploads", replaces: old, type: "jpg", maxWidth: 1200, quality: 80)
+  print(file)
+  goTo("/")
+}
+```
+
+| Write | It means |
+|---|---|
+| `maxWidth: 1200`, `maxHeight: 800` | makes a picture smaller. It keeps its shape, and never gets bigger |
+| `quality: 80` | 1 to 100, for a jpg. Less is a smaller file |
+| `type: "jpg"` or `type: "png"` | changes a picture into this kind |
+| `replaces: old` | removes this older file of the same folder, after the new one is saved. `null` is fine |
+| `name: "7.jpg"` | uses this name, and writes over a file with the same name |
+| `compress: true` | saves any other file as `.gz`, which is much smaller for text, CSV and JSON |
+
+- Only take the name for `replaces` or `name` from your own database, never from the visitor. Else a visitor could remove the files of others.
+- Pictures can be jpg and png. Other kinds of files are not changed into each other.
+
+## Files without an input
+
+```js website check
+api POST "/documents" () fails allow public {
+  let photo = try request.file("photo", only: ".jpg .png", maxMb: 8)
+  if photo != null { print(try await photo.save("uploads", maxWidth: 1000)) }
+  for document in try request.files("documents", only: ".pdf .csv", maxMb: 20) {
+    print(try await document.save("documents"))
+  }
+  goTo("/")
+}
+```
+
+`request.file` gives `null` when nothing was sent, and `request.files` gives a list with one, many or no files. Without `maxMb` a file can be 5 MB.
+Without `only` every kind can come, so write it when you can. The visitor sees the reason when a file is too big or of the wrong kind.
+
 ## Show the files
 
 ```js website

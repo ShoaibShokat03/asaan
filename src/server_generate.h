@@ -1,11 +1,11 @@
 // Part of generate.c: calls from server_check.h, and what the web server must know about a route.
 
 static Value call_server(Node *n) {
-  Value values[3];
+  Value values[9];
   for (int i = 0; i < n->item_count; i++) values[i] = value(n->items[i]);
   bool gives = n->type->kind != TY_NOTHING;
   const char *name = new_name();
-  if (gives) EMIT("%s%s = ", c_type(n->type), name);
+  if (gives) EMIT("%s %s = ", c_type(n->type), name);
   EMIT("an_server_%s(", n->name);
   if (n->declared) EMIT("%s, ", type_ref(n->declared));
   for (int i = 0; i < n->item_count; i++) EMIT("%s, ", values[i].c);
@@ -42,6 +42,7 @@ static void route_options(const Route *r) {
   if (r->limit) EMIT(", .limit = %d, .limit_seconds = %d", r->limit, r->limit_seconds);
   if (r->from) EMIT(", .from = "), c_string(out, r->from);
   if (r->fn->needs_token) EMIT(", .by_token = true");
+  if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);
   if (r->fn->gives_stream) EMIT(", .is_stream = true");
   if (!r->is_hook) return;
   const char *from = r->hook_from;

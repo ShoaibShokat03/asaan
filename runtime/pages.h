@@ -581,8 +581,18 @@ static void an_site_put_address(an_buf *b, const an_http_request *r, an_view pat
   an_put_c(b, "</loc></url>\n");
 }
 
+static bool an_site_for_ai = true; // app.aiAgents(false): ask AI programs to stay away
+static const char *const an_site_ai[] = {"GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Perplexity-User",
+  "Google-Extended", "Applebot-Extended", "meta-externalagent", "Amazonbot", "Bytespider", "CCBot"};
+
+static void an_site_put_line(an_buf *b, const an_str *s) { // in one line
+  for (int64_t i = 0; i < s->len; i++) an_put(b, (unsigned char)s->data[i] < 32 ? " " : s->data + i, 1);
+}
+
 static void an_site_send_robots(const an_http_request *r, an_http_response *out) {
   an_buf b = {0};
+  for (size_t i = 0; !an_site_for_ai && i < sizeof an_site_ai / sizeof *an_site_ai; i++) an_put_c(&b, "User-agent: "), an_put_c(&b, an_site_ai[i]), an_put_c(&b, "\n");
+  if (!an_site_for_ai) an_put_c(&b, "Disallow: /\n\n");
   an_put_c(&b, "User-agent: *\nAllow: /\n\nSitemap: ");
   an_site_put_home(&b, r);
   an_put_c(&b, "/sitemap.xml\n");
@@ -592,6 +602,8 @@ static void an_site_send_robots(const an_http_request *r, an_http_response *out)
 
 // SITE_URL is the address that visitors use, such as https://shop.pk
 static void an_site_start(void) {
+  an_str *ai = an_web_setting("AI_AGENTS");
+  if (ai) an_site_for_ai = !an_view_is(an_str_view(ai), "off") && !an_view_is(an_str_view(ai), "false") && !an_view_is(an_str_view(ai), "0"), an_release(ai);
   an_str *setting = an_web_setting("SITE_URL");
   const char *s = setting ? setting->data : "";
   size_t n = setting ? (size_t)setting->len : 0;

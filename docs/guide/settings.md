@@ -38,6 +38,51 @@ asaan run site.an
 In the older `cmd` window, write `set PORT=8081`. The setting is only there until you close the window. Your own settings work in the same way. See
 [Settings and secrets](env.md).
 
+## The settings in your code: `app`
+
+You can also write the settings in your code, outside of the pages:
+
+```js website check
+app.port(3000)
+app.spa()
+
+page "/" () allow public { heading("Home") }
+```
+
+Or all together:
+
+```js website check
+app.start(
+  port: 3000,
+  spa: true,
+  name: "My shop",
+  logs: true,
+  maxBodyMb: 10
+)
+
+page "/" () allow public { heading("Home") }
+```
+
+You do not need `app.start()`. The website starts by itself. It is only a short way to write many settings.
+
+| Write | It means | The same setting in `.env` |
+|---|---|---|
+| `app.spa()` | links [do not load the whole page again](pages.md#a-single-page-app). `app.singlePage()` is the same | |
+| `app.port(3000)` | the port | `PORT` |
+| `app.host("0.0.0.0")` | other computers can open it too | `HOST` |
+| `app.siteUrl("https://shop.pk")` | the real address | `SITE_URL` |
+| `app.name("My shop")`, `app.about("...")` | what [AI assistants](layout.md#ai-assistants-llmstxt) read about your website | `APP_NAME`, `APP_ABOUT` |
+| `app.aiAgents(false)` | asks AI programs to stay away | `AI_AGENTS=off` |
+| `app.logs(true)` | one line in the terminal for each visit | `LOG_REQUESTS` |
+| `app.maxBodyMb(10)` | the biggest request without files | `MAX_BODY_MB` |
+| `app.maxSeconds(60)` | the longest time for one answer | `MAX_SECONDS` |
+| `app.trustedProxy("127.0.0.1")` | the program in front of yours | `TRUSTED_PROXY` |
+| `app.httpsCert("a.pem")`, `app.httpsKey("a.key")` | the files for `https` | `HTTPS_CERT`, `HTTPS_KEY` |
+| `app.httpPort(80)`, `app.http2(false)` | more for `https` | `HTTP_PORT`, `HTTP2` |
+
+A setting from `.env` or from the terminal comes first. So the code has the normal value, and a server can have another one. Values can come from
+[`env`](env.md): `app.port(env("MY_PORT"))`. Passwords and keys stay in `.env`, never in the code.
+
 ## The port
 
 A port is a number that belongs to one program on a computer. `http://localhost:8080` means: this computer, the program on port 8080. Two

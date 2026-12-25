@@ -173,6 +173,37 @@ GET /
 <p>Welcome </p>
 ```
 
+## Tags as functions
+
+You can also write HTML without HTML. Every tag is a function. First come the attributes in `{ }`, and then what is inside:
+
+```js website check
+fn card(name: string, price: int): html {
+  return div({class: "card", data-price: price},
+    h2(name),
+    p({class: "price"}, "Rs {price}"),
+    a({href: "/buy?name={name}"}, "Buy")
+  )
+}
+
+page "/" () allow public {
+  div({class: "shop"},
+    card("Tea", 50),
+    card("Milk", 90)
+  )
+}
+```
+
+- Attributes can be left out: `p("Hello")`. `p({}, "Hello")` and `p("", "Hello")` are the same.
+- Inside can be text, numbers, other tags, `html`, and lists: `ul(names.map((name) => li(name)))`.
+- `null` and `false` leave an attribute out: `input({name: "a", disabled: false})`. `true` writes only its name.
+- All values are made safe, as in `html"..."`.
+- On its own line in a page, a tag is shown at once. You do not need `raw`.
+- `form`, `button`, `input`, `table`, `section`, `footer`, `select`, `textarea` and `video` are also [ready parts](design.md). On their own line they are the tag only when they
+  start with `{ }`: `section({class: "a"}, "Hello")`. Inside another tag, `button("Buy")` is the tag.
+- Your own function with the same name comes first.
+- For a click that changes a `state`, use the ready part `button("Buy", onClick: ...)`.
+
 ## Limits
 
 - `raw` puts HTML in the page at the place where you write it, always inside `<body>`. For `<head>` there are ready words, such as

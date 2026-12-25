@@ -170,6 +170,50 @@ class Scope {
 }
 
 export const state = (value) => new State(value)
+
+// `state` outside the pages. Every page and view that uses the name gets the same one.
+// `t` is its type when the browser saves it. `forPage`: it starts again on the next page.
+const kept = new Map()
+export function shared(name, make, t, forPage) {
+  let s = kept.get(name)?.s
+  if (!s) {
+    s = state(make())
+    kept.set(name, { s, forPage })
+    if (t) keep("an-state:" + name, s, make, t)
+  }
+  // The server only knows the first value. With another one, its HTML is not right.
+  if (connecting && !alike(s.value, make())) throw Object.assign(new Mismatch(name), { expected: true })
+  return s
+}
+function keep(key, s, make, t) {
+  const read = (text) => {
+    try { return text === null ? make() : t.read(JSON.parse(text)) } catch { return make() } // such as one of an older version
+  }
+  try { s.value = read(localStorage.getItem(key)) } catch { return } // the visitor does not allow it
+  const text = () => JSON.stringify(t.write(s.v)), before = owner
+  owner = null // it belongs to no page, so it does not end
+  try {
+    const w = new Watcher(text, (now) => { try { localStorage.setItem(key, now) } catch { /* full */ } }, (a, b) => a === b)
+    w.value = follow(w, text)
+    window.addEventListener("storage", (e) => { // another tab changed it
+      if (e.key !== key && e.key !== null) return
+      const now = e.key === null ? null : e.newValue
+      if (now === w.value) return
+      w.value = now
+      s.v = read(now)
+    })
+  } finally { owner = before }
+}
+// The same contents, also of objects.
+function alike(a, b) {
+  if (a instanceof State && b instanceof State) return alike(a.value, b.value)
+  if (a === b) return true
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false
+  if (a instanceof Map || a instanceof Set) return a.size === b.size && alike([...a], [...b])
+  const names = Object.keys(a)
+  return names.length === Object.keys(b).length && names.every((k) => Object.hasOwn(b, k) && alike(a[k], b[k]))
+}
+
 // user with { age: 31 }: a new object of the same class. Its fields that can change get a state of their own.
 export function changedCopy(object, changes) {
   const made = Object.create(Object.getPrototypeOf(object))
@@ -610,6 +654,8 @@ const styleWords = {
 // The place inside is a selector, "" for the element itself, and missing when nothing goes in.
 
 const attr = (name, value) => (value === undefined || value === null || value === false ? "" : ` ${name}="${value === true ? "" : escape(value)}"`)
+// attr={value} in html. kind: true for an address, null where true and false are words, such as aria-hidden
+export const attribute = (name, value, kind) => (value === undefined || value === null ? "" : attr(name, kind === true ? (safeAddress(String(value)) ? value : "#") : kind === null ? String(value) : value))
 const cls = (kind, p) => attr("class", p?.class ? `${kind} ${p.class}` : kind)
 export const classes = (...all) => () => all.map((c) => (typeof c === "function" ? c() : c)).filter(Boolean).join(" ")
 const ownAttribute = (name) => /^(title|role|lang|dir|tabindex|translate|hidden|inputmode|autocomplete|enterkeyhint|spellcheck|(data|aria)-[a-z0-9-]+)$/.test(name) // as in screen.h
@@ -745,9 +791,12 @@ function change(el, old, now, inside, oldInside, nowInside) {
 // ---------- Building the screen ----------
 
 class Mismatch extends Error {}
+let connecting = false // to the HTML of the server
+const touched = new WeakSet() // elements with events. The next page cannot use them again
 
 // Runs an event. While it is still busy, the same event is ignored, so a double click is safe.
 function listen(el, name, work) {
+  touched.add(el)
   let busy = false
   el.addEventListener(name, async (event) => {
     if (name === "submit") event.preventDefault()
@@ -777,6 +826,7 @@ function showOver(el) {
 }
 
 function drag(el, value) {
+  touched.add(el)
   el.addEventListener("dragstart", (event) => {
     if (event.target.closest?.('[draggable="true"]') !== el) return // a box inside it, or chosen text
     dragged = { mark: "asaan/" + Math.random().toString(36).slice(2), value: quietly(value), el }
@@ -1125,7 +1175,8 @@ class Page {
   goTo(to) { if (!this.ended) goTo(to) }
   start(build, found) {
     this.found = found
-    this.scope.run(() => build(this))
+    connecting = found
+    try { this.scope.run(() => build(this)) } finally { connecting = false }
     const works = this.later
     this.later = null
     for (const work of works) work()
@@ -1154,7 +1205,7 @@ function connect() {
     try { current.start(build, true) } catch (e) {
       if (!(e instanceof Mismatch)) throw e
       // Something changed the HTML on its way here, so draw the page again.
-      console.warn("Asaan: the page was drawn again.", e.message)
+      if (!e.expected) console.warn("Asaan: the page was drawn again.", e.message)
       current.end()
       root.textContent = ""
       current = new Page(data, root)
@@ -1198,6 +1249,7 @@ async function travel(url, push) {
     return
   }
   current?.end()
+  for (const [name, { forPage }] of kept) if (forPage) kept.delete(name)
   hideProblem()
   // After a redirect, the address is another one than we asked for.
   const real = new URL(answer.url || url.href)
@@ -1207,13 +1259,72 @@ async function travel(url, push) {
   shownPath = location.pathname + location.search
   document.title = next.title
   setLanguage(next.documentElement.getAttribute("lang"), next.documentElement.getAttribute("dir"))
-  document.body.replaceChildren(...document.importNode(next.body, true).childNodes) // also what a `layout` puts around it
+  changeBody(next.body) // also what a `layout` puts around it
   const root = document.getElementById("an")
   connect()
   const target = url.hash && document.getElementById(url.hash.slice(1))
   if (target) target.scrollIntoView()
   else window.scrollTo(0, push ? 0 : scrolls.get(visit) ?? 0)
   if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }) // so that a screen reader starts here
+}
+
+// Makes the page like `now`, and leaves everything that is already right: a menu, a picture, a video that plays.
+// What the visitor typed in the page itself goes. In the `layout` around it, it stays.
+const NEAR = 40 // how far to look for the same element
+const CONTROLS = "input,textarea,select", WHOLE = "script,iframe,video,audio,object,embed,template," + CONTROLS
+
+function changeBody(now) {
+  for (const el of document.querySelectorAll("[popover]")) if (el.matches(":popover-open")) el.hidePopover() // the menu of a phone, a dialog
+  const scrolled = new Set([...document.querySelectorAll("#an *")].filter((el) => el.scrollTop || el.scrollLeft)), top = []
+  changeInside(document.body, now, false, scrolled, top)
+  for (const el of top) el.scrollTop = el.scrollLeft = 0
+}
+
+// Can `el` become `want`?
+function fits(el, want, inPage) {
+  if (el.nodeName !== want.nodeName || el.getAttribute("id") !== want.getAttribute("id") || touched.has(el)) return false
+  if (!el.matches(WHOLE)) return true
+  return el.isEqualNode(want) && !(inPage && el.matches(CONTROLS) && typedIn(el))
+}
+
+function changeInside(el, now, inPage, scrolled, top) {
+  let at = el.firstChild
+  const near = (node, want) => {
+    for (let i = 0; node && i < NEAR; node = node.nextSibling, i++) if (node.isEqualNode(want)) return node
+    return null
+  }
+  for (const want of now.childNodes) {
+    let found = null
+    if (want.nodeType !== 1) { if (at?.nodeType === want.nodeType) found = at }
+    else {
+      found = near(at, want)
+      if (found && !fits(found, want, inPage)) found = null
+      if (!found) {
+        let next = at
+        while (next && next.nodeType !== 1) next = next.nextSibling
+        if (next && fits(next, want, inPage) && !near(want.nextSibling, next)) found = next
+      }
+    }
+    if (!found) { el.insertBefore(document.importNode(want, true), at); continue }
+    while (at !== found) { const gone = at; at = at.nextSibling; gone.remove() }
+    at = found.nextSibling
+    if (want.nodeType === 1) changeElement(found, want, inPage || found.getAttribute("id") === "an", scrolled, top)
+    else if (found.data !== want.data) found.data = want.data
+  }
+  while (at) { const gone = at; at = at.nextSibling; gone.remove() }
+}
+
+function changeElement(el, want, inPage, scrolled, top) {
+  if (scrolled.has(el) && !el.isEqualNode(want)) top.push(el)
+  const stays = el.localName === "details" && el.textContent === want.textContent ? "open" : null // opened by the visitor
+  for (const { name } of [...el.attributes]) if (name !== stays && !want.hasAttribute(name)) el.removeAttribute(name)
+  for (const { name, value, namespaceURI } of want.attributes) {
+    if (name === stays || el.getAttribute(name) === value) continue
+    if (name === "style") el.style.cssText = value // setAttribute is not allowed for it
+    else if (namespaceURI) el.setAttributeNS(namespaceURI, name, value)
+    else el.setAttribute(name, value)
+  }
+  if (!el.matches(WHOLE)) changeInside(el, want, inPage, scrolled, top)
 }
 
 async function loadStyles(next) {

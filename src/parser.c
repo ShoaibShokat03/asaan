@@ -344,6 +344,42 @@ static bool is_cache_get(const Node *n) {
 static Node *parse_spread(void);
 
 // Reads `(a, b, name: c)` into `n`.
+// {class: "card", data-id: id}: the names of attributes need no quotes.
+static Node *parse_attributes(void) {
+  Node *n = node(N_MAP, next()->loc);
+  int cap = 0;
+  for (skip_newlines(); !is('}'); skip_newlines()) {
+    Node *key, *text;
+    if (is(T_STRING)) key = parse_string(next(), N_STRING);
+    else {
+      if (!is(T_NAME) && !is(T_KEYWORD)) fatal_at(peek()->loc, "Write it like: div({class: \"card\", id: \"first\"}, \"Hello\")", "Expected the name of an attribute, but found %s", describe(peek()));
+      Token *t = next();
+      const char *name = t->text;
+      while (is('-') && (peek_after()->kind == T_NAME || peek_after()->kind == T_KEYWORD)) next(), name = text_format("%s-%s", name, next()->text);
+      key = node(N_STRING, t->loc);
+      text = node(N_TEXT, t->loc);
+      text->name = name;
+      int count = 0;
+      LIST_ADD(key->items, key->item_count, count, text);
+    }
+    LIST_ADD(n->items, n->item_count, cap, key);
+    expect_token(':', "`:`", "Write it like: div({class: \"card\", id: \"first\"}, \"Hello\")");
+    skip_newlines();
+    LIST_ADD(n->items, n->item_count, cap, parse_value());
+    skip_newlines();
+    if (!take(',')) break;
+  }
+  Loc end = peek()->loc;
+  expect_token('}', "`,` or `}`", "Write it like: div({class: \"card\", id: \"first\"}, \"Hello\")");
+  n->loc = span(n->loc, end);
+  return n;
+}
+
+static bool has_own_fn(const char *name) {
+  for (int i = 1; i < token_count; i++) if (tokens[i].kind == T_NAME && is_word(&tokens[i - 1], "fn") && !strcmp(tokens[i].text, name)) return true;
+  return false;
+}
+
 static void parse_args(Node *n) {
   int cap = 0;
   Loc open = next()->loc;
@@ -357,7 +393,8 @@ static void parse_args(Node *n) {
     } else if (n->arg_count && n->args[n->arg_count - 1].name && !is_cache_get(n)) {
       fatal_at(peek()->loc, "Put the values with names at the end.", "A value without a name cannot come after one with a name");
     }
-    arg.value = is(T_SPREAD) ? parse_spread() : parse_value();
+    bool attributes = is('{') && !arg.name && !n->arg_count && n->kind == N_CALL && n->name && is_html_tag(n->name) && !has_own_fn(n->name);
+    arg.value = is(T_SPREAD) ? parse_spread() : attributes ? parse_attributes() : parse_value();
     LIST_ADD(n->args, n->arg_count, cap, arg);
     if (!take(',')) break;
   }
@@ -2077,6 +2114,127 @@ static void parse_connect(void) {
   program->uses_db = uses_web = true;
 }
 
+// A program can have a variable called `app`.
+static bool has_own_app(void) {
+  for (int i = 1; i < now; i++)
+    if (is_word(&tokens[i], "app") && (is_word(&tokens[i - 1], "let") || is_word(&tokens[i - 1], "var") || is_word(&tokens[i - 1], "const"))) return true;
+  return false;
+}
+
+#define PAGE_HELP "It has: head { }, body { }, title, description, canonical, language, shareImage, noIndex, jsonLd, meta, link, stylesheet and script."
+
+// page.meta.themeColor is theme-color, ogType is og:type and twitterSite is twitter:site.
+static const char *meta_name(const char *s) {
+  static const char *const starts[] = {"og", "twitter", "article", "fb"};
+  Buf b = {0};
+  for (size_t i = 0; i < 4 && !b.len; i++) {
+    size_t n = strlen(starts[i]);
+    if (!strncmp(s, starts[i], n) && s[n] >= 'A' && s[n] <= 'Z') buf_format(&b, "%s:%c", starts[i], s[n] + 32), s += n + 1;
+  }
+  for (; *s; s++) {
+    bool big = *s >= 'A' && *s <= 'Z';
+    buf_format(&b, big ? "-%c" : "%c", big ? *s + 32 : *s);
+  }
+  return b.data;
+}
+
+// page.title("Home"), page.meta.author("Sara"), page.head { } and page.body { } are other ways to write
+// title("Home"), meta("author", "Sara") and only what is between the { }. So they are changed before parsing.
+static void simplify_page_words(void) {
+  static const char *const same[] = {"title", "description", "canonical", "language", "shareImage", "noIndex", "jsonLd", "meta", "stylesheet", "script", "headLink"};
+  for (int i = 1; i < token_count; i++) // a program can have its own `page`
+    if (is_word(&tokens[i], "page") && (is_word(&tokens[i - 1], "let") || is_word(&tokens[i - 1], "var") || is_word(&tokens[i - 1], "const") || tokens[i + 1].kind == ':')) return;
+  for (int i = 0; i + 3 < token_count; i++) {
+    Token *t = &tokens[i];
+    if (!is_word(t, "page") || t[1].kind != '.' || (t[2].kind != T_NAME && t[2].kind != T_KEYWORD)) continue;
+    int before = i ? tokens[i - 1].kind : T_NEWLINE;
+    if (before != T_NEWLINE && before != '{' && before != '}') continue;
+    bool head = is_word(&t[2], "head"), body = is_word(&t[2], "body");
+    if ((head || body) && t[3].kind == '{') {
+      int level = 0, end = i + 3;
+      for (; end < token_count; end++) if (tokens[end].kind == '{') level++; else if (tokens[end].kind == '}' && !--level) break;
+      if (end == token_count) fatal_at(t[3].loc, "Add } where this part ends.", "This `{` has no matching `}`");
+      t[0].kind = t[1].kind = t[2].kind = t[3].kind = tokens[end].kind = T_NEWLINE;
+      continue;
+    }
+    if (body && t[3].kind == '(') { t[0].kind = t[1].kind = T_NEWLINE, t[2].text = "raw"; continue; }
+    if (head) fatal_at(t[2].loc, "Write it like: page.head { title(\"Home\") }", "`page.head` needs { }");
+    if (is_word(&t[2], "meta") && t[3].kind == '.' && i + 5 < token_count && t[4].text && t[5].kind == '(') {
+      const char *name = t[4].text;
+      Loc loc = t[4].loc;
+      bool ready = !strcmp(name, "image");
+      for (int k = 0; k < 7; k++) ready |= !strcmp(name, same[k]);
+      if (ready) {
+        t[0].kind = t[1].kind = t[2].kind = t[3].kind = T_NEWLINE;
+        if (!strcmp(name, "image")) t[4].text = "shareImage";
+        continue;
+      }
+      StrPart *part = mem(sizeof *part);
+      part->text = meta_name(name);
+      t[0].kind = t[1].kind = T_NEWLINE;
+      t[3] = t[5];
+      t[4] = (Token){.kind = T_STRING, .loc = loc, .parts = part, .part_count = 1};
+      t[5].kind = ',', t[5].text = NULL;
+      continue;
+    }
+    if (is_word(&t[2], "link")) t[2].text = "headLink";
+    bool known = false;
+    for (size_t k = 0; k < sizeof same / sizeof *same; k++) known |= is_word(&t[2], same[k]);
+    if (!known) fatal_at(t[2].loc, PAGE_HELP, "`page` has nothing called `%s`", t[2].text);
+    if (t[3].kind != '(') fatal_at(t[2].loc, "Write it like: page.meta(\"author\", \"Sara\"), or: page.meta.author(\"Sara\")", "`page.%s` needs ( )", t[2].text);
+    t[0].kind = t[1].kind = T_NEWLINE;
+  }
+}
+
+#define APP_HELP "It has: spa, start, port, host, name, about, siteUrl, logs, aiAgents, maxBodyMb, maxSeconds, trustedProxy, httpsCert, httpsKey, httpPort and http2."
+
+// One setting: the value after `app.port(` or `app.start(port:`. The name is that of the setting in .env.
+static void parse_app_setting(const Token *name) {
+  static const struct { const char *name, *setting; char type; } all[] = {
+    {"port", "PORT", 'i'}, {"host", "HOST", 's'}, {"name", "APP_NAME", 's'}, {"about", "APP_ABOUT", 's'}, {"siteUrl", "SITE_URL", 's'},
+    {"logs", "LOG_REQUESTS", 'b'}, {"aiAgents", "AI_AGENTS", 'b'}, {"maxBodyMb", "MAX_BODY_MB", 'i'}, {"maxSeconds", "MAX_SECONDS", 'i'}, {"trustedProxy", "TRUSTED_PROXY", 's'},
+    {"httpsCert", "HTTPS_CERT", 's'}, {"httpsKey", "HTTPS_KEY", 's'}, {"httpPort", "HTTP_PORT", 'i'}, {"http2", "HTTP2", 'b'},
+  };
+  if (!strcmp(name->text, "spa") || !strcmp(name->text, "singlePage")) { // the compiler must know this one
+    bool on = !is_word(peek(), "false");
+    if (is_word(peek(), "true") || !on) next();
+    else if (!is(')')) fatal_at(name->loc, "Write it like: app.spa()", "`%s` can only be true or false", name->text);
+    program->single_page = on;
+    return;
+  }
+  size_t at = 0, count = sizeof all / sizeof *all;
+  while (at < count && strcmp(all[at].name, name->text)) at++;
+  if (at == count) fatal_at(name->loc, APP_HELP, "`app` has nothing called `%s`", name->text);
+  const char *example = all[at].type == 'b' ? "true" : all[at].type == 's' ? "\"...\"" : !strcmp(name->text, "port") ? "3000" : "80";
+  if (is(')') || is(',')) fatal_at(name->loc, text_format("Write it like: app.%s(%s)", name->text, example), "`%s` needs a value", name->text);
+  for (int i = 0; i < program->app_count; i++)
+    if (!strcmp(program->app[i].name, all[at].setting)) fatal_at(name->loc, "Keep only one of them.", "`%s` was already chosen", name->text);
+  Type *type = all[at].type == 'b' ? &type_bool : all[at].type == 'i' && is(T_INT) ? &type_int : optional_of(&type_string); // env("PORT") is text
+  program->app[program->app_count].loc = name->loc;
+  program->app[program->app_count].name = all[at].setting;
+  program->app[program->app_count++].value = parse_default(name, type);
+}
+
+// app.port(3000), app.spa(), or many at once: app.start(port: 3000, spa: true)
+static void parse_app(void) {
+  next(), next();
+  Token *name = next();
+  Loc open = next()->loc;
+  uses_web = true;
+  skip_newlines();
+  if (strcmp(name->text, "start")) parse_app_setting(name), skip_newlines();
+  else for (; !is(')'); skip_newlines()) {
+    Token *one = peek();
+    if (!is(T_NAME) || peek_after()->kind != ':') fatal_at(one->loc, APP_HELP, "Write each setting of `app.start` with its name, like: app.start(port: 3000, spa: true)");
+    next(), next();
+    skip_newlines();
+    parse_app_setting(one);
+    skip_newlines();
+    if (!take(',')) break;
+  }
+  expect_close(')', "`)`", open);
+}
+
 // translate "ur" { "Welcome" => "..." }
 static void parse_translate(void) {
   static const char *const help = "Write it like: translate \"ur\" { \"Welcome\" => \"...\" }";
@@ -2243,6 +2401,7 @@ static void parse_file(void) {
   if (!file) loose = NULL, loose_cap = 0;
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
+  simplify_page_words();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
@@ -2265,7 +2424,7 @@ static void parse_file(void) {
       next();
       t = peek();
       bool can = is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_word(t, "view") && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
-      if (!can) fatal_at(t->loc, is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+      if (!can) fatal_at(t->loc, is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
     if (in_package(file)) check_package_part(t);
@@ -2309,15 +2468,17 @@ static void parse_file(void) {
     else if (is_word(t, "table") && after == T_NAME) LIST_ADD(p->tables, p->table_count, p->table_cap, parse_table());
     else if (is_word(t, "style") && after == T_NAME) LIST_ADD(p->styles, p->style_count, p->style_cap, parse_style());
     else if (is_word(t, "theme") && after == '{') parse_theme();
+    else if (after == T_NAME && (is_word(t, "state") || ((is_word(t, "saved") || is_word(t, "page")) && is_word(peek_after(), "state") && tokens[now + 2].kind == T_NAME))) {
+      int kind = is_word(t, "saved") ? SHARED_SAVED : is_word(t, "page") ? SHARED_PAGE : SHARED_ALL;
+      if (kind != SHARED_ALL) next();
+      Node *n = parse_let();
+      n->shared = (char)kind;
+      LIST_ADD(p->shared, p->shared_count, p->shared_cap, n);
+    }
     else if (is_word(t, "translate") && after == T_STRING) parse_translate();
     else if (is_word(t, "db") && after == '.' && is_word(&tokens[now + 2], "connect") && tokens[now + 3].kind == '(') parse_connect();
     else if (is_word(t, "offline") && after == T_STRING) parse_offline();
-    else if (is_word(t, "app") && after == '.' && is_word(&tokens[now + 2], "singlePage")) { // app.singlePage()
-      next(), next(), next();
-      if (!is('(') || peek_after()->kind != ')') fatal_at(t->loc, "Write it like: app.singlePage()", "`app.singlePage` is not used correctly");
-      next(), next();
-      p->single_page = true;
-    }
+    else if (is_word(t, "app") && after == '.' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == '(' && !has_own_app()) parse_app();
     else if ((is_word(t, "sitemap") && after == '{') || (is_word(t, "layout") && after == '(' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == ':'))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
     else if ((is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
@@ -2358,6 +2519,35 @@ static void parse_file(void) {
   }
 }
 
+// ---------- State that all pages and views can use ----------
+
+static bool uses_name(const Node *n, const char *name) {
+  if (!n) return false;
+  if (n->kind == N_NAME && !strcmp(n->name, name)) return true;
+  if (uses_name(n->a, name) || uses_name(n->b, name) || uses_name(n->c, name) || uses_name(n->by, name)) return true;
+  for (int i = 0; i < n->item_count; i++) if (uses_name(n->items[i], name)) return true;
+  for (int i = 0; i < n->arg_count; i++) if (uses_name(n->args[i].value, name)) return true;
+  for (int i = 0; i < n->arm_count; i++) {
+    const Arm *arm = &n->arms[i];
+    if (uses_name(arm->test, name) || uses_name(arm->guard, name) || uses_name(arm->body, name)) return true;
+    for (int k = 0; k < arm->value_count; k++) if (uses_name(arm->values[k], name)) return true;
+  }
+  return n->fn && uses_name(n->fn->body, name);
+}
+
+// A page or view gets its own line `state cart = ...` for each one that it uses. In the browser they are all the same value.
+static void add_shared(Fn *fn) {
+  if (!fn->body) return;
+  Node **items = NULL;
+  int count = 0, cap = 0;
+  for (int i = 0; i < program->shared_count; i++)
+    if (uses_name(fn->body, program->shared[i]->name)) LIST_ADD(items, count, cap, copy_node(program->shared[i], NULL));
+  if (!count) return;
+  for (int i = 0; i < fn->body->item_count; i++) LIST_ADD(items, count, cap, fn->body->items[i]);
+  fn->body->items = items;
+  fn->body->item_count = count;
+}
+
 Program *parse(void) {
   Program *p = program = mem(sizeof *p);
   types_start();
@@ -2368,6 +2558,11 @@ Program *parse(void) {
   pending_count = pending_cap = taken_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
   for (file = 0; file < file_count; file++) parse_file();
+  for (int i = 0; i < p->shared_count; i++)
+    for (int k = 0; k < i; k++)
+      if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);
+  for (int i = 0; i < p->route_count; i++) if (p->routes[i]->fn->is_page) add_shared(p->routes[i]->fn);
+  for (int i = 0; i < p->view_count; i++) add_shared(p->views[i]);
   stream_is_class(p);
   for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
   for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;
