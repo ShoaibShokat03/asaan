@@ -23,7 +23,9 @@ one() {
   base=$log/$kind-$name
   command=run
   case $kind in checks) command=test ;; warnings) command=check ;; esac
-  limit 120 build/asaan "$command" "$file" >"$base.stdout" 2>"$base.stderr" </dev/null
+  most=120
+  [ $kind = crashes ] && most=400 # a program that goes as deep as it can needs long on an old Mac
+  limit $most build/asaan "$command" "$file" >"$base.stdout" 2>"$base.stderr" </dev/null
   code=$?
   case $kind in
     run | samples | checks)
@@ -105,7 +107,7 @@ for group; do
     parts) # programs in C that test one part of the runtime
       ASAAN_CC=${ASAAN_CC:-$(command -v cc)}
       # The code for smaller answers, with several settings: they show which one makes a wrong program.
-      for how in "-O0" "-O1" "-O2" "-O2 -DAN_GZIP_AS_IT_IS" "-O1 -DAN_GZIP_AS_IT_IS" "-O2 -DAN_GZIP_AS_IT_IS -fno-tree-vectorize" "-O2 -DAN_GZIP_AS_IT_IS -fno-strict-aliasing" "-O2 -DAN_GZIP_AS_IT_IS -fno-schedule-insns -fno-schedule-insns2" "-O2 -DAN_GZIP_AS_IT_IS -fno-tree-pre" "-O2 -DAN_GZIP_AS_IT_IS -fno-ivopts"; do
+      for how in "-O0" "-O1" "-O2" "-O2 -DAN_GZIP_AS_IT_IS" "-O1 -DAN_GZIP_AS_IT_IS" "-O2 -DAN_GZIP_AS_IT_IS -fno-tree-vectorize" "-O2 -DAN_GZIP_AS_IT_IS -fno-strict-aliasing" "-O2 -DAN_GZIP_AS_IT_IS -fno-schedule-insns -fno-schedule-insns2" "-O2 -DAN_GZIP_AS_IT_IS -fno-tree-pre" "-O2 -DAN_GZIP_AS_IT_IS -fno-ivopts" "-O2 -DAN_GZIP_AS_IT_IS -DAN_GZIP_PLAIN_CODES"; do
         # shellcheck disable=SC2086
         "$ASAAN_CC" -std=gnu11 -fsigned-char $how -o build/test-log/gzip_test tests/http/gzip_test.c >"$log/gzip.txt" 2>&1 && limit 100 build/test-log/gzip_test >"$log/gzip.txt" 2>&1 </dev/null
         code=$?

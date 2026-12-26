@@ -1098,7 +1098,7 @@ static void an_put(an_buf *b, const char *s, int64_t len) {
     b->cap = (b->len + len) * 2 + 16;
     b->data = an_grow(b->data, (size_t)b->cap, 1);
   }
-  memcpy(b->data + b->len, s, (size_t)len);
+  if (len) memcpy(b->data + b->len, s, (size_t)len); // of nothing, `s` can be NULL
   b->len += len;
 }
 

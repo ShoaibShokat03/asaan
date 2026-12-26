@@ -6,11 +6,12 @@
 #include <stdint.h>
 #include <string.h>
 
-// gcc 13 for ARM made a program from this whose answers no browser could read, with -O2. The reason is not found yet, and other compilers are fine.
+// gcc 13 for ARM made a program from this whose answers no browser could read, with -O1 and -O2: all codes were 0.
+// Without optimizing it is right, only slower. Other compilers are fine.
 // The test tests/http/gzip_test.c looks at both ways.
 #if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14 && defined(__OPTIMIZE__) && !defined(AN_GZIP_AS_IT_IS)
 #pragma GCC push_options
-#pragma GCC optimize("O1")
+#pragma GCC optimize("O0")
 #define AN_GZIP_CAREFUL
 #endif
 
@@ -44,6 +45,9 @@ static void an_gzip_put(an_gzip *z, uint32_t value, int count) { // count <= 16
 static void an_gzip_align(an_gzip *z) { if (z->bit_count) an_gzip_put(z, 0, 8 - z->bit_count); }
 
 // The codes that belong to these sizes. Deflate writes them with the first bit last.
+#ifdef AN_GZIP_PLAIN_CODES // only for the test: is it enough to leave this one as it is?
+__attribute__((noinline, optimize("O0")))
+#endif
 static void an_gzip_make_codes(an_gzip_codes *c, int count) {
   int many[17] = {0}, next[17] = {0};
   for (int i = 0; i < count; i++) many[c->size[i]]++;

@@ -114,7 +114,8 @@ await part("certificates", async () => {
 });
 
 await part("pfx", async () => {
-  const openssl = ["openssl", "C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe"].find((n) => spawnSync(n, ["version"]).status === 0);
+  // The one of macOS itself is another program, and makes files in an old way.
+  const openssl = ["/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl", "openssl", "C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe"].find((n) => spawnSync(n, ["version"]).status === 0);
   if (!openssl) return console.log("https: no openssl here, so .pfx files are not tested");
   const make = (kind, ...more) => spawnSync(openssl, ["pkcs12", "-export", "-in", `${folder}/${kind}.pem`, "-inkey", `${folder}/${kind}.key`, "-out", `${folder}/${kind}.pfx`, "-passout", "pass:abc", ...more]);
   make("ec");
