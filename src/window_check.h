@@ -114,6 +114,14 @@ static void check_windows(Mode mode) {
   Program *p = program;
   if (!p->window_count) return;
   Fn *first = NULL, *main = find_fn("main");
+  if (p->app_icon) {
+    size_t n = strlen(p->app_icon);
+    const char *end = n > 4 ? p->app_icon + n - 4 : "";
+    here = file_of(p->app_icon_loc.pos);
+    if (strcasecmp(end, ".png") && strcasecmp(end, ".ico") && strcasecmp(end, ".jpg")) error_at(p->app_icon_loc, "Best is a square .png picture of 256 x 256, like: app.icon(\"logo.png\")", "An icon is a png, jpg or ico file");
+    else if (strchr(p->app_icon, ':') || *p->app_icon == '/' || *p->app_icon == '\\') error_at(p->app_icon_loc, "Put it beside your program, and write: app.icon(\"logo.png\")", "The name of a picture starts at the folder of your program");
+    else if (!file_exists(text_format("%s%s", main_folder ? main_folder : "", p->app_icon))) error_at(p->app_icon_loc, "The name starts at the folder of your main file, like: app.icon(\"pictures/logo.png\")", "There is no picture `%s`", p->app_icon);
+  }
   for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window && !strcmp(p->views[i]->name, "Main")) first = p->views[i];
   for (int i = 0; i < p->window_count; i++) {
     here = file_of(p->windows[i]->loc.pos);

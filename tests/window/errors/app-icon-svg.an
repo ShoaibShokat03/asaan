@@ -1,0 +1,3 @@
+// expect: An icon is a png, jpg or ico file
+app.icon("logo.svg")
+window Main() { text("a") }

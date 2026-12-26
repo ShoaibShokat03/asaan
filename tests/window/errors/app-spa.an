@@ -1,0 +1,3 @@
+// expect: This setting of `app` is only for websites
+app.spa()
+window Main() { text("a") }

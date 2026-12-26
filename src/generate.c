@@ -2155,7 +2155,7 @@ static void start_program(bool is_test) {
   }
   if (shrinks_uploads) EMIT("an_web_shrink = an_image_shrink;\n");
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
-  for (int i = 0; i < program->app_count && !is_test; i++) { // app.port(3000)
+  for (int i = 0; i < program->app_count && !is_test && !program->window_count; i++) { // app.port(3000)
     const Default *d = program->app[i].value;
     EMIT("an_app_set(\"%s\", ", program->app[i].name);
     if (d->type == &type_bool) EMIT("an_from_c(d%d() ? \"on\" : \"off\"));\n", d->id);
@@ -2204,7 +2204,7 @@ static void end_program(void) {
   if (uses_parallel) EMIT("an_parallel_end();\n");
   if (uses_login) EMIT("an_login_end();\n");
   if (program->uses_db) EMIT("an_data_end();\n");
-  if (program->app_count) EMIT("an_app_end();\n");
+  if (program->app_count && !program->window_count) EMIT("an_app_end();\n");
   if (program->uses_env || uses_web) EMIT("an_env_end();\n");
 }
 

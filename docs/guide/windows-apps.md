@@ -254,9 +254,38 @@ window Change(settings: Settings) {
 - Each window has its own `state`. To share something, make a class with `var` fields and give the object to the other window.
 - `await message("...")` shows a text. `await confirm("...")` asks yes or no.
 
+## Your own icon, name and version
+
+```js
+app.name("Sara's Shop")
+app.version("1.0.0")
+app.icon("logo.png")
+app.maker("Sara Khan")
+
+window Main() { heading("Welcome") }
+```
+
+- The icon is a png, jpg or ico file beside your program. Best is a square png of 256 x 256. Asaan makes the small sizes itself.
+- A version has 1 to 4 numbers with points between them. Without it, the version is 1.0.0.
+- All four are fixed texts. Windows shows them in the properties of the file, in the task manager, and in its list of apps.
+
+## A setup for other people
+
+```text
+asaan build shop.an --installer
+```
+
+This makes `shop.exe` and `shop-setup.exe`. Give people only the setup. It puts the program in the start menu, on the desktop when they want it, and in the list of apps of Windows. There they can remove it again. It needs no administrator.
+
+- **A new version:** write a higher number in `app.version`, make the setup again, and give it to people. It replaces the old program. When the program is open, the setup asks to close it first.
+- **Keep the same `app.name`, and the same name of the `.exe`.** With another `app.name`, Windows sees another app.
+- The program starts in its own folder. So `file.write("notes.txt")` and the database write there. These files stay after an update, and also when people remove the program.
+- Pictures are in the program. Other files, such as `.env`, are not in the setup.
+- For many computers: `shop-setup.exe /quiet` installs without a window. Add `/desktop` for the desktop too.
+
 ## Good to know
 
 - **The code of a window runs again after each change.** Only what is different changes on the screen. So keep things in `state`, because a `let` is made again each time.
-- **Not possible yet:** sorting a table with a click, colors, a dark look, your own icon, timers, and an installer.
+- **Not possible yet:** sorting a table with a click, colors, a dark look, and timers.
 - **A program is a website or a Windows app, not both.** What both need can be in files that they [import](imports.md).
-- Windows shows a warning when people download a program that is not signed. A certificate for that costs money.
+- Windows shows a warning when people download a program or a setup that is not signed. A certificate for that costs money.

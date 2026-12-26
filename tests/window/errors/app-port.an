@@ -1,0 +1,3 @@
+// expect: This setting of `app` is only for websites
+app.port(3000)
+window Main() { text("a") }

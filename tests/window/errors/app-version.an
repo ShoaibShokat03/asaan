@@ -1,0 +1,3 @@
+// expect: A version has 1 to 4 numbers with points between them
+app.version("1.0-beta")
+window Main() { text("a") }

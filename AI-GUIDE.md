@@ -186,5 +186,6 @@ window About(name: string) {
 - Clicks use files, `db` and `http` directly. A failing `try` shows its message. `if await confirm("Sure?") { }` asks.
 - The code runs again after each change, so keep objects in `state`, not in `let`. `state`, `computed`, `load` and `fn` come first.
 - Share values between windows with an object that has `var` fields.
+- `app.name("My shop")`, `app.version("1.0.0")`, `app.icon("logo.png")`, `app.maker("Sara")`: fixed texts, at the top of the file. `asaan build shop.an --installer` also makes a setup.
 
 Check the result with `asaan check file.an`. The errors say how to fix each mistake.

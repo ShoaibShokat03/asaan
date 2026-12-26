@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], parallel_text[], window_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -693,18 +693,11 @@ static void c_home(Buf *code) {
 
 #ifdef _WIN32
 // Says to Windows: this program wants the modern controls, and draws sharp letters on every screen.
-static bool add_picture(HANDLE file, int number, const char *name) {
-  FILE *f = open_file(text_format("%s%s", main_folder, name), "rb");
-  if (!f) stop("Cannot read the picture ", name);
-  Buf data = {0};
-  char some[8192];
-  for (size_t n; (n = fread(some, 1, sizeof some, f));) buf_add(&data, some, n);
-  fclose(f);
-  return data.len && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(10), MAKEINTRESOURCEW(number), 0, data.data, (DWORD)data.len);
-}
+static bool copy_program(const char *from, const char *to);
+#include "window_app.h"
 
-// Also puts the pictures of the program into it.
-static bool add_manifest(const char *exe) {
+// Puts the data that Windows wants into a program with windows, its pictures too. A setup also gets the app and the uninstaller.
+static bool finish_program(const char *exe, const char *exe_name, const char *about, bool pictures, const char *app, const char *remover) {
   static const char manifest[] =
     "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>"
     "<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>"
@@ -718,7 +711,15 @@ static bool add_manifest(const char *exe) {
   for (int i = 0; i < 20; i++) { // a virus scanner can hold a new file for a moment
     HANDLE file = BeginUpdateResourceW(wide(exe), TRUE);
     bool ok = file && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(24), MAKEINTRESOURCEW(1), 0, (void *)manifest, sizeof manifest - 1);
-    for (int k = 0; ok && k < last_program->picture_count; k++) ok = add_picture(file, 100 + k, last_program->pictures[k]);
+    bool unreadable = false;
+    ok = ok && put_version(file, exe_name, about) && put_icon(file, &unreadable);
+    for (int k = 0; ok && pictures && k < last_program->picture_count; k++) {
+      const char *name = last_program->pictures[k];
+      ok = put_file(file, 100 + k, text_format("%s%s", main_folder, name));
+      if (!ok) stop("Cannot read the picture ", name);
+    }
+    if (app) ok = ok && put_file(file, 200, app) && put_file(file, 201, remover);
+    if (unreadable) stop("Windows cannot read this picture for the icon: ", last_program->app_icon);
     if (file && EndUpdateResourceW(file, !ok) && ok) return true;
     Sleep(50);
   }
@@ -726,6 +727,7 @@ static bool add_manifest(const char *exe) {
 }
 #endif
 
+static const char *program_name = "program" EXE; // the last part of the name of the finished program
 static int public_count; // files from the folder `public` in the program
 
 // Makes program.exe inside `folder`.
@@ -802,7 +804,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   if (result) stop("This is a mistake in the " LANG " compiler, not in your program. The C code is kept in ", c_path);
   remove_file(c_path);
 #ifdef _WIN32
-  if (uses_window && !add_manifest(text_format("%s/program" EXE, folder))) stop("Windows does not let me finish the program in ", folder);
+  if (uses_window && !finish_program(text_format("%s/program" EXE, folder), program_name, app_title(program_name), true, NULL, NULL)) stop("Windows does not let me finish the program in ", folder);
 #endif
 }
 
@@ -849,6 +851,7 @@ static int usage(void) {
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
+       "  " LANG " build file" LANG_EXT " --installer  Also make a setup for a program with windows\n"
        "  " LANG " add github.com/user/shop  Get a package. Or a folder: add ../shop. Also: remove, update, packages\n"
        "  " LANG " install                   Get all packages that are written in asaan.json\n"
        "  " LANG " show-c file" LANG_EXT "            Show the C code that is made\n"
@@ -883,6 +886,12 @@ int main(int argc, char **argv) {
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
   int given = is_run && !wait ? argc - 3 : 0;
+  bool with_setup = false;
+  for (int i = 3; is_build && i < argc; i++)
+    if (!strcmp(argv[i], "--installer")) {
+      with_setup = true;
+      for (argc--; i < argc; i++) argv[i] = argv[i + 1];
+    }
   if (is_build && argc == 5 && !strcmp(argv[3], "-o")) output = argv[4];
   else if (argc != 3 && !wait && !given) return usage();
 
@@ -903,16 +912,32 @@ int main(int argc, char **argv) {
 #ifndef _WIN32
   if (uses_window) stop("A program with `window` can only be made on Windows for now. `asaan check` works here", "");
 #endif
+  if (with_setup && !uses_window) stop("An installer is only for programs with `window`. Leave out --installer, and give people the finished program", "");
+  if (is_build) {
+    if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
+    size_t n = strlen(output);
+    if (n <= 4 || strcmp(output + n - 4, ".exe")) output = text_format("%s" EXE, output);
+    program_name = output;
+    for (const char *c = output; *c; c++) if (*c == '/' || *c == '\\' || *c == ':') program_name = c + 1;
+    if (with_setup && !strcasecmp(program_name, "uninstall.exe")) stop("The setup needs the name uninstall.exe itself. Give your program another name with -o", "");
+    for (int i = 0; with_setup && i < last_program->library_count; i++)
+      if (!last_program->libraries[i]->is_system && !last_program->libraries[i]->is_archive) stop("The setup cannot take this file with it yet: ", last_program->libraries[i]->name);
+  }
   const char *compiler = plain_name(find_c_compiler());
   const char *folder = new_temp_folder(), *exe = text_format("%s/program" EXE, folder);
   build(compiler, code.data, folder, is_build);
   int result = 0;
   if (is_build) {
-    if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
-    size_t n = strlen(output);
-    if (n <= 4 || strcmp(output + n - 4, ".exe")) output = text_format("%s" EXE, output);
-    if (copy_program(exe, output)) printf(public_count ? "Made %s, with %d file%s from the folder public\n" : "Made %s\n", output, public_count, public_count == 1 ? "" : "s"), tell_libraries();
-    else {
+    if (copy_program(exe, output)) {
+      printf(public_count ? "Made %s, with %d file%s from the folder public\n" : "Made %s\n", output, public_count, public_count == 1 ? "" : "s"), tell_libraries();
+#ifdef _WIN32
+      if (with_setup) {
+        const char *setup = text_format("%.*s-setup.exe", (int)strlen(output) - 4, output);
+        make_setup(compiler, exe, program_name, setup);
+        printf("Made %s. Give this file to people: it installs %s %s\n", setup, app_title(program_name), app_number());
+      }
+#endif
+    } else {
       fprintf(stderr, "Error: Cannot write the file %s\nCheck that the folder exists and that the program is not running.\n", output);
       result = 2;
     }

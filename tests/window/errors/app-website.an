@@ -1,0 +1,3 @@
+// expect: `app.version` is only for apps with `window`
+app.version("1.0")
+page "/" () allow public { heading("a") }

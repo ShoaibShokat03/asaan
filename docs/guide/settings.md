@@ -64,6 +64,8 @@ app.start(
 page "/" () allow public { heading("Home") }
 ```
 
+A [Windows app](windows-apps.md#your-own-icon-name-and-version) has only `app.name`, `app.version`, `app.icon` and `app.maker`.
+
 You do not need `app.start()`. The website starts by itself. It is only a short way to write many settings.
 
 | Write | It means | The same setting in `.env` |

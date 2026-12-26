@@ -1,4 +1,5 @@
 // Turns tokens into a program tree.
+#include <ctype.h>
 #include "packages.h"
 #include <string.h>
 
@@ -2340,7 +2341,29 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "It has: spa, start, port, host, name, about, siteUrl, logs, aiAgents, maxBodyMb, maxSeconds, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2."
+#define APP_HELP "It has: spa, start, port, host, name, about, siteUrl, logs, aiAgents, maxBodyMb, maxSeconds, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker."
+
+// app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
+static void parse_app_text(const Token *name, const char **place, const char *example) {
+  const char *help = text_format("Write it like: app.%s(\"%s\")", name->text, example);
+  if (*place) fatal_at(name->loc, "Keep only one of them.", "`%s` was already chosen", name->text);
+  const Token *t = next();
+  if (t->kind != T_STRING || t->part_count != 1 || !t->parts[0].text) fatal_at(t->loc, help, "`app.%s` needs a fixed text", name->text);
+  *place = t->parts[0].text;
+  if (!program->app_window_loc.len) program->app_window_loc = name->loc;
+  if (strcmp(name->text, "version")) return;
+  int parts = 0;
+  const char *c = *place;
+  for (bool more = true; more && parts < 5; parts++) {
+    int digits = 0;
+    long value = 0;
+    for (; isdigit((unsigned char)*c) && digits < 6; c++, digits++) value = value * 10 + (*c - '0');
+    if (!digits || value > 65535) { parts = 9; break; }
+    more = *c == '.';
+    c += more;
+  }
+  if (*c || parts > 4) fatal_at(t->loc, help, "A version has 1 to 4 numbers with points between them");
+}
 
 // One setting: the value after `app.port(` or `app.start(port:`. The name is that of the setting in .env.
 static void parse_app_setting(const Token *name) {
@@ -2353,9 +2376,13 @@ static void parse_app_setting(const Token *name) {
     bool on = !is_word(peek(), "false");
     if (is_word(peek(), "true") || !on) next();
     else if (!is(')')) fatal_at(name->loc, "Write it like: app.spa()", "`%s` can only be true or false", name->text);
-    program->single_page = on;
+    program->single_page = on, program->single_page_loc = name->loc;
     return;
   }
+  if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
+  if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
+  if (!strcmp(name->text, "icon")) return program->app_icon_loc = peek()->loc, parse_app_text(name, &program->app_icon, "logo.png");
+  if (!strcmp(name->text, "name") && is(T_STRING) && peek()->part_count == 1) program->app_title = peek()->parts[0].text; // for windows
   size_t at = 0, count = sizeof all / sizeof *all;
   while (at < count && strcmp(all[at].name, name->text)) at++;
   if (at == count) fatal_at(name->loc, APP_HELP, "`app` has nothing called `%s`", name->text);
@@ -2375,7 +2402,7 @@ static void parse_app(void) {
   next(), next();
   Token *name = next();
   Loc open = next()->loc;
-  uses_web = true;
+  program->has_app = true;
   skip_newlines();
   if (strcmp(name->text, "start")) parse_app_setting(name), skip_newlines();
   else for (; !is(')'); skip_newlines()) {
@@ -2747,7 +2774,13 @@ Program *parse(void) {
       if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);
   for (int i = 0; i < p->route_count; i++) if (p->routes[i]->fn->is_page) add_shared(p->routes[i]->fn);
   for (int i = 0; i < p->view_count; i++) add_shared(p->views[i]);
-  if (p->view_count && !p->window_count) uses_web = true;
+  if ((p->view_count || p->has_app) && !p->window_count) uses_web = true;
+  if (!p->window_count && p->app_window_loc.len) fatal_at(p->app_window_loc, "Leave it out. A website has its icon in the page: page.link(rel: \"icon\", href: \"/logo.png\")", "`app.%.*s` is only for apps with `window`", p->app_window_loc.len, source.text + p->app_window_loc.pos);
+  if (p->window_count && p->single_page_loc.len) fatal_at(p->single_page_loc, "Leave it out.", "This setting of `app` is only for websites");
+  for (int i = 0; p->window_count && i < p->app_count; i++) {
+    if (strcmp(p->app[i].name, "APP_NAME")) fatal_at(p->app[i].loc, "An app with windows has: app.name, app.version, app.icon and app.maker.", "This setting of `app` is only for websites");
+    if (!p->app_title) fatal_at(p->app[i].loc, "Write it like: app.name(\"My shop\")", "In an app with windows, `app.name` needs a fixed text");
+  }
   stream_is_class(p);
   for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
   for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;

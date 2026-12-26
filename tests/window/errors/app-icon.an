@@ -1,0 +1,3 @@
+// expect: There is no picture `nothing.png`
+app.icon("nothing.png")
+window Main() { text("a") }

@@ -1,0 +1,3 @@
+// expect: In an app with windows, `app.name` needs a fixed text
+app.name("a {1 + 1}")
+window Main() { text("a") }

@@ -1404,7 +1404,9 @@ static void an_win_open_now(an_win *w) {
   static ATOM class;
   if (!class) {
     WNDCLASSEXW c = {.cbSize = sizeof c, .lpfnWndProc = an_win_proc, .hInstance = GetModuleHandleW(NULL), .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW),
-                     .hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION), .hbrBackground = (HBRUSH)(COLOR_WINDOW + 1), .lpszClassName = L"AsaanWindow"};
+                     .hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1)), .hbrBackground = (HBRUSH)(COLOR_WINDOW + 1), .lpszClassName = L"AsaanWindow"};
+    if (!c.hIcon) c.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION);
+    else c.hIconSm = LoadImageW(c.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
     class = RegisterClassExW(&c);
   }
   w->window = CreateWindowExW(WS_EX_CONTROLPARENT, L"AsaanWindow", L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, NULL, NULL, GetModuleHandleW(NULL), NULL);

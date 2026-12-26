@@ -436,6 +436,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - Each opened window has its own `state`, `computed` and `load`, and its functions share them. `Details(note).open()` opens one, `close()` closes the one it is in.
 - The code of the window runs again after each change. So `let` cannot make an object there.
 - `state` changes only in events. After `await`, a `state` that can be null must be checked again.
+- `app.name`, `app.version`, `app.icon` and `app.maker` are fixed texts that go into the finished program. Other settings of `app` are only for websites.
+- `asaan build shop.an --installer` also makes a setup. It installs for one user, without an administrator, and removes only what it installed.
 - Clicks run in the same thread as all Asaan code. While one waits, the window and other clicks go on.
 - An error that nobody catches in an event is shown to the person. A mistake, such as a wrong position in a list, ends the program with a message.
 

@@ -4,6 +4,7 @@
 import { execFile } from "child_process"
 import fs from "fs"
 import path from "path"
+import { testSetup } from "./setup.mjs"
 const here = "tests/window", work = path.resolve("build/window-test"), asaan = path.resolve("build/asaan.exe")
 const only = process.argv.slice(2)
 fs.rmSync(work, { recursive: true, force: true })
@@ -20,6 +21,7 @@ const made = await run("gcc", ["-O1", "-w", "-o", driver, `${here}/driver.c`, "-
 if (made.code) { console.log(made.text); process.exit(1) }
 
 const jobs = []
+if (!only.length || only.includes("setup")) jobs.push(async () => say("setup", ...await testSetup({ run, asaan, driver, here, work })))
 for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
   const name = file.slice(0, -4)
   if (only.length && !only.includes(name)) continue

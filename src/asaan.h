@@ -632,6 +632,7 @@ bool is_html_tag(const char *name); // div, p, ... that can be written as div({c
 bool is_window_part(const char *name);
 #define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu."
 extern const char *main_folder;            // with a slash at the end, or empty
+bool file_exists(const char *path); // in main.c
 bool is_only_in_windows(const char *name); // list and divider. No website can use them
 int window_key(const char *keys);          // "Ctrl+S" as a number, or 0
 int find_screen_part(const char *name); // -1 when there is none
@@ -755,6 +756,9 @@ typedef struct {
   int database_count, database_cap;
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
+  bool has_app; // there is a line app.port(3000)
+  const char *app_title, *app_version, *app_icon, *app_maker; // fixed texts, for apps with windows. NULL: not given
+  Loc app_window_loc, app_icon_loc, single_page_loc; // the first: the first line that is only for windows
   Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
   int shared_count, shared_cap;
   struct { const char *name; Default *value; Loc loc; } app[20]; // app.port(3000) and others, with the name of the setting

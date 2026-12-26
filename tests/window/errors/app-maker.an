@@ -1,0 +1,3 @@
+// expect: `app.maker` needs a fixed text
+app.maker()
+window Main() { text("a") }

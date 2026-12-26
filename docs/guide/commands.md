@@ -15,6 +15,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |
+| `asaan build shop.an --installer` | Also makes [a setup](windows-apps.md#a-setup-for-other-people) for a program with windows |
 | `asaan show-c hello.an` | Shows the C code that Asaan makes. Only for people who are curious |
 | `asaan add github.com/user/shop` | Gets a [package](packages.md). Also: `asaan remove`, `install`, `update` and `packages` |
 | `asaan format hello.an` | Writes the code in one style |

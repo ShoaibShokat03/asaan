@@ -1,0 +1,27 @@
+// Its own name, icon and version, and a setup: see setup.mjs. It writes into the folder where it starts, and waits for a file.
+app.name("Asaan Probe & Co: رنگ")
+app.version("1.2.3")
+app.icon("flag.png")
+app.maker("Sara Khan")
+
+async fn work(): bool fails {
+  try await file.write("mine.txt", "from the app")
+  while !(await file.exists("stop.txt")) {
+    await sleep(50)
+  }
+  return true
+}
+
+window Main() {
+  load ready = work()
+  state asked = false
+  title("Probe")
+  text("hello")
+  if ready && !asked {
+    text("stop")
+    button("End", onClick: () => {
+      asked = true
+      close()
+    })
+  }
+}
