@@ -136,7 +136,7 @@ static const char *download(const char *url, size_t most, unsigned char **data, 
   return problem;
 }
 
-#else // Nobody has run this part yet.
+#else
 #include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>

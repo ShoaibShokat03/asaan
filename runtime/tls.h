@@ -16,7 +16,7 @@
 //   an_tls_two      was HTTP/2 chosen?
 //   an_tls_make     writes a certificate for this computer only, for trying
 //
-// Only TLS 1.2 and 1.3. The code here is for Windows (Schannel). It makes no cryptography of its own.
+// Only TLS 1.2 and 1.3. The code here is for Windows (Schannel); posix_tls.h is for Linux and macOS. It makes no cryptography of its own.
 //
 // The private key: Windows does the greeting in another process, and that one cannot use a key that is only in our
 // memory. So the key goes into the key store of the user under a name of its own, Schannel opens it, and it is removed
@@ -31,8 +31,13 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 
 #define AN_TLS_PATH 600
+#ifdef _WIN32
+typedef wchar_t an_tls_letter;
+#else
+typedef char an_tls_letter;
+#endif
 typedef struct {
-  wchar_t cert[AN_TLS_PATH], key[AN_TLS_PATH]; // key: can be empty when it is in the same file
+  an_tls_letter cert[AN_TLS_PATH], key[AN_TLS_PATH]; // key: can be empty when it is in the same file
   char password[200];                          // of a .pfx file, in UTF-8
   bool no_two;                                 // only HTTP/1.1
 } an_tls_files;
@@ -756,7 +761,7 @@ static bool an_tls_make(const wchar_t *cert_path, const wchar_t *key_path) {
   return ok;
 }
 #else
-#error "Put TLS for this system here"
+#include "posix_tls.h"
 #endif
 
 #pragma GCC diagnostic pop

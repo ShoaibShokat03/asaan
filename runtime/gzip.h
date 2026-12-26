@@ -6,6 +6,14 @@
 #include <stdint.h>
 #include <string.h>
 
+// gcc 13 for ARM made a program from this whose answers no browser could read, with -O2. The reason is not found yet, and other compilers are fine.
+// The test tests/http/gzip_test.c looks at both ways.
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14 && defined(__OPTIMIZE__) && !defined(AN_GZIP_AS_IT_IS)
+#pragma GCC push_options
+#pragma GCC optimize("O1")
+#define AN_GZIP_CAREFUL
+#endif
+
 enum { AN_GZIP_WINDOW = 32768, AN_GZIP_TOKENS = 32768, AN_GZIP_CHAIN = 32, AN_GZIP_FAR = 32768 - 300 };
 #define AN_GZIP_LEAST 1024
 #define AN_GZIP_MOST (4 << 20)
@@ -271,5 +279,8 @@ static int64_t an_gzip_run(an_gzip *z, const void *in, int64_t len, void *out, i
   an_gzip_put(z, (uint32_t)len & 0xFFFF, 16), an_gzip_put(z, (uint32_t)(len >> 16) & 0xFFFF, 16);
   return z->full ? 0 : z->at;
 }
+#ifdef AN_GZIP_CAREFUL
+#pragma GCC pop_options
+#endif
 
 #endif

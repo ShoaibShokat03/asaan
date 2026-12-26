@@ -51,6 +51,28 @@ static int an_net_write(an_net s, const char *from, int64_t len) {
 
 // Empty places have a number below 0, and poll skips those.
 static void an_net_poll(an_net_wait *list, int count, int ms) {
+#ifdef __APPLE__
+  // For a connection that waits for nothing, Linux and Windows still tell when it is broken. macOS says nothing then,
+  // so a visitor who has left would keep his program running. We ask ourselves, a few times each second.
+  static int64_t asked;
+  bool silent = false;
+  for (int i = 0; i < count; i++) silent |= list[i].fd >= 0 && !list[i].events;
+  if (silent) {
+    int64_t now = an_net_ms();
+    if (now - asked >= 200) {
+      asked = now;
+      for (int i = 0; i < count; i++) {
+        int problem = 0;
+        socklen_t size = sizeof problem;
+        if (list[i].fd < 0 || list[i].events || getsockopt(list[i].fd, SOL_SOCKET, SO_ERROR, &problem, &size) || !problem) continue;
+        for (int k = 0; k < count; k++) list[k].revents = 0;
+        list[i].revents = POLLERR; // the others are looked at in the next step
+        return;
+      }
+    }
+    if (ms > 200) ms = 200;
+  }
+#endif
   if (poll(list, (nfds_t)count, ms) >= 0) return;
   bool broken = errno != EINTR;
   for (int i = 0; i < count; i++) list[i].revents = 0;

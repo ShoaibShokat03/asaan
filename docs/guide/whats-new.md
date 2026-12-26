@@ -1,5 +1,11 @@
 # What is new
 
+## Asaan 0.8.6
+
+- Repaired: websites can be built on Linux and macOS again. Versions 0.6.0 to 0.8.5 could not do it. See [Linux and macOS](../linux.md) for what is tested there.
+- `https` inside Asaan (`HTTPS_CERT`, and `asaan dev --https`) is now also made for Linux and macOS, with OpenSSL 3. It is new there, so try it well.
+- On Windows, nothing changes in how your programs work.
+
 ## Asaan 0.8.5
 
 - Finished programs are faster: JSON about 4 times, and work with many small texts or objects about 1.8 times.

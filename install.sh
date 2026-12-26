@@ -32,7 +32,7 @@ else
     need "a C compiler. Asaan cannot work without it" "gcc libc6-dev" gcc -
   has libsqlite3.so.0 || need "SQLite, for websites that keep data" libsqlite3-0 sqlite-libs -
   has libssl.so.3 || has libssl.so.1.1 || need "OpenSSL, for logins, https and emails" libssl3 openssl-libs -
-  has libturbojpeg.so.0 || need "libjpeg-turbo, for jpg pictures" "$(apt-cache show libturbojpeg >/dev/null 2>&1 && echo libturbojpeg || echo libturbojpeg0)" turbojpeg -
+  has libturbojpeg.so.0 || need "libjpeg-turbo, for jpg pictures" "$(apt-cache policy libturbojpeg 2>/dev/null | grep -q 'Candidate: [0-9]' && echo libturbojpeg || echo libturbojpeg0)" turbojpeg -
   has libpng16.so.16 || need "libpng, for png pictures" libpng16-16 libpng -
 fi
 if [ -n "$missing" ]; then

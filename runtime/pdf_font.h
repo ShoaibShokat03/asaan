@@ -1016,20 +1016,26 @@ static const void *an_system_font_open(const char *name, int64_t *len) {
   *len = size.QuadPart;
   return data;
 }
-#else // Linux and others. Not tested yet
+#else // Linux and macOS
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+static const char *const an_system_fonts[][2] = {
+  {"Arial.ttf", "Arial Bold.ttf"}, {"Tahoma.ttf", "Tahoma Bold.ttf"}, {"Times New Roman.ttf", "Times New Roman Bold.ttf"}, {"Arial Unicode.ttf", NULL}, {"Apple Symbols.ttf", NULL}};
+#else
 static const char *const an_system_fonts[][2] = {
   {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"}, {"Arial.ttf", "Arial_Bold.ttf"}, {"DejaVuSans.ttf", "DejaVuSans-Bold.ttf"}, {"NotoSans-Regular.ttf", "NotoSans-Bold.ttf"},
   {"NotoNaskhArabic-Regular.ttf", "NotoNaskhArabic-Bold.ttf"}, {"NotoSansArabic-Regular.ttf", "NotoSansArabic-Bold.ttf"}, {"NotoSansHebrew-Regular.ttf", "NotoSansHebrew-Bold.ttf"},
   {"FreeSans.ttf", "FreeSansBold.ttf"}, {"DroidSansFallbackFull.ttf", NULL}, {"wqy-microhei.ttc", NULL}, {"NotoSansSymbols-Regular.ttf", "NotoSansSymbols-Bold.ttf"}, {"NotoSansSymbols2-Regular.ttf", NULL}};
+#endif
 
 static const void *an_system_font_open(const char *name, int64_t *len) {
   static const char *const folders[] = {"/usr/share/fonts/truetype/liberation", "/usr/share/fonts/truetype/liberation2", "/usr/share/fonts/truetype/msttcorefonts", "/usr/share/fonts/truetype/dejavu",
     "/usr/share/fonts/truetype/noto", "/usr/share/fonts/truetype/freefont", "/usr/share/fonts/truetype/droid", "/usr/share/fonts/truetype/wqy", "/usr/share/fonts/TTF", "/usr/share/fonts/noto",
-    "/usr/share/fonts/liberation", "/usr/share/fonts/liberation-sans", "/usr/share/fonts/dejavu", "/usr/share/fonts/dejavu-sans-fonts", "/usr/share/fonts/google-noto", "/usr/share/fonts", "/usr/local/share/fonts"};
+    "/usr/share/fonts/liberation", "/usr/share/fonts/liberation-sans", "/usr/share/fonts/dejavu", "/usr/share/fonts/dejavu-sans-fonts", "/usr/share/fonts/google-noto", "/usr/share/fonts", "/usr/local/share/fonts",
+    "/System/Library/Fonts/Supplemental", "/System/Library/Fonts", "/Library/Fonts"}; // these three are of macOS
   char path[300];
   for (size_t i = 0; i < sizeof folders / sizeof *folders; i++) {
     struct stat about;

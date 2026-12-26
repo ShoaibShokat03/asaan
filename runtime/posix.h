@@ -128,6 +128,18 @@ static void *an_library_open(const char *const *names) {
   return library;
 }
 
+// libssl of OpenSSL 3, which also brings libcrypto. NULL when it is not here.
+static void *an_ssl_library(void) {
+  static const char *const names[] = {
+#ifdef __APPLE__
+    "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib", "/usr/local/opt/openssl@3/lib/libssl.3.dylib", "/opt/local/libexec/openssl3/lib/libssl.3.dylib",
+#else
+    "libssl.so.3", "libssl.so.4", "libssl.so.1.1",
+#endif
+    NULL};
+  return an_library_open(names);
+}
+
 // ---------- Random bytes ----------
 
 static bool an_system_random(void *out, size_t len) {
@@ -162,7 +174,8 @@ static void an_start_stack(void) {
   struct rlimit limit;
 #ifdef __APPLE__
   an_main_stack_high = pthread_get_stackaddr_np(pthread_self());
-  an_main_stack_low = an_main_stack_high - pthread_get_stacksize_np(pthread_self());
+  size_t size = pthread_get_stacksize_np(pthread_self()); // macOS says 8 MB here, also when the linker has asked for more
+  an_main_stack_low = an_main_stack_high - (size > AN_MAIN_STACK ? size : AN_MAIN_STACK) - (1 << 20);
   (void)here, (void)limit;
 #else
   size_t size = AN_MAIN_STACK;

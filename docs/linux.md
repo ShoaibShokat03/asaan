@@ -3,11 +3,14 @@
 **This is new.** On Windows, Asaan has been tested much more. Try your program well before you put it on a real server.
 
 <!-- TEST STATE: write here which systems passed all tests, and on which day. -->
-State on 24 December 2026, before the last parts of 0.6.0 were added:
+State on 26 December 2026:
 
-- **Linux with Intel or AMD:** all tests passed, also a whole website with SQLite and logins, but not the tests of pictures.
-- **Linux with ARM, and macOS:** programs run, but some tests fail.
-- **Not possible yet:** `https` inside Asaan (`HTTPS_CERT`, and `asaan dev --https`). Use Caddy or nginx in front, as below.
+- **Versions 0.6.0 to 0.8.5 cannot build a website on Linux or macOS.** Version 0.8.6 can.
+- **Linux with Intel or AMD:** the website of Asaan was built and visited there, and all its pages were right. The tests in `test.sh` were not run
+  again since 0.6.0. Before that they passed, also a whole website with SQLite and logins, but not the tests of pictures.
+- **Linux with ARM, and macOS:** not tested again. Before 0.6.0, programs ran, but some tests failed.
+- **New, and not tested on these systems with this version:** `https` inside Asaan (`HTTPS_CERT`, and `asaan dev --https`). It uses OpenSSL 3.
+  For a real website, put Caddy or nginx in front, as below.
 - **Not possible yet:** MySQL or PostgreSQL on another computer, because that connection must be encrypted. On the same computer it needs nothing extra.
 - **Not tested:** packages (`asaan add`).
 
@@ -19,7 +22,7 @@ A 64-bit computer with Intel, AMD or ARM, and a C compiler. Some parts of Asaan 
 |---|---|---|---|
 | every program | `gcc libc6-dev` | `gcc` | `xcode-select --install` |
 | websites that keep data | `libsqlite3-0` | `sqlite-libs` | already there |
-| logins | `libssl3` | `openssl-libs` | already there |
+| logins, `https` inside Asaan | `libssl3` | `openssl-libs` | already there |
 | asking `https` addresses, emails | `libssl3` | `openssl-libs` | `openssl@3` |
 | pictures | `libturbojpeg libpng16-16` | `turbojpeg libpng` | `jpeg-turbo libpng` |
 
