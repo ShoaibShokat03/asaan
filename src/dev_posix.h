@@ -76,12 +76,26 @@ static uint64_t add_folder_state(uint64_t h, const char *folder, int depth) {
 static char *public_folder; // next to the main file
 static bool public_here;    // the main file is in the current folder
 
+static char **own_packages; // the folders where packages of this computer come from
+static int own_package_count;
+
+static void watch_own_packages(void) {
+  const char **list;
+  while (own_package_count) free(own_packages[--own_package_count]);
+  free(own_packages);
+  int count = local_package_folders(&list);
+  own_packages = malloc(sizeof *own_packages * (size_t)(count + 1));
+  if (!own_packages) stop("The computer is out of memory", "");
+  for (; own_package_count < count; own_package_count++) own_packages[own_package_count] = keep(list[own_package_count]);
+}
+
 static uint64_t state_of_files(void) {
   uint64_t h = 1;
   looked_at = 0;
   for (int i = 0; i < watched_count; i++) h = add_file_state(h, watched[i]);
   h = add_file_state(h, ".env");
   h = add_folder_state(h, public_folder, 0);
+  for (int i = 0; i < own_package_count; i++) h = add_folder_state(h, own_packages[i], 0);
   return public_here ? h : add_folder_state(h, "public", 0);
 }
 
@@ -213,6 +227,8 @@ static void build_again(int number) {
     fprintf(stderr, "The file %s is not there any more. Waiting for it.\n", main_path);
     return;
   }
+  watch_own_packages();
+  take_local_packages();
   read_from_disk = read_import;
   read_import = read_and_watch;
   bool ok = compile(main_path, text, len, MODE_PROGRAM, &code);

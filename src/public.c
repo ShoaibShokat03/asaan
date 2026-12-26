@@ -127,6 +127,7 @@ static const char *problem;
 static Item *items;
 static int item_count, item_cap;
 static uint64_t total;
+static const char *inside = ""; // packages/shop/ for the files of a package
 
 static bool copy_file(int in, FILE *out, Item *item) {
   static char part[65536];
@@ -156,7 +157,7 @@ static void add_folder(int folder, const char *name, FILE *out, int depth) {
       continue;
     }
     if (file >= 0 && !S_ISREG(info.st_mode)) { close(file); continue; }
-    Item item = {.path = path, .at = total};
+    Item item = {.path = text_format("%s%s", inside, path), .at = total};
     if (file < 0 || !copy_file(file, out, &item)) problem = text_format("The file public/%s cannot be read", path);
     else if (item.size > 100u << 20) problem = text_format("The file public/%s is too big. A file can have at most 100 MB", path);
     if (file >= 0) close(file);
@@ -177,20 +178,35 @@ static void put_text(Buf *b, const char *s) {
 
 const char *add_public(const char *main_folder, const char *pack, Buf *code, int *count) {
   *count = 0;
-  char *folder = realpath(text_format("%spublic", main_folder), NULL);
-  int all = folder ? open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1;
-  if (all < 0) return free(folder), NULL;
+  char *top = realpath(*main_folder ? main_folder : ".", NULL);
+  if (!top) return NULL;
+  const char *folder = text_format("%s/public", strcmp(top, "/") ? top : "");
+  free(top);
+  int all = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (all < 0 && !used_package_count) return NULL;
   if (!pack) {
-    buf_text(code, "\nstatic const char *an_public_folder = ");
+    // Set when the program starts: the variables belong to the runtime, which can be made already. See split.c.
+    buf_text(code, "\n__attribute__((constructor)) static void an_public_start(void) {\n  an_public_folder = ");
     put_text(code, folder);
-    buf_text(code, ";\n}\n");
-    return close(all), free(folder), NULL;
+    buf_format(code, ";\n}\nstatic const char *const an_public_package_list[] = {");
+    for (int i = 0; i < used_package_count; i++) buf_format(code, "\"%s\", ", used_packages[i]);
+    buf_format(code, "0};\n__attribute__((constructor)) static void an_public_start_packages(void) { an_public_packages = an_public_package_list; }\n");
+    if (all >= 0) close(all);
+    return NULL;
   }
-  free(folder);
   FILE *out = fopen(pack, "wb");
-  if (!out) return close(all), "The files of the folder public could not be copied";
+  if (!out) {
+    if (all >= 0) close(all);
+    return "The files of the folder public could not be copied";
+  }
   problem = NULL;
-  add_folder(all, "", out, 0);
+  if (all >= 0) add_folder(all, "", out, 0); // closes it
+  for (int i = 0; i < used_package_count && !problem; i++) { // a folder public in a package: /packages/shop/logo.png
+    inside = text_format("packages/%s/", used_packages[i]);
+    int own = open(text_format("%.*spackages/%s/public", (int)(strlen(folder) - strlen("public")), folder, used_packages[i]), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (own >= 0) add_folder(own, "", out, 0);
+  }
+  inside = "";
   if (fclose(out) && !problem) problem = "The files of the folder public could not be copied";
   if (problem || !item_count) return problem;
   qsort(items, (size_t)item_count, sizeof *items, compare);

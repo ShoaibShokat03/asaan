@@ -102,15 +102,18 @@ check('every runs once', ticks >= 3 && ticks <= 5, ticks)
 
 // A copy that ends by mistake starts again
 await wait(1500)
-process.kill(before[0]); await wait(3000)
+process.kill(before[0]); await wait(3000) // on Linux and macOS it is asked to end, on Windows it just ends
 const after = copies(s.program.pid)
 check('a lost copy starts again', after.length === 2 && !after.includes(before[0]) && s.wrong.includes('It starts again'), [before, after, s.wrong])
 found = await names(300)
 check('all three answer again', found.size === 3, found.size)
+process.kill(after[0], 'SIGKILL'); await wait(3000)
+const last = copies(s.program.pid)
+check('also after a hard end', last.length === 2 && !last.includes(after[0]), [after, last])
 
 check('stops', await stop(s) === 0, s.code + s.wrong)
 await wait(300)
-check('no copy is left', !after.some(runs), after)
+check('no copy is left', !last.some(runs), last)
 check('nothing is wrong', s.wrong.replace(/Copy \d of the website ended by mistake\. It starts again\s*/g, '').trim() === '', s.wrong)
 
 // When the first copy is killed, the others stop too

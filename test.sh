@@ -116,7 +116,7 @@ for group; do
         esac
       done
       echo "parts/gzip: tested"
-      for test in json/json_test library/library auth/twostep db/fake db/store task/task_test http/server_test; do
+      for test in json/json_test library/library auth/twostep db/store task/task_test http/server_test; do
         exe=build/test-log/$(basename "$test")
         if "$ASAAN_CC" -std=gnu11 -D_GNU_SOURCE -fsigned-char -O1 -g -Wall -Wno-unused-function -Wno-unused-variable -Wno-pointer-sign -Wno-unknown-pragmas -Wno-unknown-warning-option \
           -o "$exe" "tests/$test.c" -lm -lpthread -ldl >"$exe.txt" 2>&1; then

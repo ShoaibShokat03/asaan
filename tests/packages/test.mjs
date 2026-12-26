@@ -196,8 +196,8 @@ await evil('no main file', pack({ 'x.an': '' }), 'it has no file `bad.an`')
 await evil('a wrong asaan.json', pack({ ...ok, 'asaan.json': '{' }), 'not correct JSON')
 await evil('a harmful name', pack({ ...ok, 'asaan.json': json('../../x') }), 'no good name')
 await evil('a harmful main', pack({ ...ok, 'asaan.json': json('bad', { main: '../../x.an' }) }), 'is not an Asaan package')
-await evil('a folder of this computer', pack({ ...ok, 'asaan.json': json('bad', { packages: { x: { from: 'C:/secret', version: '1.0.0', sha256: '' } } }) }), 'from a folder of another computer')
-await evil('a network folder', pack({ ...ok, 'asaan.json': json('bad', { packages: { x: { from: '//evil/share', version: '1.0.0', sha256: '' } } }) }), 'not a correct address')
+await evil('a folder of this computer', pack({ ...ok, 'asaan.json': json('bad', { packages: { x: { from: 'C:/secret', version: '1.0.0', sha256: '' } } }) }), exe ? 'from a folder of another computer' : 'not a correct address') // C:/ is only a folder on Windows
+await evil('a network folder', pack({ ...ok, 'asaan.json': json('bad', { packages: { x: { from: '//evil/share', version: '1.0.0', sha256: '' } } }) }), exe ? 'not a correct address' : 'from a folder of another computer')
 for (let i = 0; i < 25; i++) { // random damage: any error is fine, but it must be an error or a good package
   const b = Buffer.from(gz(tar({ ...ok, 'a.txt': crypto.randomBytes(300).toString('hex') }))); for (let k = 0; k < 3; k++) b[10 + Math.floor(Math.random() * (b.length - 18))] ^= 1 << Math.floor(Math.random() * 8)
   repos['bad/bad'] = { 'v1.0.0': b }; const at = project(), r = await run(at, 'add', 'github.com/bad/bad@v1.0.0'); check('random damage', r.code === 1 && r.out.startsWith('Error: '), [r, b.toString('hex')])

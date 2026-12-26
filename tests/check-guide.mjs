@@ -9,7 +9,7 @@ const pages = ['GUIDE.md', 'AI-GUIDE.md', 'README.md', ...['docs/guide', 'docs/t
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r/g, '')
 const bare = t => t.replace(/^```.*?^```/gms, '')
 const anchors = t => [...bare(t).matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replace(/ /g, '-'))
-let bad = 0, count = 0; const later = [], jobs = []
+let bad = 0, count = 0, elsewhere = 0; const later = [], jobs = []
 const say = (page, line, text) => { bad++; console.log(`BAD ${page}, line ${line}: ${text}`) }
 for (const page of pages) {
   if (only && !page.match(only)) continue
@@ -41,6 +41,7 @@ async function worker() {
     if (!s.js) continue
     count++
     const r = await run(job.folder, s.file)
+    if (process.platform !== 'win32' && r.code && /on Windows for now$/.test(r.out.split('\n')[0].trim())) { elsewhere++; continue }
     if (s.later && r.code) { later[later.indexOf(`${job.page}, line ${s.line}`)] += `: ${r.out.split('\n')[0]}`; continue }
     if (s.later) { later[later.indexOf(`${job.page}, line ${s.line}`)] += ': passes now'; continue }
     if (s.warned) { if (clean(r.out) !== clean(s.warned)) say(job.page, s.line, `another text than the page says:\n${r.out.slice(0, 700)}`) }
@@ -50,5 +51,5 @@ async function worker() {
 }
 await Promise.all([worker(), worker()])
 if (list) fs.writeFileSync(list, later.join('\n') + '\n')
-console.log(`${count} programs checked, ${bad} bad, ${later.length} for later`)
+console.log(`${count} programs checked, ${bad} bad, ${later.length} for later${elsewhere ? `, ${elsewhere} only for Windows` : ''}`)
 process.exit(bad ? 1 : 0)

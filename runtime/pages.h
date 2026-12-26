@@ -106,7 +106,9 @@ static bool an_site_find(const char *path, an_site_file *f) {
   if (!an_public_folder) return false;
 #ifndef _WIN32
   struct stat info;
-  f->handle = an_file_for_visitors(an_public_folder, path, &info);
+  char own[4096];
+  const char *top = an_site_package(&path, own, sizeof own) ? own : an_public_folder;
+  f->handle = an_file_for_visitors(top, path, &info);
   if (f->handle == INVALID_HANDLE_VALUE) return false;
   f->size = info.st_size;
   snprintf(f->tag, sizeof f->tag, "\"%llx-%llx\"", (long long)f->size, (long long)an_file_changed(&info));

@@ -210,6 +210,7 @@ static const char *download(const char *url, size_t most, unsigned char **data, 
   if (child < 0 || waitpid(child, &result, 0) < 0) return "the program curl could not start";
   if (problem) return problem;
   if (WIFEXITED(result) && WEXITSTATUS(result) == 127) return "the program `curl` is needed. Install it first";
+  if (WIFEXITED(result) && WEXITSTATUS(result) == 18) return "the connection stopped in the middle";
   if (!WIFEXITED(result) || WEXITSTATUS(result) || *len < 3) return "the connection failed. Check your internet";
   *len -= 3;
   *status = atoi(text_copy((const char *)*data + *len, 3));

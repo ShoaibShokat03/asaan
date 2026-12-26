@@ -271,6 +271,7 @@ static void an_cores_watch(an_net door) { // only in the first copy
   int64_t now = an_net_ms();
   for (int k = 1; k < an_cores->count; k++) {
     if (an_cores_own.quick[k] >= 3 || an_cores_runs(k)) continue;
+    if (an_web_server->stopping) return; // Ctrl+C reaches all copies, and this one was only faster
     if (an_cores_own.started[k]) {
       an_cores_own.quick[k] = now - an_cores_own.started[k] < 5000 ? an_cores_own.quick[k] + 1 : 0;
       an_cores->bells[k] = 0, an_cores->open[k] = 0;
@@ -288,6 +289,7 @@ static bool an_cores_work(void *unused) {
   for (;;) {
     an_http_server *s = an_web_server;
     if (!s) return true;
+    if (an_core && s->stopping && an_http_signalled && !an_cores->stopping) return true; // `kill` for only this copy. The first starts it again
     if (s->stopping) an_cores->stopping = 1;
     if (an_cores->stopping || (an_core && !an_cores_first_runs())) { an_cores->stopping = 1; an_http_stop(s); return true; }
     an_cores->open[an_core] = s->count;
@@ -357,7 +359,7 @@ static void an_cores_go(an_http_server *s) {
 // After the last visit of this copy.
 static void an_cores_end(void) {
   if (!an_cores) return;
-  an_cores->stopping = 1;
+  if (!an_core || !an_http_signalled) an_cores->stopping = 1;
   for (int64_t until = an_net_ms() + 8000; !an_core && an_net_ms() < until;) {
     int left = 0;
     for (int k = 1; k < an_cores->count; k++) left += an_cores_runs(k);

@@ -1628,6 +1628,7 @@ static an_http_server *an_http_listen(const char *address, int port, const an_ht
 
 static an_lock an_http_console_lock;
 static an_http_server *an_http_console; // the server that Ctrl+C stops
+static volatile int an_http_signalled;  // `kill` on Linux and macOS, see cores.h
 
 // Also from another thread. Open requests get 5 seconds to finish; then they are cancelled.
 static void an_http_stop(an_http_server *s) {
@@ -1638,7 +1639,7 @@ static void an_http_stop(an_http_server *s) {
 #ifndef _WIN32
 // The same for `kill` and for closing the terminal. Only the main thread gets these, see an_thread_start.
 static void an_http_on_signal(int number) {
-  (void)number;
+  an_http_signalled = number;
   int code = errno;
   an_http_server *s = __atomic_load_n(&an_http_console, __ATOMIC_ACQUIRE);
   if (s) an_http_stop(s);
