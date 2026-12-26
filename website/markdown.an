@@ -1,0 +1,386 @@
+// Makes HTML from the Markdown files of the guide: headings, lists, tables, quotes, code, links, bold and italics.
+// Every letter goes through html"...", so nothing in a file can become a tag by accident.
+
+const github = "https://github.com/ShoaibShokat03/asaan"
+
+export class Part {
+  level: int
+  id: string
+  title: string
+  text: string // the plain words under this heading, for the search
+}
+
+export class Page {
+  title: string
+  body: html
+  parts: [Part]
+}
+
+// ---------- Addresses ----------
+
+// docs/guide/loops.md becomes /guide/loops. Null when the file is not a page of this website.
+export fn addressOf(path: string): string? {
+  if path == "docs/guide/README.md" { return "/guide" }
+  if path == "docs/tutorials/README.md" { return "/tutorials" }
+  if path == "docs/speed.md" { return "/speed" }
+  if path == "GUIDE.md" { return "/start" }
+  if !path.endsWith(".md") { return null }
+  let name = path.slice(0, path.length - 3)
+  if name.startsWith("docs/guide/") { return "/guide/{name.slice(11)}" }
+  if name.startsWith("docs/tutorials/") { return "/tutorials/{name.slice(15)}" }
+  if name.startsWith("docs/") { return "/more/{name.slice(5)}" }
+  if !name.contains("/") { return "/about/{name.lower()}" }
+  return null
+}
+
+// The file behind a link such as ../tutorials/9-logins.md, seen from the file `from`.
+fn pathOf(link: string, from: string): string {
+  var folders = from.split("/")
+  folders.remove(folders.length - 1)
+  for step in link.split("/") {
+    if step == ".." {
+      if folders.length > 0 { folders.remove(folders.length - 1) }
+    } else if step != "." && step != "" {
+      folders.add(step)
+    }
+  }
+  return folders.join("/")
+}
+
+export fn linkFrom(link: string, from: string): string {
+  if link.contains("://") || link.startsWith("#") { return link }
+  let parts = link.split("#")
+  let after = if parts.length > 1 { "#{parts[1]}" } else { "" }
+  let path = pathOf(parts[0], from: from)
+  let address = addressOf(path) ?? "{github}/blob/main/{path}"
+  return "{address}{after}"
+}
+
+// The same names as GitHub gives to its headings.
+fn anchorOf(title: string): string {
+  let short = title.lower().replace(" ", "-").replacePattern("[!-,./:-@\\[-^`\{-~]", "")
+  return if short == "" { "part" } else { short }
+}
+
+export fn plain(text: string): string {
+  return text.replacePattern("\\]\\([^)]*\\)", "").replacePattern("[`*\\[\\]\\\\]", "")
+}
+
+// ---------- Words inside a line ----------
+
+// The position of `mark` from `from` on, but not inside `code`. -1 when it is not there.
+fn endOf(letters: [string], from: int, mark: string): int {
+  let first = mark.slice(0, 1)
+  let second = mark.slice(1, 2)
+  var i = from
+  while i < letters.length {
+    let letter = letters[i]
+    if letter == "\\" {
+      i += 2
+      continue
+    }
+    if letter == first && (second == "" || (letters.get(i + 1) ?? "") == second) { return i }
+    if letter == "`" {
+      var end = i + 1
+      while end < letters.length && letters[end] != "`" { end += 1 }
+      if end < letters.length { i = end }
+    }
+    i += 1
+  }
+  return -1
+}
+
+export fn words(text: string, from: string): [html] {
+  let s = text.split("")
+  var out: [html] = []
+  var now: [string] = [] // plain letters that wait
+  var i = 0
+  while i < s.length {
+    let letter = s[i]
+    let next = s.get(i + 1) ?? ""
+    if letter == "\\" && next != "" && "\\`*_[]()|<>#-".contains(next) {
+      now.add(next)
+      i += 2
+      continue
+    }
+    if letter == "`" {
+      var ticks = 1
+      while (s.get(i + ticks) ?? "") == "`" { ticks += 1 }
+      let mark = "`".repeat(ticks)
+      var end = i + ticks
+      while end + ticks <= s.length && s.slice(end, end + ticks).join("") != mark { end += 1 }
+      if end + ticks <= s.length {
+        var code = s.slice(i + ticks, end).join("")
+        if ticks > 1 && code.length > 2 && code.startsWith(" ") && code.endsWith(" ") { code = code.slice(1, code.length - 1) }
+        out.add(html"{now.join("")}<code>{code}</code>")
+        now = []
+        i = end + ticks
+        continue
+      }
+    }
+    if letter == "*" {
+      let bold = next == "*"
+      let mark = if bold { "**" } else { "*" }
+      let start = i + mark.length
+      let end = if (s.get(start) ?? " ") == " " { -1 } else { endOf(s, from: start, mark: mark) }
+      if end > 0 {
+        let inside = words(s.slice(start, end).join(""), from: from)
+        out.add(if bold { html"{now.join("")}<strong>{inside}</strong>" } else { html"{now.join("")}<em>{inside}</em>" })
+        now = []
+        i = end + mark.length
+        continue
+      }
+    }
+    if letter == "[" {
+      let middle = endOf(s, from: i + 1, mark: "](")
+      let end = if middle < 0 { -1 } else { endOf(s, from: middle + 2, mark: ")") }
+      if end > 0 {
+        let to = linkFrom(s.slice(middle + 2, end).join(""), from: from)
+        let inside = words(s.slice(i + 1, middle).join(""), from: from)
+        out.add(html"{now.join("")}<a href='{to}'>{inside}</a>")
+        now = []
+        i = end + 1
+        continue
+      }
+    }
+    now.add(letter)
+    i += 1
+  }
+  if now.length > 0 { out.add(html"{now.join("")}") }
+  return out
+}
+
+// ---------- Code with colours ----------
+
+fn keywords(): Set<string> {
+  return Set("let var const if else for in while do return fn async await try catch fail fails match class interface enum error import export from table page api layout view group allow public user role state computed load watch timer server test expect true false null is with this static private secret break continue defer yield each step job every retry webhook socket type unsafe library handle as get saved optimistic translate offline package goTo foreach sitemap extends".split(" "))
+}
+
+export fn colours(code: string): [html] {
+  let s = code.split("")
+  let known = keywords()
+  var out: [html] = []
+  var now: [string] = []
+  var i = 0
+  while i < s.length {
+    let letter = s[i]
+    var end = i
+    var kind = ""
+    if letter == "/" && (s.get(i + 1) ?? "") == "/" {
+      kind = "c"
+      while end < s.length && s[end] != "\n" { end += 1 }
+    } else if letter == "\"" {
+      kind = "s"
+      let long = s.slice(i, i + 3).join("") == "\"\"\""
+      end = if long { i + 3 } else { i + 1 }
+      while end < s.length {
+        if s[end] == "\\" {
+          end += 2
+          continue
+        }
+        if long && s.slice(end, end + 3).join("") == "\"\"\"" {
+          end += 3
+          break
+        }
+        if !long && s[end] == "\{" {
+          // A text inside the brackets of a text, such as "{if a { "x" }}"
+          var depth = 0
+          while end < s.length && s[end] != "\n" {
+            if s[end] == "\{" { depth += 1 }
+            if s[end] == "}" { depth -= 1 }
+            end += 1
+            if depth == 0 { break }
+          }
+          continue
+        }
+        end += 1
+        if !long && (s[end - 1] == "\"" || s[end - 1] == "\n") { break }
+      }
+      end = math.min(end, s.length)
+    } else if letter.matches("[A-Za-z_]") {
+      while end < s.length && s[end].matches("\\w") { end += 1 }
+      let word = s.slice(i, end).join("")
+      let before = if i > 0 { s[i - 1] } else { "" }
+      if before != "." && known.has(word) {
+        kind = "k"
+      } else if letter.matches("[A-Z]") {
+        kind = "t"
+      } else {
+        now.add(word)
+      }
+    } else if letter.matches("\\d") {
+      kind = "n"
+      while end < s.length && s[end].matches("[\\w.]") && !(s[end] == "." && !(s.get(end + 1) ?? "").matches("\\d")) { end += 1 }
+    } else {
+      now.add(letter)
+      end = i + 1
+    }
+    if kind != "" {
+      out.add(html"{now.join("")}<span class='{kind}'>{s.slice(i, end).join("")}</span>")
+      now = []
+    }
+    i = end
+  }
+  out.add(html"{now.join("")}")
+  return out
+}
+
+// ---------- Blocks of lines ----------
+
+fn marginOf(line: string): int { return line.length - line.trimStart().length }
+
+// The width of `- ` or `12. ` with the spaces before it. 0 when the line is no item of a list.
+fn itemWidth(line: string): int {
+  let text = line.trimStart()
+  if text.startsWith("- ") { return marginOf(line) + 2 }
+  let dot = text.indexOf(". ") ?? 0
+  if dot < 1 || dot > 3 || text.slice(0, dot).toInt() == null { return 0 }
+  return marginOf(line) + dot + 2
+}
+fn isNumbered(line: string): bool { return !line.trimStart().startsWith("- ") }
+
+fn startsBlock(line: string): bool {
+  return line.trim() == "" || line.startsWith("#") || line.startsWith("|") || line.startsWith(">") || line.startsWith("```") || itemWidth(line) > 0
+}
+
+export fn cells(line: string): [string] {
+  let hidden = line.trim().replace("\\|", "\u{1}")
+  return hidden.slice(1, hidden.length - 1).split("|").map((cell) => cell.replace("\u{1}", "|").trim())
+}
+
+fn codeBox(info: string, code: string): html {
+  let kind = info.split(" ")[0]
+  let label = match kind {
+    "output" => "Result"
+    "error" => "Asaan says"
+    "check" => "asaan check says"
+    "tests" => "asaan test says"
+    "visit" => "In the browser"
+    else => ""
+  }
+  if label != "" {
+    let bad = if " {info} ".contains(" error ") { " bad" } else { "" }
+    return html"<figure class='box out{bad}'><figcaption>{label}</figcaption><pre>{code}</pre></figure>"
+  }
+  let parts = info.split(" ")
+  let name = if " {info} ".contains(" file ") { html"<figcaption class='name'>{parts[parts.length - 1]}</figcaption>" } else { html"" }
+  if kind != "js" { return html"<figure class='box'>{name}<pre>{code}</pre></figure>" }
+  return html"<figure class='box code'>{name}<pre>{colours(code)}</pre></figure>"
+}
+
+fn headingOf(level: int, title: string, from: string): html {
+  let id = anchorOf(plain(title))
+  let inside = words(title, from: from)
+  let mark = html"<a class='anchor' href='#{id}' aria-label='Link to this part'>#</a>"
+  return match level {
+    1 => html"<h1 id='{id}'>{inside}</h1>"
+    2 => html"<h2 id='{id}'>{inside}{mark}</h2>"
+    3 => html"<h3 id='{id}'>{inside}{mark}</h3>"
+    else => html"<h4 id='{id}'>{inside}{mark}</h4>"
+  }
+}
+
+fn blocks(lines: [string], from: string): [html] {
+  var out: [html] = []
+  var i = 0
+  while i < lines.length {
+    let line = lines[i]
+    if line.trim() == "" {
+      i += 1
+    } else if line.startsWith("```") {
+      var end = i + 1
+      while end < lines.length && !lines[end].startsWith("```") { end += 1 }
+      out.add(codeBox(line.slice(3), code: lines.slice(i + 1, end).join("\n")))
+      i = end + 1
+    } else if line.startsWith("#") {
+      let level = line.indexOf(" ") ?? 1
+      out.add(headingOf(level, title: line.slice(level).trim(), from: from))
+      i += 1
+    } else if line.startsWith("|") {
+      var head = html""
+      if (lines.get(i + 1) ?? "").matches("\\|[-: |]+") {
+        let titles = cells(line).map((cell) => html"<th>{words(cell, from: from)}</th>")
+        if cells(line).any((cell) => cell != "") { head = html"<thead><tr>{titles}</tr></thead>" }
+        i += 2
+      }
+      var rows: [html] = []
+      while i < lines.length && lines[i].startsWith("|") {
+        let row = cells(lines[i]).map((cell) => html"<td>{words(cell, from: from)}</td>")
+        rows.add(html"<tr>{row}</tr>")
+        i += 1
+      }
+      out.add(html"<div class='wide'><table>{head}<tbody>{rows}</tbody></table></div>")
+    } else if line.startsWith(">") {
+      var inside: [string] = []
+      while i < lines.length && lines[i].startsWith(">") {
+        inside.add(lines[i].slice(1).trimStart())
+        i += 1
+      }
+      out.add(html"<blockquote>{blocks(inside, from: from)}</blockquote>")
+    } else if itemWidth(line) > 0 {
+      let margin = marginOf(line)
+      let numbered = isNumbered(line)
+      var items: [html] = []
+      while i < lines.length && itemWidth(lines[i]) > 0 && marginOf(lines[i]) <= margin && isNumbered(lines[i]) == numbered {
+        let width = itemWidth(lines[i])
+        var inside = [lines[i].slice(width)]
+        i += 1
+        while i < lines.length {
+          let more = lines[i]
+          if more.trim() == "" {
+            let after = lines.get(i + 1) ?? ""
+            if after.trim() == "" || marginOf(after) <= margin { break }
+          } else if marginOf(more) <= margin && startsBlock(more) {
+            break
+          }
+          inside.add(more.slice(math.min(width, marginOf(more))))
+          i += 1
+        }
+        let after = lines.get(i + 1) ?? ""
+        if i < lines.length && lines[i].trim() == "" && itemWidth(after) > 0 && marginOf(after) == margin && isNumbered(after) == numbered { i += 1 }
+        var first = 1
+        while first < inside.length && !startsBlock(inside[first]) { first += 1 }
+        items.add(html"<li>{words(inside.slice(0, first).join(" "), from: from)}{blocks(inside.slice(first), from: from)}</li>")
+      }
+      out.add(if numbered { html"<ol>{items}</ol>" } else { html"<ul>{items}</ul>" })
+    } else {
+      var text = [line]
+      i += 1
+      while i < lines.length && !startsBlock(lines[i]) {
+        text.add(lines[i])
+        i += 1
+      }
+      out.add(html"<p>{words(text.join(" "), from: from)}</p>")
+    }
+  }
+  return out
+}
+
+// ---------- A complete file ----------
+
+export fn makePage(text: string, path: string): Page {
+  let lines = text.replace("\r", "").split("\n")
+  var parts: [Part] = []
+  var title = ""
+  var level = 1
+  var under: [string] = []
+  var inCode = false
+  for line in lines {
+    if line.startsWith("```") {
+      inCode = !inCode
+      continue
+    }
+    if !inCode && line.startsWith("#") {
+      parts.add(Part(level: level, id: if parts.length < 2 { "" } else { anchorOf(title) }, title: title, text: under.join(" ")))
+      level = line.indexOf(" ") ?? 1
+      title = plain(line.slice(level).trim())
+      under = []
+    } else {
+      under.add(plain(line))
+    }
+  }
+  parts.add(Part(level: level, id: if parts.length < 2 { "" } else { anchorOf(title) }, title: title, text: under.join(" ")))
+  parts = parts.filter((part) => part.title != "")
+  let first = parts.find((part) => part.level == 1)
+  return Page(title: first?.title ?? path, body: html"{blocks(lines, from: path)}", parts: parts)
+}
