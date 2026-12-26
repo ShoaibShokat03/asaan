@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], parallel_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], parallel_text[], window_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -550,6 +550,7 @@ static int runtime_parts(const char **parts) {
   if (uses_pdf) parts[n++] = pdf_text;
   if (uses_run) parts[n++] = process_text;
   if (uses_parallel) parts[n++] = parallel_text;
+  if (uses_window) parts[n++] = window_text;
   if (uses_c) parts[n++] = c_library_text;
   if (is_db_page) parts[n++] = db_page_files(), parts[n++] = db_page_text;
   return n;
@@ -614,7 +615,7 @@ static bool make_split_runtime(const char *compiler, const char **parts, int cou
 static const char *ready_runtime(const char *compiler, const char **parts, int count) {
   const char *top = cache_folder(), *stamp = text_format("2 %s", stamp_of(compiler)); // the number changes with how it is kept
   // Without the big headers of Windows, reading the text again is just as fast.
-  if (!top || !(uses_web || uses_std || uses_c) || setting("ASAAN_NO_CACHE")) return NULL;
+  if (!top || !(uses_web || uses_std || uses_c || uses_window) || setting("ASAAN_NO_CACHE")) return NULL;
   uint64_t hash = 14695981039346656037u;
   for (int i = -1; i < count; i++)
     for (const char *c = i < 0 ? stamp : parts[i]; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
@@ -690,6 +691,28 @@ static void c_home(Buf *code) {
   buf_text(code, "\"; }\n");
 }
 
+#ifdef _WIN32
+// Says to Windows: this program wants the modern controls, and draws sharp letters on every screen.
+static bool add_manifest(const char *exe) {
+  static const char manifest[] =
+    "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>"
+    "<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>"
+    "<dependency><dependentAssembly><assemblyIdentity type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'/></dependentAssembly></dependency>"
+    "<trustInfo xmlns='urn:schemas-microsoft-com:asm.v3'><security><requestedPrivileges><requestedExecutionLevel level='asInvoker' uiAccess='false'/></requestedPrivileges></security></trustInfo>"
+    "<compatibility xmlns='urn:schemas-microsoft-com:compatibility.v1'><application><supportedOS Id='{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}'/></application></compatibility>"
+    "<application xmlns='urn:schemas-microsoft-com:asm.v3'><windowsSettings>"
+    "<dpiAware xmlns='http://schemas.microsoft.com/SMI/2005/WindowsSettings'>true/pm</dpiAware>"
+    "<dpiAwareness xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>PerMonitorV2, PerMonitor</dpiAwareness>"
+    "</windowsSettings></application></assembly>";
+  for (int i = 0; i < 20; i++) { // a virus scanner can hold a new file for a moment
+    HANDLE file = BeginUpdateResourceW(wide(exe), TRUE);
+    if (file && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(24), MAKEINTRESOURCEW(1), 0, (void *)manifest, sizeof manifest - 1) && EndUpdateResourceW(file, FALSE)) return true;
+    Sleep(50);
+  }
+  return false;
+}
+#endif
+
 static int public_count; // files from the folder `public` in the program
 
 // Makes program.exe inside `folder`.
@@ -745,6 +768,8 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     for (int i = 0; i < last_program->library_count; i++)
       if (last_program->libraries[i]->is_archive) args[count++] = plain_name(library_path(last_program->libraries[i]->name)), uses_archive = true;
     if (uses_task) args[count++] = "-lws2_32";
+    if (uses_window && fast_program) args[count++] = "-Wl,--subsystem,windows"; // without a black window
+    if (uses_window) args[count++] = "-luser32";
     if (uses_std) args[count++] = "-lbcrypt";
     if (uses_http) args[count++] = "-lsecur32";
 #endif
@@ -763,6 +788,9 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   if (result && uses_archive) stop("The .a file of an `unsafe library` could not be joined to the program. The text above says why. Check the names of the functions, and that it was made for this system. The C code is kept in ", c_path);
   if (result) stop("This is a mistake in the " LANG " compiler, not in your program. The C code is kept in ", c_path);
   remove_file(c_path);
+#ifdef _WIN32
+  if (uses_window && !add_manifest(text_format("%s/program" EXE, folder))) stop("Windows does not let me finish the program in ", folder);
+#endif
 }
 
 static bool copy_program(const char *from, const char *to) {
@@ -859,6 +887,9 @@ int main(int argc, char **argv) {
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (is_show) return fputs(code.data, stdout), 0;
 
+#ifndef _WIN32
+  if (uses_window) stop("A program with `window` can only be made on Windows for now. `asaan check` works here", "");
+#endif
   const char *compiler = plain_name(find_c_compiler());
   const char *folder = new_temp_folder(), *exe = text_format("%s/program" EXE, folder);
   build(compiler, code.data, folder, is_build);

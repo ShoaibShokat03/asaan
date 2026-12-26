@@ -1,0 +1,5 @@
+window Main() {
+  title("Stops")
+  let list = [1, 2]
+  button("Go", onClick: () => print(list[5]))
+}

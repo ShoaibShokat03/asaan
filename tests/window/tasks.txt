@@ -1,0 +1,46 @@
+window Tasks: 0
+size 420x380
+focus Task
+off Add
+type Task=Buy tea & milk
+on Add
+enter Task
+see Buy tea & milk
+value Task=
+window Tasks: 1
+off Add
+type Task=چائے
+click Add
+see چائے
+see 2 open of 2, size Small
+check Buy tea & milk
+see 1 open of 2, size Small
+pick Size=Big
+see 1 open of 2, size Big
+click Slow
+see Wait...
+off Wait...
+type Task=while waiting
+see Note: done
+on Slow
+value Task=while waiting
+count Remove=2
+click Remove
+gone Buy tea & milk
+unchecked چائے
+window Tasks: 1
+click About
+window About Asaan
+see Made with Asaan
+click Close
+noWindow About Asaan
+window Tasks: 1
+click Ask
+message
+see Clear all & everything?
+click &Yes
+window Tasks: 0
+wait 300
+gone چائے
+close
+ends 0

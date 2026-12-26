@@ -1,0 +1,2 @@
+// expect: A window sends no form, so `input` has no `name` here
+window Main() { input(label: "a", name: "b") }

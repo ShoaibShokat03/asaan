@@ -1,0 +1,19 @@
+// Heavy work on other cores, while the window goes on.
+fn heavy(n: int): int {
+  var sum = 0
+  for i in 1..n { sum = (sum * 31 + i) % 1000003 }
+  return sum
+}
+
+window Main() {
+  title("Cores")
+  state result = ""
+  state clicks = 0
+  button("Work", onClick: async () => {
+    let all = await parallel([3000000, 3000001], heavy)
+    result = "ready {all.length}"
+  })
+  button("Click", onClick: () => clicks += 1)
+  text("clicks {clicks}")
+  text(result)
+}

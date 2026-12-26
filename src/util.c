@@ -208,7 +208,7 @@ void fatal_at(Loc loc, const char *help, const char *fmt, ...) {
 // ---------- Compiling ----------
 
 bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
-bool uses_c, uses_run, uses_parallel, uses_sock, is_debug;
+bool uses_window, uses_c, uses_run, uses_parallel, uses_sock, is_debug;
 bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads;
 
 static void check_utf8(int start, int end) {
@@ -250,7 +250,7 @@ bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
   error_text = warning_text = (Buf){0};
   error_count = warning_count = 0;
   uses_web = uses_std = uses_json = uses_library = uses_task = uses_http = uses_login = uses_ask = false;
-  uses_c = uses_run = uses_parallel = uses_sock = uses_args = uses_cache = uses_email = uses_image = uses_pdf = shrinks_uploads = false;
+  uses_window = uses_c = uses_run = uses_parallel = uses_sock = uses_args = uses_cache = uses_email = uses_image = uses_pdf = shrinks_uploads = false;
   if (is_debug) uses_task = uses_std = uses_library = true;
   problems = NULL;
   problem_count = problem_cap = 0;

@@ -1,0 +1,2 @@
+// expect: `goTo` is only for websites
+window Main() { button("a", onClick: () => goTo("/")) }

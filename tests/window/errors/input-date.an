@@ -1,0 +1,5 @@
+// expect: An `input` for a date does not work in a window yet
+window Main() {
+  state a = ""
+  input(label: "a", type: "date", bind: a)
+}

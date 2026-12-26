@@ -235,6 +235,7 @@ struct Var {
   const Fn *made; // of `fn add() { }` inside a function
   Var *next;    // with the same place in the table of names
   int place;
+  Fn *window;     // its value is in the object of this window
   bool is_answer; // computed price = await getPrice(size)
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
@@ -312,6 +313,7 @@ typedef enum {
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
   B_IS_LOADING, B_ERROR_OF, B_RELOAD, // of: computed price = await getPrice(size)
+  B_WIN_TITLE, B_WIN_SIZE, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART // a screen part. op: its number in screen_parts
@@ -454,6 +456,8 @@ struct Fn {
   bool gives_json; // an api with the result `json`. Its `result` is then the finished text
   bool shows_mistakes; // a page that uses `mistake` or `sent`
   bool is_page, is_api, is_view;
+  bool is_window;  // window Main() { }. `is_view` is then true too
+  Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
   bool is_server;  // server fn: the browser can call it
   bool is_local;   // inside a page or view. `captures` are extra inputs
   bool is_event;   // a short function that runs in the browser
@@ -625,6 +629,8 @@ typedef struct {
 extern const ScreenPart screen_parts[];
 enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
 bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
+bool is_window_part(const char *name);
+#define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, checkbox and select."
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
@@ -757,6 +763,8 @@ typedef struct {
   int job_count; // job name() { }. They are in `fns`
   Fn **views;
   int view_count, view_cap;
+  Fn **windows; // window Main() { }. They are in `views` too
+  int window_count, window_cap;
   Fn **locals; // functions inside pages and views
   int local_count, local_cap;
   LocalCall *local_calls;
@@ -862,6 +870,7 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // http.get, and logins (which also need the first two).
 extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
 extern bool uses_run; // program.run(...)
+extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_sock; // asaan/net
 extern bool is_debug;  // asaan debug

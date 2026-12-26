@@ -1,0 +1,40 @@
+window Notes
+see 0 notes
+type Text=bad
+click Save
+message
+see This word is not allowed
+click OK
+noMessage
+window Notes
+value Text=bad
+type Text=one
+click Save
+see 1 notes
+value Text=
+type Text=two
+click Save
+see 2 notes
+click Open 2
+window Note 2
+value Change=two
+type Change=three
+check Pinned
+click Keep
+message
+see Kept: three
+click OK
+noWindow Note 2
+window Notes
+see three
+gone two
+click Settings
+window Settings
+type Name=Ali
+window Notes
+see Name: Ali
+window Settings
+close
+window Notes
+close
+ends 0

@@ -754,10 +754,15 @@ static Value read_index(Node *n, bool loose) {
   return read_part(text_format("((%s *)%s->data)[%s]", c_type(n->type), from.c, i.c), n->type, from, n->a->type, true, loose);
 }
 
+static void window_computed(const Var *var);
+
 static Value read_name(Node *n, bool loose) {
   const Var *var = n->var;
+  if (var->window && var->kind == VAR_COMPUTED) window_computed(var);
   const char *c = var_name(var);
-  bool changes = var->kind == VAR_VAR && var->owner == current;
+  if (var->window && is_counted(var->type) && var->type->kind == TY_OPTIONAL && n->type->kind != TY_OPTIONAL) // another function can have changed it since the check
+    EMIT("if (!%s) an_stop(%d, \"`%s` is null here. Other code changed it after the `if`\");\n", c, place_of(n->loc.pos), var->name);
+  bool changes = var->window || (var->kind == VAR_VAR && var->owner == current);
   if (var->type->kind == TY_OPTIONAL && n->type->kind != TY_OPTIONAL) c = inside(c, var->type);
   c = out_of_union(c, var->type, n->type);
   if (!is_counted(n->type)) {
@@ -768,7 +773,7 @@ static Value read_name(Node *n, bool loose) {
     return (Value){name, PLAIN};
   }
   if (!changes) return (Value){c, STABLE};
-  if (loose) return (Value){c, LOOSE};
+  if (loose && !var->window) return (Value){c, LOOSE};
   const char *name = new_name();
   EMIT("%s %s = %s;\n", c_type(n->type), name, share(c, n->type));
   return hold(name, n->type);
@@ -812,7 +817,7 @@ static Value default_of(const Default *d) {
 }
 
 // A function that is given to a view is for the browser.
-static bool is_view_event(const Fn *fn, int input) { return fn->is_view && fn->inputs[input].type->kind == TY_FN; }
+static bool is_view_event(const Fn *fn, int input) { return !program->window_count && fn->is_view && fn->inputs[input].type->kind == TY_FN; }
 
 // Works out the inputs, in the order they are written.
 static Value *inputs_of(Node *n, const Fn *fn) {
@@ -1036,10 +1041,13 @@ static void screen_files(void) {
   EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false");
 }
 
+#include "generate_window.h"
+
 static Value call_builtin(Node *n) {
   int line = place_of(n->loc.pos);
   Node *first = n->arg_count ? n->args[0].value : NULL; // noIndex() has none
-  if (n->builtin == B_PART) return screen_part(n);
+  if (n->builtin == B_PART) return program->window_count ? window_part(n) : screen_part(n);
+  if (n->builtin >= B_WIN_TITLE && n->builtin < B_WIN_OPEN) return window_word(n);
   if (n->builtin >= B_TITLE) return page_part(n);
   const char *name = new_name();
   switch (n->builtin) {
@@ -1733,6 +1741,7 @@ static Value value(Node *n) {
     case N_FN_VALUE: return (Value){text_format("((an_head *)&g%s)", own_name(n->fn)), PLAIN};
     case N_SUPER: return call_fn(n, fn_name(n->fn), n->fn, (Value){var_name(n->var), STABLE}, n->var->type);
     case N_METHOD: {
+      if (n->builtin == B_WIN_OPEN) return open_window(n);
       if (!n->fn) return builtin_method(n);
       if (n->op == SIGN_SWAPPED) { // a > b runs b < a, but `a` is still worked out first
         Node *first = n->args[0].value, *temp = mem(sizeof *temp);
@@ -1844,6 +1853,7 @@ static void statement(Node *n) {
   debug_line(n);
   switch (n->kind) {
     case N_LET: {
+      if (n->var->window) break; // see window_code
       const char *c = take(value(n->a), n->a->type);
       declare(n->var, c);
       send(n->var);
@@ -2474,7 +2484,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   out = &starts;
   if (uses_parallel) EMIT("static const an_parallel_fn *parallel_list(void);\n");
   for (int i = 0; i < p->fn_count; i++) fn_start(p->fns[i]), EMIT(";\n");
-  for (int i = 0; i < p->view_count; i++) fn_start(p->views[i]), EMIT(";\n");
+  for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window) window_names(p->views[i]); else fn_start(p->views[i]), EMIT(";\n");
   for (int i = 0; i < p->local_count; i++) fn_start(p->locals[i]), EMIT(";\n");
   for (int i = 0; i < p->class_count; i++)
     for (int k = 0; k < p->classes[i]->method_count; k++)
@@ -2494,7 +2504,7 @@ void generate(Program *p, Mode mode, Buf *result) {
 
   out = &body;
   for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->library) c_function(p->fns[i], i); else function(p->fns[i]);
-  for (int i = 0; i < p->view_count; i++) function(p->views[i]);
+  for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window) window_code(p->views[i]); else function(p->views[i]);
   for (int i = 0; i < p->local_count; i++) function(p->locals[i]);
   for (int i = 0; i < p->class_count; i++)
     for (int k = 0; k < p->classes[i]->method_count; k++)
@@ -2537,6 +2547,10 @@ void generate(Program *p, Mode mode, Buf *result) {
     for (int i = 0; i < p->fn_count; i++) has_main |= !strcmp(p->fns[i]->name, "main") && !file_of(p->fns[i]->loc.pos);
     if (uses_task && has_main) EMIT("\nstatic bool main_task(void *data) {\n(void)data;\nf_main();\nan_end_main();\nan_check_owner(0);\nreturn true;\n}\n");
     timed_jobs();
+    for (int i = 0; i < p->window_count; i++) {
+      const Fn *w = p->windows[i];
+      if (!strcmp(w->name, "Main")) EMIT("\nstatic void open_main(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
+    }
     start_program(false);
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
     if (p->timed_count) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count);
@@ -2545,6 +2559,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
     if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
     if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
+    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) EMIT("an_run_windows(open_main);\n");
     if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
     end_program();
     EMIT("return an_finish();\n}\n");

@@ -1,0 +1,3 @@
+// expect: A program with windows starts with `window Main()`, so this would never run
+window Main() { text("a") }
+print("hi")

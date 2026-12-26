@@ -1,0 +1,60 @@
+class Task {
+  var name: string
+  var done: bool = false
+}
+
+view Line(task: Task, onRemove: fn()) {
+  row {
+    checkbox(label: task.name, bind: task.done)
+    button("Remove", onClick: onRemove)
+  }
+}
+
+window Main() {
+  state word = ""
+  state size = "Small"
+  state tasks: [Task] = []
+  state note: string? = null
+  state busy = false
+  computed count = tasks.length
+  computed open = tasks.filter((t) => !t.done).length
+
+  fn add() {
+    if word.trim() == "" { return }
+    tasks.add(Task(word.trim()))
+    word = ""
+  }
+
+  async fn slow() {
+    busy = true
+    await sleep(500)
+    busy = false
+    note = "done"
+  }
+
+  title("Tasks: {count}")
+  size(420, 380)
+  heading("My tasks", level: 2)
+  row(gap: 2) {
+    input(label: "Task", placeholder: "What to do", bind: word)
+    button("Add", kind: "main", onClick: add, disabled: word == "")
+  }
+  select(label: "Size", options: ["Small", "Big"], bind: size, width: 40)
+  for i, task in tasks {
+    Line(task, onRemove: () => { tasks.remove(i) })
+  }
+  text("{open} open of {count}, size {size}")
+  if note != null { text("Note: {note}") }
+  row {
+    button(busy ? "Wait..." : "Slow", onClick: slow, disabled: busy)
+    button("Ask", onClick: async () => { if await confirm("Clear all & everything?") { tasks = [] } })
+    button("About", onClick: () => About("Asaan").open())
+  }
+}
+
+window About(name: string) {
+  title("About {name}")
+  size(260, 160)
+  text("Made with {name}")
+  button("Close", onClick: () => close())
+}

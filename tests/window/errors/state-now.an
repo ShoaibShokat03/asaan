@@ -1,0 +1,6 @@
+// expect: `n` cannot change while the window is made
+window Main() {
+  state n = 0
+  n += 1
+  text("{n}")
+}

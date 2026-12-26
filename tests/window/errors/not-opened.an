@@ -1,0 +1,3 @@
+// expect: `B` is a window, so it cannot be inside another window
+window Main() { B() }
+window B() { text("b") }

@@ -1,0 +1,6 @@
+// expect: In a Windows app, a `view` cannot have its own `state` yet
+view A() {
+  state n = 0
+  text("{n}")
+}
+window Main() { A() }

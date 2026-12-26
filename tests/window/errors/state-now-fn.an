@@ -1,0 +1,7 @@
+// expect: `add` changes a `state`, so it cannot run while the window is made
+window Main() {
+  state n = 0
+  fn add() { n += 1 }
+  add()
+  text("{n}")
+}

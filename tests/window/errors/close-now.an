@@ -1,0 +1,2 @@
+// expect: The window would close at once
+window Main() { close() }

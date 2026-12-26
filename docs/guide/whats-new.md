@@ -2,6 +2,7 @@
 
 ## Next version
 
+- [Windows apps](windows-apps.md): `window Main() { }` opens a real window, with the buttons and text fields of Windows. This is a first small version.
 - [`import`](imports.md) works without the ending: `import { total } from "./shop"`. The old way stays right too.
 
 ## Asaan 0.8.7

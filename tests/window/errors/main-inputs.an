@@ -1,0 +1,2 @@
+// expect: The first window takes no inputs
+window Main(a: int) { text("{a}") }

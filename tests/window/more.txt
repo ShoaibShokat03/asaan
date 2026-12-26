@@ -1,0 +1,54 @@
+window گنتی
+size 483x400
+see Start 42
+see count 0 double 0 n0 n0 n0
+focus Secret
+click Twice
+see count 2 double 4 n4 n8 n12
+click Read
+see count 10 double 20 n20 n40 n60
+output double is 20
+click Clock
+off Clock
+click Both
+see count 6 double 12 n12 n24 n36
+see ticks 30
+click Again
+menu
+see ticks 50
+noMenu
+see big 1.6
+click Next
+see The second step
+click Next
+see The end
+gone The second step
+gone Next
+click Forget
+see no note
+gone Forget
+type Secret=abc&
+see letters 4
+click Many
+see Line 40
+resize 300x300
+wait 100
+focus Many
+tab
+focus Twice
+shown Twice
+tab
+tab
+tab
+tab
+focus Secret
+shown Secret
+see Line 40
+click Many
+gone Line 1
+resize 800x700
+wait 100
+click Both
+wait 50
+close
+ends 0

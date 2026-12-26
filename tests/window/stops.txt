@@ -1,0 +1,4 @@
+window Stops
+click Go
+ends 1
+output Position 5 is not in this list

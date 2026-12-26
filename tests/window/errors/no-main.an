@@ -1,0 +1,2 @@
+// expect: The program does not know which window opens first
+window Shop() { text("a") }

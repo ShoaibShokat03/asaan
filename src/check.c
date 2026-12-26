@@ -417,6 +417,7 @@ static Var *declare(const char *name, Loc loc, Type *type, VarKind kind) {
 
 // Remembers that every short function between here and the variable needs it.
 static void use_var(Var *var) {
+  if (var->window) var = var->window->this_var;
   for (Fn *fn = current; fn && fn != var->owner; fn = fn->outer) {
     bool known = false;
     for (int i = 0; i < fn->capture_count; i++) known |= fn->captures[i] == var;
@@ -1452,6 +1453,9 @@ static const Fn *in_transaction; // the function with the `db.transaction` that 
 
 static const Fn *in_defer; // the function with the `defer` that is being checked
 
+static const Node *starting; // the `state` or `load` of a window that gets its first value now
+static void forget_window_state(void);
+
 static void must_say_fails(Loc loc, const char *what) {
   if (in_try) {
     fail_seen = true;
@@ -1464,10 +1468,12 @@ static void must_say_fails(Loc loc, const char *what) {
   if (current && current == in_transaction) return; // the transaction gets the error
   if (!current) {
     error_at(loc, NULL, "%s cannot be used in a default value", what);
+  } else if (starting || (program->window_count && current->is_event)) {
+    return; // the person sees the message
   } else if (current->open_fails || current->is_loose) { // an error in loose code stops the program
     current->fails = true;
   } else if (!current->fails && !current->is_test && !current->is_change) {
-    if (current->is_view) error_at(loc, "Handle the error with `catch`.", "A `view` cannot pass an error on");
+    if (current->is_view) error_at(loc, current->is_window ? "Load it at the top of the window, like: load notes = getNotes(). Or handle the error with `catch`." : "Handle the error with `catch`.", "A `%s` cannot pass an error on", current->is_window ? "window" : "view");
     else if (current->is_getter) error_at(loc, "Handle the error with `catch`, or make it a `fn`.", "A `get` cannot fail");
     else if (current->is_server) error_at(loc, "Write `fails` before `allow`.", "%s passes an error on, so this `server fn` must say `fails`", what);
     else if (current->is_api) error_at(loc, "Write `fails` before `allow`.", "%s passes an error on, so this `api` must say `fails`", what);
@@ -1487,12 +1493,13 @@ static void takes_time(Node *n, const char *what) {
 
 // Is this code for a click or another event? It runs in the browser, and never while a page is made.
 static bool in_event(void) {
+  if (program->window_count) return false; // a Windows app has no browser
   for (const Fn *fn = current; fn; fn = fn->outer)
     if (fn->is_event || (fn->is_local && fn->is_async)) return true;
   return false;
 }
 
-static bool can_await(void) { return current && (current->is_event || current->is_async || current->is_job || current->is_test || current->is_change || current->is_loose || current->is_api || current->is_page || (!current->class && !strcmp(current->name, "main"))); }
+static bool can_await(void) { return current && (starting || current->is_event || current->is_async || current->is_job || current->is_test || current->is_change || current->is_loose || current->is_api || current->is_page || (!current->class && !strcmp(current->name, "main"))); }
 
 static Type *check_await(Node *n, Type *want) {
   Node *outer = awaited, *inside = n->a;
@@ -1500,7 +1507,7 @@ static Type *check_await(Node *n, Type *want) {
   if (current && current == in_defer) error_at(n->loc, "Do that work before the function ends.", "`await` cannot be used inside `defer`");
   else if (current && current->is_getter) error_at(n->loc, text_format("Make it a function: async fn %s(): %s { }", current->name, current->result->name), "A `get` cannot wait, so `await` cannot be used in it");
   else if (!can_await())
-    error_at(n->loc, !current || current->is_view ? NULL : current->is_short && !current->inner_name ? "Write `async` before it, like: async () => ..." : text_format("Write: async fn %s(...)", current->inner_name ? current->inner_name : current->name),
+    error_at(n->loc, current && current->is_window ? "Load it at the top of the window, like: load notes = getNotes()" : !current || current->is_view ? NULL : current->is_short && !current->inner_name ? "Write `async` before it, like: async () => ..." : text_format("Write: async fn %s(...)", current->inner_name ? current->inner_name : current->name),
              current && current->is_short && !current->inner_name ? "`await` can only be used in a short function that is `async`" : "`await` can only be used in an `async fn`, `api`, `page` or `test`");
   if (inside->kind == N_TRY) error_at(n->loc, "Write: try await ...", "Write `try` first, and then `await`");
   awaited = inside->kind == N_TRY ? inside->a : inside;
@@ -1508,6 +1515,7 @@ static Type *check_await(Node *n, Type *want) {
   if (awaited && mistakes() == errors)
     error_at(n->loc, "Remove the `await`.", "Nothing here takes time, so `await` is not needed");
   awaited = outer;
+  forget_window_state();
   *n = *inside;
   return n->type;
 }
@@ -1570,6 +1578,10 @@ static Type *check_catch(Node *n, Type *want, bool as_value) {
 }
 
 // ---------- Calls ----------
+
+static Type *check_window_word(Node *n);
+static bool runs_later(const Fn *fn);
+static const Fn *window_around(void);
 
 static void check_args_only(Node *n) {
   for (int i = 0; i < n->arg_count; i++) check_value(n->args[i].value, NULL);
@@ -1867,8 +1879,10 @@ static Type *check_value_call(Node *n) {
 #include "check_socket.h"
 // A function inside a page also needs what the functions that it calls need.
 static void use_local(Node *n, Fn *fn) {
-  if (in_event()) {
-  } else if (fn->is_async) error_at(n->loc, "Use `load` or `let` for what the page needs at the start.", "`%s` is an `async fn` inside a page, so only an event can use it", fn->name);
+  const char *place = program->window_count ? "window" : "page";
+  if (starting) error_at(n->loc, "Move the function out of the window, and give it what it needs as inputs.", "`%s` cannot run yet, because the window has no values at this place", fn->name);
+  else if (in_event() || (program->window_count && runs_later(current))) {
+  } else if (fn->is_async) error_at(n->loc, program->window_count ? "Use `load` for what the window needs at the start." : "Use `load` or `let` for what the page needs at the start.", "`%s` is an `async fn` inside a %s, so only an event can use it", fn->name, place);
   else if (!current->is_local && !fn->ready) error_at(n->loc, "Move it up.", "`%s` is made below this line", fn->name);
   LIST_ADD(program->local_calls, program->local_call_count, program->local_call_cap, ((LocalCall){current, fn, n->loc}));
 }
@@ -2025,11 +2039,22 @@ static void make_tag(Node *n) {
 static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->args[0].name && n->args[0].value->kind == N_MAP; }
 
 #include "unsafe_check.h"
+#include "window_check.h"
 
 static Type *check_call(Node *n) {
   if (!check_unsafe(n)) return &type_error;
   Type *divided = may_divide(n) ? check_divide(n) : NULL;
   if (divided) return divided;
+  if (program->window_count) {
+    Type *word = check_window_word(n);
+    if (word) return word;
+    if (current && (current->is_view || current->outer) && is_for_websites(n)) {
+      error_at(n->loc, WINDOW_PARTS, "`%s` is only for websites", n->name);
+      check_args_only(n);
+      if (n->b) check_block(n->b);
+      return &type_nothing;
+    }
+  }
   if (is_tag(n) && (starts_with_attributes(n) || find_screen_part(n->name) < 0)) return make_tag(n), check_html(n);
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
   if (screen_part >= 0 && !strcmp(n->name, "checkboxes") && find_var(n->name)) screen_part = -1; // a name in a program from before this part
@@ -2052,6 +2077,11 @@ static Type *check_call(Node *n) {
   if (n->types && !(fn && fn->param_count) && !(c && c->param_count) && (fn || c || find_var(n->name))) error_at(n->loc, text_format("Write only: %s(...)", n->name), "`%s` has no types in < >", n->name);
   if (fn && fn->param_count && !(fn = n->fn = fn_for_call(n, fn))) return &type_error;
   if (c && c->param_count && !(c = class_for_call(n, c))) return &type_error;
+  if (fn && fn->is_window) {
+    error_at(n->loc, text_format("To open it, write: %s(...).open()", fn->name), "`%s` is a window, so it cannot be inside another window", fn->name);
+    check_args_only(n);
+    return &type_nothing;
+  }
   if (fn && fn->is_view) {
     not_in_try(n);
     if (!is_in(true)) error_at(n->loc, NULL, "The view `%s` can only be used inside a `page` or another `view`", fn->name);
@@ -2064,7 +2094,7 @@ static Type *check_call(Node *n) {
       check_inputs(n, fn);
       return &type_nothing;
     }
-    if (fn->is_local) use_local(n, fn);
+    if (fn->is_local) use_local(n, fn), forget_window_state();
     if (fn->is_async) takes_time(n, fn->name);
     check_inputs(n, fn);
     if (fn->needs_user && !in_event()) give_user(n, fn);
@@ -2667,9 +2697,9 @@ static void require_change(Node *n) {
       Var *var = n->var;
       if (!var) return;
       if (var->kind == VAR_STATE) {
-        bool later = in_event();
+        bool later = in_event() || (program->window_count && runs_later(current));
         for (Fn *fn = current; fn; fn = fn->outer) if (fn->is_local) fn->changes = later = true;
-        if (!later) error_at(n->loc, "Change it in a function, like: button(\"Add\", onClick: () => count += 1)", "`%s` cannot change while the page is made", n->name);
+        if (!later) error_at(n->loc, "Change it in a function, like: button(\"Add\", onClick: () => count += 1)", "`%s` cannot change while the %s is made", n->name, program->window_count ? "window" : "page");
         return;
       }
       if (var->kind == VAR_COMPUTED) {
@@ -3104,6 +3134,7 @@ static void start_take(Node *n);
 static Type *check_take(Node *n, Type *t);
 
 static Type *check_member(Node *n, Type *want) {
+  if (program->window_count && n->kind == N_METHOD && opens_window(n)) return open_window(n);
   Node *a = n->a;
   Fn *job = a->kind == N_NAME && !find_var(a->name) ? find_fn_to_use(a->name) : NULL;
   if (job && job->queue) return check_queue(n, job);
@@ -3713,16 +3744,19 @@ static void check_live_name(Node *n) {
     error_at(n->a->loc, text_format("Leave `catch` out. errorOf(%s) gives the message.", n->name), "`computed` with `await` keeps the error by itself");
     n->a = n->a->a;
   }
-  if (n->op == LET_COMPUTED && n->a->kind == N_AWAIT) {
+  if (n->op == LET_COMPUTED && n->a->kind == N_AWAIT && program->window_count) error_at(n->loc, text_format("Write: load %s = ...", n->name), "In a window, `computed` cannot wait");
+  else if (n->op == LET_COMPUTED && n->a->kind == N_AWAIT) {
     check_asked(n);
     return;
   }
   static const char *const kinds[] = {"let", "state", "computed", "load"};
   Type *t;
+  if (program->window_count && !current->is_window) error_at(n->loc, "Put it in the window, and give it to the view.", "In a Windows app, a `view` cannot have its own `%s` yet", kinds[n->op]);
+  if (current->is_window && n->op != LET_COMPUTED) starting = n;
   if (n->op == LET_LOAD) {
     Handler outer = handler;
     bool seen = fail_seen;
-    if (current->is_view) error_at(n->loc, "Load it in the page, and give it to the view.", "`load` can only be used in a `page`");
+    if (current->is_view && !current->is_window) error_at(n->loc, "Load it in the page, and give it to the view.", "`load` can only be used in a `page`");
     if (n->a->kind == N_CALL || n->a->kind == N_METHOD) awaited = n->a;
     handler = BY_TRY;
     t = check_needed(n->a, n->declared);
@@ -3731,6 +3765,7 @@ static void check_live_name(Node *n) {
     handler = outer;
     fail_seen = seen;
   } else t = check_needed(n->a, n->declared);
+  starting = NULL;
   if (n->declared) require(n->a, n->declared), t = n->declared;
   if (t->kind == TY_NULL) {
     error_at(n->a->loc, text_format("Write the type, like: %s %s: string? = null", kinds[n->op], n->name), "`null` alone does not say what `%s` can hold", n->name);
@@ -3739,6 +3774,7 @@ static void check_live_name(Node *n) {
   if (plain(t)->kind == TY_FN) error_at(n->a->loc, NULL, "`%s` cannot hold a function", kinds[n->op]);
   n->var = declare(n->name, n->loc, t, n->op == LET_COMPUTED ? VAR_COMPUTED : VAR_STATE);
   n->var->follows = true;
+  if (current->is_window) keep_in_window(n->var);
   if (n->shared) n->var->used = true; // it can be only for another page
 }
 
@@ -3798,7 +3834,7 @@ static void share_captures(void) {
   }
   for (int i = 0; i < program->local_call_count; i++) {
     const LocalCall *c = &program->local_calls[i];
-    if (c->to->changes && !only_in_browser(c->from)) error_at(c->loc, "Use it in an event, like: button(\"Add\", onClick: add)", "`%s` changes a `state`, so it cannot run while the page is made", c->to->name);
+    if (c->to->changes && !runs_later(c->from)) error_at(c->loc, "Use it in an event, like: button(\"Add\", onClick: add)", "`%s` changes a `state`, so it cannot run while the %s is made", c->to->name, program->window_count ? "window" : "page");
   }
 }
 
@@ -3878,6 +3914,7 @@ static void check_statement(Node *n) {
   switch (n->kind) {
     case N_LOCAL_FN: check_local_fn(n->fn); break;
     case N_WATCH: {
+      if (program->window_count) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch");
       Type *run = fn_type(NULL, 0, &type_nothing, false);
       if (n->op) {
         check_event(n->b, run);
@@ -3905,6 +3942,8 @@ static void check_statement(Node *n) {
         error_at(n->a->loc, text_format("Write the type, like: %s %s: string? = null", n->flag ? "var" : "let", n->name), "`null` alone does not say what `%s` can hold", n->name);
         t = &type_error;
       }
+      if (current && current->is_window && t->kind == TY_CLASS && n->a->kind == N_NEW)
+        error_at(n->loc, text_format("Write: state %s = ... It is then made once, when the window opens.", n->name), "This line runs again after each change, so `%s` would be a new object each time", n->name);
       n->var = declare(n->name, n->loc, t, n->flag ? VAR_VAR : VAR_LET);
       if (n->a->kind == N_LAMBDA && n->a->fn->inner_name) n->var->made = n->a->fn;
       if (safe) make_safe(n->var);
@@ -3968,8 +4007,10 @@ static void check_fn(Fn *fn) {
   current_class = fn->class ? fn->class : fn->owner;
   safe_names = NULL;
   if (fn->class) fn->this_var = declare("this", fn->loc, fn->class->type, VAR_INPUT);
+  if (fn->is_window) enter_window(fn);
   if (fn->needs_user && program->users) fn->user_var = declare("user", fn->allow_loc, program->users->class->type, VAR_INPUT);
   for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var = declare(fn->inputs[i].name, fn->inputs[i].loc, fn->inputs[i].type, VAR_INPUT);
+  if (fn->is_window) for (int i = 0; i < fn->input_count; i++) keep_in_window(fn->inputs[i].var);
   if (fn->is_page || fn->is_view) find_locals(fn);
   if (fn->is_view) for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->follows = true;
   check_block(fn->body);
@@ -4447,6 +4488,7 @@ void check(Program *p, Mode mode) {
   current_default = NULL;
   each_loop = NULL;
   start_each();
+  starting = NULL;
   no_variables = classes_ready = false;
   error_note = NULL;
   limits = NULL;
@@ -4494,10 +4536,11 @@ void check(Program *p, Mode mode) {
   warn_translations();
 
   finish_styles();
+  check_windows(mode);
   here = 0;
   Fn *start = find_fn("main");
   if (start && (start->input_count || start->result->kind != TY_NOTHING))
     error_at(start->loc, "Write it like: fn main() { }", "`main` takes no inputs and gives nothing back");
-  if (!start && !p->route_count && mode == MODE_PROGRAM && !error_count)
+  if (!start && !p->route_count && !p->window_count && mode == MODE_PROGRAM && !error_count)
     error_at((Loc){0, 1}, "Add some code, like: print(\"Hello\")", "This program has nothing to run");
 }

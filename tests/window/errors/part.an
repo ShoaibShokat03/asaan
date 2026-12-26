@@ -1,0 +1,2 @@
+// expect: `hero` does not work in a window yet
+window Main() { hero("a") }

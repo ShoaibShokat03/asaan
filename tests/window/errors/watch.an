@@ -1,0 +1,6 @@
+// expect: `timer` does not work in a window yet
+window Main() {
+  state n = 0
+  timer 1000 { n += 1 }
+  text("{n}")
+}

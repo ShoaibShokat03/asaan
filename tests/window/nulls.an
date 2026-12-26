@@ -1,0 +1,24 @@
+// `state` that can be null, objects from a loop in an event, and values made again each time.
+class P { var name: string }
+window Main() {
+  state p: P? = null
+  state n: int? = null
+  state all: [P] = []
+  fn pick(x: P) { p = x }
+  if p != null {
+    text(p.name)
+    button("x", onClick: () => {
+      if p != null {
+        pick(P("b"))
+        if p != null { print(p.name) }
+      }
+    })
+  }
+  for x in all { button(x.name, onClick: () => pick(x)) }
+  button("add", onClick: () => all.add(P("n{all.length}")))
+  button("n", onClick: () => { n = 5 })
+  if n != null { text("{n + 1}") }
+  title("Nulls")
+  let shown = all.map((x) => x.name).join(",")
+  text(shown)
+}

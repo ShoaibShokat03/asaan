@@ -1,0 +1,3 @@
+// expect: `state` outside a window does not work in Windows apps yet
+state n = 0
+window Main() { text("{n}") }

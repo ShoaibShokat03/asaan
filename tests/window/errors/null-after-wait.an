@@ -1,0 +1,11 @@
+// expect: This
+window Main() {
+  state a: string? = null
+  button("a", onClick: async () => {
+    if a != null {
+      await sleep(10)
+      let b: string = a
+      print(b)
+    }
+  })
+}

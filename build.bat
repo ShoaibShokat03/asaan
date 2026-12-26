@@ -43,6 +43,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   pdf_text runtime\pdf.h ^
   process_text runtime\program_run.h ^
   parallel_text runtime\parallel.h ^
+  window_text runtime\window.h ^
   c_library_text runtime\c_library.h ^
   db_page_text runtime\db_page.h ^
   db_page_html runtime\db_page.html ^

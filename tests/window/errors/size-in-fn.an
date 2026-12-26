@@ -1,0 +1,2 @@
+// expect: `size` cannot be used in a function
+window Main() { button("a", onClick: () => size(200, 200)) }

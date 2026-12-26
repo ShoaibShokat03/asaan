@@ -1,0 +1,3 @@
+// expect: This would open again each time the window is shown
+window Main() { B().open() }
+window B() { text("b") }

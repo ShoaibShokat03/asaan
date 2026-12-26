@@ -1,0 +1,6 @@
+// expect: `await` can only be used
+async fn f(): int {
+  await sleep(1)
+  return 1
+}
+window Main() { text("{await f()}") }

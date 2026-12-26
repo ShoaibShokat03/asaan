@@ -1,0 +1,124 @@
+// Windows apps, as C. Part of generate.c. The functions that this calls are in runtime/window.h
+
+// Each `computed` is worked out again when it is read, because an event can have changed what it is made of.
+static void window_computed(const Var *var) { EMIT("win_count%d(%s);\n", var->id, var_name(var->window->this_var)); }
+
+static void set_window_field(const Var *var, Node *from) {
+  const char *c = take(value(from), from->type), *place = var_name(var);
+  if (!is_counted(var->type)) {
+    EMIT("%s = %s;\n", place, c);
+    return;
+  }
+  const char *old = new_name();
+  EMIT("%s %s = %s;\n%s = %s;\n", c_type(var->type), old, place, place, c);
+  release((Held){old, is_text(var->type)});
+}
+
+static const char *window_value(const Node *n, const Value *all, const char *name, const char *normal) {
+  const ScreenPart *part = &screen_parts[n->op];
+  for (int i = 0; i < n->arg_count; i++) {
+    const Arg *a = &n->args[i];
+    const char *given = a->input >= 0 ? part->inputs[a->input].name : a->name;
+    if (given && !strcmp(given, name)) return all[i].c;
+  }
+  return normal;
+}
+
+// What `bind` shows and changes: the object, and the place in it.
+static const char *window_bind(Node *n, Value *object) {
+  if (n->kind == N_NAME) return text_format("(an_head *)%s, &%s", var_name(n->var->window->this_var), var_name(n->var));
+  *object = value(n->a);
+  return text_format("(an_head *)%s, &%s", object->c, field_place(object->c, n->a->type->class, n->name));
+}
+
+static Value window_part(Node *n) {
+  const char *name = screen_parts[n->op].name, *bound = NULL;
+  Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1)), object = {"", PLAIN};
+  Node *owner = NULL;
+  for (int i = 0; i < n->arg_count; i++) {
+    const Arg *a = &n->args[i];
+    if (a->input >= 0 && screen_parts[n->op].inputs[a->input].kind == PART_BIND) {
+      bound = window_bind(a->value, &object);
+      if (a->value->kind == N_FIELD) owner = a->value->a;
+    } else all[i] = value(a->value);
+  }
+#define GIVEN(name, normal) window_value(n, all, name, normal)
+  int site = next_id++;
+  const char *width = GIVEN("width", "0"), *disabled = GIVEN("disabled", "false"), *label = GIVEN("label", "NULL");
+  if (!strcmp(name, "column") || !strcmp(name, "row")) EMIT("an_pane_place(%s, %d, %s, %s, %s);\n", *name == 'r' ? "true" : "false", site, GIVEN("gap", "3"), GIVEN("padding", "0"), width);
+  else if (!strcmp(name, "text")) EMIT("an_pane_text(%d, %s, 0, %s);\n", site, GIVEN("text", ""), width);
+  else if (!strcmp(name, "heading")) EMIT("an_pane_text(%d, %s, an_pane_level_of(%s), %s);\n", site, GIVEN("text", ""), GIVEN("level", "1"), width);
+  else if (!strcmp(name, "button")) EMIT("an_pane_button(%d, %s, %s, %s, (an_head *)%s, %s);\n", site, GIVEN("text", ""), GIVEN("kind", "NULL"), disabled, GIVEN("onClick", "NULL"), width);
+  else if (!strcmp(name, "input")) EMIT("an_pane_input(%d, %s, %s, %s, %s, %s, %s);\n", site, label, GIVEN("type", "NULL"), GIVEN("placeholder", "NULL"), disabled, bound, width);
+  else if (!strcmp(name, "checkbox")) EMIT("an_pane_checkbox(%d, %s, %s, %s);\n", site, label, disabled, bound);
+  else if (!strcmp(name, "select")) EMIT("an_pane_select(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("options", ""), disabled, bound, width);
+#undef GIVEN
+  if (owner) done_with(object, owner->type);
+  for (int i = n->arg_count - 1; i >= 0; i--) if (all[i].c) done_with(all[i], n->args[i].value->type);
+  if (n->b) block(n->b), EMIT("an_pane_leave();\n");
+  return (Value){"", PLAIN};
+}
+
+static Value window_word(Node *n) {
+  Value a = n->arg_count ? value(n->args[0].value) : (Value){"", PLAIN}, b = n->arg_count > 1 ? value(n->args[1].value) : (Value){"", PLAIN};
+  const char *answer = "";
+  switch (n->builtin) {
+    case B_WIN_TITLE: EMIT("an_pane_title(%s);\n", a.c); break;
+    case B_WIN_SIZE: EMIT("an_pane_size(%s, %s, %d);\n", a.c, b.c, place_of(n->loc.pos)); break;
+    case B_WIN_CLOSE: EMIT("an_win_close(%s);\n", var_name(n->var)); break;
+    case B_MESSAGE: EMIT("an_message(%s);\n", a.c); break;
+    default:
+      answer = new_name();
+      EMIT("bool %s = an_confirm(%s);\n", answer, a.c);
+  }
+  if (n->arg_count) done_with(a, n->args[0].value->type);
+  return (Value){answer, PLAIN};
+}
+
+// Details(note).open()
+static Value open_window(Node *n) {
+  const Fn *fn = n->fn;
+  Value *inputs = inputs_of(n->a, fn);
+  const char *name = new_name();
+  EMIT("an_head *%s = an_new(%s, sizeof(c%d));\n", name, type_ref(fn->hidden->type), fn->hidden->id);
+  for (int i = fn->input_count - 1; i >= 0; i--) {
+    const char *v = take(inputs[i], fn->inputs[i].type);
+    EMIT("((c%d *)%s)->f_%s = %s;\n", fn->hidden->id, name, fn->inputs[i].name, v);
+  }
+  EMIT("an_win_open(%s, win_make%d, win_show%d);\n", name, fn->hidden->id, fn->hidden->id);
+  return (Value){"", PLAIN};
+}
+
+static void window_names(const Fn *fn) {
+  int id = fn->hidden->id;
+  EMIT("static bool win_make%d(an_head *%s);\nstatic void win_show%d(an_head *%s);\n", id, var_name(fn->this_var), id, var_name(fn->this_var));
+  for (int i = 0; i < fn->body->item_count; i++) {
+    const Node *n = fn->body->items[i];
+    if (n->kind == N_LET && n->op == LET_COMPUTED) EMIT("static void win_count%d(an_head *%s);\n", n->var->id, var_name(fn->this_var));
+  }
+}
+
+// Three kinds of functions: the first values of `state` and `load`, each `computed`, and all that is shown.
+static void window_code(const Fn *fn) {
+  int id = fn->hidden->id;
+  const char *this = var_name(fn->this_var);
+  for (int i = 0; i < fn->body->item_count; i++) {
+    const Node *n = fn->body->items[i];
+    if (n->kind != N_LET || n->op != LET_COMPUTED) continue;
+    start_code(fn, &type_nothing);
+    EMIT("\nstatic void win_count%d(an_head *%s) {\n", n->var->id, this);
+    set_window_field(n->var, n->a);
+    release_down_to(0);
+    EMIT("}\n");
+  }
+  start_code(fn, &type_bool);
+  EMIT("\nstatic bool win_make%d(an_head *%s) {\n", id, this);
+  for (int i = 0; i < fn->body->item_count; i++) {
+    const Node *n = fn->body->items[i];
+    if (n->kind == N_LET && (n->op == LET_STATE || n->op == LET_LOAD)) EMIT("{\n"), set_window_field(n->var, n->a), release_down_to(0), held_count = 0, EMIT("}\n");
+  }
+  EMIT("return true;\n}\n");
+  start_code(fn, &type_nothing);
+  EMIT("\nstatic void win_show%d(an_head *%s) ", id, this);
+  block(fn->body);
+}

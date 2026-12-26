@@ -18,6 +18,7 @@ static Buf bodies;
 static const char *own_var_name(const Var *v) { return text_format("v%d_%s", v->id, v->name); }
 
 static const char *var_name(const Var *v) {
+  if (v->window) return text_format("((c%d *)%s)->f_%s", v->window->hidden->id, var_name(v->window->this_var), v->name);
   if (!each_body || v->in == each_body->loop) return own_var_name(v);
   int i = 0;
   while (i < each_body->count && each_body->vars[i] != v) i++;

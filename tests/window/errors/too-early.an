@@ -1,0 +1,6 @@
+// expect: `f` cannot run yet, because the window has no values at this place
+window Main() {
+  state a = f()
+  fn f(): int { return 1 }
+  text("{a}")
+}

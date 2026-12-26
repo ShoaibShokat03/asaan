@@ -1,0 +1,2 @@
+// expect: `div` is only for websites
+window Main() { div("a") }

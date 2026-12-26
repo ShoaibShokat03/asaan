@@ -1,0 +1,14 @@
+window Nulls
+click add
+see n0
+click add
+see n0,n1
+click n1
+count n1=2
+click x
+see b
+output b
+click n
+see 6
+close
+ends 0

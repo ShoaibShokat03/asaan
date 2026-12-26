@@ -1,0 +1,58 @@
+// A database, `load`, an object that two windows share, errors, and a list that grows.
+class Note {
+  id: int
+  var text: string
+  var pinned: bool = false
+}
+table notes of Note { id: auto }
+
+class Settings { var name: string }
+
+async fn all(): [Note] fails { return try await db.all<Note>() }
+
+async fn save(text: string) fails {
+  if text == "bad" { fail "This word is not allowed" }
+  try await db.insert<Note>(text: text)
+}
+
+view Row(note: Note, onOpen: fn()) {
+  row {
+    text(note.text)
+    button("Open {note.id}", onClick: onOpen)
+  }
+}
+
+window Main() {
+  load notes = all()
+  state word = ""
+  state settings = Settings("Sara")
+  title("Notes")
+  heading("{notes.length} notes")
+  input(label: "Text", bind: word)
+  button("Save", kind: "main", onClick: async () => {
+    try await save(word)
+    word = ""
+    notes = try await all()
+  })
+  button("Settings", onClick: () => Names(settings).open())
+  text("Name: {settings.name}")
+  for note in notes {
+    Row(note, onOpen: () => Edit(note).open())
+  }
+}
+
+window Edit(note: Note) {
+  title("Note {note.id}")
+  input(label: "Change", bind: note.text)
+  checkbox(label: "Pinned", bind: note.pinned)
+  button("Keep", onClick: async () => {
+    try await db.update<Note>(note.id, text: note.text, pinned: note.pinned)
+    await message("Kept: {note.text}")
+    close()
+  })
+}
+
+window Names(settings: Settings) {
+  title("Settings")
+  input(label: "Name", bind: settings.name)
+}

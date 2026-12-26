@@ -129,6 +129,8 @@ static char *an_fiber_stack_end(void) {
 #include "posix_task.h"
 #endif
 
+static void (*an_net_poll_now)(an_net_wait *list, int count, int ms) = an_net_poll; // window.h has its own, which also waits for clicks
+
 // ---------- The records ----------
 
 typedef struct {
@@ -215,6 +217,7 @@ static struct {
   an_task *ready, *ready_last;
   int ready_count;
   an_task *later, *later_last; // gave way in the middle of much work, see an_give_way
+  int64_t turns;     // of all tasks, see window.h
   int64_t step_at, turn_at;    // when this step, and the turn of this task, began. In microseconds
   an_root *roots;
   int tasks;
@@ -565,6 +568,7 @@ static void an_task_go(an_task *t) {
   an_task_now = t;
   an_now = &t->root->memory;
   an_stack_end = t->stack_end;
+  an_loop.turns++;
   an_loop.turn_at = an_net_us();
   an_run_until = t->root->limits.run_ms ? an_net_ms() + t->root->limits.run_ms : 0;
   an_fiber_go(t->fiber);
@@ -750,7 +754,7 @@ static void an_loop_step(int ms) {
   for (int i = 0; i < nets; i++) list[count++] = (an_net_wait){.fd = an_loop.nets[i]->net, .events = an_loop.nets[i]->events};
   for (an_source *s = an_loop.sources; s; s = s->next) count += s->count = s->fill(s, list + count, now, &until);
   if (an_loop.ready || an_loop.later || until < now) until = now;
-  an_net_poll(list, count, (int)(until - now));
+  an_net_poll_now(list, count, (int)(until - now));
 
   if (list[0].revents) {
     char b[8];

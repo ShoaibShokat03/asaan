@@ -102,6 +102,7 @@ int first_part(const Fn *fn) {
 }
 
 bool only_in_browser(const Fn *fn) {
+  if (program_now->window_count) return false; // a Windows app
   for (; fn; fn = fn->outer)
     if (fn->is_event || (fn->is_local && (fn->is_async || fn->changes))) return true;
   return false;
@@ -1830,6 +1831,7 @@ void browser(Program *p) {
   wanted = NULL;
   awaits = false;
   depth = next_temp = wanted_count = wanted_cap = 0;
+  if (p->window_count) return;
   find_live();
   if (!uses_browser) return;
   for (int i = 0; i < p->route_count; i++)

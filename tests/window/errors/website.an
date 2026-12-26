@@ -1,0 +1,3 @@
+// expect: A program is a website or a Windows app, not both
+window Main() { text("a") }
+page "/" () allow public { text("b") }

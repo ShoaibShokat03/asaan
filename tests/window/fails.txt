@@ -1,0 +1,4 @@
+message
+click OK
+noWindow Never
+ends 0

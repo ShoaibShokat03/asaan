@@ -1,0 +1,2 @@
+// expect: `message` waits for an answer, so it cannot be used while the window is made
+window Main() { await message("a") }

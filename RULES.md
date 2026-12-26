@@ -424,6 +424,17 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   page. A text without a translation is shown as it is written.
 - `offline "/notes"` keeps that page in the browser, so it also opens without internet.
 
+## 15b. Windows apps
+
+- `window Main() { ... }` opens a real window of Windows, without HTML. The program starts with `Main`, and ends when its last window is closed.
+- A program has pages and apis, or windows, never both.
+- Its parts are `column`, `row`, `text`, `heading`, `button`, `input`, `checkbox` and `select`, with the same names as in pages. `view` works too, without its own `state`.
+- Each opened window has its own `state`, `computed` and `load`, and its functions share them. `Details(note).open()` opens one, `close()` closes the one it is in.
+- The code of the window runs again after each change. So `let` cannot make an object there.
+- `state` changes only in events. After `await`, a `state` that can be null must be checked again.
+- Clicks run in the same thread as all Asaan code. While one waits, the window and other clicks go on.
+- An error that nobody catches in an event is shown to the person. A mistake, such as a wrong position in a list, ends the program with a message.
+
 ## 16. Web: styling
 
 ```js

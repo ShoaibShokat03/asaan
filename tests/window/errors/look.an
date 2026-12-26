@@ -1,0 +1,2 @@
+// expect: `text` has no `color` in a window
+window Main() { text("a", color: "danger") }

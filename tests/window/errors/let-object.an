@@ -1,0 +1,6 @@
+// expect: This line runs again after each change, so `a` would be a new object each time
+class A { var n: int }
+window Main() {
+  let a = A(1)
+  text("{a.n}")
+}

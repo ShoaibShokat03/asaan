@@ -1,0 +1,127 @@
+// Windows apps, while checking. Part of check.c. See runtime/window.h for how a window works.
+// window Main() { state count = 0  text("{count}")  button("Add", onClick: () => count += 1) }
+// It is kept as a view with `is_window`. Its inputs, `state` and `computed` are the fields of a hidden class. So all functions
+// inside the window share one object, and each opened window has its own.
+
+static const Fn *window_around(void) { // the window whose code this is, or NULL. A `view` is not one
+  const Fn *fn = current;
+  while (fn && fn->outer) fn = fn->outer;
+  return fn && fn->is_window ? fn : NULL;
+}
+
+// Is this code for later, such as a click? Only there a `state` can change.
+static bool runs_later(const Fn *fn) {
+  for (; fn; fn = fn->outer)
+    if (fn->is_event || (fn->is_local && (fn->is_async || fn->changes))) return true;
+  return false;
+}
+
+static void keep_in_window(Var *var) {
+  Fn *fn = current;
+  Class *c = fn->hidden;
+  Field *f = mem(sizeof *f);
+  *f = (Field){.name = var->name, .loc = var->loc, .type = var->type, .is_var = true, .class = c};
+  LIST_ADD(c->fields, c->field_count, c->field_cap, f);
+  var->window = fn;
+}
+
+static void enter_window(Fn *fn) {
+  Class *c = fn->hidden = mem(sizeof *c);
+  Type *t = mem(sizeof *t);
+  *c = (Class){.name = text_format("window %s", fn->name), .loc = fn->loc, .type = t, .order = 2};
+  *t = (Type){.kind = TY_CLASS, .name = c->name, .loc = fn->loc, .class = c};
+  LIST_ADD(program->classes, program->class_count, program->class_cap, c);
+  fn->this_var = declare(" window", fn->loc, t, VAR_INPUT);
+  fn->this_var->name = "window"; // in the C code. No program can find it by this name
+}
+
+// A `state` can become null while this code waits, or in a function that it calls.
+static void forget_window_state(void) {
+  if (!program->window_count) return;
+  Safe *left = NULL;
+  for (Safe *s = safe_names; s; s = s->next)
+    if (!s->var->window || s->var->kind == VAR_INPUT) left = add_safe(s->var, s->as, left);
+  safe_names = left;
+}
+
+// Details(note).open()
+static bool opens_window(const Node *n) {
+  const Fn *fn = n->a->kind == N_CALL && !strcmp(n->name, "open") ? find_fn(n->a->name) : NULL;
+  return fn && fn->is_window;
+}
+
+static Type *open_window(Node *n) {
+  Node *call = n->a;
+  call->fn = n->fn = find_fn_to_use(call->name);
+  n->builtin = B_WIN_OPEN;
+  if (n->arg_count) error_at(n->loc, text_format("Write it like: %s(...).open()", call->name), "`open` takes no inputs. They belong to the window"), check_args_only(n);
+  if (current && (current->is_view || !runs_later(current)) && window_around()) error_at(n->loc, text_format("Open it in an event, like: button(\"Open\", onClick: () => %s(...).open())", call->name), "This would open again each time the window is shown");
+  check_inputs(call, call->fn);
+  call->type = &type_nothing;
+  return &type_nothing;
+}
+
+static bool window_word_inputs(Node *n, int count, const char *usage) {
+  bool right = n->arg_count == count;
+  for (int i = 0; i < n->arg_count; i++) right &= !n->args[i].name;
+  if (!right) error_at(n->loc, text_format("Use it like: %s", usage), "`%s` is not used correctly", n->name), check_args_only(n);
+  return right;
+}
+
+// title("My notes"), size(400, 300), close(), await message("Saved"), await confirm("Delete it?")
+static Type *check_window_word(Node *n) {
+  static const struct { const char *name; Builtin builtin; int count; const char *usage; } words[] = {
+    {"title", B_WIN_TITLE, 1, "title(\"My notes\")"}, {"size", B_WIN_SIZE, 2, "size(400, 300)"}, {"close", B_WIN_CLOSE, 0, "close()"},
+    {"message", B_MESSAGE, 1, "await message(\"Saved\")"}, {"confirm", B_CONFIRM, 1, "if await confirm(\"Delete it?\") { }"},
+  };
+  size_t i = 0;
+  while (i < sizeof words / sizeof *words && strcmp(words[i].name, n->name)) i++;
+  if (i == sizeof words / sizeof *words || find_fn(n->name) || find_class(n->name)) return NULL;
+  const Var *own = find_var(n->name); // `state size = "Big"` is fine beside size(400, 300)
+  if (own && plain(own->type)->kind == TY_FN) return NULL;
+  const Fn *window = window_around();
+  Builtin b = words[i].builtin;
+  if (b <= B_WIN_CLOSE && !window) return NULL;
+  n->builtin = b;
+  if (!window_word_inputs(n, words[i].count, words[i].usage)) return b == B_CONFIRM ? &type_bool : &type_nothing;
+  Type *want = b == B_WIN_SIZE ? &type_int : &type_string;
+  for (int k = 0; k < n->arg_count; k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
+  if (b == B_WIN_TITLE || b == B_WIN_SIZE) {
+    if (current != window) error_at(n->loc, "Write it directly in the window. It can use a `state`, like: title(\"Notes: {count}\")", "`%s` cannot be used in a function", n->name);
+  } else if (b == B_WIN_CLOSE) {
+    if (!runs_later(current) && !(current && current->is_local)) error_at(n->loc, "Use it in an event, like: button(\"Close\", onClick: () => close())", "The window would close at once");
+    n->var = window->this_var;
+    use_var(n->var);
+  } else {
+    if (current && current->is_view) error_at(n->loc, "Use it in an event, like: button(\"Save\", onClick: save)", "`%s` waits for an answer, so it cannot be used while the window is made", n->name);
+    else takes_time(n, n->name);
+    uses_task = true;
+  }
+  return b == B_CONFIRM ? &type_bool : &type_nothing;
+}
+
+// What only websites have.
+static bool is_for_websites(const Node *n) {
+  static const char *const words[] = {"raw", "goTo", "description", "canonical", "shareImage", "noIndex", "jsonLd", "stylesheet", "script", "meta", "headLink", "title", "saved"};
+  if (find_fn(n->name) || find_class(n->name) || find_var(n->name)) return false;
+  for (size_t i = 0; i < sizeof words / sizeof *words; i++) if (!strcmp(words[i], n->name)) return true;
+  return is_tag(n) && find_screen_part(n->name) < 0;
+}
+
+static void check_windows(Mode mode) {
+  Program *p = program;
+  if (!p->window_count) return;
+  Fn *first = NULL, *main = find_fn("main");
+  for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window && !strcmp(p->views[i]->name, "Main")) first = p->views[i];
+  for (int i = 0; i < p->window_count; i++) {
+    here = file_of(p->windows[i]->loc.pos);
+    for (int k = 0; k < p->windows[i]->input_count; k++)
+      if (plain(p->windows[i]->inputs[k].type)->kind == TY_FN) error_at(p->windows[i]->inputs[k].loc, "Give the window an object, and change that. The other windows show it at once.", "A window cannot take a function");
+  }
+  here = 0;
+  if (!first && mode == MODE_PROGRAM) error_at(p->windows[0]->loc, "Call the first one Main: window Main() { }", "The program does not know which window opens first");
+  if (first && first->input_count) error_at(first->loc, "Write: window Main() { }", "The first window takes no inputs");
+  if (main && !main->is_view) error_at(main->loc, "Move this code into `window Main()`: into a `state`, or into the function of a button.", "A program with windows starts with `window Main()`, so this would never run");
+  if (p->route_count) error_at(p->routes[0]->loc, "Make two programs. What both need can be in files that they import.", "A program is a website or a Windows app, not both");
+  if (p->shared_count) error_at(p->shared[0]->loc, "Write it in the window. To share it, make an object of a class with `var` fields, and give it to the other window.", "`state` outside a window does not work in Windows apps yet");
+}

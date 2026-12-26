@@ -2098,19 +2098,23 @@ static Route *parse_server_fn(void) {
 #include "server_parse_more.h"
 #include "group_parse.h"
 
-// view Card(title: string) { }
+// view Card(title: string) { }, or: window Main() { }
 static Fn *parse_view(void) {
-  next();
-  Token *name = expect_name("a name for the view");
+  bool window = is_word(next(), "window");
+  const char *example = window ? "Write it like: window Main() { }" : "Write it like: view Card(title: string) { }";
+  Token *name = expect_name(window ? "a name for the window" : "a name for the view");
   Fn *fn = mem(sizeof *fn);
-  *fn = (Fn){.name = name->text, .loc = name->loc, .result = &type_nothing, .is_view = true};
-  if (!is('(')) expect_token('(', "`(`", "Write it like: view Card(title: string) { }");
+  *fn = (Fn){.name = name->text, .loc = name->loc, .result = &type_nothing, .is_view = true, .is_window = window};
+  if (!is('(')) expect_token('(', "`(`", example);
   parse_inputs(fn);
-  if (!is('{')) fatal_at(peek()->loc, "Write it like: view Card(title: string) { }", "Expected `{`, but found %s", describe(peek()));
+  if (!is('{')) fatal_at(peek()->loc, example, "Expected `{`, but found %s", describe(peek()));
   in_screen = true;
   fn->body = parse_block();
   in_screen = false;
-  uses_web = true;
+  if (window) {
+    uses_window = uses_task = true;
+    LIST_ADD(program->windows, program->window_count, program->window_cap, fn);
+  }
   return fn;
 }
 
@@ -2596,8 +2600,8 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_word(t, "view") && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
-      if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || ((is_word(t, "view") || is_word(t, "window")) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
     if (in_package(file)) check_package_part(t);
@@ -2669,7 +2673,7 @@ static void parse_file(void) {
     else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
-    } else if (is_word(t, "view") && after == T_NAME) LIST_ADD(p->views, p->view_count, p->view_cap, parse_view());
+    } else if ((is_word(t, "view") || is_word(t, "window")) && after == T_NAME) LIST_ADD(p->views, p->view_count, p->view_cap, parse_view());
     else {
       if (t->kind == T_KEYWORD || after == T_NAME || after == T_KEYWORD || after == T_STRING) check_stage(t);
       if (file) fatal_at(t->loc, "Put it inside a function, and call that from the main file.", "Only the file that is started can have code outside functions");
@@ -2683,7 +2687,7 @@ static void parse_file(void) {
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
       else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
-      else if (is_word(t, "view")) p->views[p->view_count - 1]->is_exported = true;
+      else if (is_word(t, "view") || is_word(t, "window")) p->views[p->view_count - 1]->is_exported = true;
       else if (is_word(t, "server") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
     }
     if (!is(T_NEWLINE) && !is(T_EOF)) {
@@ -2743,6 +2747,7 @@ Program *parse(void) {
       if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);
   for (int i = 0; i < p->route_count; i++) if (p->routes[i]->fn->is_page) add_shared(p->routes[i]->fn);
   for (int i = 0; i < p->view_count; i++) add_shared(p->views[i]);
+  if (p->view_count && !p->window_count) uses_web = true;
   stream_is_class(p);
   for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
   for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;

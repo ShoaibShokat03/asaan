@@ -1,0 +1,6 @@
+async fn read(): string fails { return try await file.read("no such file.txt") }
+window Main() {
+  load all = read()
+  title("Never")
+  text(all)
+}

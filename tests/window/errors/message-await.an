@@ -1,0 +1,7 @@
+// expect: `message` takes time, so it needs `await`
+window Main() {
+  button("a", onClick: () => {
+    message("b")
+    print("c")
+  })
+}

@@ -151,4 +151,36 @@ page "/" () allow public {
 - Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text.
 - `offline "/notes"` outside pages: that page also opens without internet.
 
+## Windows apps
+
+Only on Windows, and never together with `page` or `api`. Real windows, no HTML:
+
+```js
+window Main() {
+  load notes = file.read("notes.txt")
+  state word = ""
+  title("Notes")
+  size(400, 300)
+  text(notes)
+  row {
+    input(label: "Word", bind: word)
+    button("Save", kind: "main", onClick: async () => {
+      try await file.write("notes.txt", word)
+      await message("Saved")
+    })
+  }
+  button("About", onClick: () => About("Asaan").open())
+}
+
+window About(name: string) {
+  text("Made with {name}")
+  button("Close", onClick: () => close())
+}
+```
+
+- Parts: `column`, `row`, `text`, `heading`, `button`, `input`, `checkbox`, `select`, and own `view`s without `state`. Fields need `bind`. Looks: only `gap`, `padding`, `width`.
+- Clicks use files, `db` and `http` directly. A failing `try` shows its message. `if await confirm("Sure?") { }` asks.
+- The code runs again after each change, so keep objects in `state`, not in `let`. `state`, `computed`, `load` and `fn` come first.
+- Share values between windows with an object that has `var` fields.
+
 Check the result with `asaan check file.an`. The errors say how to fix each mistake.

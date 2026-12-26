@@ -1,0 +1,2 @@
+// expect: In a window, `input` needs `bind`
+window Main() { input(label: "a") }

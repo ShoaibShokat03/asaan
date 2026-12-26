@@ -1,0 +1,79 @@
+// Work at the same time as clicks, `match`, functions in the window, null after a wait, text from right to left, scrolling.
+enum Step {
+  first
+  second
+  last
+}
+
+async fn slowly(n: int): int {
+  await sleep(150)
+  return n * 2
+}
+
+window Main() {
+  load start = slowly(21)
+  state count = 0
+  state ticks = 0
+  state step = Step.first
+  state note: string? = "here"
+  state many = 0
+  state secret = ""
+  state big: decimal = 1.5
+  computed double = count * 2
+  computed names = [1, 2, 3].map((n) => "n{n * double}").join(" ")
+
+  fn add(n: int) { count += n }
+  fn twice() {
+    add(1)
+    add(1)
+  }
+
+  title("گنتی")
+  size(500, 400)
+  heading("Start {start}")
+  text("count {count} double {double} {names}")
+  row {
+    button("Twice", onClick: () => twice())
+    button("Read", onClick: () => {
+      count = 10
+      print("double is {double}")
+    })
+    button("Both", onClick: async () => {
+      let (a, b) = await all(slowly(1), slowly(2))
+      big += 0.1
+      count = a + b
+    })
+  }
+  row(gap: 1) {
+    button("Clock", disabled: ticks > 0, onClick: async () => {
+      for i in 1..30 {
+        ticks = i
+        await sleep(20)
+      }
+    })
+    button("Again", onClick: async () => {
+      for i in 31..50 {
+        ticks = i
+        await sleep(20)
+      }
+    })
+    text("ticks {ticks}")
+    text("big {big}")
+  }
+  match step {
+    first => button("Next", onClick: () => step = Step.second)
+    second => {
+      text("The second step")
+      button("Next", onClick: () => step = Step.last)
+    }
+    last => text("The end")
+  }
+  if note != null {
+    text("note {note}")
+    button("Forget", onClick: () => note = null)
+  } else { text("no note") }
+  input(label: "Secret", type: "password", bind: secret)
+  text("letters {secret.length}")
+  button("Many", onClick: () => many = many == 0 ? 40 : 0)
+  for i in 1..many { column(gap: 1, padding: 1) { text("Line {i}") } }
+}

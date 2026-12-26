@@ -1,0 +1,7 @@
+window Cores
+click Work
+click Click
+see clicks 1
+see ready 2
+close
+ends 0

@@ -515,7 +515,13 @@ static void check_place(const Node *n, const ScreenPart *part) {
   if (!strcmp(part->name, "form") && screen_part_inside("form")) error_at(n->loc, "Close the first form before this one.", "A `form` cannot be inside another `form`");
 }
 
+#include "window_parts.h"
+
 void check_screen_part(Node *n) {
+  if (program->window_count) {
+    check_window_part(n);
+    return;
+  }
   const ScreenPart *part = &screen_parts[n->op];
   const char *usage = text_format("Use it like: %s", part->usage);
   bool given[12] = {0}, has_color = false;
