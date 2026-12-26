@@ -62,7 +62,7 @@ static Type *open_window(Node *n) {
 }
 
 static bool window_word_inputs(Node *n, int count, const char *usage) {
-  bool right = n->arg_count == count;
+  bool right = count < 0 || n->arg_count == count;
   for (int i = 0; i < n->arg_count; i++) right &= !n->args[i].name;
   if (!right) error_at(n->loc, text_format("Use it like: %s", usage), "`%s` is not used correctly", n->name), check_args_only(n);
   return right;
@@ -73,6 +73,7 @@ static Type *check_window_word(Node *n) {
   static const struct { const char *name; Builtin builtin; int count; const char *usage; } words[] = {
     {"title", B_WIN_TITLE, 1, "title(\"My notes\")"}, {"size", B_WIN_SIZE, 2, "size(400, 300)"}, {"close", B_WIN_CLOSE, 0, "close()"},
     {"message", B_MESSAGE, 1, "await message(\"Saved\")"}, {"confirm", B_CONFIRM, 1, "if await confirm(\"Delete it?\") { }"},
+    {"chooseFile", B_CHOOSE_FILE, -1, "let path = await chooseFile(\"txt\", \"md\")"}, {"chooseSaveFile", B_CHOOSE_SAVE_FILE, 1, "let path = await chooseSaveFile(\"notes.txt\")"},
   };
   size_t i = 0;
   while (i < sizeof words / sizeof *words && strcmp(words[i].name, n->name)) i++;
@@ -83,7 +84,8 @@ static Type *check_window_word(Node *n) {
   Builtin b = words[i].builtin;
   if (b <= B_WIN_CLOSE && !window) return NULL;
   n->builtin = b;
-  if (!window_word_inputs(n, words[i].count, words[i].usage)) return b == B_CONFIRM ? &type_bool : &type_nothing;
+  Type *gives = b == B_CONFIRM ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE ? optional_of(&type_string) : &type_nothing;
+  if (!window_word_inputs(n, words[i].count, words[i].usage)) return gives;
   Type *want = b == B_WIN_SIZE ? &type_int : &type_string;
   for (int k = 0; k < n->arg_count; k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
   if (b == B_WIN_TITLE || b == B_WIN_SIZE) {
@@ -97,7 +99,7 @@ static Type *check_window_word(Node *n) {
     else takes_time(n, n->name);
     uses_task = true;
   }
-  return b == B_CONFIRM ? &type_bool : &type_nothing;
+  return gives;
 }
 
 // What only websites have.

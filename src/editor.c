@@ -373,7 +373,7 @@ static About about_name(Program *p, const char *name, int file) {
   for (int i = 0; server_name(i, &group, &built, &usage); i++)
     if (!strcmp(group ? group : built, name)) return (About){.text = usage};
   for (const ScreenPart *part = screen_parts; part->name; part++)
-    if (!strcmp(part->name, name)) return (About){.text = part->usage};
+    if (!strcmp(part->name, name) && find_screen_part(name) >= 0) return (About){.text = part->usage};
   return (About){0};
 }
 
@@ -537,7 +537,8 @@ static void suggest_names(Program *p) {
   const char *group;
   for (int i = 0; server_name(i, &group, &name, &usage); i++)
     if (!group) suggest(name, usage, FUNCTION);
-  for (const ScreenPart *part = screen_parts; part->name; part++) suggest(part->name, part->usage, FUNCTION);
+  for (const ScreenPart *part = screen_parts; part->name; part++)
+    if (find_screen_part(part->name) >= 0) suggest(part->name, part->usage, FUNCTION);
   for (size_t i = 0; i < sizeof types / sizeof *types; i++) suggest(types[i], "type", TYPE);
   for (int i = 0; library_group(i); i++) suggest(library_group(i), "ready functions", VARIABLE);
   for (size_t i = 0; i < sizeof words / sizeof *words; i++) suggest(words[i], NULL, KEYWORD);

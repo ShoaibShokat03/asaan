@@ -1,0 +1,93 @@
+window Shop
+size 700x600
+see A flag
+see No picture
+rows Items=3
+row Items=0:Tea|50
+row Items=1:Milk|200
+chosen Color=1
+choose Color=2
+see color Blue
+# menus
+itemOff Items>Remove
+itemOn Items>Add
+itemGone Items>Only when dark
+see chosen nothing
+choose Items=1
+see chosen Milk
+itemOn Items>Remove~F8
+item Items>Dark
+itemChecked Items>Dark
+item Items>Only when dark
+see it is dark
+item File>More>Tom & Co
+see about
+# keys
+press Ctrl+Shift+D
+itemGone Items>Only when dark
+press F8
+rows Items=2
+see chosen nothing
+row Items=1:Bread|120
+press Ctrl+N
+rows Items=3
+chosen Items=2
+see chosen New 2
+# searching
+type Search=te
+rows Items=1
+see chosen New 2
+chosen Items=-1
+type Search=
+rows Items=3
+chosen Items=2
+# opening an item with Enter and with a double click
+choose Items=0
+see chosen Tea
+press Enter
+window Edit Tea
+row Now=0:Tea costs 50
+type Name=Coffee
+window Edit Coffee
+row Now=0:Coffee costs 50
+click Ready
+noWindow Edit Coffee
+window Shop
+row Items=0:Coffee|50
+see chosen Coffee
+double Items=1
+window Edit Bread
+click Ready
+window Shop
+see chosen Bread
+# a picture that is read while the app runs
+click Other picture
+wait 100
+# files
+item File>Save
+message
+file out.txt
+wait 300
+window Shop
+see saved
+press Ctrl+O
+message
+file out.txt
+window Shop
+see opened 28
+item File>Open
+message
+close
+window Shop
+see nothing opened
+# many
+click Many
+rows Items=100000
+row Items=99999:Item 100000|100000
+type Search=item 9999
+rows Items=11
+resize 500x700
+wait 100
+picture shop.bmp
+item File>Close
+ends 0

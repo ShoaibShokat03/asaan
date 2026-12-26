@@ -1,0 +1,2 @@
+// expect: This cannot be the `key` of a button
+window Main() { button("Save", key: "S", onClick: () => print("a")) }

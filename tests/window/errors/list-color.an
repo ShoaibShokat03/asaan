@@ -1,0 +1,2 @@
+// expect: `list` has no `color` in a window
+window Main() { list(["a"], color: "danger") }

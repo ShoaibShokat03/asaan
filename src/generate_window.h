@@ -37,21 +37,34 @@ static Value window_part(Node *n) {
   Node *owner = NULL;
   for (int i = 0; i < n->arg_count; i++) {
     const Arg *a = &n->args[i];
-    if (a->input >= 0 && screen_parts[n->op].inputs[a->input].kind == PART_BIND) {
+    if (a->input >= 0 ? screen_parts[n->op].inputs[a->input].kind == PART_BIND : a->name && !strcmp(a->name, "bind")) {
       bound = window_bind(a->value, &object);
       if (a->value->kind == N_FIELD) owner = a->value->a;
     } else all[i] = value(a->value);
   }
 #define GIVEN(name, normal) window_value(n, all, name, normal)
-  int site = next_id++;
+  int site = next_id++, key = 0;
+  const char *keys = NULL;
+  for (int i = 0; i < n->arg_count; i++)
+    if (n->args[i].name && !strcmp(n->args[i].name, "key")) keys = n->args[i].value->items[0]->name, key = window_key(keys);
+  const char *shortcut = text_format("%d, %s%s%s", key, keys ? "\"" : "", keys ? keys : "NULL", keys ? "\"" : "");
   const char *width = GIVEN("width", "0"), *disabled = GIVEN("disabled", "false"), *label = GIVEN("label", "NULL");
   if (!strcmp(name, "column") || !strcmp(name, "row")) EMIT("an_pane_place(%s, %d, %s, %s, %s);\n", *name == 'r' ? "true" : "false", site, GIVEN("gap", "3"), GIVEN("padding", "0"), width);
   else if (!strcmp(name, "text")) EMIT("an_pane_text(%d, %s, 0, %s);\n", site, GIVEN("text", ""), width);
   else if (!strcmp(name, "heading")) EMIT("an_pane_text(%d, %s, an_pane_level_of(%s), %s);\n", site, GIVEN("text", ""), GIVEN("level", "1"), width);
-  else if (!strcmp(name, "button")) EMIT("an_pane_button(%d, %s, %s, %s, (an_head *)%s, %s);\n", site, GIVEN("text", ""), GIVEN("kind", "NULL"), disabled, GIVEN("onClick", "NULL"), width);
+  else if (!strcmp(name, "button")) EMIT("an_pane_button(%d, %s, %s, %s, (an_head *)%s, %s, %s);\n", site, GIVEN("text", ""), GIVEN("kind", "NULL"), disabled, GIVEN("onClick", "NULL"), width, shortcut);
   else if (!strcmp(name, "input")) EMIT("an_pane_input(%d, %s, %s, %s, %s, %s, %s);\n", site, label, GIVEN("type", "NULL"), GIVEN("placeholder", "NULL"), disabled, bound, width);
-  else if (!strcmp(name, "checkbox")) EMIT("an_pane_checkbox(%d, %s, %s, %s);\n", site, label, disabled, bound);
+  else if (!strcmp(name, "checkbox")) EMIT("an_pane_checkbox(%d, %s, %s, %s, %s);\n", site, label, disabled, bound, shortcut);
   else if (!strcmp(name, "select")) EMIT("an_pane_select(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("options", ""), disabled, bound, width);
+  else if (!strcmp(name, "image")) EMIT("an_pane_image(%d, %s, %s, %s);\n", site, GIVEN("src", ""), label, width);
+  else if (!strcmp(name, "menu")) EMIT("an_pane_menu(%d, %s);\n", site, GIVEN("name", ""));
+  else if (!strcmp(name, "divider")) EMIT("an_pane_divider(%d);\n", site);
+  else if (!strcmp(name, "list") || !strcmp(name, "table")) {
+    const Type *item = NULL;
+    for (int i = 0; i < n->arg_count; i++) if (!strcmp(n->args[i].name, "rows") || !strcmp(n->args[i].name, "items")) item = n->args[i].value->type->item;
+    EMIT("an_pane_list(%d, %s, %s, %s, (an_head *)%s, %s, (an_head *)%s, %s, %s, %s, %s);\n", site, GIVEN("columns", "NULL"), GIVEN(*name == 't' ? "rows" : "items", ""), is_text(item) ? "true" : "false",
+         GIVEN("row", "NULL"), bound ? bound : "NULL, NULL", GIVEN("onOpen", "NULL"), label, width, GIVEN("height", "0"), *name == 't' ? "true" : "false");
+  }
 #undef GIVEN
   if (owner) done_with(object, owner->type);
   for (int i = n->arg_count - 1; i >= 0; i--) if (all[i].c) done_with(all[i], n->args[i].value->type);
@@ -60,6 +73,16 @@ static Value window_part(Node *n) {
 }
 
 static Value window_word(Node *n) {
+  if (n->builtin == B_CHOOSE_FILE || n->builtin == B_CHOOSE_SAVE_FILE) {
+    Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
+    for (int i = 0; i < n->arg_count; i++) all[i] = value(n->args[i].value);
+    const char *path = new_name();
+    EMIT("an_str *%s = an_choose_file(%s, %d, (const an_str *[]){", path, n->builtin == B_CHOOSE_FILE ? "false" : "true", n->arg_count);
+    for (int i = 0; i < n->arg_count; i++) EMIT("%s, ", all[i].c);
+    EMIT("NULL});\n");
+    for (int i = n->arg_count - 1; i >= 0; i--) done_with(all[i], &type_string);
+    return hold(path, &type_string);
+  }
   Value a = n->arg_count ? value(n->args[0].value) : (Value){"", PLAIN}, b = n->arg_count > 1 ? value(n->args[1].value) : (Value){"", PLAIN};
   const char *answer = "";
   switch (n->builtin) {
@@ -121,4 +144,12 @@ static void window_code(const Fn *fn) {
   start_code(fn, &type_nothing);
   EMIT("\nstatic void win_show%d(an_head *%s) ", id, this);
   block(fn->body);
+}
+
+// The names of the pictures in the program. Their data has the numbers 100, 101, ..., see add_picture in main.c.
+static void window_pictures(const Program *p) {
+  if (!p->picture_count) return;
+  EMIT("static const char *const pictures[] = {");
+  for (int i = 0; i < p->picture_count; i++) c_string(out, p->pictures[i]), EMIT(", ");
+  EMIT("};\nan_win_pictures(pictures, %d);\n", p->picture_count);
 }

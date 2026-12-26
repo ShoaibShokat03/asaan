@@ -28,6 +28,10 @@ for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
     fs.mkdirSync(folder)
     const built = await run(asaan, ["build", `${here}/${name}.an`, "-o", exe])
     if (built.code) return say(name, false, built.text)
+    if (name === "shop") {
+      fs.copyFileSync(`${here}/green.jpg`, `${folder}/copy.jpg`) // read while the app runs
+      fs.writeFileSync(`${folder}/given.txt`, "hello")
+    }
     const used = await run(driver, [exe], fs.readFileSync(`${here}/${file}`, "utf8"), folder) // its database goes into this folder
     say(name, !used.code, used.text)
     if (name !== "tasks" && name !== "stops") return

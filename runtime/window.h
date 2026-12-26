@@ -8,7 +8,7 @@
 
 // ---------- What is on the screen ----------
 
-typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT } an_pane_kind;
+typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_IMAGE, AN_UI_LIST, AN_UI_TABLE, AN_UI_MENU, AN_UI_DIVIDER } an_pane_kind;
 
 typedef struct an_pane_node {
   an_pane_kind kind;
@@ -20,7 +20,26 @@ typedef struct an_pane_node {
   int option_count;
   int level;               // of a heading. 0: normal text
   bool disabled, main;
-  int gap, padding, width; // in steps of 4 pixels. width 0: not given
+  int gap, padding, width, height; // in steps of 4 pixels. 0: not given
+  int more;                // of a list: pixels that are added, so that it fills the window
+  int key;                 // the shortcut, see window_key in the compiler
+  const char *keys;        // the same, as text
+  int id;                  // in a menu
+  bool in_menu;
+  // of a list or table
+  an_head *items, *row;    // `row` gives the text of one item
+  wchar_t **columns;
+  int *widths, column_count, count, fits; // widths: as they were set last. fits: for this width of the list
+  bool of_text, dragged;   // the items are text. The person made a column wider
+  void *seen;              // the chosen item of the last time
+  uint64_t look;           // of the rows that can be seen
+  void *cached;            // what `row` gave for the row cached_at
+  int cached_at;
+  // of an image
+  void *picture;           // of GDI+
+  int picture_width, picture_height, made_width, made_height;
+  HBITMAP bitmap;          // the picture in the size of the screen
+  FILETIME written;
   an_head *event;          // the function of onClick
   an_head *object;         // what `place` is in
   void *place;             // an_str * or bool: the state that it shows and changes
@@ -38,6 +57,8 @@ typedef struct an_win {
   wchar_t *title;
   bool ready, closing, showing, changed; // changed: parts were added or removed
   bool from_right;                       // the title is in Urdu or Arabic
+  HMENU menu;
+  bool menu_changed, menu_open;
   int width, height, dpi, scroll, content;
   HFONT fonts[4];
 } an_win;
@@ -56,6 +77,11 @@ static struct {
   HGDIOBJ(WINAPI *use)(HDC, HGDIOBJ);
   BOOL(WINAPI *drop)(HGDIOBJ);
   COLORREF(WINAPI *back)(HDC, COLORREF);
+  HBITMAP(WINAPI *bitmap)(HDC, const BITMAPINFO *, UINT, void **, HANDLE, DWORD);
+  HDC(WINAPI *memory)(HDC);
+  BOOL(WINAPI *copy)(HDC, int, int, int, int, HDC, int, int, DWORD);
+  BOOL(WINAPI *end)(HDC);
+  HRESULT(WINAPI *theme)(HWND, LPCWSTR, LPCWSTR); // from uxtheme
   UINT(WINAPI *dpi)(HWND);
   BOOL(WINAPI *frame)(RECT *, DWORD, BOOL, DWORD, UINT);
 } an_wins;
@@ -95,6 +121,8 @@ static int an_px(const an_win *w, int pixels) { return MulDiv(pixels, w->dpi, 96
 typedef struct an_win_job {
   an_job job;
   an_head *event;
+  void *item;     // that onOpen gets, or NULL
+  bool of_text;   // the item is text
   an_win *window; // to make, or NULL
   struct an_win_job *next;
 } an_win_job;
@@ -120,6 +148,76 @@ static bool an_win_ask(const an_str *text, UINT look) {
   an_off_thread(an_win_box_run, &b);
   free(words);
   return b.answer == IDOK || b.answer == IDYES;
+}
+
+// ---------- Choosing a file ----------
+// The window of Windows for it is in comdlg32, which is only opened when it is used.
+
+typedef struct {
+  DWORD size;
+  HWND owner;
+  HINSTANCE instance;
+  const wchar_t *kinds;
+  wchar_t *own_kinds;
+  DWORD own_len, kind;
+  wchar_t *path;
+  DWORD path_len;
+  wchar_t *name;
+  DWORD name_len;
+  const wchar_t *folder, *title;
+  DWORD flags;
+  WORD name_at, end_at;
+  const wchar_t *end; // added when the person writes no ending
+  LPARAM data;
+  void *hook;
+  const wchar_t *template;
+  void *reserved;
+  DWORD reserved_more, more_flags;
+} an_win_file_box; // OPENFILENAMEW
+
+typedef struct { an_win_file_box box; bool save, ok; } an_win_choice;
+
+static void an_win_choose(void *data) {
+  an_win_choice *c = data;
+  HMODULE dialogs = LoadLibraryExW(L"comdlg32.dll", NULL, 0x800), ole = LoadLibraryExW(L"ole32.dll", NULL, 0x800); // only from Windows itself
+  HRESULT(WINAPI *start)(void *, DWORD) = ole ? (void *)GetProcAddress(ole, "CoInitializeEx") : NULL;
+  void(WINAPI *end)(void) = ole ? (void *)GetProcAddress(ole, "CoUninitialize") : NULL;
+  BOOL(WINAPI *ask)(an_win_file_box *) = dialogs ? (void *)GetProcAddress(dialogs, c->save ? "GetSaveFileNameW" : "GetOpenFileNameW") : NULL;
+  bool started = start && start(NULL, 2) >= 0;
+  c->ok = ask && ask(&c->box);
+  if (started && end) end();
+}
+
+// chooseFile("txt", "md") and chooseSaveFile("notes.txt"). Gives the full path, or NULL when the person chose nothing.
+static an_str *an_choose_file(bool save, int count, const an_str *const *texts) {
+  enum { MOST = 32768 };
+  wchar_t *path = an_get(MOST * sizeof *path), kinds[1200], names[500] = L"", ends[600] = L"", *first = NULL;
+  for (int i = 0; i < count; i++) {
+    wchar_t *text = an_wide(texts[i]), *end = text;
+    if (save) {
+      if (wcslen(text) < 1000) wcscpy(path, text);
+      for (wchar_t *c = path; *c; c++) if (*c == L'/') *c = L'\\'; else if (wcschr(L"*?\"<>|", *c)) *c = L'_';
+      wchar_t *dot = wcsrchr(text, L'.');
+      end = dot && !wcschr(dot, L'/') && !wcschr(dot, L'\\') ? dot : L"";
+    }
+    while (*end == L'*' || *end == L'.') end++;
+    if (*end && wcslen(end) < 20 && wcslen(names) < 400) {
+      if (!first) first = an_get((wcslen(end) + 1) * sizeof *first), wcscpy(first, end);
+      if (*names) wcscat(names, L", "), wcscat(ends, L";");
+      wcscat(names, end), wcscat(wcscat(ends, L"*."), end);
+    }
+    free(text);
+  }
+  CharUpperW(names);
+  wchar_t *at = kinds;
+  if (*names) at += swprintf(at, 1000, L"%ls", names) + 1, at += swprintf(at, 1000 - (at - kinds), L"%ls", ends) + 1;
+  memcpy(at, L"All files\0*.*\0", 15 * sizeof *at);
+  an_win_choice c = {.save = save, .box = {.size = sizeof c.box, .owner = an_win_front(), .kinds = kinds, .kind = 1, .path = path, .path_len = MOST, .end = save && first ? first : NULL,
+                     .flags = 0x80000 | 0x800 | 0x8 | 0x4 | (save ? 0x2 : 0x1000)}}; // the folder must be there, the program stays in its own folder, ask before writing over a file
+  an_off_thread(an_win_choose, &c);
+  an_str *chosen = c.ok ? an_from_wide(path, (int)wcslen(path)) : NULL;
+  free(path), free(first);
+  return chosen;
 }
 
 static void an_message(const an_str *text) { an_win_ask(text, MB_OK | MB_ICONINFORMATION); }
@@ -153,8 +251,10 @@ static bool an_win_job_run(void *data) {
     if (j->window->make(j->window->state)) j->window->ready = true;
     else an_win_failed(), j->window->closing = true;
   } else {
-    ((void (*)(an_head *))((an_fn *)j->event)->code)(j->event);
+    if (j->item) ((void (*)(an_head *, void *))((an_fn *)j->event)->code)(j->event, j->item);
+    else ((void (*)(an_head *))((an_fn *)j->event)->code)(j->event);
     if (an_failure) an_win_failed();
+    if (j->of_text) an_release(j->item); else an_drop(j->item);
     an_drop(j->event);
   }
   fflush(stdout); // what it printed can be seen now
@@ -163,10 +263,10 @@ static bool an_win_job_run(void *data) {
   return true;
 }
 
-static void an_win_start(an_win *w, an_head *event) {
+static void an_win_start(an_win *w, an_head *event, void *item, bool of_text) {
   an_owner *owner = an_owner_use(&an_wins.main->root->memory);
   an_win_job *j = an_get(sizeof *j);
-  *j = (an_win_job){.job = {.run = an_win_job_run, .data = j}, .window = w, .event = event ? an_share(event) : NULL};
+  *j = (an_win_job){.job = {.run = an_win_job_run, .data = j}, .window = w, .event = event ? an_share(event) : NULL, .item = of_text ? (void *)an_keep(item) : an_share(item), .of_text = of_text};
   an_task *m = an_wins.main, *t = m->root->tasks < AN_MOST_TASKS ? an_task_new(m->root, m, &j->job) : NULL;
   if (!t) an_stop(0, "This started too many things at the same time");
   t->brother = m->children;
@@ -178,13 +278,26 @@ static void an_win_start(an_win *w, an_head *event) {
 
 // ---------- The tree of parts ----------
 
+static void an_pane_forget_row(an_pane_node *n) {
+  if (n->kind == AN_UI_TABLE) an_drop(n->cached); else an_release(n->cached);
+  n->cached = NULL;
+}
+
 static void an_pane_free(an_pane_node *n) {
   for (an_pane_node *c = n->first, *next; c; c = next) next = c->next, an_pane_free(c), free(c);
   n->first = n->last = NULL;
   if (n->control) SetWindowLongPtrW(n->control, GWLP_USERDATA, 0), DestroyWindow(n->control);
   if (n->label) DestroyWindow(n->label);
   for (int i = 0; i < n->option_count; i++) free(n->options[i]);
-  free(n->options), free(n->text), free(n->label_text), free(n->hint);
+  for (int i = 0; i < n->column_count; i++) free(n->columns[i]);
+  free(n->options), free(n->text), free(n->label_text), free(n->hint), free(n->columns), free(n->widths);
+  an_pane_forget_row(n);
+  an_drop(n->items);
+  an_drop(n->row);
+  if (n->bitmap) an_wins.drop(n->bitmap);
+#ifdef AN_IMAGE_H
+  if (n->picture) an_gdip.GdipDisposeImage(n->picture);
+#endif
   an_drop(n->event);
   an_drop(n->object);
 }
@@ -219,11 +332,20 @@ static void an_pane_enter(an_pane_node *n) {
 }
 
 static void an_pane_leave(void) {
-  for (an_pane_node *old = an_pane_levels[--an_pane_depth].old, *next; old; old = next) next = old->next, an_pane_free(old), free(old), an_pane->changed = true;
+  for (an_pane_node *old = an_pane_levels[--an_pane_depth].old, *next; old; old = next) next = old->next, an_pane->menu_changed |= old->in_menu, an_pane_free(old), free(old), an_pane->changed = true;
   an_pane_in = an_pane_depth ? an_pane_levels[an_pane_depth - 1].node : NULL;
 }
 
+static int an_pane_new_id(void) {
+  static int last_id = 100;
+  if (++last_id > 60000) last_id = 101;
+  return last_id;
+}
+
 static an_pane_node *an_pane_next(an_pane_kind kind, int site) {
+  bool in_menu = an_pane_in->kind == AN_UI_MENU;
+  if (kind == AN_UI_MENU ? !in_menu && an_pane_in != &an_pane->root : in_menu && kind != AN_UI_BUTTON && kind != AN_UI_CHECKBOX && kind != AN_UI_DIVIDER)
+    an_stop(0, kind == AN_UI_MENU ? "A `menu` must be directly in the window" : "Only `button`, `checkbox`, `divider` and `menu` can be in a menu");
   an_pane_node **link = &an_pane_levels[an_pane_depth - 1].old, *n;
   while (*link && ((*link)->site != site || (*link)->kind != kind)) link = &(*link)->next;
   if ((n = *link)) *link = n->next;
@@ -232,6 +354,8 @@ static an_pane_node *an_pane_next(an_pane_kind kind, int site) {
     n->kind = kind;
     n->site = site;
     an_pane->changed = true;
+    n->in_menu = in_menu || kind == AN_UI_MENU;
+    if (n->in_menu) n->id = an_pane_new_id(), an_pane->menu_changed = true;
   }
   n->next = NULL;
   n->parent = an_pane_in;
@@ -252,9 +376,7 @@ static HFONT an_win_font(an_win *w, int level) {
 }
 
 static HWND an_pane_control(an_pane_node *n, const wchar_t *class, const wchar_t *text, DWORD style, DWORD edge) {
-  static int last_id = 100;
-  if (++last_id > 60000) last_id = 101;
-  HWND h = CreateWindowExW(edge | WS_EX_NOPARENTNOTIFY, class, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, an_pane->window, (HMENU)(INT_PTR)last_id, GetModuleHandleW(NULL), NULL);
+  HWND h = CreateWindowExW(edge | WS_EX_NOPARENTNOTIFY, class, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, an_pane->window, (HMENU)(INT_PTR)an_pane_new_id(), GetModuleHandleW(NULL), NULL);
   if (!h) an_stop(0, "Windows could not make another part of this window");
   SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)n);
   SendMessageW(h, WM_SETFONT, (WPARAM)an_win_font(an_pane, n->level), FALSE);
@@ -285,7 +407,8 @@ static void an_pane_label(an_pane_node *n, const an_str *label) {
 static void an_pane_enable(an_pane_node *n, bool disabled) {
   if (n->disabled == disabled) return;
   n->disabled = disabled;
-  EnableWindow(n->control, !disabled);
+  if (n->in_menu) an_pane->menu_changed = true;
+  else EnableWindow(n->control, !disabled);
 }
 
 // ---------- The parts, as the compiler calls them ----------
@@ -300,7 +423,7 @@ static void an_pane_title(const an_str *title) {
 static void an_win_resize(an_win *w) {
   DWORD style = (DWORD)GetWindowLongPtrW(w->window, GWL_STYLE);
   RECT r = {0, 0, an_px(w, w->width), an_px(w, w->height)}, work;
-  if (an_wins.frame) an_wins.frame(&r, style, FALSE, 0, (UINT)w->dpi); else AdjustWindowRectEx(&r, style, FALSE, 0);
+  if (an_wins.frame) an_wins.frame(&r, style, w->menu != NULL, 0, (UINT)w->dpi); else AdjustWindowRectEx(&r, style, w->menu != NULL, 0);
   int width = r.right - r.left, height = r.bottom - r.top;
   if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) { // never larger than the screen
     if (width > work.right - work.left) width = work.right - work.left;
@@ -352,12 +475,14 @@ static wchar_t *an_pane_plain(const an_str *s) {
   return to;
 }
 
-static void an_pane_button(int site, const an_str *text, const an_str *kind, bool disabled, an_head *event, int64_t width) {
+static void an_pane_button(int site, const an_str *text, const an_str *kind, bool disabled, an_head *event, int64_t width, int key, const char *keys) {
   an_pane_node *n = an_pane_next(AN_UI_BUTTON, site);
   n->width = an_pane_steps(width);
   n->main = kind && kind->len == 4 && !memcmp(kind->data, "main", 4); // the one that Enter clicks
+  n->key = key, n->keys = keys;
   bool other = an_pane_set(&n->text, an_pane_plain(text));
-  if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, WS_TABSTOP | (n->main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0);
+  if (n->in_menu) an_pane->menu_changed |= other;
+  else if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, WS_TABSTOP | (n->main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0);
   else if (other) SetWindowTextW(n->control, n->text);
   an_pane_enable(n, disabled);
   an_pane_hold(&n->event, event);
@@ -383,12 +508,16 @@ static void an_pane_input(int site, const an_str *label, const an_str *type, con
   n->place = place;
 }
 
-static void an_pane_checkbox(int site, const an_str *label, bool disabled, an_head *object, bool *place) {
+static void an_pane_checkbox(int site, const an_str *label, bool disabled, an_head *object, bool *place, int key, const char *keys) {
   an_pane_node *n = an_pane_next(AN_UI_CHECKBOX, site);
+  n->key = key, n->keys = keys;
   bool other = an_pane_set(&n->text, an_pane_plain(label));
-  if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, WS_TABSTOP | BS_AUTOCHECKBOX, 0);
+  if (n->in_menu) {
+    an_pane->menu_changed |= other || n->count != *place;
+    n->count = *place;
+  } else if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, WS_TABSTOP | BS_AUTOCHECKBOX, 0);
   else if (other) SetWindowTextW(n->control, n->text);
-  if ((SendMessageW(n->control, BM_GETCHECK, 0, 0) == BST_CHECKED) != *place) SendMessageW(n->control, BM_SETCHECK, *place ? BST_CHECKED : BST_UNCHECKED, 0);
+  if (n->control && (SendMessageW(n->control, BM_GETCHECK, 0, 0) == BST_CHECKED) != *place) SendMessageW(n->control, BM_SETCHECK, *place ? BST_CHECKED : BST_UNCHECKED, 0);
   an_pane_enable(n, disabled);
   an_pane_hold(&n->object, object);
   n->place = place;
@@ -421,7 +550,327 @@ static void an_pane_select(int site, const an_str *label, const an_list *options
   n->place = place;
 }
 
+// ---------- Lists and tables ----------
+// Windows asks for the text of a row when it draws it. So a list of 100,000 items is as quick as one of 10.
+
+typedef struct { UINT mask; int item, column; UINT state, state_mask; wchar_t *text; int text_len, image; LPARAM data; int indent, group; UINT columns; UINT *column_list; int *formats, group_at; } an_lv_item;
+typedef struct { UINT mask; int format, width; wchar_t *text; int text_len, column, image, order, least, normal, ideal; } an_lv_column;
+typedef struct { NMHDR head; an_lv_item item; } an_lv_wants;
+typedef struct { NMHDR head; int item, column; } an_lv_event;
+typedef struct { NMHDR head; int start; UINT flags; const wchar_t *text; } an_lv_find;
+
+// The text at this place, or NULL. It stays until the next call.
+static an_str *an_pane_cell(an_pane_node *n, int at, int column) {
+  an_list *all = (an_list *)n->items;
+  if (!all || at < 0 || at >= all->len) return NULL;
+  void *item = ((void **)all->data)[at], *line = item;
+  if (n->row) {
+    if (!n->cached || n->cached_at != at) {
+      an_owner *owner = an_owner_use(&an_wins.main->root->memory);
+      an_pane_forget_row(n);
+      n->cached = ((void *(*)(an_head *, void *))((an_fn *)n->row)->code)(n->row, item);
+      n->cached_at = at;
+      an_owner_use(owner);
+    }
+    line = n->cached;
+  }
+  if (n->kind == AN_UI_LIST) return line;
+  an_list *cells = line;
+  return cells && column < cells->len ? ((an_str **)cells->data)[column] : NULL;
+}
+
+static bool an_pane_is_item(const an_pane_node *n, int at, void *item) {
+  const an_list *all = (const an_list *)n->items;
+  if (at < 0 || at >= all->len) return false;
+  void *one = ((void **)all->data)[at];
+  return one == item || (n->of_text && an_same(one, item));
+}
+
+static int an_pane_chosen(const an_pane_node *n) { return (int)SendMessageW(n->control, 0x100C /* LVM_GETNEXTITEM */, (WPARAM)-1, 2); }
+
+static void an_pane_choose(an_pane_node *n, int at) {
+  an_lv_item none = {.state_mask = 2}, one = {.state = 3, .state_mask = 3};
+  SendMessageW(n->control, 0x102B /* LVM_SETITEMSTATE */, (WPARAM)-1, (LPARAM)&none);
+  if (at >= 0) SendMessageW(n->control, 0x102B, (WPARAM)at, (LPARAM)&one);
+}
+
+static void an_pane_list(int site, const an_list *columns, an_list *items, bool of_text, an_head *row, an_head *object, void *place, an_head *event, const an_str *label, int64_t width, int64_t height, bool table) {
+  an_pane_node *n = an_pane_next(table ? AN_UI_TABLE : AN_UI_LIST, site);
+  n->width = an_pane_steps(width), n->height = an_pane_steps(height);
+  an_pane_label(n, label);
+  int count = table ? (int)(columns->len > 100 ? 100 : columns->len) : 1;
+  if (!n->control) {
+    n->control = an_pane_control(n, L"SysListView32", L"", WS_TABSTOP | 0x100D | (table ? 0 : 0x4000), WS_EX_CLIENTEDGE | (an_pane->from_right ? WS_EX_LAYOUTRTL : 0)); // rows, one can be chosen, the program has the items
+    SendMessageW(n->control, 0x1036 /* LVM_SETEXTENDEDLISTVIEWSTYLE */, 0, 0x14020); // whole rows, no flicker, long text in a small window
+    if (an_wins.theme) an_wins.theme(n->control, L"Explorer", NULL);
+  }
+  bool same = n->columns && count == n->column_count;
+  wchar_t **now = an_get(((size_t)count + 1) * sizeof *now);
+  for (int i = 0; i < count; i++) now[i] = an_wide(table ? ((an_str **)columns->data)[i] : NULL), same = same && an_pane_same(now[i], n->columns[i]);
+  wchar_t **old = same ? now : n->columns;
+  for (int i = 0; i < (same ? count : n->column_count); i++) free(old[i]);
+  free(old);
+  if (!same) {
+    for (int i = 0; i < n->column_count; i++) SendMessageW(n->control, 0x101C /* LVM_DELETECOLUMN */, 0, 0);
+    free(n->widths);
+    n->columns = now, n->column_count = count, n->fits = 0, n->dragged = false;
+    n->widths = an_get(((size_t)count + 1) * sizeof *n->widths);
+    for (int i = 0; i < count; i++) {
+      an_lv_column c = {.mask = 7, .width = 50, .text = now[i]};
+      SendMessageW(n->control, 0x1061 /* LVM_INSERTCOLUMNW */, (WPARAM)i, (LPARAM)&c);
+      n->widths[i] = 50;
+    }
+  }
+  an_pane_forget_row(n);
+  an_pane_hold(&n->items, (an_head *)items);
+  an_pane_hold(&n->row, row);
+  an_pane_hold(&n->event, event);
+  an_pane_hold(&n->object, object);
+  n->of_text = of_text, n->place = place;
+  int rows = items->len > 100000000 ? 100000000 : (int)items->len;
+  if (rows != n->count) {
+    n->count = rows, n->fits = 0;
+    SendMessageW(n->control, 0x102F /* LVM_SETITEMCOUNT */, (WPARAM)rows, 2);
+  }
+  if (place) { // shows what the state says
+    void *want = *(void **)place;
+    int at = an_pane_chosen(n), to = at;
+    if (!want) to = -1;
+    else if (!an_pane_is_item(n, at, want)) for (to = rows - 1; to >= 0 && !an_pane_is_item(n, to, want);) to--;
+    if (to != at) an_pane_choose(n, to);
+    if (want != n->seen && to >= 0 && to != at) SendMessageW(n->control, 0x1013 /* LVM_ENSUREVISIBLE */, (WPARAM)to, FALSE);
+    n->seen = want;
+  }
+  uint64_t look = 14695981039346656037u;
+  int top = (int)SendMessageW(n->control, 0x1027 /* LVM_GETTOPINDEX */, 0, 0), end = top + (int)SendMessageW(n->control, 0x1028 /* LVM_GETCOUNTPERPAGE */, 0, 0) + 1;
+  for (int i = top; i <= end && i < rows; i++)
+    for (int k = 0; k < count; k++) {
+      const an_str *s = an_pane_cell(n, i, k);
+      for (int64_t c = 0; s && c < s->len; c++) look = (look ^ (unsigned char)s->data[c]) * 1099511628211u;
+      look = (look ^ 256) * 1099511628211u;
+    }
+  if (look != n->look) n->look = look, InvalidateRect(n->control, NULL, FALSE);
+}
+
+// onOpen, for the item at this place. -1: for the chosen one.
+static bool an_pane_open(an_pane_node *n, int at) {
+  if ((n->kind != AN_UI_LIST && n->kind != AN_UI_TABLE) || !n->event) return false;
+  if (at < 0) at = an_pane_chosen(n);
+  const an_list *all = (const an_list *)n->items;
+  if (at < 0 || at >= all->len) return false;
+  an_win_start(NULL, n->event, ((void **)all->data)[at], n->of_text);
+  return true;
+}
+
+// What a list says to its window.
+static LRESULT an_pane_told(an_win *w, NMHDR *told) {
+  an_pane_node *n = (an_pane_node *)GetWindowLongPtrW(told->hwndFrom, GWLP_USERDATA);
+  if (!n || n->control != told->hwndFrom || (n->kind != AN_UI_LIST && n->kind != AN_UI_TABLE)) return 0;
+  switch ((int)told->code) {
+    case -177: { // LVN_GETDISPINFOW
+      an_lv_item *item = &((an_lv_wants *)told)->item;
+      if (!(item->mask & 1) || !item->text || item->text_len < 1) return 0;
+      wchar_t *text = an_wide(an_pane_cell(n, item->item, item->column));
+      wcsncpy(item->text, text, (size_t)item->text_len - 1);
+      item->text[item->text_len - 1] = 0;
+      free(text);
+      return 0;
+    }
+    case -101: { // LVN_ITEMCHANGED: another one is chosen
+      if (w->showing || !n->place) return 0;
+      int at = an_pane_chosen(n);
+      void *old = *(void **)n->place, *item = at >= 0 && at < ((an_list *)n->items)->len ? ((void **)((an_list *)n->items)->data)[at] : NULL;
+      if (item == old) return 0;
+      an_owner *owner = an_owner_use(&an_wins.main->root->memory);
+      *(void **)n->place = n->of_text ? (void *)an_keep(item) : an_share(item);
+      if (n->of_text) an_release(old); else an_drop(old);
+      an_owner_use(owner);
+      n->seen = item;
+      an_wins.dirty = true;
+      return 0;
+    }
+    case -3: // NM_DBLCLK
+      if (((an_lv_event *)told)->item >= 0) an_pane_open(n, ((an_lv_event *)told)->item);
+      return 0;
+    case -179: { // LVN_ODFINDITEMW: someone types the first letters
+      const an_lv_find *find = (const an_lv_find *)told;
+      size_t len = find->flags & 2 && find->text ? wcslen(find->text) : 0;
+      for (int i = 0; len && i < n->count && i < 20000; i++) {
+        int at = (find->start + i) % n->count;
+        wchar_t *text = an_wide(an_pane_cell(n, at, 0));
+        bool found = !_wcsnicmp(text, find->text, len);
+        free(text);
+        if (found) return at;
+      }
+      return -1;
+    }
+    default: return 0;
+  }
+}
+
+// ---------- Pictures ----------
+
+#ifdef AN_IMAGE_H
+static struct { const char *const *names; int count; } an_win_kept; // the pictures inside the program
+static void an_win_pictures(const char *const *names, int count) { an_win_kept.names = names, an_win_kept.count = count; }
+
+static bool an_win_scale(void *to, void *from, int width, int height, UINT from_width, UINT from_height) {
+  void *graphics = NULL, *edges = NULL;
+  bool ok = !an_gdip.GdipGetImageGraphicsContext(to, &graphics) && !an_gdip.GdipSetInterpolationMode(graphics, 7) && !an_gdip.GdipSetPixelOffsetMode(graphics, 2);
+  ok = ok && !an_gdip.GdipCreateImageAttributes(&edges) && !an_gdip.GdipSetImageAttributesWrapMode(edges, 3, 0, FALSE);
+  ok = ok && !an_gdip.GdipDrawImageRectRect(graphics, from, 0, 0, (float)width, (float)height, 0, 0, (float)from_width, (float)from_height, 2, edges, NULL, NULL);
+  if (edges) an_gdip.GdipDisposeImageAttributes(edges);
+  if (graphics) an_gdip.GdipDeleteGraphics(graphics);
+  return ok;
+}
+
+// Opens a jpg or png. A very large one is kept smaller, so that the window stays quick.
+static void an_pane_picture(an_pane_node *n, const unsigned char *data, int64_t len) {
+  static const int turns[] = {0, 0, 4, 2, 6, 5, 1, 7, 3};
+  uint32_t want_width = 0, want_height = 0;
+  if (an_image_look(data, len, &want_width, &want_height) != AN_IMAGE_GOOD || !an_gdip_ready()) return;
+  an_stream_com *in = an_image_stream(data, len);
+  void *image = NULL, *made = NULL;
+  UINT width = 0, height = 0;
+  if (!in) return;
+  bool ok = !an_gdip.GdipCreateBitmapFromStream(in, &image) && !an_gdip.GdipGetImageWidth(image, &width) && !an_gdip.GdipGetImageHeight(image, &height) && width == want_width && height == want_height;
+  int turn = ok ? turns[an_image_direction(image)] : 0;
+  ok = ok && (!turn || !an_gdip.GdipImageRotateFlip(image, turn)) && !an_gdip.GdipGetImageWidth(image, &width) && !an_gdip.GdipGetImageHeight(image, &height);
+  if (ok) {
+    UINT most = width > height ? width : height;
+    int small_width = most > 2560 ? MulDiv((int)width, 2560, (int)most) : (int)width, small_height = most > 2560 ? MulDiv((int)height, 2560, (int)most) : (int)height;
+    if (small_width < 1) small_width = 1;
+    if (small_height < 1) small_height = 1;
+    ok = !an_gdip.GdipCreateBitmapFromScan0(small_width, small_height, 0, AN_GDIP_ARGB, NULL, &made) && an_win_scale(made, image, small_width, small_height, width, height);
+    if (ok) n->picture = made, n->picture_width = (int)width, n->picture_height = (int)height, n->level = small_width, n->option_count = 0, n->count = small_height;
+    else if (made) an_gdip.GdipDisposeImage(made);
+  }
+  if (image) an_gdip.GdipDisposeImage(image);
+  in->calls->release(in);
+}
+
+static unsigned char *an_win_file(const wchar_t *path, int64_t *len) {
+  HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+  LARGE_INTEGER size;
+  unsigned char *data = NULL;
+  DWORD got = 0;
+  if (f == INVALID_HANDLE_VALUE) return NULL;
+  if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart <= AN_IMAGE_FILE_MOST) {
+    data = an_get((size_t)size.QuadPart);
+    if (!ReadFile(f, data, (DWORD)size.QuadPart, &got, NULL) || got != size.QuadPart) free(data), data = NULL;
+  }
+  CloseHandle(f);
+  *len = got;
+  return data;
+}
+
+static void an_pane_image(int site, const an_str *source, const an_str *label, int64_t width) {
+  an_pane_node *n = an_pane_next(AN_UI_IMAGE, site);
+  int kept = 0;
+  while (kept < an_win_kept.count && (strlen(an_win_kept.names[kept]) != (size_t)source->len || memcmp(an_win_kept.names[kept], source->data, (size_t)source->len))) kept++;
+  bool inside = kept < an_win_kept.count, had = n->picture != NULL;
+  n->width = an_pane_steps(width);
+  bool other = an_pane_set(&n->hint, an_wide(source)); // here: which picture it is
+  if (!inside && *n->hint) { // a file can be written again under the same name
+    WIN32_FILE_ATTRIBUTE_DATA about = {0};
+    GetFileAttributesExW(n->hint, GetFileExInfoStandard, &about);
+    if (memcmp(&about.ftLastWriteTime, &n->written, sizeof n->written)) n->written = about.ftLastWriteTime, other = true;
+  }
+  if (other) {
+    if (n->picture) an_gdip.GdipDisposeImage(n->picture), n->picture = NULL;
+    n->made_width = 0;
+    HRSRC found = inside ? FindResourceW(NULL, MAKEINTRESOURCEW(100 + kept), MAKEINTRESOURCEW(10)) : NULL;
+    if (found) an_pane_picture(n, LockResource(LoadResource(NULL, found)), SizeofResource(NULL, found));
+    else if (!inside && *n->hint) {
+      int64_t len = 0;
+      unsigned char *data = an_win_file(n->hint, &len);
+      if (data) an_pane_picture(n, data, len);
+      free(data);
+    }
+  }
+  bool renamed = an_pane_set(&n->text, an_wide(label));
+  if (n->control && had != (n->picture != NULL)) DestroyWindow(n->control), n->control = NULL, an_pane->changed = true;
+  if (!n->control) {
+    int level = n->level;
+    n->level = 0;
+    n->control = an_pane_control(n, L"STATIC", n->text, n->picture ? SS_OWNERDRAW : SS_LEFT | SS_NOPREFIX, 0); // without a picture: its label
+    n->level = level, renamed = false;
+  }
+  if (renamed) SetWindowTextW(n->control, n->text); // also for people who cannot see it
+}
+
+// Makes the picture as large as its place on the screen.
+static void an_pane_draw(an_pane_node *n, int width, int height) {
+  if (!n->picture || width < 1 || height < 1 || (width == n->made_width && height == n->made_height)) return;
+  BITMAPINFO info = {.bmiHeader = {.biSize = sizeof info.bmiHeader, .biWidth = width, .biHeight = -height, .biPlanes = 1, .biBitCount = 24}};
+  void *dots = NULL, *made = NULL, *graphics = NULL;
+  HBITMAP bitmap = an_wins.bitmap(NULL, &info, DIB_RGB_COLORS, &dots, NULL, 0);
+  if (!bitmap) return;
+  COLORREF back = GetSysColor(COLOR_WINDOW);
+  if (!an_gdip.GdipCreateBitmapFromScan0(width, height, (width * 3 + 3) & ~3, AN_GDIP_RGB, dots, &made)) {
+    if (!an_gdip.GdipGetImageGraphicsContext(made, &graphics)) an_gdip.GdipGraphicsClear(graphics, 0xFF000000 | (back & 255) << 16 | (back & 0xFF00) | back >> 16), an_gdip.GdipDeleteGraphics(graphics);
+    an_win_scale(made, n->picture, width, height, (UINT)n->level, (UINT)n->count);
+    an_gdip.GdipDisposeImage(made);
+  }
+  if (n->bitmap) an_wins.drop(n->bitmap);
+  n->bitmap = bitmap, n->made_width = width, n->made_height = height;
+  InvalidateRect(n->control, NULL, FALSE);
+}
+#else
+static void an_pane_draw(an_pane_node *n, int width, int height) { (void)n, (void)width, (void)height; }
+#endif
+
+// ---------- Menus ----------
+
+static void an_pane_menu(int site, const an_str *name) {
+  an_pane_node *n = an_pane_next(AN_UI_MENU, site);
+  if (an_pane_set(&n->text, an_pane_plain(name))) an_pane->menu_changed = true;
+  an_pane_enter(n);
+}
+
+static void an_pane_divider(int site) { an_pane_next(AN_UI_DIVIDER, site); }
+
+static int an_win_menu_add(an_win *w, HMENU menu, an_pane_node *from) {
+  int count = 0;
+  for (an_pane_node *n = from->first; n; n = n->next) {
+    if (!n->in_menu) continue;
+    wchar_t text[600];
+    _snwprintf(text, 599, n->keys ? L"%ls\t%hs" : L"%ls", n->text ? n->text : L"", n->keys);
+    text[599] = 0;
+    MENUITEMINFOW item = {.cbSize = sizeof item, .fMask = MIIM_FTYPE | MIIM_STATE | MIIM_ID, .wID = (UINT)n->id, .fType = w->from_right ? MFT_RIGHTORDER | (from == &w->root ? MFT_RIGHTJUSTIFY : 0) : 0};
+    if (n->kind == AN_UI_DIVIDER) item.fType |= MFT_SEPARATOR;
+    else item.fMask |= MIIM_STRING, item.dwTypeData = text;
+    if (n->disabled) item.fState |= MFS_GRAYED;
+    if (n->kind == AN_UI_CHECKBOX && n->count) item.fState |= MFS_CHECKED;
+    if (n->kind == AN_UI_MENU) item.fMask |= MIIM_SUBMENU, item.hSubMenu = CreatePopupMenu(), an_win_menu_add(w, item.hSubMenu, n);
+    InsertMenuItemW(menu, (UINT)count++, TRUE, &item);
+  }
+  return count;
+}
+
+// Makes the menus again when something in them is different. Not while one is open.
+static void an_win_menu(an_win *w) {
+  if (!w->menu_changed || w->menu_open) return;
+  HMENU old = w->menu, menu = CreateMenu();
+  if (!an_win_menu_add(w, menu, &w->root)) DestroyMenu(menu), menu = NULL;
+  w->menu = menu;
+  w->menu_changed = false;
+  SetMenu(w->window, menu);
+  if (old) DestroyMenu(old);
+  if (!old == !menu) return;
+  RECT r; // the menu takes no space from the parts
+  GetWindowRect(w->window, &r);
+  int more = GetSystemMetrics(SM_CYMENU) * (menu ? 1 : -1);
+  if (!IsZoomed(w->window) && !IsIconic(w->window)) SetWindowPos(w->window, NULL, 0, 0, r.right - r.left, r.bottom - r.top + more, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 // ---------- Where each part goes ----------
+
+// The next part that is inside the window. A menu is above it.
+static an_pane_node *an_pane_seen(an_pane_node *n) {
+  while (n && n->kind == AN_UI_MENU) n = n->next;
+  return n;
+}
 
 typedef struct { an_win *w; HDC dc; } an_pane_space;
 
@@ -432,19 +881,46 @@ static SIZE an_pane_measure(an_pane_space *s, const wchar_t *text, int level, in
   return (SIZE){r.right + 1, r.bottom};
 }
 
+// Gives each column of a table the width that its text needs, and shares what is left. Not after the person changed one.
+static void an_pane_fit_columns(an_pane_space *s, an_pane_node *n) {
+  RECT r;
+  GetClientRect(n->control, &r);
+  int room = r.right, sum = 0, count = n->column_count;
+  if (room < 1 || room == n->fits || !count) return;
+  for (int i = 0; i < count && n->fits; i++) n->dragged |= SendMessageW(n->control, 0x101D /* LVM_GETCOLUMNWIDTH */, (WPARAM)i, 0) != n->widths[i];
+  n->fits = room;
+  if (n->dragged) return;
+  int *want = n->widths;
+  for (int i = 0; i < count; i++) {
+    want[i] = an_pane_measure(s, n->columns[i], 0, 0).cx + an_px(s->w, 24);
+    for (int k = 0; k < n->count && k < 200; k++) {
+      wchar_t *text = an_wide(an_pane_cell(n, k, i));
+      int one = *text ? an_pane_measure(s, text, 0, 0).cx + an_px(s->w, 18) : 0;
+      if (one > want[i]) want[i] = one;
+      free(text);
+    }
+    if (count > 1 && want[i] > an_px(s->w, 320)) want[i] = an_px(s->w, 320);
+    sum += want[i];
+  }
+  for (int i = 0, left = room - sum; i < count; i++) {
+    if (left > 0) want[i] += left / count + (i < left % count);
+    SendMessageW(n->control, 0x101E /* LVM_SETCOLUMNWIDTH */, (WPARAM)i, want[i]);
+  }
+}
+
 static bool an_pane_grows(const an_pane_node *n) {
   if (n->width) return false;
-  if (n->kind == AN_UI_INPUT || n->kind == AN_UI_SELECT) return true;
+  if (n->kind == AN_UI_INPUT || n->kind == AN_UI_SELECT || n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) return true;
   for (const an_pane_node *c = n->first; c; c = c->next) if (an_pane_grows(c)) return true;
   return false;
 }
 
 static int an_pane_natural(an_pane_space *s, an_pane_node *n) {
   int w = 0, all = 0;
-  for (an_pane_node *c = n->first; c; c = c->next) {
+  for (an_pane_node *c = an_pane_seen(n->first); c; c = an_pane_seen(c->next)) {
     int one = an_pane_natural(s, c);
     if (one > w) w = one;
-    all += one + (c != n->first ? an_px(s->w, n->gap * 4) : 0);
+    all += one + (all ? an_px(s->w, n->gap * 4) : 0);
   }
   int least = 0;
   switch (n->kind) {
@@ -463,6 +939,10 @@ static int an_pane_natural(an_pane_space *s, an_pane_node *n) {
       least = an_px(s->w, 120);
       if (w > an_px(s->w, 320)) w = an_px(s->w, 320);
       break;
+    case AN_UI_LIST: least = an_px(s->w, 160); break;
+    case AN_UI_TABLE: least = an_px(s->w, 240); break;
+    case AN_UI_IMAGE: w = n->picture ? an_px(s->w, n->picture_width) : an_pane_measure(s, n->text, 0, 0).cx; break;
+    default: break;
   }
   if (w < least) w = least;
   if (n->label) {
@@ -489,16 +969,18 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     y += size + an_px(s->w, 4);
   }
   if (n->kind == AN_UI_COLUMN) {
-    for (an_pane_node *c = n->first; c; c = c->next) {
-      bool natural = (c->kind == AN_UI_BUTTON || c->kind == AN_UI_CHECKBOX) && c->natural < w - 2 * pad;
-      h += an_pane_layout(s, c, x + pad, y + pad + h, natural ? c->natural : w - 2 * pad) + (c->next ? gap : 0);
+    for (an_pane_node *c = an_pane_seen(n->first); c; c = an_pane_seen(c->next)) {
+      bool natural = (c->kind == AN_UI_BUTTON || c->kind == AN_UI_CHECKBOX || c->kind == AN_UI_IMAGE) && c->natural < w - 2 * pad;
+      h += an_pane_layout(s, c, x + pad, y + pad + h, natural ? c->natural : w - 2 * pad) + (an_pane_seen(c->next) ? gap : 0);
     }
     h += 2 * pad;
   } else if (n->kind == AN_UI_ROW) {
     int count = 0, growing = 0, sum = 0, soft = 0, room = w - 2 * pad;
     bool labels = false;
+    an_pane_node *list = NULL;
     for (an_pane_node *c = n->first; c; c = c->next) {
       count++, sum += c->natural, growing += an_pane_grows(c), labels |= c->label != NULL;
+      if (c->kind == AN_UI_LIST || c->kind == AN_UI_TABLE) list = c;
       if (c->kind != AN_UI_BUTTON && c->kind != AN_UI_CHECKBOX) soft += c->natural;
     }
     room -= (count - 1) * gap;
@@ -515,14 +997,37 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     for (an_pane_node *c = n->first; c; c = c->next) { // beside a field with a label, others go to the line of the field
       if (c->kind == AN_UI_COLUMN) continue;
       int free_space = h - (c->at.bottom - y - pad);
+      if (list) { // beside a list, others start where it starts
+        if (!c->label && c != list) an_pane_move(c, list->at.top - c->at.top);
+        continue;
+      }
       an_pane_move(c, !labels ? free_space / 2 : c->kind == AN_UI_TEXT || c->kind == AN_UI_CHECKBOX ? free_space - (free_space > line / 4 ? an_px(s->w, 4) : 0) : free_space);
     }
     h += 2 * pad;
   } else if (n->kind == AN_UI_TEXT) h = an_pane_measure(s, n->text, n->level, w).cy;
   else if (n->kind == AN_UI_CHECKBOX) h = an_px(s->w, 24);
+  else if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) h = an_px(s->w, n->height ? n->height * 4 : n->kind == AN_UI_LIST ? 150 : 180) + n->more;
+  else if (n->kind == AN_UI_IMAGE) h = n->picture ? MulDiv(w, n->picture_height, n->picture_width) : an_pane_measure(s, n->text, 0, w).cy;
   else h = line;
   n->at = (RECT){x, y, x + w, y + h};
   return y + h - top;
+}
+
+// A list without `height` takes the space that is left below. Does `n` have one?
+static bool an_pane_tall(an_pane_node *n) {
+  bool tall = (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) && !n->height;
+  n->more = 0;
+  for (an_pane_node *c = n->first; c; c = c->next) tall |= an_pane_tall(c);
+  return tall;
+}
+
+static void an_pane_spread(an_win *w, an_pane_node *n, int extra) {
+  if (extra <= 0) return;
+  if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) n->more = extra;
+  int count = 0, room = n->at.bottom - n->at.top - 2 * an_px(w, n->padding * 4) + extra;
+  for (an_pane_node *c = n->first; c; c = c->next) count += an_pane_tall(c);
+  for (an_pane_node *c = n->first; c; c = c->next)
+    if (an_pane_tall(c)) an_pane_spread(w, c, n->kind == AN_UI_ROW ? room - (c->at.bottom - (c->label ? c->label_at.top : c->at.top)) : extra / count);
 }
 
 static HWND an_pane_put(an_win *w, HWND h, RECT r, HWND after, int width, bool list) {
@@ -545,16 +1050,27 @@ static HWND an_pane_put_all(an_win *w, an_pane_node *n, HWND after, int width) {
   return after;
 }
 
+static void an_pane_fit(an_pane_space *s, an_pane_node *n) {
+  if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) an_pane_fit_columns(s, n);
+  if (n->kind == AN_UI_IMAGE) an_pane_draw(n, n->at.right - n->at.left, n->at.bottom - n->at.top);
+  for (an_pane_node *c = n->first; c; c = c->next) an_pane_fit(s, c);
+}
+
 static void an_win_layout(an_win *w) {
   if (!w->window || w->showing || IsIconic(w->window)) return;
   w->showing = true; // the scroll bar changes the size, which comes here again
   RECT r;
   an_pane_space s = {w, GetDC(w->window)};
   HGDIOBJ old = an_wins.use(s.dc, an_win_font(w, 0));
+  bool tall = an_pane_tall(&w->root);
   an_pane_natural(&s, &w->root);
   GetClientRect(w->window, &r);
   int full = r.right + (GetWindowLongPtrW(w->window, GWL_STYLE) & WS_VSCROLL ? GetSystemMetrics(SM_CXVSCROLL) : 0);
   w->content = an_pane_layout(&s, &w->root, 0, 0, full);
+  if (tall && w->content < r.bottom) {
+    an_pane_spread(w, &w->root, r.bottom - w->content);
+    w->content = an_pane_layout(&s, &w->root, 0, 0, full);
+  }
   ShowScrollBar(w->window, SB_VERT, w->content > r.bottom);
   if (w->content > r.bottom) {
     GetClientRect(w->window, &r);
@@ -565,9 +1081,10 @@ static void an_win_layout(an_win *w) {
   int most = w->content > r.bottom ? w->content - r.bottom : 0;
   if (w->scroll > most) w->scroll = most;
   SetScrollPos(w->window, SB_VERT, w->scroll, TRUE);
+  an_pane_put_all(w, &w->root, HWND_TOP, r.right);
+  an_pane_fit(&s, &w->root);
   an_wins.use(s.dc, old);
   ReleaseDC(w->window, s.dc);
-  an_pane_put_all(w, &w->root, HWND_TOP, r.right);
   w->changed = w->showing = false;
 }
 
@@ -586,6 +1103,7 @@ static void an_win_scroll(an_win *w, int to) {
 
 static void an_win_new_fonts(an_win *w, an_pane_node *n) {
   if (n->control) SendMessageW(n->control, WM_SETFONT, (WPARAM)an_win_font(w, n->level), TRUE);
+  n->fits = 0, n->dragged = false;
   if (n->label) SendMessageW(n->label, WM_SETFONT, (WPARAM)an_win_font(w, 0), TRUE);
   for (an_pane_node *c = n->first; c; c = c->next) an_win_new_fonts(w, c);
 }
@@ -604,7 +1122,7 @@ static void an_pane_used(an_win *w, HWND control, int what) {
   an_pane_node *n = (an_pane_node *)GetWindowLongPtrW(control, GWLP_USERDATA);
   if (!n || w->showing || n->disabled) return;
   an_owner *owner = an_owner_use(&an_wins.main->root->memory);
-  if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && n->event) an_win_start(NULL, n->event);
+  if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && n->event) an_win_start(NULL, n->event, NULL, false);
   if (n->kind == AN_UI_CHECKBOX && what == BN_CLICKED) *(bool *)n->place = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED, an_wins.dirty = true;
   an_str *text = NULL;
   if (n->kind == AN_UI_INPUT && what == EN_CHANGE) {
@@ -629,13 +1147,48 @@ static void an_pane_used(an_win *w, HWND control, int what) {
 
 static void an_wins_step(int ms);
 
+// Of a menu, or of a part with a shortcut.
+static void an_pane_do(an_pane_node *n) {
+  if (n->disabled) return;
+  if (n->control) SendMessageW(n->control, BM_CLICK, 0, 0);
+  else if (n->kind == AN_UI_CHECKBOX) *(bool *)n->place = !*(bool *)n->place, an_wins.dirty = true;
+  else if (n->event) an_win_start(NULL, n->event, NULL, false);
+}
+
+static an_pane_node *an_pane_find(an_pane_node *n, int id, int key) {
+  if ((id && n->id == id) || (key && n->key == key)) return n;
+  for (an_pane_node *c = n->first; c; c = c->next) {
+    an_pane_node *found = an_pane_find(c, id, key);
+    if (found) return found;
+  }
+  return NULL;
+}
+
+// Shortcuts, and Enter in a list. True when the key is used.
+static bool an_win_key(an_win *w, const MSG *m) {
+  if ((m->message != WM_KEYDOWN && m->message != WM_SYSKEYDOWN) || !IsWindowEnabled(w->window)) return false;
+  int key = (int)m->wParam;
+  an_pane_node *at = (an_pane_node *)GetWindowLongPtrW(m->hwnd, GWLP_USERDATA);
+  if (key == VK_RETURN && at && m->hwnd != w->window && at->control == m->hwnd && an_pane_open(at, -1)) return true;
+  if (!((key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') || (key >= VK_F1 && key <= VK_F12))) return false;
+  key |= (GetKeyState(VK_SHIFT) < 0 ? 256 : 0) | (GetKeyState(VK_CONTROL) < 0 ? 512 : 0) | (GetKeyState(VK_MENU) < 0 ? 1024 : 0);
+  an_pane_node *n = an_pane_find(&w->root, 0, key);
+  if (n && !(m->lParam & 1 << 30)) an_pane_do(n); // not again and again while it is held
+  return n != NULL;
+}
+
 static LRESULT CALLBACK an_win_proc(HWND h, UINT message, WPARAM a, LPARAM b) {
   an_win *w = (an_win *)GetWindowLongPtrW(h, GWLP_USERDATA);
   if (!w) return DefWindowProcW(h, message, a, b);
   switch (message) {
     case WM_COMMAND:
       if (b) an_pane_used(w, (HWND)b, HIWORD(a));
+      else {
+        an_pane_node *n = an_pane_find(&w->root, LOWORD(a), 0);
+        if (n) an_pane_do(n);
+      }
       return 0;
+    case WM_NOTIFY: return an_pane_told(w, (NMHDR *)b);
     case DM_GETDEFID: { // Enter
       an_pane_node *n = an_pane_main_button(&w->root);
       return n && !n->disabled ? MAKELRESULT(GetDlgCtrlID(n->control), DC_HASDEFID) : 0;
@@ -643,6 +1196,17 @@ static LRESULT CALLBACK an_win_proc(HWND h, UINT message, WPARAM a, LPARAM b) {
     case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN:
       an_wins.back((HDC)a, GetSysColor(COLOR_WINDOW));
       return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
+    case WM_DRAWITEM: { // a picture
+      const DRAWITEMSTRUCT *draw = (const DRAWITEMSTRUCT *)b;
+      an_pane_node *n = draw->CtlType == ODT_STATIC ? (an_pane_node *)GetWindowLongPtrW(draw->hwndItem, GWLP_USERDATA) : NULL;
+      if (!n || !n->bitmap) return TRUE;
+      HDC from = an_wins.memory(draw->hDC);
+      HGDIOBJ old = an_wins.use(from, n->bitmap);
+      an_wins.copy(draw->hDC, 0, 0, n->made_width, n->made_height, from, 0, 0, SRCCOPY);
+      an_wins.use(from, old);
+      an_wins.end(from);
+      return TRUE;
+    }
     case WM_SIZE:
       an_win_layout(w);
       return 0;
@@ -678,8 +1242,8 @@ static LRESULT CALLBACK an_win_proc(HWND h, UINT message, WPARAM a, LPARAM b) {
       return 0;
     }
     // While someone moves the window or opens its menu, Windows waits in a loop of its own. The timer keeps the tasks going.
-    case WM_ENTERSIZEMOVE: case WM_ENTERMENULOOP: SetTimer(h, 1, 15, NULL); break;
-    case WM_EXITSIZEMOVE: case WM_EXITMENULOOP: KillTimer(h, 1); break;
+    case WM_ENTERSIZEMOVE: case WM_ENTERMENULOOP: w->menu_open = message == WM_ENTERMENULOOP, SetTimer(h, 1, 15, NULL); break;
+    case WM_EXITSIZEMOVE: case WM_EXITMENULOOP: w->menu_open = false, an_wins.dirty = true, KillTimer(h, 1); break;
     case WM_TIMER:
       an_wins_step(0);
       return 0;
@@ -751,6 +1315,7 @@ static void an_win_show(an_win *w) {
   w->show(w->state);
   an_pane_leave();
   an_pane = NULL;
+  an_win_menu(w);
   w->showing = false;
   an_win_layout(w);
   HWND at = GetFocus();
@@ -785,7 +1350,7 @@ static void an_win_open(an_head *state, bool (*make)(an_head *), void (*show)(an
   *w = (an_win){.state = state, .make = make, .show = show, .dpi = 96};
   while (*last) last = &(*last)->next;
   *last = w;
-  an_win_start(w, NULL);
+  an_win_start(w, NULL, NULL, false);
 }
 
 // close()
@@ -835,6 +1400,7 @@ static void an_wins_messages(void) {
     HWND top = m.hwnd ? GetAncestor(m.hwnd, GA_ROOT) : NULL;
     an_win *w = top ? an_wins.first : NULL;
     while (w && w->window != top) w = w->next;
+    if (w && an_win_key(w, &m)) continue;
     if (w && IsDialogMessageW(top, &m)) {
       if (m.message == WM_KEYDOWN && m.wParam == VK_TAB) an_win_reach(w);
       continue;
@@ -871,13 +1437,19 @@ static bool an_wins_run(void *open_main) {
 // Opens the first window, and comes back when all are closed.
 static void an_run_windows(void (*open_main)(void)) {
   HMODULE gdi = LoadLibraryW(L"gdi32.dll"), user = GetModuleHandleW(L"user32.dll"), controls = LoadLibraryW(L"comctl32.dll");
-  struct { DWORD size, which; } all = {8, 0x4000 /* ICC_STANDARD_CLASSES */};
+  struct { DWORD size, which; } all = {8, 0x4001 /* ICC_STANDARD_CLASSES, ICC_LISTVIEW_CLASSES */};
   BOOL(WINAPI *start)(void *) = controls ? (void *)GetProcAddress(controls, "InitCommonControlsEx") : NULL;
   if (start) start(&all);
   an_wins.font = (void *)GetProcAddress(gdi, "CreateFontIndirectW");
   an_wins.use = (void *)GetProcAddress(gdi, "SelectObject");
   an_wins.drop = (void *)GetProcAddress(gdi, "DeleteObject");
   an_wins.back = (void *)GetProcAddress(gdi, "SetBkColor");
+  an_wins.bitmap = (void *)GetProcAddress(gdi, "CreateDIBSection");
+  an_wins.memory = (void *)GetProcAddress(gdi, "CreateCompatibleDC");
+  an_wins.copy = (void *)GetProcAddress(gdi, "BitBlt");
+  an_wins.end = (void *)GetProcAddress(gdi, "DeleteDC");
+  HMODULE themes = LoadLibraryW(L"uxtheme.dll");
+  an_wins.theme = themes ? (void *)GetProcAddress(themes, "SetWindowTheme") : NULL;
   an_wins.dpi = (void *)GetProcAddress(user, "GetDpiForWindow");
   an_wins.frame = (void *)GetProcAddress(user, "AdjustWindowRectExForDpi");
   an_wins.start = CreateEventW(NULL, FALSE, FALSE, NULL);

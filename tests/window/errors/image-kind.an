@@ -1,0 +1,2 @@
+// expect: A window can show png and jpg pictures
+window Main() { image("a.gif", label: "A") }

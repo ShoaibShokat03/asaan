@@ -1,0 +1,2 @@
+// expect: There is no picture `nothing.png`
+window Main() { image("nothing.png", label: "A") }

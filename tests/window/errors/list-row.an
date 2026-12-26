@@ -1,0 +1,9 @@
+// expect: `list` does not know which text to show for a `P`
+class P { var name: string }
+window Main() {
+  state all: [P] = []
+  state chosen: P? = null
+  state word = ""
+  list(all)
+  text("{chosen?.name ?? word}")
+}

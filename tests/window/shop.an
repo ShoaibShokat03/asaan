@@ -1,0 +1,79 @@
+// A list, a table, menus with shortcuts, pictures, and choosing files.
+class Item {
+  var name: string
+  var price: int
+}
+
+async fn save(items: [Item], path: string) fails {
+  try await file.write(path, items.map((i) => "{i.name},{i.price}").join("\n"))
+}
+
+window Main() {
+  state items = [Item("Tea", 50), Item("Milk", 200), Item("Bread", 120)]
+  state chosen: Item? = null
+  state color: string? = "Green"
+  state search = ""
+  state dark = false
+  state picture = "nothing.png"
+  state status = "ready"
+  computed found = items.filter((i) => i.name.lower().contains(search.lower()))
+
+  fn add() {
+    items.add(Item("New {items.length}", 10))
+    chosen = items[items.length - 1]
+  }
+  fn remove() {
+    items = items.filter((i) => i != chosen)
+    chosen = null
+  }
+
+  title("Shop")
+  size(700, 600)
+  menu("File") {
+    button("Open", key: "Ctrl+O", onClick: async () => {
+      let path = await chooseFile("txt", "csv")
+      if path != null { status = "opened {(try await file.read(path)).length}" } else { status = "nothing opened" }
+    })
+    button("Save", key: "Ctrl+S", onClick: async () => {
+      let path = await chooseSaveFile("items.txt")
+      if path == null { return }
+      try await save(items, path)
+      status = "saved"
+    })
+    divider()
+    menu("More") {
+      button("Tom & Co", onClick: () => status = "about")
+    }
+    button("Close", onClick: () => close())
+  }
+  menu("Items") {
+    button("Add", key: "Ctrl+N", onClick: add)
+    button("Remove", key: "F8", disabled: chosen == null, onClick: remove)
+    checkbox(label: "Dark", bind: dark, key: "Ctrl+Shift+D")
+    if dark { button("Only when dark", onClick: () => status = "it is dark") }
+  }
+  row {
+    image(dark ? "green.jpg" : "flag.png", label: "A flag", width: 25)
+    image(picture, label: "No picture")
+    list(["Red", "Green", "Blue"], label: "Color", bind: color, height: 25, width: 40)
+  }
+  input(label: "Search", bind: search)
+  table(["Name", "Price"], found, row: (i) => [i.name, "{i.price}"], label: "Items", bind: chosen, onOpen: (i) => Edit(i).open())
+  text("chosen {chosen?.name ?? "nothing"}")
+  text("color {color ?? "none"}")
+  text(status)
+  row {
+    button("Other picture", onClick: () => picture = "copy.jpg")
+    button("Many", onClick: () => {
+      items = []
+      for n in 1..100000 { items.add(Item("Item {n}", n)) }
+    })
+  }
+}
+
+window Edit(item: Item) {
+  title("Edit {item.name}")
+  input(label: "Name", bind: item.name)
+  list([item], row: (i) => "{i.name} costs {i.price}", label: "Now")
+  button("Ready", kind: "main", onClick: () => close())
+}

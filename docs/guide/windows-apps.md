@@ -30,6 +30,10 @@ When `count` changes, the window changes by itself, as in a [page](live-screens.
 | `input(label: "Name", bind: name)` | a text field. `placeholder: "..."` shows a hint, `type: "password"` hides the letters |
 | `checkbox(label: "Done", bind: done)` | a box to check, for a `bool` |
 | `select(label: "Size", options: ["Small", "Big"], bind: size)` | one of several |
+| `list(names, bind: chosen)` | a list to choose from. See [Lists and tables](#lists-and-tables) |
+| `table(["Name", "Price"], items, ...)` | the same, with columns |
+| `image("logo.png", label: "Our logo")` | a picture. See [Pictures](#pictures) |
+| `menu("File") { }` | a menu at the top. See [Menus and shortcuts](#menus-and-shortcuts) |
 | `column(gap: 2) { }` | parts below each other |
 | `row(gap: 2) { }` | parts beside each other. Fields take the space that is left |
 
@@ -75,6 +79,93 @@ window Main() {
   text("{open} to do")
 }
 ```
+
+## Lists and tables
+
+```js check
+class Item {
+  var name: string
+  var price: int
+}
+
+window Main() {
+  state items = [Item("Tea", 50), Item("Milk", 200)]
+  state chosen: Item? = null
+  state search = ""
+  computed found = items.filter((item) => item.name.lower().contains(search.lower()))
+
+  title("Shop")
+  input(label: "Search", bind: search)
+  table(["Name", "Price"], found,
+    row: (item) => [item.name, "{item.price}"],
+    bind: chosen,
+    onOpen: (item) => Edit(item).open())
+  if chosen != null { text("Chosen: {chosen.name}") }
+}
+
+window Edit(item: Item) {
+  title("Edit")
+  input(label: "Name", bind: item.name)
+}
+```
+
+- `row` gives the text of one item: one text for a `list`, a list of texts for a `table`. A list of plain text needs no `row`.
+- `bind` is the item that the person chose. Its type has a `?`, because at first nothing is chosen.
+- `onOpen` runs after a double click, or the Enter key.
+- When you remove the chosen item from your list, write `chosen = null` too.
+- A list takes the space that is left in the window. `height: 50` makes it 200 pixels high.
+- `row` runs only for the rows that can be seen. So 100,000 items are no problem.
+
+## Pictures
+
+`image("logo.png", label: "Our logo", width: 50)` shows a png or jpg picture. The name starts at the folder of your main file.
+The picture goes into your `.exe`, so you do not have to send it along.
+
+- `label` says what is on it, for people who cannot see it. It is also shown when the picture cannot be opened.
+- The name can come from a `state` too: `image(path, label: "Your photo")`. Such a picture is read from the disk while the program runs.
+
+## Menus and shortcuts
+
+```js check
+window Main() {
+  state path: string? = null
+  state words = ""
+  state big = false
+
+  async fn open() fails {
+    let chosen = await chooseFile("txt")
+    if chosen == null { return }
+    words = try await file.read(chosen)
+    path = chosen
+  }
+  async fn save() fails {
+    let chosen = path ?? await chooseSaveFile("notes.txt")
+    if chosen == null { return }
+    try await file.write(chosen, words)
+    path = chosen
+  }
+
+  title("Notes")
+  menu("File") {
+    button("Open", key: "Ctrl+O", onClick: open)
+    button("Save", key: "Ctrl+S", onClick: save)
+    divider()
+    button("Close", onClick: () => close())
+  }
+  menu("View") { checkbox(label: "Large", bind: big) }
+  input(label: "Words", bind: words)
+  heading(words, level: big ? 1 : 3)
+}
+```
+
+- In a menu you can use `button`, `checkbox`, `divider()` and another `menu`.
+- `key` is a shortcut, such as `"Ctrl+S"`, `"Ctrl+Shift+S"`, `"Alt+1"` or `"F5"`. A button in the window can have one too.
+
+## Open and save a file
+
+- `await chooseFile("txt", "md")` lets the person choose a file with one of these endings. Without endings, all files are shown.
+- `await chooseSaveFile("notes.txt")` asks where to save. Windows asks before it writes over a file.
+- Both give the full path, or `null` when the person chose nothing. They do not open or save anything: do that with [`file.read` and `file.write`](files.md).
 
 ## Files and the database
 
@@ -145,6 +236,6 @@ window Change(settings: Settings) {
 ## Good to know
 
 - **The code of a window runs again after each change.** Only what is different changes on the screen. So keep things in `state`, because a `let` is made again each time.
-- **Not possible yet:** tables, pictures, menus, colors, a dark look, your own icon, timers, choosing a file, and an installer.
+- **Not possible yet:** a field with many lines, sorting a table with a click, tabs, colors, a dark look, your own icon, timers, and an installer.
 - **A program is a website or a Windows app, not both.** What both need can be in files that they [import](imports.md).
 - Windows shows a warning when people download a program that is not signed. A certificate for that costs money.

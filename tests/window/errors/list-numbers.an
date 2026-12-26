@@ -1,0 +1,2 @@
+// expect: The items of a `list` are objects or text, not `int`
+window Main() { list([1, 2], row: (n) => "{n}") }

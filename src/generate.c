@@ -2559,7 +2559,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
     if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
     if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
-    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) EMIT("an_run_windows(open_main);\n");
+    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), EMIT("an_run_windows(open_main);\n");
     if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
     end_program();
     EMIT("return an_finish();\n}\n");

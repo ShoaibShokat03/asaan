@@ -1743,6 +1743,13 @@ static void call_later(Node *n, int count, Type **types) {
     call->args[i] = (Arg){.value = value, .loc = n->loc};
   }
   line->a = call;
+  const Fn *later = program->window_count ? find_fn(n->name) : NULL;
+  if (later && later->fails) { // onClick: save. In a Windows app, the person sees the message
+    if (later->is_async) line->a = new_node(N_AWAIT, n->loc), line->a->a = call;
+    Node *tried = new_node(N_TRY, n->loc);
+    tried->a = line->a;
+    line->a = tried;
+  }
   LIST_ADD(body->items, body->item_count, (int){0}, line);
   *n = (Node){.kind = N_LAMBDA, .loc = n->loc, .fn = fn};
 }
@@ -1797,7 +1804,7 @@ void check_event(Node *n, Type *want) {
 void check_bind(Node *n, Type *want) {
   static Fn typing = {.name = "", .is_short = true, .is_event = true};
   check_needed(n, want);
-  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : "Bind text, and read the number from it later: int.parse(text)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
+  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : want->kind == TY_OPTIONAL ? text_format("Write it like: state chosen: %s = null", want->name) : "Bind text, and read the number from it later: int.parse(text)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
   if (n->kind != N_NAME && n->kind != N_FIELD && n->kind != N_INDEX) {
     error_at(n->loc, "Write the name of a `state`, like: bind: email", "`bind` needs something that can change");
     return;

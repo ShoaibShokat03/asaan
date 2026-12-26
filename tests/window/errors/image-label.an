@@ -1,0 +1,2 @@
+// expect: `image` needs `label`
+window Main() { image("../flag.png") }

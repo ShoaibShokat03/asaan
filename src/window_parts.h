@@ -2,8 +2,10 @@
 
 static const struct { const char *part, *inputs; } window_parts[] = {
   {"column", " gap padding width "}, {"row", " gap padding width "}, {"text", " text width "}, {"heading", " text level width "},
-  {"button", " text kind disabled onClick width "}, {"input", " label type placeholder disabled bind width "},
-  {"checkbox", " label disabled bind "}, {"select", " label options disabled bind width "},
+  {"button", " text kind disabled onClick width key "}, {"input", " label type placeholder disabled bind width "},
+  {"checkbox", " label disabled bind key "}, {"select", " label options disabled bind width "},
+  {"list", " items row label bind onOpen width height "}, {"table", " columns rows row label bind onOpen width height "},
+  {"image", " src label width "}, {"menu", " name "}, {"divider", " "},
 };
 
 bool is_window_part(const char *name) {
@@ -11,10 +13,137 @@ bool is_window_part(const char *name) {
   return false;
 }
 
+// "Ctrl+Shift+S": the number of the key, + 256 with Shift, + 512 with Ctrl, + 1024 with Alt. 0: this cannot be a shortcut.
+int window_key(const char *keys) {
+  int with = 0;
+  for (;;) {
+    if (!strncmp(keys, "Ctrl+", 5) && !with) with |= 512, keys += 5;
+    else if (!strncmp(keys, "Alt+", 4) && !with) with |= 1024, keys += 4;
+    else if (!strncmp(keys, "Shift+", 6) && !(with & 256)) with |= 256, keys += 6;
+    else break;
+  }
+  if (*keys == 'F' && keys[1]) {
+    int n = atoi(keys + 1);
+    return n >= 1 && n <= 12 && n != 10 && !strcmp(keys + 1, text_format("%d", n)) && !(with & 1024 && n == 4) ? with | (0x6F + n) : 0; // F10 opens the menu, Alt+F4 closes
+  }
+  bool one = keys[0] && !keys[1] && ((*keys >= 'A' && *keys <= 'Z') || (*keys >= '0' && *keys <= '9'));
+  return one && with & (512 | 1024) ? with | *keys : 0;
+}
+
+static void check_window_key(Arg *a) {
+  check_as(a->value, &type_string);
+  const char *keys = fixed_text(a->value);
+  int key = keys ? window_key(keys) : 0;
+  if (!key) error_at(a->value->loc, "Write it like: key: \"Ctrl+S\", \"Ctrl+Shift+S\", \"Alt+1\" or \"F5\". F10 and Alt+F4 belong to Windows.", "This cannot be the `key` of a button");
+  else if (key & 512 && !(key & 256) && strchr("ACVXZ", key & 255)) error_at(a->value->loc, "Take another letter.", "Text fields already use %s", keys);
+}
+
+// list(notes, row: (note) => note.title, bind: chosen) and table(["Name"], notes, row: (note) => [note.title]).
+// `row` gives the text of one item, and runs only for the rows that can be seen.
+static void check_window_list(Node *n, const ScreenPart *part, const char *allowed) {
+  static const char *const names[] = {"columns", "rows", "items", "row", "label", "bind", "onOpen", "width", "height"};
+  enum { COLUMNS, ROWS, ITEMS, ROW, LABEL, BIND_TO, OPEN, WIDTH, HEIGHT, COUNT };
+  Arg *given[COUNT] = {0};
+  bool table = !strcmp(part->name, "table");
+  const char *usage = table ? "Write it like: table([\"Name\", \"Price\"], items, row: (item) => [item.name, \"{item.price}\"])" : "Write it like: list(names), or: list(notes, row: (note) => note.title)";
+  for (int i = 0; i < n->arg_count; i++) {
+    Arg *a = &n->args[i];
+    a->input = LOOK_LATER;
+    if (!a->name) a->name = table && i < 2 ? names[i] : !table && !i ? "items" : "";
+    int at = 0;
+    while (at < COUNT && (strcmp(names[at], a->name) || !strstr(allowed, text_format(" %s ", names[at])))) at++;
+    if (at < COUNT && !given[at]) {
+      given[at] = a;
+      continue;
+    }
+    check_as(a->value, NULL);
+    if (at < COUNT) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name);
+    else if (!*a->name) error_at(a->value->loc, usage, "`%s` is not used correctly", part->name);
+    else error_at(a->loc, text_format("In a window, `%s` can have: %srow, label, bind, onOpen, width and height.", part->name, table ? "columns, rows, " : "items, "), "`%s` has no `%s` in a window", part->name, a->name);
+  }
+  Arg *items = given[table ? ROWS : ITEMS];
+  if (given[COLUMNS]) check_as(given[COLUMNS]->value, list_of(&type_string));
+  if (given[LABEL]) check_as(given[LABEL]->value, &type_string);
+  if (given[WIDTH]) check_as(given[WIDTH]->value, &type_int);
+  if (given[HEIGHT]) check_as(given[HEIGHT]->value, &type_int);
+  Type *line = table ? list_of(&type_string) : &type_string, *item = NULL;
+  if (!items || (table && !given[COLUMNS])) error_at(n->loc, usage, "`%s` needs %s", part->name, table ? "the names of its columns, and its rows" : "its items");
+  if (items) {
+    check_as(items->value, items->value->kind == N_LIST && !given[ROW] ? list_of(line) : NULL);
+    Type *t = items->value->type;
+    if (t && t->kind == TY_LIST) item = t->item;
+    if (t && t->kind != TY_LIST && t->kind != TY_ERROR) error_at(items->value->loc, usage, "`%s` needs a list, not `%s`", part->name, t->name);
+    else if (item && item->kind == TY_ERROR) item = NULL;
+    else if (item && !given[ROW] && item != line) {
+      error_at(items->value->loc, usage, "`%s` does not know which text to show for a `%s`", part->name, item->name);
+      item = NULL;
+    } else if (item && item->kind != TY_CLASS && item->kind != TY_STRING && item->kind != TY_LIST) {
+      error_at(items->value->loc, "Make a list of text first, like: numbers.map((n) => \"{n}\")", "The items of a `%s` are objects or text, not `%s`", part->name, item->name);
+      item = NULL;
+    }
+  }
+  Type **inputs = mem(sizeof *inputs);
+  *inputs = item;
+  for (int i = ROW; i <= OPEN; i++) {
+    if (!given[i] || i == LABEL) continue;
+    Node *v = given[i]->value;
+    if (!item) {
+      if (v->kind != N_LAMBDA) check_as(v, NULL);
+      else v->type = &type_error;
+    } else if (i == ROW) check_as(v, fn_type(inputs, 1, line, false));
+    else if (i == OPEN) check_event(v, fn_type(inputs, 1, &type_nothing, false));
+    else {
+      check_bind(v, optional_of(item));
+      if (v->kind == N_INDEX) error_at(v->loc, "Use a `state` of the window.", "In a window, `bind` cannot use a place in a list");
+    }
+  }
+  check_place(n, part);
+}
+
+// image("logo.png"): a name that is written in the code goes into the program. Also both names of: dark ? "a.png" : "b.png"
+static void keep_picture(Node *n) {
+  if (n->kind == N_CONVERT) n = n->a;
+  for (int i = 0; n->kind == N_IF && i < 2; i++) {
+    const Node *block = i ? n->c : n->b, *last = block && block->item_count ? block->items[block->item_count - 1] : NULL;
+    if (last && last->kind == N_EXPR) keep_picture(last->a);
+  }
+  const char *name = fixed_text(n);
+  if (!name) return;
+  size_t len = strlen(name);
+  const char *end = len > 4 ? name + len - 4 : "";
+  if (strcasecmp(end, ".png") && strcasecmp(end, ".jpg") && strcasecmp(end, "jpeg")) {
+    error_at(n->loc, "Save the picture as a .png or .jpg file.", "A window can show png and jpg pictures");
+    return;
+  }
+  if (strchr(name, ':') || *name == '/' || *name == '\\') {
+    error_at(n->loc, "Put the picture beside your program, and write: image(\"logo.png\", label: \"Our logo\")", "The name of a picture starts at the folder of your program");
+    return;
+  }
+  if (!file_exists(text_format("%s%s", main_folder ? main_folder : "", name))) {
+    error_at(n->loc, "The name starts at the folder of your main file, like: image(\"pictures/logo.png\", label: \"Our logo\")", "There is no picture `%s`", name);
+    return;
+  }
+  for (int i = 0; i < program->picture_count; i++) if (!strcmp(program->pictures[i], name)) return;
+  LIST_ADD(program->pictures, program->picture_count, program->picture_cap, name);
+}
+
+// What can be in a menu, and where a menu can be.
+static void check_menu_place(const Node *n, const ScreenPart *part) {
+  const char *parent = around_count ? around[around_count - 1]->name : "";
+  bool menu = !strcmp(part->name, "menu"), item = menu || !strcmp(part->name, "button") || !strcmp(part->name, "checkbox") || !strcmp(part->name, "divider");
+  if (!strcmp(parent, "menu") && !item) error_at(n->loc, "A menu can have: button, checkbox, divider and another menu.", "`%s` cannot be in a menu", part->name);
+  if (menu && *parent && strcmp(parent, "menu")) error_at(n->loc, "Write it directly in the window. It is always shown at the top.", "A `menu` cannot be inside `%s`", parent);
+}
+
 static void check_window_part(Node *n) {
   const ScreenPart *part = &screen_parts[n->op];
   const char *allowed = NULL;
   for (size_t i = 0; i < sizeof window_parts / sizeof *window_parts; i++) if (!strcmp(window_parts[i].part, part->name)) allowed = window_parts[i].inputs;
+  if (allowed) check_menu_place(n, part);
+  if (!strcmp(part->name, "list") || !strcmp(part->name, "table")) {
+    check_window_list(n, part, allowed);
+    return;
+  }
   bool given[12] = {0}, binds = find_input(part, "bind") >= 0;
   int errors_before = error_count;
   if (!allowed) error_at(n->loc, WINDOW_PARTS, "`%s` does not work in a window yet", part->name);
@@ -39,6 +168,11 @@ static void check_window_part(Node *n) {
       continue;
     }
     for (int k = 0; k < i; k++) if (n->args[k].name && a->name && !strcmp(n->args[k].name, name)) error_at(a->loc, "Remove one of them.", "`%s` is given twice", name);
+    if (!strcmp(name, "key")) {
+      check_window_key(a);
+      a->input = LOOK_LATER;
+      continue;
+    }
     if (at < 0) { // gap, padding or width
       check_as(a->value, &type_int);
       a->input = LOOK_LATER;
@@ -48,6 +182,7 @@ static void check_window_part(Node *n) {
     given[at] = true;
     a->input = at;
     check_input(&part->inputs[at], a, !strcmp(part->name, "checkbox") ? &type_bool : &type_string);
+    if (!strcmp(name, "src")) uses_image = uses_std = true, keep_picture(a->value);
     if (!strcmp(name, "bind") && a->value->kind == N_INDEX) error_at(a->value->loc, "Use the field of an object, like: bind: item.name", "In a window, `bind` cannot use a place in a list");
     const char *type = !strcmp(name, "type") ? fixed_text(a->value) : NULL;
     if (type && (!strcmp(type, "date") || !strcmp(type, "time"))) error_at(a->value->loc, "Use a normal field, and read the text later.", "An `input` for a %s does not work in a window yet", type);

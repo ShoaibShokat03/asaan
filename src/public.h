@@ -4,6 +4,6 @@
 
 // Adds the folder `public` to the C code. With `pack`, all its files are copied into that file, which gcc
 // then puts inside the program. Gives a problem, or NULL. No such folder is not a problem.
-const char *add_public(const char *main_folder, const char *pack, Buf *code, int *count);
+const char *add_public(const char *top_folder, const char *pack, Buf *code, int *count);
 
 #endif

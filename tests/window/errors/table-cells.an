@@ -1,0 +1,2 @@
+// expect: This must be `[string]`, but it is `string`
+window Main() { table(["a"], ["b"], label: "x") }

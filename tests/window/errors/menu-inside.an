@@ -1,0 +1,2 @@
+// expect: A `menu` cannot be inside `row`
+window Main() { row { menu("File") { button("a") } } }

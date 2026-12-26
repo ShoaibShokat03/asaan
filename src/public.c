@@ -72,11 +72,11 @@ static void put_text(Buf *b, const char *s) {
   buf_text(b, "\"");
 }
 
-const char *add_public(const char *main_folder, const char *pack, Buf *code, int *count) {
+const char *add_public(const char *top_folder, const char *pack, Buf *code, int *count) {
   wchar_t full[4096];
   char folder[12300];
   *count = 0;
-  DWORD n = GetFullPathNameW(wide(text_format("%spublic", main_folder)), 4096, full, NULL);
+  DWORD n = GetFullPathNameW(wide(text_format("%spublic", top_folder)), 4096, full, NULL);
   if (!n || n >= 4096 || !WideCharToMultiByte(CP_UTF8, 0, full, -1, folder, sizeof folder, NULL, NULL)) return NULL;
   DWORD attributes = GetFileAttributesW(full);
   bool is_there = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
@@ -176,9 +176,9 @@ static void put_text(Buf *b, const char *s) {
   buf_text(b, "\"");
 }
 
-const char *add_public(const char *main_folder, const char *pack, Buf *code, int *count) {
+const char *add_public(const char *top_folder, const char *pack, Buf *code, int *count) {
   *count = 0;
-  char *top = realpath(*main_folder ? main_folder : ".", NULL);
+  char *top = realpath(*top_folder ? top_folder : ".", NULL);
   if (!top) return NULL;
   const char *folder = text_format("%s/public", strcmp(top, "/") ? top : "");
   free(top);

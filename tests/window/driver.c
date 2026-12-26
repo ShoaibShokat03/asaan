@@ -5,6 +5,8 @@
 //   message              waits for a message, such as "Delete it?", and uses it from now on
 //   click Text, check Text, type Label=words, enter Label, pick Label=option
 //   see Text, gone Text, value Label=words, off Text, on Text, checked Text, unchecked Text, focus Label, shown Text (not below the end), tab, menu, noMenu, count Text=2
+//   item File>Open, itemOn, itemOff, itemChecked, itemGone, press Ctrl+S, file name.txt (in the window for a file)
+//   rows List=3, row List=0:Tea|50, choose List=1, chosen List=1, double List=1 (a double click)
 //   size 420x380, wait 200, close, noWindow Title, ends 0, output Text, look (writes all parts), memory
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
@@ -17,6 +19,7 @@ typedef struct { HWND h; wchar_t class[40], text[2000]; RECT at; } Part;
 static Part parts[4000];
 static int part_count, line_number, mistakes;
 static HWND window;
+static char problem[300];
 static HDESK desk;
 static PROCESS_INFORMATION app;
 static HANDLE out;
@@ -121,9 +124,88 @@ static void picture(const char *path) {
   DeleteObject(map), DeleteDC(dc), ReleaseDC(NULL, screen);
 }
 
+// ---------- Lists, menus, keys and the window for a file ----------
+
+typedef struct { UINT mask; int item, column; UINT state, state_mask; wchar_t *text; int text_len, image; LPARAM data; int more[8]; void *much[4]; } Item;
+
+static LRESULT ask_list(HWND h, UINT message, WPARAM a, Item *item, wchar_t *text) { // the data must be in the memory of the app
+  DWORD id = 0;
+  GetWindowThreadProcessId(h, &id); // with `asaan run`, it is another program
+  HANDLE process = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, FALSE, id);
+  char *there = VirtualAllocEx(process, NULL, 4096, MEM_COMMIT, PAGE_READWRITE);
+  if (text) item->text = (wchar_t *)(there + 1024), item->text_len = 500;
+  WriteProcessMemory(process, there, item, sizeof *item, NULL);
+  LRESULT r = SendMessageW(h, message, a, (LPARAM)there);
+  if (text) ReadProcessMemory(process, there + 1024, text, 1000, NULL), text[499] = 0;
+  VirtualFreeEx(process, there, 0, MEM_RELEASE);
+  CloseHandle(process);
+  return r;
+}
+
+static void row_text(HWND h, int row, wchar_t *all) { // "Tea|50"
+  HWND head = (HWND)SendMessageW(h, 0x101F, 0, 0);
+  int columns = head ? (int)SendMessageW(head, 0x1200, 0, 0) : 1;
+  *all = 0;
+  for (int i = 0; i < columns && i < 8; i++) {
+    wchar_t text[500];
+    Item item = {.mask = 1, .column = i};
+    ask_list(h, 0x1073, (WPARAM)row, &item, text);
+    if (i) wcscat(all, L"|");
+    wcscat(all, text);
+  }
+}
+
+// "File>More>About": the menu and the place of the item in it, or -1.
+static int menu_item(const char *path, HMENU *menu) {
+  wchar_t all[500], *part = all;
+  wcscpy(all, wide(path));
+  *menu = GetMenu(window);
+  while (*menu) {
+    wchar_t *next = wcschr(part, L'>');
+    if (next) *next++ = 0;
+    int i = GetMenuItemCount(*menu) - 1;
+    for (; i >= 0; i--) {
+      wchar_t text[500] = L"";
+      GetMenuStringW(*menu, (UINT)i, text, 500, MF_BYPOSITION);
+      if (!next && wcschr(part, L'~') == NULL) text[wcscspn(text, L"\t")] = 0;
+      for (wchar_t *c = text; *c; c++) if (*c == L'\t') *c = L'~';
+      if (same(text, part)) break;
+    }
+    if (i < 0 || !next) return i;
+    *menu = GetSubMenu(*menu, i);
+    part = next;
+  }
+  return -1;
+}
+
+static bool press(char *keys) { // Ctrl+Shift+S, on the part with the focus
+  GUITHREADINFO info = {.cbSize = sizeof info};
+  DWORD thread = GetWindowThreadProcessId(window, NULL);
+  if (!GetGUIThreadInfo(thread, &info) || !info.hwndFocus) return false;
+  BYTE state[256] = {0}, none[256] = {0};
+  for (char *next; (next = strchr(keys, '+')); keys = next + 1) state[*keys == 'C' ? VK_CONTROL : *keys == 'S' ? VK_SHIFT : VK_MENU] = 0x80;
+  WPARAM key = *keys == 'F' && keys[1] ? (WPARAM)(VK_F1 + atoi(keys + 1) - 1) : !strcmp(keys, "Enter") ? VK_RETURN : !strcmp(keys, "Down") ? VK_DOWN : (WPARAM)*keys;
+  AttachThreadInput(GetCurrentThreadId(), thread, TRUE);
+  SetKeyboardState(state);
+  PostMessageW(info.hwndFocus, state[VK_MENU] ? WM_SYSKEYDOWN : WM_KEYDOWN, key, 1);
+  SendMessageW(window, WM_NULL, 0, 0);
+  Sleep(400); // long enough, also when the computer is busy
+  SetKeyboardState(none);
+  AttachThreadInput(GetCurrentThreadId(), thread, FALSE);
+  return true;
+}
+
+static BOOL CALLBACK look_for_edit(HWND h, LPARAM data) {
+  wchar_t class[50];
+  GetClassNameW(h, class, 50);
+  if (wcscmp(class, L"Edit") || !IsWindowVisible(h)) return TRUE;
+  *(HWND *)data = h;
+  return FALSE;
+}
+
 static bool step(const char *word, char *rest) {
   char *value = strchr(rest, '=');
-  if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count")) { if (value) *value++ = 0; else return false; }
+  if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count") || !strcmp(word, "rows") || !strcmp(word, "row") || !strcmp(word, "choose") || !strcmp(word, "chosen") || !strcmp(word, "double")) { if (value) *value++ = 0; else return false; }
   bool ok = false;
   if (!strcmp(word, "window")) { HWND h = find_window(rest); if (h) window = h; ok = h != NULL; }
   else if (!strcmp(word, "message")) { HWND h = find_window(NULL); if (h) window = h; ok = h != NULL; }
@@ -140,6 +222,29 @@ static bool step(const char *word, char *rest) {
   else if (!strcmp(word, "ends")) {
     DWORD code;
     ok = WaitForSingleObject(app.hProcess, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(app.hProcess, &code) && (int)code == atoi(rest);
+  } else if (!strcmp(word, "item") || !strcmp(word, "itemOn") || !strcmp(word, "itemOff") || !strcmp(word, "itemChecked") || !strcmp(word, "itemGone")) {
+    HMENU menu;
+    int i = menu_item(rest, &menu);
+    UINT state = i < 0 ? 0 : GetMenuState(menu, (UINT)i, MF_BYPOSITION);
+    if (!strcmp(word, "itemGone")) return i < 0;
+    if (i < 0) return false;
+    if (!strcmp(word, "item") && (ok = !(state & MF_GRAYED))) PostMessageW(window, WM_COMMAND, GetMenuItemID(menu, i), 0);
+    if (!strcmp(word, "itemOn")) ok = !(state & MF_GRAYED);
+    if (!strcmp(word, "itemOff")) ok = state & MF_GRAYED;
+    if (!strcmp(word, "itemChecked")) ok = state & MF_CHECKED;
+  } else if (!strcmp(word, "press")) ok = press(rest);
+  else if (!strcmp(word, "file")) { // writes the name into the window for a file, and clicks its main button
+    HWND edit = NULL;
+    EnumChildWindows(window, look_for_edit, (LPARAM)&edit);
+    wchar_t path[1000];
+    if (!edit) return false;
+    GetFullPathNameW(wide(rest), 1000, path, NULL);
+    Sleep(500); // it writes its own name first
+    SendMessageW(edit, WM_SETTEXT, 0, 0);
+    for (wchar_t *c = path; *c; c++) SendMessageW(edit, WM_CHAR, *c, 1);
+    Sleep(100);
+    PostMessageW(window, WM_COMMAND, IDOK, 0);
+    ok = true;
   } else if (!strcmp(word, "size")) {
     RECT r;
     GetClientRect(window, &r);
@@ -164,6 +269,31 @@ static bool step(const char *word, char *rest) {
     if (!strcmp(word, "click") || !strcmp(word, "check")) { if ((ok = IsWindowEnabled(p->h))) PostMessageW(p->h, BM_CLICK, 0, 0); }
     if (!strcmp(word, "type")) SendMessageW(p->h, WM_SETTEXT, 0, (LPARAM)wide(value)), ok = true;
     if (!strcmp(word, "enter")) PostMessageW(p->h, WM_KEYDOWN, VK_RETURN, 0x1C0001), ok = true;
+    if (!strcmp(word, "rows")) ok = SendMessageW(p->h, 0x1004, 0, 0) == atoi(value);
+    if (!strcmp(word, "row")) { // row Items=0:Tea|50
+      wchar_t text[4200];
+      row_text(p->h, atoi(value), text);
+      ok = !wcscmp(text, wide(strchr(value, ':') + 1));
+      if (!ok) snprintf(problem, sizeof problem, "it is: %ls", text);
+    }
+    if (!strcmp(word, "chosen")) ok = (int)SendMessageW(p->h, 0x100C, (WPARAM)-1, 2) == atoi(value);
+    if (!strcmp(word, "choose")) {
+      Item item = {.state = 3, .state_mask = 3};
+      DWORD thread = GetWindowThreadProcessId(window, NULL);
+      AttachThreadInput(GetCurrentThreadId(), thread, TRUE);
+      SetFocus(p->h);
+      AttachThreadInput(GetCurrentThreadId(), thread, FALSE);
+      ok = ask_list(p->h, 0x102B, (WPARAM)atoi(value), &item, NULL);
+    }
+    if (!strcmp(word, "double")) {
+      HWND head = (HWND)SendMessageW(p->h, 0x101F, 0, 0);
+      RECT r = {0};
+      if (head && IsWindowVisible(head)) GetClientRect(head, &r);
+      int height = (int)HIWORD(SendMessageW(p->h, 0x1040, 1, 0)) - (int)HIWORD(SendMessageW(p->h, 0x1040, 0, 0));
+      LPARAM at = MAKELPARAM(20, r.bottom + height * atoi(value) + height / 2);
+      PostMessageW(p->h, WM_LBUTTONDOWN, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at), PostMessageW(p->h, WM_LBUTTONDBLCLK, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at);
+      ok = true;
+    }
     if (!strcmp(word, "pick")) {
       LRESULT i = SendMessageW(p->h, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)wide(value));
       if ((ok = i >= 0)) SendMessageW(p->h, CB_SETCURSEL, (WPARAM)i, 0), SendMessageW(window, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(p->h), CBN_SELCHANGE), (LPARAM)p->h);
@@ -235,13 +365,15 @@ int main(int count, char **args) {
       strcpy(copy, rest);
       if (!(ok = step(line, copy))) Sleep(15);
     }
-    if (!ok) printf("step %d failed: %s %s\n", line_number, line, rest), mistakes++;
+    if (!ok) printf("step %d failed: %s %s\n%s\n", line_number, line, rest, problem), mistakes++;
   }
   GUITHREADINFO last = {.cbSize = sizeof last};
   if (mistakes && GetGUIThreadInfo(GetWindowThreadProcessId(window, NULL), &last)) {
     wchar_t text[200] = L"";
     if (last.hwndFocus) SendMessageW(last.hwndFocus, WM_GETTEXT, 200, (LPARAM)text);
     printf("the focus is in: %ls\n", text);
+    read_parts();
+    for (int i = 0; i < part_count; i++) printf("  %ls: %ls\n", parts[i].class, parts[i].text);
   }
   read_output();
   if (mistakes) printf("its output: %s\n", output);

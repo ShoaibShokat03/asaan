@@ -1,0 +1,2 @@
+// expect: `divider` can only be used directly inside `menu`
+window Main() { divider() }

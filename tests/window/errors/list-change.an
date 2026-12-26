@@ -1,0 +1,10 @@
+// expect: `word` cannot change while the window is made
+class P { var name: string }
+window Main() {
+  state all: [P] = []
+  state chosen: P? = null
+  state word = ""
+  list(all, row: (p) => { word = p.name
+    return p.name })
+  text("{chosen?.name ?? word}")
+}

@@ -1,5 +1,6 @@
 // The look of pages: the ready parts of the screen, `style`, `theme`, and the CSS for them.
 #include "asaan.h"
+#include "tools.h"
 #include "../runtime/icons.h"
 #include "../runtime/style.h"
 #include <stdlib.h>
@@ -68,6 +69,9 @@ const ScreenPart screen_parts[] = {
   // The page
   {"darkMode", "darkMode()", 0, 0, NULL, {TEXT("label")}},
   {"language", "language(\"ur\")", 0, 1, NULL, {NEEDED("code", PART_TEXT)}},
+  // Only in Windows apps, see window_parts.h
+  {"list", "list(names), or: list(notes, row: (note) => note.title)", 0, 1, NULL, {{0}}},
+  {"divider", "menu(\"File\") { divider() }", 0, 0, "menu", {{0}}},
   {0},
 };
 #define PART_COUNT (int)(sizeof screen_parts / sizeof *screen_parts - 1)
@@ -79,9 +83,11 @@ bool is_html_tag(const char *name) {
   return false;
 }
 
+bool is_only_in_windows(const char *name) { return !strcmp(name, "list") || !strcmp(name, "divider"); }
+
 int find_screen_part(const char *name) {
   for (int i = 0; i < PART_COUNT; i++)
-    if (!strcmp(screen_parts[i].name, name)) return i;
+    if (!strcmp(screen_parts[i].name, name)) return uses_window || !is_only_in_windows(name) ? i : -1;
   return -1;
 }
 

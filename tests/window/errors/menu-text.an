@@ -1,0 +1,2 @@
+// expect: `text` cannot be in a menu
+window Main() { menu("File") { text("a") } }

@@ -1,0 +1,2 @@
+// expect: Text fields already use Ctrl+C
+window Main() { button("Save", key: "Ctrl+C", onClick: () => print("a")) }

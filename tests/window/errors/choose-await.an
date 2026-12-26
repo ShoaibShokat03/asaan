@@ -1,0 +1,3 @@
+// expect: `chooseFile` takes time, so it needs `await`
+window Main() { button("a", onClick: () => { let p = chooseFile("txt")
+  print(p ?? "") }) }

@@ -1,0 +1,31 @@
+// A table of plain text, lists that take the space together, a menu that comes later, and text from right to left.
+view Tools(onAdd: fn()) {
+  menu("Tools") { button("Add", key: "F2", onClick: onAdd) }
+}
+
+async fn broken() fails {
+  await sleep(5)
+  fail "It broke by name"
+}
+
+window Main() {
+  state rows = [["a", "1"], ["b", "2"]]
+  state chosen: [string]? = null
+  state more = false
+  state names: [string] = []
+  state opened = "none"
+  title("فہرست")
+  size(500, 460)
+  if more {
+    Tools(onAdd: () => { rows.add(["c", "3"]) })
+  }
+  checkbox(label: "More", bind: more)
+  row {
+    table(["Name", "Number"], rows, label: "Left", bind: chosen)
+    list(names, label: "Right", onOpen: (name) => opened = name)
+  }
+  text("first {chosen != null ? chosen[0] : "none"}")
+  text("opened {opened}")
+  button("Broken", onClick: broken)
+  button("Names", onClick: () => names = ["چائے", "Milk", "Bread"])
+}

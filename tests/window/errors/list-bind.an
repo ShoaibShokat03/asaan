@@ -1,0 +1,9 @@
+// expect: `bind` needs a `P?` here, but this is `string`
+class P { var name: string }
+window Main() {
+  state all: [P] = []
+  state chosen: P? = null
+  state word = ""
+  list(all, row: (p) => p.name, bind: word)
+  text("{chosen?.name ?? word}")
+}

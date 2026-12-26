@@ -1,0 +1,29 @@
+window فہرست
+size 500x460
+rows Left=2
+rows Right=0
+row Left=1:b|2
+check More
+item Tools>Add
+rows Left=3
+press F2
+row Left=3:c|3
+size 500x460
+click Names
+row Right=0:چائے
+double Right=1
+see opened Milk
+choose Left=1
+see first b
+picture plain.bmp
+click Broken
+message
+see It broke by name
+click OK
+noMessage
+window فہرست
+check More
+wait 100
+size 500x460
+close
+ends 0

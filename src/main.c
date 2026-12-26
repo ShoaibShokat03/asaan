@@ -693,6 +693,17 @@ static void c_home(Buf *code) {
 
 #ifdef _WIN32
 // Says to Windows: this program wants the modern controls, and draws sharp letters on every screen.
+static bool add_picture(HANDLE file, int number, const char *name) {
+  FILE *f = open_file(text_format("%s%s", main_folder, name), "rb");
+  if (!f) stop("Cannot read the picture ", name);
+  Buf data = {0};
+  char some[8192];
+  for (size_t n; (n = fread(some, 1, sizeof some, f));) buf_add(&data, some, n);
+  fclose(f);
+  return data.len && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(10), MAKEINTRESOURCEW(number), 0, data.data, (DWORD)data.len);
+}
+
+// Also puts the pictures of the program into it.
 static bool add_manifest(const char *exe) {
   static const char manifest[] =
     "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>"
@@ -706,7 +717,9 @@ static bool add_manifest(const char *exe) {
     "</windowsSettings></application></assembly>";
   for (int i = 0; i < 20; i++) { // a virus scanner can hold a new file for a moment
     HANDLE file = BeginUpdateResourceW(wide(exe), TRUE);
-    if (file && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(24), MAKEINTRESOURCEW(1), 0, (void *)manifest, sizeof manifest - 1) && EndUpdateResourceW(file, FALSE)) return true;
+    bool ok = file && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(24), MAKEINTRESOURCEW(1), 0, (void *)manifest, sizeof manifest - 1);
+    for (int k = 0; ok && k < last_program->picture_count; k++) ok = add_picture(file, 100 + k, last_program->pictures[k]);
+    if (file && EndUpdateResourceW(file, !ok) && ok) return true;
     Sleep(50);
   }
   return false;

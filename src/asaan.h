@@ -313,7 +313,7 @@ typedef enum {
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
   B_IS_LOADING, B_ERROR_OF, B_RELOAD, // of: computed price = await getPrice(size)
-  B_WIN_TITLE, B_WIN_SIZE, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
+  B_WIN_TITLE, B_WIN_SIZE, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART // a screen part. op: its number in screen_parts
@@ -630,7 +630,10 @@ extern const ScreenPart screen_parts[];
 enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
 bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
 bool is_window_part(const char *name);
-#define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, checkbox and select."
+#define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, checkbox, select, list, table, image and menu."
+extern const char *main_folder;            // with a slash at the end, or empty
+bool is_only_in_windows(const char *name); // list and divider. No website can use them
+int window_key(const char *keys);          // "Ctrl+S" as a number, or 0
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
@@ -765,6 +768,8 @@ typedef struct {
   int view_count, view_cap;
   Fn **windows; // window Main() { }. They are in `views` too
   int window_count, window_cap;
+  const char **pictures; // of image("logo.png") in windows. They go into the program
+  int picture_count, picture_cap;
   Fn **locals; // functions inside pages and views
   int local_count, local_cap;
   LocalCall *local_calls;

@@ -1,0 +1,2 @@
+// expect: `table` needs the names of its columns, and its rows
+window Main() { table(["a"]) }
