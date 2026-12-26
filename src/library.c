@@ -112,6 +112,23 @@ static const LibFn library[] = {
   {"random", "pick", "(list: [T])", "T?", "an_random_pick", NULL, L_STD | L_PLACE, 0},
   {"random", "shuffle", "(list: [T])", "[T]", "an_random_shuffle", NULL, L_STD, 0},
 
+  // Only for the built-in file runtime/net.an, see is_group_here
+  {"sock", "connect", "(host: string, port: int, seconds: int)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "read", "(id: int, seconds: int)", "bytes", "an_sock_read", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "write", "(id: int, data: bytes)", NULL, "an_sock_write", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "listen", "(port: int, address: string)", "int", "an_sock_listen", NULL, L_FAILS | L_LINE, 0},
+  {"sock", "accept", "(id: int, seconds: int)", "int", "an_sock_accept", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "serve", "(id: int, most: int, work: handler)", NULL, "an_sock_serve", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "openUdp", "(port: int, address: string)", "int", "an_sock_udp", NULL, L_FAILS | L_LINE, 0},
+  {"sock", "send", "(id: int, host: string, port: int, data: bytes)", NULL, "an_sock_send", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "receive", "(id: int, seconds: int)", "bytes", "an_sock_receive", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "port", "(id: int)", "int", "an_sock_port", NULL, 0, 0},
+  {"sock", "address", "(id: int)", "string", "an_sock_from", NULL, 0, 0},
+  {"sock", "close", "(id: int)", NULL, "an_sock_close", NULL, 0, 0},
+  {"sock", "lineEnd", "(data: bytes, from: int)", "int?", "an_sock_line_end", NULL, 0, 0},
+  {"sock", "part", "(data: bytes, start: int, end: int)", "bytes", "an_sock_part", NULL, 0, 0},
+  {"sock", "joined", "(a: bytes, b: bytes)", "bytes", "an_sock_joined", NULL, 0, 0},
+
   {"base64", "encode", "(text: string)", "string", "an_base64_encode", "base64Encode", 0, 0},
   {"base64", "decode", "(text: string)", "string", "an_base64_decode", "base64Decode", L_FAILS | L_LINE, 0},
   {"base64", "toBytes", "(text: string)", "bytes", "an_base64_to_bytes", NULL, L_FAILS | L_LINE, 0},
@@ -157,7 +174,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return false;
+  return !strcmp(name, "sock");
 }
 
 const LibFn *find_library(const char *on, const char *name) {
@@ -209,6 +226,7 @@ LibInput *library_inputs(const LibFn *f, int *count) {
 }
 
 static Type *read_type(const char **p, const LibTypes *types) {
+  static Type *ids[] = {&type_int};
   Type *t = NULL;
   if (**p == '[') {
     ++*p;
@@ -233,6 +251,7 @@ static Type *read_type(const char **p, const LibTypes *types) {
       if (strlen(names[i].name) == len && !strncmp(names[i].name, *p, len)) t = names[i].type;
     *p += len;
   }
+  if (!t && !strncmp(*p - 7, "handler", 7)) t = async_fn_type(ids, 1, &type_nothing, true);
   if (!t) t = &type_error;
   if (**p == '?') ++*p, t = optional_of(t);
   return t;

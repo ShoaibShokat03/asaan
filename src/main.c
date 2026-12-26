@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], parallel_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -533,12 +533,14 @@ static int runtime_parts(const char **parts) {
   if (uses_web || uses_std || uses_json || uses_task || uses_ask || uses_c) parts[n++] = values_text;
   if (uses_task) parts[n++] = task_text;
   if (uses_std) parts[n++] = std_text;
+  if (is_debug) parts[n++] = debug_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
   if (uses_web || uses_http || uses_pdf) parts[n++] = gzip_text;
   if (uses_web || uses_http) parts[n++] = http_text;
   if (uses_web) parts[n++] = web_text;
   if (uses_login) parts[n++] = login_text;
   if (uses_http) parts[n++] = client_text;
+  if (uses_sock) parts[n++] = sock_text;
   if (uses_ask) parts[n++] = keyboard_text;
   if (uses_args) parts[n++] = args_text;
   if (uses_cache) parts[n++] = cache_text;
@@ -546,6 +548,7 @@ static int runtime_parts(const char **parts) {
   if (uses_image) parts[n++] = image_text;
   if (uses_pdf) parts[n++] = pdf_text;
   if (uses_run) parts[n++] = process_text;
+  if (uses_parallel) parts[n++] = parallel_text;
   if (uses_c) parts[n++] = c_library_text;
   if (is_db_page) parts[n++] = db_page_files(), parts[n++] = db_page_text;
   return n;
@@ -672,7 +675,10 @@ static bool has_library(const char *name, bool is_system) {
   UINT n = GetSystemDirectoryW(folder, MAX_PATH);
   return !n || n >= MAX_PATH || file_exists(text_format("%s/%s", narrow(folder), name));
 #else
-  return !is_system && file_exists(library_path(name));
+  if (!is_system) return file_exists(library_path(name));
+  void *found = dlopen(name, RTLD_LAZY);
+  if (found) dlclose(found);
+  return found != NULL;
 #endif
 }
 
@@ -700,7 +706,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   }
   if (uses_c && !fast_program) c_home(&all);
   code = all.data;
-  const char *parts[28];
+  const char *parts[30];
   int part_count = runtime_parts(parts);
   bool uses_archive = false; // a .a file: a problem while joining it is not our mistake
   const char *ready = fast_program ? NULL : ready_runtime(compiler, parts, part_count);
@@ -723,6 +729,8 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
 #else
     args[count++] = "-s";
 #endif
+    for (int i = 0; i < last_program->library_count; i++)
+      if (last_program->libraries[i]->is_archive) args[count++] = plain_name(library_path(last_program->libraries[i]->name)), uses_archive = true;
     args[count++] = "-lm", args[count++] = "-lpthread", args[count++] = "-ldl";
 #else
     const char *short_text[] = {"#include \"runtime.h\"\n", code};
@@ -751,7 +759,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     stop("The C compiler could not start: ", compiler);
   }
   if (result && is_dev && was_stopped()) return;
-  if (result && uses_archive) stop("The .a file of an `unsafe library` could not be joined to the program. The text above says why. Check the names of the functions, and that it was made for 64-bit Windows. The C code is kept in ", c_path);
+  if (result && uses_archive) stop("The .a file of an `unsafe library` could not be joined to the program. The text above says why. Check the names of the functions, and that it was made for this system. The C code is kept in ", c_path);
   if (result) stop("This is a mistake in the " LANG " compiler, not in your program. The C code is kept in ", c_path);
   remove_file(c_path);
 }
@@ -794,6 +802,7 @@ static int usage(void) {
        "  " LANG " dev --https file" LANG_EXT "       The same with https, to try it on this computer\n"
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
        "  " LANG " db file" LANG_EXT "                See and change the rows of its tables in your browser\n"
+       "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
@@ -820,10 +829,12 @@ int main(int argc, char **argv) {
   if (argc < 3) return usage();
   if (!strcmp(argv[1], "db")) {
     is_db_page = true;
-    if (argc == 4 && !strcmp(argv[3], "--edit")) db_page_edits = true, argc--;
+    if (argc == 5 && !strcmp(argv[3], "--copy-from")) db_copy_from = argv[4], argc = 3;
+    else if (argc == 4 && !strcmp(argv[3], "--edit")) db_page_edits = true, argc--;
     else if (argc == 4 && !strcmp(argv[2], "--edit")) db_page_edits = true, argv[2] = argv[3], argc--;
   }
   const char *command = is_db_page && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
+  if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
   bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c");
   if (!is_run && !is_test && !is_build && !is_check && !is_show) return usage();

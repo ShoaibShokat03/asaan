@@ -265,6 +265,8 @@ const on = name => f => { events[name] = f; return {} }
 class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d } } }
 const extensionDoc = { languageId: 'asaan', version: 1, uri: { toString: () => uri }, body: text, getText() { return this.body } }
 const vscode = {
+  debug: { registerDebugConfigurationProvider: (_, p) => providers.debugConfig = p, registerDebugAdapterDescriptorFactory: (_, p) => providers.debug = p },
+  EventEmitter: class { fire() {} }, DebugAdapterInlineImplementation: class { constructor(a) { this.adapter = a } },
   Range, Hover: class { constructor(c, r) { this.contents = c; this.range = r } }, MarkdownString: class { constructor(v) { this.value = v } },
   Location: class { constructor(u, r) { this.uri = u; this.range = r } }, CompletionItem: class { constructor(l, k) { this.label = l; this.kind = k } },
   TextEdit: class { constructor(r, t) { this.range = r; this.newText = t } }, Diagnostic: class { constructor(r, m) { this.range = r; this.message = m } },
@@ -282,6 +284,7 @@ const extension = createRequire(import.meta.url)(path.resolve(path.dirname(fileU
 try {
   extension.activate({ subscriptions: [] })
   const h = await providers.hover.provideHover(extensionDoc, at('show(first', 1).position)
+  check('extension debugger', typeof providers.debug.createDebugAdapterDescriptor().adapter.handleMessage === 'function', '')
   check('extension hover', h?.contents.value.includes('fn show'), h)
   check('extension definition', (await providers.definition.provideDefinition(extensionDoc, at('first, times', 1).position))?.range.start.line === 23)
   extensionDoc.body = text.replace('print(kind)', 'print(first.)')

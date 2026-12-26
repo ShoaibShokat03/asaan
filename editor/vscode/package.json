@@ -1,17 +1,37 @@
 {
   "name": "asaan",
   "displayName": "Asaan",
-  "description": "Asaan (.an) files: colors, errors while you type, help, suggestions and formatting",
+  "description": "Asaan (.an) files: colors, errors while you type, help, suggestions, formatting and a debugger",
   "version": "0.8.6",
   "publisher": "asaan",
   "engines": { "vscode": "^1.75.0" },
-  "categories": ["Programming Languages", "Formatters"],
+  "categories": ["Programming Languages", "Formatters", "Debuggers"],
   "main": "./extension.js",
-  "activationEvents": ["onLanguage:asaan"],
+  "activationEvents": ["onLanguage:asaan", "onDebug"],
   "capabilities": { "untrustedWorkspaces": { "supported": true, "restrictedConfigurations": ["asaan.path"] } },
   "contributes": {
     "languages": [{ "id": "asaan", "aliases": ["Asaan"], "extensions": [".an"], "configuration": "./language-configuration.json" }],
     "grammars": [{ "language": "asaan", "scopeName": "source.asaan", "path": "./syntaxes/asaan.tmLanguage.json" }],
+    "breakpoints": [{ "language": "asaan" }],
+    "debuggers": [{
+      "type": "asaan",
+      "label": "Asaan",
+      "languages": ["asaan"],
+      "configurationAttributes": {
+        "launch": {
+          "required": ["program"],
+          "properties": {
+            "program": { "type": "string", "description": "The .an file to run.", "default": "${file}" },
+            "args": { "type": "array", "items": { "type": "string" }, "description": "Words for program.args.", "default": [] },
+            "cwd": { "type": "string", "description": "The folder in which it runs. Normally the folder of the file." },
+            "env": { "type": "object", "description": "More settings, like: { \"PORT\": \"3000\" }." },
+            "stopOnEntry": { "type": "boolean", "description": "Stop at the first line.", "default": false },
+            "console": { "enum": ["integratedTerminal", "internalConsole"], "description": "Where the program writes. Only the terminal can answer `ask`.", "default": "integratedTerminal" }
+          }
+        }
+      },
+      "initialConfigurations": [{ "type": "asaan", "request": "launch", "name": "Run this file", "program": "${file}" }]
+    }],
     "configuration": {
       "title": "Asaan",
       "properties": {

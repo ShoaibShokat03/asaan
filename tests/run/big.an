@@ -1,0 +1,15 @@
+// Whole numbers of any size: runtime/big.an
+import { Big } from "asaan/big"
+let a = try Big.parse("-123456789012345678901234567890")
+let b = Big.of(987654321)
+print("{(a + b).text()} {(a - b).text()} {(a * b).text()}")
+print("{(a / b).text()} {(a % b).text()} {(b / a).text()}")
+print(Big.of(2).power(200).text())
+print((Big.of(-9223372036854775807) - Big.of(1)).toInt() ?? 0)
+print(a.toInt() == null)
+print("{a < b} {a == a} {Big.of(0) == -Big.of(0)} {Big.of(1000000000).text()}")
+let wrong = Big.parse("12x") catch err {
+  print(err.message)
+  return
+}
+print(wrong.text())

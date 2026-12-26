@@ -79,9 +79,6 @@ static Type *check_run(Node *n) {
     fail_seen = true;
     return run_class.type;
   }
-#ifndef _WIN32
-  error_at(n->loc, "Run this program on Windows.", "`program.run` only works on Windows for now");
-#endif
   if (!current) error_at(n->loc, NULL, "`program.run` cannot be used in a default value");
   n->args = inputs;
   n->arg_count = COUNT;

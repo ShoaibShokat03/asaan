@@ -1,10 +1,12 @@
-// C libraries of a program: unsafe library "./lib/shapes.dll" { }. Only on Windows.
+// C libraries of a program: unsafe library "./lib/shapes.dll" { }.
+// On Linux the same line takes shapes.so, and on macOS shapes.dylib.
 #ifndef AN_C_LIBRARY_H
 #define AN_C_LIBRARY_H
 #include "values.h"
 #include <float.h>
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
+#ifdef _WIN32
 #define SetUnhandledExceptionFilter an_hidden_SetUnhandledExceptionFilter // runtime.h has its own
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -14,11 +16,16 @@
 #endif
 #include <windows.h>
 #undef SetUnhandledExceptionFilter
+#endif
 
 typedef struct {
   const char *name; // of a file of the program: its path from the folder of the main file
-  bool is_system;   // one of Windows
+  bool is_system;   // one of the system
+#ifdef _WIN32
   HMODULE module;
+#else
+  void *module;
+#endif
 } an_c_library;
 
 static const char *an_c_home; // the folder of the main file. NULL: the folder of the finished program
@@ -31,6 +38,7 @@ static _Noreturn void an_c_stop(int line, const char *message, const char *a, co
   an_stop(line, text);
 }
 
+#ifdef _WIN32
 // Only the full path is used, so a file with the same name in another folder is never taken.
 static bool an_c_path(const an_c_library *l, wchar_t *path, int room) {
   int used = 0;
@@ -56,6 +64,38 @@ static void *an_c_find(an_c_library *l, const char *name, int line) {
     if (!l->module) an_c_stop(line, "The C library %s could not be loaded%s", l->name, "");
   }
   void *found = (void *)GetProcAddress(l->module, name);
+#else
+// Only the full path is used for a file of the program, so a file with the same name in another folder is never taken.
+static bool an_c_path(const an_c_library *l, char *path, size_t room) {
+  if (l->is_system) return snprintf(path, room, "%s", l->name) < (int)room;
+  if (an_c_home) return snprintf(path, room, "%s%s", an_c_home, l->name) < (int)room;
+#ifdef __APPLE__
+  uint32_t size = (uint32_t)room;
+  char *real = _NSGetExecutablePath(path, &size) ? NULL : realpath(path, NULL);
+  bool ok = real && strlen(real) < room;
+  if (ok) strcpy(path, real);
+  free(real);
+  if (!ok) return false;
+#else
+  ssize_t n = readlink("/proc/self/exe", path, room - 1);
+  if (n <= 0) return false;
+  path[n] = 0;
+#endif
+  char *last = strrchr(path, '/');
+  if (!last) return false;
+  size_t used = (size_t)(last + 1 - path);
+  return snprintf(path + used, room - used, "%s", l->name) < (int)(room - used);
+}
+
+static void *an_c_find(an_c_library *l, const char *name, int line) {
+  if (!l->module) {
+    static char path[4096];
+    if (an_c_path(l, path, sizeof path)) l->module = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!l->module && !l->is_system && access(path, F_OK)) an_c_stop(line, "The C library %s was not found%s", l->name, an_c_home ? "" : ". It must be next to the program");
+    if (!l->module) an_c_stop(line, "The C library %s could not be loaded%s. It must be made for this system, and the libraries that it needs must be there", l->name, "");
+  }
+  void *found = dlsym(l->module, name);
+#endif
   if (!found) an_c_stop(line, "The C library %s has no function called `%s`", l->name, name);
   return found;
 }

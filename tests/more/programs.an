@@ -1,0 +1,9 @@
+let version = try await program.run("node", ["-e", "process.stdout.write(process.argv[1])", "hello \"x\" ü $HOME"])
+print(version.text == "hello \"x\" ü $HOME")
+let wrong = try await program.run("node", ["-e", "process.stderr.write('no'); process.exit(3)"])
+print("failed: {wrong.code == 3 && wrong.errors == "no"}")
+let slow = await program.run("node", ["-e", "setTimeout(Date.now, 20000)"], timeoutMs: 1500) catch err {
+  print(err.message)
+  return
+}
+print(slow.code)

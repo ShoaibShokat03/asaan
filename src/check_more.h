@@ -19,6 +19,76 @@ static Type *more(Node *n, MoreCall op, Type *t) {
   return t;
 }
 
+// ---------- All cores ----------
+
+#define PARALLEL_HELP "Write it like: let results = await parallel(items, work). `work` is the name of a `fn` with one input"
+
+// Another copy of the program does the work, so every value must arrive there exactly as it is here. NULL: it does.
+static const char *not_for_copy(Type *t) {
+  const char *why = NULL;
+  if (t->visiting) return NULL;
+  t->visiting = true;
+  if (t->item) why = not_for_copy(t->item);
+  if (t->kind == TY_CLASS) {
+    for (int i = 0; !why && i < t->class->field_count; i++) {
+      const Field *f = t->class->fields[i];
+      if (f->is_private || f->is_secret) why = text_format("the field `%s` of `%s` is %s", f->name, t->name, f->is_secret ? "secret" : "private");
+      else why = not_for_copy(f->type);
+    }
+    for (int i = 0; !why && i < program->class_count; i++)
+      if (program->classes[i]->parent == t->class) why = text_format("`%s` extends `%s`, and the other core could not see which of them it gets", program->classes[i]->name, t->name);
+  }
+  for (int i = 0; t->kind == TY_ENUM && !why && i < t->choices->choice_count; i++)
+    for (int k = 0; !why && k < t->choices->choices[i].make.input_count; k++) why = not_for_copy(t->choices->choices[i].make.inputs[k].type);
+  t->visiting = false;
+  return why;
+}
+
+static bool check_copied(const Node *n, Type *t) {
+  const Type *bad = not_for_json(t);
+  const char *why = bad ? NULL : not_for_copy(t);
+  if (bad) error_at(n->loc, "Use values, lists, maps, classes and enums.", "`%s` cannot be sent to another core", bad->name);
+  else if (why) error_at(n->loc, "Make a small class with only what the work needs.", "`%s` cannot be sent to another core, because %s", t->name, why);
+  return !bad && !why && can_come_from_json(t, n->loc);
+}
+
+// await parallel(items, work), also with cores: 4
+static Type *check_parallel(Node *n) {
+  takes_time(n, "parallel");
+  bool right = (n->arg_count == 2 || (n->arg_count == 3 && n->args[2].name && !strcmp(n->args[2].name, "cores"))) && !n->args[0].name && !n->args[1].name;
+  const Node *work = right ? n->args[1].value : NULL;
+  Fn *fn = work && work->kind == N_NAME && !find_var(work->name) ? find_fn_to_use(work->name) : NULL;
+  if (!fn) {
+    if (right && work->kind == N_LAMBDA) error_at(work->loc, "Write a `fn` with a name, and give its name: await parallel(items, work)", "Another core cannot see the names around this short function");
+    else error_at(n->loc, PARALLEL_HELP, "`parallel` is not used correctly");
+    if (right) check_value(n->args[0].value, NULL);
+    fail_seen = true;
+    return &type_error;
+  }
+  const char *kind = fn->is_async ? "`async`, so it only waits. For work that waits, use `all`" : fn->param_count ? "a function with types in < >" : fn->is_view ? "a `view`" : fn->is_job || fn->queue ? "a `job`"
+                   : fn->is_server ? "a `server fn`" : fn->is_local ? "inside a page" : fn->result && fn->result->kind == TY_EACH ? "a function with `each`" : NULL;
+  if (!kind && (fn->needs_user || fn->is_api || fn->is_page)) kind = "for visitors";
+  if (kind || fn->input_count != 1) {
+    check_value(n->args[0].value, NULL);
+    if (kind) error_at(work->loc, "Use a normal `fn` with one input.", "`parallel` cannot run `%s`, because it is %s", fn->name, kind);
+    else error_at(work->loc, "Put more values together in a class.", "`%s` needs one input, because `parallel` gives it one item", fn->name);
+    fail_seen = true;
+    return &type_error;
+  }
+  Type *item = fn->inputs[0].type, *items = list_of(item), *result = fn->result ? fn->result : &type_nothing;
+  check_arg(n, 0, items);
+  if (n->arg_count == 3) check_arg(n, 2, &type_int);
+  if (!has_error(item) && !has_error(result)) {
+    if (is_many(result)) error_at(work->loc, "Give the results in a class.", "`parallel` needs a function with one result");
+    else if (check_copied(work, item) && result->kind != TY_NOTHING) check_copied(work, result);
+  }
+  uses_task = uses_std = uses_json = uses_parallel = true;
+  n->fn = fn;
+  n->a = NULL;
+  if (fn->fails) can_fail(n, text_format("`%s`", fn->name));
+  return more(n, MORE_PARALLEL, result->kind == TY_NOTHING ? &type_nothing : list_of(result));
+}
+
 // ---------- Any JSON ----------
 
 // let data = try json.read(text)

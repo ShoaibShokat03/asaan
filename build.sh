@@ -26,6 +26,10 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   hot_js runtime/hot.js \
   login_text runtime/login.h \
   client_text runtime/client.h \
+  sock_text runtime/sock.h \
+  big_an runtime/big.an \
+  net_an runtime/net.an \
+  debug_text runtime/debug.h \
   keyboard_text runtime/keyboard.h \
   args_text runtime/args.h \
   cache_text runtime/cache.h \
@@ -33,6 +37,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   image_text runtime/image.h \
   pdf_text runtime/pdf.h \
   process_text runtime/program_run.h \
+  parallel_text runtime/parallel.h \
   c_library_text runtime/c_library.h \
   db_page_text runtime/db_page.h \
   db_page_html runtime/db_page.html \

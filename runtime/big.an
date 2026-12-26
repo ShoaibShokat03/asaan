@@ -1,0 +1,233 @@
+// Whole numbers of any size: import { Big } from "asaan/big"
+// The digits are kept in groups of nine, the smallest group first. Zero has no groups.
+
+const base = 1000000000
+
+export class Big {
+  private negative: bool
+  private parts: [int]
+
+  // From a normal number: Big.of(5)
+  static fn of(number: int): Big {
+    var parts: [int] = []
+    var rest = number
+    while rest != 0 {
+      let part = rest % base
+      parts.add(if part < 0 { -part } else { part })
+      rest = div(rest, base)
+    }
+    return Big(number < 0, parts)
+  }
+
+  // From text: try Big.parse("123456789012345678901234567890")
+  static fn parse(text: string): Big fails {
+    let clean = text.trim()
+    let negative = clean.startsWith("-")
+    let digits = if negative { clean.slice(1) } else { clean }
+    if digits == "" { fail "This is not a whole number: {text}" }
+    var parts: [int] = []
+    var end = digits.length
+    while end > 0 {
+      let start = if end > 9 { end - 9 } else { 0 }
+      let piece = digits.slice(start, end)
+      if !piece.matches("^[0-9]+$") { fail "This is not a whole number: {text}" }
+      parts.add(piece.toInt() ?? 0)
+      end = start
+    }
+    return Big.made(negative, parts)
+  }
+
+  // Without groups of zeros at the front. Zero is never negative.
+  private static fn made(negative: bool, all: [int]): Big {
+    var parts = all
+    while parts.length > 0 && parts[parts.length - 1] == 0 { parts.remove(parts.length - 1) }
+    return Big(negative && parts.length > 0, parts)
+  }
+
+  // -1, 0 or 1, without looking at the signs
+  private static fn order(a: [int], b: [int]): int {
+    if a.length != b.length { return if a.length < b.length { -1 } else { 1 } }
+    var i = a.length - 1
+    while i >= 0 {
+      if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 } }
+      i -= 1
+    }
+    return 0
+  }
+
+  private static fn sum(a: [int], b: [int]): [int] {
+    var parts: [int] = []
+    var carry = 0
+    var i = 0
+    while i < a.length || i < b.length || carry > 0 {
+      if i < a.length { carry += a[i] }
+      if i < b.length { carry += b[i] }
+      parts.add(carry % base)
+      carry = div(carry, base)
+      i += 1
+    }
+    return parts
+  }
+
+  // `a` must not be smaller than `b`
+  private static fn difference(a: [int], b: [int]): [int] {
+    var parts: [int] = []
+    var borrow = 0
+    var i = 0
+    while i < a.length {
+      var part = a[i] - borrow
+      if i < b.length { part -= b[i] }
+      borrow = if part < 0 { 1 } else { 0 }
+      parts.add(part + borrow * base)
+      i += 1
+    }
+    return parts
+  }
+
+  private static fn times(a: [int], small: int): [int] {
+    var parts: [int] = []
+    var carry = 0
+    for part in a {
+      let all = part * small + carry
+      parts.add(all % base)
+      carry = div(all, base)
+    }
+    if carry > 0 { parts.add(carry) }
+    return parts
+  }
+
+  fn +(other: Big): Big {
+    if this.negative == other.negative { return Big.made(this.negative, Big.sum(this.parts, other.parts)) }
+    if Big.order(this.parts, other.parts) < 0 { return Big.made(other.negative, Big.difference(other.parts, this.parts)) }
+    return Big.made(this.negative, Big.difference(this.parts, other.parts))
+  }
+
+  fn -(): Big { return Big.made(!this.negative, this.parts) }
+
+  fn -(other: Big): Big { return this + (-other) }
+
+  fn *(other: Big): Big {
+    if this.parts.length == 0 || other.parts.length == 0 { return Big(false, []) }
+    var parts: [int] = []
+    var i = 0
+    while i < this.parts.length + other.parts.length {
+      parts.add(0)
+      i += 1
+    }
+    i = 0
+    while i < this.parts.length {
+      let one = this.parts[i]
+      var carry = 0
+      var k = 0
+      while k < other.parts.length {
+        let all = one * other.parts[k] + parts[i + k] + carry
+        parts[i + k] = all % base
+        carry = div(all, base)
+        k += 1
+      }
+      parts[i + k] = carry
+      i += 1
+    }
+    return Big.made(this.negative != other.negative, parts)
+  }
+
+  // The result and what is left over, for numbers without a sign. This is division on paper, nine digits at a time.
+  private static fn divided(a: [int], b: [int]): ([int], [int]) {
+    if Big.order(a, b) < 0 { return ([], a) }
+    // With a large first group in `b`, a guess is at most 2 too high.
+    let scale = div(base, b[b.length - 1] + 1)
+    let by = Big.times(b, scale)
+    let top = by[by.length - 1]
+    let next = if by.length > 1 { by[by.length - 2] } else { 0 }
+    var result: [int] = []
+    var rest: [int] = []
+    var i = a.length - 1
+    let scaled = Big.times(a, scale)
+    if scaled.length > a.length { i = scaled.length - 1 }
+    while i >= 0 {
+      if rest.length > 0 || scaled[i] > 0 { rest.insert(0, scaled[i]) }
+      let first = if rest.length > by.length { rest[by.length] } else { 0 }
+      let second = if rest.length >= by.length { rest[by.length - 1] } else { 0 }
+      let third = if by.length > 1 && rest.length >= by.length - 1 { rest[by.length - 2] } else { 0 }
+      var guess = div(first * base + second, top)
+      if guess >= base { guess = base - 1 }
+      while guess > 0 && (first * base + second - guess * top) < base && guess * next > (first * base + second - guess * top) * base + third { guess -= 1 }
+      if guess > 0 {
+        var taken = Big.times(by, guess)
+        while Big.order(taken, rest) > 0 {
+          guess -= 1
+          taken = Big.made(false, Big.difference(taken, by)).parts
+        }
+        rest = Big.made(false, Big.difference(rest, taken)).parts
+      }
+      result.add(guess)
+      i -= 1
+    }
+    // The leftover was made larger together with `b`.
+    var left: [int] = []
+    var carry = 0
+    i = rest.length - 1
+    while i >= 0 {
+      let all = carry * base + rest[i]
+      left.add(div(all, scale))
+      carry = all % scale
+      i -= 1
+    }
+    return (result.reverse(), left.reverse())
+  }
+
+  // Drops the rest, like `div`
+  fn /(other: Big): Big {
+    let count = other.parts.length
+    if div(count, count) == 0 { return other } // stops here when the right side is zero
+    let (parts, _) = Big.divided(this.parts, other.parts)
+    return Big.made(this.negative != other.negative, parts)
+  }
+
+  // What is left over. It has the sign of the left side, like `%` of int.
+  fn %(other: Big): Big {
+    let count = other.parts.length
+    if div(count, count) == 0 { return other } // stops here when the right side is zero
+    let (_, left) = Big.divided(this.parts, other.parts)
+    return Big.made(this.negative, left)
+  }
+
+  fn ==(other: Big): bool { return this.negative == other.negative && Big.order(this.parts, other.parts) == 0 }
+
+  fn <(other: Big): bool {
+    if this.negative != other.negative { return this.negative }
+    let order = Big.order(this.parts, other.parts)
+    return if this.negative { order > 0 } else { order < 0 }
+  }
+
+  // Big.of(2).power(100)
+  fn power(times: int): Big {
+    if times < 0 { return Big.of(1) / this.power(-times) }
+    var result = Big.of(1)
+    var square = this
+    var left = times
+    while left > 0 {
+      if left % 2 == 1 { result = result * square }
+      left = div(left, 2)
+      if left > 0 { square = square * square }
+    }
+    return result
+  }
+
+  fn isNegative(): bool { return this.negative }
+
+  // null when it does not fit in an int
+  fn toInt(): int? { return this.text().toInt() }
+
+  // All digits. A number inside text needs it: "{number.text()}"
+  fn text(): string {
+    if this.parts.length == 0 { return "0" }
+    var pieces: [string] = []
+    for part in this.parts { pieces.add("{part}".padStart(9, "0")) }
+    let all = pieces.reverse().join("")
+    var start = 0
+    while all.slice(start, start + 1) == "0" { start += 1 }
+    let sign = if this.negative { "-" } else { "" }
+    return "{sign}{all.slice(start)}"
+  }
+}

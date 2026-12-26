@@ -321,7 +321,7 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_PARALLEL, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
   MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
 } MoreCall;
@@ -657,6 +657,7 @@ typedef struct {
   bool is_hook; // webhook "/payment" (event: Payment) from stripe secret env("NAME") { }
   const char *hook_from, *hook_secret; // stripe, github, the name of a header, or NULL; the name of the setting
   const char *from; // other websites that may use it, with a space between, or *
+  const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
   Fn *open, *close; // the other parts, or NULL
 } Route;
@@ -818,6 +819,7 @@ extern const char *style_css_text, *look_js_text;
 
 Program *parse(void);
 extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
+extern const char *db_copy_from; // `asaan db site.an --copy-from old.db`, or NULL
 extern Program *last_program; // of the last `compile`, also when it has errors. NULL when it could not be read
 void format(Buf *out);
 // Names that are built in, one by one, for editors. `on`: after a `.` of this type, or TY_NOTHING for a function.
@@ -860,6 +862,11 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // http.get, and logins (which also need the first two).
 extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
 extern bool uses_run; // program.run(...)
+extern bool uses_parallel; // parallel(...)
+extern bool uses_sock; // asaan/net
+extern bool is_debug;  // asaan debug
+#define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name
+bool is_own_file(int file);
 extern bool uses_c; // unsafe library "..." { }
 extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 

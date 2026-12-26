@@ -1,4 +1,4 @@
-// expect: `?.` cannot be used with a function that gives several values
+// expect: This may be `null`, so it cannot be taken apart
 class A { fn f(): (int, int) { return (1, 2) } }
 fn find(): A? { return null }
 let (a, b) = find()?.f()

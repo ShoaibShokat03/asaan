@@ -167,6 +167,7 @@ typedef struct an_task {
   short events, seen;
   bool big_stack, parked, stoppable, timed_out, cancelled, ending, stopped, finished;
   an_end *ends;
+  void *debug;
   jmp_buf base;
 } an_task;
 
@@ -417,6 +418,7 @@ static __attribute__((noinline)) void an_fiber_run(void) {
   }
   // After an_quit, also one below here, the task continues at this place.
   an_task *t = an_task_now;
+  an_debug_top = NULL;
   if (!t->ending) {
     t->ending = true;
     t->root->memory.most += AN_UNDO_MEMORY;
@@ -558,12 +560,16 @@ static void an_task_go(an_task *t) {
   an_owner *owner = an_now;
   char *stack_end = an_stack_end;
   int64_t run_until = an_run_until;
+  void *debug = an_debug_top;
+  an_debug_top = t->debug;
   an_task_now = t;
   an_now = &t->root->memory;
   an_stack_end = t->stack_end;
   an_loop.turn_at = an_net_us();
   an_run_until = t->root->limits.run_ms ? an_net_ms() + t->root->limits.run_ms : 0;
   an_fiber_go(t->fiber);
+  t->debug = an_debug_top;
+  an_debug_top = debug;
   an_task_now = NULL;
   an_now = owner;
   an_stack_end = stack_end;

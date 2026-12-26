@@ -1,0 +1,2 @@
+// expect: `sock` does not exist here
+let a = sock.port(1)

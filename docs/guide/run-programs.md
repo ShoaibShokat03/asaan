@@ -1,6 +1,6 @@
 # Running other programs
 
-Your program can start another program, such as `git` or `ffmpeg`, and read what it writes. This works on Windows only, for now.
+Your program can start another program, such as `git` or `ffmpeg`, and read what it writes.
 
 ```js check
 let result = try await program.run("git", ["log", "-1"])

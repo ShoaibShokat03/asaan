@@ -2,6 +2,14 @@
 
 ## Next version
 
+- [`parallel`](parallel.md): heavy work on all cores, in every program: `await parallel(items, work)`.
+- [A debugger in VS Code](editor.md#stop-and-look-the-debugger): stop at a line, go on step by step, and see all values. Press F5.
+- [`tool`](ai-tools.md): AI assistants can use your website (MCP).
+- [`Big`](numbers.md#numbers-of-any-size-big): whole numbers of any size.
+- [TCP and UDP](tcp.md) with `asaan/net`.
+- [Several values together](return-types.md#keep-several-values-together) can be kept: `[(string, int)]`, and `for (name, price) in list { }`.
+- [`asaan db site.an --copy-from old.db`](database-page.md#move-to-another-database) moves the rows of a SQLite file to MySQL or PostgreSQL.
+- On Linux and macOS: [C libraries](c-libraries.md), [`program.run`](run-programs.md), and encrypted connections to MySQL and PostgreSQL. They are new there.
 - [`app.cores()`](settings.md#all-cores): your website uses all cores of the computer. With 2 cores it answered 1.5 to 1.9 times as many visitors.
 - Finished programs sort long lists of numbers almost 2 times as fast, and calculate with `float` a little faster.
 

@@ -55,6 +55,17 @@ id,name,price
 - A text that starts with `=`, `+`, `-` or `@` gets a `'` in front, because Excel would run it as a formula. The import takes it away again.
 - Excel rounds numbers with more than 15 digits. Do not save such a file from Excel.
 
+## Move to another database
+
+Your website began with a SQLite file, and now it uses MySQL or PostgreSQL? First change the settings to the new, empty database. Then run this once:
+
+```text
+asaan db site.an --copy-from data.db
+```
+
+It makes the tables, and copies all rows of the old file with their numbers. Only empty tables are filled. When something goes wrong, nothing is changed in the new
+database. The old file always stays as it is. Stop the website before you copy.
+
 ## Safe
 
 - The page is only for this computer. Its address has a secret key, and each start makes a new one.

@@ -718,4 +718,5 @@ static void an_desk_delete(const an_desk_base *d, const an_db_table *t, const an
 #include "db_page_sql.h"
 #include "db_page_csv.h"
 #include "db_page_server.h"
+#include "db_page_copy.h"
 #endif

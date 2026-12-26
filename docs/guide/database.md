@@ -481,7 +481,7 @@ One whole address is possible too: `db.connect(env("SHOP_DB"))`. Or write no `db
 
 - With `DATABASE_URL`, write the password in a line of its own: `DATABASE_PASSWORD=...`.
 - Another port: `mysql://user@host:3307/name`.
-- For a server on another computer, the connection is always encrypted (TLS), and its certificate is checked. When the server has a certificate of its own, add its file: `?ca=server.pem`. This works on Windows only for now.
+- For a server on another computer, the connection is always encrypted (TLS), and its certificate is checked. When the server has a certificate of its own, add its file: `?ca=server.pem`. On Linux and macOS this is new.
 - The rows of `app.db` are not copied to the server by themselves.
 - In MySQL and PostgreSQL, `like` sees a difference between `Milk` and `milk`. This finds both, in every database: `where lower(text) like lower({like})`.
 

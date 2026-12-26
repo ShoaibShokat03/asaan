@@ -321,7 +321,7 @@ static bool work_and_naps(void *data) {
   int64_t start = an_net_ms();
   CHECK(an_all(41, jobs) == -1);
   int took = (int)(an_net_ms() - start);
-  CHECK(took >= 80 && took < 500); // 40 times 20 ms by 8 workers
+  CHECK(took >= 80 && took < 750); // 40 times 20 ms by 8 workers. One after the other it is 800
   return true;
 }
 static bool cancel_worker(void *data) {

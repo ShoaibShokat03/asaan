@@ -246,6 +246,31 @@ false
 
 In a type, `|` means something else: [`int | string`](one-of-several.md).
 
+## Numbers of any size: `Big`
+
+An `int` has at most 19 digits. For larger whole numbers, use `Big`:
+
+```js
+import { Big } from "asaan/big"
+
+let large = try Big.parse("123456789012345678901234567890")
+print((large * large + Big.of(1)).text())
+print(Big.of(2).power(100).text())
+print(large > Big.of(5))
+```
+
+```output
+15241578753238836750495351562536198787501905199875019052101
+1267650600228229401496703205376
+true
+```
+
+- `Big.of(5)` makes one from an `int`, and `try Big.parse(text)` from text.
+- `+`, `-`, `*`, `/`, `%`, `==` and `<` work between two `Big` numbers. `/` drops the rest, like `div`.
+- `.text()` gives all digits. `.toInt()` gives an `int`, or `null` when it does not fit.
+
+It is much slower than `int`, so use it only where you need it. For money, use `decimal`.
+
 ## Common mistakes
 
 | You wrote | Write this |

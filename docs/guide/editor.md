@@ -15,8 +15,27 @@ Then open a file that ends in `.an`:
 - Mistakes get a red line. Hold the mouse over it to read what is wrong, and how to fix it.
 - Hold the mouse over a name to see its type, and the `//` comment above it.
 - After a `.`, you see the fields and functions that you can use.
+- **F5** runs the file, and can [stop at a line](#stop-and-look-the-debugger).
 - **Go to definition** (F12) opens the place where a name is made, also in another file.
 - **Format document** puts spaces and lines in the one style of Asaan.
+
+### Stop and look: the debugger
+
+1. Click left of a line number. A red dot appears: the program will stop there.
+2. Press **F5**.
+3. The program stops at the dot. On the left you see each name and its value, and which function called which.
+
+| Key | |
+|---|---|
+| F10 | the next line |
+| F11 | into the function that is called |
+| Shift+F11 | out of this function |
+| F5 | go on until the next dot |
+
+Hold the mouse over a name to see its value. When a mistake ends the program, it stops there first, so you can see why.
+
+It works in programs and in websites, for all code that runs on the server. The code of a live screen that runs in the browser does not stop. Tests cannot be
+debugged yet.
 
 ## Without an editor
 

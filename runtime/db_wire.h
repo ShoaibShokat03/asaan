@@ -4,6 +4,7 @@
 // TLS uses what is part of Windows (Schannel), with TLS 1.2. For another computer it is always on, and the certificate
 // must be real and belong to that server name. It is checked with ?ca=FILE, or else with the certificates that Windows
 // trusts. For this computer nobody can listen in between, so there the certificate is not checked.
+// Linux and macOS use OpenSSL 3 in the same way, with TLS 1.2 or 1.3. It is opened when it is needed first.
 #include "crypto.h"
 #ifdef _WIN32
 #include <winsock2.h>
@@ -44,6 +45,8 @@ typedef struct {
   SecPkgContext_StreamSizes sizes;
   char *plain; // decoded, inside `in`
   int plain_len, extra;
+#else
+  void *settings, *ssl; // of OpenSSL. ssl: only when the connection is safe
 #endif
 } an_wire;
 
@@ -401,9 +404,88 @@ static bool an_wire_unseal(an_wire *w) { // the next readable bytes, in `plain`
   }
 }
 #else
+#define AN_WIRE_CALLS(X) \
+  X(const void *, TLS_client_method, (void)) X(void *, SSL_CTX_new, (const void *)) X(void, SSL_CTX_free, (void *)) X(long, SSL_CTX_ctrl, (void *, int, long, void *)) \
+  X(void, SSL_CTX_set_verify, (void *, int, int (*)(int, void *))) X(int, SSL_CTX_set_default_verify_paths, (void *)) \
+  X(int, SSL_CTX_load_verify_locations, (void *, const char *, const char *)) X(int, SSL_CTX_set_cipher_list, (void *, const char *)) \
+  X(void *, SSL_new, (void *)) X(void, SSL_free, (void *)) X(int, SSL_set_fd, (void *, int)) X(long, SSL_ctrl, (void *, int, long, void *)) X(int, SSL_set1_host, (void *, const char *)) \
+  X(int, SSL_connect, (void *)) X(int, SSL_read, (void *, void *, int)) X(int, SSL_write, (void *, const void *, int)) X(int, SSL_shutdown, (void *)) \
+  X(long, SSL_get_verify_result, (const void *)) X(void, ERR_clear_error, (void))
+
+static struct {
+  bool ready;
+#define AN_WIRE_CALL(result, name, inputs) result (*name) inputs;
+  AN_WIRE_CALLS(AN_WIRE_CALL)
+#undef AN_WIRE_CALL
+} an_wire_os;
+
+static bool an_wire_os_start(void) {
+  if (an_wire_os.ready) return true;
+  void *library = an_ssl_library();
+  if (!library) return false;
+#define AN_WIRE_CALL(result, name, inputs) \
+  void *found_##name = dlsym(library, #name); \
+  if (!found_##name) return false; \
+  memcpy(&an_wire_os.name, &found_##name, sizeof found_##name);
+  AN_WIRE_CALLS(AN_WIRE_CALL)
+#undef AN_WIRE_CALL
+  return an_wire_os.ready = true;
+}
+
+static const char *an_wire_reason(long s) { // the numbers of X509_V_ERR
+  switch (s) {
+    case 2: case 18: case 19: case 20: case 21: case 27:
+      return "its certificate is not trusted. Add its certificate file: ca: \"server.pem\" in db.connect, or ?ca=server.pem at the end of the address";
+    case 62: case 64: return "its certificate is for another server name";
+    case 10: return "its certificate has expired";
+    case 23: return "its certificate was withdrawn";
+    default: return "a safe connection was not possible";
+  }
+}
+
 static bool an_wire_tls(an_wire *w, const an_db_address *a, an_db_error *e) {
-  (void)w;
-  return an_db_fail(e, AN_DB_FAILED, "Could not connect to %s: safe connections to another computer are only ready on Windows", an_db_names[a->kind]);
+  const char *who = an_db_names[a->kind];
+  // Something that came before the greeting was not encrypted, so somebody else could have sent it.
+  if (w->in_at < w->in_len) return an_db_fail(e, AN_DB_LOST, "Could not connect to %s: it sent something before the safe connection", who);
+  w->in_at = w->in_len = 0;
+  if (!an_wire_os_start()) return an_db_fail(e, AN_DB_FAILED, "Could not connect to %s: a safe connection needs OpenSSL 3 (libssl) on this computer, but it was not found", who);
+  an_wire_os.ERR_clear_error();
+  void *s = w->settings = an_wire_os.SSL_CTX_new(an_wire_os.TLS_client_method());
+  bool checks = !a->local, ok = s && an_wire_os.SSL_CTX_ctrl(s, 123, 0x0303, NULL) == 1; // SSL_CTRL_SET_MIN_PROTO_VERSION: TLS 1.2
+  ok = ok && an_wire_os.SSL_CTX_set_cipher_list(s, "HIGH:!aNULL:!eNULL:!MD5:!RC4:!3DES") == 1;
+  if (ok && checks && a->ca[0]) {
+    // Only what is signed by the certificates in the file is good, not what this computer trusts.
+    if (an_wire_os.SSL_CTX_load_verify_locations(s, a->ca, NULL) != 1) return an_db_fail(e, AN_DB_LOST, "Could not connect to %s: the certificate file in ?ca= could not be read", who);
+  } else if (ok && checks) {
+    ok = an_wire_os.SSL_CTX_set_default_verify_paths(s) == 1;
+#ifdef __APPLE__
+    an_wire_os.SSL_CTX_load_verify_locations(s, "/etc/ssl/cert.pem", NULL); // the list of macOS itself
+#endif
+  }
+  if (ok) an_wire_os.SSL_CTX_set_verify(s, checks ? 1 : 0, NULL); // 1: a wrong certificate ends the connection
+  void *ssl = ok ? an_wire_os.SSL_new(s) : NULL;
+  ok = ssl && an_wire_os.SSL_set_fd(ssl, w->net) == 1;
+  struct in6_addr number;
+  bool is_name = inet_pton(AF_INET, a->host, &number) != 1 && inet_pton(AF_INET6, a->host, &number) != 1;
+  if (ok && is_name) ok = an_wire_os.SSL_ctrl(ssl, 55, 0, (void *)a->host) == 1; // says which server it wants
+  if (ok && checks) ok = an_wire_os.SSL_set1_host(ssl, a->host) == 1;
+  if (ok && an_wire_os.SSL_connect(ssl) == 1) {
+    w->ssl = ssl;
+    return true;
+  }
+  long why = ssl && checks ? an_wire_os.SSL_get_verify_result(ssl) : 0;
+  if (ssl) an_wire_os.SSL_free(ssl);
+  return an_db_fail(e, AN_DB_LOST, "Could not connect to %s: %s", who, an_wire_reason(why));
+}
+
+static bool an_wire_seal(an_wire *w, const char *data, int64_t len) {
+  while (len) {
+    an_wire_os.ERR_clear_error();
+    int n = an_wire_os.SSL_write(w->ssl, data, len > 1 << 20 ? 1 << 20 : (int)len);
+    if (n <= 0) return false;
+    data += n, len -= n;
+  }
+  return true;
 }
 #endif
 
@@ -413,14 +495,15 @@ static bool an_wire_safe(const an_wire *w) {
 #ifdef _WIN32
   return w->tls;
 #else
-  (void)w;
-  return false;
+  return w->ssl != NULL;
 #endif
 }
 
 static bool an_wire_send(an_wire *w, const void *data, int64_t len) {
 #ifdef _WIN32
   if (w->tls) return an_wire_seal(w, data, len);
+#else
+  if (w->ssl) return an_wire_seal(w, data, len);
 #endif
   return an_wire_push(w, data, len);
 }
@@ -434,6 +517,14 @@ static bool an_wire_read(an_wire *w, void *to, int64_t len) { // all of them
       int n = len < w->plain_len ? (int)len : w->plain_len;
       memcpy(p, w->plain, (size_t)n);
       w->plain += n, w->plain_len -= n, p += n, len -= n;
+      continue;
+    }
+#else
+    if (w->ssl) {
+      an_wire_os.ERR_clear_error();
+      int n = an_wire_os.SSL_read(w->ssl, p, len > 1 << 20 ? 1 << 20 : (int)len);
+      if (n <= 0) return false;
+      p += n, len -= n;
       continue;
     }
 #endif
@@ -456,6 +547,9 @@ static void an_wire_close(an_wire *w) {
 #ifdef _WIN32
   if (w->has_context) an_wire_os.sspi->DeleteSecurityContext(&w->context);
   if (w->has_keys) an_wire_os.sspi->FreeCredentialsHandle(&w->keys);
+#else
+  if (w->ssl) an_wire_os.ERR_clear_error(), an_wire_os.SSL_shutdown(w->ssl), an_wire_os.SSL_free(w->ssl);
+  if (w->settings) an_wire_os.SSL_CTX_free(w->settings);
 #endif
   if (w->net != AN_WIRE_NONE) an_wire_shut(w->net);
   if (w->in) an_wipe(w->in, AN_WIRE_ROOM);

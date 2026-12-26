@@ -35,7 +35,12 @@ static void each_loop(Node *n) {
   each_body = &here;
   out = &text;
   EMIT("an_tick(%d);\n", place_of(n->loc.pos));
+  int debug_base = debug.base, debug_count = debug.count;
+  debug_enter("loop", place_of(n->loc.pos));
+  debug_name(n->var);
   block(n->c);
+  debug.base = debug_base;
+  debug.count = debug_count;
   EMIT("next%d: __attribute__((unused));\n", id);
   if (n->b) EMIT("if (++at->taken >= at->most) return 1;\n");
   EMIT("return 0;\n}\n");

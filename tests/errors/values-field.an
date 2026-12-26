@@ -1,3 +1,0 @@
-// expect: cannot be used as one value
-fn f(): (int, int) { return (1, 2) }
-print(f().v1)

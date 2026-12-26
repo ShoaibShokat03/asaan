@@ -14,7 +14,8 @@ enum {
   L_KEYS = 32,    // the first input is a function. It gets a list of what that gives for each item
   L_FIRST = 64,   // the same, but it gets the position of the first item where that gives true, or -1
   L_NOT = 128,    // with L_FIRST: where it gives false
-  L_STD = 256     // needs std.h: Windows, files, crypto
+  L_STD = 256,    // needs std.h: Windows, files, crypto
+  L_WAITS = 512   // needs `await`
 };
 
 // What the items must be. With a function: what the function gives.
@@ -39,7 +40,7 @@ typedef struct {
 typedef struct { Type *t, *k, *u, *n; } LibTypes;
 
 const char *library_on(const Type *t); // the name for `on`, or NULL
-bool is_library_group(const char *name);
+bool is_library_group(const char *name); // also `sock`, which only the built-in files use
 const char *library_group(int i); // NULL after the last
 const LibFn *find_library(const char *on, const char *name);
 bool library_on_value(const LibFn *f); // false: written on the name of the group, such as time.now()

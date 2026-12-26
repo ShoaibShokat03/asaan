@@ -52,6 +52,8 @@ What changed in this version: [What is new](whats-new.md).
 11. [Asaan in your editor](editor.md)
 12. [Running other programs](run-programs.md): `program.run`
 13. [C libraries](c-libraries.md): `unsafe`
+14. [All cores](parallel.md): `parallel`
+15. [TCP and UDP](tcp.md): other kinds of servers and devices
 
 ## Websites
 
@@ -93,6 +95,7 @@ Work with others, and in the background:
    - [Two-step login](two-step.md): a code from the phone, after the password
 6. [Sockets](sockets.md): a chat
 7. [Streams](streams.md): a long answer in pieces
+8. [Tools for AI assistants](ai-tools.md): `tool`
 
 ## Coming from HTML, CSS and JavaScript
 
@@ -125,6 +128,6 @@ the visitor, and 500 is a problem in the program.
 - PostgreSQL and MySQL 8 are built in, but nobody has used them with a real server yet. MariaDB was tried.
 - Asaan is made for Windows. [Linux and macOS](../linux.md) are new and early: you build Asaan there yourself, `https` inside Asaan does not
   work there, and some tests still fail.
-- [C libraries](c-libraries.md) and [`program.run`](run-programs.md) are new, and only work on Windows.
+- [C libraries](c-libraries.md) and [`program.run`](run-programs.md) are new, and most of all on Linux and macOS.
 - `https` and HTTP/2 inside Asaan are new. For a real website, a program such as Caddy in front is still the safer choice.
 - Nobody outside the project has checked the security. **Do not use Asaan for a real business yet.** See [Security](security.md#do-not-use-it-for-this-yet).

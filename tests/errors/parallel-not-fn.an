@@ -1,0 +1,2 @@
+// expect: Another core cannot see the names around this short function
+let a = await parallel([1], (n: int) => n)

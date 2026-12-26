@@ -209,7 +209,7 @@ static void walk(Node *n) {
       }
       break;
     case N_DB: case N_FILE: case N_JSON: case N_AUTH: case N_HTTP: case N_MORE: {
-      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op <= MORE_RUN ? "program" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
+      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op <= MORE_RUN ? "program" : n->op == MORE_PARALLEL ? "parallel" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
       for (size_t i = 0; asked(member) && n->name && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], group) && !strcmp(parts[i][1], n->name)) found_at(member, (Loc){0}, text_format("%s\ngives %s", parts[i][2], type_name(n->type)));
       break;
@@ -510,8 +510,8 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "page 404", "layout", "sitemap", "view", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
-                                      "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "request", "visitor", "server", "app"};
+                                      "page", "page 404", "layout", "sitemap", "view", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
+                                      "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Database"};
   const char *as;
   if (p) {

@@ -1,0 +1,3 @@
+// expect: There is no `asaan/bigg`
+import { Big } from "asaan/bigg"
+print(1)

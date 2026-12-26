@@ -89,6 +89,9 @@ static jmp_buf an_test_end;
 #endif
 static bool an_in_test, an_test_stopped;
 
+static void *an_debug_top; // the function that runs now, of this task. Only with `asaan debug`, see debug.h
+static void (*an_on_stop)(int line, const char *message);
+
 // A line number also says in which file it is. Gives the file, and leaves only the line.
 static const char *an_file_at(int *line) {
   int file = *line >> 21;
@@ -103,6 +106,7 @@ static void an_test_place(int line) {
 }
 
 static _Noreturn __attribute__((cold, noinline)) void an_stop(int line, const char *message) {
+  if (an_on_stop) an_on_stop(line, message);
   if (an_now && an_now->stop && an_on_main()) an_now->stop(line, message);
   if (an_in_test && line) {
     an_test_place(line);
@@ -1217,6 +1221,18 @@ static int64_t an_find_key(const an_map *m, an_key key);
 // The class of the left one decides.
 static bool an_same_object(const an_head *a, const an_head *b) {
   return a == b || (a->type->equal && a->type->equal((an_head *)a, (an_head *)b));
+}
+
+static bool an_equal(const an_type *t, const void *a, const void *b);
+
+// (1, 2) == (1, 2): several values together are equal when each of them is.
+static bool an_same_parts(an_head *a, an_head *b) {
+  bool same = a->type == b->type;
+  for (int i = 0; same && i < a->type->field_count; i++) {
+    const an_field *f = &a->type->fields[i];
+    same = an_equal(f->type, (char *)a + f->offset, (char *)b + f->offset);
+  }
+  return same;
 }
 
 static bool an_equal(const an_type *t, const void *a, const void *b) {

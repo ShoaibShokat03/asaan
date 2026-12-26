@@ -146,7 +146,7 @@ The other way round is allowed: you may call a function and not use what it give
 
 There are three ways to give back more than one value:
 
-- **Several values in `( )`**, when the caller takes them apart at once.
+- **Several values in `( )`**, for two or three values that need no names of their own.
 - **A class**, when the values belong together, or when you keep them or send them.
 - **A list**, when they are all of the same kind, and you do not know how many there are.
 
@@ -205,25 +205,28 @@ print("{count2} x {name2}")
 
 For waiting, write `let (a, b) = await load()`, or `try await load()`.
 
-You can only give such a result back or take it apart. This also works: `return minMax(list)`, in a function with the same
-types. You cannot keep the values together in one name, a field or a list:
+### Keep several values together
+
+You can also keep them together, in a name, a list or a field. Write the types in `( )` there too:
 
 ```js
-fn size(): (int, int) { return (3, 4) }
-let box = size()
+let prices: [(string, int)] = [("tea", 3), ("salt", 5)]
+
+for (name, price) in prices { print("{name}: {price}") }
+
+let (first, _) = prices[0]
+print(first)
 ```
 
-```error
-Error: This gives 2 values, so it cannot be used as one value
-  in hello.an, line 2, column 11
-
-    2 | let box = size()
-      |           ^^^^^^
-
-  Help: Give each value a name: let (a, b) = size(). To keep them together, make a class.
+```output
+tea: 3
+salt: 5
+tea
 ```
 
-An `api` and a `server fn` cannot give several values. Use a class there.
+The values have no names, so you always take them apart with `let ( )` or `for ( )`. With more than two or three, a class is easier to read.
+
+An `api`, a `server fn` and a table cannot have several values in `( )`. Use a class there.
 
 ### A class
 

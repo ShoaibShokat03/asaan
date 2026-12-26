@@ -44,6 +44,13 @@ static void route_options(const Route *r) {
   if (r->fn->needs_token) EMIT(", .by_token = true");
   if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);
   if (r->fn->gives_stream) EMIT(", .is_stream = true");
+  if (r->tool) {
+    unsigned long long needed = 0;
+    for (int i = 0; i < r->fn->input_count && i < 64; i++) if (!r->fn->inputs[i].fallback && r->fn->inputs[i].type->kind != TY_OPTIONAL) needed |= 1ull << i;
+    EMIT(", .tool = \"%s\", .about = ", r->tool);
+    c_string(out, r->about);
+    EMIT(", .needed = %lluu", needed);
+  }
   if (!r->is_hook) return;
   const char *from = r->hook_from;
   bool header = from && *from == '"';

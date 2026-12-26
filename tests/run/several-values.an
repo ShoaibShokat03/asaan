@@ -1,0 +1,40 @@
+class Box {
+  size: (int, int)
+  names: [(string, int)]
+}
+fn size(): (int, int) { return (3, 4) }
+fn find(ok: bool): (int, string)? {
+  if ok { return (1, "one") }
+  return null
+}
+fn show(p: (string, int)): string { let (a, b) = p
+  return "{a}={b}" }
+let box = Box(size: size(), names: [("tea", 3), ("salt", 5)])
+for (name, price) in box.names { print("{name} {price}") }
+let (w, h) = box.size
+print(w * h)
+let pair = ("x", 9)
+print(show(pair))
+var list: [(string, int)] = []
+list.add(pair)
+list.add(("y", 2))
+print(list.map(show).join(","))
+let r = find(true)
+if r != null { let (n, t) = r
+  print("{n}{t}")
+}
+print(find(false) == null)
+let sorted = list.sort((p) => show(p))
+for (_, n) in sorted { print(n) }
+var pairs: { string: (int, int) } = {}
+pairs["a"] = (1, 2)
+let found = pairs["a"]
+if found != null {
+  let (x, y) = found
+  print(x + y)
+}
+print([(1, "a")] == [(1, "a")])
+for (a, b) in [(1, 2.5), (3, 4.5)] {
+  if a == 1 { continue }
+  print(b)
+}

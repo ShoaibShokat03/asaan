@@ -77,10 +77,24 @@ static CLibrary *parse_library_name(void) {
   static const char *const help = "For your own file, write a path that starts with ./, like: \"./lib/shapes.dll\". For one of Windows, write only its name, like: \"user32.dll\"";
   if (!path) fatal_at(t->loc, help, "The path of a library must be plain text");
   bool own = !strncmp(path, "./", 2) || !strncmp(path, "../", 3);
+#ifndef _WIN32
+#ifdef __APPLE__
+#define C_LIBRARY_END ".dylib"
+#else
+#define C_LIBRARY_END ".so"
+#endif
+  // One line for all systems: "./lib/shapes.dll" means shapes.so on Linux and shapes.dylib on macOS.
+  size_t cut = ends_with(path, ".dll") ? 4 : ends_with(path, ".so") ? 3 : ends_with(path, ".dylib") ? 6 : 0;
+  if (own && cut) path = text_format("%.*s" C_LIBRARY_END, (int)(strlen(path) - cut), path);
+  if (!own && ends_with(path, ".dll")) fatal_at(t->loc, "Write the name that it has here, like: \"libm" C_LIBRARY_END "\"", "`%s` is a library of Windows", path);
+  bool is_library = ends_with(path, C_LIBRARY_END) || strstr(path, ".so.");
+  if (!ends_with(path, ".a") && !is_library) fatal_at(t->loc, "Make one of the C code, like: cc -shared -fPIC -o shapes" C_LIBRARY_END " shapes.c", "The name of a library must end with `" C_LIBRARY_END "` or `.a`");
+#else
   library->is_archive = ends_with(path, ".a");
   if (ends_with(path, ".so") || ends_with(path, ".dylib") || ends_with(path, ".lib") || ends_with(path, ".c") || ends_with(path, ".h"))
     fatal_at(t->loc, "Make a .dll or .a file of the C code, like: gcc -shared -o shapes.dll shapes.c", "Only .dll and .a files can be used here");
   if (!library->is_archive && !ends_with(path, ".dll")) fatal_at(t->loc, help, "The name of a library must end with `.dll` or `.a`");
+#endif
   library->is_system = !own;
   if (own) library->name = own_path(t, path, help);
   else {
@@ -92,7 +106,7 @@ static CLibrary *parse_library_name(void) {
   }
   if (library_exists && !library_exists(library->name, library->is_system)) {
     if (own) fatal_at(t->loc, "Check the name and the folder. The path starts at the folder of this file.", "There is no file `%s`", library->name);
-    fatal_at(t->loc, text_format("For your own file, write: \"./%s\"", path), "Windows has no library called `%s`", path);
+    fatal_at(t->loc, text_format("For your own file, write: \"./%s\"", path), "This computer has no library called `%s`", path);
   }
   return library;
 }
@@ -102,9 +116,6 @@ static void parse_library(void) {
   Token *start = next();
   if (is('{')) fatal_at(start->loc, "Write `unsafe` before each call of a C function, like: let size = unsafe area(3, 4)", "There is no `unsafe { }`");
   if (!is_word(peek(), "library")) fatal_at(start->loc, UNSAFE_HELP, "`unsafe` is not used correctly");
-#ifndef _WIN32
-  fatal_at(start->loc, "Run this program on Windows.", "C libraries only work on Windows for now");
-#endif
   next();
   CLibrary *library = parse_library_name();
   if (!is('{')) fatal_at(peek()->loc, UNSAFE_HELP, "Expected `{`, but found %s", describe(peek()));

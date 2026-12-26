@@ -1,0 +1,43 @@
+// TCP and UDP: runtime/net.an and runtime/sock.h
+import { connect, listen, openUdp, Connection } from "asaan/net"
+
+async fn talk(c: Connection) fails {
+  while true {
+    let line = try await c.readLine()
+    if line == null { return }
+    if line == "bad" { fail "bad visitor" }
+    await sleep(50)
+    try await c.write("you said {line}\n")
+  }
+}
+
+async fn visit(port: int, name: string): string fails {
+  let c = try await connect("localhost", port)
+  defer c.close()
+  try await c.write("{name}\r\nsecond ")
+  try await c.write("line\n")
+  let a = try await c.readLine(5)
+  let b = try await c.readLine(5)
+  return "{a ?? "-"}, {b ?? "-"}"
+}
+
+async fn visitors(port: int, stopIt: fn()) fails {
+  let (a, b, c) = try await all(visit(port, "ali"), visit(port, "sara"), visit(port, "bilal"))
+  print("{a}; {b}; {c}")
+  let none = await connect("localhost", 1, seconds: 3) catch null
+  print(none == null)
+  stopIt()
+}
+
+let server = try listen(0)
+try await all(server.serve(talk, most: 5), visitors(server.port, () => server.close()))
+print("server closed")
+let one = try openUdp()
+let two = try openUdp()
+try await one.send("127.0.0.1", two.port, "hello ü")
+let m = try await two.receive(3)
+print("{try m.text()} {m.host} {m.port == one.port}")
+let none = await two.receive(1) catch err {
+  print(err.message)
+  return
+}

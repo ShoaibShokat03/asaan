@@ -1,0 +1,32 @@
+// A website with tools for AI assistants, and with parallel
+class Note {
+  id: int
+  text: string
+}
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+enum Size {
+  small
+  large
+}
+app.port(18463)
+
+fn heavy(n: int): int {
+  var sum = 0
+  for i in 1..n { sum += i % 7 }
+  return sum
+}
+fn crash(n: int): int { return div(10, n) }
+
+tool findNotes "Finds notes by a word" (word: string max 20, size: Size = Size.small, most: int?): [Note] allow public {
+  return [Note(1, "about {word}")]
+}
+tool heavyWork "Uses all cores" (): [int] allow public { return await parallel([100000, 200000, 7], heavy) }
+tool mine "Only with a token" (): string allow token { return user.email }
+tool bad "Always fails" (): string fails allow public { fail PublicError("no luck") }
+api GET "/crash" (): [int] allow public { return await parallel([1, 0], crash) }
+page "/" () allow public { heading("Tools") }

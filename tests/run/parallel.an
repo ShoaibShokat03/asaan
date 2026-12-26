@@ -1,0 +1,27 @@
+// parallel(...): work on all cores, see runtime/parallel.h
+class Job {
+  id: int
+  name: string
+  price: decimal
+}
+class Done {
+  id: int
+  text: string
+  price: decimal
+}
+fn twice(n: int): int { return n * 2 }
+fn work(j: Job): Done { return Done(j.id, "{j.name} \"ok\" ہ", j.price * 2) }
+fn risky(n: int): int fails {
+  if n > 6 { fail "bad {n}" }
+  return n
+}
+print(await parallel([1, 2, 3, 4, 5], twice))
+print(await parallel([7], twice, cores: 1))
+for d in await parallel([Job(1, "a", 1.1), Job(2, "b", 2.5)], work) { print("{d.id} {d.text} {d.price}") }
+let none: [int] = []
+print(await parallel(none, twice, cores: 2))
+let r = await parallel([1, 2, 7, 3], risky) catch err {
+  print(err.message)
+  return
+}
+print(r)

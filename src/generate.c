@@ -170,9 +170,42 @@ static const char *take(Value v, const Type *t) {
   return name;
 }
 
+// ---------- For the debugger ----------
+// Each function has a list with the places of its names, and each line says which of them exist there. See runtime/debug.h
+
+#define DEBUG_MOST 100 // names in one function
+
+static struct { const Var **vars; int count, cap, base; bool on; int *lines, line_count, line_cap; } debug;
+
+static void debug_name(const Var *var) {
+  if (!debug.on || !var || !var->name || !*var->name || *var->name == '_' || debug.count - debug.base >= DEBUG_MOST) return;
+  EMIT("dbg_at[%d] = (void *)&%s;\n", debug.count - debug.base, var_name(var));
+  LIST_ADD(debug.vars, debug.count, debug.cap, var);
+}
+
+static void debug_enter(const char *name, int line) {
+  debug.base = debug.count;
+  if (!debug.on) return;
+  EMIT("void *dbg_at[%d];\nan_debug_frame dbg __attribute__((cleanup(an_debug_leave)));\nan_debug_enter(&dbg, \"%s\", dbg_at, %d);\n", DEBUG_MOST, name, line);
+}
+
+static void debug_line(const Node *n) {
+  if (!debug.on || n->kind == N_BLOCK || !n->loc.pos) return;
+  int line = place_of(n->loc.pos), count = debug.count - debug.base;
+  LIST_ADD(debug.lines, debug.line_count, debug.line_cap, line);
+  if (!count) {
+    EMIT("an_debug_line(&dbg, %d, NULL, 0);\n", line);
+    return;
+  }
+  EMIT("{\nstatic const an_debug_name names[] = {");
+  for (int i = debug.base; i < debug.count; i++) EMIT("{\"%s\", %s}, ", debug.vars[i]->name, type_ref(debug.vars[i]->type));
+  EMIT("};\nan_debug_line(&dbg, %d, names, %d);\n}\n", line, count);
+}
+
 static void declare(const Var *var, const char *c) {
   const char *end = !is_counted(var->type) ? "" : is_text(var->type) ? " AN_TEXT_NAME" : " AN_NAME";
   EMIT("%s %s%s = %s;\n", c_type(var->type), var_name(var), end, c);
+  debug_name(var);
 }
 
 // ---------- Leaving ----------
@@ -475,7 +508,7 @@ static void match(Node *n, const char *target) {
     else EMIT("{\n");
     for (int k = 0; k < arm->name_count; k++) {
       Var *var = arm->vars[k];
-      if (var) EMIT("%s %s = ((%s *)%s)->f_%s;\n", c_type(var->type), var_name(var), choice_type(e, arm->choice), v.c, e->choices[arm->choice].make.inputs[k].name);
+      if (var) EMIT("%s %s = ((%s *)%s)->f_%s;\n", c_type(var->type), var_name(var), choice_type(e, arm->choice), v.c, e->choices[arm->choice].make.inputs[k].name), debug_name(var);
     }
     if (arm->guard) {
       int start = held_count;
@@ -1766,13 +1799,13 @@ static void for_each(Node *n) {
   if (t->kind == TY_LIST) {
     Var *item = n->var2 ? n->var2 : n->var;
     EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n", id, id, v.c, id);
-    EMIT("%s %s = ((%s *)%s->data)[i%d];\n", c_type(item->type), var_name(item), c_type(t->item), v.c, id);
-    if (n->var2) EMIT("int64_t %s = i%d;\n", var_name(n->var), id);
+    EMIT("%s %s = ((%s *)%s->data)[i%d];\n", c_type(item->type), var_name(item), c_type(t->item), v.c, id), debug_name(item);
+    if (n->var2) EMIT("int64_t %s = i%d;\n", var_name(n->var), id), debug_name(n->var);
   } else {
     EMIT("for (int64_t i%d = 0; i%d < %s->used; i%d++) {\nif (!%s->hashes[i%d]) continue;\n", id, id, v.c, id, v.c, id);
     const Type *key = t->kind == TY_SET ? t->item : t->key;
-    EMIT("%s %s = %s->keys[i%d].%s;\n", c_type(key), var_name(n->var), v.c, id, key->kind == TY_STRING ? "s" : key->kind == TY_ENUM ? "h" : "i");
-    if (t->kind == TY_MAP) EMIT("%s %s = ((%s *)%s->values)[i%d];\n", c_type(t->item), var_name(n->var2), c_type(t->item), v.c, id);
+    EMIT("%s %s = %s->keys[i%d].%s;\n", c_type(key), var_name(n->var), v.c, id, key->kind == TY_STRING ? "s" : key->kind == TY_ENUM ? "h" : "i"), debug_name(n->var);
+    if (t->kind == TY_MAP) EMIT("%s %s = ((%s *)%s->values)[i%d];\n", c_type(t->item), var_name(n->var2), c_type(t->item), v.c, id), debug_name(n->var2);
   }
   EMIT("an_tick(%d);\n", place_of(n->loc.pos));
   mark("open");
@@ -1808,6 +1841,7 @@ static void give_back(const char *c) {
 }
 
 static void statement(Node *n) {
+  debug_line(n);
   switch (n->kind) {
     case N_LET: {
       const char *c = take(value(n->a), n->a->type);
@@ -1876,7 +1910,7 @@ static void statement(Node *n) {
         if (n->by->kind != N_INT) EMIT("if (!step%d) an_stop(%d, \"The `step` of a loop cannot be 0\");\n", id, place_of(n->by->loc.pos));
         EMIT("if (step%d > 0 ? i%d <= end%d : i%d >= end%d) for (;; i%d += step%d) {\n", id, id, id, id, id, id, id);
       } else EMIT("if (i%d <= end%d) for (;; i%d++) {\n", id, id, id);
-      EMIT("an_tick(%d);\nint64_t %s = i%d;\n(void)%s;\n", place_of(n->loc.pos), var_name(n->var), id, var_name(n->var));
+      EMIT("an_tick(%d);\nint64_t %s = i%d;\n(void)%s;\n", place_of(n->loc.pos), var_name(n->var), id, var_name(n->var)), debug_name(n->var);
       mark("open");
       block(n->c);
       mark("close");
@@ -1940,13 +1974,14 @@ static void lines_of(Node *n, int from) {
 }
 
 static void block(Node *n) {
-  int start = held_count;
+  int start = held_count, names = debug.count;
   bool page = current && current->is_live && n == current->body;
   EMIT("{\n");
   lines_of(n, 0);
   if (page) on_screen = false;
   release_down_to(start);
   held_count = start;
+  debug.count = names;
   EMIT("}\n");
 }
 
@@ -1979,6 +2014,8 @@ static void start_code(const Fn *fn, const Type *result) {
   catcher = transaction = NULL;
   each_body = NULL;
   leaving = 0;
+  debug.count = debug.base = 0;
+  debug.on = false;
 }
 
 static void function(const Fn *fn) {
@@ -1986,12 +2023,18 @@ static void function(const Fn *fn) {
   EMIT("\n");
   fn_start(fn);
   EMIT(" {\nan_enter(%d);\n", place_of(fn->loc.pos));
+  debug.on = is_debug && !is_own_file(file_of(fn->loc.pos));
+  debug_enter(fn->is_short || !fn->name ? "short function" : fn->class ? text_format("%s.%s", fn->class->name, fn->name) : fn->name, place_of(fn->loc.pos));
+  if (fn->class) debug_name(fn->this_var);
+  for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) debug_name(fn->inputs[i].var);
+  for (int i = 0; fn->is_local && i < fn->capture_count; i++) debug_name(fn->captures[i]);
   if (fn->page_number) EMIT("an_live_start(%d);\n", fn->page_number);
   if (fn->is_page && fn->user_var) send(fn->user_var);
   for (int i = 0; fn->is_page && i < fn->input_count; i++) send(fn->inputs[i].var);
   for (int i = 0; !fn->is_local && i < fn->capture_count; i++) {
     const Var *var = fn->captures[i];
     EMIT("%s %s = ((l%d_data *)self)->%s;\n", c_type(var->type), var_name(var), fn->id, var_name(var));
+    debug_name(var);
   }
   block(fn->body);
   if (!gives_nothing(fn)) EMIT("__builtin_unreachable();\n");
@@ -2073,17 +2116,33 @@ static int tables_in(int base, bool is_test) {
   return count;
 }
 
+bool is_db_page, db_page_edits; // set by main.c
+const char *db_copy_from;       // asaan db site.an --copy-from old.db
+
 static void start_program(bool is_test) {
   if (file_count > 1) {
     EMIT("\nstatic const char *const files[] = {");
     for (int i = 0; i < file_count; i++) c_string(out, files[i].path), EMIT(", ");
     EMIT("};\n");
   }
+  if (uses_parallel) parallel_functions();
   EMIT("\nint main(void) {\nan_start(");
   c_string(out, source.path);
   EMIT(");\n");
   if (file_count > 1) EMIT("an_files = files;\n");
   if (program->uses_env || uses_web) EMIT("an_env_start();\n");
+  if (uses_parallel) {
+    EMIT("if (an_parallel_serve(parallel_fns, %d)) {\n", parallel_count);
+    if (program->uses_env || uses_web) EMIT("an_env_end();\n");
+    EMIT("return an_finish();\n}\n");
+  }
+  if (is_debug) {
+    EMIT("static const int places[] = {");
+    for (int i = 0; i < debug.line_count; i++) EMIT("%d, ", debug.lines[i]);
+    EMIT("-1};\nstatic const char *const debug_files[] = {");
+    for (int i = 0; i < file_count; i++) c_string(out, files[i].path), EMIT(", ");
+    EMIT("};\nan_debug_start(places, debug_files, %d);\n", file_count);
+  }
   if (shrinks_uploads) EMIT("an_web_shrink = an_image_shrink;\n");
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
   for (int i = 0; i < program->app_count && !is_test; i++) { // app.port(3000)
@@ -2103,18 +2162,25 @@ static void start_program(bool is_test) {
       connect_values(program->databases[i].connect);
     }
   }
-  if (is_db_page) {
+  if (is_db_page && !db_copy_from) {
     EMIT("an_desk_main();\nan_desk_run(");
     c_string(out, source.path);
     EMIT(", desk, %d, %s);\n", program->database_count + 1, db_page_edits ? "true" : "false");
     return;
   }
   if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", tables_in(0, false) || program->job_count || program->hook_count ? "tables" : "NULL", tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
+  if (db_copy_from) {
+    int count = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
+    EMIT("an_copy_run(");
+    c_string(out, db_copy_from);
+    EMIT(", %s, %d);\n", count ? "tables" : "NULL", count);
+    return;
+  }
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_login) start_login();
 }
 
-bool is_db_page, db_page_edits; // set by main.c
+
 
 // The databases and their tables, for `asaan db`.
 static void desk_list(void) {
@@ -2125,6 +2191,7 @@ static void desk_list(void) {
 }
 
 static void end_program(void) {
+  if (uses_parallel) EMIT("an_parallel_end();\n");
   if (uses_login) EMIT("an_login_end();\n");
   if (program->uses_db) EMIT("an_data_end();\n");
   if (program->app_count) EMIT("an_app_end();\n");
@@ -2263,7 +2330,8 @@ static void describe_type(Type *t, Buf *structs) {
     field_list(text_format("ty%d_fields", id), NULL, c, NULL, c->field_count);
     buf_format(&b, ", .id = %d", c->id);
     if (c->field_count) buf_format(&b, ", .field_count = %d, .fields = ty%d_fields", c->field_count, id);
-    if (!c->is_interface && has_own_equal(program, c->type) && find_method(c, "==")) {
+    if (c->is_many) buf_text(&b, ", .equal = an_same_parts");
+    else if (!c->is_interface && has_own_equal(program, c->type) && find_method(c, "==")) {
       buf_format(&b, ", .equal = eq%d", c->id);
       if (t == in) buf_format(structs, "static bool eq%d(an_head *a, an_head *b);\n", c->id), own_equal(c);
       else type_ref(in);
@@ -2389,6 +2457,8 @@ void generate(Program *p, Mode mode, Buf *result) {
   constants = definitions = jobs = bodies = (Buf){0};
   each_body = NULL;
   each_call = 0;
+  memset(&debug, 0, sizeof debug);
+  parallel_count = 0;
   next_id = held_count = held_cap = used_count = used_cap = dispatch_count = dispatch_cap = 0;
   held = NULL;
   used_types = NULL;
@@ -2402,6 +2472,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   for (int i = 0; i < p->local_count; i++) p->locals[i]->id = i;
 
   out = &starts;
+  if (uses_parallel) EMIT("static const an_parallel_fn *parallel_list(void);\n");
   for (int i = 0; i < p->fn_count; i++) fn_start(p->fns[i]), EMIT(";\n");
   for (int i = 0; i < p->view_count; i++) fn_start(p->views[i]), EMIT(";\n");
   for (int i = 0; i < p->local_count; i++) fn_start(p->locals[i]), EMIT(";\n");
@@ -2450,7 +2521,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (mode == MODE_TEST) {
     for (int i = 0; i < p->test_count; i++) {
       start_code(p->tests[i], &type_nothing);
-      EMIT("\nstatic void test%d(void) ", i);
+      EMIT("\nstatic void test%d(void) ", i); // not for the debugger: `asaan debug` runs the program itself
       block(p->tests[i]->body);
     }
     start_program(true);

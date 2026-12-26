@@ -1,0 +1,17 @@
+unsafe library "./lib/shapes.dll" {
+  handle Shape
+  fn area(width: int32, height: int32): int32
+  fn shape_open(name: string): Shape?
+  fn shape_name(shape: Shape): string
+  fn shape_close(shape: Shape)
+  fn sum(data: bytes, length: int64): int32
+}
+print(unsafe area(3, 4))
+let shape = unsafe shape_open("red box")
+if shape != null {
+  print(unsafe shape_name(shape))
+  unsafe shape_close(shape)
+}
+print(unsafe shape_open("") == null)
+let data = try base64.toBytes("AQID")
+print(unsafe sum(data, data.length))

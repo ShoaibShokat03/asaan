@@ -3,6 +3,7 @@ const vscode = require('vscode')
 const { spawn } = require('child_process')
 const fs = require('fs')
 const path = require('path')
+const { Debugger } = require('./debug')
 
 let server = null, errors = null, stopped = false, restarts = 0
 
@@ -108,6 +109,22 @@ exports.activate = context => {
       if (!isOurs(doc)) return
       server?.tell('textDocument/didClose', { textDocument: { uri: doc.uri.toString() } })
       errors.delete(doc.uri)
+    }),
+    vscode.debug.registerDebugConfigurationProvider('asaan', {
+      resolveDebugConfiguration(folder, config) { // F5 without a launch.json
+        if (!config.type && !config.request && vscode.window.activeTextEditor && isOurs(vscode.window.activeTextEditor.document))
+          Object.assign(config, { type: 'asaan', name: 'Run this file', request: 'launch', program: '${file}' })
+        if (!config.program) return vscode.window.showErrorMessage('Open an .an file first, and then press F5.').then(() => undefined)
+        return config
+      }
+    }),
+    vscode.debug.registerDebugAdapterDescriptorFactory('asaan', {
+      createDebugAdapterDescriptor() {
+        const program = findProgram()
+        if (!program) throw new Error('Asaan was not found. Install it, or set asaan.path to the full path of asaan.exe.')
+        const said = new vscode.EventEmitter(), one = new Debugger(program, m => said.fire(m))
+        return new vscode.DebugAdapterInlineImplementation({ onDidSendMessage: said.event, handleMessage: m => one.handle(m), dispose: () => one.end() })
+      }
     }),
     vscode.languages.registerHoverProvider(on, {
       async provideHover(doc, position) {

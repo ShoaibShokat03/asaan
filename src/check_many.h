@@ -1,4 +1,4 @@
-// Inputs like `...numbers: int`, and functions that give several values: (int, int). Part of check.c.
+// Inputs like `...numbers: int`, and several values together: (int, int). Part of check.c.
 
 // ---------- ...numbers: int ----------
 
@@ -56,49 +56,43 @@ static void check_lost_spread(Node *n) {
 
 // ---------- (int, int) ----------
 
-static const char *many_help(const Node *n) {
-  static const char *const examples = "a, b, c, d, e";
-  int count = n->type->class->field_count;
-  return text_format("Give each value a name: let (%.*s) = %s. To keep them together, make a class.", count * 3 - 2, examples, source_of(n));
-}
-
-// Several values can only be used where they are asked for. Those places say so with `want`.
+// `let (a, b) = ` needs the values themselves, and not `null`.
 static Type *check_many_here(const Node *n, Type *t, const Type *want) {
-  if (!is_many(plain(t))) return t;
-  if (t->kind == TY_OPTIONAL) error_at(n->loc, "Check first that the object is not `null`: if user != null { ... }", "`?.` cannot be used with a function that gives several values");
-  else if (!is_many(want)) error_at(n->loc, many_help(&(Node){.loc = n->loc, .type = t}), "This gives %d values, so it cannot be used as one value", t->class->field_count);
-  else return t;
+  if (want != &any_many || t->kind != TY_OPTIONAL || !is_many(t->item)) return t;
+  error_at(n->loc, text_format("Check it first, like: if pair != null { let (a, b) = pair }"), "This may be `null`, so it cannot be taken apart");
   return &type_error;
 }
 
-// The value of: return (1, 9)
+// The value (1, 9). `want`: what it must be, or NULL
 static Type *check_many(Node *n, Type *want) {
-  bool right = is_many(want) && want != &any_many;
-  if (right && n->arg_count == want->class->field_count) {
-    for (int i = 0; i < n->arg_count; i++) {
-      Type *t = want->class->fields[i]->type;
-      check_needed(n->args[i].value, t);
-      require(n->args[i].value, t);
-      n->args[i].input = i;
-    }
-    n->kind = N_NEW;
-    n->class = want->class;
-    return want;
+  Type *all_type = plain(want);
+  bool right = is_many(all_type) && all_type != &any_many;
+  if (right && n->arg_count != all_type->class->field_count) {
+    for (int i = 0; i < n->arg_count; i++) check_value(n->args[i].value, NULL);
+    error_at(n->loc, text_format("It must be like `%s`.", all_type->name), "This must be %d values, but it is %d", all_type->class->field_count, n->arg_count);
+    return &type_error;
   }
-  for (int i = 0; i < n->arg_count; i++) check_value(n->args[i].value, NULL);
-  if (right) error_at(n->loc, text_format("The function says that it gives `%s`.", want->name), "This must be %d values, but it is %d", want->class->field_count, n->arg_count);
-  else if (want == &any_many) error_at(n->loc, "Write a line for each name, like: let a = 1", "`let ( )` takes the values that a function gives");
-  else error_at(n->loc, "Write the types after the inputs: fn minMax(): (int, int) { return (1, 9) }. To keep values together in other places, make a class.", "Several values in ( ) can only be given back by a `fn` that says so");
-  return &type_error;
-}
-
-static bool gives_many(const Type *t) { return t && t->kind == TY_FN && is_many(t->result); }
-
-// `let f = minMax` would hide that it gives several values.
-static Type *check_many_fn(const Node *n, Type *t) {
-  if (!gives_many(t)) return t;
-  error_at(n->loc, text_format("Call it where you need it, like: let (a, b) = %s(...)", n->name), "`%s` gives several values, so it can only be called, not used as a value", n->name);
-  return &type_error;
+  if (!right && want == &any_many) {
+    for (int i = 0; i < n->arg_count; i++) check_value(n->args[i].value, NULL);
+    error_at(n->loc, "Write a line for each name, like: let a = 1", "`let ( )` takes the values that a function gives");
+    return &type_error;
+  }
+  Type **types = mem(sizeof *types * (size_t)n->arg_count);
+  bool bad = false;
+  for (int i = 0; i < n->arg_count; i++) {
+    Type *t = right ? all_type->class->fields[i]->type : NULL;
+    types[i] = check_needed(n->args[i].value, t);
+    if (right) require(n->args[i].value, t);
+    else if (types[i]->kind == TY_NULL) error_at(n->args[i].value->loc, "Say the types, like: let pair: (string, int?) = (\"a\", null)", "It is not clear what else this can be than `null`"), bad = true;
+    bad |= has_error(types[i]);
+    n->args[i].input = i;
+  }
+  if (bad) return &type_error;
+  if (!right && n->arg_count > 5) return error_at(n->loc, "Make a class with a field for each value.", "There can be at most 5 values in ( ), but here are %d", n->arg_count), &type_error;
+  if (!right) all_type = many_of(program, types, n->arg_count, n->loc);
+  n->kind = N_NEW;
+  n->class = all_type->class;
+  return all_type;
 }
 
 // let (low, high) = minMax(list)

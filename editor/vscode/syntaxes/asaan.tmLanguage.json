@@ -32,6 +32,7 @@
       { "match": "\\b(extends|implements)\\b", "name": "storage.modifier.asaan" },
       { "match": "^\\s*(?:(export)\\s+)?(table)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(of)\\s+([A-Za-z_][A-Za-z0-9_]*)", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" }, "3": { "name": "entity.name.type.asaan" }, "4": { "name": "keyword.other.asaan" }, "5": { "name": "entity.name.type.asaan" } } },
       { "match": "^\\s*(api)\\s+(GET|POST|PUT|PATCH|DELETE)\\b", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "constant.language.asaan" } } },
+      { "match": "^\\s*(tool)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\")", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "entity.name.function.asaan" } } },
       { "match": "^\\s*(page|test)(?=\\s*\")", "captures": { "1": { "name": "storage.type.asaan" } } },
       { "match": "\\b(server)\\s+(?=fn\\b)", "captures": { "1": { "name": "storage.modifier.asaan" } } },
       { "match": "^\\s*(?:(export)\\s+)?(view|style|theme|(?:(?:saved|page)\\s+)?state|computed|load)\\b(?=\\s+[A-Za-z_{])", "captures": { "1": { "name": "keyword.control.asaan" }, "2": { "name": "storage.type.asaan" } } },

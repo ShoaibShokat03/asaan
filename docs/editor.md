@@ -67,7 +67,7 @@ send({ method: 'initialized', params: {} })
 send({ method: 'textDocument/didOpen', params: { textDocument: { uri: 'file:///C:/shop/main.an', languageId: 'asaan', version: 1, text: 'print(nme)' } } })
 ```
 
-`editor\vscode\extension.js` is a complete client in about 170 lines. Its class `Server` works in every Node or
+`editor\vscode\extension.js` is a complete client in one small file, and `debug.js` next to it is the debugger. Its class `Server` works in every Node or
 Electron editor. Start `asaan` with its full path: Windows also looks in the current folder, and a project from
 someone else could have its own `asaan.exe` there.
 

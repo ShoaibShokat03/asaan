@@ -29,7 +29,7 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.8.6.
 - Types in < >: `fn firstOr<T>(items: [T], other: T): T`, `class Page<T> { items: [T] }`, `Page<string>(["a"])`, limit `<T: Shape>`. Only on `fn` and `class`.
 - Copies: `user with { age: 31 }`, `[...a, ...b]`, `items[1..3]` (includes 3). Take apart: `let { name, age } = user`. No `{ ...user }`.
 - Any number of inputs, only as the last input of a `fn`: `fn sum(...numbers: int): int`. Call it `sum(1, 2)` or `sum(1, ...list)`.
-- Several results, 2 to 5: `fn minMax(list: [int]): (int, int) { return (1, 9) }`, then `let (low, high) = minMax(list)`, `_` skips one.
+- Several results, 2 to 5: `fn minMax(list: [int]): (int, int) { return (1, 9) }`, then `let (low, high) = minMax(list)`, `_` skips one. Also kept: `let list: [(string, int)] = [("tea", 3)]`, `for (name, price) in list { }`. Not in an `api` or table.
   With errors: `let (a, b) = try f()` or `f() catch (0, 0)`. Not a type for fields, lists, inputs or `api`: make a class.
 - `Set([1, 2])` with the type `Set<int>`: `add`, `has`, `length`. `for i in 0..100 step 5 { }`. `1_000_000`. `type UserId = int`.
 - In a class: `get area: int { return ... }` (read as `box.area`), `static fn make(): Box { }` (called as `Box.make()`).
@@ -43,10 +43,13 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.8.6.
 - Values one by one: `fn count(to: int): each int { var i = 1  while i <= to { yield i  i += 1 } }`, only used as `for n in count(5) { }` or `count(100).take(5)`.
   With errors: `each int fails` and `for n in try count(5) { }`. It is not a value or a list, and there is no `next()`.
 - JSON without a class: `let data = try json.read(text)`, then `data["user"]["name"].text ?? ""`. Words after the program: `program.args`.
-- Another program (server and Windows only): `let result = try await program.run("git", ["log", "-1"], folder: "site", timeoutMs: 10000)`, then `result.code`,
+- All cores, for heavy calculating: `let results = await parallel(items, work)`. `work` is the name of a `fn` with one input. For waiting work, use `all`.
+- Whole numbers of any size: `import { Big } from "asaan/big"`, `Big.of(5)`, `try Big.parse(text)`, `+ - * / %`, `.power(n)`, `.text()`.
+- TCP and UDP: `import { connect, listen, openUdp, Connection } from "asaan/net"`, `try await c.write(text)`, `try await c.readLine()`, `try await server.serve(talk)`.
+- Another program (server only): `let result = try await program.run("git", ["log", "-1"], folder: "site", timeoutMs: 10000)`, then `result.code`,
   `result.text`, `result.errors` (type `ProgramResult`). The name is text in the code, the words are a list, never one command line. No `.bat` or `.cmd`. A code
   that is not 0 is no error. Refuse a word of a visitor that starts with `-`.
-- C libraries (server and Windows only, only when the user asks for one): `unsafe library "./lib/shapes.dll" { handle Shape  fn area(width: int32, height: int32): int32 }`,
+- C libraries (server only, only when the user asks for one): `unsafe library "./lib/shapes.dll" { handle Shape  fn area(width: int32, height: int32): int32 }`,
   each `fn` and `handle` on its own line, then `unsafe area(3, 4)`. Types: `int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`, `bool`, `string`, `string?`,
   `bytes` (input only) and a `handle`. No pointers, structs or `unsafe { }`. Export a normal function around it, and keep a handle in a `private` field.
 - Raw data: type `bytes`, `try await file.readBytes(path)`, `try await file.writeBytes(path, data)`, `data.length`, `"text".toBytes()`,
@@ -102,6 +105,7 @@ api POST "/add" (title: string) fails allow public {
 - Apps and programs: `return try await auth.token(email, password, days: 30)`, then `api GET "/me" (): User allow token { return user }`.
 - One rule for many: `group "/admin" allow role("admin") { page "/orders" () { } }`. No `allow` inside.
 - WebSocket: `socket "/chat" (message: string) allow user { open { send("Hi") } message { sendAll(message) } close { } }`.
+- A tool for AI assistants, at `/mcp`: `tool findNotes "Finds notes by a word" (word: string max 50): [Note] allow token { }`.
 - An answer in parts: `api GET "/numbers" (): stream allow public { await send("1") }`.
 - `try await email.send(to: a, subject: b, text: c)`, `try await http.put(url, value)`, `try await http.delete(url)`,
   `try await cache.get("top", minutes: 10, () => loadTop())`.

@@ -63,7 +63,7 @@ static bool runs_code(const Node *n) {
     case N_CALL_VALUE: case N_SUPER: case N_DB: case N_AUTH: case N_FILE: case N_JSON: case N_ALL: case N_HTTP: case N_SLEEP: case N_MORE: return true;
     case N_METHOD: return n->fn != NULL;
     case N_LOG: case N_QUEUE: return true;
-    case N_LIBRARY: return n->lib->flags & L_STD; // time.now() in a `let`: the browser gets the value of the server
+    case N_LIBRARY: return n->lib->flags & (L_STD | L_WAITS); // time.now() in a `let`: the browser gets the value of the server
     default: return false;
   }
 }
@@ -202,6 +202,7 @@ static Js type_name(Type *t, Loc loc) {
       // The browser would make an object of the parent, which does other things.
       bool has_child = t->class->is_interface;
       for (int i = 0; i < program->class_count; i++) has_child |= program->classes[i]->parent == t->class;
+      if (is_many(t)) return cannot_send(loc, t, ". Make a class with a field for each value"), "an.nothing";
       if (t->class == &pdf_class) return cannot_send(loc, t, ". Make it in an `api`, and send it with: try sendPdf(doc)"), "an.nothing";
       if (t->class == &run_class) return cannot_send(loc, t, ". Send the parts that you need, like: result.text"), "an.nothing";
       if (t->class == &database_class) return cannot_send(loc, t, ". Use it in a `server fn` or an `api`, and send the rows"), "an.nothing";
@@ -572,6 +573,10 @@ static bool use_equal(Type *t, int deep) {
   bool found = false;
   t = plain(t);
   if (deep > 8) return false;
+  if (is_many(t)) {
+    for (int i = 0; i < t->class->field_count; i++) use_equal(t->class->fields[i]->type, deep + 1);
+    return true;
+  }
   for (int i = 0; t->kind == TY_CLASS && i < program->class_count; i++) {
     Class *c = program->classes[i];
     Fn *fn = c->is_interface || !is_same_class(c, t->class) ? NULL : find_method(c, "==");
@@ -1156,7 +1161,7 @@ static Js value_of(Node *n) {
     case N_AUTH: return cannot(n, "`auth`");
     case N_FILE: return cannot(n, "`file`");
     case N_JSON: return cannot(n, "`json`");
-    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op <= MORE_RUN ? "`program`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
+    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op <= MORE_RUN ? "`program`" : n->op == MORE_PARALLEL ? "`parallel`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
     default: return cannot(n, "This");
   }
 }
@@ -1416,6 +1421,11 @@ static void class_code(Class *c) {
       Fn *fn = c->interfaces[i]->methods[k];
       if (fn->js && fn->body && find_method(c, fn->name) == fn) function(fn, member_name(fn->name));
     }
+  if (c->is_many) {
+    Buf all = {0};
+    for (int i = 0; i < c->field_count; i++) buf_format(&all, " && an.same(this.%s, other.%s)", member_name(c->fields[i]->name), member_name(c->fields[i]->name));
+    LINE("$equal(other) { return other instanceof %s%s }", class_name(c), all.data);
+  }
   if (find_method(c, "==") && find_method(c, "==")->js) { // for an.same
     Fn *fn = find_method(c, "==");
     Buf fits = {0};

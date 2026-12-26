@@ -1,0 +1,27 @@
+class Shop {
+  id: int
+  name: string
+}
+class Item {
+  id: int
+  shop: int
+  text: string
+  price: decimal
+  day: time
+  ok: bool
+  note: string?
+}
+table shops of Shop { id: auto }
+table items of Item {
+  id: auto
+  shop: references shops
+}
+let have = try await db.count<Item>()
+print("rows {have}")
+if have == 0 {
+  for i in 1..3 { try await db.insert<Shop>(name: "shop {i} ہ") }
+  for i in 1..500 {
+    try await db.insert<Item>(shop: i % 3 + 1, text: "t'{i}", price: decimal(i) / 3, day: time.now(), ok: i % 2 == 0, note: if i % 5 == 0 { null } else { "n{i}" })
+  }
+}
+print(try await db.count<Item>())

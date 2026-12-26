@@ -127,6 +127,8 @@ typedef struct {
   bool is_stream; // see stream.h
   int64_t file_bytes; // the most that request.file(...) takes
   const struct an_web_socket *socket; // see socket.h, or NULL
+  const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
+  uint64_t needed;          // of a tool: a bit for each input that must be given
 } an_web_route;
 typedef struct { const an_web_route *routes; int count; } an_web_site;
 static an_web_site an_web_all;
@@ -813,6 +815,8 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   an_release(m);
 }
 
+#include "mcp.h"
+
 // Runs in its own task, so other visitors go on while this one waits.
 static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
   const an_web_site *site = data;
@@ -822,6 +826,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   char allowed[200];
   an_https_mark(r, out);
   if (an_https_proof(r, out)) return;
+  if (an_mcp_handle(r, out, site)) return;
   an_http_request asked = *r;
   bool question = an_view_is(r->method, "OPTIONS") && an_http_header(r, "access-control-request-method", &asked.method);
   bool socket = an_socket_asked(r) && an_socket_is_at(site, r);
@@ -910,8 +915,9 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   if (c.route->hook) an_webhook_close(&c, worked && out->status < 300);
   an_web_log(&c, out->status, started);
 
+  bool is_tool = c.route->tool;
   an_web_free(&c);
-  an_check_owner(2 * out->headers.count);
+  if (!is_tool) an_check_owner(2 * out->headers.count); // the message around a tool still has its own values
 }
 
 // ---------- The server ----------

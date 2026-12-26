@@ -191,4 +191,25 @@ static void an_start_stack(void) {
 }
 
 #pragma GCC diagnostic pop
+
+// The words that this program was started with, and its own file.
+static char **an_own_words(char path[4096]) {
+#ifdef __APPLE__
+  uint32_t size = 4096;
+  return _NSGetExecutablePath(path, &size) ? NULL : *_NSGetArgv();
+#else
+  static char *words[1024], *text;
+  strcpy(path, "/proc/self/exe");
+  if (text) return words;
+  FILE *f = fopen("/proc/self/cmdline", "rb");
+  size_t len = 0, room = 1 << 20, count = 0;
+  if (!f || !(text = malloc(room + 1))) { if (f) fclose(f); return NULL; }
+  len = fread(text, 1, room, f);
+  text[len] = 0;
+  fclose(f);
+  for (size_t at = 0; at < len && count < 1023; at += strlen(text + at) + 1) words[count++] = text + at;
+  words[count] = NULL;
+  return count ? words : NULL;
+#endif
+}
 #endif

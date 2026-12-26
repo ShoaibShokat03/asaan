@@ -122,6 +122,7 @@ static const Constant *find_constant(const char *name);
 static Type *use_constant(const Constant *found, Node *n, Type *want);
 static const char *given_names(Type **given, int count);
 static Fn *fn_for_call(Node *n, Fn *fn);
+static Type *check_parallel(Node *n);
 static Class *class_for_call(Node *n, Class *c);
 static void pack_rest(Node *n, const Fn *fn);
 static void check_rest_items(Node *n, Type *item);
@@ -163,7 +164,7 @@ bool builtin_name(TypeKind on, int i, const char **name, const char **usage) {
       if (!strcmp(library_at(k)->on, library_on(&type)) && library_on_value(library_at(k)) && !i--) return *name = library_at(k)->name, *usage = library_usage(library_at(k)), true;
     return false;
   }
-  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"input", "input(\"Your name? \")"}};
+  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"input", "input(\"Your name? \")"}};
   const int waiting_count = (int)(sizeof waiting / sizeof *waiting);
   if (i >= count + PAGE_PART_COUNT && i < count + PAGE_PART_COUNT + waiting_count) {
     i -= count + PAGE_PART_COUNT;
@@ -2127,6 +2128,7 @@ static Type *check_call(Node *n) {
   }
   if (!strcmp(n->name, "all")) return check_all(n);
   if (!strcmp(n->name, "sleep")) return check_sleep(n);
+  if (!strcmp(n->name, "parallel")) return check_parallel(n);
   if (!strcmp(n->name, "input")) return check_input(n);
   if (!strcmp(n->name, "ask") && is_new_mistake("ask")) {
     check_args_only(n);
@@ -2772,6 +2774,7 @@ static Node *library_default(Node *call, const char *text) {
 }
 
 static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
+  if (f->flags & L_WAITS) takes_time(n, text_format("%s.%s", f->on, f->name));
   int count;
   LibInput *inputs = library_inputs(f, &count);
   Arg *given = mem(sizeof *given * (size_t)(count + 1)), *args = mem(sizeof *args * (size_t)(count + 1));
@@ -2835,6 +2838,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!self) n->a = NULL;
   uses_library = true;
   if (f->flags & L_STD) uses_std = true;
+  if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (f->flags & L_FAILS) can_fail(n, text_format("`%s.%s`", f->on, f->name));
   return library_type(f->result, &types);
 }
@@ -2886,7 +2890,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && (strcmp(name, "sock") || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 static Type *check_builtin_member(Node *n, Type *t, Type *want) {
   const LibFn *f = find_library(library_on(t), n->name);
@@ -3257,15 +3261,13 @@ static Type *check_lambda(Node *n, Type *want) {
   return fn->is_async ? async_fn_type(inputs, fn->input_count, fn->result, fn->fails) : fn_type(inputs, fn->input_count, fn->result, fn->fails);
 }
 
-static Type *check_many_fn(const Node *n, Type *t);
 static Type *check_name(Node *n, Type *want) {
-  bool is_called = calling;
   calling = false;
   Var *var = n->var = find_var(n->name);
   if (var) {
     use_var(var);
     var->used = true;
-    return is_called ? known_type(var) : check_many_fn(n, known_type(var));
+    return known_type(var);
   }
   const Constant *constant = find_constant(n->name);
   if (constant) return use_constant(constant, n, want);
@@ -3274,7 +3276,6 @@ static Type *check_name(Node *n, Type *want) {
     error_at(n->loc, text_format("Call it in a short function, like: (value) => %s(value)", n->name), "`%s` has types in < >, so it is not a value by itself", n->name);
     return &type_error;
   }
-  if (fn && is_many(fn->result)) return check_many_fn(n, fn_type(NULL, 0, fn->result, false));
   if (fn && fn->result && fn->result->kind == TY_EACH) {
     error_at(n->loc, text_format("Call it in a loop: for value in %s(...) { }", n->name), "`%s` gives its values one by one, so it is not a value itself", n->name);
     return &type_error;
@@ -4202,7 +4203,7 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
+  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || is_many(t) || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
   if (is_union(t) && !apart_in_json(t)) return t;
   t->visiting = true;
@@ -4218,6 +4219,7 @@ static const char *json_help(const Type *bad, const char *help) {
   if (bad && bad->kind == TY_CLASS && bad->class == &pdf_class) return "In an `api`, write: try sendPdf(doc, name: \"invoice.pdf\")";
   if (bad && bad->kind == TY_CLASS && bad->class->is_handle) return "A handle only has a meaning inside this program. Send the numbers or the text that you need.";
   if (is_union(bad)) return union_json_help(bad);
+  if (is_many(bad)) return "Make a class with a field for each value, and send that.";
   return bad && bad->kind == TY_BYTES ? "Send it as text: photo.toBase64(). To read that text, write: try base64.toBytes(text)" : help;
 }
 

@@ -1,6 +1,6 @@
 # C libraries
 
-You can use functions that were written in C. Do this only when you need something that Asaan does not have. This works on Windows only, for now.
+You can use functions that were written in C. Do this only when you need something that Asaan does not have.
 
 > **A mistake in C code can stop your whole website,** for all visitors. It can also break data in memory without any message. Asaan cannot check
 > C code. So each place says `unsafe`, and you should only use C code that you trust.
@@ -45,6 +45,9 @@ Make a library of it, with a C compiler for 64-bit Windows:
 ```text
 gcc -shared -O2 -o lib/shapes.dll shapes.c
 ```
+
+On Linux, write `gcc -shared -fPIC -O2 -o lib/shapes.so shapes.c`. On macOS, the file is `lib/shapes.dylib`. Your Asaan code stays the same: `"./lib/shapes.dll"`
+finds the file of the system on which you build.
 
 Then use it:
 

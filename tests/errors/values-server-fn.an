@@ -1,2 +1,2 @@
-// expect: Several types in ( ) can only be the result of a `fn`
+// expect: `(int, int)` cannot be sent between the browser and the server
 server fn f(): (int, int) allow public { return (1, 2) }

@@ -191,6 +191,21 @@ static bool in_each; // in a function that gives its values with `yield`
 // each int, after the `:` of a function
 static bool starts_each(void) { return is(T_NAME) && is_word(peek(), "each") && (peek_after()->kind == T_NAME || strchr("[{(", peek_after()->kind < 128 ? peek_after()->kind : ' ')); }
 
+#define MOST_VALUES 5 // that can be together in ( )
+
+// (int, string), after its first type
+static Type *parse_many_type(const Token *open, Type *first) {
+  Type **inputs = NULL;
+  int count = 0, cap = 0;
+  LIST_ADD(inputs, count, cap, first);
+  while (take(',') && !is(')')) LIST_ADD(inputs, count, cap, parse_type());
+  Loc all = span(open->loc, peek()->loc);
+  expect_token(')', "`,` or `)`", "Write it like: (int, string)");
+  if (count < 2) fatal_at(all, text_format("Write only: %s", first->name), "One type needs no `,`");
+  if (count > MOST_VALUES) fatal_at(all, "Make a class with a field for each value.", "There can be at most %d values in ( ), but here are %d", MOST_VALUES, count);
+  return many_of(program, inputs, count, all);
+}
+
 static Type *parse_plain_type(void) {
   static const char *const help = "Types are int, float, decimal, bool, string, time, a list like [int], a map like {string: int}, and your own classes.";
   Token *t = peek();
@@ -215,7 +230,7 @@ static Type *parse_plain_type(void) {
   }
   if (take('(')) {
     Type *inner = parse_type();
-    if (is(',')) fatal_at(t->loc, "Make a class with a field for each value, and use that here.", "Several types in ( ) can only be the result of a `fn`");
+    if (is(',')) return parse_many_type(t, inner);
     expect_token(')', "`)`", NULL);
     return inner;
   }
@@ -254,34 +269,6 @@ static Type *parse_plain_type(void) {
     return generic_type(base, t->loc, from, given, count);
   }
   return type_called(t->text, t->loc);
-}
-
-#define MOST_VALUES 5 // that a function can give
-
-// The result of a `fn`: a type, or several in ( ), as in (int, string)
-static Type *parse_result_type(void) {
-  int level = 0, i = now;
-  if (is('('))
-    for (; i < token_count; i++) {
-      int kind = tokens[i].kind;
-      if (kind < 128 && strchr("([{<", kind)) level++;
-      if (kind < 128 && strchr(")]}>", kind) && !--level) break;
-      if (kind == ',' && level == 1) break;
-    }
-  if (!is('(') || tokens[i].kind != ',') return parse_type();
-  Token *start = next();
-  Type **inputs = NULL;
-  int count = 0, cap = 0;
-  while (!is(')')) {
-    LIST_ADD(inputs, count, cap, parse_type());
-    if (!take(',')) break;
-  }
-  Loc all = span(start->loc, peek()->loc);
-  expect_token(')', "`,` or `)`", "Write it like: fn minMax(): (int, int) { }");
-  if (count < 2) fatal_at(all, text_format("Write only: %s", inputs[0]->name), "One type needs no `,`");
-  if (count > MOST_VALUES) fatal_at(all, "Make a class with a field for each value.", "A function can give at most %d values, but here are %d", MOST_VALUES, count);
-  if (is('?') || is(T_DEFAULT)) fatal_at(peek()->loc, "Write `?` after a type inside the ( ), like: (int?, string?)", "Several values cannot be `null` together");
-  return many_of(program, inputs, count, all);
 }
 
 // string | int | null, from the first `|` on.
@@ -1259,19 +1246,46 @@ static Node *parse_count_for(Loc loc, Loc open) {
 }
 
 // for item in list { }, for i in 1..10 { }, for (const item of list) { }, foreach (list as item) { }, foreach (map as key => value) { }
+// (name, price) of: for (name, price) in list { }. NULL when it is another kind of loop.
+static Node *parse_apart(void) {
+  int i = now + 1;
+  while (i + 1 < token_count && tokens[i].kind == T_NAME && tokens[i + 1].kind == ',') i += 2;
+  if (i == now + 1 || i + 2 >= token_count || tokens[i].kind != T_NAME || tokens[i + 1].kind != ')' || !is_word(&tokens[i + 2], "in")) return NULL;
+  Node *n = node(N_LET_GROUP, next()->loc);
+  int cap = 0;
+  do {
+    Token *t = next();
+    Node *name = node(N_NAME, t->loc);
+    name->name = t->text;
+    LIST_ADD(n->items, n->item_count, cap, name);
+  } while (take(','));
+  n->loc = span(n->loc, next()->loc);
+  return n;
+}
+
 static Node *parse_for(void) {
   static const char *const helps[] = {"Write it like: for item in list { }, or: for i in 1..10 { }", "Write it like: foreach (list as item) { }, or: foreach (map as key => value) { }"};
   Token *word = next();
   bool each = is_word(word, "foreach"), round = is('(');
   const char *help = helps[each];
   Loc open = peek()->loc;
+  Node *apart = round && !each ? parse_apart() : NULL;
+  if (apart) round = false;
   if (round && !each && has_semicolon()) return next(), parse_count_for(word->loc, open);
   if (round) next();
   Node *n = node(N_FOR, word->loc);
   Token *first, *second = NULL;
   bool made = round && (take_word("const") || take_word("let") || take_word("var"));
   bool names_first = made || !each || (is(T_NAME) && (is_word(peek_after(), "in") || is_word(peek_after(), "of") || peek_after()->kind == ','));
-  if (names_first) {
+  if (apart) {
+    static int made_count;
+    Token *own = mem(sizeof *own);
+    *own = (Token){.kind = T_NAME, .loc = apart->loc, .text = text_format("_apart%d", ++made_count)};
+    first = own;
+    next();
+    n->a = parse_value();
+    if (is(T_RANGE)) fatal_at(peek()->loc, "Write it like: for i in 1..10 { }", "Counting with `..` uses only one name");
+  } else if (names_first) {
     bool pair = made && take('['); // const [key, value] of map
     first = expect_name("a name");
     if (take(',')) second = expect_name("a second name");
@@ -1303,6 +1317,15 @@ static Node *parse_for(void) {
   if (round) expect_close(')', "`)`", open);
   else if (!is('{')) fatal_at(peek()->loc, help, n->op == FOR_LIST ? "Expected `{` or `..`, but found %s" : "Expected `{`, but found %s", describe(peek()));
   n->c = parse_block();
+  if (apart) { // the names are taken out of each item, at the start of the block
+    apart->a = node(N_NAME, apart->loc);
+    apart->a->name = n->name;
+    Node **items = mem(sizeof *items * (size_t)(n->c->item_count + 1));
+    items[0] = apart;
+    for (int i = 0; i < n->c->item_count; i++) items[i + 1] = n->c->items[i];
+    n->c->items = items;
+    n->c->item_count++;
+  }
   return n;
 }
 
@@ -1667,7 +1690,7 @@ static Fn *parse_fn(bool has_body) {
   allow_rest = !in_server_fn;
   parse_inputs(fn);
   if (is('-')) fatal_at(peek()->loc, "Write the result type after `:`, like: fn add(a: int): int { }", "`->` is not used here");
-  if (take(':')) fn->result = starts_each() ? (next(), each_of(parse_type())) : in_server_fn ? parse_type() : parse_result_type();
+  if (take(':')) fn->result = starts_each() ? (next(), each_of(parse_type())) : parse_type();
   else if (is(T_NAME) && !is_word(peek(), "fails") && !is_word(peek(), "allow")) fatal_at(peek()->loc, text_format("Write it like: fn %s(): %s { }", fn->name, peek()->text), "The result type comes after `:`");
   if (is(',')) fatal_at(peek()->loc, "Write several results in ( ), like: fn minMax(): (int, int) { }", "Unexpected `,` after the result type");
   fn->fails = take_word("fails");
@@ -2423,6 +2446,7 @@ static const char *import_name(const Token *t) {
   const char *path = t->part_count == 1 ? t->parts[0].text : NULL;
   if (!path) fatal_at(t->loc, help, "The path of a file must be plain text");
   size_t len = strlen(path), ext = strlen(LANG_EXT);
+  if (!strncmp(path, "asaan/", 6)) return text_format(OWN_FOLDER "%s" LANG_EXT, path + 6);
   if (package_name_ok(path, len)) return package_main(path, file, t->loc);
   if (strncmp(path, "./", 2) && strncmp(path, "../", 3)) fatal_at(t->loc, help, "The path of a file must start with `./` or `../`");
   if (len <= ext + 2 || strcmp(path + len - ext, LANG_EXT)) fatal_at(t->loc, help, "The path of a file must end with `" LANG_EXT "`");
@@ -2470,11 +2494,22 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
+extern const char big_an[], net_an[]; // made by tools/embed.c
+
+bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
+
+static const char *own_file(const char *name) { return !strcmp(name, "big" LANG_EXT) ? big_an : !strcmp(name, "net" LANG_EXT) ? net_an : NULL; }
+
 // The number of the file. It is read when it is new.
 static int find_file(const char *name, Loc loc) {
   if (same_letters(files[0].name, name)) return 0; // its name can be typed in another way in the terminal
   for (int i = 1; i < file_count; i++)
     if (!strcmp(files[i].name, name)) return i;
+  if (!strncmp(name, OWN_FOLDER, strlen(OWN_FOLDER))) {
+    const char *own = own_file(name + strlen(OWN_FOLDER));
+    if (!own) fatal_at(loc, "The language itself has: asaan/big and asaan/net.", "There is no `%.*s`", (int)(strlen(name) - strlen(LANG_EXT) - 2), text_format("asaan/%s", name + strlen(OWN_FOLDER)));
+    return add_file(name, name, own, (int)strlen(own));
+  }
   int len = 0;
   file_tip = NULL;
   const char *problem = "Files cannot be imported here", *text = read_import ? read_import(name, &len, &problem) : NULL;
@@ -2626,6 +2661,7 @@ static void parse_file(void) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
     else if ((is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
+    else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (is_word(t, "group") && after == T_STRING) parse_group();

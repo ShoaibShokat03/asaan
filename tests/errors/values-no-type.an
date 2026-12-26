@@ -1,2 +1,2 @@
-// expect: Several values in ( ) can only be given back by a `fn` that says so
+// expect: This must be `int`, but it is `(int, int)`
 fn f(): int { return (1, 2) }

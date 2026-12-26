@@ -92,6 +92,35 @@ static Fn *parse_job(void) {
   return fn;
 }
 
+// tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
+static Route *parse_tool(void) {
+  static const char *const help = "Write it like: tool findNotes \"Finds notes by a word\" (word: string): [Note] allow token { }";
+  Route *r = mem(sizeof *r);
+  Fn *fn = r->fn = mem(sizeof *fn);
+  r->loc = fn->loc = next()->loc;
+  Token *name = expect_name("the name of the tool"), *about = next();
+  r->method = "POST";
+  r->path_loc = name->loc;
+  r->tool = name->text;
+  r->path = text_format("/mcp/%s", name->text);
+  if (about->kind != T_STRING || about->part_count != 1 || !about->parts[0].text || !*about->parts[0].text) fatal_at(about->loc, help, "A tool needs a text that says what it does, so that an AI knows when to use it");
+  r->about = about->parts[0].text;
+  fn->name = text_format("tool %s", name->text);
+  fn->is_api = true;
+  fn->result = &type_nothing;
+  if (!is('(')) expect_token('(', "`(`", help);
+  parse_inputs(fn);
+  parse_answer_type(r);
+  if (fn->gives_stream) fatal_at(r->loc, "Give a list, or a text.", "A tool gives its whole answer at once");
+  fn->fails = take_word("fails");
+  parse_allow(fn);
+  parse_route_options(r);
+  if (is_word(peek(), "fails")) fatal_at(peek()->loc, help, "`fails` comes before `allow`");
+  fn->body = parse_block();
+  uses_web = true;
+  return r;
+}
+
 // webhook "/payment" (event: Payment) from stripe secret env("PAYMENT_SECRET") { }
 static Route *parse_webhook(void) {
   static const char *const help = "Write it like: webhook \"/payment\" (event: Payment) secret env(\"PAYMENT_SECRET\") { }";

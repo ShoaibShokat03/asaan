@@ -1,0 +1,2 @@
+// expect: It is not clear what else this can be than `null`
+let a = (1, null)

@@ -1,0 +1,18 @@
+class Pen {
+  name: string
+  price: decimal
+}
+fn total(pens: [Pen], tax: float): decimal {
+  var sum: decimal = 0
+  for pen in pens {
+    sum += pen.price
+  }
+  return sum
+}
+let pens = [Pen("red", 2.5), Pen("blue", 3)]
+let ages = { "ali": 5, "sara": 7 }
+let all = total(pens, 0.5)
+print("all {all}")
+await sleep(50)
+let none = [1, 2]
+print(none[pens.length])

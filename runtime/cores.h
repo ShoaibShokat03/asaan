@@ -174,30 +174,9 @@ static void an_cores_end_copy(int k) {
   an_cores_own.copies[k] = 0;
 }
 
-// The words that this program was started with, and its own file.
-static char **an_cores_words(char path[4096]) {
-#ifdef __APPLE__
-  uint32_t size = 4096;
-  return _NSGetExecutablePath(path, &size) ? NULL : *_NSGetArgv();
-#else
-  static char *words[1024], *text;
-  strcpy(path, "/proc/self/exe");
-  if (text) return words;
-  FILE *f = fopen("/proc/self/cmdline", "rb");
-  size_t len = 0, room = 1 << 20, count = 0;
-  if (!f || !(text = malloc(room + 1))) { if (f) fclose(f); return NULL; }
-  len = fread(text, 1, room, f);
-  text[len] = 0;
-  fclose(f);
-  for (size_t at = 0; at < len && count < 1023; at += strlen(text + at) + 1) words[count++] = text + at;
-  words[count] = NULL;
-  return count ? words : NULL;
-#endif
-}
-
 static bool an_cores_start_copy(int k, an_net door) {
   static char path[4096];
-  char how[80], **words = an_cores_words(path);
+  char how[80], **words = an_own_words(path);
   if (!words) return false;
   snprintf(how, sizeof how, "%d,%d,%d,%d", k, an_cores_own.memory, door, (int)getpid());
   if (setenv("ASAAN_CORE", how, 1)) return false; // before the fork: the new process may only call a few functions

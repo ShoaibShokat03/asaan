@@ -1,0 +1,120 @@
+// TCP and UDP: import { connect, listen, openUdp } from "asaan/net"
+
+// A connection with another program, in both directions
+export class Connection {
+  private id: int
+  // The other side: the name or the address
+  address: string
+  private var rest: bytes = "".toBytes()
+
+  async fn write(text: string) fails { try await sock.write(this.id, text.toBytes()) }
+
+  async fn writeBytes(data: bytes) fails { try await sock.write(this.id, data) }
+
+  // Some bytes, as soon as there are any. Empty when the other side has ended the connection.
+  async fn readBytes(seconds: int = 0): bytes fails {
+    if this.rest.length > 0 {
+      let data = this.rest
+      this.rest = "".toBytes()
+      return data
+    }
+    return try await sock.read(this.id, seconds)
+  }
+
+  // One line, without its end. null when the other side has ended the connection.
+  async fn readLine(seconds: int = 0, most: int = 1000000): string? fails {
+    var data = this.rest
+    this.rest = "".toBytes()
+    var from = 0
+    while true {
+      let end = sock.lineEnd(data, from)
+      if end != null {
+        this.rest = sock.part(data, end + 1, data.length)
+        return try sock.part(data, 0, end).toText()
+      }
+      if data.length > most { fail "This line is too long" }
+      from = data.length
+      let more = try await sock.read(this.id, seconds)
+      if more.length == 0 {
+        if data.length == 0 { return null }
+        return try data.toText()
+      }
+      data = sock.joined(data, more)
+    }
+  }
+
+  // All that still comes, until the other side ends the connection
+  async fn readAll(seconds: int = 0, most: int = 10000000): string fails {
+    var data = this.rest
+    this.rest = "".toBytes()
+    while true {
+      let more = try await sock.read(this.id, seconds)
+      if more.length == 0 { return try data.toText() }
+      data = sock.joined(data, more)
+      if data.length > most { fail "This is too much data" }
+    }
+  }
+
+  fn close() { sock.close(this.id) }
+}
+
+// let connection = try await connect("example.com", 80)
+export async fn connect(host: string, port: int, seconds: int = 30): Connection fails {
+  return Connection(try await sock.connect(host, port, seconds), host)
+}
+
+export class Server {
+  private id: int
+  port: int
+
+  // The next visitor
+  async fn accept(seconds: int = 0): Connection fails {
+    let id = try await sock.accept(this.id, seconds)
+    return Connection(id, sock.address(id))
+  }
+
+  // Calls `work` for every visitor, many at the same time, until the server is closed
+  async fn serve(work: async fn(Connection) fails, most: int = 200) fails {
+    try await sock.serve(this.id, most, async (id: int) => try await work(Connection(id, sock.address(id))))
+  }
+
+  fn close() { sock.close(this.id) }
+}
+
+// let server = try listen(4000). Only this computer can reach it. For all others: address: "0.0.0.0"
+export fn listen(port: int, address: string = "127.0.0.1"): Server fails {
+  let id = try sock.listen(port, address)
+  return Server(id, sock.port(id))
+}
+
+export class Message {
+  data: bytes
+  // The sender, like 127.0.0.1:5000
+  host: string
+  port: int
+
+  fn text(): string fails { return try this.data.toText() }
+}
+
+export class Udp {
+  private id: int
+  port: int
+
+  async fn send(host: string, port: int, text: string) fails { try await sock.send(this.id, host, port, text.toBytes()) }
+
+  async fn sendBytes(host: string, port: int, data: bytes) fails { try await sock.send(this.id, host, port, data) }
+
+  async fn receive(seconds: int = 0): Message fails {
+    let data = try await sock.receive(this.id, seconds)
+    let from = sock.address(this.id).split(":")
+    return Message(data, from[0], from[1].toInt() ?? 0)
+  }
+
+  fn close() { sock.close(this.id) }
+}
+
+// let udp = try openUdp(5000). Port 0 takes a free one.
+export fn openUdp(port: int = 0, address: string = "127.0.0.1"): Udp fails {
+  let id = try sock.openUdp(port, address)
+  return Udp(id, sock.port(id))
+}
