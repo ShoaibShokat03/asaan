@@ -27,7 +27,7 @@ asaan check main.an
 asaan format main.an
 ```
 
-`asaan dev main.an` checks again each time you save, and loads the open page again. See [Commands](commands.md).
+`asaan dev main.an` checks again each time you save, and changes the open page. What you typed stays. It works with every editor. See [Commands](commands.md#see-each-change-at-once-dev).
 
 ## Other editors
 

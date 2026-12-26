@@ -20,6 +20,14 @@ Start-One 4 | Wait-Process; Test-One 4 'used again'
 if ((Get-Item "$($kept[0].FullName)\runtime.h.gch").LastWriteTime -ne $made) { 'FAIL cache: it was made again'; $bad++ }
 [IO.File]::WriteAllText("$($kept[0].FullName)\runtime.h.gch", 'broken')
 Start-One 5 | Wait-Process; Test-One 5 'a broken file'
+$kept = @(Get-ChildItem "$top\Asaan\runtime")
+if (-not (Test-Path "$($kept[0].FullName)\runtime.o")) { 'FAIL cache: the runtime is not made in advance'; $bad++ }
+[IO.File]::WriteAllText("$($kept[0].FullName)\runtime.o", 'broken')
+Start-One 7 | Wait-Process
+if ("$(Get-Content "$top\out7" -Raw)".Trim() -ne 'false') { 'FAIL cache: a broken runtime.o'; $bad++ }
+Remove-Item $kept[0].FullName -Recurse -Force
+Start-One 5 | Wait-Process; Test-One 5 'made again after it'
+$kept = @(Get-ChildItem "$top\Asaan\runtime")
 # An old version is removed when a new one is made.
 $ancient = "$top\Asaan\runtime\0000000000000000"
 New-Item -ItemType Directory $ancient | Out-Null

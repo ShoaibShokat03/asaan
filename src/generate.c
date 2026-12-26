@@ -951,7 +951,7 @@ static void screen_files(void) {
   if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_browser) {
-    names[count] = "browser.js", short_js(&all[count++], browser_js_text);
+    names[count] = "browser.js", short_js(&all[count], browser_js_text), short_js(&all[count++], hot_js_text);
     if (uses_library_js) names[count] = "library.js", short_js(&all[count++], library_js_text);
     names[count] = "app.js", buf_text(&all[count++], app_js());
   }

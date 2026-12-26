@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[]; // made by tools/embed.c
+extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -71,6 +71,7 @@ static void remove_old_folders(const char *base) {
     const char *made = text_format("%s/runtime.h.gch", folder);
     remove_file(made);
     if (file_exists(made)) continue; // another run is using it
+    remove_file(text_format("%s/runtime.o", folder));
     remove_file(text_format("%s/runtime.h", folder));
     remove_folder(folder);
   } while (FindNextFileW(h, &found));
@@ -489,10 +490,23 @@ const char *new_temp_folder(void) {
   stop("Cannot make a temporary folder in ", base);
 }
 
+// runtime/dev.js as C text, for runtime/dev.h.
+static const char *dev_script(void) {
+  Buf b = {0};
+  buf_text(&b, "#define AN_DEV 1\n#define AN_DEV_SCRIPT \"");
+  for (const char *s = dev_js; *s; s++) {
+    if (*s == '\n') buf_text(&b, "\\n");
+    else if (*s == '"' || *s == '\\') buf_format(&b, "\\%c", *s);
+    else if (*s != '\r') buf_add(&b, s, 1);
+  }
+  buf_text(&b, "\"\n");
+  return b.data;
+}
+
 // The parts of the runtime that this program needs, in the order in which they are read.
 static int runtime_parts(const char **parts) {
   int n = 0;
-  if (is_dev) parts[n++] = "#define AN_DEV 1\n"; // so the runtime of `asaan dev` is kept apart from the normal one
+  if (is_dev) parts[n++] = dev_script(); // so the runtime of `asaan dev` is kept apart from the normal one
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
   parts[n++] = runtime_text;
   if (uses_library) parts[n++] = library_text;
@@ -557,8 +571,23 @@ static bool is_clang(const char *compiler) {
 }
 #endif
 
+#ifdef _WIN32
+// Makes runtime.o with the code of all functions, and a runtime.h with only a line for each one. See split.c.
+static bool make_split_runtime(const char *compiler, const char **parts, int count, const char *folder) {
+  Buf all = {0}, code = {0}, lines = {0};
+  for (int i = 0; i < count; i++) buf_text(&all, parts[i]);
+  if (!split_runtime(all.data, &code, &lines)) return false;
+  const char *path = text_format("%s/runtime.c", folder), *header = lines.data, *whole = code.data;
+  const char *args[] = {compiler, "-std=gnu11", "-O0", "-w", "-c", "runtime.c", "-o", "runtime.o", NULL};
+  bool started = false, ok = write_texts(path, &whole, 1) && run_gcc(args, folder, &started) == 0 && started && write_texts(text_format("%s/runtime.h", folder), &header, 1);
+  remove_file(path);
+  if (!ok) remove_file(text_format("%s/runtime.o", folder));
+  return ok;
+}
+#endif
+
 static const char *ready_runtime(const char *compiler, const char **parts, int count) {
-  const char *top = cache_folder(), *stamp = stamp_of(compiler);
+  const char *top = cache_folder(), *stamp = text_format("2 %s", stamp_of(compiler)); // the number changes with how it is kept
   // Without the big headers of Windows, reading the text again is just as fast.
   if (!top || !(uses_web || uses_std || uses_c) || setting("ASAAN_NO_CACHE")) return NULL;
   uint64_t hash = 14695981039346656037u;
@@ -580,12 +609,17 @@ static const char *ready_runtime(const char *compiler, const char **parts, int c
     "-fsigned-char", // on ARM, Linux has it the other way
 #endif
     "-x", "c-header", "-o", "runtime.h.gch", "runtime.h", NULL};
-  bool ok = write_texts(fresh_header, parts, count) && run_gcc(args, fresh, &started) == 0 && started;
+  bool split = false;
+#ifdef _WIN32
+  split = make_split_runtime(compiler, parts, count, fresh);
+#endif
+  bool ok = (split || write_texts(fresh_header, parts, count)) && run_gcc(args, fresh, &started) == 0 && started;
   if (ok && move_folder(fresh, folder)) {
     remove_old_folders(base);
     return folder;
   }
   remove_file(made);
+  remove_file(text_format("%s/runtime.o", fresh));
   remove_file(fresh_header);
   remove_folder(fresh);
   return ok && file_exists(header) ? folder : NULL; // another run was faster
@@ -661,6 +695,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     if (!(attempt ? write_texts(c_path, parts, part_count + 1) : write_texts(c_path, short_text, 2))) stop("Cannot write the file ", c_path);
     if (!attempt) args[count++] = "-I", args[count++] = plain_name(ready);
     args[count++] = "-o", args[count++] = "program" EXE, args[count++] = "program.c", args[count++] = "-s";
+    if (!attempt && file_exists(text_format("%s/runtime.o", ready))) args[count++] = text_format("%s/runtime.o", plain_name(ready));
 #ifdef _WIN32
     args[count++] = "-Wl,--stack,67108864";
 #endif
@@ -739,6 +774,12 @@ static int usage(void) {
 int main(int argc, char **argv) {
   argv = start(&argc, argv);
   if (argc == 2 && !strcmp(argv[1], "version")) return puts(LANG " " LANG_VERSION), 0;
+  // Before the tools, because `asaan dev` needs them too.
+  style_css_text = style_css;
+  look_js_text = look_js;
+  browser_js_text = browser_js;
+  library_js_text = library_js;
+  if (argc > 2 && !strcmp(argv[1], "dev")) hot_js_text = hot_js;
   int code_of_tool;
   if (argc >= 2 && run_tool(argc, argv, &code_of_tool)) return code_of_tool;
   if (argc < 3) return usage();
@@ -754,10 +795,6 @@ int main(int argc, char **argv) {
 
   int len;
   const char *text = read_main_file(path, &len);
-  style_css_text = style_css;
-  look_js_text = look_js;
-  browser_js_text = browser_js;
-  library_js_text = library_js;
   Buf code = {0};
   if (!compile(path, text, len, is_check ? MODE_CHECK : is_test ? MODE_TEST : MODE_PROGRAM, &code)) {
     fputs(error_text.data, stderr);

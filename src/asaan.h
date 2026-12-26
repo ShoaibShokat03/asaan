@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.8.1"
+#define LANG_VERSION "0.8.2"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -831,6 +831,7 @@ void browser(Program *program);
 extern bool uses_browser;           // is there a page that needs JavaScript?
 extern bool uses_library_js;        // does the browser need library.js?
 extern const char *browser_js_text, *library_js_text; // runtime/browser.js and library.js
+extern const char *hot_js_text; // runtime/hot.js with `asaan dev`, or ""
 const char *app_js(void);
 int first_part(const Fn *fn);          // the first line of a page or view that shows something
 bool only_in_browser(const Fn *fn);    // code of events, which the server never runs

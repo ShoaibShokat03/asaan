@@ -296,7 +296,7 @@ int dev(const char *path, bool https) {
       fflush(stdout);
     }
     mem_free_all();
-    for (int i = 0; i < 4 && !stopping; i++) Sleep(50);
+    for (int i = 0; i < 2 && !stopping; i++) Sleep(50);
   }
   stop_program();
   empty_folder(own_temp_folder);

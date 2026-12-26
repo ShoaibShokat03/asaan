@@ -10,7 +10,7 @@
 
 typedef const char *Js;
 
-const char *browser_js_text = "", *library_js_text = "";
+const char *browser_js_text = "", *library_js_text = "", *hot_js_text = "";
 bool uses_library_js; // does the browser need library.js?
 bool uses_browser; // is there a page that needs JavaScript?
 static Buf app;    // app.js
@@ -218,6 +218,26 @@ static Js type_name(Type *t, Loc loc) {
 }
 
 #include "browser_union.h"
+
+static bool is_hidden(const Field *f);
+// For `asaan dev`: can a value of this type be kept as text, for the next version of the page?
+static bool can_keep(const Type *t, int deep) {
+  if (deep > 6) return false; // such as a class with a list of itself
+  switch (t->kind) {
+    case TY_BOOL: case TY_INT: case TY_FLOAT: case TY_DECIMAL: case TY_TIME: case TY_STRING: return true;
+    case TY_LIST: case TY_SET: case TY_OPTIONAL: return can_keep(t->item, deep + 1);
+    case TY_MAP: return can_keep(t->key, deep + 1) && can_keep(t->item, deep + 1);
+    case TY_ENUM: return !is_union(t);
+    case TY_CLASS: {
+      const Class *c = t->class;
+      if (!c->loc.pos || c->is_interface || c->is_error || c->is_handle || c->parent || !c->in_browser) return false;
+      for (int i = 0; i < program->class_count; i++) if (program->classes[i]->parent == c) return false;
+      for (int i = 0; i < c->field_count; i++) if (is_hidden(c->fields[i]) || c->fields[i]->is_var || !can_keep(c->fields[i]->type, deep + 1)) return false;
+      return true;
+    }
+    default: return false;
+  }
+}
 
 // ---------- Pieces of code ----------
 
@@ -1686,13 +1706,18 @@ static void live_line(Node *n) {
   else if (n->shared) {
     if (any(n->a, runs_code)) error_at(n->a->loc, "Start with a value such as 0, \"\", [] or null, and change it in an event or in onMount.", "A `state` outside the pages must start with a fixed value");
     Js v = later(n->a, "()"), t = n->shared == SHARED_SAVED ? type_name(n->var->type, n->loc) : "null";
+    if (*hot_js_text && n->shared != SHARED_SAVED && can_keep(n->var->type, 0)) {
+      LINE("const %s = an.hotShared(%s, %s, %s%s)", name, quoted(n->name), type_name(n->var->type, n->loc), v, n->shared == SHARED_PAGE ? ", true" : "");
+      return;
+    }
     LINE("const %s = an.shared(%s, %s, %s%s)", name, quoted(n->name), v, t, n->shared == SHARED_PAGE ? ", true" : "");
   }
   // When the browser could get another value than the server, it gets the one of the server.
   else if (n->op == LET_LOAD || (owner->is_page && any(n->a, runs_code))) send(n->var, n->loc, true);
   else {
     Js v = value(n->a);
-    LINE("const %s = an.state(%s)", name, v);
+    if (*hot_js_text && can_keep(n->var->type, 0)) LINE("const %s = an.hotState(%s, %s, %s)", name, quoted(text_format("%s %s", owner->name ? owner->name : "", n->name)), type_name(n->var->type, n->loc), v);
+    else LINE("const %s = an.state(%s)", name, v);
   }
 }
 

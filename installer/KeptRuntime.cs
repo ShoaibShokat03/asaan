@@ -17,6 +17,7 @@ public static class KeptRuntime
             {
                 if (!Regex.IsMatch(Path.GetFileName(folder), "^[0-9a-f]{16}(-[0-9]+)?$") || IsLink(folder)) continue;
                 File.Delete(Path.Combine(folder, "runtime.h.gch"));
+                File.Delete(Path.Combine(folder, "runtime.o"));
                 File.Delete(Path.Combine(folder, "runtime.h"));
                 RemoveEmpty(folder);
             }

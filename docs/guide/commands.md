@@ -7,7 +7,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 |---|---|
 | `asaan learn` | Opens the guide and the tutorials in your browser. See [Learn](#learn) |
 | `asaan run hello.an` | Runs the program |
-| `asaan dev hello.an` | Runs it, and starts it again after every change |
+| `asaan dev hello.an` | Runs it, and starts it again after every change. See [See each change at once](#see-each-change-at-once-dev) |
 | `asaan dev --https site.an` | The same for a website, with [`https`](https.md#try-it-at-home) |
 | `asaan new shop` | Makes a folder with a new website |
 | `asaan test hello.an` | Runs the [tests](tests.md) in it |
@@ -22,6 +22,16 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 You can also right-click an `.an` file and choose **Run with Asaan**.
 
 Asaan always gets the main file. Files that it [imports](imports.md) are found by themselves.
+
+## See each change at once: `dev`
+
+While you write a website, start it with `asaan dev main.an`, and open it in your browser. After each save, the open page changes by itself.
+
+- The page is not loaded again. The text that you typed and your place on the page stay.
+- On Windows, each `state` keeps its value too. If you change the first value or the type of a `state`, only that one starts again.
+- If your code has a mistake, the page shows it. The last good version keeps running until you repair it.
+- A page with a script of your own is loaded again, because the script must start from the beginning.
+- The program itself starts again. Values in the memory of the server are lost, and the database stays.
 
 ## Learn
 

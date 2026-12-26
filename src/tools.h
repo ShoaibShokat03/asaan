@@ -22,6 +22,7 @@ const char *own_folder(void);   // of this program, or NULL
 const char *cache_folder(void); // for what can be made again, or NULL
 extern const char *main_folder; // with a slash at the end, or empty
 const char *find_c_compiler(void);
+bool split_runtime(const char *text, Buf *code, Buf *lines); // split.c
 const char *new_temp_folder(void);
 void build(const char *compiler, const char *code, const char *folder, bool fast_program);
 

@@ -1,5 +1,11 @@
 # What is new
 
+## Asaan 0.8.2
+
+- [`asaan dev`](commands.md#see-each-change-at-once-dev) shows a change of a website in one or two seconds. The page is not loaded again: the text that you typed, your place on the page and each `state` stay. Windows only.
+- `asaan run` and `asaan test` start faster on Windows, because only your own code is made again.
+- Repaired: `asaan dev` shows the design of a website again, and its buttons work.
+
 ## Asaan 0.8.1
 
 - [`let oldShop = Database("mysql", ...)`](databases.md): more than one database. It has all calls of `db`, and you can give it to a function.

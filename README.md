@@ -114,7 +114,7 @@ powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
 ```
 
 This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
-`v0.8.1`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+`v0.8.2`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
 
 It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
 safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.

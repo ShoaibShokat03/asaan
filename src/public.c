@@ -82,11 +82,12 @@ const char *add_public(const char *main_folder, const char *pack, Buf *code, int
   bool is_there = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
   if (!is_there && !used_package_count) return NULL;
   if (!pack) {
-    buf_text(code, "\nstatic const char *an_public_folder = ");
+    // Set when the program starts: the variables belong to the runtime, which can be made already. See split.c.
+    buf_text(code, "\n__attribute__((constructor)) static void an_public_start(void) {\n  an_public_folder = ");
     put_text(code, folder);
-    buf_format(code, ";\nstatic const char *const an_public_package_list[] = {");
+    buf_format(code, ";\n}\nstatic const char *const an_public_package_list[] = {");
     for (int i = 0; i < used_package_count; i++) buf_format(code, "\"%s\", ", used_packages[i]);
-    buf_format(code, "0};\nstatic const char *const *an_public_packages = an_public_package_list;\n");
+    buf_format(code, "0};\n__attribute__((constructor)) static void an_public_start_packages(void) { an_public_packages = an_public_package_list; }\n");
     return NULL;
   }
   HANDLE out = CreateFileW(wide(pack), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
@@ -182,7 +183,7 @@ const char *add_public(const char *main_folder, const char *pack, Buf *code, int
   if (!pack) {
     buf_text(code, "\nstatic const char *an_public_folder = ");
     put_text(code, folder);
-    buf_text(code, ";\n");
+    buf_text(code, ";\n}\n");
     return close(all), free(folder), NULL;
   }
   free(folder);

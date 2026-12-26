@@ -1,6 +1,6 @@
 # Start with Asaan
 
-For version 0.8.1. In ten minutes you install Asaan, run a program, and open your first website.
+For version 0.8.2. In ten minutes you install Asaan, run a program, and open your first website.
 
 1. [Install](#1-install)
 2. [Your first program](#2-your-first-program)

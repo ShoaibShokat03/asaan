@@ -38,7 +38,7 @@ Put `icon.svg`, `icon.png` or `favicon.ico` in `public`. Asaan uses it by itself
 
 `asaan build shop.an` puts the whole folder `public` inside `shop.exe`. You copy only that one file to the server.
 
-`asaan run` and `asaan dev` read the folder itself. So you see a change when you load the page again.
+`asaan run` and `asaan dev` read the folder itself. So you see a change when you load the page again. With `asaan dev`, the open page takes it by itself.
 
 ## CSS and JavaScript in your code
 

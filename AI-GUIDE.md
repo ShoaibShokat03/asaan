@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.8.1.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.8.2.
 
 ## Rules that are different from JavaScript and PHP
 

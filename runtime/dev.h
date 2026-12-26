@@ -19,17 +19,7 @@ typedef char an_dev_letter;
 #define AN_DEV_PORT(to, name) strcat(strcpy(to, name), ".port")
 #endif
 
-static const char an_dev_script[] =
-  "(function(){var mine=document.currentScript.src.split('?')[1],box=null,key='asaan-build';"
-  "function show(text){if(!text){if(box){box.remove();box=null}return}"
-  "if(!box){box=document.createElement('div');box.id='asaan-mistake';box.setAttribute('role','alert');"
-  "box.style.cssText='position:fixed;inset:0;z-index:2147483647;overflow:auto;margin:0;padding:2rem;background:#1b1d24;color:#f4f4f6;"
-  "font:15px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;text-align:left';document.documentElement.appendChild(box)}"
-  "var all='There is a mistake in the code. This page comes back when it is fixed.\\n\\n'+text;if(box.textContent!==all)box.textContent=all}"
-  "async function look(){try{var answer=await fetch('/-asaan/state',{cache:'no-store'}),now=await answer.json(),old=null;"
-  "if(now.build!==mine){try{old=sessionStorage.getItem(key);sessionStorage.setItem(key,now.build)}catch(e){}"
-  "if(old!==now.build){location.reload();return}}else{try{sessionStorage.removeItem(key)}catch(e){}}"
-  "show(now.problem)}catch(e){}setTimeout(look,400)}look()})();\n";
+static const char an_dev_script[] = AN_DEV_SCRIPT; // runtime/dev.js. main.c puts it before the runtime
 
 static const char *an_dev_build(void) {
   const char *s = getenv("ASAAN_DEV_BUILD");

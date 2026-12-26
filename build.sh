@@ -22,6 +22,8 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   look_js runtime/look.js \
   browser_js runtime/browser.js \
   library_js runtime/library.js \
+  dev_js runtime/dev.js \
+  hot_js runtime/hot.js \
   login_text runtime/login.h \
   client_text runtime/client.h \
   keyboard_text runtime/keyboard.h \

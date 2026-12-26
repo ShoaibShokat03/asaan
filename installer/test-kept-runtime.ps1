@@ -25,7 +25,7 @@ try {
   Check 'a website with logins' ($LASTEXITCODE -eq 0) $out
   Remove-Item env:DATABASE_URL
   $kept = @(Get-ChildItem "$t\local\Asaan\runtime" -Directory)
-  Check 'one kept runtime for each kind' ($kept.Count -eq 3 -and @($kept | Where-Object { Test-Path "$($_.FullName)\runtime.h.gch" }).Count -eq 3) ($kept.Name -join ', ')
+  Check 'one kept runtime for each kind' ($kept.Count -eq 3 -and @($kept | Where-Object { (Test-Path "$($_.FullName)\runtime.h.gch") -and (Test-Path "$($_.FullName)\runtime.o") }).Count -eq 3) ($kept.Name -join ', ')
 } finally { $env:Path = $path; $env:LOCALAPPDATA = $local; $env:ASAAN_CC = $cc }
 
 Add-Type -Path "$PSScriptRoot\KeptRuntime.cs"

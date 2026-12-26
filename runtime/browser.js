@@ -1228,6 +1228,7 @@ const readData = (from) => JSON.parse(from.getElementById("an-data").textContent
 // ---------- Going to another page ----------
 
 let trip = 0, visit = 0, shownPath = ""
+let replaced = false // `asaan dev`: a newer version works in this page now
 const scrolls = new Map()
 
 export function goTo(to) {
@@ -1392,12 +1393,13 @@ if (typeof document !== "undefined" && document.getElementById("an-data")) {
   if (arrived.page === 0) connect()
   document.addEventListener("click", (e) => { // a link to a page of this app does not load everything again
     const a = e.target.closest?.("a[href]"), to = a?.getAttribute("href")
-    if (!to || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.hasAttribute("target") || a.hasAttribute("download") || !/^\/(?![/\\])/.test(to)) return
+    if (replaced || !to || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.hasAttribute("target") || a.hasAttribute("download") || !/^\/(?![/\\])/.test(to)) return
     e.preventDefault()
     goTo(to)
   })
   visit = history.state?.visit ?? 0
   window.addEventListener("popstate", () => {
+    if (replaced) return
     if (location.pathname + location.search === shownPath) { // only the part after # changed, and the browser scrolls
       visit = history.state?.visit ?? 0
       if (!visit) history.replaceState({ ...history.state, visit: (visit = Date.now()) }, "")
