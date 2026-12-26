@@ -1,0 +1,2 @@
+// expect: must end with `.an`, or have no ending
+import { a } from "./parts/lib.js"

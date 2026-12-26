@@ -287,6 +287,7 @@ fn show(id: int | string): string {
 
 - `export` shares something from a file. `import { User } from "./user.an"` uses it.
 - `import { total as shopTotal } from "./shop.an"` gives it another name in this file. A `table` keeps its name.
+- The ending `.an` may be left out: `"./shop"` is the same file as `"./shop.an"`. Another ending is a mistake.
 - A path starts with `./` (the folder of this file) or `../` (the folder above it). It can never
   leave the folder of the main file, also not through a link.
 - `import { total } from "shop"`, without `./`, uses the package `shop`. `asaan add github.com/user/shop` gets it into the folder

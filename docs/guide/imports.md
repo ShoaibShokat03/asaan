@@ -40,7 +40,7 @@ Run only the main file: `asaan run main.an`. Asaan finds the others.
 ## Rules
 
 - `import` lines stand at the top of the file, before all other code.
-- The path starts with `./` or `../`, uses `/`, and ends with `.an`.
+- The path starts with `./` or `../`, and uses `/`. The ending `.an` may be left out: `"./shop"` is the same as `"./shop.an"`.
 - Only files in the folder of the main file, or in folders inside it, can be used. `../` goes one folder up, but
   never out of the folder of the main file.
 - Write the name as it is on the disk, with the same big and small letters.

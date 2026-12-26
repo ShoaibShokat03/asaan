@@ -58,7 +58,7 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.8.7.
   `await file.exists(path)` without `try`. JSON: `json.text(value)`, `try json.parse<T>(text)`. Settings: `env("NAME")` gives `string?`.
 - HTTPS is only settings, no code: `HTTPS_CERT` and `HTTPS_KEY` (PEM files) in `.env`, `HTTP_PORT=80` sends people from http. Try it with `asaan dev --https site.an`.
 - To look at the saved rows and change them, the person types `asaan db site.an`: it opens the tables in their browser. Do not write an own page only for that.
-- More files: `export fn ...` in one file, `import { total } from "./shop.an"` at the top of the other. The path starts with `./` or `../` and ends with `.an`.
+- More files: `export fn ...` in one file, `import { total } from "./shop.an"` at the top of the other. The path starts with `./` or `../`. The ending `.an` may be left out: `"./shop"`.
   Another name: `import { total as shopTotal }`, not for a `table`.
   Only the main file has code outside functions.
 - Packages: `asaan add github.com/user/shop`, then `import { total } from "shop"` (no `./`, no `.an`). `asaan.json` lists them, `asaan install`

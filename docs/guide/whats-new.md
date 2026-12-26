@@ -1,5 +1,9 @@
 # What is new
 
+## Next version
+
+- [`import`](imports.md) works without the ending: `import { total } from "./shop"`. The old way stays right too.
+
 ## Asaan 0.8.7
 
 - [`parallel`](parallel.md): heavy work on all cores, in every program: `await parallel(items, work)`.

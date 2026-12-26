@@ -2442,14 +2442,15 @@ static Fn *parse_test(bool is_test) {
 static const char *own_path(const Token *t, const char *path, const char *help); // it starts with ./ or ../
 
 static const char *import_name(const Token *t) {
-  static const char *const help = "Write a path that starts with ./ or ../ and ends with " LANG_EXT ", like: \"./shop" LANG_EXT "\" or \"./parts/shop" LANG_EXT "\"";
+  static const char *const help = "Write a path that starts with ./ or ../, like: \"./shop\" or \"./parts/shop" LANG_EXT "\". The ending " LANG_EXT " may be left out";
   const char *path = t->part_count == 1 ? t->parts[0].text : NULL;
   if (!path) fatal_at(t->loc, help, "The path of a file must be plain text");
   size_t len = strlen(path), ext = strlen(LANG_EXT);
   if (!strncmp(path, "asaan/", 6)) return text_format(OWN_FOLDER "%s" LANG_EXT, path + 6);
   if (package_name_ok(path, len)) return package_main(path, file, t->loc);
   if (strncmp(path, "./", 2) && strncmp(path, "../", 3)) fatal_at(t->loc, help, "The path of a file must start with `./` or `../`");
-  if (len <= ext + 2 || strcmp(path + len - ext, LANG_EXT)) fatal_at(t->loc, help, "The path of a file must end with `" LANG_EXT "`");
+  if (!strchr(strrchr(path, '/'), '.')) path = text_format("%s" LANG_EXT, path); // "./shop" is "./shop.an"
+  else if (len <= ext + 2 || strcmp(path + len - ext, LANG_EXT)) fatal_at(t->loc, help, "The path of a file must end with `" LANG_EXT "`, or have no ending");
   return own_path(t, path, help);
 }
 

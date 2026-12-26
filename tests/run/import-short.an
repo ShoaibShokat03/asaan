@@ -1,0 +1,9 @@
+// `import` without the ending .an. Both ways give the same file, so the types are the same too.
+import { Product } from "./parts/shop"
+import { total } from "./parts/shop.an"
+import { twice } from "./parts/more/up"
+import { discount } from "./parts/../parts/more/prices"
+
+print(total([Product("Milk", 2.5), Product("Tea", 1)]))
+print(twice(200))
+print(discount())
