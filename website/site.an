@@ -1,400 +1,67 @@
 // The website of Asaan, written in Asaan. All text comes from the .md files of the guide, so everything is written only once.
 //   asaan dev website/site.an      (in the folder that also has `docs`)
-import { Page, Part, makePage, words, cells, linkFrom, addressOf, colours } from "./markdown.an"
+//
+// pages/   one file for each kind of page
+// parts/   Markdown, reading the files, the search, and the lists of pages
+// public/  the design and the icon
+import { homePath } from "./pages/home.an"
+import { guidePath, tutorialsPath, startPath, newsPath, missing } from "./pages/guide.an"
+import { speedPath } from "./pages/speed.an"
+import { searchPath } from "./pages/search.an"
+import { addressOf } from "./parts/markdown.an"
+import { guideList, tutorialList } from "./parts/files.an"
+import { listOf } from "./parts/lists.an"
+import { sign } from "./parts/icons.an"
 
 const github = "https://github.com/ShoaibShokat03/asaan"
-const setup = "https://github.com/ShoaibShokat03/asaan/releases/latest/download/AsaanSetup.exe"
 
+app.spa() // links change only what is different, without loading the whole page again
 app.name("Asaan")
 app.about("Asaan is an easy, safe programming language for websites and programs. This is its home, with the complete guide and tutorials.")
 
-// ---------- The files ----------
-
-async fn load(path: string): Page fails {
-  return try await cache.get("page {path}", minutes: 10, () => read(path))
-}
-async fn read(path: string): Page fails {
-  return makePage(try await file.read(path), path: path)
-}
-
-// One line of a list in docs/guide/README.md or docs/tutorials/README.md.
-class Entry {
-  section: string
-  title: string
-  note: string
-  path: string
-  below: bool
-}
-async fn guideList(): [Entry] fails {
-  return try await cache.get("guide list", minutes: 10, () => readList("docs/guide/README.md"))
-}
-async fn tutorialList(): [Entry] fails {
-  return try await cache.get("tutorial list", minutes: 10, () => readList("docs/tutorials/README.md"))
-}
-async fn readList(path: string): [Entry] fails {
-  let text = try await file.read(path)
-  let folder = path.replace("README.md", "")
-  var list: [Entry] = []
-  var section = ""
-  for line in text.replace("\r", "").split("\n") {
-    if line.startsWith("## ") { section = line.slice(3) }
-    var one = line.trim()
-    var note = ""
-    if one.startsWith("|") {
-      let row = cells(one)
-      if row.length < 3 { continue }
-      one = row[1]
-      note = row[2]
-    } else {
-      one = one.replacePattern("^(-|[0-9]+\\.) ", "")
-      if one == line.trim() { continue }
-    }
-    let start = one.indexOf("](") ?? -1
-    if !one.startsWith("[") || start < 0 { continue }
-    let rest = one.slice(start + 2)
-    let end = rest.indexOf(")") ?? 0
-    let file = rest.slice(0, end)
-    if !file.endsWith(".md") || file.contains("/") || list.any((e) => e.path == "{folder}{file}") { continue }
-    if note == "" { note = rest.slice(end + 1).replacePattern("^[:, ]+", "") }
-    list.add(Entry(section: section, title: one.slice(1, start), note: note, path: "{folder}{file}", below: line.startsWith("  ")))
-  }
-  return list
-}
-
-// ---------- The search ----------
-
-class Found {
-  title: string
-  page: string
-  address: string
-  text: string
-  points: int
-}
-async fn allParts(): [Found] fails {
-  var list: [Found] = []
-  var paths = ["GUIDE.md", "docs/speed.md"]
-  paths.addAll((try await guideList()).map((e) => e.path))
-  paths.addAll((try await tutorialList()).map((e) => e.path))
-  for path in paths {
-    let page = try await load(path)
-    let address = addressOf(path) ?? "/"
-    for part in page.parts {
-      let to = if part.id == "" { address } else { "{address}#{part.id}" }
-      list.add(Found(title: part.title, page: page.title, address: to, text: part.text, points: 0))
-    }
-  }
-  return list
-}
-server fn search(typed: string): [Found] fails allow public {
-  let wanted = typed.slice(0, 80).lower().split(" ").filter((w) => w != "").slice(0, 6)
-  if wanted.length == 0 { return [] }
-  let parts = try await cache.get("search", minutes: 10, () => allParts())
-  var hits: [Found] = []
-  for part in parts {
-    let title = part.title.lower()
-    let page = part.page.lower()
-    let text = part.text.lower()
-    var points = 0
-    for word in wanted {
-      let now = if title == word { 60 } else if title.startsWith(word) { 40 } else if title.contains(word) { 25 } else if page.contains(word) { 12 } else if text.contains(word) { 4 } else { 0 }
-      if now == 0 {
-        points = 0
-        break
-      }
-      points += now
-    }
-    if points == 0 { continue }
-    let place = math.max(0, (text.indexOf(wanted[0]) ?? 0) - 50)
-    let piece = part.text.slice(place, place + 170).trim()
-    hits.add(part with { points: points, text: if piece == "" { "" } else if place > 0 { "... {piece}" } else { piece } })
-  }
-  return hits.sort((h) => h.points, descending: true).slice(0, 25)
-}
-
-// ---------- Pieces of the pages ----------
-
-fn menuLink(name: string, to: string, path: string): html {
-  let news = "/guide/whats-new"
-  let now = if path == to || (path.startsWith("{to}/") && path != news) { "page" } else { null }
-  return html"<a href='{to}' aria-current={now}>{name}</a>"
+fn menuLink(name: string, icon: string, to: string, path: string): html {
+  let now = if path == to || (path.startsWith("{to}/") && path != newsPath) { "page" } else { null }
+  return html"<a href='{to}' aria-current={now}>{sign(icon)}{name}</a>"
 }
 
 layout(content: html, title: string, path: string) {
   language("en")
-  title(if path == "/" { "Asaan: the easy programming language" } else { "{title} - Asaan" })
+  title(if path == homePath { "Asaan: the easy programming language" } else { "{title} - Asaan" })
   stylesheet("/site.css")
-  script("/site.js")
   raw(html"""
     <a class="skip" href="#content">Go to the text</a>
     <header class="top"><div class="bar">
-      <a class="brand" href="/"><b>Asaan</b> <span lang="ur" dir="rtl">آسان</span></a>
-      <nav aria-label="Main">{menuLink("Start", to: "/start", path: path)}{menuLink("Tutorials", to: "/tutorials", path: path)}{menuLink("Guide", to: "/guide", path: path)}{menuLink("Speed", to: "/speed", path: path)}{menuLink("What is new", to: "/guide/whats-new", path: path)}</nav>
-      <form action="/search" role="search"><input type="search" name="q" placeholder="Search the guide" aria-label="Search the guide" maxlength="80"></form>
+      <a class="brand" href="/"><b>Asaan</b> <span>(Easy)</span></a>
+      <nav class="menu" id="menu" popover aria-label="Main">{menuLink("Start", icon: "start", to: startPath, path: path)}{menuLink("Tutorials", icon: "tutorials", to: tutorialsPath, path: path)}{menuLink("Guide", icon: "guide", to: guidePath, path: path)}{menuLink("Speed", icon: "speed", to: speedPath, path: path)}{menuLink("What is new", icon: "news", to: newsPath, path: path)}</nav>
+      <a class="find" href="{searchPath}" aria-label="Search" title="Search">{sign("search")}</a>
     """)
   darkMode()
   raw(html"""
-    </div></header>
-    <div id="content">{content}</div>
+    <button class="more" type="button" popovertarget="menu" aria-label="Menu" title="Menu">{sign("menu")}</button></div></header>
+    <div class="frame">{try await sideOf(path)}<div id="content">{content}</div></div>
     <footer class="end"><div>
       <p><b>Asaan</b> means easy in Urdu. This website is written in Asaan.</p>
-      <p><a href="/start">Install</a> <a href="/guide/security">Security</a> <a href="{github}">Code on GitHub</a> <a href="{github}/issues">Report a problem</a></p>
+      <p><a href="/start">{sign("download")}Install</a> <a href="/guide/security">{sign("shield")}Security</a> <a href="{github}">{sign("code")}Code on GitHub</a> <a href="{github}/issues">{sign("chat")}Report a problem</a></p>
     </div></footer>
     """)
 }
 
-fn listOf(entries: [Entry], path: string): html {
-  var out: [html] = []
-  var section = "none"
-  for e in entries {
-    if e.section != section {
-      section = e.section
-      if section != "" { out.add(html"<h2>{section}</h2>") }
-    }
-    let now = if e.path == path { "page" } else { null }
-    let kind = if e.below { "below" } else { "" }
-    out.add(html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}' aria-current={now}>{words(e.title, from: "docs/guide/README.md")}</a>")
-  }
-  return html"{out}"
-}
-
-fn turn(e: Entry?, name: string, kind: string): html {
-  if e == null { return html"" }
-  return html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}'><small>{name}</small>{words(e.title, from: "docs/guide/README.md")}</a>"
-}
-
-async fn article(path: string): html fails {
-  let page = try await load(path)
-  let tutorial = path.startsWith("docs/tutorials/")
-  let entries = if tutorial { try await tutorialList() } else { try await guideList() }
-  let at = entries.findIndex((e) => e.path == path)
-  let before = if at == null || at == 0 { null } else { entries.get(at - 1) }
-  let after = if at == null { null } else { entries.get(at + 1) }
-  let inside = page.parts.filter((p) => p.level == 2)
-  let links = inside.map((p) => html"<a href='#{p.id}'>{p.title}</a>")
-  let aside = if inside.length > 1 { html"<nav class='inside' aria-label='On this page'><b>On this page</b>{links}</nav>" } else { html"" }
+// The list of all pages beside a page of the guide or a tutorial. On a phone, a button opens it.
+async fn sideOf(path: string): html fails {
+  let tutorial = path.startsWith("{tutorialsPath}/")
+  if !tutorial && !path.startsWith("{guidePath}/") && path != startPath { return html"" }
   let name = if tutorial { "All tutorials" } else { "All pages of the guide" }
+  let entries = if tutorial { try await tutorialList() } else { try await guideList() }
   return html"""
-    <div class="frame">
-      <details class="side"><summary>{name}</summary><nav aria-label="{name}">{listOf(entries, path: path)}</nav></details>
-      <main><article>{page.body}</article><nav class="turn" aria-label="Next page">{turn(before, name: "Before", kind: "before")}{turn(after, name: "Next", kind: "next")}</nav></main>
-      {aside}
-    </div>
+    <button class="open" type="button" popovertarget="pages">{sign("menu")}{name}</button>
+    <nav class="side" id="pages" popover aria-label="{name}">{listOf(entries, path: path)}</nav>
     """
 }
-
-// Only names such as `live-screens`, so nobody can ask for another file.
-async fn isPage(name: string, path: string): bool {
-  return name.matches("[a-z0-9-]+") && await file.exists(path)
-}
-
-fn missing(): html {
-  return html"<main class='plain'><h1>There is no such page</h1><p>Look in the <a href='/guide'>guide</a>, or <a href='/search'>search</a> for a word.</p></main>"
-}
-
-// ---------- Home ----------
-
-const example = "class Task \{\n  id: int\n  title: string\n}\ntable tasks of Task \{ id: auto }\n\npage \"/\" () allow public \{\n  heading(\"My tasks\")\n  let tasks = try await db.all<Task>()\n  for task in tasks \{ text(task.title) }\n\n  form(to: \"/add\") \{\n    input(label: \"New task\", name: \"title\")\n    button(\"Add\")\n  }\n}\n\napi POST \"/add\" (title: string) fails allow public \{\n  try await db.insert<Task>(title: title)\n  goTo(\"/\")\n}"
-
-page "/" () allow public {
-  description("Asaan is an easy and safe programming language. Website, database, login and design are built in, and you get one small file.")
-  let news = try await load("docs/guide/whats-new.md")
-  let version = (news.parts.find((p) => p.level == 2)?.title ?? "Asaan").replace("Asaan ", "")
-  let steps = (try await tutorialList()).slice(0, 6).map((e) => html"<li><a href='{addressOf(e.path) ?? "/"}'>{e.title}</a><span>{e.note.replace("`", "")}</span></li>")
-  raw(html"""
-    <main class="home">
-    <section class="hero"><div>
-      <div class="say">
-        <h1>One small file, and your website works.</h1>
-        <p>Asaan is a programming language that is easy to read and hard to get wrong. Pages, database, login and design are already inside.</p>
-        <p class="do"><a class="main" href="{setup}">Download for Windows</a><a href="/start">Start in ten minutes</a></p>
-        <p class="small">Version {version}, free, 64-bit Windows 10 and 11</p>
-      </div>
-
-      <div class="show">
-        <figure class="paper"><figcaption>tasks.an</figcaption><pre>{colours(example)}</pre></figure>
-        <div class="screen" role="img" aria-label="The website that this code makes: a list of tasks, and a form to add one">
-          <i>localhost:8080</i><b>My tasks</b><p>Buy milk</p><p>Call Sara</p><p>Water the garden</p><label>New task</label><u></u><em>Add</em>
-        </div>
-      </div>
-    </div></section>
-    <section class="facts"><div>
-      <h2>What you do not have to install</h2>
-      <dl>
-        <div><dt><a href="/guide/server">A web server</a></dt><dd>Your program is the website. Start it, and it answers.</dd></div>
-        <div><dt><a href="/guide/database">A database</a></dt><dd>SQLite is inside. MySQL, MariaDB and PostgreSQL work with the same code.</dd></div>
-        <div><dt><a href="/guide/logins">Logins</a></dt><dd>Accounts, passwords and roles. Every page says who may open it.</dd></div>
-        <div><dt><a href="/guide/live-screens">A JavaScript framework</a></dt><dd>A page changes while it is open, and you write only Asaan.</dd></div>
-        <div><dt><a href="/guide/design">A design kit</a></dt><dd>Cards, menus, forms and dark mode, ready for phones.</dd></div>
-        <div><dt><a href="/guide/errors">A dictionary for errors</a></dt><dd>Each mistake is explained in simple English, with what to write instead.</dd></div>
-      </dl>
-    </div></section>
-    <section class="steps"><div>
-      <h2>Learn it by making things</h2>
-      <ol>{steps}</ol>
-      <p><a href="/tutorials">All tutorials</a></p>
-    </div></section>
-    <section class="honest"><div>
-      <h2>Before you trust it</h2>
-      <p>Asaan is new. It is tested on Windows, not yet on Linux or Mac, there are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects. <a href="/speed">See how fast it is</a>, also where it loses.</p>
-    </div></section>
-    </main>
-    """)
-}
-
-// ---------- Guide, tutorials and other files ----------
-
-page "/start" () allow public {
-  title("Start")
-  description("Install Asaan, run a program, and open your first website in ten minutes.")
-  raw(try await article("GUIDE.md"))
-}
-
-fn cards(entries: [Entry]): html {
-  var out: [html] = []
-  var group: [html] = []
-  var section = entries.first()?.section ?? ""
-  for e in entries {
-    if e.section != section {
-      out.add(html"<section><h2>{section}</h2><ul>{group}</ul></section>")
-      group = []
-      section = e.section
-    }
-    let from = e.path
-    group.add(html"<li><a href='{addressOf(e.path) ?? "/"}'>{words(e.title, from: from)}</a> <span>{words(e.note, from: from)}</span></li>")
-  }
-  out.add(html"<section>{if section == "" { html"" } else { html"<h2>{section}</h2>" }}<ul>{group}</ul></section>")
-  return html"{out}"
-}
-
-page "/guide" () allow public {
-  title("The guide")
-  description("The complete guide to Asaan: one page for each subject.")
-  raw(html"<main class='plain'><h1>The guide</h1><p>One page for each subject. If you are new to programming, do the <a href='/tutorials'>tutorials</a> first. If you know PHP or JavaScript, see the <a href='/guide/words'>words side by side</a>.</p><div class='all'>{cards(try await guideList())}</div></main>")
-}
-page "/tutorials" () allow public {
-  title("Tutorials")
-  description("Fifteen tutorials. Each makes one real thing, step by step.")
-  raw(html"<main class='plain'><h1>Tutorials</h1><p>Each one makes a real thing, step by step. Do them in this order when you are new.</p><div class='all one'>{cards(try await tutorialList())}</div></main>")
-}
-page "/guide/{name}" (name: string) allow public {
-  let path = "docs/guide/{name}.md"
-  if !(await isPage(name, path: path)) {
-    status(404)
-    raw(missing())
-    return
-  }
-  title((try await load(path)).title)
-  raw(try await article(path))
-}
-page "/tutorials/{name}" (name: string) allow public {
-  let path = "docs/tutorials/{name}.md"
-  if !(await isPage(name, path: path)) {
-    status(404)
-    raw(missing())
-    return
-  }
-  title((try await load(path)).title)
-  raw(try await article(path))
-}
-page "/more/{name}" (name: string) allow public {
-  let path = "docs/{name}.md"
-  if !(await isPage(name, path: path)) {
-    status(404)
-    raw(missing())
-    return
-  }
-  title((try await load(path)).title)
-  raw(try await article(path))
-}
-page "/about/{name}" (name: string) allow public {
-  let path = "{name.upper()}.md"
-  if !(await isPage(name, path: path)) {
-    status(404)
-    raw(missing())
-    return
-  }
-  title((try await load(path)).title)
-  raw(try await article(path))
-}
-page "/news" () allow public { goTo("/guide/whats-new", permanent: true) }
 
 sitemap {
   var list = (try await guideList()).map((e) => addressOf(e.path) ?? "/")
   list.addAll((try await tutorialList()).map((e) => addressOf(e.path) ?? "/"))
   return list
-}
-
-// ---------- Speed: the tables of docs/speed.md as bars ----------
-
-fn bars(titles: [string], row: [string], more: bool): html {
-  var most = 0.0
-  for cell in row.slice(1) { most = math.max(most, cell.replacePattern("[^0-9.]", "").toFloat() ?? 0.0) }
-  var out: [html] = []
-  for i, cell in row {
-    if i == 0 || cell == "-" { continue }
-    let size = cell.replacePattern("[^0-9.]", "").toFloat() ?? 0.0
-    let name = titles[i].replace("*", "")
-    let kind = if name == "Asaan" { "us" } else { "" }
-    out.add(html"<li class='{kind}'><span>{name}</span><progress max='{most}' value='{size}'></progress><b>{cell.replace("*", "")}</b></li>")
-  }
-  let what = if more { "Longer is better" } else { "Shorter is better" }
-  return html"<section><h3>{row[0]}</h3><small>{what}</small><ul>{out}</ul></section>"
-}
-
-page "/speed" () allow public {
-  title("Speed")
-  description("Asaan next to C, C++, Rust, Go, C#, Node.js, PHP and Python, measured on the same computer.")
-  let text = (try await file.read("docs/speed.md")).replace("\r", "")
-  var charts: [html] = []
-  var titles: [string] = []
-  var notes: [html] = []
-  var web = false
-  for line in text.split("\n") {
-    if line.startsWith("## Websites") { web = true }
-    if line.startsWith("- ") { notes.add(html"<li>{words(line.slice(2), from: "docs/speed.md")}</li>") }
-    if !line.startsWith("|") {
-      titles = []
-      continue
-    }
-    if titles.length == 0 {
-      titles = cells(line)
-      charts.add(if web { html"<h2>Websites: answers in one second</h2>" } else { html"<h2>Programs: milliseconds</h2>" })
-    } else if !line.startsWith("|--") {
-      let row = cells(line)
-      charts.add(bars(titles, row: row, more: web && !row[0].contains("memory") && !row[0].contains("99%")))
-    }
-  }
-  raw(html"""
-    <main class="plain speed"><h1>Asaan next to eight other languages</h1>
-    <p>Every program gives the same answer, on the same old laptop with 2 cores. Differences below 15% mean nothing. Asaan stops when a number does not fit; C, C++, Rust, Go and C# did not check that here.</p>
-    <div class="charts">{charts}</div>
-    <h2>Read this too</h2><ul>{notes}<li>Everything is measured with <a href="{github}/tree/main/tests/speed">these programs</a>.</li></ul></main>
-    """)
-}
-
-// ---------- Search ----------
-
-page "/search" (q: string = "") allow public {
-  state typed = q
-  computed found = await search(typed)
-
-  title("Search")
-  noIndex()
-  box(class: "plain look") {
-    heading("Search")
-    input("A word, such as loops", bind: typed, type: "search")
-    if errorOf(found) != "" { text(errorOf(found)) }
-    if found != null && typed.trim() != "" {
-      if found.length == 0 { text("Nothing found. Try one shorter word.") }
-      for hit in found {
-        box(class: "hit") {
-          link(hit.title, to: hit.address)
-          text(hit.page, class: "where")
-          text(hit.text)
-        }
-      }
-    }
-  }
 }
 
 page 404 () allow public { raw(missing()) }

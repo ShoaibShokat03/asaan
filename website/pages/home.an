@@ -1,0 +1,128 @@
+// The first page. The small website beside the code really works.
+import { addressOf, plain } from "../parts/markdown.an"
+import { load, tutorialList } from "../parts/files.an"
+import { sign } from "../parts/icons.an"
+
+export const homePath = "/"
+const setup = "https://github.com/ShoaibShokat03/asaan/releases/latest/download/AsaanSetup.exe"
+
+// The code beside it, with its colours.
+fn example(): html {
+  return html"""
+    <pre tabindex='0' aria-label='The code of the small website'><span class='k'>class</span> <span class='t'>Task</span> \{
+      id: int
+      title: string
+    }
+    <span class='k'>table</span> tasks of <span class='t'>Task</span> \{ id: auto }
+
+    <span class='k'>page</span> <span class='s'>"/"</span> () <span class='k'>allow</span> <span class='k'>public</span> \{
+      heading(<span class='s'>"My tasks"</span>)
+      <span class='k'>let</span> tasks = <span class='k'>try</span> <span class='k'>await</span> db.all&lt;<span class='t'>Task</span>>()
+      <span class='k'>for</span> task <span class='k'>in</span> tasks \{ text(task.title) }
+
+      form(to: <span class='s'>"/add"</span>) \{
+        input(label: <span class='s'>"New task"</span>, name: <span class='s'>"title"</span>)
+        button(<span class='s'>"Add"</span>)
+      }
+    }
+
+    <span class='k'>api</span> POST <span class='s'>"/add"</span> (title: string) <span class='k'>fails</span> <span class='k'>allow</span> <span class='k'>public</span> \{
+      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Task</span>>(title: title)
+      goTo(<span class='s'>"/"</span>)
+    }</pre>
+    """
+}
+
+class First {
+  title: string
+  note: string
+  address: string
+}
+server fn getFirst(): [First] fails allow public {
+  return (try await tutorialList()).slice(0, 6).map((e) => First(plain(e.title), plain(e.note), addressOf(e.path) ?? "/"))
+}
+server fn getVersion(): string fails allow public {
+  let news = try await load("docs/guide/whats-new.md")
+  return (news.parts.find((p) => p.level == 2)?.title ?? "").replace("Asaan ", "")
+}
+
+view Tasks() {
+  state tasks = ["Buy milk", "Call Sara"]
+  state title = ""
+
+  fn add() {
+    if title.trim() == "" { return }
+    tasks.add(title.trim().slice(0, 40))
+    title = ""
+  }
+
+  box(class: "screen") {
+    raw(html"<b>My tasks</b>")
+    box(class: "tasks") {
+      if tasks.length == 0 { text("Nothing to do. Add your next task below.", class: "none") }
+      for i, task in tasks {
+        box(class: "task") {
+          text(task)
+          button("Done", kind: "plain", onClick: () => tasks.remove(i))
+        }
+      }
+    }
+    form(onSubmit: add) {
+      input("New task", bind: title)
+      button("Add")
+    }
+  }
+}
+
+page "/" () allow public {
+  load first = getFirst()
+  load version = getVersion()
+
+  description("Asaan is an easy and safe programming language. Website, database, login and design are built in, and you get one small file.")
+  box(class: "home") {
+    box(class: "hero") {
+      box(class: "in") {
+        raw(html"""
+          <div class="say">
+            <h1>One small file, and your website works.</h1>
+            <p>Asaan is a programming language that is easy to read and hard to get wrong. Pages, database, login and design are already inside.</p>
+            <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">{sign("start")}Start in ten minutes</a></p>
+            <p class="small">Version {version}, free, 64-bit Windows 10 and 11</p>
+          </div>
+          """)
+        box(class: "show") {
+          raw(example())
+          Tasks()
+        }
+      }
+    }
+    raw(html"""
+      <section class="facts"><div>
+      <h2>What you do not have to install</h2>
+      <dl>
+        <div>{sign("server")}<dt><a href="/guide/server">A web server</a></dt><dd>Your program is the website. Start it, and it answers.</dd></div>
+        <div>{sign("database")}<dt><a href="/guide/database">A database</a></dt><dd>SQLite is inside. MySQL, MariaDB and PostgreSQL work with the same code.</dd></div>
+        <div>{sign("lock")}<dt><a href="/guide/logins">Logins</a></dt><dd>Accounts, passwords and roles. Every page says who may open it.</dd></div>
+        <div>{sign("bolt")}<dt><a href="/guide/live-screens">A JavaScript framework</a></dt><dd>A page changes while it is open, and you write only Asaan.</dd></div>
+        <div>{sign("edit")}<dt><a href="/guide/design">A design kit</a></dt><dd>Cards, menus, forms and dark mode, ready for phones.</dd></div>
+        <div>{sign("info")}<dt><a href="/guide/errors">A dictionary for errors</a></dt><dd>Each mistake is explained in simple English, with what to write instead.</dd></div>
+      </dl>
+      </div></section>
+      """)
+    box(class: "learn") {
+      box(class: "in") {
+        heading("Learn it by making things", level: 2)
+        box(class: "steps") {
+          for i, step in first { raw(html"<div class='step'><div><a href='{step.address}'>{i + 1}. {step.title}</a><span>{step.note}</span></div></div>") }
+        }
+        raw(html"<p class='all-of'><a href='/tutorials'>All tutorials{sign("arrow")}</a></p>")
+      }
+    }
+    raw(html"""
+      <section class="honest"><div>
+      <h2>Before you trust it</h2>
+      <p>Asaan is new. It is tested on Windows, not yet on Linux or Mac, there are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects. <a href="/speed">See how fast it is</a>, also where it loses.</p>
+      </div></section>
+      """)
+  }
+}

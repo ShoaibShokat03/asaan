@@ -1,0 +1,55 @@
+// Finds while you type: `search` runs on the server.
+import { search } from "../parts/find.an"
+import { sign } from "../parts/icons.an"
+
+export const searchPath = "/search"
+
+page "/search" (q: string = "") allow public {
+  state typed = q
+  computed found = await search(typed)
+
+  title("Search")
+  noIndex()
+  box(class: "plain look") {
+    heading("Search")
+    input("A word, such as loops", bind: typed, type: "search")
+    box(class: "found") {
+      if errorOf(found) != "" {
+        box(class: "empty") {
+          heading("The search did not work", level: 2)
+          text(errorOf(found))
+          button("Try again", onClick: () => reload(found))
+        }
+      } else if typed.trim() == "" {
+        box(class: "empty") {
+          raw(sign("search"))
+          heading("What do you want to know?", level: 2)
+          text("Type a word, or start with one of these.")
+          box(class: "words") {
+            for word in ["loops", "database", "login", "form"] { button(word, kind: "plain", onClick: () => typed = word) }
+          }
+        }
+      } else if found == null || (isLoading(found) && found.length == 0) {
+        for i in 1..4 { raw(html"<div class='hit bones' aria-hidden='true'><i></i><i></i><i></i></div>") }
+      } else if found.length == 0 {
+        box(class: "empty") {
+          raw(sign("search"))
+          heading("Nothing found", level: 2)
+          text("Try one shorter word, or look in the list of all pages.")
+          box(class: "words") {
+            button("Clear the search", kind: "plain", onClick: () => typed = "")
+            link("Open the guide", to: "/guide")
+          }
+        }
+      } else {
+        for hit in found {
+          box(class: "hit") {
+            link(hit.title, to: hit.address)
+            text(hit.page, class: "where")
+            text(hit.text)
+          }
+        }
+      }
+    }
+  }
+}

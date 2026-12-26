@@ -1,0 +1,51 @@
+// The search in all pages. It runs on the server.
+import { addressOf } from "./markdown.an"
+import { load, guideList, tutorialList } from "./files.an"
+
+export class Found {
+  title: string
+  page: string
+  address: string
+  text: string
+  points: int
+}
+async fn allParts(): [Found] fails {
+  var list: [Found] = []
+  var paths = ["GUIDE.md", "docs/speed.md"]
+  paths.addAll((try await guideList()).map((e) => e.path))
+  paths.addAll((try await tutorialList()).map((e) => e.path))
+  for path in paths {
+    let page = try await load(path)
+    let address = addressOf(path) ?? "/"
+    for part in page.parts {
+      let to = if part.id == "" { address } else { "{address}#{part.id}" }
+      list.add(Found(title: part.title, page: page.title, address: to, text: part.text, points: 0))
+    }
+  }
+  return list
+}
+export server fn search(typed: string): [Found] fails allow public {
+  let wanted = typed.slice(0, 80).lower().split(" ").filter((w) => w != "").slice(0, 6)
+  if wanted.length == 0 { return [] }
+  let parts = try await cache.get("search", minutes: 10, () => allParts())
+  var hits: [Found] = []
+  for part in parts {
+    let title = part.title.lower()
+    let page = part.page.lower()
+    let text = part.text.lower()
+    var points = 0
+    for word in wanted {
+      let now = if title == word { 60 } else if title.startsWith(word) { 40 } else if title.contains(word) { 25 } else if page.contains(word) { 12 } else if text.contains(word) { 4 } else { 0 }
+      if now == 0 {
+        points = 0
+        break
+      }
+      points += now
+    }
+    if points == 0 { continue }
+    let place = math.max(0, (text.indexOf(wanted[0]) ?? 0) - 50)
+    let piece = part.text.slice(place, place + 170).trim()
+    hits.add(part with { points: points, text: if piece == "" { "" } else if place > 0 { "... {piece}" } else { piece } })
+  }
+  return hits.sort((h) => h.points, descending: true).slice(0, 25)
+}

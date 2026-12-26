@@ -1,0 +1,140 @@
+// The guide, the tutorials and the other .md files.
+import { words, addressOf, plain } from "../parts/markdown.an"
+import { Entry, load, guideList, tutorialList } from "../parts/files.an"
+import { cards } from "../parts/lists.an"
+import { sign } from "../parts/icons.an"
+
+export const guidePath = "/guide"
+export const tutorialsPath = "/tutorials"
+export const startPath = "/start"
+export const newsPath = "/guide/whats-new"
+
+fn turn(e: Entry?, name: string, kind: string): html {
+  if e == null { return html"" }
+  return html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}'><small>{if kind == "before" { sign("back") } else { html"" }}{name}{if kind == "next" { sign("arrow") } else { html"" }}</small>{words(e.title, from: "docs/guide/README.md")}</a>"
+}
+
+async fn article(path: string): html fails {
+  let page = try await load(path)
+  let entries = if path.startsWith("docs/tutorials/") { try await tutorialList() } else { try await guideList() }
+  let at = entries.findIndex((e) => e.path == path)
+  let before = if at == null || at == 0 { null } else { entries.get(at - 1) }
+  let after = if at == null { null } else { entries.get(at + 1) }
+  let inside = page.parts.filter((p) => p.level == 2)
+  let links = inside.map((p) => html"<a href='#{p.id}'>{p.title}</a>")
+  let aside = if inside.length > 1 { html"<nav class='inside' aria-label='On this page'><b>On this page</b>{links}</nav>" } else { html"" }
+  return html"""
+    <div class="read">
+      <main><article>{page.body}</article><nav class="turn" aria-label="Next page">{turn(before, name: "Before", kind: "before")}{turn(after, name: "Next", kind: "next")}</nav></main>
+      {aside}
+    </div>
+    """
+}
+
+// Only names such as `live-screens`, so nobody can ask for another file.
+async fn isPage(name: string, path: string): bool {
+  return name.matches("[a-z0-9-]+") && await file.exists(path)
+}
+
+export fn missing(): html {
+  return html"<main class='plain'><div class='empty'>{sign("search")}<h1>There is no such page</h1><p>The address may have a mistake, or the page has moved.</p><p class='do'><a class='main' href='/search'>Search for a word</a><a href='/guide'>Open the guide</a></p></div></main>"
+}
+
+page "/start" () allow public {
+  title("Start")
+  description("Install Asaan, run a program, and open your first website in ten minutes.")
+  raw(try await article("GUIDE.md"))
+}
+
+page "/guide" () allow public {
+  title("The guide")
+  description("The complete guide to Asaan: one page for each subject.")
+  raw(html"<main class='plain'><h1>The guide</h1><p>One page for each subject. If you are new to programming, do the <a href='/tutorials'>tutorials</a> first. If you know PHP or JavaScript, see the <a href='/guide/words'>words side by side</a>.</p><div class='all'>{cards(try await guideList())}</div></main>")
+}
+// ---------- The tutorials, with what the visitor has done ----------
+
+class Step {
+  title: string
+  note: string
+  address: string
+}
+server fn getSteps(): [Step] fails allow public {
+  return (try await tutorialList()).map((e) => Step(plain(e.title), plain(e.note), addressOf(e.path) ?? "/"))
+}
+
+// Only the browser of the visitor keeps this. The server never gets it.
+saved state done: [string] = []
+
+view Tick(step: Step) {
+  computed on = done.contains(step.address)
+  fn mark() {
+    if on { done = done.filter((d) => d != step.address) } else { done.add(step.address) }
+  }
+  button(if on { "Done" } else { "Mark as done" }, class: if on { "tick on" } else { "tick" }, kind: "plain", onClick: mark)
+}
+
+page "/tutorials" () allow public {
+  load steps = getSteps()
+  computed count = steps.filter((s) => done.contains(s.address)).length
+
+  title("Tutorials")
+  description("Fifteen tutorials. Each makes one real thing, step by step.")
+  box(class: "plain") {
+    heading("Tutorials")
+    text("Each one makes a real thing, step by step. Do them in this order when you are new.")
+    box(class: "count") {
+      text(if count == 0 { "Nothing done yet. Start with the first one." } else if count == steps.length { "All {count} done. Well done!" } else { "{count} of {steps.length} done" })
+      progress(float(count), max: float(steps.length), label: "Tutorials done")
+    }
+    box(class: "steps") {
+      for i, step in steps {
+        box(class: "step") {
+          raw(html"<div><a href='{step.address}'>{i + 1}. {step.title}</a><span>{step.note}</span></div>")
+          Tick(step)
+        }
+      }
+    }
+  }
+}
+
+page "/guide/{name}" (name: string) allow public {
+  let path = "docs/guide/{name}.md"
+  if !(await isPage(name, path: path)) {
+    status(404)
+    raw(missing())
+    return
+  }
+  title((try await load(path)).title)
+  raw(try await article(path))
+}
+page "/tutorials/{name}" (name: string) allow public {
+  let path = "docs/tutorials/{name}.md"
+  if !(await isPage(name, path: path)) {
+    status(404)
+    raw(missing())
+    return
+  }
+  title((try await load(path)).title)
+  raw(try await article(path))
+}
+page "/more/{name}" (name: string) allow public {
+  let path = "docs/{name}.md"
+  if !(await isPage(name, path: path)) {
+    status(404)
+    raw(missing())
+    return
+  }
+  title((try await load(path)).title)
+  raw(try await article(path))
+}
+page "/about/{name}" (name: string) allow public {
+  let path = "{name.upper()}.md"
+  if !(await isPage(name, path: path)) {
+    status(404)
+    raw(missing())
+    return
+  }
+  title((try await load(path)).title)
+  raw(try await article(path))
+}
+page "/news" () allow public { goTo(newsPath, permanent: true) }

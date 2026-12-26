@@ -1,0 +1,53 @@
+// Reads the .md files, and the order of the pages from the two README files. Everything is kept for 10 minutes.
+import { Page, makePage, cells } from "./markdown.an"
+
+export async fn load(path: string): Page fails {
+  return try await cache.get("page {path}", minutes: 10, () => read(path))
+}
+async fn read(path: string): Page fails {
+  return makePage(try await file.read(path), path: path)
+}
+
+// One line of a list in docs/guide/README.md or docs/tutorials/README.md.
+export class Entry {
+  section: string
+  title: string
+  note: string
+  path: string
+  below: bool
+}
+export async fn guideList(): [Entry] fails {
+  return try await cache.get("guide list", minutes: 10, () => readList("docs/guide/README.md"))
+}
+export async fn tutorialList(): [Entry] fails {
+  return try await cache.get("tutorial list", minutes: 10, () => readList("docs/tutorials/README.md"))
+}
+async fn readList(path: string): [Entry] fails {
+  let text = try await file.read(path)
+  let folder = path.replace("README.md", "")
+  var list: [Entry] = []
+  var section = ""
+  for line in text.replace("\r", "").split("\n") {
+    if line.startsWith("## ") { section = line.slice(3) }
+    var one = line.trim()
+    var note = ""
+    if one.startsWith("|") {
+      let row = cells(one)
+      if row.length < 3 { continue }
+      one = row[1]
+      note = row[2]
+    } else {
+      one = one.replacePattern("^(-|[0-9]+\\.) ", "")
+      if one == line.trim() { continue }
+    }
+    let start = one.indexOf("](") ?? -1
+    if !one.startsWith("[") || start < 0 { continue }
+    let rest = one.slice(start + 2)
+    let end = rest.indexOf(")") ?? 0
+    let file = rest.slice(0, end)
+    if !file.endsWith(".md") || file.contains("/") || list.any((e) => e.path == "{folder}{file}") { continue }
+    if note == "" { note = rest.slice(end + 1).replacePattern("^[:, ]+", "") }
+    list.add(Entry(section: section, title: one.slice(1, start), note: note, path: "{folder}{file}", below: line.startsWith("  ")))
+  }
+  return list
+}

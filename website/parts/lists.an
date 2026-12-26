@@ -1,0 +1,35 @@
+// Lists of pages: at the side of the text, and on the first page of the guide and the tutorials.
+import { words, addressOf } from "./markdown.an"
+import { Entry } from "./files.an"
+
+export fn listOf(entries: [Entry], path: string): html {
+  var out: [html] = []
+  var section = "none"
+  for e in entries {
+    if e.section != section {
+      section = e.section
+      if section != "" { out.add(html"<h2>{section}</h2>") }
+    }
+    let now = if addressOf(e.path) == path { "page" } else { null }
+    let kind = if e.below { "below" } else { "" }
+    out.add(html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}' aria-current={now}>{words(e.title, from: "docs/guide/README.md")}</a>")
+  }
+  return html"{out}"
+}
+
+export fn cards(entries: [Entry]): html {
+  var out: [html] = []
+  var group: [html] = []
+  var section = entries.first()?.section ?? ""
+  for e in entries {
+    if e.section != section {
+      out.add(html"<section><h2>{section}</h2><ul>{group}</ul></section>")
+      group = []
+      section = e.section
+    }
+    let from = e.path
+    group.add(html"<li><a href='{addressOf(e.path) ?? "/"}'>{words(e.title, from: from)}</a> <span>{words(e.note, from: from)}</span></li>")
+  }
+  out.add(html"<section>{if section == "" { html"" } else { html"<h2>{section}</h2>" }}<ul>{group}</ul></section>")
+  return html"{out}"
+}

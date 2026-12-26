@@ -1,0 +1,51 @@
+// The tables of docs/speed.md as bars.
+import { words, cells } from "../parts/markdown.an"
+
+export const speedPath = "/speed"
+const programs = "https://github.com/ShoaibShokat03/asaan/tree/main/tests/speed"
+
+fn bars(titles: [string], row: [string], more: bool): html {
+  var most = 0.0
+  for cell in row.slice(1) { most = math.max(most, cell.replacePattern("[^0-9.]", "").toFloat() ?? 0.0) }
+  var out: [html] = []
+  for i, cell in row {
+    if i == 0 || cell == "-" { continue }
+    let size = cell.replacePattern("[^0-9.]", "").toFloat() ?? 0.0
+    let name = titles[i].replace("*", "")
+    let kind = if name == "Asaan" { "us" } else { "" }
+    out.add(html"<li class='{kind}'><span>{name}</span><progress max='{most}' value='{size}'></progress><b>{cell.replace("*", "")}</b></li>")
+  }
+  let what = if more { "Longer is better" } else { "Shorter is better" }
+  return html"<section><h3>{row[0]}</h3><small>{what}</small><ul>{out}</ul></section>"
+}
+
+page "/speed" () allow public {
+  title("Speed")
+  description("Asaan next to C, C++, Rust, Go, C#, Node.js, PHP and Python, measured on the same computer.")
+  let text = (try await file.read("docs/speed.md")).replace("\r", "")
+  var charts: [html] = []
+  var titles: [string] = []
+  var notes: [html] = []
+  var web = false
+  for line in text.split("\n") {
+    if line.startsWith("## Websites") { web = true }
+    if line.startsWith("- ") { notes.add(html"<li>{words(line.slice(2), from: "docs/speed.md")}</li>") }
+    if !line.startsWith("|") {
+      titles = []
+      continue
+    }
+    if titles.length == 0 {
+      titles = cells(line)
+      charts.add(if web { html"<h2>Websites: answers in one second</h2>" } else { html"<h2>Programs: milliseconds</h2>" })
+    } else if !line.startsWith("|--") {
+      let row = cells(line)
+      charts.add(bars(titles, row: row, more: web && !row[0].contains("memory") && !row[0].contains("99%")))
+    }
+  }
+  raw(html"""
+    <main class="plain speed"><h1>Asaan next to eight other languages</h1>
+    <p>Every program gives the same answer, on the same old laptop with 2 cores. Differences below 15% mean nothing. Asaan stops when a number does not fit; C, C++, Rust, Go and C# did not check that here.</p>
+    <div class="charts">{charts}</div>
+    <h2>Read this too</h2><ul>{notes}<li>Everything is measured with <a href="{programs}">these programs</a>.</li></ul></main>
+    """)
+}
