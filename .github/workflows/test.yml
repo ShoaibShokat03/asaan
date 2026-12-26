@@ -130,6 +130,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sh ./test.sh website
 
+      - name: "Tests: encrypted databases"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.name == 'linux-x64' }}
+        run: sh tests/port/databases.sh
+
       - name: "Tests: https"
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sh ./test.sh https

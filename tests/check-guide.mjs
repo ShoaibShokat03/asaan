@@ -41,7 +41,7 @@ async function worker() {
     if (!s.js) continue
     count++
     const r = await run(job.folder, s.file)
-    if (process.platform !== 'win32' && r.code && /on Windows for now$/.test(r.out.split('\n')[0].trim())) { elsewhere++; continue }
+    if (process.platform !== 'win32' && r.code && /on Windows for now$|is a library of Windows$/.test(r.out.split('\n')[0].trim())) { elsewhere++; continue }
     if (s.later && r.code) { later[later.indexOf(`${job.page}, line ${s.line}`)] += `: ${r.out.split('\n')[0]}`; continue }
     if (s.later) { later[later.indexOf(`${job.page}, line ${s.line}`)] += ': passes now'; continue }
     if (s.warned) { if (clean(r.out) !== clean(s.warned)) say(job.page, s.line, `another text than the page says:\n${r.out.slice(0, 700)}`) }

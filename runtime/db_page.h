@@ -8,6 +8,9 @@
 #include <shellapi.h>
 #else
 #include <sys/select.h>
+typedef int SOCKET;
+#define INVALID_SOCKET (-1)
+#define closesocket(s) close(s)
 #endif
 
 typedef struct {
