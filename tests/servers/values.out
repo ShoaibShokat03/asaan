@@ -1,0 +1,28 @@
+1 علی 😀 ali@example.com
+2 O'Neil \ " ; -- %_ 1 -
+3 no mail too -
+دودھ 🥛|200000|9007199254740991|12345678901234.123456|0.1|true|"2026-02-28T23:59:59.987Z"|blue|["a","ب","'\"\\"]|{"x":1,"ز":2}|{"width":3,"label":"wide \\ \"q\""}|5
+|0|-9007199254740991|-0.000001|-1.5e-10|false|null|red|[]|{}|null|-1
+true
+1 1 0
+دودھ 🥛|200000|9007199254740991|0.5|0.1|false|null|blue|["a","ب","'\"\\"]|{"x":1,"ز":2}|{"width":3,"label":"wide \\ \"q\""}|5
+0.499999 0 2 0
+11
+["Row 21", "Row 20", "Row 19", "Row 18"]
+open 12
+shut 13
+["Row 1", "Row 2", "Row 6"]
+5 0
+This command found more than one row. Use `db.all`, or add `limit 1`
+duplicate: This value already exists, and it must be unique
+reference: This row points to a row that does not exist, or other rows still point to it
+reference: This row points to a row that does not exist, or other rows still point to it
+refused: Field `name` can have at most 50 characters
+refused: A value is too long, or the table does not allow it
+missing: A required value is missing
+server
+1
+stop 0
+duplicate
+An earlier command in this transaction failed, so nothing more can run in it 0
+10

@@ -1,0 +1,5 @@
+// Can this user sign in, and use the database?
+class One {
+  n: int
+}
+for row in try await db.all<One>(sql"select 41 + {1} as n") { print(row.n) }

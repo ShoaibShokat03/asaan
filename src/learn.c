@@ -1,16 +1,9 @@
-// asaan learn: makes web pages of the guide and the tutorials (docs/*.md), and opens them in the browser. Needs no internet and no server.
+// asaan learn: makes web pages of the guide and the tutorials (docs/*.md), and shows them in the browser with the small server in learn_server.c. Needs no internet.
 // Knows only the Markdown that these pages use: headings, lists, tables, quotes, code, links, bold and italics.
 #include "editor.h"
 #include "tools.h"
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#include <shellapi.h>
-#endif
 
 extern const char learn_css[], learn_js[]; // made by tools/embed.c
 
@@ -28,6 +21,8 @@ static Page **pages;
 static int page_count, page_cap, entry_count, entry_cap;
 static Entry *entries;
 static const char *home;
+static LearnFile *made; // without --to, the pages stay in memory
+static int made_count, made_cap;
 
 static const char *read_page(const char *path) {
   FILE *f = open_file(text_format("%s/%s", home, path), "rb");
@@ -379,6 +374,10 @@ static void read_order(const Page *list, bool tutorial) {
 }
 
 static void write_page(const char *folder, const char *name, const Buf *b) {
+  if (!folder) {
+    LIST_ADD(made, made_count, made_cap, ((LearnFile){name, b->data, b->len}));
+    return;
+  }
   const char *path = text_format("%s/%s", folder, name);
   FILE *f = open_file(path, "wb");
   if (!f || fwrite(b->data, 1, b->len, f) != b->len || fclose(f)) stop("Cannot write the file ", path);
@@ -389,12 +388,13 @@ static void page_start(Buf *b, const char *title, const char *kind) {
   safe(b, title, strlen(title));
   buf_format(b, "</title>\n<link rel=\"stylesheet\" href=\"learn.css\">\n"
                 "<script>try { const t = localStorage.getItem('asaan-theme'); if (t) document.documentElement.dataset.theme = t } catch { }</script>\n"
-                "<script src=\"pages.js\" defer></script>\n<script src=\"learn.js\" defer></script>\n</head>\n<body class=\"%s\">\n"
-                "<a class=\"skip\" href=\"#content\">Go to the text</a>\n<header class=\"top\">\n<a class=\"brand\" href=\"index.html\"><span class=\"mark\" aria-hidden=\"true\">A</span>Asaan</a>\n"
+                "<script src=\"pages.js\" defer></script>\n<script src=\"learn.js\" defer></script>\n</head>\n<body class=\"%s%s\">\n"
+                "<a class=\"skip\" href=\"#content\">Go to the text</a>\n<header class=\"top\"><div class=\"bar\">\n%s<a class=\"brand\" href=\"index.html\"><span class=\"mark\" aria-hidden=\"true\">A</span><b>Asaan</b></a>\n"
                 "<nav class=\"tracks\" aria-label=\"Main\"><a href=\"tutorials.html\"%s>Tutorials</a><a href=\"guide.html\"%s>Guide</a></nav>\n"
+                "<button class=\"look\" type=\"button\" aria-label=\"Find\"></button>\n"
                 "<div class=\"find\"><input type=\"search\" placeholder=\"Find a word, like loops\" aria-label=\"Find in the guide\" autocomplete=\"off\" spellcheck=\"false\"><div class=\"found\" hidden></div></div>\n"
-                "<button class=\"theme\" type=\"button\" aria-label=\"Light or dark\"></button>\n</header>\n",
-             kind, !strcmp(kind, "tutorial") ? " class=\"on\"" : "", !strcmp(kind, "guide") ? " class=\"on\"" : "");
+                "<button class=\"theme\" type=\"button\" aria-label=\"Light or dark\"></button>\n</div></header>\n",
+             kind, !strcmp(kind, "home") ? "" : " with-menu", !strcmp(kind, "home") ? "" : "<button class=\"menu\" type=\"button\" aria-label=\"All pages\" aria-expanded=\"false\" aria-controls=\"pages\"><i></i></button>\n", !strcmp(kind, "tutorial") ? " class=\"on\"" : "", !strcmp(kind, "guide") ? " class=\"on\"" : "");
 }
 
 static void page_list(Buf *b, const Page *now, bool tutorial) {
@@ -404,18 +404,19 @@ static void page_list(Buf *b, const Page *now, bool tutorial) {
     const Entry *e = &entries[i];
     if (e->tutorial != tutorial) continue;
     if (!section || strcmp(section, e->section)) {
-      if (section) buf_text(b, "</div>\n");
+      if (section) buf_text(b, "</div></div>\n");
       section = e->section;
       buf_text(b, "<div class=\"group\">");
       buf_text(b, *section ? "<h2>" : "");
       safe(b, section, strlen(section));
       buf_text(b, *section ? "</h2>" : "");
+      buf_text(b, "<div class=\"links\">");
     }
     buf_format(b, "<a href=\"%s\"%s%s>", e->page->url, e->below ? " class=\"below\"" : "", e->page == now ? " aria-current=\"page\"" : "");
     if (tutorial) buf_format(b, "<i>%d</i>", ++number);
     buf_format(b, "<span>%s</span></a>\n", e->title);
   }
-  if (section) buf_text(b, "</div>\n");
+  if (section) buf_text(b, "</div></div>\n");
 }
 
 static void make_page(const char *folder, const Page *p) {
@@ -424,9 +425,15 @@ static void make_page(const char *folder, const Page *p) {
   bool tutorial = !strncmp(p->path, "docs/tutorials/", 15);
   Buf b = {0};
   page_start(&b, text_format("%s - Asaan", plain_words(p->title, strlen(p->title))), tutorial ? "tutorial" : "guide");
-  buf_text(&b, "<div class=\"frame\">\n<details class=\"side\" open><summary>All pages</summary><nav aria-label=\"Pages\">\n");
+  buf_text(&b, "<div class=\"frame\">\n<nav class=\"side\" id=\"pages\" aria-label=\"Pages\">\n");
   page_list(&b, p, tutorial);
-  buf_text(&b, "</nav></details>\n<main id=\"content\">\n<article>\n");
+  buf_text(&b, "</nav>\n<div class=\"shade\"></div>\n");
+  if (p->headings > 1) {
+    buf_text(&b, "<details class=\"inside\" open><summary>On this page</summary><nav aria-label=\"On this page\">");
+    buf_add(&b, p->inside.data, p->inside.len);
+    buf_text(&b, "</nav></details>\n<script>if (matchMedia('(max-width: 1179px)').matches) document.querySelector('.inside').open = false</script>\n");
+  }
+  buf_text(&b, "<main id=\"content\">\n<article>\n");
   if (at >= 0 && *entries[at].section) buf_text(&b, "<p class=\"where\">"), safe(&b, entries[at].section, strlen(entries[at].section)), buf_text(&b, "</p>\n");
   buf_add(&b, p->body.data ? p->body.data : "", p->body.len);
   buf_text(&b, "</article>\n");
@@ -438,7 +445,6 @@ static void make_page(const char *folder, const Page *p) {
     buf_text(&b, "</nav>\n");
   }
   buf_text(&b, "</main>\n");
-  if (p->headings > 1) buf_text(&b, "<nav class=\"inside\" aria-label=\"On this page\"><h2>On this page</h2>"), buf_add(&b, p->inside.data, p->inside.len), buf_text(&b, "</nav>\n");
   buf_text(&b, "</div>\n</body>\n</html>\n");
   write_page(folder, p->url, &b);
 }
@@ -452,7 +458,7 @@ static void make_first_page(const char *folder) {
                "<p>A simple, typed language for programs and websites. Start with the tutorials, and look things up in the guide.</p>\n<p class=\"go\">");
   if (first) buf_format(&b, "<a class=\"button\" href=\"%s\">Start the first tutorial</a>", first->page->url);
   buf_text(&b, "<a href=\"guide-words.html\">I know PHP or JavaScript</a></p></div>\n"
-               "<div class=\"box code\"><span class=\"label file\">hello.an</span><pre data-asaan>page &quot;/&quot; (name: string = &quot;friend&quot;) allow public {\n  heading(&quot;Hello {name}&quot;)\n\n  state count = 0\n"
+               "<div class=\"box code\"><span class=\"label file\">hello.an</span><pre data-asaan>page &quot;/&quot; (name: string = &quot;friend&quot;) allow public {\n  state count = 0\n\n  heading(&quot;Hello {name}&quot;)\n"
                "  button(&quot;Clicked {count} times&quot;, onClick: () =&gt; count++)\n}</pre></div></section>\n<h2>Tutorials</h2>\n<p class=\"small\">Each one makes a real thing, step by step.</p>\n<ol class=\"steps\">\n");
   for (int i = 0, n = 0; i < entry_count; i++)
     if (entries[i].tutorial) buf_format(&b, "<li><a href=\"%s\"><i>%d</i><span><strong>%s</strong><small>%s</small></span></a></li>\n", entries[i].page->url, ++n, entries[i].title, entries[i].note);
@@ -460,6 +466,13 @@ static void make_first_page(const char *folder) {
   page_list(&b, NULL, false);
   buf_format(&b, "</div>\n<footer>Asaan " LANG_VERSION " <a href=\"guide-whats-new.html\">What is new</a></footer>\n</main>\n</body>\n</html>\n");
   write_page(folder, "index.html", &b);
+}
+
+static void make_missing_page(const char *folder) {
+  Buf b = {0};
+  page_start(&b, "Page not found - Asaan", "home");
+  buf_text(&b, "<main id=\"content\" class=\"home\">\n<h1>There is no such page</h1>\n<p>Look for it with the search at the top, or start at the <a href=\"index.html\">first page</a>.</p>\n</main>\n</body>\n</html>\n");
+  write_page(folder, "404.html", &b);
 }
 
 static bool contains(const char *s, const char *word) { // big and small letters are the same
@@ -482,19 +495,13 @@ static const Page *page_about(const char *word) {
   return NULL;
 }
 
-int learn(const char *word, const char *to) {
+int learn(const char *word, const char *to, int port) {
   static const char *const places[] = {"", "/.."}; // next to the program, and in the repository above build
-  const char *own = own_folder(), *folder = to;
+  const char *own = own_folder();
   for (size_t i = 0; own && !home && i < sizeof places / sizeof *places; i++)
     if (file_exists(text_format("%s%s/docs/guide/README.md", own, places[i]))) home = text_format("%s%s", own, places[i]);
   if (!home) stop("The guide is not on this computer. Read it here: ", "https://github.com/ShoaibShokat03/asaan/tree/main/docs/guide");
-  if (!folder) {
-    const char *base = cache_folder();
-    if (!base) stop("There is no folder for the pages. Choose one: ", LANG " learn --to guide-pages");
-    make_folder(base);
-    folder = text_format("%s/learn", base);
-  }
-  make_folder(folder);
+  if (to) make_folder(to);
 
   Page *guide = find_page("docs/guide/README.md"), *tutorials = find_page("docs/tutorials/README.md");
   if (tutorials) read_order(tutorials, true);
@@ -510,7 +517,7 @@ int learn(const char *word, const char *to) {
   for (int i = 0; i < page_count; i++) {
     const Page *p = pages[i];
     const char *title = plain_words(p->title, strlen(p->title));
-    make_page(folder, p);
+    make_page(to, p);
     buf_text(&index, "[");
     buf_json(&index, p->url, strlen(p->url));
     buf_text(&index, ",");
@@ -520,22 +527,18 @@ int learn(const char *word, const char *to) {
     buf_text(&index, "]],\n");
   }
   buf_text(&index, "]\n");
-  write_page(folder, "pages.js", &index);
+  write_page(to, "pages.js", &index);
   Buf css = {0}, js = {0};
   buf_text(&css, learn_css);
   buf_text(&js, learn_js);
-  write_page(folder, "learn.css", &css);
-  write_page(folder, "learn.js", &js);
-  make_first_page(folder);
+  write_page(to, "learn.css", &css);
+  write_page(to, "learn.js", &js);
+  make_first_page(to);
+  make_missing_page(to);
 
   const Page *page = word ? page_about(word) : NULL;
   if (word && !page) return fprintf(stderr, "There is no page about \"%s\". To see all pages, write: " LANG " learn\n", word), 1;
-  const char *open = text_format("%s/%s", folder, page ? page->url : "index.html");
-  if (to) return printf("Made %d pages. Open this one in your browser: %s\n", page_count + 1, open), 0;
-#ifdef _WIN32
-  wchar_t *file = wide(open);
-  for (wchar_t *c = file; *c; c++) if (*c == '/') *c = '\\';
-  if ((INT_PTR)ShellExecuteW(NULL, L"open", file, NULL, NULL, SW_SHOWNORMAL) > 32) return printf("The guide is open in your browser%s%s.\n", page ? ", at: " : "", page ? plain_words(page->title, strlen(page->title)) : ""), 0;
-#endif
-  return printf("Open this file in your browser: %s\n", open), 0;
+  const char *url = page ? page->url : "index.html";
+  if (to) return printf("Made %d pages. Open this one in your browser: %s/%s\n", page_count + 1, to, url), 0;
+  return learn_serve(made, made_count, page ? url : "", port);
 }

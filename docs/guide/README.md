@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.8.2: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.8.3: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 

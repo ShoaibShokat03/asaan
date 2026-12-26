@@ -35,14 +35,18 @@ While you write a website, start it with `asaan dev main.an`, and open it in you
 
 ## Learn
 
-`asaan learn` opens this guide and the tutorials as web pages. They have a search, a dark mode and a **Copy** button on every example. They are on
-your computer, so you need no internet. `asaan teach me` does the same.
+`asaan learn` opens this guide and the tutorials as a website, at `http://localhost:27226`. It works on big and small screens. It has a search, a dark mode and a **Copy** button on every example. It is on
+your computer, so you need no internet, and no other computer can open it. `asaan teach me` does the same.
 
 | Command | What it does |
 |---|---|
 | `asaan learn` | Opens the first page |
 | `asaan learn loops` | Opens the page about loops |
+| `asaan learn --port 27300` | Uses another port |
 | `asaan learn --to pages` | Only makes the pages, in the folder `pages`. You can put this folder on a website |
+
+It runs until you press **Ctrl+C** or close the window. If the port is taken, Asaan takes the next free one and shows you the address. Type `asaan learn` a
+second time, and the same website opens again.
 
 ## Run
 

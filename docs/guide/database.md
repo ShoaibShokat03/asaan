@@ -426,6 +426,9 @@ change "2026-03 no empty titles" {
 }
 ```
 
+- A step that fails leaves nothing behind, and the program does not start.
+- With SQLite and PostgreSQL, the steps before it are undone too. With MySQL and MariaDB they stay, and do not run again. There, a step that changes a table itself, with `alter table`, cannot be undone.
+
 Make a copy of your data first.
 
 ## Where the data is
@@ -482,7 +485,7 @@ One whole address is possible too: `db.connect(env("SHOP_DB"))`. Or write no `db
 - The rows of `app.db` are not copied to the server by themselves.
 - In MySQL and PostgreSQL, `like` sees a difference between `Milk` and `milk`. This finds both, in every database: `where lower(text) like lower({like})`.
 
-MariaDB 10.4 was tried on a real server. PostgreSQL and encrypted connections were tried only with a small test server, and MySQL 8 not at all, so try those well before you trust your data to them.
+MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 were tried on real servers on the same computer. Encrypted connections to another computer were tried only with a small test server, so try those well before you trust your data to them.
 
 ## Limits
 

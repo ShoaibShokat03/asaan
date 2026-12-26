@@ -57,6 +57,7 @@ Everything that [`db`](database.md) can do, with its own name in front:
 - Asaan never makes or changes a table there. The table must exist, with a column for each field of the class.
 - `table notes of Note { }`, without `in`, is in `db` as always.
 - To read with your own SQL, a class is enough. You need no `table`.
+- A date column that another program made, such as `datetime` or `timestamp`, is a `string` in your class: `made: string` gives `2026-02-28 23:59:58`. A field with the type `time` does not fit it.
 - Logins, jobs and webhooks are always in `db`.
 
 ## Is it working? `status`

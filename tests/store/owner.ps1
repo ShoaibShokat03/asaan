@@ -11,7 +11,7 @@ function Ask([string]$who, [string]$path, [string[]]$fields, [string]$want) {
   $script:count++
   if ($text -cne $want) { "FAIL owner: $who $path`n  wanted: $want`n  got: $text"; $script:bad++ }
 }
-$env:PORT = "$port"; $env:ASAAN_CHECK_MEMORY = '1'; $env:DATABASE_URL = 'sqlite:build/owner/app.db'
+$env:PORT = "$port"; $env:ASAAN_CHECK_MEMORY = '1'; $env:DATABASE_URL = if ($env:ASAAN_TEST_SERVER) { "$env:ASAAN_TEST_SERVER/owner_app" } else { 'sqlite:build/owner/app.db' }
 $server = Start-Process build\asaan.exe 'run tests\store\owner.an' -PassThru -NoNewWindow -RedirectStandardOutput build\owner\out.txt -RedirectStandardError build\owner\err.txt
 $null = $server.Handle
 for ($i = 0; $i -lt 300 -and -not $server.HasExited -and -not (Select-String -Quiet 'ready' build\owner\out.txt); $i++) { Start-Sleep -Milliseconds 100 }

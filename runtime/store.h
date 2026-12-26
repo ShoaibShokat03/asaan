@@ -491,7 +491,7 @@ static an_str *an_data_version(an_database *b, int line) {
   an_db_rows rows;
   an_db_error e = {0};
   an_data_sql s = {.base = b};
-  an_data_put(&s, b->kind == AN_DB_SQLITE ? "select sqlite_version()" : "select version()");
+  an_data_put(&s, b->kind == AN_DB_SQLITE ? "select sqlite_version()" : b->kind == AN_DB_MYSQL ? "select version()" : "select split_part(current_setting('server_version'), ' ', 1)");
   if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line), NULL;
   const an_str *found = rows.count && (rows.cells[0].type == AN_DB_TEXT || rows.cells[0].type == AN_DB_BYTES) ? rows.cells[0].s : NULL;
   an_str *text = found ? an_db_copy(found->data, found->len) : an_from_c("");
@@ -945,7 +945,7 @@ static bool an_data_fit_sqlite(const an_db_table *t, const an_db_rows *old, int6
   return ok;
 }
 
-// MySQL and PostgreSQL: changes column by column. Other values for `max`, `unique` and `references` are not found here.
+// MySQL and PostgreSQL: changes column by column. The rules of old columns are in an_data_fit_rules.
 static bool an_data_fit_server(const an_db_table *t, const an_db_rows *old, const int64_t *from, an_db_error *e) {
   bool ok = true, my = an_data_at->kind == AN_DB_MYSQL;
   for (int i = 0; ok && i < t->removed_count; i++)
@@ -977,6 +977,134 @@ static bool an_data_fit_server(const an_db_table *t, const an_db_rows *old, cons
     an_release(add);
     an_release(set);
   }
+  return ok;
+}
+
+// A rule that a column has now on the server: 'u' unique, 'f' references, 'l' the length of a varchar,
+// 'c' a check of the length, 'k' the same as a part of the column (MariaDB), which goes when the column is written again.
+typedef struct { char name[200], column[200], other[200], kind; int64_t number; } an_data_rule;
+
+static void an_data_rule_text(char out[200], const an_db_value *v) {
+  if (v->type == AN_DB_TEXT) snprintf(out, 200, "%.*s", (int)(v->s->len < 199 ? v->s->len : 199), v->s->data);
+  else *out = 0;
+}
+
+static bool an_data_find_rules(const char *table, an_data_rule **rules, int *count, an_db_error *e) {
+  static const char *const postgres[] = {
+    "select c.conname::text, c.contype::text, a.attname::text, coalesce(r.relname::text, ''), pg_get_constraintdef(c.oid)::text from pg_constraint c"
+    " join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1] left join pg_class r on r.oid = c.confrelid"
+    " join pg_class o on o.oid = c.conrelid join pg_namespace n on n.oid = o.relnamespace"
+    " where n.nspname = current_schema() and o.relname = {} and cardinality(c.conkey) = 1 and c.contype in ('u', 'f', 'c')", NULL};
+  static const char *const mysql[] = {
+    "select index_name, 'u', min(column_name), '', '' from information_schema.statistics where table_schema = database() and table_name = {} and non_unique = 0 and index_name <> 'PRIMARY' group by index_name having count(*) = 1",
+    "select constraint_name, 'f', column_name, referenced_table_name, '' from information_schema.key_column_usage where table_schema = database() and table_name = {} and referenced_table_name is not null",
+    "select column_name, 'l', column_name, '', concat('<= ', character_maximum_length) from information_schema.columns where table_schema = database() and table_name = {} and data_type = 'varchar'",
+    "select c.constraint_name, 'c', '', '', c.check_clause from information_schema.check_constraints c join information_schema.table_constraints t on t.constraint_schema = c.constraint_schema and t.constraint_name = c.constraint_name"
+    " where c.constraint_schema = database() and t.table_name = {} and t.constraint_type = 'CHECK'", NULL};
+  static const char *const maria[] = {
+    "select index_name, 'u', min(column_name), '', '' from information_schema.statistics where table_schema = database() and table_name = {} and non_unique = 0 and index_name <> 'PRIMARY' group by index_name having count(*) = 1",
+    "select constraint_name, 'f', column_name, referenced_table_name, '' from information_schema.key_column_usage where table_schema = database() and table_name = {} and referenced_table_name is not null",
+    "select column_name, 'l', column_name, '', concat('<= ', character_maximum_length) from information_schema.columns where table_schema = database() and table_name = {} and data_type = 'varchar'",
+    "select constraint_name, 'k', '', '', check_clause from information_schema.check_constraints where constraint_schema = database() and table_name = {}", NULL};
+  const char *const *looks = an_data_at->kind == AN_DB_MYSQL ? mysql : postgres;
+  if (looks == mysql) {
+    an_db_rows is_maria;
+    if (!an_data_do(&is_maria, NULL, e, "select 1 from information_schema.schemata where version() like '%MariaDB%' limit 1")) return *rules = NULL, *count = 0, false;
+    if (is_maria.count) looks = maria;
+    an_db_rows_free(&is_maria);
+  }
+  an_str *name = an_from_c(table);
+  an_db_value v = an_db_text(name);
+  bool ok = true;
+  *rules = NULL, *count = 0;
+  for (int k = 0; ok && looks[k]; k++) {
+    an_db_rows r;
+    if (!(ok = an_data_do(&r, NULL, e, looks[k], &v))) break;
+    *rules = an_grow(*rules, (size_t)(*count + r.count + 1), sizeof **rules);
+    for (int64_t i = 0; i < r.count; i++) {
+      const an_db_value *cell = &r.cells[i * r.columns];
+      an_data_rule *x = &(*rules)[*count];
+      char kind[200], text[200];
+      an_data_rule_text(x->name, &cell[0]), an_data_rule_text(kind, &cell[1]), an_data_rule_text(x->column, &cell[2]);
+      an_data_rule_text(x->other, &cell[3]), an_data_rule_text(text, &cell[4]);
+      x->kind = *kind;
+      const char *most = strstr(text, "<= ");
+      x->number = most ? strtoll(most + 3, NULL, 10) : 0;
+      if (x->kind == 'c' || x->kind == 'k') { // only our own form: char_length(name) <= 5
+        const char *from = strstr(text, "char_length(");
+        if (!from || !x->number) continue;
+        if (!*x->column && (from[12] == '`' || from[12] == '"')) snprintf(x->column, sizeof x->column, "%.*s", (int)strcspn(from + 13, "`\""), from + 13); // MariaDB writes "name"
+      }
+      (*count)++;
+    }
+    an_db_rows_free(&r);
+  }
+  an_release(name);
+  return ok;
+}
+
+// Did Asaan or the server choose this name? A rule with a name of its own was made by somebody else, and stays.
+static bool an_data_plain_name(const an_db_table *t, const an_db_field *f, const char *name) {
+  size_t n = strlen(t->name);
+  if (!strncmp(name, t->name, n) && name[n] == '_') return true; // notes_text_key, notes_ibfk_1, notes_chk_1
+  return !strcmp(name, f->name) || (f->was && !strcmp(name, f->was));
+}
+
+// Old columns get the `unique`, `references` and `max` that their class has now. `loose`: only a `max` that is gone, after its index is gone.
+static bool an_data_fit_rules(const an_db_table *t, const int64_t *from, bool loose, an_db_error *e) {
+  bool my = an_data_at->kind == AN_DB_MYSQL, ok;
+  an_data_rule *rules;
+  int count;
+  ok = an_data_find_rules(t->name, &rules, &count, e);
+  for (int i = 0; ok && i < t->count; i++) {
+    const an_db_field *f = &t->fields[i];
+    if (from[i] < 0 || f->automatic) continue;
+    bool unique = false, linked = false, sized = false, other_size = false;
+    for (int k = 0; ok && k < count; k++) {
+      an_data_rule *x = &rules[k];
+      if (strcmp(x->column, f->name)) continue;
+      bool ours = an_data_plain_name(t, f, x->name);
+      if (x->kind == 'u') {
+        if (f->unique) unique = true;
+        else if (!loose && ours) ok = an_data_do(NULL, NULL, e, my ? "alter table %n drop index %n" : "alter table %n drop constraint %n", t->name, x->name);
+      } else if (x->kind == 'f') {
+        if (f->references && !strcmp(x->other, f->references)) linked = true;
+        else if (!loose && ours) ok = an_data_do(NULL, NULL, e, my ? "alter table %n drop foreign key %n" : "alter table %n drop constraint %n", t->name, x->name);
+      } else if (f->type == AN_DB_TEXT) {
+        if (f->max && x->number == f->max) sized = true;
+        else if (loose == !f->max) {
+          other_size = true;
+          if (x->kind == 'c' && ours) ok = an_data_do(NULL, NULL, e, "alter table %n drop constraint %n", t->name, x->name);
+        }
+      }
+    }
+    if (ok && f->type == AN_DB_TEXT && (loose ? other_size && !f->max : f->max && !sized)) {
+      if (my) {
+        an_db_field plain = *f;
+        plain.unique = false;
+        an_db_buf b = {0};
+        an_db_put_column(&b, AN_DB_MYSQL, &plain);
+        an_str *column = an_db_finish(&b);
+        ok = an_data_do(NULL, NULL, e, "alter table %n modify column %t", t->name, column->data);
+        an_release(column);
+      } else if (f->max) {
+        char most[32];
+        snprintf(most, sizeof most, "%d", (int)f->max);
+        ok = an_data_do(NULL, NULL, e, "alter table %n add check (char_length(%n) <= %t)", t->name, f->name, most);
+      }
+      if (!ok && e->kind == AN_DB_REFUSED) an_db_fail(e, AN_DB_REFUSED, "The rows of table `%s` do not fit the new rules of its class, so nothing was changed. A text in `%s` is longer than %d characters", t->name, f->name, (int)f->max);
+    }
+    if (loose) continue;
+    if (ok && f->unique && !unique) {
+      ok = an_data_do(NULL, NULL, e, "alter table %n add unique (%n)", t->name, f->name);
+      if (!ok && e->kind == AN_DB_UNIQUE) an_db_fail(e, AN_DB_UNIQUE, "Table `%s` already has rows with the same values, so `unique` cannot be added. Nothing was changed. Remove or change those rows first", t->name);
+    }
+    if (ok && f->references && !linked) {
+      ok = an_data_do(NULL, NULL, e, "alter table %n add foreign key (%n) references %n (%n)", t->name, f->name, f->references, f->references_field ? f->references_field : "id");
+      if (!ok && e->kind == AN_DB_REFERENCE) an_db_fail(e, AN_DB_REFERENCE, "Some rows of table `%s` point to missing rows, so nothing was changed. Look at the column `%s`", t->name, f->name);
+    }
+  }
+  free(rules);
   return ok;
 }
 
@@ -1042,15 +1170,14 @@ static bool an_data_fit(const an_db_table *t, an_db_error *e) {
   an_db_rows old;
   int id;
   if (!an_db_check_table(t, &id, e) || !an_data_look(t->name, &old, e)) return false;
-  bool ok;
+  bool ok, lite = an_data_at->kind == AN_DB_SQLITE;
+  int64_t *from = an_db_zeroed(t->count, sizeof *from);
   if (!old.count) ok = an_data_make(t, e);
-  else {
-    int64_t *from = an_db_zeroed(t->count, sizeof *from);
-    ok = an_data_compare(t, &old, from, e) && (an_data_at->kind == AN_DB_SQLITE ? an_data_fit_sqlite(t, &old, from, e) : an_data_fit_server(t, &old, from, e));
-    free(from);
-  }
+  else ok = an_data_compare(t, &old, from, e) && (lite ? an_data_fit_sqlite(t, &old, from, e) : an_data_fit_server(t, &old, from, e) && an_data_fit_rules(t, from, false, e));
+  ok = ok && an_data_fit_indexes(t, e) && (lite || !old.count || an_data_fit_rules(t, from, true, e));
+  free(from);
   an_db_rows_free(&old);
-  return ok && an_data_fit_indexes(t, e);
+  return ok;
 }
 
 // Runs each `change` once, in the order of the program. A new database is made in its last form, so it skips them all.
@@ -1089,6 +1216,11 @@ static bool an_data_run_changes(const an_db_table *const *tables, int count, con
   ok = ok && an_data_do(&done, NULL, e, "select name from asaan_changes order by id");
   for (int i = 0; ok && i < change_count; i++) {
     if (an_data_find(&done, changes[i].name) >= 0) continue;
+    // MySQL saves at each change of a table, so there is no transaction around everything. Each step has its own, with its line in the log:
+    // so a step that fails leaves nothing behind, and a step that worked never runs again.
+    bool alone = an_data_at->kind == AN_DB_MYSQL && !is_new;
+    if (alone && !(ok = an_db_begin(an_data, e))) break;
+    if (alone) an_data_seats[0].depth = 1;
     if (!is_new) {
       an_data_step step = {.run = changes[i].run};
 #ifdef AN_TASK_H
@@ -1100,12 +1232,19 @@ static bool an_data_run_changes(const an_db_table *const *tables, int count, con
       if (step.failed) {
         const char *file = an_file_at(&step.line);
         ok = an_db_fail(e, AN_DB_FAILED, "The change \"%s\" did not work: %s (%s, line %d)", changes[i].name, step.problem, file, step.line);
+        if (alone) {
+          an_db_error other = {0};
+          an_db_rollback(an_data, &other);
+          an_db_error_free(&other);
+          an_data_seats[0].depth = 0;
+        }
         break;
       }
     }
     an_str *name = an_from_c(changes[i].name);
     an_db_value v = an_db_text(name), now = an_data_now(AN_DB_TEXT);
     ok = an_data_do(NULL, NULL, e, "insert into asaan_changes (name, done_at) values ({}, {})", &v, &now);
+    if (alone) ok = ok && an_db_commit(an_data, e), an_data_seats[0].depth = 0;
     an_release(now.s);
     an_release(name);
   }

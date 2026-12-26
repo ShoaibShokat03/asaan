@@ -21,11 +21,12 @@ $server = Start-Process build\async\site.exe -PassThru -NoNewWindow -RedirectSta
 $null = $server.Handle
 try {
   for ($i = 0; $i -lt 50 -and -not $server.HasExited -and -not (Select-String -Quiet 'ready' build\async\out.txt); $i++) { Start-Sleep -Milliseconds 100 }
-  $watch = [Diagnostics.Stopwatch]::StartNew()
   Visit 'two at the same time' @("$site/two") '<h1[^>]*>Lahore &amp; more, London, 21.5</h1>'
-  Check 'not after each other' ($watch.ElapsedMilliseconds -lt 780) "$($watch.ElapsedMilliseconds) ms"
+  # Each one waits 400 ms. Only the visit is measured, without the time that curl needs to start.
+  $ms = 1000 * [double]::Parse((& curl.exe -s -o NUL -w '%{time_total}' --max-time 15 "http://127.0.0.1:$port/two"), [Globalization.CultureInfo]::InvariantCulture)
+  Check 'not after each other' ($ms -ge 350 -and $ms -lt 780) "$ms ms"
   # 30 visitors who each wait half a second
-  $watch.Restart()
+  $watch = [Diagnostics.Stopwatch]::StartNew()
   $text = (& curl.exe -s --max-time 15 --parallel --parallel-max 30 --parallel-immediate "$site/city?name=n[1-30]&wait=500" | Out-String)
   Check '30 visitors, all answered' (([regex]::Matches($text, '"degrees":21.5')).Count -eq 30) $text
   Check '30 visitors, together' ($watch.ElapsedMilliseconds -lt 3000) "$($watch.ElapsedMilliseconds) ms"

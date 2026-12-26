@@ -30,7 +30,7 @@ function Answers($curl, [string]$name) { $curl.WaitForExit(); (Get-Content "buil
 
 cmd /c 'build\asaan.exe build tests\store\together.an -o build\together\site.exe 2>&1'
 if ($LASTEXITCODE) { 'FAIL together: build'; exit 1 }
-$env:PORT = "$port"; $env:ASAAN_CHECK_MEMORY = '1'; $env:DATABASE_URL = 'sqlite:build/together/app.db'
+$env:PORT = "$port"; $env:ASAAN_CHECK_MEMORY = '1'; $env:DATABASE_URL = if ($env:ASAAN_TEST_SERVER) { "$env:ASAAN_TEST_SERVER/together_app" } else { 'sqlite:build/together/app.db' }
 $server = Start-Process build\together\site.exe -PassThru -NoNewWindow -RedirectStandardOutput build\together\out.txt -RedirectStandardError build\together\err.txt
 $null = $server.Handle
 try {
@@ -75,7 +75,8 @@ try {
   Start-Sleep -Milliseconds 700
   $watch.Restart()
   $text = (& curl.exe -s -o NUL -w '%{http_code}' --max-time 1 -H "Origin: $site" -b "__Host-asaan-session=$($cookies[1])" -d 'name=waits&ms=0' "$site/hold" | Out-String).Trim()
-  Check 'the transaction is open' ($text -eq '000') $text
+  # SQLite lets only one visitor save at a time. A server lets both.
+  Check 'the transaction is open' ($text -match $(if ($env:ASAAN_TEST_SERVER) { '^20\d$' } else { '^000$' })) $text
   $gone.Client.LingerState = New-Object Net.Sockets.LingerOption($true, 0) # so that closing breaks it
   $gone.Client.Close()
   $watch.Restart()
@@ -99,7 +100,7 @@ try {
   }
   $text = Answers $signing 'login'
   Check 'three people signed in' ([regex]::Matches($text, '(?m)^20\d$').Count -eq 3) $text
-  Check 'pages stay quick during a transaction' ($pages -gt 5 -and $slowest -lt 1) "$pages pages, slowest $slowest s"
+  Check 'pages stay quick during a transaction' ($pages -gt $(if ($env:ASAAN_TEST_SERVER) { 0 } else { 5 }) -and $slowest -lt 1) "$pages pages, slowest $slowest s"
   $null = Answers $holding 'hold'
   Check 'the long transaction was saved' ((Get '/count?text=held') -eq '1') ''
   "together: $($people * $rounds) visits of $people people in $time s; next writer after $after s; $pages pages during a transaction, slowest $slowest s"

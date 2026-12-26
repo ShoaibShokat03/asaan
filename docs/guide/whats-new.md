@@ -1,5 +1,16 @@
 # What is new
 
+## Asaan 0.8.3
+
+- [`asaan learn`](commands.md#learn) is now a website at `http://localhost:27226`. It fits phones, tablets and big screens: the list of pages is behind a button on a small screen, and "On this page" is always there.
+- `asaan learn --port 27300` uses another port.
+- Repaired: the example on its first page had `state` below `heading`, which does not work.
+- Tried on real servers: MySQL 8.4, MariaDB 11.4 and PostgreSQL 17.
+- Repaired: with MySQL and PostgreSQL, a new `max`, `unique` or `references` for an old column now works. Before, it was not added, and you saw no message. A rule that you take out of the class is taken out of the table too, also when you made it by hand in the database.
+- Repaired: with MySQL, a [`change`](database.md#when-you-change-a-class) that fails leaves nothing behind. Before, half of it could stay, and run again.
+- Repaired: with PostgreSQL, you can save a text in a date or `uuid` column of an old table.
+- `db.version()` and `status().version` give only the version for PostgreSQL, such as `17.12`.
+
 ## Asaan 0.8.2
 
 - [`asaan dev`](commands.md#see-each-change-at-once-dev) shows a change of a website in one or two seconds. The page is not loaded again: the text that you typed, your place on the page and each `state` stay. Windows only.

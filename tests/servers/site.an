@@ -1,0 +1,55 @@
+// A website with two databases on one server. test.mjs stops the server while this works, and starts it again.
+let oldShop = Database(env("OLD_DB") ?? "")
+let wrong = Database(env("WRONG_USER") ?? "")
+let missing = Database(env("WRONG_NAME") ?? "")
+
+class Thing {
+  id: int
+  title: string
+  price: decimal
+  made: string = "2020-05-06 07:08:09"
+  day: string?
+  code: string?
+}
+table things of Thing in oldShop { id: auto }
+class Joined {
+  text: string
+}
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+async fn state(shop: Database): string {
+  let s = await shop.status()
+  return "{s.isConnected}|{s.kind}|{s.version}|{s.host}|{s.port > 0}|{s.name}|{s.user}|{s.ping >= 0}|{s.connections}|{s.error}"
+}
+api GET "/status" (): [string] allow public {
+  return [await state(db), await state(oldShop), await state(wrong), await state(missing)]
+}
+api GET "/copy" (): string fails allow public {
+  let things = try await oldShop.all<Thing>()
+  try await db.transaction {
+    for thing in things { try await db.insert<Note>(text: thing.title) }
+  }
+  let made = try await oldShop.insert<Thing>(title: "نیا", price: 2.5)
+  try await oldShop.update<Thing>(made.id, price: 3)
+  let sum = try await oldShop.sum<Thing>("price")
+  let gone = try await oldShop.delete<Thing>(made.id)
+  return "{try await db.count<Note>()} {sum} {gone} {try await oldShop.count<Thing>()}"
+}
+// Dates and codes of an old table are text here.
+api GET "/dates" (): [string] fails allow public {
+  let code = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
+  let day = "2026-02-28"
+  try await oldShop.run(sql"insert into things (title, price, made, day, code) values ({"dated"}, {decimal(1)}, {"2026-02-28 23:59:58"}, {day}, {code})")
+  try await oldShop.run(sql"update things set made = {"2026-02-28 23:59:58"} where day = {day} and code = {code}")
+  let found = try await oldShop.all<Thing>(sql"select * from things where day = {day} or id = 1 order by id")
+  let joined = try await oldShop.all<Joined>(sql"select concat({"a"}, {": "}, {"b"}) as text")
+  var lines = found.map((x) => "{x.made}|{x.day ?? "-"}|{x.code ?? "-"}|{x.price}|{joined[0].text}")
+  await oldShop.run(sql"update things set made = {"no date"} where id = 1") catch err { lines.add("{err.kind}: {err.message}") }
+  try await oldShop.run(sql"delete from things where title = {"dated"}")
+  return lines
+}
+api GET "/count" (): int fails allow public { return try await oldShop.count<Thing>() + try await db.count<Note>() }

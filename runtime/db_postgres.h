@@ -76,6 +76,7 @@ static bool an_pg_error(an_db *db, an_wire_view *v, an_db_error *e) {
     {"22001", AN_DB_REFUSED}, {"40001", AN_DB_BUSY}, {"40P01", AN_DB_BUSY}, {"55P03", AN_DB_BUSY}};
   for (size_t i = 0; i < sizeof known / sizeof *known; i++)
     if (!strcmp(code, known[i].code)) return an_db_fail_known(e, known[i].kind);
+  if (!strcmp(code, "3D000")) return an_db_fail(e, AN_DB_LOST, "Could not connect to PostgreSQL: this database does not exist. Make it first, for example in pgAdmin"); // comes after signing in
   // Class 22 messages repeat the value, which can be private.
   if (!strncmp(code, "22", 2)) return an_db_fail(e, AN_DB_FAILED, "PostgreSQL could not use one of the values (error %s)", code);
   return an_db_fail(e, AN_DB_FAILED, "PostgreSQL: %s (error %s)", message, *code ? code : "unknown");
@@ -182,6 +183,43 @@ static bool an_pg_exec(an_db *db, const char *sql, an_db_error *e) {
   return true;
 }
 
+// Text can also go into a column of another type, such as a date or a uuid of an old table. PostgreSQL finds that type by itself
+// when we do not name one. This is only safe where a column stands beside the value: `x = $1`, and the values of an `insert`.
+// In other places, such as concat($1), it could not find any type.
+static bool an_pg_is_word(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c & 0x80) || c == '_' || c == '$'; }
+static void an_pg_beside_column(const char *p, int count, bool *beside) {
+  bool in_values = false;
+  int depth = 0;
+  char before = 0; // the last sign, without spaces
+  while (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') p++;
+  bool is_insert = !_strnicmp(p, "insert", 6);
+  for (; *p; p++) {
+    if (*p == '\'' || *p == '"') { // text and names
+      char quote = *p++;
+      while (*p && *p != quote) p++;
+      if (!*p) return;
+      before = quote;
+    } else if (*p == '$' && p[1] >= '1' && p[1] <= '9') {
+      char *end;
+      long n = strtol(p + 1, &end, 10);
+      const char *next = end;
+      while (*next == ' ' || *next == '\n' || *next == '\r' || *next == '\t') next++;
+      bool is_whole = !*next || *next == ',' || *next == ')' || an_pg_is_word(*next); // not a part of a calculation
+      if (n <= count && is_whole) beside[n - 1] = before == '=' || before == '<' || before == '>' || (in_values && depth == 1 && (before == '(' || before == ','));
+      p = end - 1;
+      before = '$';
+    } else if (an_pg_is_word(*p)) {
+      const char *from = p;
+      while (an_pg_is_word(p[1])) p++;
+      if (is_insert && !depth) in_values = p - from == 5 && !_strnicmp(from, "values", 6);
+      before = 'a';
+    } else if (*p != ' ' && *p != '\n' && *p != '\r' && *p != '\t') {
+      depth += (*p == '(') - (*p == ')');
+      before = *p;
+    }
+  }
+}
+
 static bool an_pg_query(an_db *db, const an_str *sql, int count, const an_db_value *values, an_db_rows *rows, int64_t *changed, int64_t *new_id, an_db_error *e) {
   (void)new_id; // an_db_insert uses `returning`
   static const unsigned types[] = {[AN_DB_NULL] = 0 /* the server works it out */, [AN_DB_BOOL] = 16, [AN_DB_INT] = 20, [AN_DB_FLOAT] = 701, [AN_DB_DECIMAL] = 1700, [AN_DB_TEXT] = 25, [AN_DB_BYTES] = 17};
@@ -189,17 +227,20 @@ static bool an_pg_query(an_db *db, const an_str *sql, int count, const an_db_val
   an_wire_bytes *b = &p->out;
   if (count > AN_PG_VALUES) return an_db_fail(e, AN_DB_BAD_USE, "One command can have at most %d values", AN_PG_VALUES);
 
+  bool *beside = an_db_zeroed((size_t)count + 1, sizeof *beside);
+  an_pg_beside_column(sql->data, count, beside);
   an_pg_begin(p, 'P'); // the command, without a name
   an_wire_low(b, 0, 1);
   an_wire_text0(b, sql->data);
   an_wire_high(b, (uint64_t)count, 2);
-  for (int i = 0; i < count; i++) an_wire_high(b, types[values[i].type], 4);
+  for (int i = 0; i < count; i++) an_wire_high(b, values[i].type == AN_DB_TEXT && beside[i] ? 0 : types[values[i].type], 4);
   an_pg_end(p);
 
   an_pg_begin(p, 'B'); // the values. Text and bytes go as they are, with a length; the others as text
   an_wire_low(b, 0, 2);
   an_wire_high(b, (uint64_t)count, 2);
-  for (int i = 0; i < count; i++) an_wire_high(b, an_db_has_text(&values[i]), 2);
+  for (int i = 0; i < count; i++) an_wire_high(b, an_db_has_text(&values[i]) && !(values[i].type == AN_DB_TEXT && beside[i]), 2); // 1: bytes as they are. 0: text, for a type that we do not know
+  free(beside);
   an_wire_high(b, (uint64_t)count, 2);
   for (int i = 0; i < count; i++) {
     const an_db_value *v = &values[i];

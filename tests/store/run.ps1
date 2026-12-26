@@ -4,7 +4,9 @@ Set-Location "$PSScriptRoot\..\.."
 Remove-Item build\store -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force build\store | Out-Null
 $script:bad = 0; $script:count = 0
-$env:DATABASE_URL = 'sqlite:build/store/app.db'; $env:ASAAN_CHECK_MEMORY = '1'
+# A real server instead of SQLite: tests\servers\test.mjs sets its address, and makes the databases.
+function Get-Base([string]$name) { if ($env:ASAAN_TEST_SERVER) { "$env:ASAAN_TEST_SERVER/store_$name" } else { "sqlite:build/store/$name.db" } }
+$env:DATABASE_URL = Get-Base 'app'; $env:ASAAN_CHECK_MEMORY = '1'
 function Save([string]$name, [string]$code) { [IO.File]::WriteAllText("$PWD\build\store\$name.an", $code) }
 function Run([string]$name, [string]$code, [string]$want) {
   $script:count++; $name = $name.Replace(' ', '-')
@@ -32,7 +34,7 @@ Run 'ids are not used again' ((Notes "  personId: int`n  text: string`n  old: in
 Run 'no value' ((Notes "  personId: int`n  text: string`n  old: int = 7`n  price: decimal = 2.5`n  size: int" '  personId: references people') + $list) 'has rows, but they have no value for the new column `size`'
 Run 'lost field' ((Notes "  personId: int`n  text: string`n  old: int = 7" '  personId: references people') + $list) 'has the column `price`, but the class has no such field. Nothing was deleted[\s\S]*price: removed'
 Run 'other type' ((Notes "  personId: int`n  text: int`n  old: int = 7`n  price: decimal = 2.5" '  personId: references people') + $list) 'column `text` of table `notes` has another type now'
-Run 'other type in decimal' ((Notes "  personId: int`n  text: decimal`n  old: int = 7`n  price: decimal = 2.5" '  personId: references people') + $list) 'was a `string` before'
+Run 'other type in decimal' ((Notes "  personId: int`n  text: decimal`n  old: int = 7`n  price: decimal = 2.5" '  personId: references people') + $list) 'was a `string` before|has another type now'
 Run 'too long' ((Notes "  personId: int`n  text: string`n  old: int = 7`n  price: decimal = 2.5" "  personId: references people`n  text: max 3") + $list) 'do not fit the new rules of its class, so nothing was changed'
 Run 'wrong reference' ((Notes "  personId: int`n  text: string`n  old: int = 7`n  price: decimal = 2.5" "  personId: references people`n  old: references people") + $list) 'point to missing rows, so nothing was changed'
 Run 'not unique' ((Notes "  personId: int`n  text: string`n  old: int = 7`n  price: decimal = 2.5" "  personId: references people`n  unique(personId, old)") + $list) 'already has rows with the same values'
@@ -47,27 +49,45 @@ Run 'change of another type' ($body + $list) 'another type'
 $body = Notes "  personId: int`n  body: string`n  price: decimal = 2.5" "  personId: references people"
 Run 'changes' ($body + $changes.Replace('price * 2', "{decimal(9)}") + $list) '"body":"note 1!3","price":"9"'
 Run 'changes only once' ($body + $changes.Replace('price * 2', "{decimal(9)}") + $list) '"body":"note 1!3","price":"9"'
-Run 'a change that fails' ($body + "change `"3 good`" { try await db.run(sql`"update notes set body = 'x' where 1 = 1`") }`nchange `"4 bad`" {`n  try await db.run(sql`"update missing set a = 1 where 1 = 1`")`n}`n" + $list) 'The change "4 bad" did not work: SQLite: no such table: missing'
-Run 'the good one was undone too' ($body + $list) '"body":"note 1!3"'
+Run 'a change that fails' ($body + "change `"3 good`" { try await db.run(sql`"update notes set body = 'x' where 1 = 1`") }`nchange `"4 bad`" {`n  try await db.run(sql`"update notes set price = 1 where 1 = 1`")`n  try await db.run(sql`"update missing set a = 1 where 1 = 1`")`n}`n" + $list) 'The change "4 bad" did not work: (SQLite: no such table: missing|PostgreSQL: relation "missing" does not exist|MySQL: Table .*missing. doesn.t exist)'
+# In MySQL every step is saved alone, so the good one stays. The bad one leaves nothing behind.
+$my = $env:ASAAN_TEST_SERVER -like 'mysql*'
+Run 'the good one was undone too' ($body + $list) $(if ($my) { '"body":"x","price":"9"' } else { '"body":"note 1!3","price":"9"' })
+if ($my) { Run 'back again' ($body + "change `"5 back`" {`n  try await db.run(sql`"update notes set body = {`"note 1!3`"} where id = 1`")`n}`n" + $list) '"body":"note 1!3"' }
 Run 'a change that waits' ($body + "async fn touch() fails {`n  await sleep(5)`n  try await db.run(sql`"update notes set body = body where 1 = 1`")`n}`nchange `"4 waits`" {`n  try await all(touch(), touch())`n  print(`"waited`")`n}`n" + $list) 'waited[\s\S]*"body":"note 1!3"'
 # A new database is made in its last form, so changes are skipped.
-$env:DATABASE_URL = 'sqlite:build/store/new.db'
+$env:DATABASE_URL = Get-Base 'new'
 Run 'new database' ($body + $changes + (& $main '  print("new {try await db.count<Note>()}")')) '^new 0'
 # A copy while the program works. It never overwrites.
-$env:DATABASE_URL = 'sqlite:build/store/app.db'
+$env:DATABASE_URL = Get-Base 'app'
+if (-not $env:ASAAN_TEST_SERVER) { # only a file can be copied
 Run 'backup' ($body + (& $main "  try await db.backup(`"build/store/copy.db`")`n  print(`"copied`")`n  try await db.backup(`"build/store/copy.db`")")) '^copied\s+The file for the backup already exists'
 $env:DATABASE_URL = 'sqlite:build/store/copy.db'
 Run 'the copy works' ($body + $list) '"body":"note 1!3"'
+}
 
 # A time was milliseconds in an `int` before. A new field with `now` is filled for old rows.
-$env:DATABASE_URL = 'sqlite:build/store/time.db'
+$env:DATABASE_URL = Get-Base 'time'
 $day = { param($type, $more) "class Day {`n  id: int`n  at: $type`n$more`n}`ntable days of Day {`n  id: auto`n  at: now`n$(if ($more) { '  madeAt: now' })`n}`n" }
 Run 'int with now' ((& $day int '') + (& $main '  try await db.insert<Day>(at: 1767225600000)  print("saved")'.Replace('  print', "`n  print"))) '^saved'
 Run 'int becomes time' ((& $day time '  madeAt: time') + (& $main '  for d in try await db.all<Day>() { print("{d.at.year()} {d.madeAt > d.at} {json.text(d.at)}") }')) '^2026 true "2026-01-01T00:00:00'
 Run 'time becomes text' ((& $day string '') + (& $main '  print("no")')) 'has another type now'
 
+# New rules for old columns: they really work, and go away again.
+$env:DATABASE_URL = Get-Base 'rules'
+$add = { param($text, $id) "  await db.insert<Note>(personId: $id, text: $text) catch err { print(err.kind) }" }
+$long = '"x".repeat(900)'
+Run 'no rules' ((Notes "  personId: int`n  text: string" '') + (& $main "  try await db.insert<Person>(name: `"Ali`")`n$(& $add '"a"' 1)`n$(& $add '"b"' 1)`n  print(`"{try await db.count<Note>()}`")")) '^2\s*$'
+Run 'three new rules' ((Notes "  personId: int`n  text: string" "  personId: references people`n  text: unique, max 5") + (& $main "$(& $add '"a"' 1)`n$(& $add '"c"' 77)`n  await db.run(sql`"update notes set text = {`"123456`"} where id = 1`") catch err { print(err.kind) }`n  print(`"{try await db.count<Note>()}`")")) '^duplicate\s+reference\s+refused\s+2\s*$'
+Run 'the same rules again' ((Notes "  personId: int`n  text: string" "  personId: references people`n  text: unique, max 5") + (& $main "$(& $add '"a"' 1)")) '^duplicate\s*$'
+Run 'a longer max' ((Notes "  personId: int`n  text: string" "  personId: references people`n  text: unique, max 700") + (& $main "$(& $add '"123456"' 1)`n$(& $add '"a"' 1)")) '^duplicate\s*$'
+Run 'a max above 768' ((Notes "  personId: int`n  text: string" "  personId: references people`n  text: max 800") + (& $main "$(& $add '"a"' 1)`n  print(`"{try await db.count<Note>()}`")")) '^4\s*$'
+Run 'an even longer max' ((Notes "  personId: int`n  text: string" "  personId: references people`n  text: max 1000") + (& $main "$(& $add $long 1)`n  print(`"{try await db.count<Note>()}`")")) '^5\s*$'
+Run 'no rules any more' ((Notes "  personId: int`n  text: string" '') + (& $main "$(& $add '"x".repeat(5000)' 77)`n$(& $add '"a"' 1)`n  print(`"{try await db.count<Note>()}`")")) '^7\s*$'
+Run 'rows that do not fit unique' ((Notes "  personId: int`n  text: string" '  personId: unique') + $list) 'same values|already exists'
+
 # Four programs start at the same time on an old database. The change runs once, and every row is there.
-$env:DATABASE_URL = 'sqlite:build/store/copy.db'
+$env:DATABASE_URL = if ($env:ASAAN_TEST_SERVER) { Get-Base 'app' } else { 'sqlite:build/store/copy.db' }
 Save 'race' ((Notes "  personId: int`n  body: string`n  price: decimal = 2.5`n  extra: int = 3" "  personId: references people") + "change `"5 once`" { try await db.run(sql`"update notes set body = body || '+' where 1 = 1`") }`n" + (& $main '  for i in 1..50 { try await db.transaction { try await db.insert<Person>(name: "p{i}") } }'))
 cmd /c 'build\asaan.exe build build\store\race.an 2>&1' | Out-Null
 $exe = Get-ChildItem . -Recurse -Filter race.exe | Select-Object -First 1
@@ -80,7 +100,7 @@ Run 'after the race' ((Notes "  personId: int`n  body: string`n  price: decimal 
 if ($exe) { Remove-Item $exe.FullName }
 "$($script:count - $script:bad) of $script:count store tests passed"
 Remove-Item env:DATABASE_URL, env:ASAAN_CHECK_MEMORY
-foreach ($part in 'owner', 'together', 'databases') {
+foreach ($part in 'owner', 'together', 'databases' | Where-Object { -not $env:ASAAN_TEST_SERVER -or $_ -ne 'databases' }) { # databases.ps1 needs files
   powershell -NoProfile -ExecutionPolicy Bypass -File "tests\store\$part.ps1"
   if ($LASTEXITCODE) { $script:bad++ }
 }

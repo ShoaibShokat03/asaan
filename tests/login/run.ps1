@@ -18,7 +18,7 @@ function Visit([string]$name, [string]$who, [string[]]$arguments, [string]$want,
 function Post([string]$path, [string[]]$fields) { @('-H', "Origin: $site") + @($fields | ForEach-Object { '--data-urlencode'; $_ }) + "$site$path" }
 function Get-Cookie([string]$who) { (Get-Content "build\login\$who.txt" | Where-Object { $_ -match '__Host-asaan-session\t(\S+)' } | ForEach-Object { $Matches[1] }) }
 function Start-Site([string]$file, [string]$name) {
-  $env:DATABASE_URL = "sqlite:build/login/$name.db"
+  $env:DATABASE_URL = if ($env:ASAAN_TEST_SERVER) { "$env:ASAAN_TEST_SERVER/login_$name" } else { "sqlite:build/login/$name.db" }
   $script:server = Start-Process build\asaan.exe "run $file" -PassThru -NoNewWindow -RedirectStandardOutput "build\login\$name.out" -RedirectStandardError "build\login\$name.err"
   $null = $server.Handle
   for ($i = 0; $i -lt 300 -and -not $server.HasExited -and -not (Select-String -Quiet 'ready' "build\login\$name.out"); $i++) { Start-Sleep -Milliseconds 100 }
@@ -30,7 +30,7 @@ function Stop-Site([string]$name) {
   $log = [IO.File]::ReadAllText("$PWD\build\login\$name.err")
   Check "memory and log $name" ($server.ExitCode -eq 0 -and $log -eq '') $log
 }
-$env:PORT = "$port"; $env:ASAAN_CHECK_MEMORY = '1'; $env:DATABASE_URL = 'sqlite:build/login/test.db'
+$env:PORT = "$port"; $env:ASAAN_CHECK_MEMORY = '1'; $env:DATABASE_URL = if ($env:ASAAN_TEST_SERVER) { "$env:ASAAN_TEST_SERVER/login_test" } else { 'sqlite:build/login/test.db' }
 $text = (cmd /c "build\asaan.exe test tests\login\site.an 2>&1" | Out-String)
 Check 'asaan test' ($LASTEXITCODE -eq 0 -and $text -match '1 passed, 0 failed') $text
 $text = (cmd /c "build\asaan.exe test tests\login\docs.an 2>&1" | Out-String)
@@ -150,8 +150,10 @@ if (-not $server.HasExited) {
   Visit 'other accounts still work' ali (Post '/login' 'email=ali@x.pk', 'password=better horse 10') '303'
   Visit 'boss is still signed in' boss @("$site/api/me") 'boss@x.pk'
   Stop-Site 'site'
-  $db = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$PWD\build\login\site.db"))
-  Check 'no password or cookie in the database' (-not ($db.Contains('horse') -or $db.Contains((Get-Cookie boss)))) ''
+  if (-not $env:ASAAN_TEST_SERVER) {
+    $db = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$PWD\build\login\site.db"))
+    Check 'no password or cookie in the database' (-not ($db.Contains('horse') -or $db.Contains((Get-Cookie boss)))) ''
+  }
 }
 
 $env:ADMIN = 'ali@x.pk'

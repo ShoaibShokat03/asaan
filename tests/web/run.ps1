@@ -4,7 +4,7 @@ Set-Location "$PSScriptRoot\..\.."
 Remove-Item build\web -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force build\web | Out-Null
 $flags = '-std=gnu11 -O1 -Wall -Wextra -Wshadow -Wno-unused-function -Wno-missing-field-initializers -fsanitize=undefined -fsanitize-trap=undefined'
-$src = (Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c, learn.c | ForEach-Object { "src\$($_.Name)" }) -join ' '
+$src = (Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c, learn.c, learn_server.c | ForEach-Object { "src\$($_.Name)" }) -join ' '
 $out = cmd /c "gcc $flags -o build\web\html.exe tests\web\html.c $src 2>&1 && gcc $flags -o build\web\site.exe tests\web\site.c -lws2_32 -lbcrypt 2>&1"
 if ($LASTEXITCODE -or $out) { $out | Select-Object -First 40; 'FAIL web: warnings or errors'; exit 1 }
 & .\build\web\html.exe; if ($LASTEXITCODE) { exit 1 }

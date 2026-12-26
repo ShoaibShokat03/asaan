@@ -1,0 +1,119 @@
+// Every kind of value, and every promise of the guide. The answer must be the same in every database: see test.mjs.
+enum Color {
+  red
+  green
+  blue
+}
+class Size {
+  width: int
+  label: string
+}
+class Person {
+  id: int
+  name: string
+  email: string?
+}
+table people of Person {
+  id: auto
+  name: max 50
+  email: unique, max 200
+}
+class Item {
+  id: int
+  personId: int
+  title: string
+  long: string = ""
+  count: int = 0
+  price: decimal = 0
+  weight: float = 0
+  isOpen: bool = false
+  at: time?
+  color: Color = Color.red
+  tags: [string] = []
+  sizes: {string: int} = {}
+  size: Size?
+  notNeeded: int?
+  createdAt: time
+}
+table items of Item {
+  id: auto
+  personId: references people
+  title: max 100, index
+  createdAt: now
+  unique(personId, title)
+}
+class CityCount {
+  title: string
+  count: int
+}
+
+async fn show(id: int) fails {
+  let item = try await db.one<Item>(id)
+  if item == null {
+    print("nothing")
+    return
+  }
+  print("{item.title}|{item.long.length}|{item.count}|{item.price}|{item.weight}|{item.isOpen}|{json.text(item.at)}|{item.color}|{json.text(item.tags)}|{json.text(item.sizes)}|{json.text(item.size)}|{item.notNeeded ?? -1}")
+}
+
+async fn values() fails {
+  let ali = try await db.insert<Person>(name: "علی 😀", email: "ali@example.com")
+  let noMail = try await db.insert<Person>(name: "O'Neil \\ \" ; -- %_ {ali.id}")
+  try await db.insert<Person>(name: "no mail too")
+  for person in try await db.all<Person>() { print("{person.id} {person.name} {person.email ?? "-"}") }
+  let one = try await db.insert<Item>(personId: ali.id, title: "دودھ 🥛", long: "x".repeat(200000), count: 9007199254740991, price: 12345678901234.123456, weight: 0.1,
+    isOpen: true, at: try time.parse("2026-02-28T23:59:59.987Z"), color: Color.blue, tags: ["a", "ب", "'\"\\"], sizes: {"x": 1, "ز": 2}, size: Size(3, "wide \\ \"q\""), notNeeded: 5)
+  let two = try await db.insert<Item>(personId: noMail.id, title: "", count: -9007199254740991, price: -0.000001, weight: -0.00000000015)
+  try await show(one.id)
+  try await show(two.id)
+  print(one.createdAt.secondsUntil(time.now()) < 60)
+  print("{try await db.update<Item>(one.id, price: 0.5, at: null, isOpen: false)} {try await db.update<Item>(one.id, price: 0.5)} {try await db.update<Item>(999, price: 1)}")
+  try await show(one.id)
+  print("{try await db.sum<Item>("price")} {try await db.sum<Item>("count")} {try await db.count<Item>(sql"at is null")} {try await db.sum<Item>("price", sql"id = {999}")}")
+}
+async fn moreThanOne(id: int) fails {
+  let _one = try await db.one<Item>(sql"select * from items where person_id = {id}")
+}
+async fn questions() fails {
+  let person = try await db.insert<Person>(name: "Sara")
+  for i in 1..25 { try await db.insert<Item>(personId: person.id, title: "Row {i}", count: i % 5, price: decimal(i) / 4, isOpen: i % 2 == 0) }
+  let like = "%row 1%"
+  print(try await db.count<Item>(sql"lower(title) like {like}"))
+  let page = try await db.all<Item>(sql"select * from items where person_id = {person.id}", sort: "-price", sortable: ["price", "title"], page: 2, size: 4)
+  print(page.map((x) => x.title))
+  for row in try await db.all<CityCount>(sql"select case when is_open = {true} then 'open' else 'shut' end as title, count(*) as count from items where person_id = {person.id} group by is_open order by title") { print("{row.title} {row.count}") }
+  print((try await db.all<Item>(sql"select i.* from items i join people p on p.id = i.person_id where p.name = {"Sara"} and i.count in {[1, 2]} order by i.id limit 3")).map((x) => x.title))
+  print("{try await db.delete<Item>(sql"count = {4} and person_id = {person.id}")} {try await db.delete<Item>(99999)}")
+  await moreThanOne(person.id) catch err { print(err.message) }
+}
+async fn mistakes() fails {
+  await db.insert<Person>(name: "x", email: "ali@example.com") catch err { print("{err.kind}: {err.message}") }
+  await db.insert<Item>(personId: 77777, title: "x") catch err { print("{err.kind}: {err.message}") }
+  await db.delete<Person>(1) catch err { print("{err.kind}: {err.message}") }
+  await db.insert<Person>(name: "ب".repeat(51)) catch err { print("{err.kind}: {err.message}") }
+  await db.run(sql"update people set name = {"ب".repeat(51)} where id = 1") catch err { print("{err.kind}: {err.message}") }
+  await db.run(sql"update people set name = null where id = 1") catch err { print("{err.kind}: {err.message}") }
+  await db.run(sql"update \"nowhere\" set a = 1 where id = 1") catch err { print(err.kind) }
+  await db.transaction {
+    try await db.insert<Person>(name: "in the block")
+    print(try await db.count<Person>(sql"name = 'in the block'"))
+    fail "stop"
+  } catch err { print("{err.message} {try await db.count<Person>(sql"name = 'in the block'")}") }
+  await db.transaction {
+    try await db.insert<Person>(name: "in the block")
+    await db.insert<Person>(name: "x", email: "ali@example.com") catch err { print(err.kind) }
+    try await db.insert<Person>(name: "in the block")
+  } catch err { print("{err.message} {try await db.count<Person>(sql"name = 'in the block'")}") }
+}
+async fn plusOne() fails {
+  try await db.transaction { try await db.run(sql"update items set count = count + 1 where id = 1") }
+}
+async fn together() fails {
+  try await db.update<Item>(1, count: 0)
+  try await all(plusOne(), plusOne(), plusOne(), plusOne(), plusOne(), plusOne(), plusOne(), plusOne(), plusOne(), plusOne())
+  print((try await db.one<Item>(1))?.count ?? -1)
+}
+try await values()
+try await questions()
+try await mistakes()
+try await together()

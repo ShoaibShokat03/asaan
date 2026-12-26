@@ -46,6 +46,6 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   accounts_text samples\12-private-notes.an ^
   package_text templates\package.an ^
   program_text templates\program.an || exit /b 1
-gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c -lshell32 || exit /b 1
+gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c -lshell32 -lws2_32 || exit /b 1
 echo Built build\asaan.exe
 exit /b 0

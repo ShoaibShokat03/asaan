@@ -64,16 +64,18 @@ function search() {
     a.textContent = text
     if (!i) a.className = 'on'
     if (page) a.append(Object.assign(document.createElement('small'), { textContent: page }))
-    a.onclick = () => found.hidden = true
+    a.onclick = () => { found.hidden = true; finding(false) }
     return a
   }))
   if (!list.length) found.append(Object.assign(document.createElement('p'), { textContent: 'Nothing found. Try one other word.' }))
   found.hidden = !asked.length
 }
 input.oninput = input.onfocus = search
+const finding = on => { root.classList.toggle('finding', on); if (on) { pages(false); input.focus() } } // on a phone
+$('.look').onclick = () => finding(true)
 input.onkeydown = e => {
   const links = all('a', found)
-  if (e.key === 'Escape') { found.hidden = true; input.blur() }
+  if (e.key === 'Escape') { found.hidden = true; finding(false); input.blur() }
   else if (e.key === 'Enter' && links[chosen]) links[chosen].click()
   else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && links.length) {
     e.preventDefault()
@@ -83,13 +85,34 @@ input.onkeydown = e => {
     links[chosen].scrollIntoView({ block: 'nearest' })
   }
 }
-document.addEventListener('click', e => { if (!e.target.closest('.find')) found.hidden = true })
-document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.closest('input, textarea')) { e.preventDefault(); input.focus() } })
+document.addEventListener('click', e => { if (!e.target.closest('.find, .look')) { found.hidden = true; finding(false) } })
+document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.closest('input, textarea')) { e.preventDefault(); finding(true) } })
 
-const side = $('.side')
+const side = $('.side'), menu = $('.menu')
+function pages(open) { // the list of pages, on a small screen
+  if (!menu || open === root.classList.contains('pages-open')) return
+  root.classList.toggle('pages-open', open)
+  menu.setAttribute('aria-expanded', open)
+  if (!open) return
+  show_now()
+  ;($('[aria-current]', side) ?? $('a', side)).focus({ preventScroll: true })
+}
+function show_now() { // the page that is open, in the middle of the list
+  const now = $('[aria-current]', side)
+  if (now) side.scrollTop += now.getBoundingClientRect().top - side.getBoundingClientRect().top - side.clientHeight / 2
+}
 if (side) {
-  if (matchMedia('(max-width: 760px)').matches) side.open = false
-  else { const now = $('[aria-current]', side); if (now) side.scrollTop = now.offsetTop - side.clientHeight / 2 }
+  show_now()
+  menu.onclick = () => pages(!root.classList.contains('pages-open'))
+  $('.shade').onclick = () => pages(false)
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('pages-open')) { pages(false); menu.focus() } })
+  matchMedia('(max-width: 899px)').onchange = () => pages(false)
+}
+const list = $('.inside'), narrow = matchMedia('(max-width: 1179px)')
+if (list) {
+  narrow.onchange = () => list.open = !narrow.matches
+  $('summary', list).onclick = e => { if (!narrow.matches) e.preventDefault() } // always open beside the text
+  list.addEventListener('click', e => { if (narrow.matches && e.target.closest('a')) list.open = false })
 }
 const inside = all('.inside a')
 if (inside.length) {
