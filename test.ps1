@@ -117,6 +117,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\learn\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\data-page\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
 } else { 'skip  live tests and guide: Node.js is not installed' }
 
 powershell -NoProfile -ExecutionPolicy Bypass -File installer\test-kept-runtime.ps1

@@ -253,6 +253,7 @@ static void describe_table(const Table *t) {
     if (f->is_index) EMIT(", .index = true");
     if (f->was) EMIT(", .was = \"%s\"", column_name(f->was));
     if (t->class->fields[i]->fallback) EMIT(", .fallback = fill%d_%d", t->id, i);
+    if (is_db_page) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
     if (f->references) {
       const Table *other = NULL;
       for (int k = 0; k < program->table_count; k++)

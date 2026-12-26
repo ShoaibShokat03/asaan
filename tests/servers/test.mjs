@@ -1,7 +1,7 @@
 // Tests the databases on a real MySQL, MariaDB or PostgreSQL server. It starts the server itself, from a folder, and only for this PC.
-//   node tests/servers/test.mjs mysql build/servers/mysql       (or: mariadb, postgres). Add `login` for the long test of logins too.
+//   node tests/servers/test.mjs mysql build/servers/mysql       (or: mariadb, postgres). Add `login` for the long test of logins too, or `page` for only the page of `asaan db`, or `store` for only the last part.
 // The folder is the unpacked ZIP file of the maker. build\asaan.exe and build\db\live.exe (tests\db\run.ps1) must be there.
-import { spawn, spawnSync } from 'child_process'; import fs from 'fs'; import path from 'path'
+import { spawn, spawnSync } from 'child_process'; import fs from 'fs'; import path from 'path'; import { pageOnServer } from '../data-page/servers.mjs'
 const [kind, folder, more] = process.argv.slice(2), root = path.resolve(import.meta.dirname, '..', '..'); process.chdir(root)
 if (!['mysql', 'mariadb', 'postgres'].includes(kind) || !fs.existsSync(folder ?? '')) { console.log('Use it like: node tests/servers/test.mjs mysql folder-of-the-server'); process.exit(2) }
 const bin = path.resolve(folder, 'bin'), work = path.resolve('build', `server-${kind}`), data = path.join(work, 'data'), pg = kind === 'postgres', maria = kind === 'mariadb'
@@ -10,7 +10,7 @@ fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursiv
 let bad = 0, count = 0, server
 const sleep = ms => new Promise(r => setTimeout(r, ms)), start = Date.now()
 const check = (name, ok, got = '') => { count++; if (ok) return console.log(`ok   ${kind}: ${name}`); bad++; console.log(`FAIL ${kind}: ${name}\n   ${String(typeof got === 'string' ? got : JSON.stringify(got)).slice(0, 1800)}`) }
-const run = (program, args, env = {}, options = {}) => { const r = spawnSync(program, args, { encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true, timeout: 400000, ...options }); return { code: r.status, text: ((r.stdout ?? '') + (r.stderr ?? '')).replaceAll('\r', '') + (r.error ?? '') } }
+const run = (program, args, env = {}, options = {}) => { const r = spawnSync(program, args, { encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true, timeout: 900000, ...options }); return { code: r.status, text: ((r.stdout ?? '') + (r.stderr ?? '')).replaceAll('\r', '') + (r.error ?? '') } }
 const exe = (...names) => names.map(n => path.join(bin, n + '.exe')).find(f => fs.existsSync(f)) ?? names[0]
 const address = (user, name, password = '') => `${scheme}://${user}${password && ':' + password}@127.0.0.1:${port}/${name}`
 
@@ -33,7 +33,7 @@ async function stopServer() {
   const done = new Promise(r => server.on('exit', r)); server.kill(); await done
 }
 
-const names = ['live', 'v_values', 'site', 'old', 'types', 'store_app', 'store_new', 'store_time', 'store_rules', 'owner_app', 'together_app', 'login_site', 'login_test', 'login_sample']
+const names = ['live', 'v_values', 'site', 'old', 'types', 'store_app', 'store_new', 'store_time', 'store_rules', 'owner_app', 'together_app', 'login_site', 'login_test', 'login_sample', 'page', 'page_old']
 async function all() {
   let r
   if (pg) { fs.writeFileSync(path.join(work, 'pw.txt'), pw); r = run(exe('initdb'), ['-D', data, '-U', 'root', '-A', 'scram-sha-256', `--pwfile=${path.join(work, 'pw.txt')}`, '-E', 'UTF8', '--locale=C']) }
@@ -43,6 +43,10 @@ async function all() {
   const ready = await startServer(); check('the server starts', ready, fs.readFileSync(path.join(work, 'server.txt'), 'utf8').slice(-1500)); if (!ready) return
   if (!pg) { r = sql(`alter user 'root'@'localhost' identified by '${pw}';`, ''); if (r.code) return check('the password', false, r.text) }
   r = sql(names.map(n => pg ? `create database ${n};` : `create database ${n} character set utf8mb4;`).join('\n')); check('the databases', r.code === 0, r.text)
+
+  const page = () => pageOnServer({ check, asaan, work, kind, sql, stopServer, startServer, env: { DATABASE_URL: address('root', 'page'), DATABASE_PASSWORD: pw, OLD_PAGE: address('root', 'page_old', pw) } })
+  if (more === 'page') return page()
+  if (more === 'store') return scripts()
 
   // Signing in, in every way that the server has.
   const hello = (user, password, name = 'types') => run(asaan, ['run', 'tests/servers/hello.an'], { DATABASE_URL: address(user, name), DATABASE_PASSWORD: password, ASAAN_CHECK_MEMORY: '1' }).text.trim()
@@ -67,6 +71,12 @@ async function all() {
   check('a second start finds nothing to change in the tables', /already exists, and it must be unique/.test(r.text) && !/column|was changed/.test(r.text), r.text)
 
   await website()
+  await page()
+  scripts()
+}
+
+function scripts() { // they share their output folders, so test only one server at a time
+  let r
   const env = { ASAAN_TEST_SERVER: address('root', '').slice(0, -1), DATABASE_PASSWORD: pw }
   for (const [name, file] of [['tables change with their classes, 50 visitors, owners', 'tests/store/run.ps1'], ...(more === 'login' ? [['logins', 'tests/login/run.ps1']] : [])]) {
     r = run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file], env); check(name, r.code === 0, r.text.split('\n').filter((l, i, a) => /FAIL|wanted|got|passed|failed/.test(l) || /got:/.test(a[i - 1] ?? '')).join('\n')); fs.writeFileSync(path.join(work, path.basename(path.dirname(file)) + '.txt'), r.text)

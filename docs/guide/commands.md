@@ -8,6 +8,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan learn` | Opens the guide and the tutorials in your browser. See [Learn](#learn) |
 | `asaan run hello.an` | Runs the program |
 | `asaan dev hello.an` | Runs it, and starts it again after every change. See [See each change at once](#see-each-change-at-once-dev) |
+| `asaan db site.an` | Shows the tables in your browser, to look at rows and change them. See [The database page](database-page.md) |
 | `asaan dev --https site.an` | The same for a website, with [`https`](https.md#try-it-at-home) |
 | `asaan new shop` | Makes a folder with a new website |
 | `asaan test hello.an` | Runs the [tests](tests.md) in it |

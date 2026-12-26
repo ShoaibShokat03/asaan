@@ -450,6 +450,8 @@ typedef struct {
   bool index;             // makes searching by this field fast
   const char *was;        // the old name of this column, or NULL
   an_db_value (*fallback)(void); // the value for old rows, or NULL. The caller releases its text
+  bool secret;                   // only filled in for `asaan db`, like the next one
+  const struct an_type *value;   // the type in the class
 } an_db_field;
 
 typedef struct {

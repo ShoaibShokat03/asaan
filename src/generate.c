@@ -2062,9 +2062,25 @@ static void start_program(bool is_test) {
       connect_values(program->databases[i].connect);
     }
   }
+  if (is_db_page) {
+    EMIT("an_desk_main();\nan_desk_run(");
+    c_string(out, source.path);
+    EMIT(", desk, %d, %s);\n", program->database_count + 1, db_page_edits ? "true" : "false");
+    return;
+  }
   if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", tables_in(0, false) || program->job_count || program->hook_count ? "tables" : "NULL", tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_login) start_login();
+}
+
+bool is_db_page, db_page_edits; // set by main.c
+
+// The databases and their tables, for `asaan db`.
+static void desk_list(void) {
+  int own = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
+  EMIT("static const an_desk_base desk[] = {{&an_db_main, \"db\", %s, %d}, ", own ? "tables" : "NULL", own);
+  for (int i = 0; i < program->database_count; i++) EMIT("{&an_base%d, \"%s\", tables%d, %d}, ", i + 1, program->databases[i].name, i + 1, tables_in(i + 1, false));
+  EMIT("};\n");
 }
 
 static void end_program(void) {
@@ -2457,11 +2473,12 @@ void generate(Program *p, Mode mode, Buf *result) {
   }
   for (int i = 0; i < p->database_count; i++) {
     EMIT("static an_database an_base%d = {.head = {.count = -1}, .name = \"%s\", .most = 1};\n", i + 1, p->databases[i].name);
-    if (mode != MODE_TEST) continue;
+    if (mode != MODE_TEST && !is_db_page) continue;
     EMIT("static const an_db_table *const tables%d[] = {", i + 1);
-    for (int k = 0; k < p->table_count; k++) if (!p->tables[k]->base || p->tables[k]->base == i + 1) EMIT("&table%d, ", p->tables[k]->id);
+    for (int k = 0; k < p->table_count; k++) if ((!p->tables[k]->base && !is_db_page) || p->tables[k]->base == i + 1) EMIT("&table%d, ", p->tables[k]->id);
     EMIT("NULL};\n");
   }
+  if (is_db_page) desk_list();
   out = &body;
 
   for (int i = 0; i < p->class_count; i++) if (p->classes[i]->from_json) buf_format(&structs, "static bool missing%d(void *object, int field);\n", p->classes[i]->id);

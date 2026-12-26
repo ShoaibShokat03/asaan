@@ -1,5 +1,9 @@
 # What is new
 
+## Asaan 0.8.4
+
+- [`asaan db site.an`](database-page.md) opens the tables of your program in the browser: look, search, change rows, write SQL, and export or import CSV files for Excel.
+
 ## Asaan 0.8.3
 
 - [`asaan learn`](commands.md#learn) is now a website at `http://localhost:27226`. It fits phones, tablets and big screens: the list of pages is behind a button on a small screen, and "On this page" is always there.

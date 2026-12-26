@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[]; // made by tools/embed.c
+extern const char runtime_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], pdf_text[], process_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -490,16 +490,35 @@ const char *new_temp_folder(void) {
   stop("Cannot make a temporary folder in ", base);
 }
 
+// A file of the runtime as C text.
+static void c_text(Buf *b, const char *text) {
+  buf_text(b, "\"");
+  for (const char *s = text; *s; s++) {
+    if (*s == '\n') buf_text(b, "\\n");
+    else if (*s == '"' || *s == '\\') buf_format(b, "\\%c", *s);
+    else if (*s != '\r') buf_add(b, s, 1);
+  }
+  buf_text(b, "\"");
+}
+
 // runtime/dev.js as C text, for runtime/dev.h.
 static const char *dev_script(void) {
   Buf b = {0};
-  buf_text(&b, "#define AN_DEV 1\n#define AN_DEV_SCRIPT \"");
-  for (const char *s = dev_js; *s; s++) {
-    if (*s == '\n') buf_text(&b, "\\n");
-    else if (*s == '"' || *s == '\\') buf_format(&b, "\\%c", *s);
-    else if (*s != '\r') buf_add(&b, s, 1);
-  }
-  buf_text(&b, "\"\n");
+  buf_text(&b, "#define AN_DEV 1\n#define AN_DEV_SCRIPT ");
+  c_text(&b, dev_js);
+  buf_text(&b, "\n");
+  return b.data;
+}
+
+static const char *db_page_files(void) {
+  Buf b = {0};
+  buf_text(&b, "#define AN_DESK_HTML ");
+  c_text(&b, db_page_html);
+  buf_text(&b, "\nstatic const char an_desk_css[] = ");
+  c_text(&b, db_page_css);
+  buf_text(&b, ";\nstatic const char an_desk_js[] = ");
+  c_text(&b, db_page_js);
+  buf_text(&b, ";\n");
   return b.data;
 }
 
@@ -507,6 +526,7 @@ static const char *dev_script(void) {
 static int runtime_parts(const char **parts) {
   int n = 0;
   if (is_dev) parts[n++] = dev_script(); // so the runtime of `asaan dev` is kept apart from the normal one
+  if (is_db_page) parts[n++] = "#define AN_DB_PAGE 1\n#define AN_DB_MAX_RESULT (128 << 20)\n"; // never in another program
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
   parts[n++] = runtime_text;
   if (uses_library) parts[n++] = library_text;
@@ -527,6 +547,7 @@ static int runtime_parts(const char **parts) {
   if (uses_pdf) parts[n++] = pdf_text;
   if (uses_run) parts[n++] = process_text;
   if (uses_c) parts[n++] = c_library_text;
+  if (is_db_page) parts[n++] = db_page_files(), parts[n++] = db_page_text;
   return n;
 }
 
@@ -666,7 +687,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   }
   if (uses_c && !fast_program) c_home(&all);
   code = all.data;
-  const char *parts[24];
+  const char *parts[28];
   int part_count = runtime_parts(parts);
   bool uses_archive = false; // a .a file: a problem while joining it is not our mistake
   const char *ready = fast_program ? NULL : ready_runtime(compiler, parts, part_count);
@@ -759,6 +780,7 @@ static int usage(void) {
        "  " LANG " dev file" LANG_EXT "               Run it, and start again after every change\n"
        "  " LANG " dev --https file" LANG_EXT "       The same with https, to try it on this computer\n"
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
+       "  " LANG " db file" LANG_EXT "                See and change the rows of its tables in your browser\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
@@ -783,7 +805,12 @@ int main(int argc, char **argv) {
   int code_of_tool;
   if (argc >= 2 && run_tool(argc, argv, &code_of_tool)) return code_of_tool;
   if (argc < 3) return usage();
-  const char *command = argv[1], *path = argv[2], *output = NULL;
+  if (!strcmp(argv[1], "db")) {
+    is_db_page = true;
+    if (argc == 4 && !strcmp(argv[3], "--edit")) db_page_edits = true, argc--;
+    else if (argc == 4 && !strcmp(argv[2], "--edit")) db_page_edits = true, argv[2] = argv[3], argc--;
+  }
+  const char *command = is_db_page && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
   bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c");
   if (!is_run && !is_test && !is_build && !is_check && !is_show) return usage();
@@ -804,6 +831,7 @@ int main(int argc, char **argv) {
   }
   if ((is_check || is_build) && warning_count) fputs(warning_text.data, stderr);
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), 0;
+  if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (is_show) return fputs(code.data, stdout), 0;
 
   const char *compiler = plain_name(find_c_compiler());

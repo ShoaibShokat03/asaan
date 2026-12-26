@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.8.3"
+#define LANG_VERSION "0.8.4"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -817,6 +817,7 @@ bool screen_uses(const char *part);
 extern const char *style_css_text, *look_js_text;
 
 Program *parse(void);
+extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
 extern Program *last_program; // of the last `compile`, also when it has errors. NULL when it could not be read
 void format(Buf *out);
 // Names that are built in, one by one, for editors. `on`: after a `.` of this type, or TY_NOTHING for a function.

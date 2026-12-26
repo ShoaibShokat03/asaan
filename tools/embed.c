@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static char seen[96][64];
+static char seen[128][64];
 static int seen_count, column;
 
 static void put(FILE *out, const char *s) {
@@ -19,7 +19,7 @@ static int add(FILE *out, const char *path) {
 #endif
   for (int i = 0; i < seen_count; i++)
     if (!strcmp(seen[i], name)) return 0;
-  if (seen_count == 96 || strlen(name) > 63) return 1;
+  if (seen_count == 128 || strlen(name) > 63) return 1;
   strcpy(seen[seen_count++], name);
   FILE *in = fopen(path, "rb");
   if (!in) return fprintf(stderr, "cannot open %s\n", path), 1;

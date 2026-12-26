@@ -1,0 +1,55 @@
+// The program of tests/data-page: every kind of field, and two databases.
+enum Color {
+  red
+  green
+  deepBlue
+}
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  secret pin: string?
+  city: string?
+}
+table users of User {
+  id: auto
+  email: unique, max 60
+}
+
+class Product {
+  id: int
+  name: string
+  text: string = ""
+  price: decimal
+  weight: float?
+  stock: int = 5
+  active: bool = true
+  checked: bool?
+  color: Color = Color.green
+  tags: [string] = []
+  userId: int?
+  day: time?
+  createdAt: time
+}
+table products of Product {
+  id: auto
+  name: unique, max 40
+  userId: references users
+  createdAt: now
+}
+
+let old = Database("sqlite:old.db")
+class Word {
+  id: int
+  text: string
+}
+table words of Word in old {
+  id: auto
+}
+
+try await db.insert<User>(email: "ali@example.com", passwordHash: "hash-of-ali", pin: "7777", city: "Lahore")
+try await db.insert<User>(email: "sara@example.com", passwordHash: "hash-of-sara")
+for i in 1..120 {
+  try await db.insert<Product>(name: "Thing {i}", price: 12.50, userId: i % 2 == 0 ? 1 : null)
+}

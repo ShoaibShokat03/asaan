@@ -62,7 +62,11 @@ static an_data_seat *an_data_open(an_database *b) {
 static void an_data_connect(void *data) {
   an_data_seat *s = data;
   an_db_close(s->db);
+  #ifdef AN_DB_PAGE // `asaan db` never makes a file
+  s->db = an_db_open_as(s->base->url, s->base->password, true, &s->error);
+#else
   s->db = an_db_open_as(s->base->url, s->base->password, s->base->name != NULL, &s->error);
+#endif
 }
 
 // The command has ended, or its task was stopped.

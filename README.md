@@ -41,6 +41,7 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 ## Learn Asaan
 
 - `asaan learn`: opens the guide and the tutorials in your browser
+- `asaan db site.an`: shows the tables of a program in your browser, to look at rows and change them
 - **[Learn Asaan on one page](LEARN.md)**: from the first variable to a website with logins
 - **[Start here](GUIDE.md)**: install, first program, first website
 - **[The complete guide](docs/guide/README.md)**: every feature, one page for each
@@ -71,7 +72,7 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 |---|---|
 | Language | [types](docs/guide/types.md), [functions](docs/guide/functions.md), [classes](docs/guide/classes.md), [lists](docs/guide/lists.md), [errors](docs/guide/errors.md), [packages](docs/guide/packages.md), [input from the keyboard](docs/guide/keyboard.md) |
 | Websites | [pages](docs/guide/pages.md), [api](docs/guide/api.md), [forms](docs/guide/forms.md), [design](docs/guide/design.md), [live screens](docs/guide/live-screens.md), [uploads](docs/guide/uploads.md) |
-| Data | [database](docs/guide/database.md), [more databases](docs/guide/databases.md), [files](docs/guide/files.md), [JSON](docs/guide/json.md), [pictures](docs/guide/images.md), [PDF](docs/guide/pdf.md) |
+| Data | [database](docs/guide/database.md), [more databases](docs/guide/databases.md), [the database page](docs/guide/database-page.md), [files](docs/guide/files.md), [JSON](docs/guide/json.md), [pictures](docs/guide/images.md), [PDF](docs/guide/pdf.md) |
 | Accounts | [logins](docs/guide/logins.md), [two-step login](docs/guide/two-step.md), [tokens](docs/guide/tokens.md), [security](docs/guide/security.md) |
 | Coming from | [PHP or JavaScript](docs/guide/words.md), [HTML](docs/guide/from-html.md), [CSS](docs/guide/from-css.md), [JavaScript](docs/guide/from-javascript.md) |
 | Help | [error messages](docs/guide/mistakes.md), [commands](docs/guide/commands.md), [your editor](docs/guide/editor.md), [put it online](docs/guide/online.md), [what is new](docs/guide/whats-new.md) |
@@ -114,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
 ```
 
 This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
-`v0.8.3`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+`v0.8.4`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
 
 It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
 safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.
