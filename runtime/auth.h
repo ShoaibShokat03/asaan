@@ -118,7 +118,7 @@ static bool an_auth_make_tables(an_db *db, an_auth_error *e) {
 // ---------- Limits on tries ----------
 
 // Each key has a bucket with room for `most` tries, and one try drains away every `every` ms.
-// The buckets are in memory: a restart empties them, and two servers count apart.
+// The buckets are in memory: a restart empties them, and two servers count apart. The copies of app.cores() count together.
 typedef enum { AN_LIMIT_WORK, AN_LIMIT_ADDRESS, AN_LIMIT_PAIR, AN_LIMIT_STRANGERS, AN_LIMIT_DEVICE, AN_LIMIT_CODE, AN_LIMIT_CODE_ADDRESS } an_limit_kind;
 static const struct { int64_t most, every; } an_try_limits[] = {
     [AN_LIMIT_WORK] = {100, 1000},       // all password work for one address, right or wrong
@@ -151,7 +151,7 @@ static an_limit_place *an_limit_find(an_limiter *l, const an_limit_key *k, bool 
 }
 
 // Gives 0 when the try is allowed and counted, or how many ms to wait.
-static int64_t an_limit_take(an_limiter *l, const an_limit_key *k, int64_t now) {
+static int64_t an_limit_take_one(an_limiter *l, const an_limit_key *k, int64_t now) {
   an_limit_place *p = an_limit_find(l, k, true);
   int64_t every = an_try_limits[k->kind].every, most = every * an_try_limits[k->kind].most, level = p->until - now;
   if (level < 0) level = 0;
@@ -161,9 +161,30 @@ static int64_t an_limit_take(an_limiter *l, const an_limit_key *k, int64_t now) 
   return 0;
 }
 
-static void an_limit_give_back(an_limiter *l, const an_limit_key *k) {
+static void an_limit_give_back_one(an_limiter *l, const an_limit_key *k) {
   an_limit_place *p = an_limit_find(l, k, false);
   if (p) p->until -= an_try_limits[k->kind].every;
+}
+
+// With app.cores(), all copies of the website count together: otherwise a stranger could try more passwords.
+#ifdef AN_CORES_H
+_Static_assert(sizeof(an_limiter) <= sizeof((an_cores_memory *)0)->logins, "an_limiter does not fit");
+static an_limiter *an_limit_all(an_limiter *own) { return an_cores ? (an_limiter *)an_cores->logins : own; }
+static void an_limit_lock(bool on) { if (an_cores && on) an_cores_lock(); else if (an_cores) an_cores_unlock(); }
+#else
+static an_limiter *an_limit_all(an_limiter *own) { return own; }
+static void an_limit_lock(bool on) { (void)on; }
+#endif
+static int64_t an_limit_take(an_limiter *l, const an_limit_key *k, int64_t now) {
+  an_limit_lock(true);
+  int64_t wait = an_limit_take_one(an_limit_all(l), k, now);
+  an_limit_lock(false);
+  return wait;
+}
+static void an_limit_give_back(an_limiter *l, const an_limit_key *k) {
+  an_limit_lock(true);
+  an_limit_give_back_one(an_limit_all(l), k);
+  an_limit_lock(false);
 }
 
 // ---------- Settings, and one visit ----------
@@ -541,7 +562,7 @@ static bool an_limit_make(const an_auth *a, an_limit_key *k, an_limit_kind kind,
   if (one_len + two_len > 2 * AN_HASH) return false;
   memcpy(b + 2, one, one_len);
   if (two_len) memcpy(b + 2 + one_len, two, two_len);
-  return an_hmac(a->limiter->secret, AN_HASH, b, 2 + one_len + two_len, k->key);
+  return an_hmac(an_limit_all(a->limiter)->secret, AN_HASH, b, 2 + one_len + two_len, k->key);
 }
 
 // ---------- Passwords ----------

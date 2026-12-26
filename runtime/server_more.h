@@ -354,21 +354,20 @@ static void an_web_listener_free(void *data) {
 }
 
 // A message can have more than one line. In this form, every line starts with "data: ".
-static void an_server_send_message(const an_str *room, const an_str *text, int line) {
-  (void)line;
+static void an_web_message_here(an_view room, an_view text) {
   an_web_message *made = NULL;
   for (an_web_listener *l = an_web_listeners; l; l = l->next) {
-    if (l->lost || l->room_len != room->len || memcmp(l->room, room->data, (size_t)room->len)) continue;
+    if (l->lost || l->room_len != room.len || memcmp(l->room, room.data, (size_t)room.len)) continue;
     if (!made) {
       int64_t lines = 1;
-      for (int64_t i = 0; i < text->len; i++) lines += text->data[i] == '\n' || text->data[i] == '\r';
-      made = malloc(sizeof *made + (size_t)(text->len + lines * 7 + 2));
+      for (int64_t i = 0; i < text.len; i++) lines += text.data[i] == '\n' || text.data[i] == '\r';
+      made = malloc(sizeof *made + (size_t)(text.len + lines * 7 + 2));
       if (!made) return;
       char *to = made->data;
       memcpy(to, "data: ", 6), to += 6;
-      for (int64_t i = 0; i < text->len; i++) {
-        char ch = text->data[i];
-        if (ch == '\r' && i + 1 < text->len && text->data[i + 1] == '\n') continue;
+      for (int64_t i = 0; i < text.len; i++) {
+        char ch = text.data[i];
+        if (ch == '\r' && i + 1 < text.len && text.data[i + 1] == '\n') continue;
         if (ch == '\n' || ch == '\r') memcpy(to, "\ndata: ", 7), to += 7;
         else *to++ = ch;
       }
@@ -389,6 +388,12 @@ static void an_server_send_message(const an_str *room, const an_str *text, int l
     an_wake(l->task);
   }
   free(made);
+}
+
+static void an_server_send_message(const an_str *room, const an_str *text, int line) {
+  (void)line;
+  an_web_message_here(an_str_view(room), an_str_view(text));
+  an_cores_tell(AN_CORES_ROOM, an_str_view(room), an_str_view(text));
 }
 
 // Keeps the connection open, and sends what comes. Ends when the visitor leaves, or the server stops.

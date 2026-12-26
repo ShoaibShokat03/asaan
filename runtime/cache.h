@@ -316,16 +316,42 @@ static void an_cache_loaded(void *load, const an_type *t, const void *value, int
   while (an_cache.size > AN_CACHE_ALL && an_cache.oldest != i) an_cache_drop(an_cache.oldest);
 }
 
-static void an_cache_remove(const an_str *key) {
+static void an_cache_remove_here(const an_str *key) {
   an_cache_item *i = an_cache_at(key, an_cache_hash(key));
   if (i && i->loader) i->forget = true;
   else if (i) an_cache_drop(i);
 }
 
-static void an_cache_clear(void) {
+static void an_cache_clear_here(void) {
   while (an_cache.newest) an_cache_drop(an_cache.newest);
   for (int k = 0; k < AN_CACHE_PLACES; k++)
     for (an_cache_item *i = an_cache.places[k]; i; i = i->next) i->forget = true;
+}
+
+// With app.cores(), each copy of the website has its own cache. But what is removed is removed in all of them.
+#ifdef AN_CORES_H
+static void an_cache_told(an_view name) {
+  if (!name.len) return an_cache_clear_here();
+  an_str *key = an_new_text(name.len);
+  memcpy(key->data, name.data, (size_t)name.len);
+  an_cache_remove_here(key);
+  an_release(key);
+}
+__attribute__((constructor)) static void an_cache_listen(void) { an_cores_cache = an_cache_told; }
+#endif
+
+static void an_cache_remove(const an_str *key) {
+  an_cache_remove_here(key);
+#ifdef AN_CORES_H
+  if (key->len) an_cores_tell(AN_CORES_CACHE, an_str_view(key), (an_view){"", 0});
+#endif
+}
+
+static void an_cache_clear(void) {
+  an_cache_clear_here();
+#ifdef AN_CORES_H
+  an_cores_tell(AN_CORES_CACHE, (an_view){"", 0}, (an_view){"", 0});
+#endif
 }
 
 #pragma GCC diagnostic pop

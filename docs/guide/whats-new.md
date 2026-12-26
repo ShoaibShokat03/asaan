@@ -1,5 +1,10 @@
 # What is new
 
+## Next version
+
+- [`app.cores()`](settings.md#all-cores): your website uses all cores of the computer. With 2 cores it answered 1.5 to 1.9 times as many visitors.
+- Finished programs sort long lists of numbers almost 2 times as fast, and calculate with `float` a little faster.
+
 ## Asaan 0.8.6
 
 - Repaired: websites can be built on Linux and macOS again. Versions 0.6.0 to 0.8.5 could not do it. See [Linux and macOS](../linux.md) for what is tested there.

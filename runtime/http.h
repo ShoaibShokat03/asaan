@@ -1482,12 +1482,19 @@ static int an_http_oldest_unused(const an_http_server *s) {
   return best;
 }
 
+static an_net an_http_door = AN_NO_NET; // another copy of this program listens already, see cores.h
+static bool an_http_together;           // more copies take visitors, so each takes few at once
+
+static void (*an_http_alone)(bool on); // on Windows, a copy that is too late for a visitor waits for the next one, so only one may take them
+
 static void an_http_accept_all(an_http_server *s) {
-  for (int i = 0; i < 64; i++) {
+  for (int i = 0; i < (an_http_together ? 2 : 64); i++) {
     int unused = s->count < s->limits.max_connections ? -1 : an_http_oldest_unused(s);
     if (s->count >= s->limits.max_connections && unused < 0) return;
     char address[46];
+    if (an_http_alone) an_http_alone(true);
     an_net net = an_net_accept(s->listener, address);
+    if (an_http_alone) an_http_alone(false);
     if (net == AN_NO_NET) return;
     if (unused >= 0) an_conn_free(s, unused); // nothing of HTTP/2 runs in it
     an_http_conn *c = malloc(sizeof *c);
@@ -1608,7 +1615,7 @@ static an_http_server *an_http_listen(const char *address, int port, const an_ht
   s->port = port;
   s->source = (an_source){.most = 1 + s->limits.max_connections, .fill = an_http_fill, .seen = an_http_seen};
   s->conns = an_shared_realloc(NULL, (size_t)s->limits.max_connections * sizeof *s->conns);
-  s->listener = s->conns ? an_net_listen(address ? address : "127.0.0.1", &s->port, reason) : AN_NO_NET;
+  s->listener = !s->conns ? AN_NO_NET : an_http_door != AN_NO_NET ? an_http_door : an_net_listen(address ? address : "127.0.0.1", &s->port, reason);
   if (s->listener != AN_NO_NET && an_source_add(&s->source)) return s;
   if (s->listener != AN_NO_NET) an_net_close(s->listener);
   free(s->conns);

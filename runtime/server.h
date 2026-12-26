@@ -330,9 +330,7 @@ static void an_web_find_address(an_web_call *c) {
 
 // ---------- limit 10 per minute ----------
 
-typedef struct { uint64_t who; int count; int64_t until; } an_web_count;
-#define AN_WEB_COUNTS 16384
-static an_web_count an_web_counts[AN_WEB_COUNTS];
+static an_web_count an_web_own_counts[AN_WEB_COUNTS];
 
 // Gives 0, or the seconds that this visitor must wait. A home with IPv6 has very many addresses, so
 // only the first half of those counts.
@@ -346,7 +344,9 @@ static int an_web_over_limit(const an_web_call *c, int route) {
   uint64_t who;
   if (!an_hmac(an_web_setup.key, sizeof an_web_setup.key, in, sizeof in, hash)) return 1;
   memcpy(&who, hash, sizeof who);
-  an_web_count *best = NULL;
+  an_web_count *best = NULL, *an_web_counts = an_cores ? an_cores->counts : an_web_own_counts;
+  int wait = 0;
+  if (an_cores) an_cores_lock();
   for (int i = 0; i < 8; i++) {
     an_web_count *n = &an_web_counts[(who + (uint64_t)i) % AN_WEB_COUNTS];
     if (n->until > now && n->who == who) { best = n; break; }
@@ -354,9 +354,10 @@ static int an_web_over_limit(const an_web_call *c, int route) {
     if (worth < least) best = n;
   }
   if (best->until <= now || best->who != who) *best = (an_web_count){who, 0, now + (int64_t)c->route->limit_seconds * 1000};
-  if (best->count >= c->route->limit) return (int)((best->until - now + 999) / 1000);
-  best->count++;
-  return 0;
+  if (best->count >= c->route->limit) wait = (int)((best->until - now + 999) / 1000);
+  else best->count++;
+  if (an_cores) an_cores_unlock();
+  return wait;
 }
 
 // ---------- Other websites: from "https://..." ----------
@@ -528,6 +529,58 @@ static bool an_web_form_page(const an_web_call *c, an_view *path) {
   return best && best->shows_mistakes;
 }
 
+// With more copies of the website, the next visit can come to another one. So the note goes into the memory of all.
+static void an_web_note_share(const an_web_form_note *n) {
+  an_cores_lock();
+  int64_t now = an_net_ms();
+  an_cores_note *to = &an_cores->notes[0];
+  for (int i = 0; i < AN_CORES_NOTES && to->until > now; i++) if (an_cores->notes[i].until < to->until) to = &an_cores->notes[i];
+  to->len = 0;
+  for (int part = 0; part < 2; part++) {
+    const an_http_pairs *p = part ? &n->sent : &n->mistakes;
+    for (int i = 0; i < p->count; i++) {
+      const an_str *name = p->items[i].name, *value = p->items[i].value;
+      int64_t head[3] = {part, name->len, value->len};
+      if ((int64_t)sizeof head + name->len + value->len > AN_CORES_NOTE - to->len) continue; // too long: this field is empty again
+      memcpy(to->data + to->len, head, sizeof head), to->len += (int)sizeof head;
+      memcpy(to->data + to->len, name->data, (size_t)name->len), to->len += (int)name->len;
+      memcpy(to->data + to->len, value->data, (size_t)value->len), to->len += (int)value->len;
+    }
+  }
+  memcpy(to->id, n->id, sizeof to->id);
+  to->until = n->until;
+  an_cores_unlock();
+}
+
+static an_web_form_note *an_web_note_take(const char *id) {
+  an_web_form_note *mine = calloc(1, sizeof *mine);
+  an_cores_note *copy = malloc(sizeof *copy); // texts are made without the lock, because that can stop this visit
+  bool found = false;
+  if (mine && copy) {
+    an_cores_lock();
+    for (int i = 0; i < AN_CORES_NOTES && !found; i++) {
+      an_cores_note *n = &an_cores->notes[i];
+      if (!*n->id || n->until <= an_net_ms() || !an_same_secret(n->id, id, 32)) continue;
+      *copy = *n;
+      n->until = 0, *n->id = 0;
+      an_wipe(n->data, (size_t)n->len);
+      found = true;
+    }
+    an_cores_unlock();
+  }
+  for (int at = 0; found && at < copy->len;) {
+    int64_t head[3];
+    memcpy(head, copy->data + at, sizeof head), at += (int)sizeof head;
+    an_str *name = an_new_text(head[1]), *value = an_new_text(head[2]);
+    memcpy(name->data, copy->data + at, (size_t)head[1]), at += (int)head[1];
+    memcpy(value->data, copy->data + at, (size_t)head[2]), at += (int)head[2];
+    an_http_pairs_add(head[0] ? &mine->sent : &mine->mistakes, name, value);
+  }
+  free(copy);
+  if (!found) free(mine);
+  return found ? mine : NULL;
+}
+
 // True when the visitor goes back to the form.
 static bool an_web_send_back(an_web_call *c, an_http_response *out) {
   an_view page;
@@ -551,10 +604,12 @@ static bool an_web_send_back(an_web_call *c, an_http_response *out) {
     if (!an_web_is_private(p->name)) an_http_pairs_add(&n->sent, an_copy_text(p->name), an_copy_text(p->value));
   }
   an_owner_use(visit);
+  if (an_cores) an_web_note_share(n);
   void *before = an_now->visit;
   an_now->visit = c;
   an_web_put_cookie("asaan_form", 10, an_view_of(n->id), 600);
   an_now->visit = before;
+  if (an_cores) an_web_note_free(n);
   return true;
 }
 
@@ -565,7 +620,11 @@ static const an_web_form_note *an_web_note_now(void) {
   c->note = &none;
   an_str *id = an_http_cookie(c->request, "asaan_form");
   if (!id) return c->note;
-  for (int i = 0; i < AN_WEB_NOTES && id->len == 32; i++) {
+  if (an_cores && id->len == 32) {
+    an_web_form_note *mine = an_web_note_take(id->data);
+    if (mine) c->note = c->note_now = mine;
+  }
+  for (int i = 0; i < AN_WEB_NOTES && id->len == 32 && !an_cores; i++) {
     an_web_form_note *n = &an_web_notes[i];
     if (!*n->id || n->until <= an_net_ms() || !an_same_secret(n->id, id->data, 32)) continue;
     an_web_form_note *mine = calloc(1, sizeof *mine);
@@ -745,12 +804,15 @@ static an_list *an_server_visitor_headers(const an_type *t, int line) {
 static const char *an_lang_version = ""; // the compiler gives it
 
 static int64_t an_web_began, an_web_visits;
-static an_http_server *an_web_server;
-static int64_t an_web_open(void) { return an_web_server ? an_web_server->count : 0; }
+static int64_t an_web_open(void) {
+  int64_t open = an_web_server ? an_web_server->count : 0;
+  for (int k = 0; an_cores && k < an_cores->count; k++) if (k != an_core) open += an_cores->open[k];
+  return open;
+}
 static int64_t an_web_port(void) { return an_web_server ? an_web_server->port : 0; }
 static int64_t an_server_server_port(int line) { (void)line; return an_web_port(); }
 static int64_t an_server_server_uptime(int line) { (void)line; return an_web_began ? (an_net_ms() - an_web_began) / 1000 : 0; }
-static int64_t an_server_server_visits(int line) { (void)line; return an_web_visits; }
+static int64_t an_server_server_visits(int line) { (void)line; return an_cores ? __atomic_load_n(&an_cores->visits, __ATOMIC_RELAXED) : an_web_visits; }
 static int64_t an_server_server_connections(int line) { (void)line; return an_web_open(); }
 static an_str *an_server_server_system(int line) { (void)line; return an_from_c(AN_WEB_SYSTEM); }
 static an_str *an_server_server_version(int line) { (void)line; return an_from_c(an_lang_version); }

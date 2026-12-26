@@ -270,6 +270,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
   return false;
 }
 
+#include "cores.h"
 #include "server.h"
 #include "https.h"
 #include "server_more.h"
@@ -817,6 +818,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   const an_web_site *site = data;
   int64_t started = an_net_ms();
   an_web_visits++;
+  if (an_cores) __atomic_add_fetch(&an_cores->visits, 1, __ATOMIC_RELAXED);
   char allowed[200];
   an_https_mark(r, out);
   if (an_https_proof(r, out)) return;
@@ -918,7 +920,10 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_web_all = (an_web_site){routes, count};
   const char *reason;
   char message[300], host[100];
+  bool is_copy = an_cores_begin();
+  if (is_copy) memcpy(an_web_setup.key, an_cores->key, sizeof an_web_setup.key), an_web_setup.has_key = true;
   an_web_setup_start();
+  if (an_cores && !is_copy) memcpy(an_cores->key, an_web_setup.key, sizeof an_cores->key);
   an_https_start();
   long port = (long)an_web_setting_number("PORT", an_https.keys ? 443 : 8080, 1, 65535);
   an_str *host_text = an_web_setting("HOST");
@@ -937,7 +942,14 @@ static void an_web_serve(const an_web_route *routes, int count) {
   if (!is_chosen) an_web_server = an_dev_listen(*host ? host : NULL, &port, &limits, an_web_handle, &an_web_all, &reason);
   else
 #endif
-  an_web_server = an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
+  if (is_copy) an_http_door = an_cores_door(), port = an_cores->port;
+  an_http_together = an_cores;
+#ifdef _WIN32
+  if (an_cores) an_http_alone = an_cores_alone;
+#endif
+  an_web_server = is_copy && an_http_door == AN_NO_NET ? NULL : an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
+  an_http_door = AN_NO_NET;
+  if (!an_web_server && is_copy) an_stop(0, "This copy of the website got no connection to its visitors");
   if (!an_web_server) {
     snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, write app.port(8081) in the program, or set PORT. For example: " AN_WEB_PORT_EXAMPLE, (long long)port, reason);
     an_stop(0, message);
@@ -950,22 +962,42 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_web_jobs_end = false;
   an_webhook_look(&an_web_all);
   an_queue_start();
+  an_cores_go(an_web_server);
   char shown[20] = "";
   if (!https || port != 443) snprintf(shown, sizeof shown, ":%ld", port);
-  printf("Your website is ready: %s://localhost%s\n", https ? "https" : "http", shown);
-  if (an_https.own) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
-  puts("Press Ctrl+C to stop it.");
+  if (!is_copy) printf("Your website is ready: %s://localhost%s\n", https ? "https" : "http", shown);
+  if (an_cores && !is_copy) printf("It uses %d cores.\n", an_cores->count);
+  if (an_https.own && !is_copy) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
+  if (!is_copy) puts("Press Ctrl+C to stop it.");
   fflush(stdout);
   an_print_at_once = true;
   an_web_began = an_net_ms();
-  an_web_jobs_start();
+  if (!is_copy) an_web_jobs_start(); // with more copies, only the first does this
   an_http_run(an_web_server);
   an_web_server = NULL;
   an_https_end();
   an_web_jobs_end = true;
   if (!an_loop_end(10000)) an_stop(0, "Some work did not stop in time");
   an_queue_end();
+  an_cores_end();
   an_web_setup_end();
+}
+
+// What another copy of this website said.
+static void an_cores_heard(int kind, an_view one, an_view two) {
+  int64_t number = -1;
+  if (kind == AN_CORES_ROOM) an_web_message_here(one, two);
+  if (kind == AN_CORES_SOCKET && one.len == sizeof number) {
+    memcpy(&number, one.data, sizeof number);
+    if (number >= 0 && number < an_web_all.count) an_socket_all_here(&an_web_all.routes[number], two);
+  }
+  if (kind == AN_CORES_CACHE && an_cores_cache) an_cores_cache(one);
+}
+
+// Too many messages came at once. These visitors connect again, and nothing old stays in the cache.
+static void an_cores_missed(void) {
+  for (an_web_listener *l = an_web_listeners; l; l = l->next) l->lost = true, an_wake(l->task);
+  if (an_cores_cache) an_cores_cache((an_view){"", 0});
 }
 
 #include "parts.h"

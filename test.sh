@@ -142,6 +142,8 @@ for group; do
         echo "FAIL website/$test: exit code $code"
         head -n 60 "$log/live-$test.txt" | cut -c1-500
       done
+      limit 200 node --no-warnings tests/cores/test.mjs build/asaan >"$log/cores.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/cores: ok"; else bad=1; echo "FAIL website/cores"; head -n 60 "$log/cores.txt" | cut -c1-500; fi
       for f in 08-counter 09-todo-styled 10-notes-app 11-notes-website 12-private-notes 14-shop 15-shop-website 24-chat 26-live-extras; do
         [ -f "samples/$f.an" ] || continue
         (cd build/test-log && limit 200 ../asaan build "../../samples/$f.an") >"$log/build-$f.txt" 2>&1 </dev/null && continue

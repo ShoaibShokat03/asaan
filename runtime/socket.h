@@ -132,14 +132,20 @@ static void an_server_socket_send(const an_str *text, int line) {
   if (s && !s->said_close) an_socket_frame(s, AN_WS_TEXT, text->data, text->len);
 }
 
-static void an_server_socket_send_all(const an_str *text, int line) {
-  const an_web_route *route = an_web_now->route;
-  an_socket_text_ok(text, line);
+static void an_socket_all_here(const an_web_route *route, an_view text) {
   for (an_socket *s = an_sockets; s; s = s->next) {
     if (!s->open || s->said_close || s->lost || s->route != route) continue;
-    an_socket_frame(s, AN_WS_TEXT, text->data, text->len);
+    an_socket_frame(s, AN_WS_TEXT, text.data, text.len);
     if (s->waiting && (s->lost || s->out_len > s->out_at)) an_wake(s->task); // to wait for the network, or to end
   }
+}
+
+static void an_server_socket_send_all(const an_str *text, int line) {
+  const an_web_route *route = an_web_now->route;
+  int64_t number = route - an_web_now->site->routes;
+  an_socket_text_ok(text, line);
+  an_socket_all_here(route, an_str_view(text));
+  an_cores_tell(AN_CORES_SOCKET, (an_view){(const char *)&number, sizeof number}, an_str_view(text));
 }
 
 // ---------- The handshake ----------

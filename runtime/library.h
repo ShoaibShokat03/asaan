@@ -771,27 +771,48 @@ static AN_FAST uint64_t an_sort_key(const an_type *t, const char *place) {
   return __builtin_bswap64(key);
 }
 
+// Sorts by one byte of the key after the other, so no two items are compared. Gives the list with the result.
+static AN_FAST an_sort_item *an_sort_bytes(an_sort_item *from, an_sort_item *to, int64_t n, int line) {
+  uint32_t counts[8][256] = {0};
+  for (int64_t i = 0; i < n; i++)
+    for (int b = 0; b < 8; b++) counts[b][from[i].key >> (b * 8) & 255]++;
+  for (int b = 0; b < 8; b++) {
+    uint32_t *count = counts[b], at = 0;
+    if (count[from[0].key >> (b * 8) & 255] == n) continue; // the same in all of them
+    for (int i = 0; i < 256; i++) { uint32_t next = at + count[i]; count[i] = at; at = next; }
+    for (int64_t i = 0; i < n; i++) an_tick(line), to[count[from[i].key >> (b * 8) & 255]++] = from[i];
+    an_sort_item *swap = from;
+    from = to;
+    to = swap;
+  }
+  return from;
+}
+
 // The order of the items. Items with equal keys keep their order, also when it is descending.
 static AN_FAST an_list *an_sort(const an_list *l, const an_list *keys, bool descending, int line) {
   const an_type *t = l->head.type->item, *k = keys->head.type->item;
   int64_t n = l->len;
   bool exact = k->kind == AN_INT || k->kind == AN_TIME || k->kind == AN_FLOAT;
   an_sort_item *from = an_grow(NULL, (size_t)n, sizeof *from), *to = an_grow(NULL, (size_t)n, sizeof *to);
+  bool ready = true; // it is in order already
   for (int64_t i = 0; i < n; i++) {
     uint64_t key = an_sort_key(k, keys->data + (size_t)i * k->size);
     from[i] = (an_sort_item){descending ? ~key : key, i};
+    ready &= !i || from[i - 1].key <= from[i].key;
   }
+  bool bytes = exact && n >= 512 && n < UINT32_MAX;
+  if (bytes && !ready && an_sort_bytes(from, to, n, line) == to) { an_sort_item *swap = from; from = to; to = swap; }
 #define AFTER(x, y) ((x).key > (y).key || ((x).key == (y).key && !exact && an_sort_tie(k, keys, (x).at, (y).at, descending)))
 #define KEY(i) (keys->data + (size_t)(i) * k->size)
 #define an_sort_tie(k, keys, x, y, down) ({ int c = an_compare(k, KEY(x), KEY(y)); (down) ? c < 0 : c > 0; })
-  for (int64_t start = 0; start < n; start += 16) // short pieces are sorted by moving items down
+  if (!bytes) for (int64_t start = 0; start < n; start += 16) // short pieces are sorted by moving items down
     for (int64_t i = start + 1; i < n && i < start + 16; i++) {
       an_sort_item item = from[i];
       int64_t at = i;
       for (; at > start && AFTER(from[at - 1], item); at--) from[at] = from[at - 1];
       from[at] = item;
     }
-  for (int64_t width = 16; width < n; width *= 2) {
+  if (!bytes) for (int64_t width = 16; width < n; width *= 2) {
     for (int64_t start = 0; start < n; start += width * 2) {
       int64_t middle = start + width < n ? start + width : n, end = middle + width < n ? middle + width : n, a = start, b = middle, i = start;
       if (b < end && AFTER(from[b - 1], from[b]))

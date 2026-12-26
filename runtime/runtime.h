@@ -426,8 +426,10 @@ static inline int64_t an_right_int(int64_t a, int64_t b, int line) {
 }
 
 // Too big, or not a number at all.
+#define AN_FLOAT_TOO_BIG "The result is too big for `float`"
+#define AN_NOT_REAL(x) __builtin_expect(!(__builtin_fabs(x) <= __DBL_MAX__), 0)
 static inline double an_real(double x, int line) {
-  if (__builtin_expect(!(x - x == 0), 0)) an_stop(line, "The result is too big for `float`");
+  if (AN_NOT_REAL(x)) an_stop(line, AN_FLOAT_TOO_BIG);
   return x;
 }
 static inline double an_add_float(double a, double b, int line) { return an_real(a + b, line); }
@@ -435,8 +437,9 @@ static inline double an_sub_float(double a, double b, int line) { return an_real
 static inline double an_mul_float(double a, double b, int line) { return an_real(a * b, line); }
 
 static inline double an_divide_float(double a, double b, int line) {
-  if (b == 0) an_stop(line, AN_ZERO);
-  return an_real(a / b, line);
+  double r = a / b; // by zero, this is too big or no number
+  if (AN_NOT_REAL(r)) an_stop(line, b == 0 ? AN_ZERO : AN_FLOAT_TOO_BIG);
+  return r;
 }
 
 static an_big an_size(an_dec a) { return a < 0 ? -(an_big)a : (an_big)a; }
@@ -939,6 +942,17 @@ static an_str *an_text_int(int64_t n) {
   return an_from_c(an_write_int(n, b));
 }
 
+// The digits of a number inside a longer text. Nobody counts it, so it needs no memory of its own.
+typedef struct { int64_t head[(sizeof(an_str) + 7) / 8]; char room[24]; } an_short_text;
+static an_str *an_short_int(an_short_text *d, int64_t n) {
+  char b[24], *from = an_write_int(n, b);
+  an_str *s = (an_str *)d;
+  s->count = -1;
+  s->len = b + 23 - from;
+  memcpy(s->data, from, (size_t)s->len + 1);
+  return s;
+}
+
 // Exact as a float: 10 to the power of 0 up to 22.
 static const double an_tens[] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
 
@@ -1340,13 +1354,18 @@ static int an_compare(const an_type *t, const char *a, const char *b) {
 }
 
 static an_str *an_list_join(const an_list *l, const an_str *between) {
-  an_buf b = {0};
+  int64_t len = 0;
+  for (int64_t i = 0; i < l->len; i++)
+    if (__builtin_add_overflow(len, ((an_str **)l->data)[i]->len + (i ? between->len : 0), &len) || len > INT64_MAX / 4) an_stop(0, "This text is too long");
+  an_str *all = an_new_text(len);
+  char *to = all->data;
   for (int64_t i = 0; i < l->len; i++) {
     const an_str *s = ((an_str **)l->data)[i];
-    if (i) an_put(&b, between->data, between->len);
-    an_put(&b, s->data, s->len);
+    if (i) memcpy(to, between->data, (size_t)between->len), to += between->len;
+    memcpy(to, s->data, (size_t)s->len);
+    to += s->len;
   }
-  return an_buf_text(&b);
+  return all;
 }
 
 // ---------- Maps ----------
@@ -1395,8 +1414,19 @@ static uint64_t an_hash(const char *data, size_t len) {
 
 static bool an_text_keys(const an_map *m) { return m->head.type->key->kind == AN_TEXT; }
 
+// Programs often read and then change the same key, so the last short text keeps its hash.
+static uint64_t an_hash_short(const char *data, size_t len) {
+  static struct { uint64_t words[2], hash; size_t len; } last;
+  uint64_t words[2] = {0};
+  if (len >= 8) memcpy(words, data, 8), memcpy(words + 1, data + len - 8, 8);
+  else for (size_t i = 0; i < len; i++) words[0] |= (uint64_t)(unsigned char)data[i] << (8 * i);
+  if (len && last.len == len && last.words[0] == words[0] && last.words[1] == words[1]) return last.hash;
+  last.words[0] = words[0], last.words[1] = words[1], last.len = len;
+  return last.hash = an_hash(data, len);
+}
+
 static uint64_t an_hash_key(const an_map *m, an_key key) {
-  uint64_t h = an_text_keys(m) ? an_hash(key.s->data, (size_t)key.s->len) : an_hash((const char *)&key, sizeof key);
+  uint64_t h = !an_text_keys(m) ? an_hash((const char *)&key, sizeof key) : key.s->len <= 16 ? an_hash_short(key.s->data, (size_t)key.s->len) : an_hash(key.s->data, (size_t)key.s->len);
   return h ? h : 1;
 }
 

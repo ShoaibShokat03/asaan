@@ -19,6 +19,7 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 | `LOG_REQUESTS` | `on` writes one line for each visit, without the part after `?` | off |
 | `MAX_BODY_MB` | the biggest request without files, 1 to 1000 | 1 |
 | `MAX_SECONDS` | the longest time for one answer, 1 to 3600 | 30 |
+| `CORES` | how many [cores](#all-cores) your website uses, 1 to 64, or `all` | 1 |
 | `TRUSTED_PROXY` | the address of the program in front of yours, such as `127.0.0.1` | nobody is trusted |
 | `HTTPS_CERT`, `HTTPS_KEY` | the files of the certificate. They turn [`https`](https.md) on | no `https` |
 | `HTTPS_PASSWORD` | the password of a `.pfx` file | none |
@@ -76,6 +77,7 @@ You do not need `app.start()`. The website starts by itself. It is only a short 
 | `app.logs(true)` | one line in the terminal for each visit | `LOG_REQUESTS` |
 | `app.maxBodyMb(10)` | the biggest request without files | `MAX_BODY_MB` |
 | `app.maxSeconds(60)` | the longest time for one answer | `MAX_SECONDS` |
+| `app.cores()`, `app.cores(4)` | use [all cores](#all-cores), or 4 of them | `CORES` |
 | `app.trustedProxy("127.0.0.1")` | the program in front of yours | `TRUSTED_PROXY` |
 | `app.httpsCert("a.pem")`, `app.httpsKey("a.key")` | the files for `https` | `HTTPS_CERT`, `HTTPS_KEY` |
 | `app.httpPort(80)`, `app.http2(false)` | more for `https` | `HTTP_PORT`, `HTTP2` |
@@ -91,6 +93,34 @@ free port by itself, unless you set `PORT`.
 
 Good numbers for trying are 8080, 8081 and 3000. The normal port for websites is 80, or 443 for `https`. When
 [Caddy](online.md) is in front, leave these to it, and let your program use 8080. When your program does [`https` itself](https.md), it uses 443.
+
+## All cores
+
+A computer has more than one core, and each core can work for itself. Your website normally uses one. With this line it uses all of them:
+
+```js website
+app.cores()
+
+page "/" () allow public { heading("Home") }
+```
+
+Asaan then runs one copy of your website for each core. You start and stop it as before. If a copy ends by mistake, it starts again.
+
+| Your computer | Write |
+|---|---|
+| 1 or 2 cores, or little memory | nothing. One core is enough for thousands of visitors |
+| 4 cores or more, and many visitors | `app.cores()` |
+| other programs need the computer too | a number, such as `app.cores(2)` |
+
+These things work for all copies together: logins, cookies, `limit`, live messages, `sendAll`, the mistakes of forms, and [jobs](jobs.md). `every 1 hour { }`
+runs in one copy only. Four things are different:
+
+- Each copy has its own [cache](cache.md), so a value can be worked out once in each copy. `cache.remove` and `cache.clear` work for all.
+- The lines of `fn main()` before the website starts run once in each copy.
+- A form that comes back with mistakes keeps what the visitor wrote up to 16 KB, and not 64 KB.
+- With SQLite, all copies read at the same time, but only one can write. For very many changes, use [PostgreSQL or MySQL](databases.md).
+
+Each copy needs its own memory. `asaan dev` always uses one core.
 
 ## Other computers and phones
 

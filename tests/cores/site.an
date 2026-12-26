@@ -1,0 +1,53 @@
+// A website on more cores. test.mjs visits it.
+app.cores(3)
+
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+api POST "/signup" (email: string, password: string) fails allow public {
+  let hash = try await auth.hash(password)
+  let user = try await db.insert<User>(email: email, passwordHash: hash)
+  try await auth.signIn(user, goTo: "/me")
+}
+api POST "/login" (email: string, password: string) fails allow public {
+  let user = try await db.one<User>(sql"select * from users where email = {email}")
+  let right = try await auth.check(password, user?.passwordHash, login: email)
+  if !right || user == null { fail PublicError("Wrong") }
+  try await auth.signIn(user, goTo: "/me")
+}
+api GET "/me" (): string allow user { return user.email }
+
+// Each copy of the website has its own cache, so this tells which copy answers.
+async fn makeName(): string { return random.text(20) }
+
+api GET "/copy" (): string fails allow public { return try await cache.get("copy", minutes: 10, () => makeName()) }
+api POST "/forget" () allow public { cache.remove("copy") }
+api GET "/few" (): string allow public limit 5 per minute { return "ok" }
+api GET "/news" () allow public { messages.listen("news") }
+api POST "/tell" (text: string) allow public { messages.send("news", text) }
+api POST "/notes" (text: string) fails allow public { try await db.insert<Note>(text: text) }
+api GET "/count" (): int fails allow public { return (try await db.all<Note>(sql"select * from notes")).length }
+api GET "/visits" (): int allow public { return server.visits() }
+
+socket "/chat" (message: string) allow public {
+  message { sendAll(message) }
+}
+
+page "/form" () allow public {
+  raw(html"""<form method="post" action="/save"><input name="n" value="{sent("n") ?? ""}"><b>{mistake("n") ?? ""}</b></form>""")
+}
+api POST "/save" (n: int max 5) allow public { goTo("/form") }
+
+every 1 second { print("tick") }

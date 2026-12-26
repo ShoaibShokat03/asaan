@@ -330,6 +330,7 @@ In the system, or in `.env`:
 | `LOG_REQUESTS=on` | One line for each visit, without what comes after `?` | off |
 | `MAX_BODY_MB` | The biggest request without files, 1 to 1000 | 1 |
 | `MAX_SECONDS` | The longest time for one answer, 1 to 3600. Live messages have no limit | 30 |
+| `CORES` | How many cores the website uses, 1 to 64, or `all`. See [All cores](guide/settings.md#all-cores) | 1 |
 | `TRUSTED_PROXY` | The address of the program in front of yours, such as `127.0.0.1` | Nobody is trusted |
 
 `/-health` answers `ok`, for programs that watch if your website is up.

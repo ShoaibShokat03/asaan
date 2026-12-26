@@ -33,4 +33,5 @@ The first visitor waits for `loadTop`. For the next 10 minutes, everybody gets t
 - **Never keep private data of one user under a name that all users share.** Write the id in the name: `"notes {user.id}"`.
 - When the work fails, nothing is kept.
 - The answers are in the memory of the program. They are gone when it stops.
+- With [`app.cores()`](settings.md#all-cores), each copy of your website has its own cache. `cache.remove` and `cache.clear` work for all of them.
 - Do not start with a cache. A page with a good `sql` command is often fast enough.

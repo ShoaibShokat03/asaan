@@ -32,7 +32,26 @@ Answers in one second, with 100 visitors at the same time. More is better. C, C+
 | 99% of the pages are faster than | 18 ms | 9 ms | **6 ms** | 33 ms | 60 ms | 346 ms |
 | Most memory of the server | 18 MB | 79 MB | **8 MB** | 75 MB | 28 MB | 36 MB |
 
-- Go and C# answer on all cores. Asaan and Node.js answer on one, so on a big server Go and C# get much further ahead.
+- Go and C# answer on all cores. Asaan and Node.js are measured on one here, so on a big server Go and C# get much further ahead. See below for Asaan on more cores.
 - PHP and Python are measured with their own small test servers. Real websites use others, which are faster.
 - Go and C# have no SQLite built in.
 - The program that asks runs on the same computer and takes a part of its cores.
+
+## The next version
+
+Measured on the same computer, but only Asaan before and after. The tables above are not measured again yet.
+
+| Work | 0.8.5 | Next version |
+|---|---|---|
+| Sorting a million numbers, best of 7 runs | 154 ms | 82 ms |
+| Fractions in loops, best of 7 runs | 231 ms | 201 ms |
+
+Answers in one second with 100 visitors, the middle of 3 runs:
+
+| Answer | One core | [`app.cores(2)`](guide/settings.md#all-cores) |
+|---|---|---|
+| A small page | 29,673 | 51,097 |
+| JSON | 52,866 | 80,413 |
+| A page with 20 rows from SQLite | 7,423 | 14,516 |
+
+This computer has only 2 cores, and the program that asks uses them too. More than 2 cores are not measured.

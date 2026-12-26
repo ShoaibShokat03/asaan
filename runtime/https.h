@@ -190,7 +190,7 @@ static void an_https_begin(an_http_server *s, const char *host, long port) {
   s->keys = an_https.keys; // belongs to the server now
   s->keys_seen = an_net_ms();
   an_https.keys = NULL;
-  if (!an_https.http_port) return;
+  if (!an_https.http_port || an_core) return; // the first copy does this for all
   an_http_limits limits = an_http_normal;
   limits.max_body = 1 << 16;
   an_https.second = an_http_listen(host, (int)an_https.http_port, &limits, an_https_go, NULL, &reason);

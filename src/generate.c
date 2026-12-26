@@ -280,7 +280,16 @@ static Value text(Node *n) {
   if (n->item_count == 1 && n->items[0]->kind == N_TEXT) return constant_text(n->items[0]->name);
   Value *parts = mem(sizeof *parts * (size_t)n->item_count);
   for (int i = 0; i < n->item_count; i++)
-    parts[i] = n->items[i]->kind == N_TEXT ? constant_text(n->items[i]->name) : to_text(value(n->items[i]), n->items[i]->type);
+    if (n->items[i]->kind == N_TEXT) parts[i] = constant_text(n->items[i]->name);
+    else if (n->item_count > 1 && n->items[i]->type->kind == TY_INT) { // needs no memory of its own
+      const char *place = new_name();
+      Value v = value(n->items[i]);
+      EMIT("an_short_text %s;\n", place);
+      parts[i] = (Value){text_format("an_short_int(&%s, %s)", place, v.c), PLAIN};
+      const char *kept = new_name();
+      EMIT("an_str *%s = %s;\n", kept, parts[i].c);
+      parts[i].c = kept;
+    } else parts[i] = to_text(value(n->items[i]), n->items[i]->type);
   if (n->item_count == 1) return parts[0];
   const char *name = new_name();
   EMIT("an_str *%s = an_join(%d, (an_str *[]){", name, n->item_count);
@@ -318,7 +327,25 @@ static void comparison(const Node *n, const char *name, Value a, Value b) {
   else EMIT("bool %s = %s %s %s;\n", name, a.c, c_operator(n->op), b.c);
 }
 
+// Reading it does nothing else and cannot stop the program.
+static bool is_quiet(const Node *n) {
+  if (n->kind == N_BINARY) return n->type->kind == TY_FLOAT && strchr("+-*", n->op < 128 ? n->op : '?') && is_quiet(n->a) && is_quiet(n->b);
+  return n->kind == N_FLOAT || n->kind == N_NAME || (n->kind == N_FIELD && !n->method && !n->flag && n->a->kind == N_NAME);
+}
+
+// A part of a longer calculation with `float`. A result that is too big stays so until the end, where the program looks.
+static bool is_float_part(const Node *n, const Node *whole) {
+  return n->kind == N_BINARY && n->type->kind == TY_FLOAT && n->a->type->kind == TY_FLOAT && strchr("+-*/", n->op < 128 ? n->op : '?') &&
+         place_of(n->loc.pos) == place_of(whole->loc.pos);
+}
+static bool float_part; // the next binary() makes such a part
+static const char *float_zero = ""; // C that says if one of the parts was divided by zero
+
 static Value binary(Node *n) {
+  bool is_part = float_part, is_long = n->type->kind == TY_FLOAT && n->a->type->kind == TY_FLOAT && strchr("+-*/", n->op < 128 ? n->op : '?');
+  float_part = false;
+  const char *zero_before = float_zero;
+  if (!is_part) float_zero = "";
   if (n->op == T_AND || n->op == T_OR) {
     const char *name = new_name();
     Value a = value(n->a);
@@ -327,7 +354,12 @@ static Value binary(Node *n) {
     EMIT("%s = %s;\n}\n", name, b.c);
     return (Value){name, PLAIN};
   }
-  Value a = value(n->a), b = value(n->b);
+  float_part = is_long && is_float_part(n->a, n) && is_quiet(n->b);
+  Value a = value(n->a);
+  float_part = is_long && n->op != '/' && is_float_part(n->b, n); // 1 / too big would be 0
+  Value b = value(n->b);
+  const char *zero = float_zero;
+  if (!is_part) float_zero = zero_before;
   const char *name = new_name();
   if (is_comparison(n)) {
     comparison(n, name, a, b);
@@ -342,6 +374,14 @@ static Value binary(Node *n) {
   }
   const char *op = n->op == T_SHL ? "left" : n->op == T_SHR ? "right" : n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
   if (n->op == '/' && t->kind == TY_INT) t = &type_float;
+  if (is_part || *zero) {
+    EMIT("double %s = %s %c %s;\n", name, a.c, n->op, b.c);
+    if (n->op == '/' && n->b->kind != N_FLOAT) float_zero = zero = text_format("%s || %s == 0", *zero ? zero : "0", b.c);
+    if (is_part) return (Value){name, PLAIN};
+    float_zero = zero_before;
+    EMIT("if (AN_NOT_REAL(%s)) an_stop(%d, %s ? AN_ZERO : AN_FLOAT_TOO_BIG);\n", name, place_of(n->loc.pos), zero);
+    return (Value){name, PLAIN};
+  }
   EMIT("%s %s = an_%s_%s(%s, %s, %d);\n", c_type(n->type), name, op, short_type(t), a.c, b.c, place_of(n->loc.pos));
   return (Value){name, PLAIN};
 }

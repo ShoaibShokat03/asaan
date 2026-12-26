@@ -1558,6 +1558,20 @@ static Default *parse_default(const Token *name, Type *type) {
   return d;
 }
 
+// A value that the compiler writes itself.
+static Default *default_text(const Token *name, const char *text) {
+  Default *d = mem(sizeof *d);
+  *d = (Default){.type = optional_of(&type_string), .loc = name->loc, .name = name->text, .id = program->default_count};
+  Node *part = node(N_TEXT, name->loc);
+  part->name = text;
+  d->value = node(N_STRING, name->loc);
+  d->value->items = mem(sizeof *d->value->items);
+  d->value->items[0] = part;
+  d->value->item_count = 1;
+  LIST_ADD(program->defaults, program->default_count, program->default_cap, d);
+  return d;
+}
+
 // The <T, U: Shape> after the name of a function or class.
 static void parse_params(void) {
   static const char *const help = "Write it like: fn firstOr<T>(items: [T], other: T): T { }, or: class Page<T> { }";
@@ -2299,14 +2313,14 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "It has: spa, start, port, host, name, about, siteUrl, logs, aiAgents, maxBodyMb, maxSeconds, trustedProxy, httpsCert, httpsKey, httpPort and http2."
+#define APP_HELP "It has: spa, start, port, host, name, about, siteUrl, logs, aiAgents, maxBodyMb, maxSeconds, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2."
 
 // One setting: the value after `app.port(` or `app.start(port:`. The name is that of the setting in .env.
 static void parse_app_setting(const Token *name) {
   static const struct { const char *name, *setting; char type; } all[] = {
     {"port", "PORT", 'i'}, {"host", "HOST", 's'}, {"name", "APP_NAME", 's'}, {"about", "APP_ABOUT", 's'}, {"siteUrl", "SITE_URL", 's'},
     {"logs", "LOG_REQUESTS", 'b'}, {"aiAgents", "AI_AGENTS", 'b'}, {"maxBodyMb", "MAX_BODY_MB", 'i'}, {"maxSeconds", "MAX_SECONDS", 'i'}, {"trustedProxy", "TRUSTED_PROXY", 's'},
-    {"httpsCert", "HTTPS_CERT", 's'}, {"httpsKey", "HTTPS_KEY", 's'}, {"httpPort", "HTTP_PORT", 'i'}, {"http2", "HTTP2", 'b'},
+    {"httpsCert", "HTTPS_CERT", 's'}, {"httpsKey", "HTTPS_KEY", 's'}, {"httpPort", "HTTP_PORT", 'i'}, {"http2", "HTTP2", 'b'}, {"cores", "CORES", 'i'},
   };
   if (!strcmp(name->text, "spa") || !strcmp(name->text, "singlePage")) { // the compiler must know this one
     bool on = !is_word(peek(), "false");
@@ -2318,14 +2332,15 @@ static void parse_app_setting(const Token *name) {
   size_t at = 0, count = sizeof all / sizeof *all;
   while (at < count && strcmp(all[at].name, name->text)) at++;
   if (at == count) fatal_at(name->loc, APP_HELP, "`app` has nothing called `%s`", name->text);
-  const char *example = all[at].type == 'b' ? "true" : all[at].type == 's' ? "\"...\"" : !strcmp(name->text, "port") ? "3000" : "80";
-  if (is(')') || is(',')) fatal_at(name->loc, text_format("Write it like: app.%s(%s)", name->text, example), "`%s` needs a value", name->text);
+  const char *example = all[at].type == 'b' ? "true" : all[at].type == 's' ? "\"...\"" : !strcmp(name->text, "port") ? "3000" : !strcmp(name->text, "cores") ? "4" : "80";
+  bool all_cores = all[at].type == 'i' && !strcmp(name->text, "cores") && is(')'); // app.cores()
+  if (!all_cores && (is(')') || is(','))) fatal_at(name->loc, text_format("Write it like: app.%s(%s)", name->text, example), "`%s` needs a value", name->text);
   for (int i = 0; i < program->app_count; i++)
     if (!strcmp(program->app[i].name, all[at].setting)) fatal_at(name->loc, "Keep only one of them.", "`%s` was already chosen", name->text);
   Type *type = all[at].type == 'b' ? &type_bool : all[at].type == 'i' && is(T_INT) ? &type_int : optional_of(&type_string); // env("PORT") is text
   program->app[program->app_count].loc = name->loc;
   program->app[program->app_count].name = all[at].setting;
-  program->app[program->app_count++].value = parse_default(name, type);
+  program->app[program->app_count++].value = all_cores ? default_text(name, "all") : parse_default(name, type);
 }
 
 // app.port(3000), app.spa(), or many at once: app.start(port: 3000, spa: true)
