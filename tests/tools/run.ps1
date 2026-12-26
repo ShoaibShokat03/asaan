@@ -67,7 +67,7 @@ Check 'check --json shows the file of an import' ($r.Code -eq 1 -and $j.errors.C
 
 # ---------- the C code before and after format, for every program ----------
 $src = Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c, learn.c, learn_server.c | ForEach-Object { "src\$($_.Name)" }
-gcc -std=gnu11 -O1 -DAN_NO_LINES '-Wl,--stack,67108864' -o build\format-test.exe tests\tools\format.c $src
+gcc -std=gnu11 -O1 -DAN_NO_LINES '-Wl,--stack,67108864' -o build\format-test.exe tests\tools\format.c build\runtime_text.c $src
 $programs = Get-ChildItem samples, tests, templates -Recurse -File -Filter *.an | ForEach-Object { $_.FullName.Substring($root.Length + 1) } # short names in groups, because a command line has a limit
 for ($i = 0; $i -lt $programs.Count; $i += 400) {
   & build\format-test.exe $programs[$i..([Math]::Min($i + 399, $programs.Count - 1))]

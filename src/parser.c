@@ -1247,6 +1247,7 @@ static Node *parse_count_for(Loc loc, Loc open) {
 
 // for item in list { }, for i in 1..10 { }, for (const item of list) { }, foreach (list as item) { }, foreach (map as key => value) { }
 // (name, price) of: for (name, price) in list { }. NULL when it is another kind of loop.
+static int made_count; // of hidden names, in the program that is read now
 static Node *parse_apart(void) {
   int i = now + 1;
   while (i + 1 < token_count && tokens[i].kind == T_NAME && tokens[i + 1].kind == ',') i += 2;
@@ -1278,7 +1279,6 @@ static Node *parse_for(void) {
   bool made = round && (take_word("const") || take_word("let") || take_word("var"));
   bool names_first = made || !each || (is(T_NAME) && (is_word(peek_after(), "in") || is_word(peek_after(), "of") || peek_after()->kind == ','));
   if (apart) {
-    static int made_count;
     Token *own = mem(sizeof *own);
     *own = (Token){.kind = T_NAME, .loc = apart->loc, .text = text_format("_apart%d", ++made_count)};
     first = own;
@@ -2734,7 +2734,7 @@ Program *parse(void) {
   imported_from = NULL;
   in_guard = allow_rest = false;
   pending = NULL; // the memory of the last program is gone
-  pending_count = pending_cap = taken_count = 0;
+  pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
   for (file = 0; file < file_count; file++) parse_file();
   for (int i = 0; i < p->shared_count; i++)

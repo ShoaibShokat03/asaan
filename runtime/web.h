@@ -953,7 +953,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
 #ifdef _WIN32
   if (an_cores) an_http_alone = an_cores_alone;
 #endif
-  an_web_server = is_copy && an_http_door == AN_NO_NET ? NULL : an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
+  if (!an_web_server) an_web_server = is_copy && an_http_door == AN_NO_NET ? NULL : an_http_listen(*host ? host : NULL, (int)port, &limits, an_web_handle, &an_web_all, &reason);
   an_http_door = AN_NO_NET;
   if (!an_web_server && is_copy) an_stop(0, "This copy of the website got no connection to its visitors");
   if (!an_web_server) {

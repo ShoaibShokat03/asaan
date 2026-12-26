@@ -271,17 +271,24 @@ static bool an_run_is_file(const char *path) {
   return !stat(path, &info) && S_ISREG(info.st_mode) && !access(path, X_OK);
 }
 
+static char *an_run_copy(const char *text) { // strdup and realpath give memory that is not from our own malloc
+  size_t size = strlen(text) + 1;
+  char *copy = malloc(size);
+  if (!copy) an_no_memory();
+  return memcpy(copy, text, size);
+}
+
 // The full path of the program. A name without a folder is only looked for in PATH, never in the current folder.
 static char *an_run_find(const char *name) {
-  char path[4096];
+  char path[PATH_MAX > 4096 ? PATH_MAX : 4096];
   if (!*name) return NULL;
-  if (strchr(name, '/')) return an_run_is_file(name) ? realpath(name, NULL) : NULL;
+  if (strchr(name, '/')) return an_run_is_file(name) && realpath(name, path) ? an_run_copy(path) : NULL;
   const char *all = getenv("PATH");
   for (const char *p = all ? all : "/usr/local/bin:/usr/bin:/bin"; *p;) {
     size_t n = strcspn(p, ":");
     if (n && p[0] == '/' && n + strlen(name) + 2 < sizeof path) {
       snprintf(path, sizeof path, "%.*s/%s", (int)n, p, name);
-      if (an_run_is_file(path)) return strdup(path); // not its real path: some programs look at the name of their link
+      if (an_run_is_file(path)) return an_run_copy(path); // not its real path: some programs look at the name of their link
     }
     p += n + (p[n] == ':');
   }

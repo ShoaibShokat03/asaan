@@ -2458,7 +2458,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   each_body = NULL;
   each_call = 0;
   memset(&debug, 0, sizeof debug);
-  parallel_count = 0;
+  parallel_calls = NULL, parallel_count = parallel_cap = 0;
   next_id = held_count = held_cap = used_count = used_cap = dispatch_count = dispatch_cap = 0;
   held = NULL;
   used_types = NULL;

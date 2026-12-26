@@ -86,6 +86,8 @@ function others() {
   const cc = process.env.ASAAN_CC || (windows ? 'gcc' : 'cc'), made = spawnSync(cc, ['-shared', ...(windows ? [] : ['-fPIC']), '-o', lib, 'shapes.c'], { cwd: work, encoding: 'utf8' })
   same('make the library', made.status, 0)
   same('C library', run('library.an'), '12\nred box\ntrue\n6\n')
+  const built = spawnSync(asaan, ['build', 'library.an'], { cwd: work, encoding: 'utf8' }), done = spawnSync(path.join(work, windows ? 'library.exe' : 'library'), { cwd: root, encoding: 'utf8', env })
+  same('C library, a finished program', [built.status, done.stdout?.replaceAll('\r', ''), done.stderr], [0, '12\nred box\ntrue\n6\n', ''])
 }
 
 const late = setTimeout(() => { console.log('FAIL it took too long'); process.exit(1) }, 100000)

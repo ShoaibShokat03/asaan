@@ -210,6 +210,8 @@ error: The other server was not found"
     run | checks | warnings | errors | crashes) ls "tests/$group"/*.an >"$log/list" ;;
     *) echo "There is no group $group" >&2; exit 1 ;;
   esac
+  # 2500 times `else if` in a row stops the C compiler of Apple itself on an Intel Mac.
+  [ "$(uname -sm)" != "Darwin x86_64" ] || [ "$group" != run ] || { echo "run/many-else-if.an: not tested, the C compiler of this Mac cannot take it"; sed -i.old "/many-else-if/d" "$log/list"; }
   # A program that uses the whole stack on purpose cannot work with the checks of the C compiler.
   [ -z "$ASAAN_SANITIZED" ] || { while read -r f; do grep -q '^// expect: .*called itself' "$f" || echo "$f"; done <"$log/list" >"$log/list2"; mv "$log/list2" "$log/list"; }
   xargs -n 8 -P "${JOBS:-2}" sh ./test.sh --one <"$log/list"

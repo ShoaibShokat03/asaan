@@ -74,7 +74,7 @@ static bool an_c_path(const an_c_library *l, char *path, size_t room) {
   char *real = _NSGetExecutablePath(path, &size) ? NULL : realpath(path, NULL);
   bool ok = real && strlen(real) < room;
   if (ok) strcpy(path, real);
-  free(real);
+  an_system_free(real);
   if (!ok) return false;
 #else
   ssize_t n = readlink("/proc/self/exe", path, room - 1);
