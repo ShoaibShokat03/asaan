@@ -7,6 +7,13 @@
 #include <string.h>
 
 static char folder[1000];
+const char *main_folder = folder; // these two are in main.c, which is not part of this test
+
+bool file_exists(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (f) fclose(f);
+  return f != NULL;
+}
 
 static char *read_all(const char *path, int *len) {
   FILE *f = fopen(path, "rb");
