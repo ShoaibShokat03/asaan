@@ -204,7 +204,7 @@ typedef struct an_work {
 
 #define AN_WORKERS 8
 #define AN_MOST_TASKS 10000 // at the same time in one request
-#define AN_SPARE_FIBERS 32
+#define AN_SPARE_FIBERS 256 // making one takes longer than a small answer. Each one that was used needs about 20 KB
 
 static an_task *an_task_now; // NULL in the loop and outside it
 

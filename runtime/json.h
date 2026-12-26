@@ -186,7 +186,10 @@ static bool an_json_read_text(an_json_reader *r, an_str **out) {
     if (s == r->end) return an_json_bad(r, s, "This text has no closing quote");
     if (*s == '"') break;
     if ((unsigned char)*s < 0x20) return an_json_bad(r, s, "Line breaks, tabs and control characters inside text must be written with \\");
-    if (*s == '\\') {
+    if ((unsigned char)*s < 0x80 && *s != '\\') {
+      s++;
+      len++;
+    } else if (*s == '\\') {
       int c = an_json_escape(r, &s);
       if (c < 0) return false;
       len += an_json_put_char(unused, c);
@@ -199,7 +202,8 @@ static bool an_json_read_text(an_json_reader *r, an_str **out) {
   }
   an_str *text = an_new_text(len);
   char *to = text->data;
-  for (s = first; *s != '"';) {
+  if (s - first == len) memcpy(to, first, (size_t)len); // no escapes
+  else for (s = first; *s != '"';) {
     if (*s == '\\') to += an_json_put_char(to, an_json_escape(r, &s));
     else *to++ = *s++;
   }
@@ -245,7 +249,7 @@ static bool an_json_read_number(an_json_reader *r, an_json *out) {
   if (s - first >= (int64_t)sizeof copy) return an_json_bad(r, first, "This number has too many digits");
   memcpy(copy, first, (size_t)(s - first));
   copy[s - first] = 0;
-  if (!isfinite(strtod(copy, NULL))) return an_json_bad(r, first, "This number is too big");
+  if (!isfinite(an_read_float(copy))) return an_json_bad(r, first, "This number is too big");
   out->text = an_from_c(copy);
   out->kind = AN_JSON_FLOAT;
   return true;
@@ -432,7 +436,7 @@ static bool an_json_to_float(const an_json *v, double *out) {
   char b[1024]; // the reader made sure that it fits
   memcpy(b, v->text->data, (size_t)v->text->len);
   b[v->text->len] = 0;
-  *out = strtod(b, NULL);
+  *out = an_read_float(b);
   return true;
 }
 
@@ -488,7 +492,7 @@ static bool an_json_to_dec(const an_json *v, an_dec *out) {
 // Start with `an_json_out o = {0}`, add values in order, and end with an_json_done.
 typedef struct { an_bytes bytes; bool comma; const char *problem; } an_json_out;
 
-static void an_json_put(an_json_out *o, const char *s) { an_grow_add(&o->bytes, s, (int64_t)strlen(s)); }
+static inline void an_json_put(an_json_out *o, const char *s) { an_grow_add(&o->bytes, s, (int64_t)strlen(s)); }
 
 static void an_json_before(an_json_out *o) {
   if (o->comma) an_json_put(o, ",");
@@ -499,8 +503,9 @@ static void an_json_quoted(an_json_out *o, const char *s, int64_t len) {
   int64_t from = 0;
   an_json_put(o, "\"");
   for (int64_t i = 0; i < len;) {
-    int size = an_utf8_size(s + i, len - i);
     unsigned char c = (unsigned char)s[i];
+    if (c >= 0x20 && c < 0x7F && c != '"' && c != '\\' && c != '<' && c != '>' && c != '&') { i++; continue; }
+    int size = an_utf8_size(s + i, len - i);
     if (!size) {
       if (!o->problem) o->problem = "This text is not valid UTF-8, so it cannot be written as JSON";
       return;
@@ -554,7 +559,11 @@ static void an_json_put_own(an_json_out *o, an_str *s) {
 
 static void an_json_put_null(an_json_out *o) { an_json_before(o); an_json_put(o, "null"); }
 static void an_json_put_bool(an_json_out *o, bool b) { an_json_before(o); an_json_put(o, b ? "true" : "false"); }
-static void an_json_put_int(an_json_out *o, int64_t n) { an_json_put_own(o, an_text_int(n)); }
+static void an_json_put_int(an_json_out *o, int64_t n) {
+  char b[24];
+  an_json_before(o);
+  an_json_put(o, an_write_int(n, b));
+}
 
 static void an_json_put_dec(an_json_out *o, an_dec d) {
   an_str *s = an_text_dec(d);
@@ -563,7 +572,8 @@ static void an_json_put_dec(an_json_out *o, an_dec d) {
 }
 
 static void an_json_put_float(an_json_out *o, double x) {
-  if (isfinite(x)) an_json_put_own(o, an_text_float(x));
+  char b[48];
+  if (isfinite(x)) an_write_float(x, b), an_json_before(o), an_json_put(o, b);
   else if (!o->problem) o->problem = "JSON cannot hold a number that is infinite or not a number";
 }
 

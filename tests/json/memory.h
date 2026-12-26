@@ -1,5 +1,6 @@
 // Counts memory, finds writes past the end, and can say "no memory" on purpose.
 // Include this before anything else. Used by the JSON and HTTP tests.
+#define AN_SYSTEM_MEMORY // see runtime/blocks.h
 #ifndef __APPLE__
 #include <malloc.h>
 #endif

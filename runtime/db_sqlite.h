@@ -28,6 +28,9 @@
   X(int, bind_text, (void *, int, const char *, int, void *)) \
   X(int, bind_blob, (void *, int, const void *, int, void *)) \
   X(int, step, (void *)) \
+  X(int, reset, (void *)) \
+  X(int, clear_bindings, (void *)) \
+  X(const char *, sql, (void *)) \
   X(int, finalize, (void *)) \
   X(int, column_count, (void *)) \
   X(const char *, column_name, (void *, int)) \
@@ -128,7 +131,37 @@ static bool an_sqlite_error(an_db *db, an_db_error *e) {
   return an_db_fail(e, kind, "SQLite: %s", an_sqlite.errmsg(db->handle));
 }
 
+// Getting a command ready often takes longer than running it. So the last ones stay ready.
+static void *an_sqlite_kept(an_db *db, const an_str *sql) {
+  for (int i = 0; i < 24; i++) {
+    void *s = db->kept[i].statement;
+    const char *text = s ? an_sqlite.sql(s) : NULL;
+    if (!text || strlen(text) != (size_t)sql->len || memcmp(text, sql->data, (size_t)sql->len)) continue;
+    db->kept[i].statement = NULL; // it is in use
+    return s;
+  }
+  return NULL;
+}
+
+static void an_sqlite_end(void *s) {
+  an_sqlite.finalize(s);
+  an_live_statements--;
+}
+
+static void an_sqlite_keep(an_db *db, void *s, const an_str *sql) {
+  char first = sql->len ? sql->data[0] | 32 : 0;
+  if (sql->len > 4000 || !first || !strchr("siudw", first)) return an_sqlite_end(s); // select, insert, update, delete, with
+  an_sqlite.reset(s); // else it would still read the file
+  an_sqlite.clear_bindings(s);
+  int oldest = 0;
+  for (int i = 0; i < 24 && db->kept[oldest].statement; i++) if (!db->kept[i].statement || db->kept[i].used < db->kept[oldest].used) oldest = i;
+  if (db->kept[oldest].statement) an_sqlite_end(db->kept[oldest].statement);
+  db->kept[oldest].statement = s;
+  db->kept[oldest].used = ++db->turn;
+}
+
 static void an_sqlite_close(an_db *db) {
+  for (int i = 0; i < 24; i++) if (db->kept[i].statement) an_sqlite_end(db->kept[i].statement), db->kept[i].statement = NULL;
   // This refuses to close while a statement is still open. The tests check for that.
   if (an_sqlite.close(db->handle) == 0) an_live_dbs--;
   db->handle = NULL;
@@ -141,11 +174,13 @@ static bool an_sqlite_exec(an_db *db, const char *sql, an_db_error *e) {
 }
 
 static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db_value *values, an_db_rows *rows, int64_t *changed, int64_t *new_id, an_db_error *e) {
-  void *s = NULL;
+  void *s = an_sqlite_kept(db, sql);
   int before = an_sqlite.total_changes(db->handle);
-  if (an_sqlite.prepare_v2(db->handle, sql->data, (int)sql->len + 1, &s, NULL)) return an_sqlite_error(db, e);
-  if (!s) return an_db_fail(e, AN_DB_BAD_USE, "This command is empty");
-  an_live_statements++;
+  if (!s) {
+    if (an_sqlite.prepare_v2(db->handle, sql->data, (int)sql->len + 1, &s, NULL)) return an_sqlite_error(db, e);
+    if (!s) return an_db_fail(e, AN_DB_BAD_USE, "This command is empty");
+    an_live_statements++;
+  }
   bool ok = true;
   if (an_sqlite.bind_parameter_count(s) != count) ok = an_db_fail(e, AN_DB_BAD_USE, "Do not write ? in SQL. Put the value in { }");
   for (int i = 0; ok && i < count; i++) {
@@ -168,15 +203,16 @@ static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db
     }
     if (r) ok = an_sqlite_error(db, e);
   }
-  int columns = ok ? an_sqlite.column_count(s) : 0;
-  if (ok && rows) {
-    an_db_set_columns(rows, columns);
-    for (int c = 0; c < columns; c++) an_db_set_name(rows, c, an_sqlite.column_name(s, c));
-  }
-  while (ok) {
+  int columns = 0;
+  for (bool first = true; ok; first = false) {
     int r = an_sqlite.step(s);
-    if (r == 101) break;                                    // done
-    if (r != 100) { ok = an_sqlite_error(db, e); break; }   // 100 is a row
+    if (r != 100 && r != 101) { ok = an_sqlite_error(db, e); break; }
+    if (first && rows) { // not before the first step: when a table was changed, `select *` of a kept command can have other columns now
+      columns = an_sqlite.column_count(s);
+      an_db_set_columns(rows, columns);
+      for (int c = 0; c < columns; c++) an_db_set_name(rows, c, an_sqlite.column_name(s, c));
+    }
+    if (r == 101) break; // done. 100 is a row
     if (!rows) continue;
     if (!an_db_new_row(rows, e)) { ok = false; break; }
     for (int c = 0; ok && c < columns; c++) {
@@ -197,9 +233,8 @@ static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db
       an_db_add(rows, type == 3 ? an_db_text(t) : an_db_bytes(t));
     }
   }
-  an_sqlite.finalize(s);
-  an_live_statements--;
-  if (!ok) return false;
+  if (!ok) return an_sqlite_end(s), false;
+  an_sqlite_keep(db, s, sql);
   if (changed) *changed = an_sqlite.total_changes(db->handle) == before ? 0 : an_sqlite.changes(db->handle);
   if (new_id) *new_id = an_sqlite.last_insert_rowid(db->handle);
   return true;

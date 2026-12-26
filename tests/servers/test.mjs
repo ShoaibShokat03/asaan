@@ -83,6 +83,29 @@ function scripts() { // they share their output folders, so test only one server
   }
 }
 
+// Many visitors and few connections: everybody gets a turn, in order.
+async function queue(site, get) {
+  const right = '200 "true true true 1"', plain = '200 true true true 1', good = t => t === right || t === plain
+  const visit = async p => { const from = Date.now(), text = await get(p); return { text, ms: Date.now() - from } }
+  const all = await Promise.all(Array.from({ length: 100 }, () => visit('/turn?ms=20'))), times = all.map(a => a.ms).sort((a, b) => a - b)
+  check('100 visitors with transactions', all.every(a => good(a.text)), all.find(a => !good(a.text))?.text)
+  console.log(`     100 visitors: middle ${times[50]} ms, slowest ${times[99]} ms`)
+  // Under constant load nobody may wait much longer than the others.
+  const end = Date.now() + 4000, long = [], wrong = []
+  await Promise.all(Array.from({ length: 40 }, async () => { while (Date.now() < end) { const a = await visit('/turn?ms=5'); long.push(a.ms); if (!good(a.text)) wrong.push(a.text) } }))
+  check('every visit under load', !wrong.length, `${wrong.length} wrong: ${wrong[0]}`)
+  long.sort((a, b) => a - b); const middle = long[long.length >> 1], slowest = long[long.length - 1]
+  check('nobody waits much longer than the others', slowest < middle * 6 + 500, `${long.length} visits, middle ${middle} ms, slowest ${slowest} ms`)
+  console.log(`     ${long.length} visits of 40 visitors in 4 s: middle ${middle} ms, slowest ${slowest} ms`)
+  // Visitors who leave while they wait, or in their transaction.
+  for (let round = 0; round < 5; round++) {
+    const leave = new AbortController(), gone = Array.from({ length: 40 }, () => fetch(site + '/turn?ms=100', { signal: leave.signal }).catch(() => {}))
+    const stay = Array.from({ length: 5 }, () => visit('/turn?ms=1')); await sleep(30 + round * 40); leave.abort(); await Promise.all(gone)
+    const left = await Promise.all(stay); check('those who stay get their turn', left.every(a => good(a.text)), left.find(a => !good(a.text))?.text)
+  }
+  let count; for (let i = 0; i < 50 && (count = await get('/count')) !== '200 4'; i++) await sleep(100)
+  check('nothing is left of those who went away', count === '200 4', count)
+}
 async function website() {
   let r = sql(pg ? `\\c old\ncreate table things (id bigserial primary key, title varchar(100) not null, price numeric(10,2) not null, made timestamp not null default '2020-01-02 03:04:05', day date, code uuid); insert into things (title, price) values ('one', 1.25), ('two', 2);`
     : `use old; create table things (id bigint auto_increment primary key, title varchar(100) not null, price decimal(10,2) not null, made datetime not null default '2020-01-02 03:04:05', day date, code char(36)) character set utf8mb4; insert into things (title, price) values ('one', 1.25), ('two', 2);`)
@@ -101,11 +124,18 @@ async function website() {
     text = await get('/copy'); check('two databases together', text === '200 "2 6.25 1 2"' || text === '200 2 6.25 1 2', text)
     const many = await Promise.all(Array.from({ length: 80 }, () => get('/count'))); check('80 visits at the same time', many.every(t => t === '200 4'), many.find(t => t !== '200 4'))
     text = await get('/dates'); check('dates and codes of an old table', /2020-01-02 03:04:05/.test(text) && text.includes('2026-02-28 23:59:58|2026-02-28|1b4e28ba-2fa1-11d2-883f-0016d3cca427|1|a: b') && /server|refused/.test(text), text)
-    await stopServer(); await sleep(100) // so that Node sees which old connections the website has closed meanwhile
+    await queue(site, get)
+    const waiting = Array.from({ length: 60 }, () => get('/turn?ms=300')); await sleep(500) // some hold a connection and the others wait for one
+    await stopServer(); const stopped = Date.now(), ends = await Promise.all(waiting)
+    check('all who waited get an answer when the server stops', ends.every(t => /^(200|5\d\d) /.test(t) && !t.includes(pw)) && ends.some(t => /^5/.test(t)) && Date.now() - stopped < 15000, `${Date.now() - stopped} ms ${ends.find(t => !/^(200|5\d\d) /.test(t))}`)
+    await sleep(100) // so that Node sees which old connections the website has closed meanwhile
     const before = Date.now(); text = await get('/status'); const time = Date.now() - before
     check('status when the server is down', !text.includes('true|' + real) && /\["false/.test(text) && time < 8000, `${time} ms ${text}`)
     text = await get('/count'); check('a page when the server is down', /^5\d\d/.test(text) && !text.includes(pw), text)
     check('the server starts again', await startServer())
+    // Some had saved their transaction and could not remove the row any more. A row with the first price would be half a transaction.
+    r = sql(`${pg ? '\\c old\n' : 'use old;'} select concat('half=', count(*), '.') from things where title = 'turn' and price <> 2; delete from things where title = 'turn';`)
+    check('no half transaction is saved', /half=0\./.test(r.text), r.text)
     const after = await Promise.all(Array.from({ length: 10 }, () => get('/count'))); check('the website works again by itself', after.every(t => t === '200 4'), after)
     text = await get('/status'); check('status works again', /\["true/.test(text), text)
     await get('/-stop'); for (let i = 0; i < 50 && program.exitCode === null; i++) await sleep(100)

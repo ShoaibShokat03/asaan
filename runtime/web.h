@@ -184,7 +184,7 @@ struct an_web_call {
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch, single; } an_web_look; // single: app.singlePage()
+typedef struct { const char *home; bool can_switch, single, styled; } an_web_look; // single: app.singlePage(). styled: app.css is not empty
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 #define an_web_now ((an_web_call *)(an_now ? an_now->visit : NULL)) // each visit has its own
@@ -469,10 +469,13 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
   an_buf *b = &c->head.start;
   if (c->login || c->note_now) c->head.personal = true; // the page or its layout
   an_web_put_file(b, "<link rel=\"stylesheet\" href=\"", "style.css", "\">\n");
-  an_web_put_file(b, "<link rel=\"stylesheet\" href=\"", "app.css", "\">\n");
+  if (an_web_site_look->styled) an_web_put_file(b, "<link rel=\"stylesheet\" href=\"", "app.css", "\">\n");
   // Before the page is drawn, so that it does not flash in the other color.
   if (an_web_site_look->can_switch) an_web_put_file(b, "<script src=\"", "look.js", "\"></script>\n");
-  if (c->data_text) an_web_put_file(b, "<script type=\"module\" src=\"", "app.js", "\"></script>\n");
+  if (c->data_text) {
+    an_web_put_file(b, "<script type=\"module\" src=\"", "app.js", "\"></script>\n");
+    an_web_put_file(b, "<link rel=\"modulepreload\" href=\"", "browser.js", "\">\n"); // app.js needs it, and the browser would see that only later
+  }
   if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
 }

@@ -1,5 +1,13 @@
 # What is new
 
+## Asaan 0.8.5
+
+- Finished programs are faster: JSON about 4 times, and work with many small texts or objects about 1.8 times.
+- Websites answer up to 2.5 times as many visitors when 100 come at the same time.
+- Repaired: with many visitors, some waited almost a second for the database. Now everyone gets their turn in order.
+- SQLite keeps the commands that it used last, so pages with rows are faster.
+- The browser gets the files of a page with `state` at the same time, and no empty file any more.
+
 ## Asaan 0.8.4
 
 - [`asaan db site.an`](database-page.md) opens the tables of your program in the browser: look, search, change rows, write SQL, and export or import CSV files for Excel.

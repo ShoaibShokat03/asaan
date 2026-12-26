@@ -1,4 +1,4 @@
-# Compares Asaan with Rust, Go, Node.js and PHP. Languages that are not on this PC are left out with a message.
+# Compares Asaan with C, C++, Rust, Go, C#, Node.js, PHP and Python. Python and .NET can also be in build\langs\python and build\langs\dotnet. Languages that are not on this PC are left out with a message.
 #   run.ps1 -Size small           only checks that all results are the same. The times mean nothing
 #   run.ps1 -Part work            the real sizes. Parts: start, work, web, or all. Use a quiet PC
 #   run.ps1 -Part work -Only sort,json -Rounds 9
@@ -8,16 +8,20 @@ $ErrorActionPreference = 'Continue'
 Set-Location "$PSScriptRoot\..\.."
 $out = "$PWD\build\speed"
 New-Item -ItemType Directory -Force $out | Out-Null
-$env:PATH += ";$env:USERPROFILE\.cargo\bin;C:\php;$env:ProgramFiles\Go\bin"
+$env:PATH = "$PWD\build\langs\python;$PWD\build\langs\dotnet;$env:PATH;$env:USERPROFILE\.cargo\bin;C:\php;$env:ProgramFiles\Go\bin"
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_NOLOGO = $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'; $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'; $env:NUGET_PACKAGES = "$out\nuget"; $env:DOTNET_CLI_HOME = "$out\dotnet-home"; $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:GOTOOLCHAIN = 'local'; $env:GOCACHE = "$out\go-cache"; $env:GO111MODULE = 'off'; $env:GOTELEMETRY = 'off' # nothing is downloaded
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 $script:bad = 0
 $small = $Size -eq 'small'
 if ($small) { $Rounds = 1 }
 $has = @{ asaan = Test-Path build\asaan.exe }
-foreach ($p in @('rust', 'rustc'), @('go', 'go'), @('node', 'node'), @('php', 'php')) { $has[$p[0]] = [bool](Get-Command $p[1] -ErrorAction SilentlyContinue) }
+foreach ($p in @('rust', 'rustc'), @('go', 'go'), @('node', 'node'), @('php', 'php'), @('c', 'gcc'), @('c++', 'g++')) { $has[$p[0]] = [bool](Get-Command $p[1] -ErrorAction SilentlyContinue) }
+# Windows has an empty `python` that only opens its shop
+$has.python = [bool](Get-Command python -ErrorAction SilentlyContinue | Where-Object Source -notlike '*WindowsApps*')
+$has['c#'] = [bool](Get-Command dotnet -ErrorAction SilentlyContinue) -and [bool](dotnet --list-sdks)
 if (-not $has.asaan) { 'Run build.bat first'; exit 1 }
-$list = @('rust', 'go', 'asaan', 'node', 'php' | Where-Object { if ($has[$_]) { $true } else { Write-Host "$_ is not on this PC, so it is left out" } })
+$list = @('c', 'c++', 'rust', 'go', 'c#', 'asaan', 'node', 'php', 'python' | Where-Object { if ($has[$_]) { $true } else { Write-Host "$_ is not on this PC, so it is left out" } })
 
 function Fail([string]$text) { "FAIL speed: $text"; $script:bad++ }
 function Number([string]$text) { [double]::Parse($text, $invariant) }
@@ -31,13 +35,27 @@ function Save([string]$name) {
   $script:page.Clear()
 }
 
+function Get-Program([string]$l, [string]$name) { if ($l -eq 'c#') { "$out\cs-$name\$name.exe" } else { "$out\$name-$l.exe" } }
+function Build-CSharp([string]$from, [string]$name) { # its own folder, because a C# program is a project
+  $folder = "$out\cs-$name"; $src = "$out\cs-src-$name"
+  Remove-Item $folder, $src -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $src | Out-Null
+  Copy-Item "$from.cs" "$src\Program.cs"
+  $sdk = if ($name -eq 'web') { 'Microsoft.NET.Sdk.Web' } else { 'Microsoft.NET.Sdk' }
+  $net = "net$((dotnet --version).Split('.')[0]).0"
+  [IO.File]::WriteAllText("$src\$name.csproj", "<Project Sdk=`"$sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>$net</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup></Project>")
+  cmd /c "dotnet build `"$src\$name.csproj`" -c Release -o `"$folder`" -v q 2>&1"
+  $env:DOTNET_ROOT = Split-Path (Get-Command dotnet).Source
+}
 function Build([string]$from, [string]$name) { # makes $name.exe for each language that makes programs
   foreach ($l in $list) {
-    $exe = "$out\$name-$l.exe"
-    if ($l -in 'node', 'php') { continue }
+    $exe = Get-Program $l $name
+    if ($l -in 'node', 'php', 'python') { continue }
     Remove-Item $exe -ErrorAction SilentlyContinue
     if ($l -eq 'asaan') { $text = cmd /c "build\asaan.exe build $from.an -o `"$exe`" 2>&1" }
     elseif ($l -eq 'rust' -and (Test-Path "$from.rs")) { $text = cmd /c "rustc -O -o `"$exe`" $from.rs 2>&1" }
+    elseif ($l -eq 'c' -and (Test-Path "$from.c")) { $text = cmd /c "gcc -std=gnu23 -O2 -Wall -Wextra -Werror -o `"$exe`" $from.c 2>&1" }
+    elseif ($l -eq 'c++' -and (Test-Path "$from.cpp")) { $text = cmd /c "g++ -std=c++23 -O2 -Wall -Wextra -Werror -static -o `"$exe`" $from.cpp 2>&1" }
+    elseif ($l -eq 'c#') { $text = Build-CSharp $from $name }
     elseif ($l -eq 'go') { $text = cmd /c "go build -o `"$exe`" $from.go 2>&1" }
     else { continue }
     if (-not (Test-Path $exe)) { Write-Host ($text | Out-String); Fail "$l cannot build $from" | Write-Host }
@@ -49,7 +67,8 @@ function Get-Command-Of([string]$l, [string]$from, [string]$name) {
     'node' { "`"$((Get-Command node).Source)`" $from.js" }
     'php' { "`"$((Get-Command php).Source)`" $from.php" }
     'php-jit' { "`"$((Get-Command php).Source)`" -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M $from.php" }
-    default { "`"$out\$name-$l.exe`"" }
+    'python' { "`"$((Get-Command python).Source)`" $from.py" }
+    default { "`"$(Get-Program $l $name)`"" }
   }
 }
 function Measure-Program([string]$command) { # ms, processor ms, memory in MB, what it printed
@@ -63,7 +82,7 @@ gcc -std=gnu23 -O2 -Wall -Wextra -Werror -o "$out\load.exe" tests\speed\load.c -
 if ($LASTEXITCODE) { Fail 'load.c'; exit 1 }
 $cpu = Get-CimInstance Win32_Processor
 $versions = @(foreach ($l in $list) {
-  switch ($l) { 'asaan' { "$(build\asaan.exe version)" } 'rust' { (rustc --version) -replace ' \(.*' } 'go' { (go version) -replace 'go version ' } 'node' { "node $(node --version)" } 'php' { (php -v)[0] -replace ' \(.*' } }
+  switch ($l) { 'asaan' { "$(build\asaan.exe version)" } 'rust' { (rustc --version) -replace ' \(.*' } 'go' { (go version) -replace 'go version ' } 'node' { "node $(node --version)" } 'php' { (php -v)[0] -replace ' \(.*' } 'c' { "gcc $(gcc -dumpfullversion)" } 'c#' { ".NET $(dotnet --version)" } 'python' { python --version } }
 }) -join ', '
 $load = [int](Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
 $about = "$($cpu.Name.Trim()), $($cpu.NumberOfCores) cores. $versions. Before the start, the PC was $load% busy."
@@ -89,7 +108,7 @@ if ($Part -in 'all', 'start') {
   foreach ($l in $list) {
     $ms = @($results[$l].Ms); $best = ($ms | Measure-Object -Minimum).Minimum; $middle = Get-Middle $ms
     $spread += ($middle / $best - 1) * 100
-    $bytes = if ($l -in 'node', 'php') { "needs $l on the PC" } else { "$([int]((Get-Item "$out\hello-$l.exe").Length / 1KB)) KB" }
+    $bytes = if ($l -in 'node', 'php', 'python') { "needs $l on the PC" } elseif ($l -eq 'c#') { 'needs .NET on the PC' } else { "$([int]((Get-Item "$out\hello-$l.exe").Length / 1KB)) KB" }
     Say "| $l | $(Show $best) | $(Show $middle) | $(Show (Get-Middle @($results[$l].Memory))) | $bytes |"
   }
   Say ''; Say-Noise $spread; Say ''; Save 'start'
@@ -109,7 +128,7 @@ if ($Part -in 'all', 'work') {
     if ("$jit" -ne '1') { Write-Host 'PHP has no JIT here, so it is only measured without'; $languages = $list }
   }
   $names = @($sizes.Keys | Where-Object { -not $Only -or $Only.Split(',') -contains $_ })
-  $jobs = foreach ($name in $names) { foreach ($l in $languages) { if (-not ($name -eq 'json' -and $l -eq 'rust')) { [pscustomobject]@{ Name = $name; Language = $l; Runs = @() } } } }
+  $jobs = foreach ($name in $names) { foreach ($l in $languages) { if (-not ($name -eq 'json' -and $l -in 'rust', 'c', 'c++')) { [pscustomobject]@{ Name = $name; Language = $l; Runs = @() } } } }
   $answers = @{}
   $env:WORK = 'primes'; $env:N = 10
   foreach ($l in $languages) { $null = Measure-Program (Get-Command-Of $l 'tests\speed\work\work' 'work') } # not counted
@@ -128,8 +147,9 @@ if ($Part -in 'all', 'work') {
   Say 'cores together: when it is higher than the middle time, the language uses more than one core, for example to free memory.'
   Say 'Asaan checks every whole number calculation and stops when it does not fit, and it also stops when a fraction gets too big.'
   Say 'That costs time, and it is on here.'
-  Say 'Rust (with -O) and Go let the number wrap around, Node.js makes it a fraction that is not exact, and PHP makes it a fraction too.'
-  Say 'Rust has no JSON built in, so it is left out there.'
+  Say 'Rust (with -O), Go and C# let the number wrap around, and in C and C++ anything can happen. Node.js makes it a fraction that is not exact, and PHP'
+  Say 'makes it a fraction too. Python makes the number longer, so it is always right.'
+  Say 'C, C++ and Rust have no JSON built in, so they are left out there. C has no map either: its program brings a small one.'
   $spread = @()
   foreach ($name in $names) {
     Say ''; Say "### ${name}: $($about_work[$name])"; Say ''
@@ -146,7 +166,7 @@ if ($Part -in 'all', 'work') {
 
 # ---------- Web ----------
 if ($Part -in 'all', 'web') {
-  $web = @($list | Where-Object { $_ -ne 'rust' })
+  $web = @($list | Where-Object { $_ -notin 'rust', 'c', 'c++' })
   Build 'tests\speed\web\web' 'web'
   Remove-Item "$out\speed.db*", "$out\head.txt" -ErrorAction SilentlyContinue
   $env:DB = "$out\speed.db"; $env:DATABASE_URL = 'sqlite:build/speed/speed.db'; $env:HEAD_FILE = "$out\head.txt"; $env:HOST = '127.0.0.1'
@@ -173,17 +193,19 @@ if ($Part -in 'all', 'web') {
     Start-Server 'asaan' "$out\web-asaan.exe" ''
     # Asaan puts its own style in every page. The others send the same bytes, so that all have the same work.
     foreach ($path in $paths.Keys) { & curl.exe -s -o "$out\$($paths[$path]).txt" "http://127.0.0.1:$($ports.asaan)$path" }
-    $whole = [IO.File]::ReadAllText("$out\page.txt"); $cut = $whole.IndexOf('<h1>')
+    $whole = [IO.File]::ReadAllText("$out\page.txt"); $cut = $whole.IndexOf('<h1 class="an-heading">')
     if ($cut -lt 0) { throw "The page of Asaan is not right: $whole" }
     [IO.File]::WriteAllText("$out\head.txt", $whole.Substring(0, $cut))
     if ($has.node) { Start-Server 'node' (Get-Command node).Source 'tests\speed\web\web.js' }
     if ($has.php) { Start-Server 'php' (Get-Command php).Source "-q -S 127.0.0.1:$($ports.php) tests\speed\web\web.php" }
     if ($has.go) { Start-Server 'go' "$out\web-go.exe" '' }
+    if ($has['c#']) { Start-Server 'c#' (Get-Program 'c#' 'web') '' }
+    if ($has.python) { Start-Server 'python' (Get-Command python).Source 'tests\speed\web\web.py' }
     $visitors = 1, 10, 100
     $time = if ($small) { 50 } else { 700 }
-    $jobs = foreach ($path in $paths.Keys) { foreach ($n in $visitors) { foreach ($l in $web) { if (-not ($l -eq 'go' -and $path -eq '/rows')) { "$path $n $l" } } } }
+    $jobs = foreach ($path in $paths.Keys) { foreach ($n in $visitors) { foreach ($l in $web) { if (-not ($l -in 'go', 'c#' -and $path -eq '/rows')) { "$path $n $l" } } } }
     # Every server first gets some visits that are not counted, because some languages become faster after a while.
-    foreach ($l in $web) { foreach ($path in $paths.Keys) { if (-not ($l -eq 'go' -and $path -eq '/rows')) { $null = & "$out\load.exe" $ports[$l] $path 10 ($time * 2) 3000 "$out\$($paths[$path]).txt" } } }
+    foreach ($l in $web) { foreach ($path in $paths.Keys) { if (-not ($l -in 'go', 'c#' -and $path -eq '/rows')) { $null = & "$out\load.exe" $ports[$l] $path 10 ($time * 2) 3000 "$out\$($paths[$path]).txt" } } }
     foreach ($round in 1..$Rounds) {
       foreach ($job in $jobs | Sort-Object { Get-Random }) {
         $path, $n, $l = $job -split ' '
@@ -202,8 +224,9 @@ if ($Part -in 'all', 'web') {
     Say ''
     Say '- **PHP here is its own small test server. That is not how PHP runs on a real website** (there it runs behind nginx or Apache with'
     Say '  many processes). How often it closes the connection is in the last table.'
-    Say '- Go uses all cores. Asaan and Node.js answer on one core.'
-    Say '- Rust has no web server built in, so it is left out. Go has no SQLite built in, so it has no page with rows.'
+    Say '- **Python here is its own small server too.** Real websites use another one, with many processes.'
+    Say '- Go and C# use all cores. Asaan and Node.js answer on one core.'
+    Say '- C, C++ and Rust have no web server built in, so they are left out. Go and C# have no SQLite built in, so they have no page with rows.'
     Say '- Asaan also sends its safety headers and checks each request. The others send only what the program asks for.'
     $titles = @{ '/' = 'A small page'; '/json' = 'A JSON answer'; '/rows' = 'A page with 20 rows from SQLite' }
     $spread = @()

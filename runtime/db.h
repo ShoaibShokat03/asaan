@@ -767,6 +767,8 @@ struct an_db {
   bool in_transaction;
   bool failed; // something went wrong inside the transaction, so it must be rolled back
   bool lost;   // the connection cannot be used any more
+  struct { void *statement; unsigned used; } kept[24]; // SQLite: commands that are ready to run again
+  unsigned turn;
 };
 
 #include "db_sqlite.h"

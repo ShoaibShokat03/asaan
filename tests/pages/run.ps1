@@ -66,8 +66,8 @@ function Test-Site {
   Check 'js values' ($styled -match '\.js" data-values="\[\{&quot;color&quot;:&quot;blue\\&quot;(&gt;|\\u003e)&quot;\},\[3,2\],&quot;blue\\&quot;(&gt;|\\u003e)&quot;,&quot;blue\\&quot;(&gt;|\\u003e)&quot;\]"></script>') $styled
   Check 'one plain script' ([regex]::Matches($styled, '<script defer src="/_an/[0-9a-f]{16}\.js"></script>').Count -eq 1 -and $styled -match '<script defer src="/app.js"></script>') $styled
   $files = [regex]::Matches($styled, '"(/_an/[^"?]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
-  Check 'number of files' (@($files).Count -eq 6) "$files"
-  $css = @($files | Where-Object { $_ -like '*.css' })[3]; $js = @($files | Where-Object { $_ -like '*.js' })[0]
+  Check 'number of files' (@($files).Count -eq 5 -and "$files" -notmatch 'app\.css') "$files" # no empty app.css
+  $css = @($files | Where-Object { $_ -like '*.css' })[2]; $js = @($files | Where-Object { $_ -like '*.js' })[0]
   Visit 'css file' @("$site$css") '(?s)200 OK.*Cache-Control: public, max-age=31536000, immutable.*text/css.*content: "}"; color: var\(--x\d+\); width: var\(--x\d+\); }.*margin: calc\(var\(--x\d+\)\*1px\) calc\(var\(--x\d+\)\*1%\);'
   Visit 'js file' @("$site$js") '(?s)text/javascript.*\(async \(\$an1, \$an2, \$an3, \$an4\) => \{.*const data =  \$an1 , list =  \$an2 ;.*\+ "\\n" \+.*dataset.values\)\);'
   Visit 'css values' @("$site/_an/values.css?x1=red&x2=-1.5rem&x3=rgb(1,2%2C3)&x4=%23ff0000") ':root\{--x1:red;--x2:-1.5rem;--x3:rgb\(1,2,3\);--x4:#ff0000;\}'

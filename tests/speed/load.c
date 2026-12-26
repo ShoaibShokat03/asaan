@@ -105,6 +105,7 @@ int main(int argc, char **argv) {
       double now = now_ms();
       times[done++] = now - v->start;
       bool more = now < end && started < most;
+      if (!more) setsockopt(v->s, SOL_SOCKET, SO_LINGER, (char *)&(struct linger){1, 0}, sizeof(struct linger)); // else Windows keeps the port for minutes, and none is left
       if (closes || !more) closesocket(v->s), v->s = INVALID_SOCKET;
       if (more) visit(v), started++;
     }

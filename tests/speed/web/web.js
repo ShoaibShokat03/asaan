@@ -15,9 +15,9 @@ function send(res, type, body) {
   res.end(body)
 }
 function page(res, title, lines) {
-  let body = head + `<h1>${safe(title)}</h1>\n`
-  for (const line of lines) body += `<p>${safe(line)}</p>\n`
-  send(res, 'text/html', body + '</body>\n</html>\n')
+  let body = head + `<h1 class="an-heading">${safe(title)}</h1>\n`
+  for (const line of lines) body += `<p class="an-text">${safe(line)}</p>\n`
+  send(res, 'text/html', body + '</main>\n</body>\n</html>\n')
 }
 
 createServer((req, res) => {

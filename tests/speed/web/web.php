@@ -8,9 +8,9 @@ function send(string $type, string $body): void {
   echo $body;
 }
 function page(string $title, array $lines): void {
-  $body = file_get_contents(getenv('HEAD_FILE')) . '<h1>' . htmlspecialchars($title) . "</h1>\n";
-  foreach ($lines as $line) $body .= '<p>' . htmlspecialchars($line) . "</p>\n";
-  send('text/html', $body . "</body>\n</html>\n");
+  $body = file_get_contents(getenv('HEAD_FILE')) . '<h1 class="an-heading">' . htmlspecialchars($title) . "</h1>\n";
+  foreach ($lines as $line) $body .= '<p class="an-text">' . htmlspecialchars($line) . "</p>\n";
+  send('text/html', $body . "</main>\n</body>\n</html>\n");
 }
 
 switch ($_SERVER['REQUEST_URI']) {

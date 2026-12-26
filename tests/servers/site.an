@@ -53,3 +53,16 @@ api GET "/dates" (): [string] fails allow public {
   return lines
 }
 api GET "/count" (): int fails allow public { return try await oldShop.count<Thing>() + try await db.count<Note>() }
+// Holds a connection for a while. There are fewer connections than visitors, so the others wait for their turn.
+api GET "/turn" (ms: int): string fails allow public {
+  let before = try await oldShop.count<Thing>()
+  let id = try await oldShop.transaction {
+    let made = try await oldShop.insert<Thing>(title: "turn", price: 1)
+    await sleep(ms)
+    try await oldShop.update<Thing>(made.id, price: 2)
+    made.id
+  }
+  let (kept, one) = try await all(oldShop.one<Thing>(id), oldShop.one<Thing>(sql"select * from things where id = {id} and price = {decimal(2)}"))
+  let gone = try await oldShop.delete<Thing>(id)
+  return "{before >= 2} {kept?.id == id} {one?.id == id} {gone}"
+}

@@ -28,17 +28,17 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	http.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		var b strings.Builder
 		b.Write(head)
-		b.WriteString("<h1>" + html.EscapeString("Hello") + "</h1>\n")
+		b.WriteString("<h1 class=\"an-heading\">" + html.EscapeString("Hello") + "</h1>\n")
 		for i := 1; i <= 5; i++ {
-			b.WriteString("<p>" + html.EscapeString(fmt.Sprintf("Line %d: 1 < 2 & more", i)) + "</p>\n")
+			b.WriteString("<p class=\"an-text\">" + html.EscapeString(fmt.Sprintf("Line %d: 1 < 2 & more", i)) + "</p>\n")
 		}
-		b.WriteString("</body>\n</html>\n")
+		b.WriteString("</main>\n</body>\n</html>\n")
 		send(w, "text/html", []byte(b.String()))
 	})
-	http.HandleFunc("GET /json", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/json", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := json.Marshal(Numbers{"Asaan", []int{1, 2, 3, 4, 5}, true})
 		send(w, "application/json", body)
 	})

@@ -181,7 +181,15 @@ static void an_start(const char *file) {
 #endif
 }
 
+#include "blocks.h"
+
 #ifdef AN_NO_OWNERS
+#ifndef AN_SYSTEM_MEMORY
+#define malloc(size) an_piece_new(size)
+#define calloc(count, size) an_piece_zero(count, size)
+#define realloc(old, size) an_piece_again(old, size)
+#define free(old) an_piece_free(old)
+#endif
 #define an_tick(line) ((void)(line))
 #define an_enter(line) ((void)0) // the system sees when the stack is full
 static inline an_owner *an_owner_use(an_owner *o) { return o; }
@@ -232,24 +240,24 @@ static bool an_too_much(const an_owner *o, size_t more) { return more > INT64_MA
 // Like malloc, realloc and free. On another thread the memory has no owner.
 static void *an_malloc(size_t size) {
   an_owner *o = an_now && an_on_main() ? an_now : NULL;
-  return an_too_much(o, size) ? NULL : an_own(malloc(sizeof(an_block) + size), size, o);
+  return an_too_much(o, size) ? NULL : an_own(an_piece_new(sizeof(an_block) + size), size, o);
 }
 
 // The same for text, under its own name: only here a lack of memory ends the work, and the tests must know that.
 static void *an_text_memory(size_t size) {
   an_owner *o = an_now && an_on_main() ? an_now : NULL;
-  return an_too_much(o, size) ? NULL : an_own(malloc(sizeof(an_block) + size), size, o);
+  return an_too_much(o, size) ? NULL : an_own(an_piece_new(sizeof(an_block) + size), size, o);
 }
 
 static void *an_calloc(size_t count, size_t size) {
   size_t all;
   an_owner *o = an_now && an_on_main() ? an_now : NULL;
   if (__builtin_mul_overflow(count, size, &all) || an_too_much(o, all)) return NULL;
-  return an_own(calloc(1, sizeof(an_block) + all), all, o);
+  return an_own(an_piece_zero(1, sizeof(an_block) + all), all, o);
 }
 
 static void an_free(void *p) {
-  if (p) free(an_disown(p));
+  if (p) an_piece_free(an_disown(p));
 }
 
 static void *an_realloc(void *p, size_t size) {
@@ -259,7 +267,7 @@ static void *an_realloc(void *p, size_t size) {
   size_t old = b->size - sizeof *b;
   if (size > INT64_MAX / 2 || (size > old && an_too_much(o, size - old))) return NULL;
   an_disown(p);
-  an_block *moved = realloc(b, sizeof *b + size);
+  an_block *moved = an_piece_again(b, sizeof *b + size);
   if (moved) return an_own(moved, size, o);
   an_link(b, o); // the old block is still there
   return NULL;
@@ -918,19 +926,49 @@ static void an_end_main(void) {
 
 static an_str *an_text_bool(bool b) { return an_from_c(b ? "true" : "false"); }
 
-static an_str *an_text_int(int64_t n) {
-  char b[24], *p = b + sizeof b - 1;
+static char *an_write_int(int64_t n, char b[24]) { // gives where it starts in `b`
+  char *p = b + 23;
   uint64_t u = n < 0 ? -(uint64_t)n : (uint64_t)n;
   *p = 0;
   do *--p = (char)('0' + u % 10); while (u /= 10);
   if (n < 0) *--p = '-';
-  return an_from_c(p);
+  return p;
+}
+static an_str *an_text_int(int64_t n) {
+  char b[24];
+  return an_from_c(an_write_int(n, b));
 }
 
-// The shortest text that reads back as the same number, written as JavaScript does.
+// Exact as a float: 10 to the power of 0 up to 22.
+static const double an_tens[] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+
+// Like strtod for the whole text. Most numbers are short: then both parts are exact, and one step gives the right answer.
+static double an_read_float(const char *s) {
+  const char *p = s + (*s == '-');
+  uint64_t n = 0;
+  int digits = 0, after = 0;
+  for (; *p >= '0' && *p <= '9' && digits < 16; p++) n = n * 10 + (uint64_t)(*p - '0'), digits += n > 0;
+  if (*p == '.') for (p++; *p >= '0' && *p <= '9' && digits < 16; p++) n = n * 10 + (uint64_t)(*p - '0'), digits += n > 0, after++;
+  if (*p || p == s || digits > 15 || after > 22) return strtod(s, NULL);
+  double x = (double)n / an_tens[after];
+  return *s == '-' ? -x : x;
+}
+
 // The shortest digits that read back as the same float, without its sign. Gives how many.
 static int an_digits(double x, char digits[20], int *before) {
   char b[40];
+  double size = x < 0 ? -x : x;
+  // Up to 15 digits, no two numbers are the same float. So the first one that reads back is the right one.
+  for (int after = 0; size >= 1e-5 && after <= 20 && size * an_tens[after] < 999999999999999.0; after++) {
+    uint64_t n = (uint64_t)(size * an_tens[after] + 0.5);
+    if ((double)n / an_tens[after] != size) continue;
+    int count = 0;
+    for (uint64_t left = n; left; left /= 10) count++;
+    for (int i = count; i--; n /= 10) digits[i] = (char)('0' + n % 10);
+    *before = count - after;
+    while (count > 1 && digits[count - 1] == '0') count--;
+    return count;
+  }
   // Very small numbers have fewer digits, so all lengths are tried.
   for (int count = x > -1e-300 && x < 1e-300 ? 1 : 15; count <= 17; count++) {
     snprintf(b, sizeof b, "%.*e", count - 1, x < 0 ? -x : x);
@@ -944,17 +982,18 @@ static int an_digits(double x, char digits[20], int *before) {
   return n;
 }
 
-static an_str *an_text_float(double x) {
-  char digits[20], out[48], *p = out;
-  if (x == 0) return an_from_c("0"); // no "-0"
+// The shortest text that reads back as the same number, written as JavaScript does.
+static void an_write_float(double x, char out[48]) {
+  char digits[20], *p = out;
+  if (x == 0) { memcpy(out, "0", 2); return; } // no "-0"
   int before, n = an_digits(x, digits, &before); // digits before the point
   if (x < 0) *p++ = '-';
   if (before > 21 || before < -5) {
     *p++ = digits[0];
     if (n > 1) *p++ = '.';
     for (int i = 1; i < n; i++) *p++ = digits[i];
-    snprintf(p, 8, "e%+d", before - 1);
-    return an_from_c(out);
+    snprintf(p, 14, "e%+d", before - 1);
+    return;
   }
   if (before <= 0) *p++ = '0', *p++ = '.';
   for (int i = before; i < 0; i++) *p++ = '0';
@@ -963,6 +1002,10 @@ static an_str *an_text_float(double x) {
     *p++ = i < n ? digits[i] : '0';
   }
   *p = 0;
+}
+static an_str *an_text_float(double x) {
+  char out[48];
+  an_write_float(x, out);
   return an_from_c(out);
 }
 
@@ -1013,7 +1056,7 @@ static double an_dec_to_float(an_dec d, int line) {
   memcpy(b, s->data, (size_t)s->len);
   b[s->len] = 0;
   an_release(s);
-  return strtod(b, NULL);
+  return an_read_float(b);
 }
 
 static an_dec an_float_to_dec(double x, int line) {
@@ -1651,7 +1694,7 @@ static double an_parse_float(const an_str *s, int line) {
   if (!an_looks_like_number(s, true, true)) return an_not_a_number(s, "is not a number", line), 0;
   char *copy = an_get((size_t)s->len + 1);
   memcpy(copy, s->data, (size_t)s->len);
-  double x = strtod(copy, NULL);
+  double x = an_read_float(copy);
   free(copy);
   if (x - x != 0) return an_not_a_number(s, "is too big for `float`", line), 0;
   return x;

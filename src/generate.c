@@ -959,7 +959,8 @@ static void screen_files(void) {
     for (size_t k = 0; k < all[i].len; k++) hash = (hash ^ (unsigned char)all[i].data[k]) * 1099511628211u;
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false");
+  bool styled = all[1].len; // else the browser would ask for an empty file
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false");
 }
 
 static Value call_builtin(Node *n) {

@@ -59,6 +59,43 @@ static an_data_seat *an_data_open(an_database *b) {
   return b->seats[0].depth ? &b->seats[0] : NULL;
 }
 
+#ifdef AN_TASK_H
+// Tasks that wait for a connection, in the order in which they came. A task that is stopped leaves with an_data_wait_end.
+typedef struct an_data_waiter {
+  struct an_data_waiter *next;
+  an_database *base;
+  an_task *task;
+  bool writes, own; // own: for the connection of its open transaction
+} an_data_waiter;
+static an_data_waiter *an_data_waiters;
+
+// SQLite lets one connection write at a time.
+static bool an_data_is_written(const an_database *b) {
+  for (int i = 0; b->kind == AN_DB_SQLITE && i < b->most; i++) if (b->seats[i].writing || b->seats[i].depth) return true;
+  return false;
+}
+
+// The first that can go on is woken. It wakes the next one. A writer that must wait for another writer does not hold up those who read.
+static void an_data_next(const an_database *b) {
+  if (!an_data_waiters) return;
+  bool written = an_data_is_written(b), found = false;
+  for (an_data_waiter *w = an_data_waiters; w; w = w->next) {
+    if (w->base != b || (!w->own && (found || (w->writes && written)))) continue;
+    found |= !w->own;
+    an_wake(w->task);
+  }
+}
+
+static void an_data_wait_end(void *data) {
+  an_data_waiter *w = data, **link = &an_data_waiters;
+  while (*link && *link != w) link = &(*link)->next;
+  if (*link) *link = w->next;
+  const an_database *b = w->base;
+  free(w);
+  an_data_next(b);
+}
+#endif
+
 static void an_data_connect(void *data) {
   an_data_seat *s = data;
   an_db_close(s->db);
@@ -80,6 +117,9 @@ static void an_data_leave(void *data) {
     an_db_error_free(&s->error);
   }
   s->busy = s->writing = false;
+#ifdef AN_TASK_H
+  if (s->base) an_data_next(s->base);
+#endif
 }
 
 #ifdef AN_TASK_H
@@ -106,19 +146,30 @@ static void an_data_away(void (*run)(void *), void *data) {
 #endif
 
 // Waits for a connection. Never NULL, but after a problem `db` can be NULL, with the reason in `error`.
-// SQLite lets one connection write at a time. The next writer waits here, and leaves the others for reading.
 static an_data_seat *an_data_take(an_database *b, bool writes) {
   an_data_seat *s = an_data_open(b);
 #ifdef AN_TASK_H
-  while (an_task_now) {
-    bool wait = false;
-    for (int i = 0; writes && b->kind == AN_DB_SQLITE && i < b->most; i++) wait |= b->seats[i].writing || b->seats[i].depth;
+  for (an_data_waiter *me = NULL; an_task_now; s = an_data_open(b)) {
+    bool written = an_data_is_written(b), wait = writes && written;
+    for (an_data_waiter *w = an_data_waiters; !s && w && w != me; w = w->next) wait |= w->base == b && !w->own && !(w->writes && written); // they were first
     for (int i = 0; !s && !wait && i < b->most; i++) if (!b->seats[i].busy && !b->seats[i].depth) s = &b->seats[i];
-    if (s && !s->busy) break;
-    an_sleep(1);
-    s = an_data_open(b);
+    if (s && !s->busy) {
+      s->busy = true, s->writing = writes;
+      if (me) an_data_forget(an_data_wait_end), an_data_wait_end(me);
+      break;
+    }
+    if (!me) {
+      me = an_get(sizeof *me);
+      *me = (an_data_waiter){.base = b, .task = an_task_now, .writes = writes};
+      an_data_remember(an_data_wait_end, me);
+      an_data_waiter **last = &an_data_waiters;
+      while (*last) last = &(*last)->next;
+      *last = me;
+    }
+    me->own = s != NULL;
+    an_park(an_net_ms() + 100, true); // it is woken. The time is only for safety
   }
-  if (an_task_now) an_data_remember(an_data_leave_early, s);
+  if (an_task_now && !an_on_end(an_data_leave_early, s)) s->busy = s->writing = false, an_stop(0, "The computer is out of memory");
 #endif
   if (!s) s = &b->seats[0];
   s->base = b;
@@ -694,6 +745,9 @@ static void an_data_commit(an_database *b, int line) {
   an_data_forget(an_data_undo_seat);
 #endif
   if (!--s->depth) s->task = NULL;
+#ifdef AN_TASK_H
+  an_data_next(b);
+#endif
   if (!ok) an_data_fail(b, &e, line);
 }
 

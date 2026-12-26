@@ -97,7 +97,7 @@ if ($LASTEXITCODE) { $failed++ }
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\server\run.ps1
 if ($LASTEXITCODE) { $failed++ }
 
-foreach ($name in 'async', 'db', 'store', 'auth', 'login', 'tools', 'look', 'pages', 'screens') {
+foreach ($name in 'numbers', 'async', 'db', 'store', 'auth', 'login', 'tools', 'look', 'pages', 'screens') {
   powershell -NoProfile -ExecutionPolicy Bypass -File "tests\$name\run.ps1"
   if ($LASTEXITCODE) { $failed++ }
 }
