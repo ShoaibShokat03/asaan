@@ -1,6 +1,6 @@
 # What is new
 
-## Next version
+## Asaan 0.8.8
 
 - [Windows apps](windows-apps.md): `window Main() { }` opens a real window, with the buttons and text fields of Windows, lists, tables, tabs, pictures, menus, and choosing a file. They have [their own icon and version](windows-apps.md#your-own-icon-name-and-version), and `asaan build shop.an --installer` makes [a setup](windows-apps.md#a-setup-for-other-people). It is new and still small.
 - [`import`](imports.md) works without the ending: `import { total } from "./shop"`. The old way stays right too.
