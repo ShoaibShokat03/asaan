@@ -485,7 +485,7 @@ One whole address is possible too: `db.connect(env("SHOP_DB"))`. Or write no `db
 - The rows of `app.db` are not copied to the server by themselves.
 - In MySQL and PostgreSQL, `like` sees a difference between `Milk` and `milk`. This finds both, in every database: `where lower(text) like lower({like})`.
 
-MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 were tried on real servers on the same computer. Encrypted connections to another computer were tried only with a small test server, so try those well before you trust your data to them.
+MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 were tried on real servers on the same computer. Encrypted connections were tried on Linux with a real MySQL and PostgreSQL, and on Windows only with a small test server, so try those well there before you trust your data to them.
 
 ## Limits
 

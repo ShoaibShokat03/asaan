@@ -1,6 +1,6 @@
 # What is new
 
-## Next version
+## Asaan 0.8.7
 
 - [`parallel`](parallel.md): heavy work on all cores, in every program: `await parallel(items, work)`.
 - [A debugger in VS Code](editor.md#stop-and-look-the-debugger): stop at a line, go on step by step, and see all values. Press F5.

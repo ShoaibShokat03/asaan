@@ -3,16 +3,14 @@
 **This is new.** On Windows, Asaan has been tested much more. Try your program well before you put it on a real server.
 
 <!-- TEST STATE: write here which systems passed all tests, and on which day. -->
-State on 26 December 2026:
+State on 26 December 2026, for version 0.8.7. All tests of `test.sh` ran on test computers of GitHub:
 
-- **Versions 0.6.0 to 0.8.5 cannot build a website on Linux or macOS.** Version 0.8.6 can.
-- **Linux with Intel or AMD:** the website of Asaan was built and visited there, and all its pages were right. The tests in `test.sh` were not run
-  again since 0.6.0. Before that they passed, also a whole website with SQLite and logins, but not the tests of pictures.
-- **Linux with ARM, and macOS:** not tested again. Before 0.6.0, programs ran, but some tests failed.
-- **New, and not tested on these systems with this version:** `https` inside Asaan (`HTTPS_CERT`, and `asaan dev --https`). It uses OpenSSL 3.
-  For a real website, put Caddy or nginx in front, as below.
-- **Not possible yet:** MySQL or PostgreSQL on another computer, because that connection must be encrypted. On the same computer it needs nothing extra.
-- **Not tested:** packages (`asaan add`).
+- **Linux with Intel, AMD or ARM, and Macs with Apple's own processor:** all tests passed. That is also whole websites, logins, `https`, packages, pictures,
+  `parallel`, `app.cores()`, C libraries, other programs, tools for AI, the debugger and the page of `asaan db`.
+- **Macs with Intel:** the same, but one very long program (2500 times `else if` in a row) cannot be built there.
+- **Encrypted connections to MySQL and PostgreSQL:** tried on Linux with both real servers. On a Mac, not yet.
+- **Versions 0.6.0 to 0.8.5 cannot build a website on Linux or macOS.** Version 0.8.6 can, but it does not have the new parts above.
+- **Not tested:** older Linux systems, and a real website with many visitors for a long time. For that, put Caddy or nginx in front, as below.
 
 ## What you need
 

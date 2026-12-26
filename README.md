@@ -95,8 +95,11 @@ language, pages that open without internet, two-step login, pictures, PDF files,
 New in 0.6.0: any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
 classes, and packages.
 
-**Not tested yet:** real PostgreSQL and MySQL 8 servers (SQLite and MariaDB were used), a real mail server with a password, and `https` with a real
-certificate from Let's Encrypt. [Linux and macOS](docs/linux.md) are early: you build Asaan there yourself, and some tests still fail.
+New in 0.8.7: `parallel` for all cores, a debugger in VS Code, `tool` for AI assistants, whole numbers of any size, and TCP and UDP. See
+[what is new](docs/guide/whats-new.md).
+
+**Not tested yet:** a real mail server with a password, and `https` with a real certificate from Let's Encrypt.
+[Linux and macOS](docs/linux.md) are new: you build Asaan there yourself.
 
 ## Build it yourself
 
@@ -115,7 +118,7 @@ powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
 ```
 
 This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
-`v0.8.6`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+`v0.8.7`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
 
 It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
 safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.
