@@ -1,0 +1,59 @@
+window Pad
+size 500x400
+titles Words 2|More
+focus Notes
+value Notes=one\ntwo
+see letters 7
+picture pad.bmp
+# Enter writes a new line, and does not click the main button
+press Ctrl+A
+press Enter
+see letters 1
+see clicks 0
+titles Words 2|More
+type Notes=a\nb\nc
+titles Words 3|More
+see letters 5
+press F5
+output [a/b/c]
+# Tab goes on, and Escape does not close the window
+press Escape
+value Notes=a\nb\nc
+tab
+focus Main
+# a file with the line ends of Windows
+item File>Read
+value Notes=x\ny
+titles Words 2|More
+# the other tab
+tab More
+see Third
+gone Notes
+type Name=Sara
+type Small=q\nr
+check Third
+titles Words 2|More|Tom & Co
+tab Tom & Co
+see hello Sara
+gone Name
+click Away
+titles Words 2|More
+value Name=Sara
+value Small=q\nr
+type Name=off
+off q\nr
+tab Words 2
+value Notes=x\ny
+resize 700x700
+click Urdu
+window تحریر
+see پہلا page
+tab دوسرا
+see دوسرا page
+gone پہلا page
+picture more.bmp
+click Close
+window Pad
+wait 100
+close
+ends 0

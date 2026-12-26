@@ -54,6 +54,9 @@ static Value window_part(Node *n) {
   else if (!strcmp(name, "heading")) EMIT("an_pane_text(%d, %s, an_pane_level_of(%s), %s);\n", site, GIVEN("text", ""), GIVEN("level", "1"), width);
   else if (!strcmp(name, "button")) EMIT("an_pane_button(%d, %s, %s, %s, (an_head *)%s, %s, %s);\n", site, GIVEN("text", ""), GIVEN("kind", "NULL"), disabled, GIVEN("onClick", "NULL"), width, shortcut);
   else if (!strcmp(name, "input")) EMIT("an_pane_input(%d, %s, %s, %s, %s, %s, %s);\n", site, label, GIVEN("type", "NULL"), GIVEN("placeholder", "NULL"), disabled, bound, width);
+  else if (!strcmp(name, "textarea")) EMIT("an_pane_textarea(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("rows", "0"), disabled, bound, width);
+  else if (!strcmp(name, "tabs")) EMIT("an_pane_tabs(%d);\n", site);
+  else if (!strcmp(name, "tab")) EMIT("bool tab%d = an_pane_tab(%d, %s);\n", site, site, GIVEN("title", ""));
   else if (!strcmp(name, "checkbox")) EMIT("an_pane_checkbox(%d, %s, %s, %s, %s);\n", site, label, disabled, bound, shortcut);
   else if (!strcmp(name, "select")) EMIT("an_pane_select(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("options", ""), disabled, bound, width);
   else if (!strcmp(name, "image")) EMIT("an_pane_image(%d, %s, %s, %s);\n", site, GIVEN("src", ""), label, width);
@@ -68,7 +71,10 @@ static Value window_part(Node *n) {
 #undef GIVEN
   if (owner) done_with(object, owner->type);
   for (int i = n->arg_count - 1; i >= 0; i--) if (all[i].c) done_with(all[i], n->args[i].value->type);
-  if (n->b) block(n->b), EMIT("an_pane_leave();\n");
+  bool tab = !strcmp(name, "tab");
+  if (tab) EMIT("if (tab%d) {\n", site); // the others are not made
+  if (n->b) block(n->b), EMIT(!strcmp(name, "tabs") ? "an_pane_tabs_end();\n" : "an_pane_leave();\n");
+  if (tab) EMIT("}\n");
   return (Value){"", PLAIN};
 }
 

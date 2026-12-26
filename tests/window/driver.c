@@ -6,6 +6,7 @@
 //   click Text, check Text, type Label=words, enter Label, pick Label=option
 //   see Text, gone Text, value Label=words, off Text, on Text, checked Text, unchecked Text, focus Label, shown Text (not below the end), tab, menu, noMenu, count Text=2
 //   item File>Open, itemOn, itemOff, itemChecked, itemGone, press Ctrl+S, file name.txt (in the window for a file)
+//   tab Title (opens a tab; without a title it is the Tab key), titles One|Two, type Label=one\ntwo (two lines)
 //   rows List=3, row List=0:Tea|50, choose List=1, chosen List=1, double List=1 (a double click)
 //   size 420x380, wait 200, close, noWindow Title, ends 0, output Text, look (writes all parts), memory
 #define _WIN32_WINNT 0x0A00
@@ -142,6 +143,31 @@ static LRESULT ask_list(HWND h, UINT message, WPARAM a, Item *item, wchar_t *tex
   return r;
 }
 
+static void ask_tab(HWND h, int at, wchar_t *text) {
+  struct { UINT mask; DWORD state, state_mask; wchar_t *text; int text_len, image; LPARAM data; } item = {.mask = 1, .text_len = 500};
+  DWORD id = 0;
+  GetWindowThreadProcessId(h, &id);
+  HANDLE process = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, FALSE, id);
+  char *there = VirtualAllocEx(process, NULL, 4096, MEM_COMMIT, PAGE_READWRITE);
+  item.text = (wchar_t *)(there + 1024);
+  WriteProcessMemory(process, there, &item, sizeof item, NULL);
+  SendMessageW(h, 0x133C, (WPARAM)at, (LPARAM)there);
+  ReadProcessMemory(process, there + 1024, text, 1000, NULL), text[499] = 0;
+  VirtualFreeEx(process, there, 0, MEM_RELEASE);
+  CloseHandle(process);
+}
+
+static void tab_place(HWND h, int at, RECT *r) {
+  DWORD id = 0;
+  GetWindowThreadProcessId(h, &id);
+  HANDLE process = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, FALSE, id);
+  char *there = VirtualAllocEx(process, NULL, 4096, MEM_COMMIT, PAGE_READWRITE);
+  SendMessageW(h, 0x130A, (WPARAM)at, (LPARAM)there);
+  ReadProcessMemory(process, there, r, sizeof *r, NULL);
+  VirtualFreeEx(process, there, 0, MEM_RELEASE);
+  CloseHandle(process);
+}
+
 static void row_text(HWND h, int row, wchar_t *all) { // "Tea|50"
   HWND head = (HWND)SendMessageW(h, 0x101F, 0, 0);
   int columns = head ? (int)SendMessageW(head, 0x1200, 0, 0) : 1;
@@ -184,7 +210,7 @@ static bool press(char *keys) { // Ctrl+Shift+S, on the part with the focus
   if (!GetGUIThreadInfo(thread, &info) || !info.hwndFocus) return false;
   BYTE state[256] = {0}, none[256] = {0};
   for (char *next; (next = strchr(keys, '+')); keys = next + 1) state[*keys == 'C' ? VK_CONTROL : *keys == 'S' ? VK_SHIFT : VK_MENU] = 0x80;
-  WPARAM key = *keys == 'F' && keys[1] ? (WPARAM)(VK_F1 + atoi(keys + 1) - 1) : !strcmp(keys, "Enter") ? VK_RETURN : !strcmp(keys, "Down") ? VK_DOWN : (WPARAM)*keys;
+  WPARAM key = *keys == 'F' && keys[1] ? (WPARAM)(VK_F1 + atoi(keys + 1) - 1) : !strcmp(keys, "Enter") ? VK_RETURN : !strcmp(keys, "Escape") ? VK_ESCAPE : !strcmp(keys, "Down") ? VK_DOWN : (WPARAM)*keys;
   AttachThreadInput(GetCurrentThreadId(), thread, TRUE);
   SetKeyboardState(state);
   PostMessageW(info.hwndFocus, state[VK_MENU] ? WM_SYSKEYDOWN : WM_KEYDOWN, key, 1);
@@ -207,6 +233,7 @@ static bool step(const char *word, char *rest) {
   char *value = strchr(rest, '=');
   if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count") || !strcmp(word, "rows") || !strcmp(word, "row") || !strcmp(word, "choose") || !strcmp(word, "chosen") || !strcmp(word, "double")) { if (value) *value++ = 0; else return false; }
   bool ok = false;
+  for (char *c = value ? value : rest; (c = strstr(c, "\\n")); c += 2) memcpy(c, "\r\n", 2); // a new line in a field
   if (!strcmp(word, "window")) { HWND h = find_window(rest); if (h) window = h; ok = h != NULL; }
   else if (!strcmp(word, "message")) { HWND h = find_window(NULL); if (h) window = h; ok = h != NULL; }
   else if (!strcmp(word, "noMessage")) ok = !find_window(NULL);
@@ -232,6 +259,27 @@ static bool step(const char *word, char *rest) {
     if (!strcmp(word, "itemOn")) ok = !(state & MF_GRAYED);
     if (!strcmp(word, "itemOff")) ok = state & MF_GRAYED;
     if (!strcmp(word, "itemChecked")) ok = state & MF_CHECKED;
+  } else if (!strcmp(word, "tab") || !strcmp(word, "titles")) {
+    wchar_t all[1000] = L"";
+    read_parts();
+    for (int i = 0; i < part_count && !ok; i++) {
+      if (wcscmp(parts[i].class, L"SysTabControl32")) continue;
+      int n = (int)SendMessageW(parts[i].h, 0x1304, 0, 0);
+      for (int k = 0; k < n && !ok; k++) {
+        wchar_t text[500];
+        ask_tab(parts[i].h, k, text);
+        if (k) wcscat(all, L"|");
+        wcscat(all, text);
+        if (!strcmp(word, "tab") && same(text, wide(rest))) { // clicks on the title
+          RECT r;
+          tab_place(parts[i].h, k, &r);
+          PostMessageW(parts[i].h, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+          PostMessageW(parts[i].h, WM_LBUTTONUP, 0, MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+          ok = true;
+        }
+      }
+      if (!strcmp(word, "titles")) ok = same(all, wide(rest)), snprintf(problem, sizeof problem, "it is: %ls", all);
+    }
   } else if (!strcmp(word, "press")) ok = press(rest);
   else if (!strcmp(word, "file")) { // writes the name into the window for a file, and clicks its main button
     HWND edit = NULL;
@@ -267,7 +315,8 @@ static bool step(const char *word, char *rest) {
       ok = GetGUIThreadInfo(GetWindowThreadProcessId(window, NULL), &info) && info.hwndFocus == p->h;
     }
     if (!strcmp(word, "click") || !strcmp(word, "check")) { if ((ok = IsWindowEnabled(p->h))) PostMessageW(p->h, BM_CLICK, 0, 0); }
-    if (!strcmp(word, "type")) SendMessageW(p->h, WM_SETTEXT, 0, (LPARAM)wide(value)), ok = true;
+    if (!strcmp(word, "type") && GetWindowLongPtrW(p->h, GWL_STYLE) & ES_MULTILINE && !_wcsicmp(p->class, L"Edit")) SendMessageW(p->h, EM_SETSEL, 0, -1), SendMessageW(p->h, EM_REPLACESEL, TRUE, (LPARAM)wide(value)), ok = true; // it does not tell about WM_SETTEXT
+    else if (!strcmp(word, "type")) SendMessageW(p->h, WM_SETTEXT, 0, (LPARAM)wide(value)), ok = true;
     if (!strcmp(word, "enter")) PostMessageW(p->h, WM_KEYDOWN, VK_RETURN, 0x1C0001), ok = true;
     if (!strcmp(word, "rows")) ok = SendMessageW(p->h, 0x1004, 0, 0) == atoi(value);
     if (!strcmp(word, "row")) { // row Items=0:Tea|50
@@ -343,7 +392,7 @@ int main(int count, char **args) {
       for (int i = 0; i < 100 && (info.flags & GUI_INMENUMODE); i++) PostMessageW(window, WM_CANCELMODE, 0, 0), Sleep(10), GetGUIThreadInfo(GetWindowThreadProcessId(window, NULL), &info);
       continue;
     }
-    if (!strcmp(line, "tab")) {
+    if (!strcmp(line, "tab") && !*rest) {
       GUITHREADINFO info = {.cbSize = sizeof info};
       if (GetGUIThreadInfo(GetWindowThreadProcessId(window, NULL), &info)) PostMessageW(info.hwndFocus, WM_KEYDOWN, VK_TAB, 0xF0001);
       Sleep(60);

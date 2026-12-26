@@ -1,0 +1,51 @@
+// A field with many lines that fills the window, and tabs.
+window Main() {
+  state words = "one\ntwo"
+  state small = "a"
+  state name = ""
+  state third = false
+  state clicks = 0
+  title("Pad")
+  size(500, 400)
+  menu("File") {
+    button("Read", onClick: async () => { words = try await file.read("given.txt") })
+    button("Show", key: "F5", onClick: () => { print("[{words.replace("\n", "/")}]") })
+  }
+  tabs {
+    tab("Words {words.split("\n").length}") {
+      textarea(label: "Notes", bind: words)
+      text("letters {words.length}")
+      button("Main", kind: "main", onClick: () => clicks += 1)
+    }
+    tab("More") {
+      input(label: "Name", bind: name)
+      textarea(label: "Small", rows: 3, bind: small, disabled: name == "off")
+      checkbox(label: "Third", bind: third)
+    }
+    if third {
+      tab("Tom & Co") {
+        text("hello {name}")
+        button("Away", onClick: () => third = false)
+      }
+    }
+  }
+  text("clicks {clicks}")
+  button("Urdu", onClick: () => Urdu().open())
+}
+
+view Pages(names: [string], word: string) {
+  tabs {
+    for name in names { tab(name) { text("{name} {word}") } }
+  }
+}
+
+window Urdu() {
+  state words = "ایک\nدو"
+  title("تحریر")
+  size(400, 300)
+  Pages(["پہلا", "دوسرا"], word: "page")
+  row {
+    textarea(label: "الفاظ", rows: 4, bind: words)
+    button("Close", onClick: () => close())
+  }
+}

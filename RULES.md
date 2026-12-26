@@ -428,7 +428,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 
 - `window Main() { ... }` opens a real window of Windows, without HTML. The program starts with `Main`, and ends when its last window is closed.
 - A program has pages and apis, or windows, never both.
-- Its parts are `column`, `row`, `text`, `heading`, `button`, `input`, `checkbox`, `select`, `list`, `table`, `image` and `menu`. `view` works too, without its own `state`.
+- Its parts are `column`, `row`, `text`, `heading`, `button`, `input`, `textarea`, `checkbox`, `select`, `list`, `table`, `tabs`, `image` and `menu`. Only the open `tab` is made. `view` works too, without its own `state`.
 - `list(items, row: ...)` and `table(columns, items, row: ...)` show objects or text. `row` runs only for rows that can be seen. `bind` holds the chosen item, or null.
 - `image` with a name in the code puts the png or jpg into the program. Another name is read from the disk.
 - `menu` has `button`, `checkbox`, `divider` and `menu`. `key: "Ctrl+S"` is a shortcut.

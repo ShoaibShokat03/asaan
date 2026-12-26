@@ -32,6 +32,7 @@ for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
       fs.copyFileSync(`${here}/green.jpg`, `${folder}/copy.jpg`) // read while the app runs
       fs.writeFileSync(`${folder}/given.txt`, "hello")
     }
+    if (name === "pad") fs.writeFileSync(`${folder}/given.txt`, "x\r\ny")
     const used = await run(driver, [exe], fs.readFileSync(`${here}/${file}`, "utf8"), folder) // its database goes into this folder
     say(name, !used.code, used.text)
     if (name !== "tasks" && name !== "stops") return

@@ -1,0 +1,2 @@
+// expect: `tab` can only be used directly inside `tabs`
+window Main() { tab("A") { text("a") } }

@@ -1,0 +1,2 @@
+// expect: In a window, `tabs` takes no inputs
+window Main() { tabs(gap: 2) { tab("A") { text("a") } } }

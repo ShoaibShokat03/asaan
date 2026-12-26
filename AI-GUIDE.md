@@ -178,7 +178,7 @@ window About(name: string) {
 }
 ```
 
-- Parts: `column`, `row`, `text`, `heading`, `button`, `input`, `checkbox`, `select`, `list`, `table`, `image`, `menu`, and own `view`s without `state`. Fields need `bind`. Looks: only `gap`, `padding`, `width`.
+- Parts: `column`, `row`, `text`, `heading`, `button`, `input`, `textarea`, `checkbox`, `select`, `list`, `table`, `tabs { tab("A") { } }`, `image`, `menu`, and own `view`s without `state`. Fields need `bind`. Looks: only `gap`, `padding`, `width`.
 - `state chosen: Item? = null` and `table(["Name", "Price"], items, row: (i) => [i.name, "{i.price}"], bind: chosen, onOpen: (i) => Edit(i).open())`. `list(items, row: (i) => i.name, bind: chosen)`; a list of text needs no `row`.
 - `image("logo.png", label: "Our logo", width: 50)`: png or jpg, beside the main file.
 - `menu("File") { button("Save", key: "Ctrl+S", onClick: save)  divider() }`, one part a line. Also `checkbox` and `menu` inside.

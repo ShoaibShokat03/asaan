@@ -630,7 +630,7 @@ extern const ScreenPart screen_parts[];
 enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
 bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
 bool is_window_part(const char *name);
-#define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, checkbox, select, list, table, image and menu."
+#define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu."
 extern const char *main_folder;            // with a slash at the end, or empty
 bool is_only_in_windows(const char *name); // list and divider. No website can use them
 int window_key(const char *keys);          // "Ctrl+S" as a number, or 0

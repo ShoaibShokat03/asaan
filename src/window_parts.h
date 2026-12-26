@@ -5,6 +5,7 @@ static const struct { const char *part, *inputs; } window_parts[] = {
   {"button", " text kind disabled onClick width key "}, {"input", " label type placeholder disabled bind width "},
   {"checkbox", " label disabled bind key "}, {"select", " label options disabled bind width "},
   {"list", " items row label bind onOpen width height "}, {"table", " columns rows row label bind onOpen width height "},
+  {"textarea", " label rows disabled bind width "}, {"tabs", " "}, {"tab", " title "},
   {"image", " src label width "}, {"menu", " name "}, {"divider", " "},
 };
 
@@ -162,7 +163,8 @@ static void check_window_part(Node *n) {
       for (char *c = help.data + strcspn(help.data, ":") + 2; *c; c++) if (*c == ' ') *c = ','; // text,kind,...
       Buf nice = {0};
       for (const char *c = help.data; *c; c++) buf_format(&nice, *c == ',' ? ", " : "%c", *c);
-      if (!name) error_at(a->value->loc, text_format("Use it like: %s", part->usage), "`%s` is not used correctly", part->name);
+      if (strlen(allowed) == 1) error_at(name ? a->loc : a->value->loc, text_format("Use it like: %s", part->usage), "In a window, `%s` takes no inputs", part->name);
+      else if (!name) error_at(a->value->loc, text_format("Use it like: %s", part->usage), "`%s` is not used correctly", part->name);
       else if (binds && (!strcmp(name, "name") || !strcmp(name, "value") || !strcmp(name, "checked") || !strcmp(name, "required"))) error_at(a->loc, "Use `bind` with a `state`: it holds what is in the field, also at the start.", "A window sends no form, so `%s` has no `%s` here", part->name, name);
       else error_at(a->loc, nice.data, "`%s` has no `%s` in a window", part->name, name);
       continue;
@@ -190,6 +192,6 @@ static void check_window_part(Node *n) {
   for (int i = 0; part->inputs[i].name && errors_before == error_count; i++)
     if (part->inputs[i].needed && !given[i]) error_at(n->loc, text_format("Use it like: %s", part->usage), "`%s` needs `%s`", part->name, part->inputs[i].name);
   if (binds && errors_before == error_count && !has_input(part, given, "bind"))
-    error_at(n->loc, !strcmp(part->name, "checkbox") ? "Write it like: state done = false, and: checkbox(label: \"Done\", bind: done)" : !strcmp(part->name, "select") ? "Write it like: state size = \"Small\", and: select(label: \"Size\", options: sizes, bind: size)" : "Write it like: state word = \"\", and: input(label: \"Word\", bind: word)", "In a window, `%s` needs `bind`", part->name);
+    error_at(n->loc, !strcmp(part->name, "checkbox") ? "Write it like: state done = false, and: checkbox(label: \"Done\", bind: done)" : !strcmp(part->name, "select") ? "Write it like: state size = \"Small\", and: select(label: \"Size\", options: sizes, bind: size)" : !strcmp(part->name, "textarea") ? "Write it like: state notes = \"\", and: textarea(label: \"Notes\", bind: notes)" : "Write it like: state word = \"\", and: input(label: \"Word\", bind: word)", "In a window, `%s` needs `bind`", part->name);
   if (allowed) check_place(n, part);
 }

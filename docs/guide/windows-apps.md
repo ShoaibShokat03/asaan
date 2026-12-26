@@ -28,10 +28,12 @@ When `count` changes, the window changes by itself, as in a [page](live-screens.
 | `button("Save", onClick: save)` | a button. With `disabled: true` nobody can click it |
 | `button("Save", kind: "main", onClick: save)` | the button that the Enter key clicks too |
 | `input(label: "Name", bind: name)` | a text field. `placeholder: "..."` shows a hint, `type: "password"` hides the letters |
+| `textarea(label: "Notes", bind: notes)` | a field with many lines. With `rows: 5` it is 5 lines high. Without it, it takes the space that is left in the window |
 | `checkbox(label: "Done", bind: done)` | a box to check, for a `bool` |
 | `select(label: "Size", options: ["Small", "Big"], bind: size)` | one of several |
 | `list(names, bind: chosen)` | a list to choose from. See [Lists and tables](#lists-and-tables) |
 | `table(["Name", "Price"], items, ...)` | the same, with columns |
+| `tabs { tab("First") { } }` | pages behind each other, with their titles above. See [Tabs](#tabs) |
 | `image("logo.png", label: "Our logo")` | a picture. See [Pictures](#pictures) |
 | `menu("File") { }` | a menu at the top. See [Menus and shortcuts](#menus-and-shortcuts) |
 | `column(gap: 2) { }` | parts below each other |
@@ -39,6 +41,7 @@ When `count` changes, the window changes by itself, as in a [page](live-screens.
 
 - `gap`, `padding` and `width` are in steps of 4 pixels. `width: 50` is 200 pixels.
 - `bind` joins a field with a `state`, or with a `var` field of an object. When one changes, the other changes too.
+- In a `textarea`, a new line is `"\n"` in your text, also when the file had the longer line ends of Windows.
 - `title("...")` is the text at the top. `size(400, 300)` is the size inside the window, in pixels. On a screen with larger letters, the window is larger too.
 - When not everything fits, the window gets a scroll bar.
 - When the title is in Urdu or Arabic, the window starts at the right side.
@@ -116,6 +119,24 @@ window Edit(item: Item) {
 - A list takes the space that is left in the window. `height: 50` makes it 200 pixels high.
 - `row` runs only for the rows that can be seen. So 100,000 items are no problem.
 
+## Tabs
+
+```js check
+window Main() {
+  state words = ""
+  state name = ""
+
+  title("Notes")
+  tabs {
+    tab("Text") { textarea(label: "Notes", bind: words) }
+    tab("About you") { input(label: "Name", bind: name) }
+  }
+}
+```
+
+- Only the open tab is made. What people wrote in the others stays in your `state`.
+- A tab can come and go with `if`, and `for` can make several.
+
 ## Pictures
 
 `image("logo.png", label: "Our logo", width: 50)` shows a png or jpg picture. The name starts at the folder of your main file.
@@ -153,8 +174,8 @@ window Main() {
     button("Close", onClick: () => close())
   }
   menu("View") { checkbox(label: "Large", bind: big) }
-  input(label: "Words", bind: words)
-  heading(words, level: big ? 1 : 3)
+  textarea(label: "Words", bind: words)
+  if big { heading(words) }
 }
 ```
 
@@ -236,6 +257,6 @@ window Change(settings: Settings) {
 ## Good to know
 
 - **The code of a window runs again after each change.** Only what is different changes on the screen. So keep things in `state`, because a `let` is made again each time.
-- **Not possible yet:** a field with many lines, sorting a table with a click, tabs, colors, a dark look, your own icon, timers, and an installer.
+- **Not possible yet:** sorting a table with a click, colors, a dark look, your own icon, timers, and an installer.
 - **A program is a website or a Windows app, not both.** What both need can be in files that they [import](imports.md).
 - Windows shows a warning when people download a program that is not signed. A certificate for that costs money.

@@ -8,7 +8,7 @@
 
 // ---------- What is on the screen ----------
 
-typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_IMAGE, AN_UI_LIST, AN_UI_TABLE, AN_UI_MENU, AN_UI_DIVIDER } an_pane_kind;
+typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_IMAGE, AN_UI_LIST, AN_UI_TABLE, AN_UI_TEXTAREA, AN_UI_TABS, AN_UI_MENU, AN_UI_DIVIDER } an_pane_kind;
 
 typedef struct an_pane_node {
   an_pane_kind kind;
@@ -35,6 +35,8 @@ typedef struct an_pane_node {
   uint64_t look;           // of the rows that can be seen
   void *cached;            // what `row` gave for the row cached_at
   int cached_at;
+  int tab;                 // of tabs: the one that is open. Their titles are in `options`
+  bool other_titles;
   // of an image
   void *picture;           // of GDI+
   int picture_width, picture_height, made_width, made_height;
@@ -508,6 +510,77 @@ static void an_pane_input(int site, const an_str *label, const an_str *type, con
   n->place = place;
 }
 
+// Windows wants \r\n at the end of a line, and a program \n.
+static wchar_t *an_pane_lines(const an_str *s) {
+  wchar_t *from = an_wide(s), *to = an_get((wcslen(from) * 2 + 1) * sizeof *to), *at = to;
+  for (wchar_t *c = from; *c; c++) {
+    if (*c == L'\r' && c[1] == L'\n') continue;
+    if (*c == L'\n') *at++ = L'\r';
+    *at++ = *c;
+  }
+  free(from);
+  return to;
+}
+
+// Without rows (0), it takes the space that is left in the window.
+static void an_pane_textarea(int site, const an_str *label, int64_t rows, bool disabled, an_head *object, an_str **place, int64_t width) {
+  an_pane_node *n = an_pane_next(AN_UI_TEXTAREA, site);
+  n->width = an_pane_steps(width), n->height = rows < 0 ? 0 : rows > 200 ? 200 : (int)rows; // here: in lines
+  an_pane_label(n, label);
+  bool other = an_pane_set(&n->text, an_pane_lines(*place));
+  if (!n->control) {
+    n->control = an_pane_control(n, L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, WS_EX_CLIENTEDGE);
+    SendMessageW(n->control, EM_LIMITTEXT, 0x7FFFFFFE, 0);
+    other = true;
+  }
+  if (other) SetWindowTextW(n->control, n->text);
+  an_pane_side(n->control, n->text, false);
+  an_pane_enable(n, disabled);
+  an_pane_hold(&n->object, object);
+  n->place = place;
+}
+
+// tabs { tab("First") { } }: Windows draws the titles, and only the parts of the open tab are made.
+static void an_pane_tabs(int site) {
+  an_pane_node *n = an_pane_next(AN_UI_TABS, site);
+  if (!n->control) n->control = an_pane_control(n, L"SysTabControl32", L"", WS_TABSTOP, an_pane->from_right ? WS_EX_LAYOUTRTL : 0);
+  n->count = 0;
+  an_pane_enter(n);
+}
+
+static bool an_pane_tab(int site, const an_str *title) {
+  an_pane_node *all = an_pane_in;
+  int at = all->count++;
+  if (at == all->option_count) {
+    all->options = realloc(all->options, ((size_t)at + 1) * sizeof *all->options);
+    if (!all->options) an_no_memory();
+    all->options[at] = NULL;
+    all->option_count++;
+  }
+  all->other_titles |= an_pane_set(&all->options[at], an_pane_plain(title));
+  if (at != all->tab) return false;
+  an_pane_node *n = an_pane_next(AN_UI_COLUMN, site);
+  n->gap = 3;
+  an_pane_enter(n);
+  return true;
+}
+
+static void an_pane_tabs_end(void) {
+  an_pane_node *n = an_pane_in;
+  an_pane_leave();
+  while (n->option_count > n->count) free(n->options[--n->option_count]), n->other_titles = true;
+  if (n->tab && n->tab >= n->count) n->tab = n->count ? n->count - 1 : 0, an_wins.dirty = true; // the open one is gone: once more
+  if (n->other_titles) {
+    SendMessageW(n->control, 0x1309 /* TCM_DELETEALLITEMS */, 0, 0);
+    for (int i = 0; i < n->count; i++) {
+      struct { UINT mask; DWORD state, state_mask; wchar_t *text; int text_len, image; LPARAM data; } item = {.mask = 1, .text = n->options[i]};
+      SendMessageW(n->control, 0x133E /* TCM_INSERTITEMW */, (WPARAM)i, (LPARAM)&item);
+    }
+    n->other_titles = false;
+  }
+  if (SendMessageW(n->control, 0x130B /* TCM_GETCURSEL */, 0, 0) != n->tab) SendMessageW(n->control, 0x130C /* TCM_SETCURSEL */, (WPARAM)n->tab, 0);
+}
+
 static void an_pane_checkbox(int site, const an_str *label, bool disabled, an_head *object, bool *place, int key, const char *keys) {
   an_pane_node *n = an_pane_next(AN_UI_CHECKBOX, site);
   n->key = key, n->keys = keys;
@@ -665,6 +738,11 @@ static bool an_pane_open(an_pane_node *n, int at) {
 // What a list says to its window.
 static LRESULT an_pane_told(an_win *w, NMHDR *told) {
   an_pane_node *n = (an_pane_node *)GetWindowLongPtrW(told->hwndFrom, GWLP_USERDATA);
+  if (n && n->control == told->hwndFrom && n->kind == AN_UI_TABS && (int)told->code == -551) { // TCN_SELCHANGE
+    int at = (int)SendMessageW(n->control, 0x130B, 0, 0);
+    if (!w->showing && at >= 0) n->tab = at, an_wins.dirty = true;
+    return 0;
+  }
   if (!n || n->control != told->hwndFrom || (n->kind != AN_UI_LIST && n->kind != AN_UI_TABLE)) return 0;
   switch ((int)told->code) {
     case -177: { // LVN_GETDISPINFOW
@@ -910,7 +988,7 @@ static void an_pane_fit_columns(an_pane_space *s, an_pane_node *n) {
 
 static bool an_pane_grows(const an_pane_node *n) {
   if (n->width) return false;
-  if (n->kind == AN_UI_INPUT || n->kind == AN_UI_SELECT || n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) return true;
+  if (n->kind == AN_UI_INPUT || n->kind == AN_UI_TEXTAREA || n->kind == AN_UI_TABS || n->kind == AN_UI_SELECT || n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) return true;
   for (const an_pane_node *c = n->first; c; c = c->next) if (an_pane_grows(c)) return true;
   return false;
 }
@@ -939,6 +1017,10 @@ static int an_pane_natural(an_pane_space *s, an_pane_node *n) {
       least = an_px(s->w, 120);
       if (w > an_px(s->w, 320)) w = an_px(s->w, 320);
       break;
+    case AN_UI_TABS:
+      for (int i = 0; i < n->option_count; i++) least += an_pane_measure(s, n->options[i], 0, 0).cx + an_px(s->w, 14);
+      break;
+    case AN_UI_TEXTAREA: least = an_px(s->w, 200); break;
     case AN_UI_LIST: least = an_px(s->w, 160); break;
     case AN_UI_TABLE: least = an_px(s->w, 240); break;
     case AN_UI_IMAGE: w = n->picture ? an_px(s->w, n->picture_width) : an_pane_measure(s, n->text, 0, 0).cx; break;
@@ -959,6 +1041,8 @@ static void an_pane_move(an_pane_node *n, int by) {
   for (an_pane_node *c = n->first; c; c = c->next) an_pane_move(c, by);
 }
 
+#define AN_PANE_STRIP 28 // the height of the titles of tabs
+
 // Puts `n` at x, y in the width w, and gives its height.
 static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w) {
   int h = 0, line = an_px(s->w, 30), pad = an_px(s->w, n->padding * 4), gap = an_px(s->w, n->gap * 4), top = y;
@@ -968,7 +1052,10 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     n->label_at = (RECT){x, y, x + w, y + size};
     y += size + an_px(s->w, 4);
   }
-  if (n->kind == AN_UI_COLUMN) {
+  if (n->kind == AN_UI_TABS) {
+    h = an_px(s->w, AN_PANE_STRIP);
+    if (n->first) h += an_px(s->w, 12) + an_pane_layout(s, n->first, x, y + h + an_px(s->w, 12), w);
+  } else if (n->kind == AN_UI_COLUMN) {
     for (an_pane_node *c = an_pane_seen(n->first); c; c = an_pane_seen(c->next)) {
       bool natural = (c->kind == AN_UI_BUTTON || c->kind == AN_UI_CHECKBOX || c->kind == AN_UI_IMAGE) && c->natural < w - 2 * pad;
       h += an_pane_layout(s, c, x + pad, y + pad + h, natural ? c->natural : w - 2 * pad) + (an_pane_seen(c->next) ? gap : 0);
@@ -980,7 +1067,7 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     an_pane_node *list = NULL;
     for (an_pane_node *c = n->first; c; c = c->next) {
       count++, sum += c->natural, growing += an_pane_grows(c), labels |= c->label != NULL;
-      if (c->kind == AN_UI_LIST || c->kind == AN_UI_TABLE) list = c;
+      if (c->kind == AN_UI_LIST || c->kind == AN_UI_TABLE || c->kind == AN_UI_TEXTAREA) list = c;
       if (c->kind != AN_UI_BUTTON && c->kind != AN_UI_CHECKBOX) soft += c->natural;
     }
     room -= (count - 1) * gap;
@@ -995,7 +1082,7 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
       at += one + gap;
     }
     for (an_pane_node *c = n->first; c; c = c->next) { // beside a field with a label, others go to the line of the field
-      if (c->kind == AN_UI_COLUMN) continue;
+      if (c->kind == AN_UI_COLUMN || c->kind == AN_UI_TABS) continue;
       int free_space = h - (c->at.bottom - y - pad);
       if (list) { // beside a list, others start where it starts
         if (!c->label && c != list) an_pane_move(c, list->at.top - c->at.top);
@@ -1006,6 +1093,7 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     h += 2 * pad;
   } else if (n->kind == AN_UI_TEXT) h = an_pane_measure(s, n->text, n->level, w).cy;
   else if (n->kind == AN_UI_CHECKBOX) h = an_px(s->w, 24);
+  else if (n->kind == AN_UI_TEXTAREA) h = (n->height ? n->height : 5) * an_pane_measure(s, L"X", 0, 0).cy + an_px(s->w, 10) + n->more;
   else if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) h = an_px(s->w, n->height ? n->height * 4 : n->kind == AN_UI_LIST ? 150 : 180) + n->more;
   else if (n->kind == AN_UI_IMAGE) h = n->picture ? MulDiv(w, n->picture_height, n->picture_width) : an_pane_measure(s, n->text, 0, w).cy;
   else h = line;
@@ -1015,7 +1103,7 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
 
 // A list without `height` takes the space that is left below. Does `n` have one?
 static bool an_pane_tall(an_pane_node *n) {
-  bool tall = (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) && !n->height;
+  bool tall = (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE || n->kind == AN_UI_TEXTAREA) && !n->height;
   n->more = 0;
   for (an_pane_node *c = n->first; c; c = c->next) tall |= an_pane_tall(c);
   return tall;
@@ -1023,7 +1111,7 @@ static bool an_pane_tall(an_pane_node *n) {
 
 static void an_pane_spread(an_win *w, an_pane_node *n, int extra) {
   if (extra <= 0) return;
-  if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) n->more = extra;
+  if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE || n->kind == AN_UI_TEXTAREA) n->more = extra;
   int count = 0, room = n->at.bottom - n->at.top - 2 * an_px(w, n->padding * 4) + extra;
   for (an_pane_node *c = n->first; c; c = c->next) count += an_pane_tall(c);
   for (an_pane_node *c = n->first; c; c = c->next)
@@ -1045,7 +1133,14 @@ static HWND an_pane_put(an_win *w, HWND h, RECT r, HWND after, int width, bool l
 
 static HWND an_pane_put_all(an_win *w, an_pane_node *n, HWND after, int width) {
   if (n->label) after = an_pane_put(w, n->label, n->label_at, after, width, false);
-  if (n->control) after = an_pane_put(w, n->control, n->at, after, width, n->kind == AN_UI_SELECT);
+  RECT at = n->at;
+  if (n->kind == AN_UI_TABS) { // only as large as its titles, because Windows draws grey behind them. The open tab is below it
+    RECT first = {0}, last = {0};
+    at.bottom = at.top + an_px(w, AN_PANE_STRIP);
+    if (n->count) SendMessageW(n->control, 0x130A /* TCM_GETITEMRECT */, 0, (LPARAM)&first), SendMessageW(n->control, 0x130A, (WPARAM)(n->count - 1), (LPARAM)&last);
+    if (at.left + last.right - first.left + 4 < at.right) at.right = at.left + last.right - first.left + 4;
+  }
+  if (n->control) after = an_pane_put(w, n->control, at, after, width, n->kind == AN_UI_SELECT);
   for (an_pane_node *c = n->first; c; c = c->next) after = an_pane_put_all(w, c, after, width);
   return after;
 }
@@ -1125,12 +1220,18 @@ static void an_pane_used(an_win *w, HWND control, int what) {
   if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && n->event) an_win_start(NULL, n->event, NULL, false);
   if (n->kind == AN_UI_CHECKBOX && what == BN_CLICKED) *(bool *)n->place = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED, an_wins.dirty = true;
   an_str *text = NULL;
-  if (n->kind == AN_UI_INPUT && what == EN_CHANGE) {
+  if ((n->kind == AN_UI_INPUT || n->kind == AN_UI_TEXTAREA) && what == EN_CHANGE) {
     int len = GetWindowTextLengthW(control);
     wchar_t *now = an_get(((size_t)len + 1) * sizeof *now);
     len = GetWindowTextW(control, now, len + 1);
-    text = an_from_wide(now, len);
     an_pane_set(&n->text, now);
+    if (n->kind == AN_UI_TEXTAREA) { // \n in the program
+      wchar_t *plain = an_get(((size_t)len + 1) * sizeof *plain);
+      int count = 0;
+      for (int i = 0; i < len; i++) if (n->text[i] != L'\r' || n->text[i + 1] != L'\n') plain[count++] = n->text[i];
+      text = an_from_wide(plain, count);
+      free(plain);
+    } else text = an_from_wide(n->text, len);
   }
   if (n->kind == AN_UI_SELECT && what == CBN_SELCHANGE) {
     LRESULT i = SendMessageW(control, CB_GETCURSEL, 0, 0);
@@ -1146,6 +1247,7 @@ static void an_pane_used(an_win *w, HWND control, int what) {
 }
 
 static void an_wins_step(int ms);
+static void an_win_reach(an_win *w);
 
 // Of a menu, or of a part with a shortcut.
 static void an_pane_do(an_pane_node *n) {
@@ -1169,6 +1271,16 @@ static bool an_win_key(an_win *w, const MSG *m) {
   if ((m->message != WM_KEYDOWN && m->message != WM_SYSKEYDOWN) || !IsWindowEnabled(w->window)) return false;
   int key = (int)m->wParam;
   an_pane_node *at = (an_pane_node *)GetWindowLongPtrW(m->hwnd, GWLP_USERDATA);
+  if (at && at->kind == AN_UI_TEXTAREA && at->control == m->hwnd) {
+    bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
+    if (key == VK_ESCAPE) return true; // Windows would close the window
+    if (key == 'A' && ctrl && !shift && GetKeyState(VK_MENU) >= 0) return SendMessageW(m->hwnd, EM_SETSEL, 0, -1), true;
+    if (key == VK_TAB && !ctrl) { // goes to the next part, as in every other field
+      HWND next = GetNextDlgTabItem(w->window, m->hwnd, shift);
+      if (next) SetFocus(next), an_win_reach(w);
+      return true;
+    }
+  }
   if (key == VK_RETURN && at && m->hwnd != w->window && at->control == m->hwnd && an_pane_open(at, -1)) return true;
   if (!((key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') || (key >= VK_F1 && key <= VK_F12))) return false;
   key |= (GetKeyState(VK_SHIFT) < 0 ? 256 : 0) | (GetKeyState(VK_CONTROL) < 0 ? 512 : 0) | (GetKeyState(VK_MENU) < 0 ? 1024 : 0);
@@ -1280,7 +1392,7 @@ static void an_win_reach(an_win *w) {
 
 // Where a person starts: the first field, when it can be seen. Otherwise the first part that takes the focus.
 static an_pane_node *an_pane_first_field(an_pane_node *n) {
-  if ((n->kind == AN_UI_INPUT || n->kind == AN_UI_SELECT) && !n->disabled) return n;
+  if ((n->kind == AN_UI_INPUT || n->kind == AN_UI_TEXTAREA || n->kind == AN_UI_SELECT) && !n->disabled) return n;
   for (an_pane_node *c = n->first; c; c = c->next) {
     an_pane_node *found = an_pane_first_field(c);
     if (found) return found;
@@ -1437,7 +1549,7 @@ static bool an_wins_run(void *open_main) {
 // Opens the first window, and comes back when all are closed.
 static void an_run_windows(void (*open_main)(void)) {
   HMODULE gdi = LoadLibraryW(L"gdi32.dll"), user = GetModuleHandleW(L"user32.dll"), controls = LoadLibraryW(L"comctl32.dll");
-  struct { DWORD size, which; } all = {8, 0x4001 /* ICC_STANDARD_CLASSES, ICC_LISTVIEW_CLASSES */};
+  struct { DWORD size, which; } all = {8, 0x4009 /* ICC_STANDARD_CLASSES, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES */};
   BOOL(WINAPI *start)(void *) = controls ? (void *)GetProcAddress(controls, "InitCommonControlsEx") : NULL;
   if (start) start(&all);
   an_wins.font = (void *)GetProcAddress(gdi, "CreateFontIndirectW");
