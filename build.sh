@@ -51,5 +51,5 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   package_text templates/package.an \
   program_text templates/program.an
 # shellcheck disable=SC2086
-"$CC" $FLAGS -o build/asaan src/*.c build/runtime_text.c -lm $LINK
+"$CC" $FLAGS -o build/asaan src/*.c build/runtime_text.c -lm -ldl $LINK
 echo "Built build/asaan"

@@ -233,6 +233,7 @@ static char **start(int *argc, char **argv) {
 #include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <dlfcn.h>
 #include <spawn.h>
 #include <strings.h>
 #include <sys/resource.h>

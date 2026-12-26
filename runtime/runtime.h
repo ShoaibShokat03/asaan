@@ -89,7 +89,7 @@ static jmp_buf an_test_end;
 #endif
 static bool an_in_test, an_test_stopped;
 
-static void *an_debug_top; // the function that runs now, of this task. Only with `asaan debug`, see debug.h
+__attribute__((unused)) static void *an_debug_top; // the function that runs now, of this task. Only with `asaan debug`, see debug.h
 static void (*an_on_stop)(int line, const char *message);
 
 // A line number also says in which file it is. Gives the file, and leaves only the line.
