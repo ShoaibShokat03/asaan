@@ -1,0 +1,7 @@
+// expect: `search`, `filter`, `after` and `keep` cannot be used with sql"..."
+class A {
+  id: int
+  name: string
+}
+table as of A { id: auto }
+print((try await db.all<A>(sql"select * from as", keep: 3)).length)

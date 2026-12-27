@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.8.9"
+#define LANG_VERSION "0.9.0"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -138,6 +138,7 @@ typedef struct Fn Fn;
 typedef struct Class Class;
 typedef struct Enum Enum;
 typedef struct Table Table;
+typedef struct Related Related;
 typedef struct Type Type;
 typedef struct LibFn LibFn; // a ready function. See library.h
 typedef struct Constant Constant;
@@ -233,10 +234,12 @@ struct Var {
   bool sent;    // the browser needs the value that the server worked out
   const char *js; // how JavaScript reads it. NULL: by its name
   const Fn *made; // of `fn add() { }` inside a function
+  const Table *inserted; // it is the new row of a `db.insert` outside a transaction
   Var *next;    // with the same place in the table of names
   int place;
   Fn *window;     // its value is in the object of this window
   bool is_answer; // computed price = await getPrice(size)
+  Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
 
@@ -278,7 +281,8 @@ typedef enum {
   N_CATCH,      // a catch b, or a catch name { b }
   N_MATCH,      // match a { arms }. c: for a match on values, the N_TEMP that its tests use
   N_AWAIT,      // await a. The checker replaces it with a
-  N_SQL,        // sql"...". items, like N_STRING
+  N_SQL,        // sql"...". items, like N_STRING. With `var`, it was a condition such as (p) => p.price < 100: by. An arm for each
+                // value: it is only worked out when `test` is true, and `body` is an N_TEMP for others that need it. See store_where.h
   N_HTML,       // html"...". items, like N_STRING. name: one letter for the place of each value
   N_CODE,       // css"..." or js"...". items, like N_STRING. After check: name is the file, name2 what is in it.
                 // op: css, the number of the first value
@@ -323,13 +327,15 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_PARALLEL, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
   MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
-typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
+typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
+// The op of an N_TEXT in the SQL of a condition in normal code. WHERE_AGAIN: a is a value that was sent before.
+enum { WHERE_TEXT, WHERE_COLUMN, WHERE_FIND, WHERE_LENGTH, WHERE_LOWER, WHERE_UPPER, WHERE_DECIMAL, WHERE_SAME, WHERE_AGAIN };
 
 typedef enum {
   M_NONE, M_PARSE,
@@ -424,6 +430,7 @@ typedef struct {
   Default *fallback;
   Var *var;
   Rules *rules;
+  bool is_flash; // page "/thanks" (flash order: Order?)
   bool is_rest; // ...numbers: int. `type` is then [int]
   CType c_type; // of a C function
 } Input;
@@ -444,7 +451,7 @@ struct Fn {
   Node *body; // NULL in an interface
   bool is_test, fails, is_async, is_exported;
   bool has_yield;
-  signed char calm; // used by generate_fast.h. 0: not known yet, 1 yes, -1 no
+  signed char calm, quick; // used by generate_fast.h. 0: not known yet, 1 yes, -1 no
   bool is_getter; // get area: int { }: a function of a class that is read like a field
   Class *owner;   // static fn: its class. The name is then Box.square, and it has no `this`
   Enum *of_enum;  // a function in an enum. The name is then Size.label, and `this` is its first input
@@ -545,6 +552,11 @@ struct Class {
   Class *family, *members, *next_member;
   int walk;
   bool written;
+  // Data of other tables, when a parent of this class has a table. See store_related.h
+  Related *related;
+  int related_count;
+  int view; // 0: not looked at yet, 1: busy, 2: ready
+  bool view_written;
 };
 
 typedef struct {
@@ -571,12 +583,14 @@ typedef struct {
   const char *name;
   Loc loc;
   bool is_auto, is_unique, is_now, is_index, is_removed;
+  bool is_changed; // the time of the last change
   bool is_owner;   // the id of the User that the row belongs to
   const char *was; // its old name, or NULL
   int max; // 0: no limit
   Loc max_loc;
   const char *references; // another table, or NULL
   Loc references_loc;
+  bool together;          // `delete together`: the row goes when the row it points to goes
 } TableField;
 
 // index(userId, createdAt) or unique(userId, slug)
@@ -586,6 +600,20 @@ typedef struct {
   int count;
   int *fields; // after check: positions in the class
 } TableIndex;
+
+// The place of these arguments of db.all and db.count
+enum { EXTRA_SEARCH = 6, EXTRA_IN, EXTRA_AFTER, EXTRA_FILTER, EXTRA_KEEP };
+Table *table_for(const Class *c);
+
+// A field with data of another table: customer: User, items: [OrderItem], ordersCount: int, latestOrder: Order?
+typedef enum { RELATED_ONE, RELATED_MANY, RELATED_COUNT, RELATED_LATEST } RelatedKind;
+struct Related {
+  RelatedKind kind;
+  int field;    // its place in the class
+  Table *table; // the other table
+  int key;      // RELATED_ONE: a field of the own table. All others: the field of the other table that points here
+  Class *class; // of the objects. NULL for a count
+};
 
 struct Table {
   const char *name;
@@ -758,11 +786,14 @@ typedef struct {
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
   bool has_app; // there is a line app.port(3000)
+  const char *app_install; // the picture for a phone, in the folder public. NULL: not given
+  Loc app_install_loc;
+  int app_install_size[2]; // 0 for .svg
   const char *app_title, *app_version, *app_icon, *app_maker; // fixed texts, for apps with windows. NULL: not given
   Loc app_window_loc, app_icon_loc, single_page_loc; // the first: the first line that is only for windows
   Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
   int shared_count, shared_cap;
-  struct { const char *name; Default *value; Loc loc; } app[20]; // app.port(3000) and others, with the name of the setting
+  struct { const char *name; Default *value; Loc loc; } app[32]; // app.port(3000) and others, with the name of the setting
   int app_count;
   bool uses_db, uses_env;
   Fn **timed; // every 1 hour { }
@@ -802,6 +833,7 @@ extern Class upload_class; // a file from a visitor
 extern Class reply_class; // what `http.get` gives
 extern Class pdf_class;   // what `Pdf("title")` makes
 extern Class database_class, status_class; // Database(...), and what its `status` gives
+extern Class visit_class; // what `visit` gives in a test
 extern Class run_class;   // what `program.run` gives
 extern Class json_class;  // what `json.read` gives
 extern Class picture_class; // what `image.read` gives
@@ -832,8 +864,9 @@ void screen_enter(const Node *n);
 void screen_leave(void);
 void screen_css(Buf *style, Buf *app);            // style.css with only the parts that are used, and app.css
 bool screen_uses(const char *part);
+void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text;
+extern const char *style_css_text, *look_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
@@ -878,7 +911,7 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
-extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask;
+extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit;
 extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)

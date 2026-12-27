@@ -1,0 +1,160 @@
+// Write Asaan in the browser, and run it.
+//
+// This website never runs the code itself. It asks a separate program, the runner, which knows no secrets of the website.
+// The page is switched off, until the setting TRY_ASAAN has the key of the runner. The page gives this key only to a browser
+// that opened it as localhost. For the internet, the runner must be a closed box: see the plan.
+import { colours } from "../parts/markdown"
+import { sign } from "../parts/icons"
+
+export const tryPath = "/try"
+
+class Answer {
+  text: string
+  good: bool
+}
+
+class Job {
+  work: string
+  code: string
+}
+
+async fn asaan(code: string, key: string, work: string): Answer fails {
+  if key == "" || key != env("TRY_ASAAN") { fail PublicError("The online compiler is not switched on here. Install Asaan, and run the code on your computer.") }
+  if code.length > 10000 { fail PublicError("The code is too long. At most 10000 letters, please.") }
+  let reply = await http.post("http://127.0.0.1:8091/", Job(work, code), headers: { "x-key": key }, timeoutMs: 20000) catch err {
+    fail PublicError("The online compiler does not answer now. Try again later.")
+  }
+  return try reply.json<Answer>()
+}
+
+server fn runCode(code: string, key: string): Answer fails allow public {
+  let answer = try await asaan(code, key: key, work: "run")
+  return if answer.text.trim() == "" { Answer(text: "The program ran, and wrote nothing. Use print(...) to see something.", good: answer.good) } else { answer }
+}
+
+server fn formatCode(code: string, key: string): Answer fails allow public {
+  return try await asaan(code, key: key, work: "format")
+}
+
+fn example(name: string): string {
+  return match name {
+    "Loops" => """
+      for i in 1..10 \{
+        print("\{i} x 7 = \{i * 7}")
+      }
+      """
+    "Classes and lists" => """
+      class Item \{
+        name: string
+        price: int
+      }
+
+      let items = [Item("Tea", 50), Item("Milk", 200), Item("Bread", 120)]
+
+      for item in items \{
+        print("\{item.name} costs \{item.price}")
+      }
+
+      let cheap = items.filter((item) => item.price < 150)
+      print("Cheap: \{cheap.length} of \{items.length}")
+      """
+    "Functions" => """
+      fn area(width: int, height: int): int \{
+        return width * height
+      }
+
+      print("A room of 4 x 5 has \{area(4, height: 5)} square metres")
+      """
+    "A mistake" => """
+      class User \{
+        name: string
+        email: string?
+      }
+
+      let sara = User(name: "Sara", email: null)
+      print(sara.email.length)
+      """
+    else => """
+      let name = "Sara"
+      print("Hello \{name}")
+
+      let numbers = [3, 1, 2]
+      print(numbers.sort())
+      """
+  }
+}
+
+page "/try" () allow public {
+  let host = visitor.host()
+  let mine = host == "localhost" || host.startsWith("localhost:") || host == "127.0.0.1" || host.startsWith("127.0.0.1:")
+  let key = if mine { env("TRY_ASAAN") ?? "" } else { "" }
+  state name = "Hello"
+  state code = example("Hello")
+  state answer = ""
+  state good = true
+  state busy = false
+
+  async fn run() {
+    if busy { return }
+    busy = true
+    let result = await runCode(code, key: key) catch err {
+      answer = err.message
+      good = false
+      busy = false
+      return
+    }
+    answer = result.text
+    good = result.good
+    busy = false
+  }
+  async fn tidy() {
+    if busy { return }
+    busy = true
+    let result = await formatCode(code, key: key) catch err {
+      answer = err.message
+      good = false
+      busy = false
+      return
+    }
+    if result.good { code = result.text } else { answer = result.text }
+    good = result.good
+    busy = false
+  }
+  fn choose(next: string) {
+    name = next
+    code = example(next)
+    answer = ""
+    good = true
+  }
+
+  title("Try Asaan")
+  description("Write Asaan code in your browser and run it. You install nothing.")
+  box(class: "try") {
+    heading("Try Asaan")
+    text("Change the code and press Run. You install nothing.", class: "lead")
+    if key == "" { text("The online compiler is not switched on here. You can write code, but not run it.", class: "off") }
+    box(class: "tool") {
+      box(class: "picks") {
+        for one in ["Hello", "Loops", "Classes and lists", "Functions", "A mistake"] {
+          button(one, kind: "plain", class: if one == name { "pick now" } else { "pick" }, onClick: () => choose(one))
+        }
+      }
+      button("Format", kind: "plain", onClick: tidy)
+      button(if busy { "Running" } else { "Run" }, class: "run", onClick: run)
+    }
+    box(class: "desk") {
+      box(class: "write box code") {
+        raw(html"<button class='copy' type='button'>Copy</button>")
+        box(class: "paper") {
+          raw(html"<pre aria-hidden='true'>{colours(code)}\n</pre>")
+          textarea(label: "Your code", bind: code)
+        }
+      }
+      box(class: "answer") {
+        text(if answer == "" { "Result" } else if good { "Result" } else { "Asaan says" }, class: "hint")
+        raw(html"<pre class='{if good { "" } else { "bad" }}' role='status'>{if answer == "" { "The result comes here." } else { answer }}</pre>")
+      }
+    }
+    text("Run: Ctrl + Enter. A program can work for 10 seconds. Websites and Windows apps need Asaan on your computer.", class: "small")
+  }
+}

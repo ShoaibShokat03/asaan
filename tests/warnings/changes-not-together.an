@@ -1,0 +1,16 @@
+// expect: When this fails, `order` stays in the database without it
+class Order {
+  id: int
+  customer: string
+}
+class Bill {
+  id: int
+  orderId: int
+}
+table orders of Order { }
+table bills of Bill { orderId: references orders }
+async fn save() fails {
+  let order = try await db.insert<Order>(customer: "Ali")
+  try await db.insert<Bill>(orderId: order.id)
+}
+try await save()

@@ -853,7 +853,15 @@ static Js changed_copy(Node *n) {
 }
 
 static Js go_to(Node *n) {
-  Js to = value(n->args[0].value);
+  Node **nodes = mem(sizeof *nodes * (size_t)n->arg_count);
+  Js *values = mem(sizeof *values * (size_t)n->arg_count);
+  for (int i = 0; i < n->arg_count; i++) nodes[i] = n->args[i].value;
+  many(nodes, n->arg_count, values, false);
+  Js to = values[0];
+  Buf b = {0};
+  for (int i = 1; i < n->arg_count; i++)
+    if (strcmp(n->args[i].name, "permanent")) buf_format(&b, "%s[%s, %s, %s]", b.len ? ", " : "", quoted(n->args[i].name), type_name(nodes[i]->type, nodes[i]->loc), values[i]);
+  if (b.len) to = text_format("an.addressWith(%s, [%s])", to, b.data);
   return text_format("%s.goTo(%s)", owner && owner->is_page ? "p" : "at.page", to);
 }
 
@@ -1156,13 +1164,16 @@ static Js value_of(Node *n) {
     case N_HTTP: return cannot(n, "`http`");
     case N_LIBRARY: return call_library(n);
     case N_LOG: return cannot(n, "`log`");
-    case N_SERVER: return strcmp(n->name, "set_language") ? cannot(n, "This") : text_format("an.chooseLanguage(%s)", value(n->items[0]));
+    case N_SERVER:
+      if (!strcmp(n->name, "line_send")) return text_format("%s.send(%s)", safe_name(n->items[0]->name), value(n->items[1]));
+      if (!strcmp(n->name, "line_close")) return text_format("%s.close()", safe_name(n->items[0]->name));
+      return strcmp(n->name, "set_language") ? cannot(n, "This") : text_format("an.chooseLanguage(%s)", value(n->items[0]));
     case N_QUEUE: return cannot(n, text_format("The job `%s`", n->fn->name));
     case N_DB: case N_DATABASE: return cannot(n, "The database");
     case N_AUTH: return cannot(n, "`auth`");
     case N_FILE: return cannot(n, "`file`");
     case N_JSON: return cannot(n, "`json`");
-    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op <= MORE_RUN ? "`program`" : n->op == MORE_PARALLEL ? "`parallel`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
+    case N_MORE: return cannot(n, n->op < MORE_ARGS ? "`Json`" : n->op == MORE_VISIT ? "`visit`" : n->op <= MORE_RUN ? "`program`" : n->op == MORE_PARALLEL ? "`parallel`" : n->op >= MORE_PDF_NEW ? "`Pdf`" : n->op >= MORE_IMAGE_READ ? "`image`" : n->op == MORE_EMAIL ? "`email`" : "`cache`");
     default: return cannot(n, "This");
   }
 }
@@ -1699,8 +1710,28 @@ static void show_let_group(Node *n) {
   }
 }
 
+// let chat = connect("/chat", room: room, onMessage: (text) => all.add(text))
+static void connect_line(const Node *n, Js name) {
+  const Node *call = n->by;
+  const Fn *socket = call->fn;
+  Buf inputs = {0}, events = {0};
+  if (!socket) return; // there is an error
+  for (int i = 1; i < call->arg_count; i++) {
+    const Arg *a = &call->args[i];
+    bool message = !strcmp(a->name, "onMessage"), is_event = message || !strcmp(a->name, "onMissed") || !strcmp(a->name, "onClose");
+    if (!is_event) { buf_format(&inputs, "%s[%s, %s, %s]", inputs.len ? ", " : "", quoted(a->name), type_name(a->value->type, a->loc), value(a->value)); continue; }
+    buf_format(&events, "%s%s: %s", events.len ? ", " : "", a->name, event(a->value));
+    const Node *f = a->value->kind == N_CONVERT ? a->value->a : a->value;
+    if (message && f->type->inputs[0]->kind != TY_STRING) buf_format(&events, ", gets: %s", type_name(f->type->inputs[0], a->loc));
+  }
+  Type *sends = socket->inputs[0].type;
+  if (sends->kind != TY_STRING) buf_format(&events, "%ssends: %s", events.len ? ", " : "", type_name(sends, call->loc));
+  LINE("const %s = an.connect(%s, () => [%s], { %s })", name, quoted(call->args[0].value->items[0]->name), inputs.len ? inputs.data : "", events.len ? events.data : "");
+}
+
 static void live_line(Node *n) {
   Js name = n->var ? safe_name(n->name) : "";
+  if (n->kind == N_LET && n->var && n->var->line) { connect_line(n, name); return; }
   if (n->kind == N_LOCAL_FN) function(n->fn, text_format("function %s", safe_name(n->fn->name)));
   else if (n->kind == N_WATCH && n->op) LINE("an.%s(%s)", n->op == WATCH_MOUNT ? "onMount" : "onDestroy", event(n->b));
   else if (n->kind == N_WATCH) {

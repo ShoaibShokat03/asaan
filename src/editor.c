@@ -22,8 +22,9 @@ static bool is_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c 
 // Calls that belong to the language: what is before the point, the name, and how to write it.
 static const char *const parts[][3] = {
   {"db", "connect", "db.connect(\"mysql\", host: env(\"DB_HOST\"), user: env(\"DB_USER\"), password: env(\"DB_PASSWORD\"), name: env(\"DB_NAME\"))"},
-  {"db", "all", "try await db.all<Note>(sql\"...\")"}, {"db", "one", "try await db.one<Note>(sql\"...\")"},
-  {"db", "run", "try await db.run(sql\"...\")"}, {"db", "insert", "try await db.insert<Note>(text: \"...\")"},
+  {"db", "all", "try await db.all<Note>((note) => note.text == word, sort: \"-id\", take: 20)"}, {"db", "one", "try await db.one<Note>(id)"},
+  {"db", "exists", "try await db.exists<User>((user) => user.email == email)"}, {"db", "average", "try await db.average<Order>(\"price\")"}, {"db", "min", "try await db.min<Order>(\"price\")"}, {"db", "max", "try await db.max<Order>(\"price\")"},
+  {"db", "run", "try await db.run(sql\"...\")"}, {"db", "save", "try await db.save<Product>(by: \"code\", code: \"A1\", price: 5)"}, {"db", "add", "try await db.add<Product>(id, stock: -1)"}, {"db", "insertAll", "try await db.insertAll(products)"}, {"db", "insert", "try await db.insert<Note>(text: \"...\")"},
   {"db", "update", "try await db.update<Note>(id, text: \"...\")"}, {"db", "delete", "try await db.delete<Note>(id)"}, {"db", "count", "try await db.count<Note>()"}, {"db", "sum", "try await db.sum<Order>(\"price\")"},
   {"db", "transaction", "try await db.transaction { ... }"}, {"db", "backup", "try await db.backup(\"backups/monday.db\")"}, {"db", "version", "try await db.version()"}, {"db", "status", "await db.status()"},
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},
@@ -159,6 +160,7 @@ static Field *field_of(const Class *c, const char *name) {
 
 static void walk_fn(Fn *fn);
 bool server_name(int i, const char **group, const char **name, const char **usage); // see server_check.h
+bool room_name(int i, const char **name, const char **usage); // see check_rooms.h
 
 static void walk(Node *n) {
   if (!n) return;
@@ -209,7 +211,7 @@ static void walk(Node *n) {
       }
       break;
     case N_DB: case N_FILE: case N_JSON: case N_AUTH: case N_HTTP: case N_MORE: {
-      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op <= MORE_RUN ? "program" : n->op == MORE_PARALLEL ? "parallel" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
+      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op == MORE_VISIT ? "" : n->op <= MORE_RUN ? "program" : n->op == MORE_PARALLEL ? "parallel" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
       for (size_t i = 0; asked(member) && n->name && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], group) && !strcmp(parts[i][1], n->name)) found_at(member, (Loc){0}, text_format("%s\ngives %s", parts[i][2], type_name(n->type)));
       break;
@@ -242,6 +244,12 @@ static void walk(Node *n) {
     case N_SAFE:
       walk(n->a);
       walk(n->b);
+      return;
+    case N_SQL:
+      if (!n->var) break;
+      add_var(n->var); // the row of a condition
+      walk(n->by);
+      end_scope(n->loc, start);
       return;
     case N_LAMBDA: case N_LOCAL_FN:
       if (n->fn) walk_fn(n->fn);
@@ -372,6 +380,7 @@ static About about_name(Program *p, const char *name, int file) {
   const char *group;
   for (int i = 0; server_name(i, &group, &built, &usage); i++)
     if (!strcmp(group ? group : built, name)) return (About){.text = usage};
+  for (int i = 0; room_name(i, &built, &usage); i++) if (!strcmp(built, name)) return (About){.text = usage};
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (!strcmp(part->name, name) && find_screen_part(name) >= 0) return (About){.text = part->usage};
   return (About){0};
@@ -537,8 +546,11 @@ static void suggest_names(Program *p) {
   const char *group;
   for (int i = 0; server_name(i, &group, &name, &usage); i++)
     if (!group) suggest(name, usage, FUNCTION);
+  for (int i = 0; room_name(i, &name, &usage); i++) suggest(name, usage, FUNCTION);
+  suggest("connect", "let chat = connect(\"/chat\", onMessage: (text) => all.add(text)), in a page", FUNCTION);
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (find_screen_part(part->name) >= 0) suggest(part->name, part->usage, FUNCTION);
+  suggest("visit", "try await visit(\"/shop\"), in a test", FUNCTION);
   for (size_t i = 0; i < sizeof types / sizeof *types; i++) suggest(types[i], "type", TYPE);
   for (int i = 0; library_group(i); i++) suggest(library_group(i), "ready functions", VARIABLE);
   for (size_t i = 0; i < sizeof words / sizeof *words; i++) suggest(words[i], NULL, KEYWORD);

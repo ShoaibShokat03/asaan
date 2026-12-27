@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -403,6 +403,15 @@ bool file_exists(const char *path) {
   FILE *f = open_file(path, "rb");
   if (f) fclose(f);
   return f != NULL;
+}
+
+// The first bytes of a file. How many there were, or -1 when there is no such file.
+int read_start(const char *path, unsigned char *b, int most) {
+  FILE *f = open_file(path, "rb");
+  if (!f) return -1;
+  int n = (int)fread(b, 1, (size_t)most, f);
+  fclose(f);
+  return n;
 }
 
 const char *read_file(const char *path, int *len) {
@@ -874,6 +883,8 @@ const char *ready_website(const char *home) {
   return kept;
 }
 
+#include "routes.h"
+
 static int usage(void) {
   puts(LANG " " LANG_VERSION "\n\n"
        "  " LANG " learn                     Open the guide and the tutorials in your browser. Or one page: learn loops\n"
@@ -885,6 +896,8 @@ static int usage(void) {
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
+       "  " LANG " routes file" LANG_EXT "            All addresses of a website, and who may use them\n"
+       "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
        "  " LANG " build file" LANG_EXT " --installer  Also make a setup for a program with windows\n"
@@ -902,11 +915,13 @@ int main(int argc, char **argv) {
   // Before the tools, because `asaan dev` needs them too.
   style_css_text = style_css;
   look_js_text = look_js;
+  docs_js_text = docs_js, docs_css_text = docs_css;
   browser_js_text = browser_js;
   library_js_text = library_js;
   if (argc > 2 && !strcmp(argv[1], "dev")) hot_js_text = hot_js;
   int code_of_tool;
   if (argc >= 2 && run_tool(argc, argv, &code_of_tool)) return code_of_tool;
+  if (!strcmp(argv[1], "logs") && argc < 4) return show_logs(argc == 3 ? argv[2] : NULL);
   if (argc < 3) return usage();
   if (!strcmp(argv[1], "db")) {
     is_db_page = true;
@@ -917,7 +932,8 @@ int main(int argc, char **argv) {
   const char *command = is_db_page && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
-  bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c");
+  bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes");
+  if (is_routes) is_check = true;
   if (!is_run && !is_test && !is_build && !is_check && !is_show) return usage();
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
@@ -940,6 +956,7 @@ int main(int argc, char **argv) {
     if (wait) wait_for_enter();
     return 1;
   }
+  if (is_routes) return show_routes(last_program);
   if ((is_check || is_build) && warning_count) fputs(warning_text.data, stderr);
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");

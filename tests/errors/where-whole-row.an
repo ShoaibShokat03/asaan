@@ -1,0 +1,12 @@
+// expect: This is a whole row, so it cannot be compared
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  tags: [string]
+}
+table products of Product { }
+let word = "a"
+print(try await db.count<Product>((p) => p == 5))
+print(word)

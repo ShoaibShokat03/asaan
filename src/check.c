@@ -85,7 +85,7 @@ static const struct {
 
 static const struct { const char *name; Builtin builtin; const char *usage; } page_parts[] = {
   {"title", B_TITLE, "title(\"My page\")"}, 
-  {"raw", B_RAW, "raw(html\"<hr>\")"}, {"goTo", B_GO_TO, "goTo(\"/\"), or for an address that has moved: goTo(\"/new\", permanent: true)"},
+  {"raw", B_RAW, "raw(html\"<hr>\")"}, {"goTo", B_GO_TO, "goTo(\"/shop\", page: 2, flash: \"Saved\"), or for an address that has moved: goTo(\"/new\", permanent: true)"},
   {"description", B_DESCRIPTION, "description(\"What people read in Google\")"}, {"canonical", B_CANONICAL, "canonical(\"/shoes\")"},
   {"shareImage", B_SHARE_IMAGE, "shareImage(\"/cover.jpg\")"}, {"noIndex", B_NO_INDEX, "noIndex()"},
   {"jsonLd", B_JSON_LD, "jsonLd(Product(type: \"Product\", name: \"Shoes\"))"},
@@ -103,6 +103,7 @@ static Type *check_env(Node *n);
 static Type *check_all(Node *n);
 static Type *check_sleep(Node *n);
 static Type *check_input(Node *n);
+static Type *check_visit(Node *n);
 #define ASK_HELP "Write: let name = input(\"Your name? \"). The word `ask` is kept for asking an AI, in a later version"
 static Type *check_http(Node *n);
 static Type *check_reply_json(Node *n);
@@ -1486,6 +1487,8 @@ static void must_say_fails(Loc loc, const char *what) {
 
 // Async work must be waited for. Forgetting it is easy, so it is an error.
 static void takes_time(Node *n, const char *what) {
+  if (current && current == in_transaction && (!strncmp(what, "http.", 5) || !strcmp(what, "email.send") || !strcmp(what, "sleep") || !strcmp(what, "program.run")))
+    warn_at(n->loc, "Do it before the transaction, or after it.", "Others may have to wait for this transaction, and `%s` can take long", what);
   if (awaited == n) awaited = NULL;
   else if (current && current->is_event && current->is_line && current->body->items[0]->a == n) return; // onClick: () => save()
   else error_at(n->loc, text_format("Write: await %s(...)%s", what, handler == BY_TRY ? ". With `try`, write: try await" : ""), "`%s` takes time, so it needs `await`", what);
@@ -1624,6 +1627,7 @@ static bool check_code(Node *part, Node *n) {
 }
 
 #include "check_head.h"
+#include "check_address.h"
 
 static bool check_new_part(Node *n) {
   Node *first = n->arg_count ? n->args[0].value : NULL;
@@ -1635,12 +1639,7 @@ static bool check_new_part(Node *n) {
     return !n->arg_count;
   }
   bool right = n->arg_count == 1 && !n->args[0].name;
-  if (n->builtin == B_GO_TO) {
-    check_args_only(n);
-    if (first) require(first, &type_string);
-    if (n->arg_count == 2) require(n->args[1].value, &type_bool);
-    return right || (n->arg_count == 2 && !n->args[0].name && n->args[1].name && !strcmp(n->args[1].name, "permanent"));
-  }
+  if (n->builtin == B_GO_TO) return check_go_to(n);
   if (n->builtin == B_META || n->builtin == B_HEAD_LINK) return check_head(n);
   if (!right) return check_args_only(n), false;
   if (n->builtin != B_JSON_LD) return check_code(n, first);
@@ -1884,6 +1883,8 @@ static Type *check_value_call(Node *n) {
 #include "members.h"
 #include "check_methods.h"
 #include "check_socket.h"
+static bool may_be_left_out(const Input *in);
+#include "check_rooms.h"
 // A function inside a page also needs what the functions that it calls need.
 static void use_local(Node *n, Fn *fn) {
   const char *place = program->window_count ? "window" : "page";
@@ -2139,6 +2140,12 @@ static Type *check_call(Node *n) {
     return check_page_part(n);
   }
   if (is_send(n)) return check_send(n);
+  if (is_room_word(n)) return check_room_word(n);
+  if (!strcmp(n->name, "connect") && is_in(true) && !find_var(n->name)) {
+    check_args_only(n);
+    error_at(n->loc, CONNECT_HELP, "`connect` needs a `let`, directly in the page");
+    return &type_error;
+  }
   bool is_server = find_server_call(NULL, n->name) != NULL;
   Var *var = find_var(n->name);
   if (is_server && is_in(false) && !(var && (!strcmp(n->name, "setLanguage") || !strcmp(n->name, "sentAll")))) return check_server(n, NULL);
@@ -2165,6 +2172,7 @@ static Type *check_call(Node *n) {
   }
   if (!strcmp(n->name, "all")) return check_all(n);
   if (!strcmp(n->name, "sleep")) return check_sleep(n);
+  if (!strcmp(n->name, "visit")) return check_visit(n);
   if (!strcmp(n->name, "parallel")) return check_parallel(n);
   if (!strcmp(n->name, "input")) return check_input(n);
   if (!strcmp(n->name, "ask") && is_new_mistake("ask")) {
@@ -2376,7 +2384,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2728,7 +2736,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -3148,6 +3156,8 @@ static Type *check_member(Node *n, Type *want) {
   if (a->kind == N_NAME && !find_var(a->name) && !n->flag &&
       (is_group_here(a->name) || is_more_group(a->name) || find_enum(a->name) || find_class(a->name) || !strcmp(a->name, "int") || !strcmp(a->name, "float") || !strcmp(a->name, "decimal") || ((planned_stage(a->name) || !strcmp(a->name, "file") || !strcmp(a->name, "json") || !strcmp(a->name, "http") || !strcmp(a->name, "auth") || is_server_group(a->name)) && !find_fn(a->name))))
     return check_named_member(n, want);
+  Var *line = a->kind == N_NAME ? find_var(a->name) : NULL;
+  if (line && line->line) return check_line(n, line);
   if (is_take(n)) start_take(n);
   Type *t = check_needed(a, NULL);
   if (t->kind == TY_EACH) return check_take(n, t);
@@ -3303,6 +3313,7 @@ static Type *check_name(Node *n, Type *want) {
   calling = false;
   Var *var = n->var = find_var(n->name);
   if (var) {
+    if (var->line) error_at(n->loc, text_format("Write: %s.send(\"Hello\"), %s.isConnected or %s.close()", var->name, var->name, var->name), "`%s` is a connection, not a value", var->name);
     use_var(var);
     var->used = true;
     return known_type(var);
@@ -3602,7 +3613,7 @@ static bool does_something(const Node *n) {
     case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
     case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
-    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
+    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && (n->op < DB_COUNT || n->op > DB_MAX) && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
     case N_SERVER: return n->type->kind == TY_NOTHING;
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
@@ -3912,6 +3923,7 @@ static bool each_to_loop(Node *n) {
 }
 
 static void check_statement(Node *n) {
+  if (n->kind == N_LET && !n->op && is_in(true) && top_level == current && !in_event() && is_connect(n->a)) return check_connect(n);
   if ((n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH) {
     if (!is_in(true) || top_level != current) {
       const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->op == LET_LOAD ? "load" : "computed";
@@ -3954,6 +3966,7 @@ static void check_statement(Node *n) {
         error_at(n->loc, text_format("Write: state %s = ... It is then made once, when the window opens.", n->name), "This line runs again after each change, so `%s` would be a new object each time", n->name);
       n->var = declare(n->name, n->loc, t, n->flag ? VAR_VAR : VAR_LET);
       if (n->a->kind == N_LAMBDA && n->a->fn->inner_name) n->var->made = n->a->fn;
+      n->var->inserted = table_of_new_row(n->a);
       if (safe) make_safe(n->var);
       break;
     }
@@ -4368,15 +4381,17 @@ static void check_route(Route *r) {
     int k = 0;
     while (k < fn->input_count && strcmp(fn->inputs[k].name, name)) k++;
     if (k == fn->input_count) error_at(r->path_loc, text_format("Add it to the inputs, like: (%s: int)", name), "`{%s}` in the path is not an input", name);
+    else if (fn->inputs[k].is_flash) error_at(r->path_loc, "Give them different names.", "`{%s}` in the path has the same name as the `flash` input", name);
     else if (in_path[k]) error_at(r->path_loc, NULL, "`{%s}` is in the path twice", name);
     else if (fn->inputs[k].type->kind == TY_OPTIONAL || fn->inputs[k].fallback)
       error_at(fn->inputs[k].loc, "Remove the `?` or the default value.", "`%s` is always in the path, so it cannot be left out", name);
     in_path[k] = true;
   }
   if (r->is_hook) check_hook(fn);
-  if (r->is_socket) check_socket(fn);
+  if (r->is_socket) check_socket(r);
   for (int i = 0; !r->is_hook && !r->is_socket && i < fn->input_count; i++) {
-    check_route_input(r, &fn->inputs[i], in_path[i]);
+    if (fn->inputs[i].is_flash) check_flash_input(r, &fn->inputs[i]);
+    else check_route_input(r, &fn->inputs[i], in_path[i]);
   }
   const Type *bad = fn->is_api && !has_error(fn->result) ? not_for_json(fn->result) : NULL;
   if (bad) error_at(r->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "Save the file, and answer with: sendFile(folder, file). Or send it as text: photo.toBase64()" : "An `api` can answer with values, lists, maps, classes and enums.", "This `api` cannot answer with `%s`", bad->name);
@@ -4422,6 +4437,7 @@ static void check_type_names(void) {
   start_picture_class();
   start_pdf_class();
   start_run_class();
+  start_visit_class();
   start_database_classes();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
   for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
@@ -4528,6 +4544,7 @@ void check(Program *p, Mode mode) {
   check_jobs();
   check_routes();
   check_offline();
+  check_install();
   check_copies();
   for (int i = 0; i < p->view_count; i++) check_fn(p->views[i]);
   for (int i = 0; i < p->route_count; i++) {

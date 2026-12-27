@@ -99,6 +99,7 @@ socket "/chat" (message: string max 100) allow token {
   message { sendAll("{user.email}: {message}") }
   close { try await note("left") }
 }
+socket "/mine" (message: string) allow user { message { send(message) } }
 socket "/echo" (message: [int]) allow public {
   message {
     if message.length == 3 { let one = [1]

@@ -60,9 +60,10 @@ static void an_part_icon_svg(an_page *p, const char *name, const char *look, con
 
 // Our own words, for people who hear the page.
 static const char *an_part_word(const char *english) {
-  static const char *const words[][3] = {{"Menu", "مینو", "القائمة"}, {"Close", "بند کریں", "إغلاق"}, {"Dark mode", "گہرا رنگ", "الوضع الداكن"}};
+  static const char *const words[][3] = {{"Menu", "مینو", "القائمة"}, {"Close", "بند کریں", "إغلاق"}, {"Dark mode", "گہرا رنگ", "الوضع الداكن"},
+    {"Pages", "صفحات", "الصفحات"}, {"Previous", "پچھلا", "السابق"}, {"Next", "اگلا", "التالي"}};
   int column = !strncmp(an_web_now->language, "ur", 2) ? 1 : !strncmp(an_web_now->language, "ar", 2) ? 2 : 0;
-  for (int i = 0; i < 3; i++)
+  for (size_t i = 0; i < sizeof words / sizeof *words; i++)
     if (!strcmp(words[i][0], english)) return words[i][column];
   return english;
 }
@@ -323,6 +324,51 @@ static void an_part_avatar(an_page *p, const char *look, const an_str *name, con
       an_page_safe(&p->body, name->data + starts[i], size ? size : 1);
     }
   an_part_close(p, "</span>\n");
+}
+
+// Previous and next. The links go to this same address, with another `page` in it, so a search or a filter stays.
+static void an_part_pager_link(an_page *p, int64_t page, bool on, const char *word, const char *rel, const char *name) {
+  if (!on) {
+    an_part_format(p, "<span class=\"an-button\" aria-disabled=\"true\">%s</span> ", an_part_word(word));
+    return;
+  }
+  const an_http_request *r = an_web_now->request;
+  an_view path = r->target, rest = path;
+  if (an_view_next(&rest, '?', &path)) {}
+  bool odd = path.len < 1 || *path.data != '/' || (path.len > 1 && (path.data[1] == '/' || path.data[1] == '\\')); // //x would be another website
+  an_buf b = {0};
+  if (!odd) an_put(&b, path.data, path.len);
+  for (int i = 0; i < r->query->count; i++) {
+    const an_http_pair *q = &r->query->items[i];
+    if (an_is_name(q->name, name)) continue;
+    an_put_c(&b, b.len && memchr(b.data, '?', (size_t)b.len) ? "&" : "?");
+    an_web_put_part(&b, q->name);
+    an_put_c(&b, "=");
+    an_web_put_part(&b, q->value);
+  }
+  char number[32];
+  snprintf(number, sizeof number, "=%lld", (long long)page);
+  an_put_c(&b, b.len && memchr(b.data, '?', (size_t)b.len) ? "&" : "?");
+  an_put_c(&b, name);
+  an_put_c(&b, number);
+  an_str *to = an_buf_text(&b);
+  an_part_format(p, "<a class=\"an-button\" rel=\"%s\"", rel);
+  an_part_address(p, "href", to);
+  an_part_format(p, ">%s</a> ", an_part_word(word));
+  an_release(to);
+}
+
+static void an_part_pager(an_page *p, const char *look, int64_t page, int64_t size, int64_t count, const an_str *name) {
+  char own[64] = "page";
+  if (name && name->len && name->len < (int64_t)sizeof own && an_http_is_name(an_str_view(name))) snprintf(own, sizeof own, "%.*s", (int)name->len, name->data);
+  if (size < 1) size = 1;
+  int64_t last = count > 0 ? (count - 1) / size + 1 : 1, now = page < 1 ? 1 : page;
+  an_ui_start(p, "nav", "an-pager", look);
+  an_part_format(p, "%s aria-label=\"%s\">", last < 2 && now < 2 ? " hidden=\"\"" : "", an_part_word("Pages"));
+  an_part_pager_link(p, now - 1 < last ? now - 1 : last, now > 1, "Previous", "prev", own);
+  an_part_format(p, "<span>%lld / %lld</span> ", (long long)now, (long long)last);
+  an_part_pager_link(p, now + 1, now < last, "Next", "next", own);
+  an_part_close(p, "</nav>\n");
 }
 
 static void an_part_loading(an_page *p, const char *look, const an_str *text) {

@@ -8,6 +8,7 @@ import { homePath } from "./pages/home"
 import { guidePath, tutorialsPath, startPath, newsPath, missing } from "./pages/guide"
 import { speedPath } from "./pages/speed"
 import { searchPath } from "./pages/search"
+import { tryPath } from "./pages/try"
 import { addressOf } from "./parts/markdown"
 import { guideList, tutorialList } from "./parts/files"
 import { listOf } from "./parts/lists"
@@ -15,13 +16,20 @@ import { sign } from "./parts/icons"
 
 const github = "https://github.com/ShoaibShokat03/asaan"
 
-app.spa() // links change only what is different, without loading the whole page again
-app.name("Asaan")
-app.about("Asaan is an easy, safe programming language for websites and programs. This is its home, with the complete guide and tutorials.")
+app.start(
+  spa: true, // links change only what is different, without loading the whole page again
+  name: "Asaan",
+  about: "Asaan is an easy, safe programming language for websites and programs. This is its home, with the complete guide and tutorials."
+)
 
 fn menuLink(name: string, to: string, path: string): html {
   let now = if path == to || (path.startsWith("{to}/") && path != newsPath) { "page" } else { null }
   return html"<a href='{to}' aria-current={now}>{name}</a>"
+}
+
+fn phoneLink(icon: string, name: string, to: string, path: string): html {
+  let now = if path == to || (path.startsWith("{to}/") && path != newsPath) { "page" } else { null }
+  return html"<a href='{to}' aria-current={now}>{sign(icon)}{name}</a>"
 }
 
 // `asaan learn` runs this website on your computer, and asks here if it is ready.
@@ -34,32 +42,75 @@ layout(content: html, title: string, path: string) {
   raw(html"""
     <a class="skip" href="#content">Go to the text</a>
     <header class="top"><div class="bar">
-      <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><b>Asaan</b> <span>(Easy)</span></a>
-      <nav class="menu" id="menu" popover aria-label="Main">{menuLink("Start", to: startPath, path: path)}{menuLink("Tutorials", to: tutorialsPath, path: path)}{menuLink("Guide", to: guidePath, path: path)}{menuLink("Speed", to: speedPath, path: path)}{menuLink("What is new", to: newsPath, path: path)}</nav>
-      <a class="find" href="{searchPath}">{sign("search")}<span>Search the guide</span></a>
+      <button class="more" type="button" popovertarget="menu" aria-label="Open the menu">{sign("menu")}</button>
+      <a class="brand" href="/">{sign("logo")}<b>Asaan</b> <span>(Easy)</span></a>
+      <nav class="menu" aria-label="Main">{menuLink("Start", to: startPath, path: path)}{menuLink("Tutorials", to: tutorialsPath, path: path)}{menuLink("Guide", to: guidePath, path: path)}{menuLink("Try it", to: tryPath, path: path)}{menuLink("Speed", to: speedPath, path: path)}{menuLink("What is new", to: newsPath, path: path)}</nav>
+      <a class="find" href="{searchPath}">{sign("search")}<span>Search the guide</span><kbd>/</kbd></a>
+      <a class="hub" href="{github}" aria-label="Code on GitHub">{sign("hub")}</a>
     """)
   darkMode()
   raw(html"""
-    <button class="more" type="button" popovertarget="menu" aria-label="Menu" title="Menu">{sign("menu")}</button></div></header>
+    </div></header>
     <div class="frame">{try await sideOf(path)}<div id="content">{content}</div></div>
     <footer class="end"><div class="in">
-      <div class="about"><a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><b>Asaan</b></a><p>Asaan means easy in Urdu. This website is written in Asaan.</p></div>
+      <div class="about"><a class="brand" href="/">{sign("logo")}<b>Asaan</b></a><p>Asaan means easy in Urdu. This website is written in Asaan.</p></div>
       <nav aria-label="Learn"><b>Learn</b><a href="{startPath}">Install and start</a><a href="{tutorialsPath}">Tutorials</a><a href="{guidePath}">The guide</a><a href="/guide/words">From PHP or JavaScript</a></nav>
       <nav aria-label="Make"><b>Make</b><a href="/guide/pages">Websites</a><a href="/guide/windows-apps">Windows apps</a><a href="/guide/api">Apis</a><a href="/guide/online">Going online</a></nav>
       <nav aria-label="Project"><b>Project</b><a href="{newsPath}">What is new</a><a href="/guide/security">Security</a><a href="/about/license-programs">Licence</a><a href="{github}">Code on GitHub</a><a href="{github}/issues">Report a problem</a></nav>
     </div></footer>
+    <script data-once>
+    (() => {
+      const show = () => {
+        const side = document.querySelector(".side.listed"), now = side?.querySelector(".pages [aria-current]")
+        if (now && innerWidth > 960) side.scrollTop = Math.max(0, now.offsetTop - side.clientHeight / 2)
+      }
+      show()
+      document.addEventListener("an-show", show)
+      addEventListener("keydown", (e) => {
+        if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); document.querySelector(".find").click() }
+      })
+      // "Try it" beside a code box takes the code to the page /try.
+      const bring = () => {
+        const area = document.querySelector(".try textarea"), code = sessionStorage.getItem("try")
+        if (!area || code === null) return
+        sessionStorage.removeItem("try")
+        setTimeout(() => { area.value = code; area.dispatchEvent(new Event("input", { bubbles: true })) }, 200)
+      }
+      bring()
+      document.addEventListener("an-show", bring)
+      addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest?.(".try")) { e.preventDefault(); document.querySelector(".try .run").click() }
+      })
+      addEventListener("click", (e) => {
+        const a = e.target.closest?.("a.test")
+        if (a) sessionStorage.setItem("try", a.parentElement.querySelector("pre").textContent)
+      }, true)
+      addEventListener("click", async (e) => {
+        const b = e.target.closest?.(".copy")
+        if (!b) return
+        await navigator.clipboard.writeText((b.closest(".box, .pane").querySelector("textarea")?.value ?? b.closest(".box, .pane").querySelector("pre").textContent))
+        b.textContent = "Copied"
+        setTimeout(() => { b.textContent = "Copy" }, 1500)
+      })
+    })()
+    </script>
     """)
 }
 
 // The list of all pages beside a page of the guide or a tutorial. On a phone, a button opens it.
 async fn sideOf(path: string): html fails {
   let tutorial = path.startsWith("{tutorialsPath}/")
-  if !tutorial && !path.startsWith("{guidePath}/") && path != startPath { return html"" }
+  let listed = tutorial || path.startsWith("{guidePath}/") || path == startPath
   let name = if tutorial { "All tutorials" } else { "All pages of the guide" }
   let entries = if tutorial { try await tutorialList() } else { try await guideList() }
+  let pages = if listed { html"<div class='pages'><p class='what'>{name}</p>{listOf(entries, path: path)}</div>" } else { html"" }
   return html"""
-    <button class="open" type="button" popovertarget="pages">{sign("menu")}{name}</button>
-    <nav class="side" id="pages" popover aria-label="{name}">{listOf(entries, path: path)}</nav>
+    <div class="side {if listed { "listed" } else { "" }}" id="menu" popover>
+      <div class="phone head"><a class="brand" href="/">{sign("logo")}<b>Asaan</b></a><button class="shut" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu">{sign("close")}</button></div>
+      <nav class="phone main" aria-label="Menu">{phoneLink("start", name: "Start", to: startPath, path: path)}{phoneLink("tutorials", name: "Tutorials", to: tutorialsPath, path: path)}{phoneLink("guide", name: "Guide", to: guidePath, path: path)}{phoneLink("code", name: "Try it", to: tryPath, path: path)}{phoneLink("speed", name: "Speed", to: speedPath, path: path)}{phoneLink("news", name: "What is new", to: newsPath, path: path)}</nav>
+      <nav aria-label="{name}">{pages}</nav>
+      <div class="phone foot"><a href="{github}">{sign("hub")}Code on GitHub</a></div>
+    </div>
     """
 }
 

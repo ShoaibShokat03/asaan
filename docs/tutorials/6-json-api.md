@@ -47,7 +47,7 @@ table books of Book {
 }
 
 api GET "/api/books" (): [Book] fails allow public {
-  return try await db.all<Book>(sql"select * from books order by id")
+  return try await db.all<Book>()
 }
 
 api POST "/api/books" (name: string, price: decimal): Book fails allow public {
@@ -150,15 +150,14 @@ fn checkPrice(price: decimal): decimal fails {
 }
 
 async fn find(id: int): Book fails {
-  let book = try await db.one<Book>(sql"select * from books where id = {id}")
+  let book = try await db.one<Book>(id)
   if book == null { fail PublicError("There is no book {id}") }
   return book
 }
 
 api GET "/api/books" (search: string = "", limit: int = 20): [Book] fails allow public {
   if limit < 1 || limit > 100 { fail PublicError("The limit must be from 1 to 100") }
-  let like = "%{search}%"
-  return try await db.all<Book>(sql"select * from books where name like {like} order by id limit {limit}")
+  return try await db.all<Book>(search: search, in: ["name"], take: limit)
 }
 
 api GET "/api/books/{id}" (id: int): Book fails allow public {
@@ -171,13 +170,13 @@ api POST "/api/books" (name: string, price: decimal): Book fails allow public {
 
 api PUT "/api/books/{id}" (id: int, name: string, price: decimal): Book fails allow public {
   try await find(id)
-  try await db.run(sql"update books set name = {try checkName(name)}, price = {try checkPrice(price)} where id = {id}")
+  try await db.update<Book>(id, name: try checkName(name), price: try checkPrice(price))
   return try await find(id)
 }
 
 api DELETE "/api/books/{id}" (id: int) fails allow public {
   try await find(id)
-  try await db.run(sql"delete from books where id = {id}")
+  try await db.delete<Book>(id)
 }
 
 test "a name is checked" {

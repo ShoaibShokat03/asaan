@@ -92,10 +92,10 @@ handled, and automatic memory. For websites: `page`, `api`, forms, JSON, safe `h
 uploads, live screens, background jobs, webhooks, tokens for phone apps, WebSockets, a cache, email, pages in more than one
 language, pages that open without internet, two-step login, pictures, PDF files, smaller pages with gzip, and `https` with HTTP/2.
 
-New in 0.6.0: any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
+It also has any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
 classes, and packages.
 
-New in 0.8.9: `asaan learn` opens the real website of Asaan, with a new look, and there are two tutorials for [Windows apps](docs/tutorials/16-windows-app.md). See
+In 0.9.0: rows with their own rows, sockets with rooms, pages that open again at once, and a new website, which `asaan learn` opens. See
 [what is new](docs/guide/whats-new.md).
 
 **Not tested yet:** a real mail server with a password, and `https` with a real certificate from Let's Encrypt.
@@ -118,7 +118,7 @@ powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
 ```
 
 This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
-`v0.8.9`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+`v0.9.0`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
 
 It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
 safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.

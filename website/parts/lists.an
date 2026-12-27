@@ -4,17 +4,30 @@ import { Entry } from "./files"
 
 export fn listOf(entries: [Entry], path: string): html {
   var out: [html] = []
-  var section = "none"
+  var links: [html] = []
+  var section = entries.first()?.section ?? ""
+  var open = false
   for e in entries {
     if e.section != section {
+      out.add(part(section, links: links, open: open))
+      links = []
+      open = false
       section = e.section
-      if section != "" { out.add(html"<h2>{section}</h2>") }
     }
+    if addressOf(e.path) == path { open = true }
     let now = if addressOf(e.path) == path { "page" } else { null }
     let kind = if e.below { "below" } else { "" }
-    out.add(html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}' aria-current={now}>{words(e.title, from: "docs/guide/README.md")}</a>")
+    links.add(html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}' aria-current={now}>{words(e.title, from: "docs/guide/README.md")}</a>")
   }
+  out.add(part(section, links: links, open: open || out.length == 0))
   return html"{out}"
+}
+
+// One part of the list. Only the part with this page is open.
+fn part(name: string, links: [html], open: bool): html {
+  if name == "" { return html"{links}" }
+  if open { return html"<details open><summary>{name}</summary>{links}</details>" }
+  return html"<details><summary>{name}</summary>{links}</details>"
 }
 
 export fn cards(entries: [Entry]): html {

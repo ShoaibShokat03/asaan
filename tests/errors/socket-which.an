@@ -1,0 +1,4 @@
+// expect: more than one socket
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+socket "/b" (m: string) allow public { message { send(m) } }
+api GET "/" (): int allow public { return onlineCount("a") }

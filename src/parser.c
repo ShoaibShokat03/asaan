@@ -337,14 +337,14 @@ static Node *parse_spread(void);
 
 // Reads `(a, b, name: c)` into `n`.
 // {class: "card", data-id: id}: the names of attributes need no quotes.
-static Node *parse_attributes(void) {
+static Node *parse_attributes(const char *like) {
   Node *n = node(N_MAP, next()->loc);
   int cap = 0;
   for (skip_newlines(); !is('}'); skip_newlines()) {
     Node *key, *text;
     if (is(T_STRING)) key = parse_string(next(), N_STRING);
     else {
-      if (!is(T_NAME) && !is(T_KEYWORD)) fatal_at(peek()->loc, "Write it like: div({class: \"card\", id: \"first\"}, \"Hello\")", "Expected the name of an attribute, but found %s", describe(peek()));
+      if (!is(T_NAME) && !is(T_KEYWORD)) fatal_at(peek()->loc, text_format("Write it like: %s", like), "Expected a name, but found %s", describe(peek()));
       Token *t = next();
       const char *name = t->text;
       while (is('-') && (peek_after()->kind == T_NAME || peek_after()->kind == T_KEYWORD)) next(), name = text_format("%s-%s", name, next()->text);
@@ -355,14 +355,14 @@ static Node *parse_attributes(void) {
       LIST_ADD(key->items, key->item_count, count, text);
     }
     LIST_ADD(n->items, n->item_count, cap, key);
-    expect_token(':', "`:`", "Write it like: div({class: \"card\", id: \"first\"}, \"Hello\")");
+    expect_token(':', "`:`", text_format("Write it like: %s", like));
     skip_newlines();
     LIST_ADD(n->items, n->item_count, cap, parse_value());
     skip_newlines();
     if (!take(',')) break;
   }
   Loc end = peek()->loc;
-  expect_token('}', "`,` or `}`", "Write it like: div({class: \"card\", id: \"first\"}, \"Hello\")");
+  expect_token('}', "`,` or `}`", text_format("Write it like: %s", like));
   n->loc = span(n->loc, end);
   return n;
 }
@@ -379,14 +379,15 @@ static void parse_args(Node *n) {
   in_guard = false;
   while (!is(')')) {
     Arg arg = {.loc = peek()->loc};
-    if ((is(T_NAME) || is_word(peek(), "class")) && peek_after()->kind == ':') {
+    if ((is(T_NAME) || is_word(peek(), "class") || is_word(peek(), "in")) && peek_after()->kind == ':') {
       arg.name = next()->text;
       next();
     } else if (n->arg_count && n->args[n->arg_count - 1].name && !is_cache_get(n)) {
       fatal_at(peek()->loc, "Put the values with names at the end.", "A value without a name cannot come after one with a name");
     }
     bool attributes = is('{') && !arg.name && !n->arg_count && n->kind == N_CALL && n->name && is_html_tag(n->name) && !has_own_fn(n->name);
-    arg.value = is(T_SPREAD) ? parse_spread() : attributes ? parse_attributes() : parse_value();
+    bool filter = is('{') && arg.name && !strcmp(arg.name, "filter") && n->kind == N_METHOD && n->declared; // db.all<Product>(filter: { city: city })
+    arg.value = is(T_SPREAD) ? parse_spread() : attributes ? parse_attributes("div({class: \"card\", id: \"first\"}, \"Hello\")") : filter ? parse_attributes("filter: { city: city, size: size }") : parse_value();
     LIST_ADD(n->args, n->arg_count, cap, arg);
     if (!take(',')) break;
   }
@@ -795,7 +796,8 @@ static Node *parse_with(Node *base) {
 }
 
 // The calls of a database that need a class: oldShop.all<Order>(...)
-static bool is_typed_call(const Token *t) { return is_word(t, "all") || is_word(t, "one") || is_word(t, "insert") || is_word(t, "update") || is_word(t, "delete") || is_word(t, "count") || is_word(t, "sum"); }
+static bool is_typed_call(const Token *t) { return is_word(t, "all") || is_word(t, "one") || is_word(t, "insert") || is_word(t, "update") || is_word(t, "delete") || is_word(t, "count") || is_word(t, "sum")
+  || is_word(t, "exists") || is_word(t, "average") || is_word(t, "min") || is_word(t, "max") || is_word(t, "save") || is_word(t, "add") || is_word(t, "insertAll"); }
 
 // Is there an `await` right before the part that starts here? After `try`, the checker says that `await` is missing.
 static bool is_awaited(Loc start) {
@@ -1640,8 +1642,10 @@ static void parse_inputs(Fn *fn) {
   while (!is(')')) {
     Token *dots = is(T_SPREAD) ? next() : NULL;
     if (dots && !can_rest) fatal_at(dots->loc, "Only a normal `fn` can take any number of inputs. Use a list here, like: numbers: [int]", "`...` cannot be used here");
+    bool flash = fn->is_page && !dots && is_word(peek(), "flash") && peek_after()->kind == T_NAME;
+    if (flash) next();
     Token *t = expect_name("an input name");
-    Input input = {.name = t->text, .loc = t->loc, .is_rest = dots != NULL};
+    Input input = {.name = t->text, .loc = t->loc, .is_rest = dots != NULL, .is_flash = flash};
     if (is(T_SPREAD)) fatal_at(peek()->loc, text_format("Write it like: ...%s: int", t->text), "`...` comes before the name");
     static const char *const basic[] = {"int", "float", "decimal", "bool", "string"};
     for (size_t i = 0; is(T_NAME) && i < sizeof basic / sizeof *basic; i++)
@@ -1884,7 +1888,7 @@ static Enum *parse_enum(void) {
 
 // table notes of Note { id: auto }
 static Table *parse_table(void) {
-  static const char *const help = "The choices are: auto, unique, max 255, references other_table, owner, now, index, was oldName, removed";
+  static const char *const help = "The choices are: auto, unique, max 255, references other_table, delete together, owner, now, changed, index, was oldName, removed";
   next();
   Table *table = mem(sizeof *table);
   Token *name = expect_name("a table name");
@@ -1924,6 +1928,7 @@ static Table *parse_table(void) {
       else if (take_word("unique")) f.is_unique = true;
       else if (take_word("owner")) f.is_owner = true;
       else if (take_word("now")) f.is_now = true;
+      else if (take_word("changed")) f.is_changed = f.is_now = true;
       else if (take_word("index")) f.is_index = true;
       else if (take_word("removed")) f.is_removed = true;
       else if (take_word("was")) f.was = expect_name("the old name of the field")->text;
@@ -1937,6 +1942,10 @@ static Table *parse_table(void) {
         Token *other = expect_name("a table name");
         f.references = other->text;
         f.references_loc = other->loc;
+      } else if (is_word(option, "delete") && is_word(peek_after(), "together")) {
+        next(), next();
+        if (!f.references) fatal_at(option->loc, "Write it like: orderId: references orders, delete together", "`delete together` comes after `references`");
+        f.together = true;
       } else {
         fatal_at(option->loc, help, "Expected what is special about `%s`, but found %s", f.name, describe(option));
       }
@@ -2341,7 +2350,7 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "It has: spa, start, port, host, name, about, siteUrl, logs, aiAgents, maxBodyMb, maxSeconds, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker."
+#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker."
 
 // app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
 static void parse_app_text(const Token *name, const char **place, const char *example) {
@@ -2369,8 +2378,8 @@ static void parse_app_text(const Token *name, const char **place, const char *ex
 static void parse_app_setting(const Token *name) {
   static const struct { const char *name, *setting; char type; } all[] = {
     {"port", "PORT", 'i'}, {"host", "HOST", 's'}, {"name", "APP_NAME", 's'}, {"about", "APP_ABOUT", 's'}, {"siteUrl", "SITE_URL", 's'},
-    {"logs", "LOG_REQUESTS", 'b'}, {"aiAgents", "AI_AGENTS", 'b'}, {"maxBodyMb", "MAX_BODY_MB", 'i'}, {"maxSeconds", "MAX_SECONDS", 'i'}, {"trustedProxy", "TRUSTED_PROXY", 's'},
-    {"httpsCert", "HTTPS_CERT", 's'}, {"httpsKey", "HTTPS_KEY", 's'}, {"httpPort", "HTTP_PORT", 'i'}, {"http2", "HTTP2", 'b'}, {"cores", "CORES", 'i'},
+    {"logs", "LOG_REQUESTS", 'b'}, {"saveLogs", "SAVE_LOGS", 'b'}, {"aiAgents", "AI_AGENTS", 'b'}, {"maxBodyMb", "MAX_BODY_MB", 'i'}, {"maxSeconds", "MAX_SECONDS", 'i'}, {"trustedProxy", "TRUSTED_PROXY", 's'},
+    {"httpsCert", "HTTPS_CERT", 's'}, {"httpsKey", "HTTPS_KEY", 's'}, {"httpPort", "HTTP_PORT", 'i'}, {"http2", "HTTP2", 'b'}, {"cores", "CORES", 'i'}, {"maxConnections", "MAX_CONNECTIONS", 'i'}, {"dbConnections", "DB_CONNECTIONS", 'i'}, {"connectionsPerVisitor", "CONNECTIONS_PER_VISITOR", 'i'}, {"socketMessages", "SOCKET_MESSAGES", 'i'}, {"socketKb", "SOCKET_KB", 'i'}, {"apiDocs", "API_DOCS", 's'},
   };
   if (!strcmp(name->text, "spa") || !strcmp(name->text, "singlePage")) { // the compiler must know this one
     bool on = !is_word(peek(), "false");
@@ -2382,6 +2391,13 @@ static void parse_app_setting(const Token *name) {
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
   if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
   if (!strcmp(name->text, "icon")) return program->app_icon_loc = peek()->loc, parse_app_text(name, &program->app_icon, "logo.png");
+  if (!strcmp(name->text, "install")) { // app.install("icon.png"), or app.install(icon: "icon.png")
+    if (is_word(peek(), "icon") && peek_after()->kind == ':') next(), next();
+    program->app_install_loc = peek()->loc;
+    if (!is(T_STRING) || peek()->part_count != 1) fatal_at(peek()->loc, "Write it like: app.start(name: \"My shop\", install: \"icon.png\")", "`install` needs the name of a picture in the folder public");
+    program->app_install = next()->parts[0].text;
+    return;
+  }
   if (!strcmp(name->text, "name") && is(T_STRING) && peek()->part_count == 1) program->app_title = peek()->parts[0].text; // for windows
   size_t at = 0, count = sizeof all / sizeof *all;
   while (at < count && strcmp(all[at].name, name->text)) at++;
@@ -2776,6 +2792,7 @@ Program *parse(void) {
   for (int i = 0; i < p->view_count; i++) add_shared(p->views[i]);
   if ((p->view_count || p->has_app) && !p->window_count) uses_web = true;
   if (!p->window_count && p->app_window_loc.len) fatal_at(p->app_window_loc, "Leave it out. A website has its icon in the page: page.link(rel: \"icon\", href: \"/logo.png\")", "`app.%.*s` is only for apps with `window`", p->app_window_loc.len, source.text + p->app_window_loc.pos);
+  if (p->window_count && p->app_install) fatal_at(p->app_install_loc, "Leave it out. The picture of a program with windows is: app.icon(\"logo.png\")", "`install` is only for websites");
   if (p->window_count && p->single_page_loc.len) fatal_at(p->single_page_loc, "Leave it out.", "This setting of `app` is only for websites");
   for (int i = 0; p->window_count && i < p->app_count; i++) {
     if (strcmp(p->app[i].name, "APP_NAME")) fatal_at(p->app[i].loc, "An app with windows has: app.name, app.version, app.icon and app.maker.", "This setting of `app` is only for websites");

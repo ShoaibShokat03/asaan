@@ -116,10 +116,50 @@ ok    notes are saved
 1 passed, 0 failed
 ```
 
+## Testing whole pages: `visit`
+
+`visit` opens a page of your website in a test. No server starts, and the test has its own empty database:
+
+```js website
+page "/shop" (page: int = 1) allow public {
+  heading("Shop")
+  text("Page {page}")
+}
+
+api POST "/save" (name: string min 2) allow public {
+  goTo("/shop", page: 2, flash: "Saved {name}")
+}
+
+test "the shop opens" {
+  let page = try await visit("/shop")
+  expect(page.status == 200)
+  expect(page.text == "Shop Page 1")
+}
+
+test "saving a name" {
+  let page = try await visit("/save", send: { "name": "Tea" })
+  expect(page.path == "/shop")
+  expect(page.text == "Saved Tea Shop Page 2")
+  expect((try await visit("/save", send: { "name": "T" })).status == 400)
+}
+```
+
+| Write | It does |
+|---|---|
+| `visit("/shop?page=2")` | opens a page, or a `GET` api |
+| `visit("/save", send: { "name": "Tea" })` | sends a form |
+| `visit("/api/notes", json: { "text": "Hi" })` | sends JSON to an api, with the names of its inputs |
+| `visit("/notes", user: sara)` | signs this user in first |
+| `visit("/me", token: token)` | uses a [token](tokens.md) |
+| `visit("/notes/3", method: "DELETE")` | another method |
+
+You get `status`, `text` (the words that a person sees), `html`, and `path` (where the visitor is at the end, after each `goTo`). Cookies stay during one test, so after
+`user:` the next visits are signed in too. Each test starts as a new visitor. When the code of the page itself stops, such as with a position that is not in a list, the test fails and
+shows that line. The JavaScript of [live pages](live-screens.md) does not run in `visit`.
+
 ## Rules
 
 - The name is plain text, without values in `{ }`.
 - `expect` can only stand directly in a test, not in a function that the test calls.
 - Code outside functions does not run during the tests.
-- A test cannot open a page or call an `api`. Put the work in a function, and test that. To try a whole website, use `curl` as in
-  the [api tutorial](../tutorials/6-json-api.md).
+- `visit` is only for tests. For another website, use [`http.get`](http.md).

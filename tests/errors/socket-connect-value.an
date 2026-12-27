@@ -1,0 +1,9 @@
+// expect: is a connection, not a value
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+page "/" () allow public {
+  state all: [string] = []
+  let c = connect("/chat", room: "a")
+  p("{c}")
+  p("{all.length}")
+}
+

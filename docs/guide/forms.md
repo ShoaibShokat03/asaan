@@ -101,6 +101,49 @@ POST /order name=Ali&count=two&size=l
 | many checkboxes with one `name`, `<select multiple>` | a list, such as `[string]`. See below |
 | `type="file"` | `Upload`. See [Uploads](uploads.md) |
 
+## Go to a page with values, and say it once
+
+After the names of the inputs, `goTo` writes the values into the address. The compiler checks that the page has these inputs:
+
+```js website
+page "/shop" (tag: [string] = [], page: int = 1) allow public {
+  text("Page {page}: {tag.join(", ")}")
+}
+
+api POST "/filter" () allow public {
+  goTo("/shop", tag: ["red", "blue"], page: 2, flash: "The filter is on")
+}
+```
+
+```visit
+POST /filter
+303 /shop?tag=red&tag=blue&page=2
+```
+
+`flash` is a text that the next page shows one time, at the top. It is not in the address: it stays on the server, only for this visitor, and is gone after one use.
+
+You can also send an object. Then the page says where it wants it:
+
+```js website check
+class Order {
+  id: int
+  total: decimal
+}
+
+page "/thanks" (flash order: Order?) allow public {
+  if order == null { text("There is no new order") } else { text("Order {order.id}: {order.total}") }
+}
+
+api POST "/order" () allow public {
+  goTo("/thanks", flash: Order(id: 7, total: 25.50))
+}
+```
+
+- The input with `flash` always ends with `?`, because it is there only one time. Nobody can write it in the address.
+- A value that is `null` is left out of the address.
+- Everybody can see an address. Never put a password or a private value in it.
+- `goTo` with values also works in a `button` of a [live page](live-screens.md). `flash` only works on the server.
+
 ## Many values with one name
 
 With checkboxes, a visitor can choose more than one thing. Give them all the same `name`, each with its own `value`. The input is a list:

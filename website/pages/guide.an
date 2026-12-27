@@ -28,7 +28,7 @@ async fn article(path: string): html fails {
   let crumbs = if at == null { html"" } else { html"<nav class='crumbs' aria-label='You are here'>{whole}{if part == "" { html"" } else { html"<span>{part}</span>" }}</nav>" }
   return html"""
     <div class="read">
-      <main>{crumbs}<article>{page.body}</article><nav class="turn" aria-label="Next page">{turn(before, name: "Before", kind: "before")}{turn(after, name: "Next", kind: "next")}</nav></main>
+      <main>{crumbs}{if inside.length > 1 { html"<details class='here'><summary>On this page</summary>{links}</details>" } else { html"" }}<article>{page.body}</article><nav class="turn" aria-label="Next page">{turn(before, name: "Before", kind: "before")}{turn(after, name: "Next", kind: "next")}</nav></main>
       {aside}
     </div>
     """

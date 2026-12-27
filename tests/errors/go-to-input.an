@@ -1,0 +1,3 @@
+// expect: "/shop" has no input called `pge`
+page "/shop" (page: int = 1) allow public { text("{page}") }
+api POST "/a" () allow public { goTo("/shop", pge: 2) }

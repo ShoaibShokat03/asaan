@@ -1,0 +1,3 @@
+// expect: `app` has nothing called `prt`
+app.start(prt: 3000)
+page "/" () allow public { text("a") }

@@ -1,0 +1,68 @@
+// for word in text.split(" ") makes each part when its turn comes. It must do exactly what a list of the parts does.
+
+fn both(text: string, by: string) {
+  let list = text.split(by)
+  var parts: [string] = []
+  for part in text.split(by) { parts.add(part) }
+  var numbered = 0
+  for i, part in text.split(by) {
+    if part != list[i] || i != numbered { print("wrong at {i}") }
+    numbered += 1
+  }
+  print("{parts.length} {parts == list} {numbered == list.length} {parts.join("|")}")
+}
+
+fn first_long(text: string): string {
+  for word in text.split(" ") {
+    for letter in word.split("") {
+      if letter == "x" { return "{word} has x" }
+    }
+    if word.length > 4 { return word }
+  }
+  return "none"
+}
+
+fn stops(text: string): int fails {
+  var sum = 0
+  for part in text.split(",") { sum += try int.parse(part) }
+  return sum
+}
+
+both("one two three", " ")
+both("  a  b ", " ")
+both("", " ")
+both("", "")
+both("سلام دنیا", " ")
+both("aé€😀", "")
+both("a--b---c", "--")
+both("no", "nothing")
+both(",", ",")
+
+print(first_long("a bc defgh i"))
+print(first_long("a bxc defgh"))
+print(first_long("a b"))
+
+// The names may change inside the loop
+var text = "a b c d"
+var by = " "
+for word in text.split(by) {
+  text = "{text}{word}"
+  by = "{by}-"
+  if word == "b" { continue }
+  if word == "d" { break }
+  print(word)
+}
+print(text)
+
+// A part can stay longer than its turn
+var kept: [string] = []
+var last = ""
+for word in "k{1} k{2} k{3}".split(" ") {
+  kept.add(word)
+  last = word
+}
+print("{kept.join("+")} {last}")
+
+let good = stops("1,2,3") catch -1
+let bad = stops("1,two,3") catch -1
+print("{good} {bad}")

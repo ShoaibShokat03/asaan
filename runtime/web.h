@@ -129,6 +129,9 @@ typedef struct {
   const struct an_web_socket *socket; // see socket.h, or NULL
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   uint64_t needed;          // of a tool: a bit for each input that must be given
+  bool needs_user;          // this and the next two are only for the documents, see docs.h
+  const char *role;
+  const an_type *result;
 } an_web_route;
 typedef struct { const an_web_route *routes; int count; } an_web_site;
 static an_web_site an_web_all;
@@ -144,6 +147,8 @@ struct an_web_call {
   char problem[400];     // for the visitor, when `status` is set
   an_str *go_to, *answer;
   bool go_for_ever;
+  an_str *flash;         // for goTo, as JSON
+  bool flash_read;       // this page has its own `flash` input
   an_site_head head;
   an_buf body;
   an_page parts;         // see parts.h
@@ -243,7 +248,7 @@ static bool an_web_path_value(const an_web_call *c, const char *name, an_view *v
   return false;
 }
 
-static bool an_web_reads_body(const an_web_call *c) { return strcmp(c->route->method, "GET") != 0; }
+static bool an_web_reads_body(const an_web_call *c) { return !c->route->socket && strcmp(c->route->method, "GET") != 0; }
 
 static bool an_web_is_word(const an_str *s, const char *a, const char *b, const char *c) {
   an_view v = an_view_trim(an_str_view(s));
@@ -275,6 +280,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 #include "cores.h"
 #include "server.h"
 #include "https.h"
+#include "flash.h"
 #include "server_more.h"
 #include "translate.h"
 #include "offline.h"
@@ -390,6 +396,7 @@ static void an_web_go_to(an_str *path, bool for_ever, int line) {
   if (an_web_now->go_to) an_release(an_web_now->go_to);
   an_web_now->go_to = an_keep(path);
   an_web_now->go_for_ever = for_ever;
+  if (an_web_now->flash) an_release(an_web_now->flash), an_web_now->flash = NULL;
 }
 
 // ---------- Pages with JavaScript ----------
@@ -454,6 +461,7 @@ static void an_web_put_main(an_web_call *c, bool alone) {
     snprintf(data, sizeof data, "{\"page\":0,\"home\":\"%s\",\"values\":{}}", an_web_site_look->home);
     c->data_text = an_from_c(data);
   }
+  an_flash_show(c, &b);
   an_put_c(&b, alone ? "<main id=\"an\"" : "<div id=\"an\""); // a layout has its own <main>
   if (c->translated) an_put_c(&b, " data-language=\""), an_put_c(&b, c->language), an_put_c(&b, "\""); // for browser.js
   an_put_c(&b, c->data_text ? " tabindex=\"-1\">\n" : ">\n");
@@ -483,14 +491,22 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
 }
 
-static void an_web_send_go_to(const an_web_call *c, an_http_response *out) {
-  if (an_http_go_to(out, an_str_view(c->go_to)) && c->go_for_ever) out->status = 301;
+static void an_web_send_go_to(an_web_call *c, an_http_response *out) {
+  if (!an_http_go_to(out, an_str_view(c->go_to))) return;
+  if (c->go_for_ever) out->status = 301;
+  an_flash_send(c);
 }
 
 // The visitor sees a number, and the full problem goes to the program's window.
+static an_web_call an_web_find(const an_http_request *r, const an_web_site *site, char allowed[200]);
+static void an_web_free(an_web_call *c);
 static unsigned long long an_web_log_mistake(const an_http_request *r, int line, const char *message, int64_t len) {
   static unsigned count;
   unsigned long long id = (unsigned long long)time(NULL) * 1000 + ++count % 1000;
+  char allowed[200];
+  an_web_call found = an_web_find(r, &an_web_all, allowed);
+  an_web_save_log("error", found.route, line, 0, message, len);
+  an_web_free(&found);
   const char *file = an_file_at(&line);
   fflush(stdout);
   fprintf(stderr, "Error %llu: %.*s\n  in %s", id, (int)(len > 2000 ? 2000 : len), message, file);
@@ -731,6 +747,7 @@ static void an_web_read_body(an_web_call *c) {
 static void an_web_free(an_web_call *c) {
   an_web_clear(c);
   if (c->go_to) an_release(c->go_to);
+  if (c->flash) an_release(c->flash);
   if (c->answer) an_release(c->answer);
   free(c->login);
   an_http_pairs_free(&c->form);
@@ -816,6 +833,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 }
 
 #include "mcp.h"
+#include "docs.h"
 
 // Runs in its own task, so other visitors go on while this one waits.
 static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
@@ -842,6 +860,14 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   if (an_check_memory && an_view_is(an_str_view(r->path), "/-stop")) an_http_stop(an_web_server); // only for our own tests
   bool get = an_view_is(r->method, "GET") || an_view_is(r->method, "HEAD");
   if (get && (an_site_send_code(r, out) || an_offline_answer(r, out))) return;
+  if (get && *an_docs_path && (!c.route || strchr(c.route->path, '{')) && an_docs_rest(r)) {
+    an_web_run(&c, &an_docs_route);
+    if (an_failure) an_web_answer_failure(&c, out);
+    an_web_log(&c, out->status, started);
+    an_web_free(&c);
+    return;
+  }
+  if (get && an_install_icon && (!c.route || strchr(c.route->path, '{')) && an_install_answer(r, out)) return an_web_free(&c);
   // A file is chosen before a page such as /{name}, but after a page with exactly this address.
   if (get && !(c.route && !strchr(c.route->path, '{')) && an_site_send_public(r, out)) {
     an_web_log(&c, out->status, started);
@@ -880,7 +906,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     an_http_set_header(out, an_view_of("Retry-After"), an_view_of(seconds));
     an_web_refuse(&c, 429, "Too many requests. Try again in %d second%s", wait, wait == 1 ? "" : "s");
   }
-  if (!c.route->hook && !c.route->by_token && an_web_reads_body(&c) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
+  if (!c.route->hook && !c.route->by_token && (c.route->socket || an_web_reads_body(&c)) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
   if (!c.status && c.route->hook) an_webhook_open(&c);
   else if (!c.status) an_web_read_body(&c);
   if (c.route->is_call) an_web_check_call(&c);
@@ -917,7 +943,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
 
   bool is_tool = c.route->tool;
   an_web_free(&c);
-  if (!is_tool) an_check_owner(2 * out->headers.count); // the message around a tool still has its own values
+  if (!is_tool && !an_web_testing) an_check_owner(2 * out->headers.count); // the message around a tool still has its own values
 }
 
 // ---------- The server ----------
@@ -927,6 +953,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   const char *reason;
   char message[300], host[100];
   bool is_copy = an_cores_begin();
+  if (an_cores) an_data_versions = an_cores->data;
   if (is_copy) memcpy(an_web_setup.key, an_cores->key, sizeof an_web_setup.key), an_web_setup.has_key = true;
   an_web_setup_start();
   if (an_cores && !is_copy) memcpy(an_cores->key, an_web_setup.key, sizeof an_cores->key);
@@ -936,6 +963,11 @@ static void an_web_serve(const an_web_route *routes, int count) {
   snprintf(host, sizeof host, "%.*s", host_text ? (int)host_text->len : 0, host_text ? host_text->data : "");
   if (host_text) an_release(host_text);
   an_http_limits limits = an_http_normal;
+  limits.max_connections = (int)an_web_setting_number("MAX_CONNECTIONS", limits.max_connections, 10, 50000);
+  an_web_most_listeners = limits.max_connections / 5 * 4;
+  an_web_most_held = (int)an_web_setting_number("CONNECTIONS_PER_VISITOR", 50, 1, 50000);
+  an_socket_most_frames = (int)an_web_setting_number("SOCKET_MESSAGES", 50, 1, 1000);
+  an_socket_most_bytes = an_web_setting_number("SOCKET_KB", 64, 1, 1000) << 10;
   limits.max_body = an_web_most_body(&an_web_all);
   if (limits.max_memory < limits.max_body * 2) limits.max_memory = limits.max_body * 2;
   limits.work.time_ms = (int)an_web_setting_number("MAX_SECONDS", 30, 1, 3600) * 1000;
@@ -957,7 +989,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_http_door = AN_NO_NET;
   if (!an_web_server && is_copy) an_stop(0, "This copy of the website got no connection to its visitors");
   if (!an_web_server) {
-    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, write app.port(8081) in the program, or set PORT. For example: " AN_WEB_PORT_EXAMPLE, (long long)port, reason);
+    snprintf(message, sizeof message, "The website could not start on port %lld: %s\nTo use another port, write app.start(port: 8081) in the program, or set PORT. For example: " AN_WEB_PORT_EXAMPLE, (long long)port, reason);
     an_stop(0, message);
   }
   bool https = an_https.keys;
@@ -989,22 +1021,25 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_web_setup_end();
 }
 
+#include "visit.h"
+
 // What another copy of this website said.
 static void an_cores_heard(int kind, an_view one, an_view two) {
-  int64_t number = -1;
   if (kind == AN_CORES_ROOM) an_web_message_here(one, two);
-  if (kind == AN_CORES_SOCKET && one.len == sizeof number) {
-    memcpy(&number, one.data, sizeof number);
-    if (number >= 0 && number < an_web_all.count) an_socket_all_here(&an_web_all.routes[number], two);
-  }
+  if (kind == AN_CORES_SOCKET) an_rooms_heard(one, two, an_cores_at);
   if (kind == AN_CORES_CACHE && an_cores_cache) an_cores_cache(one);
 }
 
 // Too many messages came at once. These visitors connect again, and nothing old stays in the cache.
 static void an_cores_missed(void) {
   for (an_web_listener *l = an_web_listeners; l; l = l->next) l->lost = true, an_wake(l->task);
+  an_rooms_missed(an_cores_at);
   if (an_cores_cache) an_cores_cache((an_view){"", 0});
 }
+
+// Another copy ended by mistake, so nobody is connected to it any more.
+static void an_cores_lost(int copy) { an_rooms_tell((an_rooms_head){.what = AN_ROOMS_GONE, .lines = copy}, (an_view){0}, (an_view){0}, (an_view){0}); }
+static void an_cores_new(void) { an_rooms_ask(); }
 
 #include "parts.h"
 

@@ -1,0 +1,12 @@
+// expect: `tags` is saved as JSON, so the database cannot compare it
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  tags: [string]
+}
+table products of Product { }
+let word = "a"
+print(try await db.count<Product>((p) => p.tags.contains(word)))
+print(word)

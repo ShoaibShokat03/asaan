@@ -1,0 +1,35 @@
+// Dividing takes a short way for small numbers. Both ways must give the same.
+
+fn check(a: int, b: int) {
+  let q = div(a, b)
+  let r = a % b
+  if q * b + r != a { print("wrong: {a} / {b} = {q}, rest {r}") }
+  print("{a} / {b} = {q} rest {r}")
+}
+
+for a in [0, 7, -7, 4294967295, 4294967296, -4294967296, 9223372036854775807] {
+  for b in [1, -1, 3, -3, 4294967295, 4294967296] { check(a, b) }
+}
+
+// Sorting whole numbers alone, and with their places
+var seed = 12345
+var numbers: [int] = []
+for i in 1..3000 {
+  seed = (seed * 1103515245 + 12345) % 2147483648
+  numbers.add(if i % 3 == 0 { -seed } else if i % 7 == 0 { seed * 4000000000 } else { seed % 100 })
+}
+numbers.add(9223372036854775807)
+numbers.add(-9223372036854775807)
+
+fn in_order(l: [int], down: bool): bool {
+  for i in 1..l.length - 1 {
+    if down && l[i - 1] < l[i] { return false }
+    if !down && l[i - 1] > l[i] { return false }
+  }
+  return true
+}
+
+let up = numbers.sort()
+let down = numbers.sort(descending: true)
+print("{in_order(up, false)} {in_order(down, true)} {up == numbers.sort(by: (n) => n)} {down == numbers.sort(by: (n) => n, descending: true)}")
+print("{up.length} {down.length} {up[0]} {down[0]} {up.sort() == up} {down.sort() == up} {up.sort(descending: true) == down}")

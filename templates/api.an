@@ -13,12 +13,11 @@ table products of Product {
 }
 
 api GET "/products" (search: string = ""): [Product] fails allow public {
-  let like = "%{search}%"
-  return try await db.all<Product>(sql"select * from products where name like {like} order by id limit 100")
+  return try await db.all<Product>(search: search, in: ["name"], take: 100)
 }
 
 api GET "/products/{id}" (id: int): Product fails allow public {
-  let product = try await db.one<Product>(sql"select * from products where id = {id}")
+  let product = try await db.one<Product>(id)
   if product == null { fail PublicError("There is no product with this number") }
   return product
 }

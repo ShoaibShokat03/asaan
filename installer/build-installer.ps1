@@ -47,32 +47,12 @@ if (Test-Path "$work\payload.zip") { Remove-Item "$work\payload.zip" }
 Add-Type -Path "$PSScriptRoot\Small.cs"
 [IO.File]::WriteAllBytes("$work\payload.bin", [Small]::Pack([IO.File]::ReadAllBytes("$work\payload.zip")))
 
-# The icon: a white A on a green square, in four sizes.
-$images = foreach ($size in 16, 32, 48, 256) {
-  $b = New-Object Drawing.Bitmap $size, $size; $g = [Drawing.Graphics]::FromImage($b)
-  $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAliasGridFit'
-  $g.Clear([Drawing.Color]::FromArgb(15, 110, 92))
-  $font = New-Object Drawing.Font 'Segoe UI', ([float]($size * 0.72)), ([Drawing.FontStyle]::Bold), ([Drawing.GraphicsUnit]::Pixel)
-  $f = New-Object Drawing.StringFormat; $f.Alignment = $f.LineAlignment = 'Center'
-  $g.DrawString('A', $font, [Drawing.Brushes]::White, (New-Object Drawing.RectangleF 0, 0, $size, $size), $f)
-  $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
-  , $m.ToArray()
-}
-$ico = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $ico
-$w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]4); $at = 6 + 16 * 4; $n = 0
-foreach ($size in 16, 32, 48, 0) {
-  $w.Write([byte]$size); $w.Write([byte]$size); $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]32)
-  $w.Write([uint32]$images[$n].Length); $w.Write([uint32]$at); $at += $images[$n].Length; $n++
-}
-foreach ($i in $images) { $w.Write([byte[]]$i) }
-[IO.File]::WriteAllBytes("$work\asaan.ico", $ico.ToArray())
-
 $text = [IO.File]::ReadAllText($Settings)
 $address = [regex]::Match($text, '(?m)^address=(.*)$').Groups[1].Value.Trim(); $key = [regex]::Match($text, '(?m)^key=(.*)$').Groups[1].Value.Trim()
 if ("$address$key" -match '["\\\r\n]') { throw 'The update settings have characters that are not allowed' }
 "static class Config { public const string Version = `"$Version`", UpdateAddress = `"$address`", UpdateKey = `"$key`"; }" | Out-File "$work\Config.cs" -Encoding utf8
 
-$options = '/nologo', '/warn:4', '/optimize+', '/target:winexe', "/out:$Output", "/win32icon:$work\asaan.ico", "/win32manifest:$PSScriptRoot\setup.manifest",
+$options = '/nologo', '/warn:4', '/optimize+', '/target:winexe', "/out:$Output", "/win32icon:$PSScriptRoot\icon\asaan.ico", "/win32manifest:$PSScriptRoot\setup.manifest",
   "/resource:$work\payload.bin,payload.bin", '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
 if ($Testing) { $options += '/define:TESTING' }
 & $csc $options "$PSScriptRoot\Setup.cs" "$PSScriptRoot\Small.cs" "$PSScriptRoot\KeptRuntime.cs" "$work\Config.cs"

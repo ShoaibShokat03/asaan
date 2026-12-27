@@ -1,0 +1,12 @@
+// expect: `take` cannot be used with `page`
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  tags: [string]
+}
+table products of Product { }
+let word = "a"
+print((try await db.all<Product>(take: 5, page: 1, size: 5)).length)
+print(word)

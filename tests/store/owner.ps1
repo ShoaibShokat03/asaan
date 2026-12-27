@@ -22,7 +22,7 @@ if (-not $server.HasExited) {
   Ask sara '/add' 'text=s1' '3'
   Ask ali '/one?id=1' $null '"a1"'
   Ask sara '/one?id=1' $null '"nothing"'
-  foreach ($list in '/list', '/list-sql') {
+  foreach ($list in '/list', '/list-sql', '/list-where') {
     Ask ali "$($list)?sort=-text" $null '["a2","a1"]'
     Ask sara "$($list)?sort=-id" $null '["s1"]'
     Ask sara "$($list)?page=2&size=1" $null '[]'
@@ -30,15 +30,17 @@ if (-not $server.HasExited) {
   }
   Ask ali '/count' $null '[2,2,2,2]'
   Ask sara '/count' $null '[1,1,1,1]'
-  foreach ($path in '/change', '/change-sql') { Ask sara $path 'id=1', 'text=stolen' '0' }
-  foreach ($path in '/remove', '/remove-sql') { Ask sara $path 'id=1' '0' }
+  Ask ali '/count-where' $null '[2,2,1,1,0]'
+  Ask sara '/count-where' $null '[1,1,1,3,0]'
+  foreach ($path in '/change', '/change-sql', '/change-where') { Ask sara $path 'id=1', 'text=stolen' '0' }
+  foreach ($path in '/remove', '/remove-sql', '/remove-where') { Ask sara $path 'id=1' '0' }
   Ask ali '/list' $null '["a1","a2"]'
   Ask ali '/change' 'id=1', 'text=new' '1'
-  Ask ali '/change-sql' 'id=2', 'text=newer' '1'
+  Ask ali '/change-where' 'id=2', 'text=newer' '1'
   Ask ali '/list' $null '["new","newer"]'
-  Ask none '/everyone' $null '[3,3,3,1]'
+  Ask none '/everyone' $null '[3,3,3,1,3]'
   Ask ali '/remove' 'id=1' '1'
-  Ask ali '/remove-sql' 'id=2' '1'
+  Ask ali '/remove-where' 'id=2' '1'
   Ask sara '/list' $null '["s1"]'
   & curl.exe -s --max-time 10 "$site/-stop" | Out-Null
 }

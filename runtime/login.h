@@ -10,6 +10,9 @@
 static an_auth an_login_auth;
 static struct { const an_type *type; const an_db_table *table; int id, role, email, password; } an_login_users; // -1 without one
 static int an_login_line; // of the call that is running
+static bool an_login_who(an_str **role);
+static void *an_login_token_now(int line);
+static const void *an_login_field(const void *user, int i);
 #define AN_LOGIN_PASSWORD_LEAST 8
 
 static void an_login_fail(const an_auth_error *e, int line) { an_fail(an_from_c(e->message), e->kind == AN_AUTH_PUBLIC, line); }
@@ -24,7 +27,19 @@ static void an_login_start(const an_type *type, const an_db_table *table, int id
   if (n < 0 || n > 10 || (end && *end)) an_stop(0, "The setting TRUSTED_PROXIES must be a number from 0 to 10");
   set.proxies = (int)n;
   an_login_users = (typeof(an_login_users)){type, table, id, role, email, password};
+  an_docs_who = an_login_who;
   if (!an_auth_make_tables(an_data, &e) || !an_auth_start(&an_login_auth, an_data, &set, &e)) an_stop(0, e.message);
+}
+
+// For the documents of the apis.
+static void *an_login_now(int line);
+static bool an_login_who(an_str **role) {
+  void *user = an_login_now(0);
+  if (!user && !an_failure) user = an_login_token_now(0);
+  if (!user) return false;
+  if (an_login_users.role >= 0) *role = an_keep(*(an_str *const *)an_login_field(user, an_login_users.role));
+  an_drop(user);
+  return true;
 }
 
 static void an_login_end(void) { an_auth_stop(&an_login_auth); }
@@ -62,7 +77,7 @@ static void *an_login_load(int64_t id, int line) {
   an_db_puts(&b, " = ");
   an_str *pieces[] = {an_db_finish(&b), an_from_c("")};
   an_db_value value = an_db_int(id);
-  void *user = an_data_one(&an_db_main, an_login_users.type, NULL, &(an_query){1, pieces, &value, 0}, NULL, line);
+  void *user = an_data_one(&an_db_main, an_login_users.type, NULL, &(an_query){1, pieces, &value, 0}, NULL, NULL, line);
   an_release(pieces[0]);
   an_release(pieces[1]);
   return user;
@@ -163,7 +178,7 @@ static void *an_login_need(an_web_call *c, const char *role, int line) {
   }
   const an_str *has = role ? *(an_str *const *)an_login_field(user, an_login_users.role) : NULL;
   if (role && (has->len != (int64_t)strlen(role) || memcmp(has->data, role, (size_t)has->len))) an_web_refuse(c, 403, "Your account cannot use this");
-  else if (an_web_reads_body(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
+  else if ((c->route->socket || an_web_reads_body(c)) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
   else return user;
   an_drop(user);
   return NULL;

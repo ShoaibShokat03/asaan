@@ -21,6 +21,9 @@ export fn sign(name: string): html {
     "code" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M9 7l-5 5 5 5M15 7l5 5-5 5'/></svg>"
     "chat" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 5h16v11H10l-5 4v-4H4z'/></svg>"
     "window" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 5h16v14H4zM4 9h16M7 7h.01M10 7h.01'/></svg>"
+    "close" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M6 6l12 12M18 6L6 18'/></svg>"
+    "hub" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.500-1.400 5.500-6a4.600 4.600 0 0 0-1.300-3.200 4.200 4.200 0 0 0-.1-3.200s-1.100-.3-3.500 1.300a12 12 0 0 0-6.200 0C6.500 2.800 5.400 3.100 5.400 3.100a4.200 4.200 0 0 0-.1 3.200A4.600 4.600 0 0 0 4 9.500c0 4.600 2.700 5.700 5.500 6-.6.6-.6 1.200-.5 2V21'/></svg>"
+    "logo" => html"<svg class='logo' viewBox='0 0 64 64' aria-hidden='true'><path class='sun' d='M11 37a21 21 0 0 1 42 0z'/><path d='M8 46h48M19 56h26'/></svg>"
     else => html""
   }
 }

@@ -437,7 +437,7 @@ static class Installation
         using (RegistryKey type = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Asaan.File"))
         {
             type.SetValue("", "Asaan program");
-            using (RegistryKey k = type.CreateSubKey("DefaultIcon")) k.SetValue("", setup);
+            using (RegistryKey k = type.CreateSubKey("DefaultIcon")) k.SetValue("", "\"" + asaan + "\",1"); // its second icon
             using (RegistryKey k = type.CreateSubKey(@"shell")) k.SetValue("", "open");
             using (RegistryKey k = type.CreateSubKey(@"shell\open\command")) k.SetValue("", "\"" + Path.Combine(Environment.SystemDirectory, "notepad.exe") + "\" \"%1\"");
             using (RegistryKey k = type.CreateSubKey(@"shell\run")) k.SetValue("", "Run with Asaan");

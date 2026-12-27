@@ -1,0 +1,70 @@
+// The website for test.mjs: rooms, users, connect(...) in a page, and values that replace older ones.
+class User {
+  id: int
+  email: string
+  secret password: string
+  name: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 200
+}
+
+socket "/chat" (message: string, room: string) allow user {
+  open {
+    join(room)
+    if !reconnected() { send("welcome {user.name} to {room}") }
+    sendToOthers(room, "{user.name} came")
+  }
+  message {
+    if message == "who" { send("online {online(room)} {onlineCount(room)}") }
+    else if message == "crash" { closeUser(user.id) }
+    else { sendTo(room, "{user.name}: {message}") }
+  }
+  close { sendTo(room, "{user.name} left") }
+}
+
+class Price {
+  name: string
+  price: decimal
+}
+socket "/prices" (message: Price, start: int = 5) allow public {
+  open {
+    join("p")
+    send(Price("start", decimal(start)))
+  }
+  message { sendTo("p", message, latest: message.name) }
+}
+
+page "/" () allow public { p("home") }
+api POST "/in/{name}" (name: string): string fails allow public {
+  let hash = try await auth.hash("secret12")
+  let user = try await db.insert<User>(email: "{name}@x.pk", password: hash, name: name)
+  try await auth.signIn(user)
+  return "in"
+}
+page "/login" () allow public { p("login") }
+api GET "/tell" (id: int, text: string): string allow public {
+  sendToUser(id, text, socket: "/chat")
+  sendTo("sales", "all: {text}", socket: "/chat")
+  return "{isOnline(id, socket: "/chat")} {onlineCount("sales", socket: "/chat")} {onlineCount(socket: "/prices")}"
+}
+
+page "/chat" (room: string = "sales") allow user {
+  state all: [string] = []
+  state text = ""
+  let chat = connect("/chat", room: room, onMessage: (t) => all.add(t), onMissed: () => all = [], onClose: (why) => all.add("closed: {why}"))
+  title("Chat")
+  if chat.isConnected { p("connected") } else { p("not connected") }
+  input("Text", bind: text)
+  button("Send", onClick: () => chat.send(text))
+  for m in all { p(m) }
+}
+page "/prices" () allow public {
+  state gold: decimal = 0
+  let line = connect("/prices", onMessage: (p: Price) => gold = p.price)
+  title("Gold {gold}")
+  button("Up", onClick: () => line.send(Price("gold", gold + 1.5)))
+}
+app.start(port: 8123)

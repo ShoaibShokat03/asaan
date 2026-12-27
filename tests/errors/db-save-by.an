@@ -1,0 +1,7 @@
+// expect: Two rows could have the same value here, so `db.save` cannot know which one to change
+class A {
+  id: int
+  name: string
+}
+table as of A { id: auto }
+try await db.save<A>(by: "name", name: "a")

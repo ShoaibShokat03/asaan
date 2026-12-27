@@ -26,6 +26,8 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   web_text runtime\web.h ^
   style_css runtime\style.css ^
   look_js runtime\look.js ^
+  docs_js runtime\docs.js ^
+  docs_css runtime\docs.css ^
   browser_js runtime\browser.js ^
   library_js runtime\library.js ^
   dev_js runtime\dev.js ^
@@ -58,6 +60,9 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   accounts_text samples\12-private-notes.an ^
   package_text templates\package.an ^
   program_text templates\program.an || exit /b 1
-gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c -lshell32 -lws2_32 || exit /b 1
+rem The icon. A gcc without windres builds the same program, only without its picture.
+set ICON=
+windres installer\icon\icon.rc -O coff -o build\icon.o 2>nul && set ICON=build\icon.o
+gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c %ICON% -lshell32 -lws2_32 || exit /b 1
 echo Built build\asaan.exe
 exit /b 0

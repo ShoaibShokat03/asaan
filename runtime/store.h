@@ -16,17 +16,23 @@
 // Everything a worker writes is in the seat and not on the stack of the task, which can stop meanwhile.
 
 typedef struct an_database an_database;
+#define AN_DATA_TABLES 256
+static int64_t an_data_own_versions[AN_DATA_TABLES + 1], *an_data_versions = an_data_own_versions; // with app.cores(), all copies share them
+
 typedef struct {
   an_db *db;
   an_database *base;
   int depth;  // how many `db.transaction` blocks are open. The inner ones join the first one
   bool busy, starting, writing;
+  bool reading; // the open transaction only reads, so it does not hold up others
+  bool changed_all;              // the tables that were changed, for `keep`. See an_data_touch
+  unsigned char changed[AN_DATA_TABLES];
   void *task; // that opened the transaction
   an_db_rows rows;
   an_db_error error;
 } an_data_seat;
 
-#define AN_DATA_SEATS 4 // fewer than the workers, so that a waiting `begin` cannot keep a `commit` from running
+#define AN_DATA_SEATS 32 // the most. DB_CONNECTIONS says how many of them are used, and 4 is normal
 
 // One database: `db`, or one that the program made with Database(...). It lives as long as the program.
 struct an_database {
@@ -71,7 +77,7 @@ static an_data_waiter *an_data_waiters;
 
 // SQLite lets one connection write at a time.
 static bool an_data_is_written(const an_database *b) {
-  for (int i = 0; b->kind == AN_DB_SQLITE && i < b->most; i++) if (b->seats[i].writing || b->seats[i].depth) return true;
+  for (int i = 0; b->kind == AN_DB_SQLITE && i < b->most; i++) if (b->seats[i].writing || (b->seats[i].depth && !b->seats[i].reading)) return true;
   return false;
 }
 
@@ -96,6 +102,57 @@ static void an_data_wait_end(void *data) {
 }
 #endif
 
+// ---------- Which tables were changed ----------
+
+// Every table has a number that grows after each change. An answer that was kept with another number is not used any more.
+// Two tables can share a number. Then more is thrown away than needed, but never less.
+static int an_data_place(const an_database *b, const char *name, size_t len) {
+  uint32_t hash = 2166136261u;
+  for (const char *p = b->name ? b->name : ""; *p; p++) hash = (hash ^ (unsigned char)*p) * 16777619u;
+  for (size_t i = 0; i < len; i++) hash = (hash ^ (unsigned char)(name[i] >= 'A' && name[i] <= 'Z' ? name[i] | 32 : name[i])) * 16777619u;
+  return (int)((hash ^ hash >> 16) % AN_DATA_TABLES);
+}
+
+static const char *an_data_sql_word(const char **at, size_t *len) {
+  const char *p = *at;
+  while (*p == ' ' || *p == '\n' || *p == '\t' || *p == '\r') p++;
+  char quote = *p == '"' || *p == '`' ? *p++ : 0;
+  const char *start = p;
+  while (quote ? *p && *p != quote : an_db_is_letter(*p) || *p == '_' || (*p >= '0' && *p <= '9') || (unsigned char)*p >= 0x80) p++;
+  *len = (size_t)(p - start);
+  *at = p + (quote && *p);
+  return start;
+}
+
+// Remembers the table of: insert into x, update x set, delete from x. For everything else: all tables.
+static void an_data_touch(an_data_seat *s, const char *sql) {
+  size_t len;
+  const char *p = sql, *word = an_data_sql_word(&p, &len), *skip = NULL;
+  bool update = len == 6 && !_strnicmp(word, "update", 6);
+  if (len == 6 && !_strnicmp(word, "insert", 6)) skip = "into";
+  if (len == 6 && !_strnicmp(word, "delete", 6)) skip = "from";
+  if (skip) {
+    word = an_data_sql_word(&p, &len);
+    if (len != 4 || _strnicmp(word, skip, 4)) skip = NULL;
+  }
+  if (skip || update) {
+    size_t set;
+    word = an_data_sql_word(&p, &len);
+    const char *next = p, *after = an_data_sql_word(&next, &set);
+    if (len && *p != '.' && (!update || (set == 3 && !_strnicmp(after, "set", 3)))) {
+      s->changed[an_data_place(s->base, word, len)] = 1;
+      return;
+    }
+  }
+  s->changed_all = true;
+}
+
+// After the change is saved, and not before.
+static void an_data_tell(an_data_seat *s) {
+  for (int i = 0; i < AN_DATA_TABLES; i++) if (s->changed[i]) __atomic_add_fetch(&an_data_versions[i], 1, __ATOMIC_SEQ_CST), s->changed[i] = 0;
+  if (s->changed_all) __atomic_add_fetch(&an_data_versions[AN_DATA_TABLES], 1, __ATOMIC_SEQ_CST), s->changed_all = false;
+}
+
 static void an_data_connect(void *data) {
   an_data_seat *s = data;
   an_db_close(s->db);
@@ -116,6 +173,7 @@ static void an_data_leave(void *data) {
     if (s->db) s->db->in_transaction = true, an_db_rollback(s->db, &s->error);
     an_db_error_free(&s->error);
   }
+  if (s->writing && !s->depth) an_data_tell(s);
   s->busy = s->writing = false;
 #ifdef AN_TASK_H
   if (s->base) an_data_next(s->base);
@@ -219,12 +277,35 @@ static bool an_data_may_change(an_database *b, an_db_error *e) {
   return true;
 }
 
+#ifdef AN_DEV
+// Says in `asaan dev` which command is slow. Every command only once.
+static int64_t an_data_ping_us(void);
+static void an_data_slow(const an_query *q, int64_t us) {
+  static uint32_t told[64];
+  static int count;
+  if (us < 200000) return;
+  uint32_t hash = 2166136261u;
+  for (int i = 0; i <= q->count; i++) for (int64_t k = 0; k < q->pieces[i]->len; k++) hash = (hash ^ (unsigned char)q->pieces[i]->data[k]) * 16777619u;
+  for (int i = 0; i < count && i < 64; i++) if (told[i] == hash) return;
+  told[count++ % 64] = hash;
+  fprintf(stderr, "Slow: the database needed %lld ms for this command. If the table is big, add `index` to the fields in its condition.\n  ", (long long)(us / 1000));
+  for (int i = 0; i <= q->count; i++) fprintf(stderr, "%.*s%s", (int)(q->pieces[i]->len > 2000 ? 2000 : q->pieces[i]->len), q->pieces[i]->data, i < q->count ? "?" : "\n");
+}
+#endif
+
 // Runs one command on a free connection. `rows` and `changed` may be NULL.
 static bool an_data_command(an_database *b, const an_query *q, an_db_rows *rows, int64_t max_rows, int64_t *changed, an_db_error *e) {
   bool writes = an_data_writes(q);
   if (writes && !an_data_may_change(b, e)) return false;
   an_data_seat *seat = an_data_take(b, writes);
+  if (writes) an_data_touch(seat, q->pieces[0]->data);
+#ifdef AN_DEV
+  int64_t from = an_data_ping_us();
+#endif
   bool ok = seat->db && an_db_do(seat->db, q, rows ? &seat->rows : NULL, max_rows, changed, NULL, &seat->error);
+#ifdef AN_DEV
+  an_data_slow(q, an_data_ping_us() - from);
+#endif
   if (ok && rows) *rows = seat->rows, seat->rows = (an_db_rows){0};
   if (!ok) *e = seat->error, seat->error = (an_db_error){0};
   an_data_give(seat);
@@ -234,6 +315,7 @@ static bool an_data_command(an_database *b, const an_query *q, an_db_rows *rows,
 static bool an_data_add(an_database *b, const an_db_table *table, int count, const int *fields, const an_db_value *values, an_db_rows *rows, an_db_error *e) {
   if (!an_data_may_change(b, e)) return false;
   an_data_seat *seat = an_data_take(b, true);
+  seat->changed[an_data_place(b, table->name, strlen(table->name))] = 1;
   bool ok = seat->db && an_db_insert(seat->db, table, count, fields, values, rows ? &seat->rows : NULL, &seat->error);
   if (ok && rows) *rows = seat->rows, seat->rows = (an_db_rows){0};
   if (!ok) *e = seat->error, seat->error = (an_db_error){0};
@@ -274,6 +356,14 @@ static an_db_value an_sql_text(an_str *s) { return s ? an_db_text(s) : an_db_nul
 
 // A list has its type in front, so that the place in the SQL can be filled when the kind of database is known.
 typedef struct { an_str head; const an_type *type; const an_list *list; } an_sql_items;
+// Parts of a condition in normal code, which depend on the kind of database. AN_DB_NAMED: the name of a column.
+#define AN_DB_NAMED ((an_db_type)(AN_DB_BYTES + 2))
+#define AN_DB_WORD ((an_db_type)(AN_DB_BYTES + 3)) // i: its number in an_data_words
+#define AN_DB_SAME ((an_db_type)(AN_DB_BYTES + 4)) // = value or <> value, that is also right for null
+enum { AN_SQL_FIND, AN_SQL_LENGTH, AN_SQL_LOWER, AN_SQL_UPPER, AN_SQL_DECIMAL };
+static const char *const an_data_words[][3] = { // SQLite, MySQL, PostgreSQL
+  {"instr", "instr", "strpos"}, {"length", "char_length", "char_length"}, {"an_lower", "lower", "lower"}, {"an_upper", "upper", "upper"}, {" collate an_decimal", "", ""}};
+typedef struct { an_db_value value; const char *column; bool other; } an_sql_same; // column: the one before it, when it can be null. other: <>
 #define an_sql_list(of, items) ((an_db_value){.type = AN_DB_LIST, .s = (an_str *)&(an_sql_items){{-1, 0}, of, items}})
 
 // Lists, maps, classes and enums are saved as JSON. A choice without data is only its name.
@@ -335,13 +425,15 @@ static bool an_data_read(const an_type *t, void *place, const char *name, const 
 }
 
 // The columns are found once for all rows. NULL when one is missing.
-static int *an_data_columns(const an_type *t, const an_db_rows *r, an_db_error *e) {
+static int *an_data_columns(const an_type *t, const an_db_rows *r, const an_db_view *view, bool by_sql, an_db_error *e) {
   char name[256];
   int *columns = an_db_zeroed(t->field_count, sizeof *columns);
   for (int i = 0; i < t->field_count; i++) {
     an_data_name(t->fields[i].name, name, sizeof name);
-    columns[i] = an_db_column(r, name);
-    if (columns[i] >= 0) continue;
+    const an_db_related *other = NULL;
+    for (int k = 0; view && k < view->count; k++) if (view->related[k].field == i) other = &view->related[k];
+    columns[i] = other && (other->kind != AN_DB_COUNT || !by_sql) ? -1 : an_db_column(r, name);
+    if (columns[i] >= 0 || other) continue; // -1: it is read later
     an_db_fail(e, AN_DB_BAD_USE, "The result has no column `%s`, but %s needs it. Add it to the `select`", name, t->name);
     free(columns);
     return NULL;
@@ -352,7 +444,7 @@ static int *an_data_columns(const an_type *t, const an_db_rows *r, an_db_error *
 static void *an_data_object(const an_type *t, const an_db_rows *r, int64_t row, const int *columns, an_db_error *e) {
   char *object = an_new(t, an_object_size(t));
   for (int i = 0; i < t->field_count; i++)
-    if (!an_data_read(t->fields[i].type, object + t->fields[i].offset, t->fields[i].name, r, row, columns[i], e)) {
+    if (columns[i] >= 0 && !an_data_read(t->fields[i].type, object + t->fields[i].offset, t->fields[i].name, r, row, columns[i], e)) {
       an_drop(object);
       return NULL;
     }
@@ -367,6 +459,9 @@ typedef struct {
   an_db_value *values;
   int count, room;
   an_database *base; // NULL: an_data_at
+  int64_t keep;      // minutes. 0: ask the database every time
+  const char *const *tables; // that the answer is made of. The last one is NULL
+  int line;
 } an_data_sql;
 static an_database *an_data_base(const an_data_sql *s) { return s->base ? s->base : an_data_at; }
 
@@ -389,7 +484,7 @@ static void an_data_put_list(an_data_sql *s, const an_sql_items *items) {
   const an_list *l = items->list;
   const an_type *t = items->type->item;
   an_db_kind kind = an_data_base(s)->kind;
-  if (!l->len) { // SQL has no empty list. This one is right for `in` and for `not in`
+  if (!l || !l->len) { // SQL has no empty list. This one is right for `in` and for `not in`
     an_data_put(s, kind == AN_DB_MYSQL ? "(select null from dual where 1 = 0)" : kind == AN_DB_SQLITE ? "(select null where 1 = 0)" : "(select null::");
     if (kind == AN_DB_POSTGRES) an_data_put(s, t->kind <= AN_TEXT ? types[t->kind] : "text"), an_data_put(s, " where false)");
     return;
@@ -412,24 +507,54 @@ static void an_data_put_query(an_data_sql *s, const an_query *q) {
   for (int i = 0; i <= q->count; i++) {
     an_db_put(&s->text, q->pieces[i]->data, (size_t)q->pieces[i]->len);
     if (i == q->count) break;
-    if (q->values[i].type == AN_DB_LIST) an_data_put_list(s, (const an_sql_items *)q->values[i].s);
-    else an_data_put_value(s, q->values[i]);
+    const an_db_value *v = &q->values[i];
+    if (v->type == AN_DB_LIST) an_data_put_list(s, (const an_sql_items *)v->s);
+    else if (v->type == AN_DB_NAMED) an_data_put_name(s, (const char *)v->s);
+    else if (v->type == AN_DB_WORD) an_data_put(s, an_data_words[v->i][an_data_base(s)->kind]);
+    else if (v->type == AN_DB_SAME) {
+      const an_sql_same *same = (const an_sql_same *)v->s;
+      if (same->value.type == AN_DB_NULL) an_data_put(s, same->other ? " is not null" : " is null");
+      else an_data_put(s, same->other ? " <> " : " = "), an_data_put_value(s, same->value);
+      if (same->value.type != AN_DB_NULL && same->other && same->column) an_data_put(s, " or "), an_data_put_name(s, same->column), an_data_put(s, " is null");
+    } else an_data_put_value(s, *v);
   }
 }
+
+static void an_data_end_sql(an_data_sql *s) {
+  for (int i = 0; i <= s->count; i++) an_release(s->pieces[i]);
+  for (int i = 0; i < s->count; i++) if (an_db_has_text(&s->values[i]) && s->values[i].s->count == AN_DATA_OWN) an_db_disown(s->values[i].s);
+  free(s->pieces);
+  free(s->values);
+  *s = (an_data_sql){0};
+}
+static void an_data_forget_sql(an_data_sql *s) { // it is not used after all
+  if (!s->room) s->pieces = an_db_zeroed(1, sizeof *s->pieces);
+  s->pieces[s->count] = an_db_finish(&s->text);
+  an_data_end_sql(s);
+}
+
+// Set by cache.h, when the program uses `keep`.
+static bool (*an_data_kept)(an_data_sql *s, const an_query *q, an_db_rows *rows, int64_t max_rows, an_db_error *e);
 
 // Runs the command, and frees what it was made of. After an error there are no rows to free.
 static bool an_data_go(an_data_sql *s, an_db_rows *rows, int64_t max_rows, int64_t *changed, an_db_error *e) {
   if (!s->room) s->pieces = an_db_zeroed(1, sizeof *s->pieces);
   s->pieces[s->count] = an_db_finish(&s->text);
   an_query q = {s->count, s->pieces, s->values, 0};
-  bool ok = an_data_command(an_data_base(s), &q, rows, max_rows, changed, e);
-  for (int i = 0; i <= s->count; i++) an_release(s->pieces[i]);
-  for (int i = 0; i < s->count; i++) if (an_db_has_text(&s->values[i]) && s->values[i].s->count == AN_DATA_OWN) an_db_disown(s->values[i].s);
-  free(s->pieces);
-  free(s->values);
-  *s = (an_data_sql){0};
+  bool ok = s->keep && rows && an_data_kept && !an_data_open(an_data_base(s)) ? an_data_kept(s, &q, rows, max_rows, e) : an_data_command(an_data_base(s), &q, rows, max_rows, changed, e);
+  an_data_end_sql(s);
   return ok;
 }
+
+// search, filter and after
+typedef struct {
+  char kind; // 's', 'f' or 'a'
+  an_db_value value; // null, an empty word and an empty list mean: leave it out
+  const char *column;
+  int count;
+  const char *const *columns; // of a search
+  bool down;
+} an_data_extra;
 
 // Which rows. Everything that is given must be true.
 typedef struct {
@@ -438,10 +563,45 @@ typedef struct {
   int64_t id;
   const char *owner; // the column with the owner, when only the rows of `user` may be used
   int64_t user;
+  bool own; // `user` is given, also for the rows inside the rows
+  const an_db_view *nested;
+  int extra_count;
+  const an_data_extra *extras;
+  int64_t keep;
+  const char *const *tables;
 } an_data_which;
+
+// Gives false when it is left out.
+static bool an_data_put_extra(an_data_sql *s, const an_data_extra *x, const char *next) {
+  const an_db_value *v = &x->value;
+  if (v->type == AN_DB_NULL) return false;
+  if (v->type == AN_DB_LIST) {
+    const an_sql_items *items = (const an_sql_items *)v->s;
+    if (!items->list || !items->list->len) return false;
+    an_data_put(s, next), an_data_put_name(s, x->column), an_data_put(s, " in "), an_data_put_list(s, items);
+    return true;
+  }
+  if (x->kind != 's') {
+    an_data_put(s, next), an_data_put_name(s, x->column), an_data_put(s, x->kind == 'f' ? " = " : x->down ? " < " : " > "), an_data_put_value(s, *v);
+    return true;
+  }
+  bool word = false;
+  for (int64_t i = 0; i < v->s->len && !word; i++) word = (unsigned char)v->s->data[i] > ' ';
+  if (!word) return false;
+  int kind = an_data_base(s)->kind;
+  an_data_put(s, next);
+  for (int i = 0; i < x->count; i++) {
+    an_data_put(s, i ? " or " : "("), an_data_put(s, an_data_words[AN_SQL_FIND][kind]), an_data_put(s, "("), an_data_put(s, an_data_words[AN_SQL_LOWER][kind]), an_data_put(s, "(");
+    an_data_put_name(s, x->columns[i]);
+    an_data_put(s, "), "), an_data_put(s, an_data_words[AN_SQL_LOWER][kind]), an_data_put(s, "("), an_data_put_value(s, *v), an_data_put(s, ")) > 0");
+  }
+  an_data_put(s, ")");
+  return true;
+}
 
 static void an_data_put_where(an_data_sql *s, const an_db_table *t, const an_data_which *w) {
   const char *next = " where ";
+  s->keep = w->keep, s->tables = w->tables;
   if (w->where) {
     an_data_put(s, " where (");
     an_data_put_query(s, w->where);
@@ -456,6 +616,7 @@ static void an_data_put_where(an_data_sql *s, const an_db_table *t, const an_dat
     an_data_put_value(s, an_db_int(w->id));
     next = " and ";
   }
+  for (int i = 0; i < w->extra_count; i++) if (an_data_put_extra(s, &w->extras[i], next)) next = " and ";
   if (!w->owner) return;
   an_data_put(s, next);
   an_data_put_name(s, w->owner);
@@ -471,9 +632,25 @@ typedef struct {
   int count;
   const char *const *can, *const *columns;
   const char *id; // makes the order complete, so that pages do not overlap. NULL: not known
-  bool paged;
-  int64_t page, size;
+  bool paged, limited;
+  int64_t page, size, take;
+  const an_db_view *nested;
 } an_data_view;
+
+// sort: "-ordersCount"
+static bool an_data_put_count(an_data_sql *s, const an_db_view *v, const char *column) {
+  char name[256];
+  for (int i = 0; v && i < v->count; i++) {
+    const an_db_related *r = &v->related[i];
+    if (r->kind != AN_DB_COUNT) continue;
+    an_data_name(r->name, name, sizeof name);
+    if (strcmp(name, column)) continue;
+    an_data_put(s, "(select count(*) from "), an_data_put_name(s, r->table->name), an_data_put(s, " r1 where r1."), an_data_put_name(s, r->table->fields[r->key].name);
+    an_data_put(s, " = "), an_data_put_name(s, v->table->name), an_data_put(s, "."), an_data_put_name(s, v->table->fields[v->id].name), an_data_put(s, ")");
+    return true;
+  }
+  return false;
+}
 
 static void an_data_put_view(an_data_sql *s, const an_data_view *v) {
   if (v->count) {
@@ -485,7 +662,7 @@ static void an_data_put_view(an_data_sql *s, const an_data_view *v) {
     for (int i = 0; i < v->count; i++) if ((int64_t)strlen(v->can[i]) == len && !memcmp(v->can[i], name, (size_t)len)) found = i;
     if (found >= 0) use = found; else down = false;
     an_data_put(s, "\norder by ");
-    an_data_put_name(s, v->columns[use]);
+    if (!an_data_put_count(s, v->nested, v->columns[use])) an_data_put_name(s, v->columns[use]);
     if (down) an_data_put(s, " desc");
     if (v->id && strcmp(v->id, v->columns[use])) an_data_put(s, ", "), an_data_put_name(s, v->id);
   }
@@ -496,7 +673,14 @@ static void an_data_put_view(an_data_sql *s, const an_data_view *v) {
     an_data_put(s, " offset ");
     an_data_put_value(s, an_db_int((page - 1) * size));
   }
+  if (v->limited) an_data_put(s, "\nlimit "), an_data_put_value(s, an_db_int(v->take < 0 ? 0 : v->take));
 }
+
+static void an_data_begin(an_database *b, int line);
+static void an_data_commit(an_database *b, int line);
+static void an_data_undo(an_database *b);
+static void an_data_undo_seat(void *data);
+#include "store_nested.h"
 
 // `q` is NULL for all rows of the table, and `view` when there is no sorting or paging.
 static an_list *an_data_all(an_database *b, const an_type *list, const an_db_table *t, const an_query *q, const an_data_which *w, const an_data_view *view, int line) {
@@ -506,9 +690,14 @@ static an_list *an_data_all(an_database *b, const an_type *list, const an_db_tab
   if (q) an_data_put_query(&s, q);
   else an_data_put(&s, "select * from "), an_data_put_name(&s, t->name), an_data_put_where(&s, t, w);
   if (view) an_data_put_view(&s, view);
-  if (!an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e)) return an_data_fail(b, &e, line), NULL;
+  const an_db_view *nested = w ? w->nested : NULL;
+  bool opened = nested && an_data_snapshot(b, &e);
+  if (e.kind || !an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e)) {
+    if (opened) an_data_undo(b);
+    return an_data_fail(b, &e, line), NULL;
+  }
   an_list *l = NULL;
-  int *columns = an_data_columns(list->item, &rows, &e);
+  int *columns = an_data_columns(list->item, &rows, nested, q != NULL, &e);
   if (columns) l = an_new_list(list, rows.count);
   for (int64_t i = 0; l && i < rows.count; i++) {
     void *object = an_data_object(list->item, &rows, i, columns, &e);
@@ -517,20 +706,30 @@ static an_list *an_data_all(an_database *b, const an_type *list, const an_db_tab
   }
   free(columns);
   an_db_rows_free(&rows);
+  if (l && nested && !an_data_nest(b, list->item, nested, (void **)l->data, l->len, w, &e)) an_drop(l), l = NULL;
+  if (opened) an_data_undo(b);
   if (!l) an_data_fail(b, &e, line);
   return l;
 }
 
-static void *an_data_one(an_database *b, const an_type *object, const an_db_table *t, const an_query *q, const an_data_which *w, int line) {
+static void *an_data_one(an_database *b, const an_type *object, const an_db_table *t, const an_query *q, const an_data_which *w, const an_data_view *view, int line) {
   an_db_rows rows;
   an_db_error e = {0};
   an_data_sql s = {.base = b};
   void *result = NULL;
   if (q) an_data_put_query(&s, q);
   else an_data_put(&s, "select * from "), an_data_put_name(&s, t->name), an_data_put_where(&s, t, w);
-  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line), NULL;
-  int *columns = rows.count ? an_data_columns(object, &rows, &e) : NULL;
+  if (view) an_data_put_view(&s, view);
+  const an_db_view *nested = w ? w->nested : NULL;
+  bool opened = nested && an_data_snapshot(b, &e);
+  if (e.kind || !an_data_go(&s, &rows, 1, NULL, &e)) {
+    if (opened) an_data_undo(b);
+    return an_data_fail(b, &e, line), NULL;
+  }
+  int *columns = rows.count ? an_data_columns(object, &rows, nested, q != NULL, &e) : NULL;
   if (columns) result = an_data_object(object, &rows, 0, columns, &e);
+  if (result && nested && !an_data_nest(b, object, nested, &result, 1, w, &e)) an_drop(result), result = NULL;
+  if (opened) an_data_undo(b);
   if (rows.count && !result) an_data_fail(b, &e, line);
   free(columns);
   an_db_rows_free(&rows);
@@ -632,7 +831,7 @@ static void *an_data_insert(an_database *b, const an_type *object, const an_db_t
   }
   void *result = NULL;
   if (an_data_add(b, table, n, all, given, &rows, &e)) {
-    int *columns = an_data_columns(object, &rows, &e);
+    int *columns = an_data_columns(object, &rows, NULL, false, &e);
     if (columns) result = an_data_object(object, &rows, 0, columns, &e);
     free(columns);
     an_db_rows_free(&rows);
@@ -644,12 +843,12 @@ static void *an_data_insert(an_database *b, const an_type *object, const an_db_t
 }
 
 // Gives how many rows were changed.
-static int64_t an_data_update(an_database *b, const an_db_table *t, const an_data_which *w, int count, const int *fields, const an_db_value *values, int line) {
+static int64_t an_data_change_rows(an_database *b, const an_db_table *t, const an_data_which *w, bool plus, int count, const int *fields, const an_db_value *values, int line) {
   an_db_error e = {0};
   an_data_sql s = {.base = b};
   int64_t changed = 0;
   for (int i = 0; i < count; i++)
-    if (!an_db_check_field(&t->fields[fields[i]], &values[i], &e)) {
+    if (plus && values[i].type == AN_DB_NULL ? !an_db_fail(&e, AN_DB_REQUIRED, "Field `%s` needs a number", t->fields[fields[i]].name) : !an_db_check_field(&t->fields[fields[i]], &values[i], &e)) {
       an_data_seat *open = an_data_open(b);
       if (open) open->db->failed = true;
       return an_data_fail(b, &e, line), 0;
@@ -658,19 +857,151 @@ static int64_t an_data_update(an_database *b, const an_db_table *t, const an_dat
   an_data_put_name(&s, t->name);
   for (int i = 0; i < count; i++) {
     an_data_put(&s, i ? ", " : " set ");
-    an_data_put_name(&s, t->fields[fields[i]].name);
+    const an_db_field *f = &t->fields[fields[i]];
+    an_data_put_name(&s, f->name);
     an_data_put(&s, " = ");
+    bool own = plus && b->kind == AN_DB_SQLITE && f->type == AN_DB_DECIMAL; // SQLite would add up decimals as floats
+    if (plus) an_data_put(&s, own ? "decimal_add(coalesce(" : "coalesce("), an_data_put_name(&s, f->name), an_data_put(&s, own ? ", 0), " : ", 0) + ");
     an_data_put_value(&s, values[i]);
+    if (own) an_data_put(&s, ")");
+  }
+  an_db_value now[AN_DB_MAX_FIELDS];
+  int more = 0;
+  for (int i = 0; i < t->count; i++) { // the time of the last change
+    bool has = !t->fields[i].changed;
+    for (int k = 0; !has && k < count; k++) has = fields[k] == i;
+    if (has) continue;
+    now[more] = an_data_now(t->fields[i].type);
+    an_data_put(&s, ", "), an_data_put_name(&s, t->fields[i].name), an_data_put(&s, " = "), an_data_put_value(&s, now[more++]);
   }
   an_data_put_where(&s, t, w);
   if (!an_data_go(&s, NULL, 0, &changed, &e)) an_data_fail(b, &e, line);
+  while (more) if (an_db_has_text(&now[--more])) an_release(now[more].s);
   return changed;
+}
+static int64_t an_data_update(an_database *b, const an_db_table *t, const an_data_which *w, int count, const int *fields, const an_db_value *values, int line) { return an_data_change_rows(b, t, w, false, count, fields, values, line); }
+
+// db.save<Product>(by: "code", ...): changes the row with this value, or adds it. `given`: false for a normal value of the class.
+static void *an_data_save(an_database *b, const an_type *object, const an_db_table *t, const an_data_which *w, int by_count, const int *by, int count, const int *fields, const bool *given, const an_db_value *values, int line) {
+  an_data_extra same[AN_DB_MAX_FIELDS];
+  int places[AN_DB_MAX_FIELDS], n = 0;
+  an_db_value news[AN_DB_MAX_FIELDS];
+  for (int i = 0; i < by_count; i++) {
+    same[i] = (an_data_extra){.kind = 'f', .column = t->fields[by[i]].name};
+    for (int k = 0; k < count; k++) if (fields[k] == by[i]) same[i].value = values[k];
+    if (same[i].value.type != AN_DB_NULL) continue;
+    an_db_error e = {0};
+    an_db_fail(&e, AN_DB_REQUIRED, "`db.save` needs a value for `%s`, not `null`", t->fields[by[i]].name);
+    return an_data_fail(b, &e, line), NULL;
+  }
+  for (int i = 0; i < count; i++) {
+    bool key = !given[i];
+    for (int k = 0; k < by_count; k++) key |= by[k] == fields[i];
+    if (!key) places[n] = fields[i], news[n++] = values[i];
+  }
+  an_data_which which = *w;
+  which.extra_count = by_count, which.extras = same;
+  for (int round = 0;; round++) {
+    void *row = an_data_one(b, object, t, NULL, &which, NULL, line);
+    if (an_failure || (row && !n)) return row;
+    if (row) {
+      an_drop(row);
+      an_data_update(b, t, &which, n, places, news, line);
+      if (!an_failure) row = an_data_one(b, object, t, NULL, &which, NULL, line);
+      if (an_failure || row || round > 2) return an_failure ? NULL : row;
+      continue; // somebody deleted it just now
+    }
+    row = an_data_insert(b, object, t, count, fields, values, line);
+    if (row || round > 2 || !an_failure || strcmp(an_failure_about, "duplicate") || an_data_open(b)) return row;
+    an_release(an_take_failure()); // somebody added it just now
+  }
+}
+
+// db.insertAll(list): all of them, or none. The database chooses the ids.
+static void an_data_insert_all(an_database *b, const an_db_table *t, const an_list *list, const an_data_which *w, int line) {
+  const an_type *object = list->head.type->item;
+  int columns = t->count - 1, part = columns > 0 ? 2000 / columns : 500;
+  if (part > 500) part = 500;
+  if (part < 1) part = 1;
+  if (!list->len) return;
+  an_data_begin(b, line);
+  if (an_failure) return;
+  an_db_error e = {0};
+  an_str **texts = an_db_zeroed((int64_t)part * t->count, sizeof *texts);
+  bool ok = true;
+  for (int64_t at = 0; ok && at < list->len; at += part) {
+    an_data_sql s = {.base = b};
+    int text_count = 0;
+    an_data_put(&s, "insert into ");
+    an_data_put_name(&s, t->name);
+    an_data_put(&s, " (");
+    for (int i = 0, k = 0; i < t->count; i++) if (!t->fields[i].automatic || !columns) an_data_put(&s, k++ ? ", " : ""), an_data_put_name(&s, t->fields[i].name);
+    an_data_put(&s, ") values ");
+    for (int64_t r = at; r < list->len && r < at + part; r++) {
+      const char *row = ((char *const *)list->data)[r];
+      an_data_put(&s, r > at ? ", (" : "(");
+      for (int i = 0, k = 0; i < t->count; i++) {
+        const an_db_field *f = &t->fields[i];
+        if (f->automatic && columns) continue;
+        an_data_put(&s, k++ ? "," : "");
+        if (f->automatic) { an_data_put(&s, b->kind == AN_DB_SQLITE ? "null" : "default"); continue; }
+        const an_type *type = object->fields[i].type;
+        const void *place = row + object->fields[i].offset;
+        const an_type *inside = type;
+        an_db_value v = {0};
+        if (inside->kind <= AN_TEXT || inside->kind == AN_TIME) v = an_sql_value(type, place);
+        else {
+          an_str *json = an_data_json(type, place, line);
+          if (json) texts[text_count++] = json;
+          v = an_sql_text(json);
+        }
+        if (w->own && w->owner && !strcmp(w->owner, f->name)) v = an_db_int(w->user);
+        if (f->now && (v.type == AN_DB_NULL || (v.type == AN_DB_INT && !v.i) || (v.type == AN_DB_TEXT && !v.s->len))) {
+          v = an_data_now(f->type);
+          if (v.type == AN_DB_TEXT) texts[text_count++] = v.s;
+        }
+        if (ok) ok = an_db_check_field(f, &v, &e);
+        an_data_put_value(&s, v);
+      }
+      an_data_put(&s, ")");
+    }
+    if (ok) ok = an_data_go(&s, NULL, 0, NULL, &e);
+    else an_data_forget_sql(&s);
+    while (text_count) an_release(texts[--text_count]);
+  }
+  free(texts);
+  if (ok) return an_data_commit(b, line);
+  an_data_undo(b);
+  an_data_fail(b, &e, line);
 }
 
 static int64_t an_data_delete(an_database *b, const an_db_table *t, const an_data_which *w, int line) {
   an_db_error e = {0};
   an_data_sql s = {.base = b};
   int64_t changed = 0;
+  if (t->child_count) { // first the rows that point here. All of it, or nothing
+    const char *id = "id";
+    for (int i = 0; i < t->count; i++) if (t->fields[i].automatic) id = t->fields[i].name;
+    an_db_rows rows;
+    an_data_begin(b, line);
+    if (an_failure) return 0;
+    an_data_put(&s, "select ");
+    an_data_put_name(&s, id);
+    an_data_put(&s, " from ");
+    an_data_put_name(&s, t->name);
+    an_data_put_where(&s, t, w);
+    bool ok = an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e);
+    if (ok) {
+      int64_t *ids = an_db_zeroed(rows.count, sizeof *ids);
+      for (int64_t i = 0; ok && i < rows.count; i++) ok = an_db_read_int(&rows, i, 0, &ids[i], &e);
+      if (ok) ok = an_data_delete_ids(b, t, id, ids, rows.count, 0, &changed, &e);
+      free(ids);
+      an_db_rows_free(&rows);
+    }
+    if (ok) return an_data_commit(b, line), changed;
+    an_data_undo(b);
+    return an_data_fail(b, &e, line), 0;
+  }
   an_data_put(&s, "delete from ");
   an_data_put_name(&s, t->name);
   an_data_put_where(&s, t, w);
@@ -700,6 +1031,49 @@ static void an_data_total(an_database *b, const an_db_table *t, int field, const
   if (!ok) an_data_fail(b, &e, line);
 }
 
+static bool an_data_exists(an_database *b, const an_db_table *t, const an_data_which *w, int line) {
+  an_db_rows rows;
+  an_db_error e = {0};
+  an_data_sql s = {.base = b};
+  an_data_put(&s, "select 1 from ");
+  an_data_put_name(&s, t->name);
+  an_data_put_where(&s, t, w);
+  an_data_put(&s, "\nlimit 1");
+  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line), false;
+  bool found = rows.count > 0;
+  an_db_rows_free(&rows);
+  return found;
+}
+
+// db.average ('a'), db.min ('i') and db.max ('x') of a field. Gives false when there are no rows with a value.
+static bool an_data_pick(an_database *b, const an_db_table *t, int field, char what, const an_data_which *w, void *out, int line) {
+  an_db_rows rows;
+  an_db_error e = {0};
+  an_data_sql s = {.base = b};
+  an_db_type type = t->fields[field].type;
+  bool average = what == 'a';
+  // SQLite would add up decimals as floats. `min` and `max` use the order of the column, so they are right.
+  an_data_put(&s, average ? (type == AN_DB_DECIMAL && b->kind == AN_DB_SQLITE ? "select decimal_sum(" : "select sum(") : what == 'i' ? "select min(" : "select max(");
+  an_data_put_name(&s, t->fields[field].name);
+  an_data_put(&s, average ? "), count(" : ")");
+  if (average) an_data_put_name(&s, t->fields[field].name), an_data_put(&s, ")");
+  an_data_put(&s, " from ");
+  an_data_put_name(&s, t->name);
+  an_data_put_where(&s, t, w);
+  if (!an_data_go(&s, &rows, 1, NULL, &e)) return an_data_fail(b, &e, line), false;
+  bool has = !an_db_is_null(&rows, 0, 0), ok = true;
+  int64_t count = 1, whole = 0;
+  if (has && average) ok = an_db_read_int(&rows, 0, 1, &count, &e);
+  if (has && ok) ok = type == AN_DB_INT ? an_db_read_int(&rows, 0, 0, average ? &whole : out, &e) : type == AN_DB_FLOAT ? an_db_read_float(&rows, 0, 0, out, &e) : an_db_read_decimal(&rows, 0, 0, out, &e);
+  an_db_rows_free(&rows);
+  if (!ok) return an_data_fail(b, &e, line), false;
+  if (!has || !average) return has;
+  if (type == AN_DB_INT) *(double *)out = (double)whole / (double)count;
+  else if (type == AN_DB_FLOAT) *(double *)out /= (double)count;
+  else *(an_dec *)out = an_divide_dec(*(an_dec *)out, (an_dec)count * AN_ONE, line);
+  return true;
+}
+
 // ---------- Transactions ----------
 
 static void an_data_undo_seat(void *data) {
@@ -707,6 +1081,8 @@ static void an_data_undo_seat(void *data) {
   if (!s->depth) return;
   if (--s->depth) { s->db->failed = true; return; }
   s->busy = s->writing = true;
+  s->reading = s->changed_all = false;
+  memset(s->changed, 0, sizeof s->changed); // undone
   s->task = NULL;
   an_db_rollback(s->db, &s->error);
   an_data_leave(s);
@@ -744,7 +1120,7 @@ static void an_data_commit(an_database *b, int line) {
 #ifdef AN_TASK_H
   an_data_forget(an_data_undo_seat);
 #endif
-  if (!--s->depth) s->task = NULL;
+  if (!--s->depth) s->task = NULL, an_data_tell(s);
 #ifdef AN_TASK_H
   an_data_next(b);
 #endif
@@ -1443,6 +1819,21 @@ static bool an_data_in_memory(const an_str *url) {
   return false;
 }
 
+#ifdef AN_TASK_H
+// The helper threads are always more than all connections, so that a waiting `begin` cannot keep a `commit` from running.
+static int an_data_most(void) {
+  static int total;
+  an_str *s = an_web_setting("DB_CONNECTIONS");
+  int n = s ? 0 : 4;
+  for (int64_t i = 0; s && i < s->len; i++) n = s->data[i] >= '0' && s->data[i] <= '9' && n < 1000 ? n * 10 + (s->data[i] - '0') : 1000;
+  if (s) an_release(s);
+  if (n < 1 || n > AN_DATA_SEATS) an_stop(0, "The setting DB_CONNECTIONS must be a number from 1 to 32");
+  total += n;
+  if (total + 4 > an_pool_most) an_pool_most = total + 4 < AN_WORKERS ? total + 4 : AN_WORKERS;
+  return n;
+}
+#endif
+
 static void an_database_add(an_database *b) {
   an_database *last = &an_db_main;
   while (last->next) last = last->next;
@@ -1465,7 +1856,7 @@ static void an_database_start(an_database *b, int line, an_str *first, an_str *h
   an_data_login l = an_data_address(what, line, first, host, port, user, password, name, ca);
 #ifdef AN_TASK_H
   an_owner *owner = an_owner_use(NULL);
-  b->most = AN_DATA_SEATS;
+  b->most = an_data_most();
 #endif
   if (!an_data_remember_address(b, l.url, l.password, &e)) {
     snprintf(text, sizeof text, "%s: %.*s", what, (int)(e.message->len > 480 ? 480 : e.message->len), e.message->data);
@@ -1495,7 +1886,7 @@ static void an_data_start(const an_db_table *const *tables, int count, const an_
 #endif
   bool in_memory = an_data_in_memory(url);
 #ifdef AN_TASK_H
-  if (!in_memory) an_db_main.most = AN_DATA_SEATS;
+  if (!in_memory) an_db_main.most = an_data_most();
 #endif
   if (an_data_remember_address(&an_db_main, url, password, &e)) an_data = an_db_open(an_db_main.url, an_db_main.password, &e);
 #ifdef AN_TASK_H

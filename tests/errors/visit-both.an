@@ -1,0 +1,3 @@
+// expect: Use `send` or `json`, not both
+page "/" () allow public { text("a") }
+test "a" { try await visit("/", send: { "a": "b" }, json: 1) }

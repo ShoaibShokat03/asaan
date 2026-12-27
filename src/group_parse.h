@@ -17,7 +17,7 @@ static Route *parse_socket(void) {
   if (!is('(')) expect_token('(', "`(`", help);
   Loc inputs = peek()->loc;
   parse_inputs(fn);
-  if (fn->input_count != 1) fatal_at(fn->input_count ? fn->inputs[1].loc : inputs, "For more than one value, make a class and write: (message: ChatMessage). Visitors then send JSON.", "A socket has one input: the message");
+  if (!fn->input_count) fatal_at(inputs, "Write it like: (message: string). More inputs come once, from the address: (message: string, room: string)", "A socket needs an input for the message");
   if (is(':')) fatal_at(peek()->loc, "Remove the type. Answer with send(...).", "A socket does not give a value back");
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Remove `fails`.", "A socket can always fail. Its connection then ends");
   parse_allow(fn);

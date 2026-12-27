@@ -24,7 +24,7 @@ page "/" () allow public {
     </form>
     """)
 
-  let notes = try await db.all<Note>(sql"select * from notes order by done, id desc limit 100")
+  let notes = try await db.all<Note>(sort: "done", take: 100)
   if notes.length == 0 { text("There are no notes yet. Write the first one!") }
 
   for note in notes {
@@ -42,7 +42,7 @@ page "/" () allow public {
 
 // One note, such as /notes/5.
 page "/notes/{id}" (id: int) allow public {
-  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  let note = try await db.one<Note>(id)
   if note == null { fail PublicError("This note does not exist") }
   heading(note.text)
   text(if note.done { "This is done." } else { "This is not done yet." })
@@ -74,7 +74,7 @@ api POST "/mark/{id}" (id: int) fails allow public {
 }
 
 api POST "/remove/{id}" (id: int) fails allow public {
-  try await db.run(sql"delete from notes where id = {id}")
+  try await db.delete<Note>(id)
   goTo("/")
 }
 

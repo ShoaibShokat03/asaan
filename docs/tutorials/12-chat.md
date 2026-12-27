@@ -17,28 +17,19 @@ socket "/chat" (message: string) allow public {
 }
 
 page "/" () allow public {
+  state all: [string] = []
+  state message = ""
+  let chat = connect("/chat", onMessage: (line) => all.add(line))
+
   heading("Chat")
-  raw(html"""
-<div id="all"></div>
-<form id="new">
-  <input id="text" aria-label="Message" autocomplete="off">
-  <button>Send</button>
-</form>
-<script>
-  const line = new WebSocket(location.origin.replace("http", "ws") + "/chat")
-  line.onmessage = (event) => {
-    const p = document.createElement("p")
-    p.textContent = event.data
-    document.getElementById("all").append(p)
+  for line in all { text(line) }
+  form(onSubmit: () => {
+    chat.send(message)
+    message = ""
+  }) {
+    input("Message", bind: message)
+    button("Send")
   }
-  document.getElementById("new").onsubmit = (event) => {
-    event.preventDefault()
-    const box = document.getElementById("text")
-    line.send(box.value)
-    box.value = ""
-  }
-</script>
-    """)
 }
 ```
 
@@ -47,7 +38,9 @@ Run it with `asaan run chat.an`. Open http://localhost:8080 in **two** windows, 
 - `open` runs when somebody connects. `send` speaks only to this person.
 - `message` runs when a text comes in. `sendAll` speaks to everybody.
 - Never trust what comes in. So the program checks that the text is not empty, and not too long.
-- The part in `<script>` is normal JavaScript. `textContent` shows a message as text. With `innerHTML`, somebody could send code to the others.
+- `connect("/chat", ...)` opens the line from the page. `onMessage` runs for each message, and `all.add(line)` puts it on the screen.
+- `chat.send(message)` sends what was typed. You write no JavaScript.
+- When the line breaks, for example on a phone, the page connects again by itself, and gets what it missed.
 
 ## Step 2: keep the messages
 
@@ -75,34 +68,25 @@ socket "/chat" (message: string) allow public {
 }
 
 page "/" () allow public {
+  let last = try await db.all<Line>(sort: "-id", take: 20)
+  state all: [string] = []
+  state message = ""
+  let chat = connect("/chat", onMessage: (line) => all.add(line))
+
   heading("Chat")
-  let last = try await db.all<Line>(sql"select * from lines order by id desc limit 20")
   for line in last.reverse() { text(line.text) }
-  raw(html"""
-<div id="all"></div>
-<form id="new">
-  <input id="text" aria-label="Message" autocomplete="off">
-  <button>Send</button>
-</form>
-<script>
-  const line = new WebSocket(location.origin.replace("http", "ws") + "/chat")
-  line.onmessage = (event) => {
-    const p = document.createElement("p")
-    p.textContent = event.data
-    document.getElementById("all").append(p)
+  for line in all { text(line) }
+  form(onSubmit: () => {
+    chat.send(message)
+    message = ""
+  }) {
+    input("Message", bind: message)
+    button("Send")
   }
-  document.getElementById("new").onsubmit = (event) => {
-    event.preventDefault()
-    const box = document.getElementById("text")
-    line.send(box.value)
-    box.value = ""
-  }
-</script>
-    """)
 }
 ```
 
-The SQL gives the newest line first. `reverse` turns the list around, so the newest is at the bottom.
+`sort: "-id"` gives the newest line first. `reverse` turns the list around, so the newest is at the bottom.
 
 ## Step 3: who is speaking?
 
@@ -151,7 +135,7 @@ page "/login" () allow public {
 api POST "/signup" (name: string min 1 max 50, email: string email, password: string) fails allow public {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account") }
   let user = try await db.insert<User>(name: name.trim(), email: clean, passwordHash: hash)
   try await auth.signIn(user, goTo: "/")
@@ -159,7 +143,7 @@ api POST "/signup" (name: string min 1 max 50, email: string email, password: st
 
 api POST "/login" (email: string, password: string) fails allow public {
   let clean = email.trim().lower()
-  let user = try await db.one<User>(sql"select * from users where email = {clean}")
+  let user = try await db.one<User>((user) => user.email == clean)
   let right = try await auth.check(password, user?.passwordHash, login: clean)
   if !right || user == null { fail PublicError("Wrong email or password") }
   try await auth.signIn(user, goTo: "/")
@@ -185,30 +169,21 @@ socket "/chat" (message: string) allow user {
 }
 
 page "/" () allow user {
+  let last = try await db.all<Line>(sort: "-id", take: 20)
+  state all: [string] = []
+  state message = ""
+  let chat = connect("/chat", onMessage: (line) => all.add(line))
+
   heading("Chat")
-  let last = try await db.all<Line>(sql"select * from lines order by id desc limit 20")
   for line in last.reverse() { text(line.text) }
-  raw(html"""
-<div id="all"></div>
-<form id="new">
-  <input id="text" aria-label="Message" autocomplete="off">
-  <button>Send</button>
-</form>
-<script>
-  const line = new WebSocket(location.origin.replace("http", "ws") + "/chat")
-  line.onmessage = (event) => {
-    const p = document.createElement("p")
-    p.textContent = event.data
-    document.getElementById("all").append(p)
+  for line in all { text(line) }
+  form(onSubmit: () => {
+    chat.send(message)
+    message = ""
+  }) {
+    input("Message", bind: message)
+    button("Send")
   }
-  document.getElementById("new").onsubmit = (event) => {
-    event.preventDefault()
-    const box = document.getElementById("text")
-    line.send(box.value)
-    box.value = ""
-  }
-</script>
-    """)
   form(to: "/logout") { button("Sign out", kind: "plain") }
 }
 ```
@@ -222,7 +197,8 @@ messages.**
 ## Try it yourself
 
 - Show "Ali has left" to everybody, with `sendAll` in `close`.
-- When the connection breaks, `line.onclose` runs in the browser. Show "Please load the page again" there.
+- Show "Not connected" while `chat.isConnected` is false.
+- Make rooms: `socket "/chat" (message: string, room: string)`, with `join(room)` in `open` and `sendTo(room, message)`. See [Sockets](../guide/sockets.md).
 
 ## What you know now
 
@@ -231,6 +207,7 @@ messages.**
 | `socket "/chat" (message: string)` | an address where the line stays open |
 | `open`, `message`, `close` | somebody comes, speaks, leaves |
 | `send`, `sendAll` | to one person, to everybody |
+| `connect("/chat", ...)` | opens the line from the page |
 
 More is in the guide: [Sockets](../guide/sockets.md).
 

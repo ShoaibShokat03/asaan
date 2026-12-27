@@ -5,7 +5,10 @@
 //    division. So lines that belong together get one look, before anything is stored in an object. Only when it finds
 //    something, each result is looked at in order, for the right line and message.
 // 2. A loop with only such lines looks once for 256 turns. When it finds something, these turns run again, with all looks.
-// 3. `let item = list[i]` does not count the object, when nothing in the rest of the block can take it out of the list.
+// 3. A longer piece, which stores in objects or calls small functions with only `float`, runs quickly and gets one look at its
+//    end. It stores after that. When the look finds something, the piece runs again in the usual way, with all looks. That also
+//    happens when two names are the same object, and one is read after the other was changed.
+// 4. `let item = list[i]` does not count the object, when nothing in the rest of the block can take it out of the list.
 
 // ---------- Lines with float ----------
 
@@ -15,17 +18,32 @@ typedef struct {
   bool shown; // a later result shows it too
 } Look;
 
+#define MOST_LOOKS 64
 static struct {
   bool on, silent; // silent: the loop looks later
-  Look looks[24];
+  bool trial;      // way 3
+  Look looks[MOST_LOOKS];
   int count, made; // made: the look of the last calculation, or -1
-  struct { const char *place, *c, *name; } stores[24];
+  struct { const char *place, *c, *name; const Var *of; } stores[MOST_LOOKS];
   int store_count;
-  struct { const Var *var; int look; } vars[24]; // which look a variable has now
+  struct { const Var *var; int look; } vars[3 * MOST_LOOKS]; // which look a variable has now
   int var_count;
+  struct { const Node *call; int look; } calls[MOST_LOOKS];
+  int call_count;
+  const char *bad; // C: where quick functions add what nobody else would see
 } group;
+static bool quick_calls; // may is_float_work find calls of quick functions?
+static bool is_quick_call(const Node *n, int *count);
 
 static bool looks_later(void) { return group.on; }
+static bool in_trial(void) { return group.trial; }
+
+// The value of a field that is not stored yet, or NULL
+static const char *waiting(const Node *n) {
+  if (n->kind != N_FIELD || n->a->kind != N_NAME) return NULL;
+  for (int i = group.store_count; i--;) if (group.stores[i].of == n->a->var && !strcmp(group.stores[i].name, n->name)) return group.stores[i].c;
+  return NULL;
+}
 
 static bool is_float_name(const Node *n) { return n->kind == N_NAME && n->type->kind == TY_FLOAT && n->var->type->kind == TY_FLOAT && !n->var->window && !n->var->sent; }
 
@@ -44,7 +62,7 @@ static bool is_float_work(const Node *n, int *count) {
     case N_FLOAT: case N_INT: case N_TEMP: return true;
     case N_NAME: return is_float_name(n);
     case N_FIELD: return !n->method && !n->flag && is_object_name(n->a);
-    case N_CALL: return is_whole_float(n);
+    case N_CALL: return is_whole_float(n) || (quick_calls && is_quick_call(n, count));
     case N_NEGATE: return is_float_work(n->a, count);
     case N_BINARY: return strchr("+-*/", n->op < 128 ? n->op : '?') && ++*count && is_float_work(n->a, count) && is_float_work(n->b, count);
     default: return false;
@@ -89,6 +107,7 @@ static void look_later(const char *c, int line, const char *zero) {
   group.made = group.count;
   group.looks[group.count++] = (Look){c, zero, line, false};
 }
+static const Var *group_old; // the variable of the line x += 1
 
 static int *look_of(const Var *var) {
   for (int i = 0; i < group.var_count; i++) if (group.vars[i].var == var) return &group.vars[i].look;
@@ -106,44 +125,158 @@ static void mark_shown(const Node *n, const Var *old) {
   }
   const Var *var = n->kind == N_NAME ? n->var : n->kind == N_TEMP ? old : NULL;
   int look = var ? *look_of(var) : -1;
+  for (int i = 0; n->kind == N_CALL && i < group.call_count; i++) if (group.calls[i].call == n) look = group.calls[i].look;
   if (look >= 0) group.looks[look].shown = true;
 }
 
+// In a trial, also a part of a line has its own look, such as the lower side of a division
+static void shows_parts(const Node *n) { if (group.trial && !group.silent) mark_shown(n, group_old); }
+
 static void float_line(Node *n) {
   Node *place = n->kind == N_SET ? n->b : NULL;
+  group_old = place && place->kind == N_NAME ? place->var : NULL;
   int count = 0;
   is_float_work(n->a, &count);
   bool wait = place && place->kind == N_FIELD;
-  if (reads_stored(n->a) || (wait && reads_stored(place)) || group.count + count > 24 || group.store_count == 24 || group.var_count + count + 4 > 24) end_group();
+  if (group.trial) {} // waiting() knows the values
+  else if (reads_stored(n->a) || (wait && reads_stored(place)) || group.count + count > 24 || group.store_count == 24 || group.var_count + count + 4 > 24) end_group();
   const Var *old = place && place->kind == N_NAME ? place->var : NULL;
   const char *to = wait ? field_place(look(place->a).c, place->a->type->class, place->name) : NULL;
   if (n->kind == N_SET && n->c) {
     const char *before = new_name();
-    EMIT("double %s = %s;\n", before, wait ? to : var_name(old));
+    EMIT("double %s = %s;\n", before, !wait ? var_name(old) : group.trial && waiting(place) ? waiting(place) : to);
     n->c->name = before;
   }
   group.made = -1;
   Value v = value(n->a);
   int made = group.made;
-  if (made >= 0) mark_shown(n->a, old);
+  const Node *top = n->a;
+  while (top->kind == N_NEGATE) top = top->a;
+  if (made >= 0 && !(top->kind == N_CALL && !top->builtin)) mark_shown(n->a, old); // `made` is the look of the call itself
   if (n->a->kind == N_NAME && !group.silent) { // let y = x: the same result under a second name
     made = *look_of(n->a->var);
     if (made >= 0) group.looks[made].shown = false;
   }
   if (wait) {
+    group.stores[group.store_count].of = place->a->var;
     group.stores[group.store_count].place = to;
     group.stores[group.store_count].name = place->name;
     group.stores[group.store_count++].c = v.c;
     return;
   }
-  if (n->kind == N_LET) declare(n->var, v.c);
-  else EMIT("%s = %s;\n", var_name(old), v.c);
+  if (n->kind == N_LET && !group.trial) declare(n->var, v.c);
+  else EMIT("%s = %s;\n", var_name(n->kind == N_LET ? n->var : old), v.c);
   if (!group.silent) *look_of(n->kind == N_LET ? n->var : old) = made;
+}
+
+// The sum of what nobody else shows, in pairs: (a + b) + (c + d). So the processor can add at the same time.
+static void emit_sum(const char **all, int count) {
+  if (count < 2) {
+    EMIT("%s", count ? all[0] : "0.0");
+    return;
+  }
+  EMIT("(");
+  emit_sum(all, count / 2);
+  EMIT(" + ");
+  emit_sum(all + count / 2, count - count / 2);
+  EMIT(")");
+}
+
+static void emit_hidden(void) {
+  const char *all[MOST_LOOKS + 1];
+  int count = 0;
+  for (int i = 0; i < group.count; i++) if (!group.looks[i].shown) all[count++] = group.looks[i].c;
+  if (group.bad) all[count++] = group.bad;
+  emit_sum(all, count);
+}
+
+// Fields that were changed before in the piece, and are read now
+typedef struct { const Node *stored[24], *one[8], *other[8]; int count, pairs; bool again, many; } Changed;
+
+static void find_changed(const Node *n, Changed *all) {
+  for (int i = 0; n->kind == N_FIELD && i < all->count; i++) {
+    if (strcmp(all->stored[i]->name, n->name)) continue;
+    all->again = true;
+    const Node *one = all->stored[i]->a, *other = n->a;
+    bool known = one->var == other->var;
+    for (int k = 0; k < all->pairs; k++) known |= all->one[k]->var == one->var && all->other[k]->var == other->var;
+    if (known) continue;
+    if (all->pairs == 8) all->many = true;
+    else all->one[all->pairs] = one, all->other[all->pairs++] = other;
+  }
+  if (n->kind == N_NEGATE || n->kind == N_BINARY) find_changed(n->a, all);
+  if (n->kind == N_BINARY) find_changed(n->b, all);
+  for (int i = 0; n->kind == N_CALL && i < n->arg_count; i++) find_changed(n->args[i].value, all);
+}
+
+static bool calls_quick(const Node *n) {
+  if (n->kind == N_NEGATE) return calls_quick(n->a);
+  return (n->kind == N_CALL && !n->builtin) || (n->kind == N_BINARY && (calls_quick(n->a) || calls_quick(n->b)));
+}
+
+// Way 3. Gives how many lines it wrote, and 0 when the piece is short or needs no trial.
+static int trial(Node *n, int from) {
+  enum { MOST_LINES = 24, MOST_WORK = 40 };
+  Changed all = {0};
+  int end = from, count = 0;
+  bool calls = false;
+  quick_calls = true;
+  for (int work; end < n->item_count && end - from < MOST_LINES; end++, count += work) {
+    Node *line = n->items[end];
+    if (work = 0, !is_float_line(line, &work) || count + work > MOST_WORK) break;
+    calls |= calls_quick(line->a);
+    bool field = line->kind == N_SET && line->b->kind == N_FIELD;
+    find_changed(line->a, &all);
+    if (field && line->c) find_changed(line->b, &all);
+    if (field) all.stored[all.count++] = line->b;
+  }
+  quick_calls = false;
+  if ((!calls && !all.again) || all.many || count < 3) return 0;
+  memset(&group, 0, sizeof group);
+  for (int i = from; i < end; i++) if (n->items[i]->kind == N_LET) EMIT("double %s;\n", var_name(n->items[i]->var));
+  EMIT("{\n");
+  const Var *saved[MOST_LINES];
+  const char *old[MOST_LINES];
+  int saved_count = 0;
+  for (int i = from; i < end; i++) {
+    const Node *line = n->items[i];
+    if (line->kind != N_SET || line->b->kind != N_NAME) continue;
+    bool known = false;
+    for (int k = 0; k < saved_count; k++) known |= saved[k] == line->b->var;
+    for (int k = from; k < i; k++) known |= n->items[k]->kind == N_LET && n->items[k]->var == line->b->var;
+    if (known) continue;
+    saved[saved_count] = line->b->var;
+    EMIT("double %s = %s;\n", old[saved_count++] = new_name(), var_name(line->b->var));
+  }
+  const char *fine = new_name();
+  EMIT("bool %s = false;\n", fine);
+  if (all.pairs) EMIT("if (");
+  for (int i = 0; i < all.pairs; i++) EMIT("%s%s != %s", i ? " && " : "", look((Node *)all.one[i]).c, look((Node *)all.other[i]).c);
+  EMIT(all.pairs ? ") {\n" : "{\n");
+  if (calls) EMIT("double %s = -0.0;\n", group.bad = new_name());
+  group.on = group.trial = true;
+  for (int i = from; i < end; i++) float_line(n->items[i]);
+  EMIT("%s = !AN_NOT_REAL(", fine);
+  emit_hidden();
+  EMIT(");\nif (%s) {\n", fine);
+  for (int i = 0; i < group.store_count; i++) EMIT("%s = %s;\n", group.stores[i].place, group.stores[i].c);
+  EMIT("}\n}\nif (__builtin_expect(!%s, 0)) {\n", fine);
+  for (int i = 0; i < saved_count; i++) EMIT("%s = %s;\n", var_name(saved[i]), old[i]);
+  memset(&group, 0, sizeof group);
+  for (int i = from; i < end; i++) {
+    Node *line = n->items[i];
+    if (line->kind == N_LET) EMIT("%s = %s;\n", var_name(line->var), value(line->a).c);
+    else statement(line);
+  }
+  EMIT("}\n}\n");
+  return end - from;
 }
 
 // Writes the lines with float that start here. Gives how many, and 0 when a group makes no sense.
 static int float_lines(Node *n, int from) {
   if (group.on || !may_group()) return 0;
+  int tried = trial(n, from);
+  if (tried) return tried;
   int count = 0, end = from;
   while (end < n->item_count && is_float_line(n->items[end], &(int){0})) is_float_line(n->items[end++], &count);
   if (end - from < 2 || count < 2) return 0;
@@ -235,6 +368,139 @@ static void float_loop(Node *body, int id, const char *each, const Var **vars, i
   EMIT("for (;; i%d++) {\n%s", id, each);
   block(body);
   EMIT("if (i%d == stop%d) break;\n}\n}\nif (i%d == end%d) break;\ni%d++;\n}\n", id, id, id, id, id);
+}
+
+// ---------- Quick functions ----------
+
+// A quick function only calculates with `float`: fn root(x: float): float { }. Besides the usual one it gets a second one
+// without looks, for way 3. That one adds to `*bad` what its result does not show. It starts as -0.0, because gcc leaves
+// out x + -0.0, but not x + 0.0.
+
+static bool is_made_in(const Var *var, const Node *body, int before) {
+  for (int i = 0; i < before; i++) if (body->items[i]->kind == N_LET && body->items[i]->var == var) return true;
+  return false;
+}
+
+static bool quick_loop(const Node *n, const Var **vars, int *count, int64_t *turns) {
+  if (n->kind != N_FOR || n->op != FOR_RANGE || n->by || n->a->kind != N_INT || n->b->kind != N_INT) return false;
+  if (n->a->name[strspn(n->a->name, "0123456789")] || n->b->name[strspn(n->b->name, "0123456789")]) return false;
+  *turns = strtoll(n->b->name, NULL, 10) - strtoll(n->a->name, NULL, 10) + 1;
+  return strlen(n->a->name) < 9 && strlen(n->b->name) < 9 && *turns > 0 && *turns <= 256 && (*count = float_loop_vars(n->c, vars)) > 0;
+}
+
+static bool is_quick(Fn *fn) {
+  if (fn->quick) return fn->quick > 0;
+  fn->quick = -1; // also when it calls itself
+  if (!fn->body || !fn->name || fn->library || fn->is_async || fn->has_yield || fn->fails || fn->is_page || fn->is_api || fn->is_view || fn->is_server || fn->is_short || fn->is_local || fn->is_socket || fn->is_test || fn->class || fn->queue || fn->capture_count) return false;
+  if (fn->result->kind != TY_FLOAT || fn->input_count > 8 || fn->body->item_count > 16 || fn->body->item_count < 1) return false;
+  for (int i = 0; i < fn->input_count; i++) if (fn->inputs[i].type->kind != TY_FLOAT || fn->inputs[i].var->window || fn->inputs[i].var->sent) return false;
+  const Node *body = fn->body;
+  int work = 0, last = body->item_count - 1;
+  bool good = true, before = quick_calls;
+  quick_calls = true;
+  for (int i = 0; good && i < last; i++) {
+    const Node *line = body->items[i];
+    const Var *vars[FLOAT_VARS];
+    int count = 0;
+    int64_t turns;
+    quick_calls = false;
+    bool is_loop = quick_loop(line, vars, &count, &turns);
+    quick_calls = true;
+    if (is_loop) {
+      work += count;
+      for (int k = 0; k < count; k++) good &= is_made_in(vars[k], body, i);
+    } else good = is_float_line(line, &work) && (line->kind == N_LET || (line->b->kind == N_NAME && is_made_in(line->b->var, body, i)));
+  }
+  good = good && body->items[last]->kind == N_RETURN && body->items[last]->a && is_float_work(body->items[last]->a, &work) && work + fn->input_count <= 40;
+  quick_calls = before;
+  return good && (fn->quick = 1);
+}
+
+static bool is_quick_call(const Node *n, int *count) {
+  if (n->builtin || n->a || !n->fn || n->arg_count != n->fn->input_count || !is_quick(n->fn)) return false;
+  for (int i = 0; i < n->arg_count; i++) if (!n->args[i].value || n->args[i].is_packed || !is_float_work(n->args[i].value, count)) return false;
+  return *count += 2, true;
+}
+
+static Value quick_call(const Node *n) {
+  const char *inputs[8] = {0};
+  for (int i = 0; i < n->arg_count; i++) {
+    group.made = -1;
+    inputs[n->args[i].input] = value(n->args[i].value).c;
+    if (group.made >= 0) group.looks[group.made].shown = true; // the function looks at what it gets
+    mark_shown(n->args[i].value, NULL);
+  }
+  const char *name = new_name();
+  EMIT("double %s = q%s(", name, own_name(n->fn));
+  for (int i = 0; i < n->arg_count; i++) EMIT("%s, ", inputs[i]);
+  EMIT("&%s);\n", group.bad);
+  look_later(name, 0, "0");
+  group.calls[group.call_count].call = n;
+  group.calls[group.call_count++].look = group.made;
+  return (Value){name, PLAIN};
+}
+
+static void quick_start(const Fn *fn) {
+  EMIT("static inline double q%s(", own_name(fn));
+  for (int i = 0; i < fn->input_count; i++) EMIT("double %s, ", var_name(fn->inputs[i].var));
+  EMIT("double *bad)");
+}
+
+static void quick_function(const Fn *fn) {
+  start_code(fn, fn->result);
+  EMIT("\n");
+  quick_start(fn);
+  EMIT(" {\ndouble more = -0.0;\n");
+  memset(&group, 0, sizeof group);
+  group.on = group.trial = true;
+  group.bad = "more";
+  for (int i = 0; i < fn->input_count; i++) {
+    look_later(var_name(fn->inputs[i].var), 0, "0");
+    *look_of(fn->inputs[i].var) = group.made;
+  }
+  const Node *body = fn->body;
+  int last = body->item_count - 1;
+  for (int i = 0; i < last; i++) {
+    Node *line = body->items[i];
+    const Var *vars[FLOAT_VARS];
+    int count, id;
+    int64_t turns;
+    if (line->kind != N_FOR) {
+      if (line->kind == N_LET) EMIT("double %s;\n", var_name(line->var));
+      float_line(line);
+      continue;
+    }
+    quick_loop(line, vars, &count, &turns);
+    id = next_id++;
+    if (turns <= 16) EMIT("#pragma GCC unroll 16\n");
+    EMIT("for (int64_t i%d = %s; i%d <= %s; i%d++) {\nint64_t %s = i%d;\n(void)%s;\n", id, line->a->name, id, line->b->name, id, var_name(line->var), id, var_name(line->var));
+    group.silent = true;
+    block(line->c);
+    group.silent = false;
+    EMIT("}\n");
+    if (count == 1) mark_shown(&(Node){.kind = N_NAME, .var = (Var *)vars[0]}, NULL); // its last value shows the one from before
+    for (int k = 0; k < count; k++) {
+      const char *now = new_name();
+      EMIT("double %s = %s;\n", now, var_name(vars[k]));
+      look_later(now, 0, "0");
+      *look_of(vars[k]) = group.made;
+    }
+  }
+  group.made = -1;
+  const Node *result = body->items[last]->a;
+  Value v = value((Node *)result);
+  if (group.made >= 0) group.looks[group.made].shown = true; // the caller looks at the result
+  mark_shown(result, NULL);
+  EMIT("*bad += ");
+  emit_hidden();
+  EMIT(";\nreturn %s;\n}\n", v.c);
+  memset(&group, 0, sizeof group);
+}
+
+static void quick_functions(const Program *p) {
+  if (is_debug) return;
+  for (int i = 0; i < p->fn_count; i++) if (is_quick(p->fns[i])) quick_start(p->fns[i]), EMIT(";\n");
+  for (int i = 0; i < p->fn_count; i++) if (is_quick(p->fns[i])) quick_function(p->fns[i]);
 }
 
 // ---------- Code that takes nothing away ----------

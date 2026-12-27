@@ -18,6 +18,7 @@ typedef struct an_cache_item {
   struct an_cache_item *newer, *older;  // only when it has a value
   const an_type *type;
   an_task *loader;                      // this task is making the value now. NULL: it is there
+  int64_t state;                        // of the tables of the database, for `keep`. 0: not used
   bool forget;                          // cache.remove or cache.clear was called while it was being made
   int64_t until, size;
   int minutes;
@@ -247,8 +248,9 @@ static void an_cache_give_up(void *data) {
 typedef struct { an_cache_item *item; an_end *end; } an_cache_load; // between an_cache_find and an_cache_loaded
 
 // True: `out` is filled. False: the caller must make the value now, and then call an_cache_loaded with `load`.
-static bool an_cache_find(const an_type *t, const an_str *key, int64_t minutes, void *out, void **load, int line) {
-  if (minutes < 1 || minutes > 525600) an_stop(line, "`minutes` must be from 1 to 525600 (one year)");
+// `state`: what is older than this is not used. For `keep`, an answer that is only old by time is given while one visitor makes a new one.
+static bool an_cache_find_at(const an_type *t, const an_str *key, int64_t minutes, int64_t state, void *out, void **load, int line) {
+  if (minutes < 1 || minutes > 525600) an_stop(line, state ? "`keep` must be from 1 to 525600 minutes (one year)" : "`minutes` must be from 1 to 525600 (one year)");
   uint64_t hash = an_cache_hash(key);
   for (an_cache_item *i; (i = an_cache_at(key, hash));) {
     if (!an_cache_same_type(i->type, t)) {
@@ -256,11 +258,21 @@ static bool an_cache_find(const an_type *t, const an_str *key, int64_t minutes, 
       snprintf(b, sizeof b, "The cache already has this key for a value of another type: `%.60s` and `%.60s`. Use another key", i->type->name, t->name);
       an_stop(line, b);
     }
+    an_cache_item *old = i->loader && state ? i->next : NULL;
+    while (old && (old->loader || old->hash != hash || old->key_len != key->len || memcmp(old->key, key->data, (size_t)key->len))) old = old->next;
+    if (old && old->state == state) {
+      const char *from = old->data;
+      an_cache_read(&from, t, out);
+      return true;
+    }
     if (i->loader) {
       for (an_task *task = an_task_now; task; task = task->parent)
         if (task == i->loader) an_stop(line, "This value needs itself: `cache.get` is called with the same key while it is being made");
       an_cache_wait_for(i);
+    } else if (i->state < state) {
+      an_cache_drop(i);
     } else if (i->until <= an_net_ms()) {
+      if (state) break; // the others still get it, until an_cache_loaded
       an_cache_drop(i);
     } else {
       const char *from = i->data;
@@ -273,7 +285,7 @@ static bool an_cache_find(const an_type *t, const an_str *key, int64_t minutes, 
   an_cache_item *i = malloc(sizeof *i + (size_t)key->len);
   an_owner_use(owner);
   if (!l || !i) free(i), free(l), an_no_memory();
-  *i = (an_cache_item){.type = t, .loader = an_task_now, .minutes = (int)minutes, .hash = hash, .key_len = key->len, .next = an_cache.places[hash % AN_CACHE_PLACES]};
+  *i = (an_cache_item){.type = t, .loader = an_task_now, .state = state, .minutes = (int)minutes, .hash = hash, .key_len = key->len, .next = an_cache.places[hash % AN_CACHE_PLACES]};
   memcpy(i->key, key->data, (size_t)key->len);
   an_cache.places[hash % AN_CACHE_PLACES] = i;
   l->item = i;
@@ -282,6 +294,8 @@ static bool an_cache_find(const an_type *t, const an_str *key, int64_t minutes, 
   *load = l;
   return false;
 }
+
+static bool an_cache_find(const an_type *t, const an_str *key, int64_t minutes, void *out, void **load, int line) { return an_cache_find_at(t, key, minutes, 0, out, load, line); }
 
 static void an_cache_loaded(void *load, const an_type *t, const void *value, int line) {
   an_cache_load *l = load;
@@ -308,6 +322,10 @@ static void an_cache_loaded(void *load, const an_type *t, const void *value, int
   free(l);
   i->until = an_net_ms() + (int64_t)i->minutes * 60000;
   i->loader = NULL;
+  for (an_cache_item *old = i->next, *next; i->state && old; old = next) { // the one before it
+    next = old->next;
+    if (!old->loader && old->hash == i->hash && old->key_len == i->key_len && !memcmp(old->key, i->key, (size_t)i->key_len)) an_cache_drop(old);
+  }
   i->older = an_cache.newest;
   if (i->older) i->older->newer = i; else an_cache.oldest = i;
   an_cache.newest = i;
@@ -327,6 +345,104 @@ static void an_cache_clear_here(void) {
   for (int k = 0; k < AN_CACHE_PLACES; k++)
     for (an_cache_item *i = an_cache.places[k]; i; i = i->next) i->forget = true;
 }
+
+#ifdef AN_STORE_H
+// ---------- keep: db.all<Product>(keep: 10) ----------
+// The rows of each command are kept, under its SQL with all values. So users never get the rows of each other.
+
+static void an_keep_text(an_bytes *b, const char *data, int64_t len) { an_grow_add(b, &len, sizeof len), an_grow_add(b, data, len); }
+static void an_keep_value(an_bytes *b, const an_db_value *v) {
+  int type = (int)v->type;
+  an_grow_add(b, &type, sizeof type);
+  switch (v->type) {
+    case AN_DB_BOOL: an_grow_add(b, &v->b, sizeof v->b); break;
+    case AN_DB_INT: an_grow_add(b, &v->i, sizeof v->i); break;
+    case AN_DB_FLOAT: an_grow_add(b, &v->f, sizeof v->f); break;
+    case AN_DB_DECIMAL: an_grow_add(b, &v->d, sizeof v->d); break;
+    case AN_DB_TEXT: case AN_DB_BYTES: an_keep_text(b, v->s->data, v->s->len); break;
+    default: break;
+  }
+}
+static an_str *an_keep_finish(an_bytes *b) {
+  an_str *s = an_new_text(b->len);
+  memcpy(s->data, b->data, (size_t)b->len);
+  an_grow_free(b);
+  return s;
+}
+
+static an_db_value an_keep_read(const char **from) {
+  an_db_value v = {0};
+  int type;
+  int64_t len;
+  an_cache_take(from, &type, sizeof type);
+  v.type = (an_db_type)type;
+  switch (v.type) {
+    case AN_DB_BOOL: an_cache_take(from, &v.b, sizeof v.b); break;
+    case AN_DB_INT: an_cache_take(from, &v.i, sizeof v.i); break;
+    case AN_DB_FLOAT: an_cache_take(from, &v.f, sizeof v.f); break;
+    case AN_DB_DECIMAL: an_cache_take(from, &v.d, sizeof v.d); break;
+    case AN_DB_TEXT: case AN_DB_BYTES:
+      an_cache_take(from, &len, sizeof len);
+      v.s = an_db_own(*from, len);
+      *from += len;
+      break;
+    default: break;
+  }
+  return v;
+}
+
+static bool an_keep_rows(an_data_sql *s, const an_query *q, an_db_rows *rows, int64_t max_rows, an_db_error *e) {
+  static const an_type text_type = {.kind = AN_TEXT, .name = "string", .size = sizeof(an_str *)};
+  an_database *base = an_data_base(s);
+  an_bytes b = {0};
+  int64_t state = 1 + __atomic_load_n(&an_data_versions[AN_DATA_TABLES], __ATOMIC_SEQ_CST);
+  for (int i = 0; s->tables && s->tables[i]; i++) state += __atomic_load_n(&an_data_versions[an_data_place(base, s->tables[i], strlen(s->tables[i]))], __ATOMIC_SEQ_CST);
+  an_grow_add(&b, "\1db", 3); // no key of cache.get starts like this
+  an_keep_text(&b, base->name ? base->name : "", base->name ? (int64_t)strlen(base->name) : 0);
+  an_grow_add(&b, &max_rows, sizeof max_rows);
+  for (int i = 0; i <= q->count; i++) {
+    an_keep_text(&b, q->pieces[i]->data, q->pieces[i]->len);
+    if (i < q->count) an_keep_value(&b, &q->values[i]);
+  }
+  an_str *key = an_keep_finish(&b), *text = NULL;
+  void *load;
+  bool found = an_cache_find_at(&text_type, key, s->keep, state, &text, &load, s->line);
+  an_release(key);
+  if (found) {
+    const char *from = text->data;
+    int columns;
+    int64_t used;
+    *rows = (an_db_rows){.max_rows = max_rows};
+    an_cache_take(&from, &columns, sizeof columns);
+    an_cache_take(&from, &rows->count, sizeof rows->count);
+    an_cache_take(&from, &used, sizeof used);
+    an_db_set_columns(rows, columns);
+    for (int i = 0; i < columns; i++) rows->names[i] = an_keep_read(&from).s;
+    rows->cells = an_db_zeroed(used, sizeof *rows->cells);
+    rows->room = used;
+    for (; rows->used < used; rows->used++) rows->cells[rows->used] = an_keep_read(&from);
+    an_release(text);
+    return true;
+  }
+  bool ok = an_data_command(base, q, rows, max_rows, NULL, e);
+  if (!ok || rows->bytes > AN_CACHE_ONE / 4) {
+    an_cache_load *l = load;
+    an_end_done(l->end, true);
+    free(l);
+    return ok;
+  }
+  an_grow_add(&b, &rows->columns, sizeof rows->columns);
+  an_grow_add(&b, &rows->count, sizeof rows->count);
+  an_grow_add(&b, &rows->used, sizeof rows->used);
+  for (int i = 0; i < rows->columns; i++) an_keep_value(&b, &(an_db_value){.type = AN_DB_TEXT, .s = rows->names[i]});
+  for (int64_t i = 0; i < rows->used; i++) an_keep_value(&b, &rows->cells[i]);
+  text = an_keep_finish(&b);
+  an_cache_loaded(load, &text_type, &text, s->line);
+  an_release(text);
+  return true;
+}
+__attribute__((constructor)) static void an_keep_listen(void) { an_data_kept = an_keep_rows; }
+#endif
 
 // With app.cores(), each copy of the website has its own cache. But what is removed is removed in all of them.
 #ifdef AN_CORES_H

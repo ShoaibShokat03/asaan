@@ -4,5 +4,7 @@ dist/
 *.db-shm
 *.db-wal
 settings.json
+app.log
+app.log.old
 /*.pdf
 release-key.xml

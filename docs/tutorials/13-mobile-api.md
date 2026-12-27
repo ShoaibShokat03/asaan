@@ -26,7 +26,7 @@ table users of User {
 api POST "/api/signup" (name: string min 1 max 50, email: string email, password: string): User fails allow public limit 10 per hour {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account", field: "email") }
   return try await db.insert<User>(name: name.trim(), email: clean, passwordHash: hash)
 }
@@ -60,7 +60,7 @@ table users of User {
 api POST "/api/signup" (name: string min 1 max 50, email: string email, password: string): User fails allow public limit 10 per hour {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account", field: "email") }
   return try await db.insert<User>(name: name.trim(), email: clean, passwordHash: hash)
 }
@@ -124,7 +124,7 @@ table notes of Note {
 api POST "/api/signup" (name: string min 1 max 50, email: string email, password: string): User fails allow public limit 10 per hour {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account", field: "email") }
   return try await db.insert<User>(name: name.trim(), email: clean, passwordHash: hash)
 }

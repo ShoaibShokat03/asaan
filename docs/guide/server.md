@@ -137,8 +137,15 @@ All these values are text. For numbers, dates and rules, inputs are safer and sh
 | `visitor.header("User-Agent")` | a header, or `null` |
 | `visitor.language()` | the first language of the browser, such as `ur-PK`, or `null` |
 | `visitor.host()` | the name of the website that was opened, such as `shop.pk` |
+| `visitor.isPhone()` | is it a phone? |
+| `visitor.browser()` | such as `Chrome`, `Edge`, `Firefox` or `Safari`, or `null` |
+| `visitor.system()` | such as `Windows`, `Android`, `iOS`, `macOS` or `Linux`, or `null` |
+| `visitor.cameFrom()` | the page with the link that was followed, or `null`. Many browsers send only the website, or nothing |
 | `visitor.isSecure()` | did it come over `https`? |
 | `visitor.isAiAgent()` | is it a known AI program, such as ChatGPT or Claude? Programs say this themselves, so never use it to protect something |
+
+`isPhone`, `browser`, `system` and `cameFrom` are what the browser says about itself. That can be missing or wrong, so use them to count or to show something, and never to
+protect something.
 
 ## The server and the database
 

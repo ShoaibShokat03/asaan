@@ -1,7 +1,5 @@
-// expect: needs one `auto` field
+// expect: Add to the class `Note`: id: int
 class Note {
-  id: int
   text: string
-  price: decimal? = null
 }
-table notes of Note { text: max 5 }
+table notes of Note { }

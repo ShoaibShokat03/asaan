@@ -181,8 +181,11 @@ static void check_owner(const Node *n, const Node *sql, const Table *condition) 
 static Node *own_rows(Node *n) {
   const Table *t = n->table;
   const Fn *fn = outer_fn();
-  for (int k = 0; t && !is_free_code() && k < t->field_count; k++) {
-    if (!t->fields[k].is_owner) continue;
+  bool reads = (n->op == DB_ALL || n->op == DB_ONE) && n->declared && n->declared->kind == TY_CLASS;
+  bool own = false;
+  for (int k = 0; t && k < t->field_count; k++) own |= t->fields[k].is_owner;
+  if (!own) t = reads ? owned_inside(n->declared->class) : NULL; // the rows inside the rows
+  if (t && !is_free_code()) {
     if (!fn->user_var) {
       error_at(n->loc, "Use it inside `allow user`, or write the owner yourself: sql\"... = {user.id}\". If everyone may use these rows, add: anyUser: true", "Every row of `%s` belongs to one user, but this uses the rows of everyone", t->name);
       return NULL;

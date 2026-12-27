@@ -177,7 +177,7 @@ table items of Item {
 }
 
 server fn getItems(): [Item] fails allow public {
-  return try await db.all<Item>(sql"select * from items order by done, id")
+  return try await db.all<Item>(sort: "done")
 }
 
 server fn addItem(name: string) fails allow public {
@@ -188,11 +188,11 @@ server fn addItem(name: string) fails allow public {
 }
 
 server fn setDone(id: int, done: bool) fails allow public {
-  try await db.run(sql"update items set done = {done} where id = {id}")
+  try await db.update<Item>(id, done: done)
 }
 
 server fn removeItem(id: int) fails allow public {
-  try await db.run(sql"delete from items where id = {id}")
+  try await db.delete<Item>(id)
 }
 
 view ItemRow(item: Item, onDone: fn(), onRemove: fn()) {

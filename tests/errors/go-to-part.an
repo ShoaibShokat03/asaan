@@ -1,0 +1,3 @@
+// expect: `id` is a part of the address of this page
+page "/p/{id}" (id: int) allow public { text("{id}") }
+api POST "/a" () allow public { goTo("/p/3", id: 2) }

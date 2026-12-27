@@ -1,0 +1,3 @@
+// expect: `item` is only there once, so most visits do not have it
+class Item { id: int }
+page "/shop" (flash item: Item) allow public { text("{item.id}") }

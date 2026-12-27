@@ -1,4 +1,17 @@
-# A page that opens without internet
+# On a phone, and without internet
+
+## Install the website on a phone
+
+People can keep your website on their phone like an app, with its own picture and without the bar of the browser. Put a square picture, best 512 x 512, in the folder `public`:
+
+```js
+app.start(name: "My shop", install: "icon.png")
+```
+
+On Android, Chrome then offers to install it. On an iPhone, people choose **Share** and then **Add to Home Screen**. It needs [`https`](online.md). For an iPhone, the picture must be a `.png`.
+This is still your website, not an app from a store.
+
+## A page that opens without internet
 
 On a train or in the mountains, the internet can be gone. Choose the pages that must open anyway:
 

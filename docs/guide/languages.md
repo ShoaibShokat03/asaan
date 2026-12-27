@@ -39,6 +39,7 @@ api POST "/urdu" () allow public {
 
 ## Good to know
 
+- `asaan check site.an` tells you which texts have no translation yet.
 - Only texts with `t` are changed. Names and notes from the database stay as they are.
 - For a page in only one language, `language("ur")` is enough. See [Design](design.md#urdu-arabic-and-other-languages).
 - Let somebody who speaks the language read it before you put it online.

@@ -334,7 +334,7 @@ typedef struct an_web_listener {
 } an_web_listener;
 static an_web_listener *an_web_listeners;
 static int an_web_listener_count;
-#define AN_WEB_MOST_LISTENERS 800 // the server has 1000 connections, and others need some too
+static int an_web_most_listeners = 800; // the server has 1000 connections, and others need some too. See MAX_CONNECTIONS
 #define AN_WEB_MOST_WAITING 200
 
 static void an_server_listen(const an_str *room, int line) {
@@ -401,7 +401,7 @@ static void an_web_answer_live(an_web_call *c) {
   int same = 0;
   for (an_web_listener *l = an_web_listeners; l; l = l->next) same += !strcmp(l->address, c->address);
   an_owner *visit = NULL;
-  bool full = an_web_listener_count >= AN_WEB_MOST_LISTENERS || same >= 50;
+  bool full = an_web_listener_count >= an_web_most_listeners || same >= 50;
   if (!full) visit = an_owner_use(NULL); // other visits put their messages in it
   an_web_listener *l = full ? NULL : calloc(1, sizeof *l + (size_t)c->room->len + 1);
   if (!full) an_owner_use(visit);

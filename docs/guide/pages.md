@@ -236,7 +236,7 @@ See [Live screens](live-screens.md).
 Write this line once, outside the pages:
 
 ```js website check
-app.spa()
+app.start(spa: true)
 
 layout(content: html) {
   menu("App-1") {
@@ -261,11 +261,15 @@ Now a link changes only what is on the screen. The browser does not load the who
 
 - The address, the back button and the title keep working. Every page also opens by its own address, so Google can find it.
 - Only the parts that are different change. A menu, a picture or a video that is the same on both pages stays as it is. An open phone menu or dialog closes.
+- A page that was seen opens again at once. Asaan asks the server at the same time, and when something is new there, the page changes. This is only for pages that are the same for
+  everybody: a page with a login or a `state` comes from the server each time. After a call of a `server fn`, nothing is kept.
 - What the visitor typed in the page goes away. In the [`layout`](layout.md) around the pages it stays, such as in a search box.
 - A value for more than one page: [state for the whole website](live-screens.md#state-for-the-whole-website).
 - What is the same on all pages goes in the [`layout`](layout.md), so you write it once.
 - These still load the whole page: links to other websites and to files, links with `target`, a form with `to:`, and pages that add their own JavaScript with `script`.
-- `app.singlePage()` is the same as `app.spa()`. More settings: [`app`](settings.md#the-settings-in-your-code-app).
+- A `<script>` in your `layout` also loads the whole page each time. Write `<script data-once>` when it must run only once. It can listen to `an-show`, which comes after each new
+  page: `document.addEventListener("an-show", show)`.
+- `app.spa()` is a short way to write `app.start(spa: true)`. More settings: [`app`](settings.md#the-settings-in-your-code-app).
 - Without this line, only pages with a `state` or an event do this.
 
 ## Common mistakes

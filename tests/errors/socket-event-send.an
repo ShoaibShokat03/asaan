@@ -1,0 +1,8 @@
+// expect: only works on the server
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+page "/" () allow public {
+  state all: [string] = []
+  button("x", onClick: () => sendTo("a", "b"))
+  p("{all.length}")
+}
+

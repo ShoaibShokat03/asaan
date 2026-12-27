@@ -21,7 +21,7 @@ table notes of Note {
 
 page "/" () allow public {
   heading("My notes")
-  let notes = try await db.all<Note>(sql"select * from notes order by id desc")
+  let notes = try await db.all<Note>(sort: "-id")
   if notes.length == 0 { text("No notes yet.") }
   for note in notes { text(note.text) }
 }
@@ -40,8 +40,7 @@ In your folder there is now a file `app.db`. This is the database.
 
 - `class Note` says what a note is.
 - `table notes of Note` says that notes are saved, in a table with the name `notes`. `id: auto` gives each note its own number.
-- `db.all<Note>(...)` asks for a list of notes. The text after `sql` is SQL, the language of databases: take everything from `notes`, and put the newest
-  first.
+- `db.all<Note>(...)` asks for a list of notes. `sort: "-id"` puts the newest first: the `-` means from big to small.
 - `try await`: the database takes time, and it can fail.
 
 ## Step 2: a form
@@ -67,7 +66,7 @@ page "/" () allow public {
       <button>Add</button>
     </form>
     """)
-  let notes = try await db.all<Note>(sql"select * from notes order by id desc")
+  let notes = try await db.all<Note>(sort: "-id")
   if notes.length == 0 { text("No notes yet.") }
   for note in notes { text(note.text) }
 }
@@ -133,7 +132,7 @@ page "/" () allow public {
       <button>Add</button>
     </form>
     """)
-  let notes = try await db.all<Note>(sql"select * from notes order by done, id desc")
+  let notes = try await db.all<Note>(sort: "done")
   if notes.length == 0 { text("No notes yet.") }
   for note in notes {
     if note.done {
@@ -159,12 +158,12 @@ api POST "/add" (text: string) fails allow public {
 }
 
 api POST "/done/{id}" (id: int) fails allow public {
-  try await db.run(sql"update notes set done = {true} where id = {id}")
+  try await db.update<Note>(id, done: true)
   goTo("/")
 }
 
 api POST "/delete/{id}" (id: int) fails allow public {
-  try await db.run(sql"delete from notes where id = {id}")
+  try await db.delete<Note>(id)
   goTo("/")
 }
 ```
@@ -189,8 +188,8 @@ POST /delete/1
 ```
 
 - Each button is a small form, with the number of the note in its address.
-- `{id}` stands in the SQL **without quotes**. Asaan sends the value apart from the command, so it can never do harm.
-- Never forget the `where`. Without it, `delete from notes` removes all notes.
+- `db.update<Note>(id, done: true)` changes one note, and `db.delete<Note>(id)` removes one.
+- Asaan writes the SQL, the language of databases, for you. What a visitor types can never do harm there. You can also [write SQL yourself](../guide/database.md#sql-in-short).
 
 ## Step 4: a search and a page for each note
 
@@ -219,8 +218,7 @@ page "/" (search: string = "") allow public {
     </form>
     """)
 
-  let like = "%{search}%"
-  let notes = try await db.all<Note>(sql"select * from notes where text like {like} order by done, id desc limit 100")
+  let notes = try await db.all<Note>(search: search, in: ["text"], sort: "done", take: 100)
   if notes.length == 0 { text("No notes here.") }
   for note in notes {
     link(if note.done { "{note.text} (done)" } else { note.text }, to: "/notes/{note.id}")
@@ -228,7 +226,7 @@ page "/" (search: string = "") allow public {
 }
 
 page "/notes/{id}" (id: int) allow public {
-  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  let note = try await db.one<Note>(id)
   if note == null { fail PublicError("This note does not exist") }
   heading(note.text)
   if note.done {
@@ -248,20 +246,20 @@ api POST "/add" (text: string) fails allow public {
 }
 
 api POST "/done/{id}" (id: int) fails allow public {
-  try await db.run(sql"update notes set done = {true} where id = {id}")
+  try await db.update<Note>(id, done: true)
   goTo("/")
 }
 
 api POST "/delete/{id}" (id: int) fails allow public {
-  try await db.run(sql"delete from notes where id = {id}")
+  try await db.delete<Note>(id)
   goTo("/")
 }
 
 test "notes are saved" {
   let note = try await db.insert<Note>(text: "Buy milk")
   expect(!note.done)
-  try await db.run(sql"update notes set done = {true} where id = {note.id}")
-  let again = try await db.one<Note>(sql"select * from notes where id = {note.id}")
+  try await db.update<Note>(note.id, done: true)
+  let again = try await db.one<Note>(note.id)
   expect(again != null && again.done)
 }
 ```
@@ -292,7 +290,7 @@ This note does not exist
 ```
 
 - `db.one` gives one note, or `null`. The program must check it.
-- `like` searches a part of the text. The `%` means "anything", and belongs in the value.
+- `search: search, in: ["text"]` finds notes with these letters in the text. When nothing was typed, it finds all.
 - The test uses its own empty database, so it never touches your notes: `asaan test notes.an`.
 
 ```tests

@@ -1,0 +1,9 @@
+// expect: cannot be used while the page is made
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+page "/" () allow public {
+  state all: [string] = []
+  let c = connect("/chat", room: "a")
+  c.send("a")
+  p("{all.length}")
+}
+

@@ -1,0 +1,5 @@
+// expect: `flash` stays on the server
+page "/" () allow public {
+  state n = 0
+  button("{n}", onClick: () => { goTo("/", flash: "x") })
+}

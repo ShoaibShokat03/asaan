@@ -19,15 +19,19 @@ static void an_mcp_open(an_json_out *o, const char *name, char bracket) {
 static void an_mcp_number(an_json_out *o, an_dec d) { an_json_put_own(o, an_text_dec(d)); } // without quotes
 
 // What a value looks like, in JSON Schema.
+static bool an_mcp_exact; // for the documents: a decimal is a text in the JSON, such as "2.50"
 static void an_mcp_schema(an_json_out *o, const an_type *t, const an_web_rules *rules, int depth) {
   static const char *const names[] = {[AN_BOOL] = "boolean", [AN_INT] = "integer", [AN_FLOAT] = "number", [AN_DECIMAL] = "number", [AN_TIME] = "string", [AN_TEXT] = "string"};
   an_json_open(o, '{');
   if (depth > 6 || t->is_union) {} // anything
   else if (t->kind <= AN_TEXT) {
-    an_mcp_word(o, "type", names[t->kind]);
+    bool exact = an_mcp_exact && t->kind == AN_DECIMAL;
+    an_mcp_word(o, "type", exact ? "string" : names[t->kind]);
+    if (exact) an_mcp_word(o, "format", "decimal");
     if (t->kind == AN_TIME) an_mcp_word(o, "format", "date-time");
     if (rules && rules->email) an_mcp_word(o, "format", "email");
     const char *least = t->kind == AN_TEXT ? "minLength" : "minimum", *most = t->kind == AN_TEXT ? "maxLength" : "maximum";
+    if (exact) rules = NULL; // minimum is not for a text
     if (rules && rules->has_min) an_json_put_name(o, least, (int64_t)strlen(least)), an_mcp_number(o, rules->min);
     if (rules && rules->has_max) an_json_put_name(o, most, (int64_t)strlen(most)), an_mcp_number(o, rules->max);
   } else if (t->kind == AN_LIST) {

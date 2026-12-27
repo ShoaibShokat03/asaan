@@ -1,0 +1,3 @@
+// expect: does not know who is there
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+api GET "/" (): int allow public { return online("a").length }

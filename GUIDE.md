@@ -1,6 +1,6 @@
 # Start with Asaan
 
-For version 0.8.9. In ten minutes you install Asaan, run a program, and open your first website.
+For version 0.9.0. In ten minutes you install Asaan, run a program, and open your first website.
 
 1. [Install](#1-install)
 2. [Your first program](#2-your-first-program)
@@ -148,7 +148,7 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 ## 5. Update, repair, uninstall
 
 - **Update:** open **Asaan** in the Start menu, and click **Update**. It gets the newest version from the internet, and checks that it is really from the Asaan project.
-  Version 0.7.4 and older cannot do this yet: open the newer `AsaanSetup.exe` once, and click **Install**. Your own files stay. A sample that you changed is kept with `.old` in its name.
+  Without internet, open the newer `AsaanSetup.exe`, and click **Install**. Your own files stay. A sample that you changed is kept with `.old` in its name.
 - **Repair:** open the setup of the same version again.
 - **Uninstall:** open Windows **Settings > Apps**, choose Asaan, and click **Uninstall**. **Keep my files** leaves the files that you made or changed
   in the Asaan folder. **Delete everything** deletes the whole folder. Programs in other folders always stay.

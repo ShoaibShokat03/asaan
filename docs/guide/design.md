@@ -104,6 +104,27 @@ Yes, in the whole city.
 
 Tabs, menus, dialogs and accordions work without JavaScript.
 
+### Next and previous: `pager`
+
+For a long list, show one page at a time. `pager` makes the buttons:
+
+```js website check
+class Item {
+  id: int
+  name: string
+}
+table items of Item { }
+
+page "/items" (page: int = 1, word: string = "") allow public {
+  let count = try await db.count<Item>((item) => item.name.contains(word))
+  for item in try await db.all<Item>((item) => item.name.contains(word), page: page, size: 20) { text(item.name) }
+  pager(page: page, size: 20, count: count)
+}
+```
+
+The buttons keep the other values of the address, such as `word`. With only one page, nothing is shown. When your input has another name than `page`,
+write it: `pager(page: part, size: 20, count: count, name: "part")`.
+
 ## Inputs
 
 Every input needs a `label`, and in a normal form also a `name`. The `name` becomes the input of your [`api`](api.md).

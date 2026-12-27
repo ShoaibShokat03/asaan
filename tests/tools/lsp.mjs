@@ -116,7 +116,7 @@ try {
   const place = (await s.ask('textDocument/hover', at('buyer.name}', 7))).result.range.start
   check('utf-16 place', place.character === at('buyer.name}', 6).position.character, place)
   const complete = async (name, before, want, never = []) => {
-    const t = text.replace('  let kind = Kind.big\n', `  ${before.replace('|', '')}\n  let kind = Kind.big\n`)
+    const t = text.replace('  let kind = Kind.big\n', `  ${before.replace('|', '')}\n  let kind = Kind.big\n`) + (before.includes('<Sale>') ? 'class Sale {\n  id: int\n  name: string\n  visits: int\n}\ntable sales of Sale { }\n' : '')
     change(t)
     const r = await s.ask('textDocument/completion', at(`\n  ${before.replace('|', '')}\n`, 3 + before.indexOf('|'), t)), names = (r.result ?? []).map(i => i.label)
     check(`suggest ${name}`, want.every(w => names.includes(w)) && !never.some(w => names.includes(w)), names)
@@ -132,6 +132,9 @@ try {
   await complete('log', 'log.|', ['info', 'error'])
   await complete('enum', 'print(Kind.|)', ['small', 'big'], ['name'])
   await complete('db', 'try await db.|', ['all', 'insert'])
+  await complete('fields of a row', 'let rows = await db.all<Sale>((b) => b.|) catch []', ['name', 'visits'], ['trim'])
+  await complete('fields of a row, later', 'let rows = await db.count<Sale>((b) => b.visits > 2 && b.name == first.|) catch 0', ['name', 'visits'], ['trim'])
+  await complete('text of a row', 'let rows = await db.count<Sale>((b) => b.name.|) catch 0', ['contains', 'lower'], ['visits'])
   await complete('names', 'fi|', ['first', 'show', 'withTax', 'Buyer', 'print', 'return'], ['greeting', 'kind'])
   await complete('cookie', 'cookie.|', ['get', 'set', 'remove'])
   await complete('server functions', 'send|', ['sendFile', 'sendText'])

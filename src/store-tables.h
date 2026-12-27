@@ -83,13 +83,15 @@ static void check_table(Table *t) {
       for (int j = 0; j < c->field_count; j++) if (j != k && fields[j].is_owner) error_at(f->loc, NULL, "A table can have only one `owner` field");
     }
     if (f->references && plain(type)->kind != TY_INT) error_at(f->loc, NULL, "`%s` points to another table, so it must be `int`", f->name);
-    if (f->is_now && !is_text && plain(type)->kind != TY_TIME && plain(type)->kind != TY_INT) error_at(f->loc, text_format("Write in the class: %s: time", f->name), "A field with `now` must be a `time`, a `string` or an `int`");
+    if (f->is_now && !is_text && plain(type)->kind != TY_TIME && plain(type)->kind != TY_INT) error_at(f->loc, text_format("Write in the class: %s: time", f->name), "A field with `%s` must be a `time`, a `string` or an `int`", f->is_changed ? "changed" : "now");
     if (f->was && is_field_column(c, column_name(f->was))) error_at(f->loc, "Write the name that this field had before.", "`%s` still has the field `%s`, so it is not an old name", c->name, f->was);
   }
+  int id = field_place(c, "id"); // `id: auto` may be left out
+  if (t->auto_field < 0 && id >= 0 && c->fields[id]->type == &type_int && !fields[id].loc.len) fields[id].is_auto = true, t->auto_field = id;
   t->fields = fields;
   t->field_count = c->field_count;
   for (int i = 0; i < t->index_count; i++) check_table_index(&t->indexes[i], c, fields);
-  if (t->auto_field < 0) error_at(t->loc, "Add a line like: id: auto", "The table `%s` needs one `auto` field", t->name);
+  if (t->auto_field < 0) error_at(t->loc, id < 0 ? text_format("Add to the class `%s`: id: int", c->name) : "Write it like: id: auto", "The table `%s` needs one `auto` field", t->name);
 }
 
 static void check_tables(void) {

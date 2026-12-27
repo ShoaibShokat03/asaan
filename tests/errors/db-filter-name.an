@@ -1,0 +1,7 @@
+// expect: `A` has no field called `nmae`
+class A {
+  id: int
+  name: string
+}
+table as of A { id: auto }
+print((try await db.all<A>(filter: { nmae: "a" })).length)

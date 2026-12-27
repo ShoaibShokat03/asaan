@@ -1,0 +1,12 @@
+// expect: An id finds only one row, so `sort` does nothing
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  tags: [string]
+}
+table products of Product { }
+let word = "a"
+print((try await db.one<Product>(5, sort: "price"))?.name ?? word)
+print(word)

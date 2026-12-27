@@ -48,7 +48,7 @@ starts.
 
 | Write | Meaning |
 |---|---|
-| `id: auto` | the database gives each row its own number: 1, 2, 3. Every table needs exactly one, and it is an `int` |
+| `id: auto` | the database gives each row its own number: 1, 2, 3. Every table has exactly one, and it is an `int`. When the field is called `id`, you may leave this line out: `table notes of Note { }` |
 | `text: max 200` | at most 200 characters. Only for text |
 | `email: unique, max 255` | no two rows can have the same. Text needs a `max` of at most 768 |
 | `userId: references users` | the id of a row in the table `users`. The database refuses an id that does not exist |
@@ -154,12 +154,184 @@ test "short ways" {
 | `db.delete<Bill>(1)` | removes this row |
 | `db.count<Bill>()` | how many rows |
 | `db.sum<Bill>("price")` | the exact sum. It is 0 when there are no rows |
+| `db.average<Bill>("price")` | the average, or `null` when there are no rows |
+| `db.min<Bill>("price")`, `db.max<Bill>("price")` | the smallest and the biggest, or `null` when there are no rows. For numbers and times |
+| `db.exists<Bill>(1)` | `true` when there is such a row |
 
-Instead of an id, you can give a condition: `db.delete<Bill>(sql"price < {10}")`. `update` and `delete` always need an id or a condition. So you never change
-the whole table by accident.
+`update` and `delete` always need an id or a condition. So you never change the whole table by accident.
 
-For long lists with pages and a choice of the order: `db.all<Bill>(sql"select * from bills", sort: sort, sortable: ["title", "price"], page: page, size: 20)`. The
+## Find rows without SQL
+
+Instead of an id, all these calls take a condition in normal code, like `filter` of a list. Asaan writes the SQL when it builds the program, so only the right rows are read:
+
+```js check
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+}
+table products of Product { }
+
+async fn show(word: string) fails {
+  try await db.insert<Product>(name: "Green tea", price: 4.5, stock: 20)
+  try await db.insert<Product>(name: "Black tea", price: 3, stock: 0)
+  try await db.insert<Product>(name: "Tea pot", price: 25)
+
+  let cheap = try await db.all<Product>((p) => p.price < 10 && p.name.contains(word), sort: "-price", take: 20)
+  for p in cheap { print("{p.name}: {p.price}") }
+
+  print(try await db.count<Product>((p) => p.stock != null && p.stock > 5))
+  print(try await db.exists<Product>((p) => p.name.lower() == "tea pot"))
+
+  let newest = try await db.one<Product>((p) => p.price > 1, sort: "-id")
+  print(newest?.name ?? "nothing")
+
+  try await db.update<Product>((p) => p.stock == null, stock: 0)
+  print(try await db.delete<Product>((p) => p.stock == 0))
+}
+
+try await show("tea")
+```
+
+- You can use `== != < > <= >=`, `&&`, `||`, `!`, `??`, `contains`, `startsWith`, `endsWith`, `lower`, `upper` and `length`. For a list of the program: `ids.contains(p.id)`.
+- The result is the same as in normal code, also for `null`, exact decimals, and big and small letters.
+- To leave a filter out when nothing was typed: `(p) => word == "" || p.name.contains(word)`.
+- `sort: "-price"` puts the biggest first. `take: 20` gives at most 20 rows. Without `sort`, the rows come in the order of their `id`.
+- Other work, such as `p.price * 2 > 10` or your own functions, is an error with help. Work it out before the call, or write [SQL](#sql-in-short): `db.delete<Bill>(sql"price < {10}")`.
+- To find rows fast in a big table, give the field an `index`. A field with `unique` or `references` has one already.
+- For all rows, write `(p) => true`. `update` and `delete` ask for this, so that it never happens by accident.
+
+For long lists with pages and a choice of the order: `db.all<Bill>((bill) => bill.price > 0, sort: sort, sortable: ["title", "price"], page: page, size: 20)`. The
 `sort` can come from a visitor: only the fields in `sortable` are used. `-price` means the biggest first.
+
+## Rows with their own rows
+
+An order belongs to a user and has items. Make a class that `extends` the class of the table, and give it fields with the classes of the others. Asaan reads them all with a few
+commands, also for hundreds of orders. There is no slow question for each row.
+
+```js check
+class User {
+  id: int
+  name: string
+  city: string
+}
+class Order {
+  id: int
+  userId: int
+  total: decimal
+}
+class OrderItem {
+  id: int
+  orderId: int
+  name: string
+}
+table users of User { id: auto }
+table orders of Order {
+  id: auto
+  userId: references users
+}
+table order_items of OrderItem {
+  id: auto
+  orderId: references orders, delete together
+}
+
+class OrderView extends Order {
+  user: User
+  items: [OrderItem]
+  itemsCount: int
+  latestItem: OrderItem?
+}
+
+async fn show() fails {
+  let orders = try await db.all<OrderView>((o) => o.user.city == "Lahore" && o.itemsCount > 1, sort: "-itemsCount", take: 20)
+  for o in orders { print("{o.user.name}: {o.items.length} items") }
+}
+try await show()
+```
+
+| Field | Gives |
+|---|---|
+| `user: User` | the one row that `userId` points to. With `userId: int?`, write `User?` |
+| `items: [OrderItem]` | all rows that point to this one, in the order of their id |
+| `itemsCount: int` | how many there are, without reading them |
+| `latestItem: OrderItem?` | the newest of them |
+
+- The names say which table is meant: `itemsCount` counts `items`, and `latestItem` is the newest of them. A class with a reference to itself, such as a category, has `parent: Category?`,
+  `children: [Category]` and `childrenCount: int`.
+- A class with such fields is only for reading. To save, use the class of the table: `db.update<Order>(...)`.
+- Everything in one answer is from the same moment, also when somebody else saves in between.
+- When a table has an [owner](logins.md), its rows are also checked inside another class.
+- `delete together` after `references`: with an order, its items go too. Your program does this, so `db.run(sql"delete ...")` does not.
+
+## Search, filters and long lists
+
+```js check
+class Product {
+  id: int
+  name: string
+  about: string
+  brand: string
+  price: decimal
+}
+table products of Product { id: auto }
+
+async fn find(word: string, brands: [string], last: int?) fails {
+  let found = try await db.all<Product>(search: word, in: ["name", "about"], filter: { brand: brands }, sort: "-id", after: last, take: 20)
+  for p in found { print(p.name) }
+}
+try await find("tea", [], null)
+```
+
+| Write | Does |
+|---|---|
+| `search: word, in: ["name", "about"]` | the word is in one of these fields. Big and small letters are the same, and an empty word finds everything |
+| `filter: { brand: brands }` | the field has this value, or one value of this list. `null` or an empty list leaves the filter out, so never use it to protect rows |
+| `after: last, take: 20` | the next rows after this id. It stays fast on the last pages of a very long list. It works with `sort: "id"` and `sort: "-id"` |
+
+You can use them together with a condition, and `search` and `filter` also in `db.count`.
+
+## Keep an answer: `keep`
+
+`keep: 10` keeps the answer in the memory for 10 minutes. Many visitors then need only one question to the database:
+
+`let top = try await db.all<Product>(sort: "-price", take: 10, keep: 10)`
+
+When your program changes the table with `db.insert`, `db.update`, `db.run` or another call, the next question reads it again at once. So a visitor sees their own change. Only
+changes by other programs can come up to 10 minutes later. In a transaction, `keep` is left out.
+
+## Save, count and many rows
+
+```js check
+class Product {
+  id: int
+  code: string
+  price: decimal
+  stock: int = 0
+  editedAt: time
+}
+table products of Product {
+  id: auto
+  code: unique, max 20
+  editedAt: changed
+}
+
+async fn go() fails {
+  let tea = try await db.save<Product>(by: "code", code: "T1", price: 4.5, stock: 10)
+  let sold = try await db.add<Product>((p) => p.id == tea.id && p.stock >= 3, stock: -3)
+  if sold == 0 { print("Not enough") }
+}
+try await go()
+```
+
+| Write | Does |
+|---|---|
+| `db.save<Product>(by: "code", ...)` | changes the row with this code, or makes a new one. The field must be `unique`. For two: `by: ["shopId", "code"]` |
+| `db.add<Product>(id, stock: -1)` | counts up or down inside the database, so two visitors at the same moment never lose one. It gives how many rows changed |
+| `db.insertAll(list)` | saves a list of objects, all or nothing. The database gives the ids |
+| `editedAt: changed` | in a table: the time of the last change, filled by itself |
+
+`asaan dev` also tells you when a question to the database takes longer than 0.2 seconds.
 
 ## SQL in short
 
@@ -397,7 +569,10 @@ await save("Ali", 0) catch err { print(err.message) }
 
 - When a `try` or `fail` leaves the block, or the program stops there, nothing of it is saved.
 - The last line can give a value: `let order = try await db.transaction { ... }`. `return` is not possible inside.
-- Do slow things, such as `http.get`, before it and not inside. SQLite lets only one visitor save at a time.
+- Do slow things, such as `http.get`, before it and not inside. SQLite lets only one visitor save at a time. Asaan warns you about it.
+- Asaan also warns you when a change uses the new row of an earlier `db.insert`, such as `order.id`, and the two are not in one transaction.
+- A transaction inside a transaction is a part of the outer one. When the inner one fails, nothing of both is saved, even when you `catch` it.
+- A transaction does not stop two visitors from reading the same number at the same time. To take the last one from the stock, let the change itself look: `db.update<Product>((p) => p.id == id && p.stock == before, stock: before - 1)`. It gives 0 when somebody else was faster.
 
 ## When you change a class
 

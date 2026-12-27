@@ -6,12 +6,27 @@
 #ifndef AN_SOCKET_H
 #define AN_SOCKET_H
 
+// more: where the inputs after the message are. They came once, with the address.
+#define AN_SOCKET_WHO 64
+
 typedef struct an_web_socket {
   an_head *(*user)(an_web_call *call); // who is it? NULL for `allow public`
-  void (*open)(an_head *user);         // or NULL
-  void (*message)(an_head *user, const void *message);
-  void (*close)(an_head *user);        // or NULL
+  an_str *(*id)(an_head *user);        // the id of this user, as text
+  void (*open)(an_head *user, void *const *more);  // or NULL
+  void (*message)(an_head *user, const void *message, void *const *more);
+  void (*close)(an_head *user, void *const *more); // or NULL
+  bool bytes;                          // the message is `bytes`, not text
 } an_web_socket;
+
+struct an_seat;
+typedef struct an_held { // the newest value with this name waits until the visitor has taken the others
+  struct an_held *next;
+  uint64_t number;
+  int64_t len;
+  int key_len;
+  bool bytes;
+  char data[];
+} an_held;
 
 typedef struct an_socket {
   struct an_socket *next, *before;
@@ -33,15 +48,29 @@ typedef struct an_socket {
   int64_t heard, pinged, checked;
   int64_t tries;            // how many frames may come now, in thousandths
   int64_t tries_at;
+  void *const *more;        // the inputs from the address
+  uint64_t id;
+  struct an_seat *seats;    // the rooms that it is in
+  int room_count;
+  bool wraps;               // connect(...) of a page: each message starts with a letter and its number
+  bool back;                // it was here before, and knows the last message that it got
+  bool gap;                 // but not everything after that is here any more
+  uint64_t after;
+  an_held *held;
+  int64_t held_len;
+  char who[AN_SOCKET_WHO];  // the id of the user
 } an_socket;
 
 static an_socket *an_sockets;
+static uint64_t an_socket_birth; // of this website. After a new start the numbers of messages begin again
 static int64_t an_socket_waiting; // bytes in all `out` together
 
-#define AN_SOCKET_MESSAGE (64 << 10)       // the longest message from a visitor
+static int64_t an_socket_most_bytes = 64 << 10; // the longest message from a visitor. See SOCKET_KB
+static int an_socket_most_frames = 50;     // a visitor may send so many a second, and 4 times that at once. See SOCKET_MESSAGES
+#define AN_SOCKET_MESSAGE an_socket_most_bytes
 #define AN_SOCKET_OUT (1 << 20)            // so much can wait for one visitor
 #define AN_SOCKET_OUT_ALL (128 << 20)      // and for all together
-#define AN_SOCKET_FRAMES 50                // a visitor may send so many a second, and 4 times that at once
+#define AN_SOCKET_FRAMES an_socket_most_frames
 #define AN_SOCKET_PING 25000               // ask if the visitor is still there
 #define AN_SOCKET_SILENT 60000             // no answer for so long: the connection ends
 #define AN_SOCKET_CHECK 60000              // is the visitor still signed in, with the same rights?
@@ -50,6 +79,8 @@ static int64_t an_socket_waiting; // bytes in all `out` together
 enum { AN_WS_MORE, AN_WS_TEXT, AN_WS_BYTES, AN_WS_CLOSE = 8, AN_WS_PING, AN_WS_PONG };
 
 // ---------- Sending ----------
+
+static void an_socket_unhold(an_socket *s);
 
 // Writes what fits, without waiting.
 static void an_socket_flush(an_socket *s) {
@@ -64,6 +95,7 @@ static void an_socket_flush(an_socket *s) {
   if (s->out_at < s->out_len) return;
   s->out_at = s->out_len = 0;
   if (s->out_room > 65536) free(s->out), s->out = NULL, s->out_room = 0; // a long message was sent
+  if (s->held && !s->lost) an_socket_unhold(s);
 }
 
 static void an_socket_put(an_socket *s, const char *data, int64_t len) {
@@ -98,13 +130,71 @@ static int an_socket_head(unsigned char head[10], int kind, int64_t len) {
   return n;
 }
 
-static void an_socket_frame(an_socket *s, int kind, const char *data, int64_t len) {
+static void an_socket_frame_in(an_socket *s, int kind, const char *start, int start_len, const char *data, int64_t len) {
   unsigned char head[10];
-  int n = an_socket_head(head, kind, len);
-  if (s->out_len - s->out_at + n + len > AN_SOCKET_OUT) s->lost = true; // all of it or nothing
+  int n = an_socket_head(head, kind, start_len + len);
+  if (s->out_len - s->out_at + n + start_len + len > AN_SOCKET_OUT) s->lost = true; // all of it or nothing
   an_socket_put(s, (const char *)head, n);
-  an_socket_put(s, data, len);
+  if (start_len) an_socket_put(s, start, start_len);
+  if (len) an_socket_put(s, data, len);
+}
+
+static void an_socket_frame(an_socket *s, int kind, const char *data, int64_t len) {
+  an_socket_frame_in(s, kind, NULL, 0, data, len);
   an_socket_flush(s);
+}
+
+// One message of the program. number: 0 for a message that is only for this visitor.
+static void an_socket_message_out(an_socket *s, uint64_t number, an_view text, bool bytes) {
+  char start[32];
+  int n = s->wraps ? snprintf(start, sizeof start, "m%llu\n", (unsigned long long)number) : 0;
+  an_socket_frame_in(s, bytes ? AN_WS_BYTES : AN_WS_TEXT, start, n, text.data, text.len);
+}
+
+// Tells connect(...) in a page something: h the start, x messages were lost, d everything old is sent.
+static void an_socket_say(an_socket *s, const char *what) { if (s->wraps && !s->said_close && !s->lost) an_socket_frame(s, AN_WS_TEXT, what, (int64_t)strlen(what)); }
+
+static void an_socket_unhold(an_socket *s) {
+  while (s->held) {
+    an_held *h = s->held;
+    s->held = h->next;
+    an_socket_message_out(s, h->number, (an_view){h->data + h->key_len, h->len}, h->bytes);
+    free(h);
+  }
+  s->held_len = 0;
+  an_socket_flush(s);
+}
+
+static bool an_socket_hold(an_socket *s, uint64_t number, an_view text, bool bytes, an_view key) {
+  an_held **at = &s->held;
+  for (; *at; at = &(*at)->next) {
+    an_held *old = *at;
+    if (old->key_len != key.len || memcmp(old->data, key.data, (size_t)key.len)) continue;
+    *at = old->next;
+    s->held_len -= old->len;
+    free(old);
+    break;
+  }
+  if (s->held_len + text.len > AN_SOCKET_OUT / 2) return false;
+  an_held *h = an_shared_realloc(NULL, sizeof *h + (size_t)(key.len + text.len));
+  if (!h) return false;
+  *h = (an_held){.number = number, .len = text.len, .key_len = (int)key.len, .bytes = bytes};
+  memcpy(h->data, key.data, (size_t)key.len);
+  if (text.len) memcpy(h->data + key.len, text.data, (size_t)text.len);
+  while (*at) at = &(*at)->next;
+  *at = h;
+  s->held_len += text.len;
+  return true;
+}
+
+// A message for one of the rooms of this connection.
+static void an_socket_give(an_socket *s, uint64_t number, an_view text, bool bytes, an_view key) {
+  if (!s->open || s->said_close || s->lost) return;
+  if (!key.len || s->out_len == s->out_at || !an_socket_hold(s, number, text, bytes, key)) {
+    an_socket_message_out(s, number, text, bytes);
+    an_socket_flush(s);
+  }
+  if (s->waiting && (s->lost || s->out_len > s->out_at)) an_wake(s->task); // to wait for the network, or to end
 }
 
 // Says goodbye once. After this nothing else can be sent.
@@ -126,27 +216,15 @@ static void an_socket_text_ok(const an_str *text, int line) {
   if (text->len > AN_SOCKET_OUT - 16) an_stop(line, "This message is too long. A message of a socket can have at most 1 MB");
 }
 
-static void an_server_socket_send(const an_str *text, int line) {
+static void an_server_socket_send(const an_str *text, bool bytes, int line) {
   an_socket *s = an_web_now->socket;
   an_socket_text_ok(text, line);
-  if (s && !s->said_close) an_socket_frame(s, AN_WS_TEXT, text->data, text->len);
+  if (!s || s->said_close) return;
+  an_socket_message_out(s, 0, an_str_view(text), bytes);
+  an_socket_flush(s);
 }
 
-static void an_socket_all_here(const an_web_route *route, an_view text) {
-  for (an_socket *s = an_sockets; s; s = s->next) {
-    if (!s->open || s->said_close || s->lost || s->route != route) continue;
-    an_socket_frame(s, AN_WS_TEXT, text.data, text.len);
-    if (s->waiting && (s->lost || s->out_len > s->out_at)) an_wake(s->task); // to wait for the network, or to end
-  }
-}
-
-static void an_server_socket_send_all(const an_str *text, int line) {
-  const an_web_route *route = an_web_now->route;
-  int64_t number = route - an_web_now->site->routes;
-  an_socket_text_ok(text, line);
-  an_socket_all_here(route, an_str_view(text));
-  an_cores_tell(AN_CORES_SOCKET, (an_view){(const char *)&number, sizeof number}, an_str_view(text));
-}
+#include "socket_rooms.h"
 
 // ---------- The handshake ----------
 
@@ -209,6 +287,7 @@ static bool an_socket_start(an_web_call *c) {
   an_http_put_header(&head, "Upgrade", "websocket");
   an_http_put_header(&head, "Connection", "Upgrade");
   an_http_put_header(&head, "Sec-WebSocket-Accept", accept);
+  if (an_socket_has(r, "sec-websocket-protocol", "asaan-1")) an_http_put_header(&head, "Sec-WebSocket-Protocol", "asaan-1");
   for (int i = 0; i < out->headers.count; i++) { // such as a new cookie of the login
     an_grow_add(&head, out->headers.items[i].name->data, out->headers.items[i].name->len);
     an_grow_add(&head, ": ", 2);
@@ -280,7 +359,7 @@ static void an_socket_message(an_socket *s, an_head **user) {
   _Alignas(16) char place[32] = {0};
   bool ok = true;
   s->in_text = false;
-  if (!an_utf8_ok(s->text ? s->text : "", s->text_len)) return an_socket_end(s, 1007, "The message is not UTF-8 text");
+  if (!c->route->socket->bytes && !an_utf8_ok(s->text ? s->text : "", s->text_len)) return an_socket_end(s, 1007, "The message is not UTF-8 text");
   int wait = an_web_over_limit(c, (int)(c->route - c->site->routes));
   if (wait) return an_socket_end(s, 1008, "Too many messages. Try again later");
   an_socket_check(s, user);
@@ -308,7 +387,7 @@ static void an_socket_message(an_socket *s, an_head **user) {
   ok = an_web_rules_ok(c, in, place);
   if (ok) {
     an_time_limit(an_web_server->limits.work.time_ms);
-    c->route->socket->message(*user, place);
+    c->route->socket->message(*user, place, s->more);
     an_socket_worked(s);
   } else an_socket_goodbye(s, 1008, c->mistake_text.data, c->mistake_text.len);
   if (in->type->kind == AN_TEXT) an_release(*(an_str **)place);
@@ -341,13 +420,13 @@ static void an_socket_read_frames(an_socket *s, an_head **user) {
     if (!(f[1] & 128)) return an_socket_end(s, 1002, "A visitor must mask its messages");
     if (control && (!last || more)) return an_socket_end(s, 1002, "This control message is too long");
     if (!control && s->in_text != (kind == AN_WS_MORE)) return an_socket_end(s, 1002, "The parts of a message are in the wrong order");
-    if (kind == AN_WS_BYTES) return an_socket_end(s, 1003, "This address only takes text");
+    if (kind == (s->route->socket->bytes ? AN_WS_TEXT : AN_WS_BYTES)) return an_socket_end(s, 1003, s->route->socket->bytes ? "This address only takes bytes" : "This address only takes text");
     if (have < head) break;
     uint64_t size = f[1] & 127;
     if (more) size = 0;
     for (int i = 0; i < more; i++) size = size << 8 | f[2 + i];
     if ((more == 2 && size < 126) || (more == 8 && size < 65536)) return an_socket_end(s, 1002, "The length of this message is not correct");
-    if (size > AN_SOCKET_MESSAGE || (!control && s->text_len * s->in_text + (int64_t)size > AN_SOCKET_MESSAGE)) return an_socket_end(s, 1009, "The message is too long");
+    if (size > (uint64_t)AN_SOCKET_MESSAGE || (!control && s->text_len * s->in_text + (int64_t)size > AN_SOCKET_MESSAGE)) return an_socket_end(s, 1009, "The message is too long");
     len = (int64_t)size;
     if (have < head + len) break;
     if (s->tries < 1000) break; // the rest waits, and then the visitor waits too
@@ -360,7 +439,7 @@ static void an_socket_read_frames(an_socket *s, an_head **user) {
       an_socket_heard_close(s, data, len);
     } else if (kind == AN_WS_PING) an_socket_frame(s, AN_WS_PONG, data, len);
     else if (!control) {
-      if (kind == AN_WS_TEXT) s->in_text = true, s->text_len = 0;
+      if (kind != AN_WS_MORE) s->in_text = true, s->text_len = 0;
       s->text = an_socket_room(s->text, &s->text_room, s->text_len + len);
       if (len) memcpy(s->text + s->text_len, data, (size_t)len);
       s->text_len += len;
@@ -425,6 +504,8 @@ static void an_socket_loop(an_socket *s, an_head **user) {
 static void an_socket_free(void *data) {
   an_socket *s = data;
   if (!s->said_close && !s->lost) an_socket_end(s, 1011, "Something went wrong"); // a mistake stopped the program here
+  an_room_leave_all(s);
+  for (an_held *h = s->held, *next; h; h = next) next = h->next, free(h);
   if (s->next) s->next->before = s->before;
   if (s->before) s->before->next = s->next;
   else an_sockets = s->next;
@@ -435,11 +516,34 @@ static void an_socket_free(void *data) {
   free(s);
 }
 
+// For connect(...) in a page: which website is this, and what was the last message that the page got before?
+static void an_socket_hello(an_socket *s) {
+  const an_http_request *r = s->call->request;
+  char b[48];
+  if (!(s->wraps = an_socket_has(r, "sec-websocket-protocol", "asaan-1"))) return;
+  if (!an_socket_birth) {
+    if (an_cores) memcpy(&an_socket_birth, an_cores->key, sizeof an_socket_birth), an_socket_birth ^= (uint64_t)an_cores->began;
+    else if (!an_random(&an_socket_birth, sizeof an_socket_birth)) an_socket_birth = (uint64_t)an_net_ms();
+    an_socket_birth |= 1;
+  }
+  an_view rest = an_socket_header(r, "sec-websocket-protocol"), part;
+  while (an_view_next(&rest, ',', &part)) {
+    unsigned long long birth, after;
+    part = an_view_trim(part);
+    if (part.len > 60 || part.len < 12 || memcmp(part.data, "asaan-after-", 12)) continue;
+    snprintf(b, sizeof b, "%.*s", (int)part.len - 12, part.data + 12);
+    if (sscanf(b, "%llx-%llu", &birth, &after) != 2) continue;
+    if (birth == an_socket_birth) s->back = true, s->after = after; else s->gap = true;
+  }
+  snprintf(b, sizeof b, "h%llx", (unsigned long long)an_socket_birth);
+  an_socket_say(s, b);
+  if (s->gap) an_socket_say(s, "x");
+}
+
 // The compiler calls this for a visit to a socket. Returns when the connection has ended.
-static void an_socket_serve(an_web_call *c) {
+// It got `user`, and gives it back in the end. NULL for `allow public`.
+static void an_socket_serve(an_web_call *c, an_head *user, void *const *more) {
   const an_web_socket *w = c->route->socket;
-  an_head *user = NULL;
-  if (w->user && !(user = w->user(c))) return; // the answer says why
   if (!an_socket_start(c)) {
     if (user) an_drop(user);
     return;
@@ -448,7 +552,12 @@ static void an_socket_serve(an_web_call *c) {
   an_socket *s = an_shared_realloc(NULL, sizeof *s); // others send to it
   if (!s) an_stop(0, "There is not enough memory");
   int64_t now = an_net_ms();
-  *s = (an_socket){.next = an_sockets, .call = c, .route = c->route, .task = an_task_now, .conn = conn, .heard = now, .pinged = now, .checked = now, .tries = 4000LL * AN_SOCKET_FRAMES, .tries_at = now};
+  *s = (an_socket){.next = an_sockets, .call = c, .route = c->route, .task = an_task_now, .conn = conn, .heard = now, .pinged = now, .checked = now, .tries = 4000LL * AN_SOCKET_FRAMES, .tries_at = now, .more = more, .id = (uint64_t)an_core << 48 | ++an_socket_ids};
+  if (user) {
+    an_str *id = w->id(user);
+    snprintf(s->who, sizeof s->who, "%.*s", (int)id->len, id->data);
+    an_release(id);
+  }
   if (s->next) s->next->before = s;
   an_sockets = s;
   c->socket = s;
@@ -463,13 +572,23 @@ static void an_socket_serve(an_web_call *c) {
     conn->input_at = conn->input_len = 0;
   }
   s->open = true;
+  an_socket_hello(s);
+  an_room_join(s, an_view_of("a"));
+  if (user) {
+    char b[AN_SOCKET_WHO + 1];
+    snprintf(b, sizeof b, "u%s", s->who);
+    an_room_join(s, (an_view){b, (int64_t)strlen(b)});
+  }
   an_time_limit(an_web_server->limits.work.time_ms);
-  if (w->open) w->open(user);
+  if (w->open) w->open(user, more);
+  s->back = false; // a room that it joins later is a new one
+  an_socket_say(s, "d");
   if (an_socket_worked(s)) an_socket_loop(s, &user);
   s->open = false; // messages of others do not go here any more
+  an_room_leave_all(s);
   if (w->close) {
     an_time_limit(an_web_server->limits.work.time_ms);
-    w->close(user);
+    w->close(user, more);
     an_socket_worked(s);
   }
   // Goodbye on both sides, but not for ever.

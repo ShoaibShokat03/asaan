@@ -295,8 +295,15 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 /*= alert */
 .an-alert { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 16px; border-radius: var(--an-radius); font-weight: 500; }
 
+.an-flash { box-sizing: border-box; width: 100%; max-width: 68rem; margin: 0 auto; padding: 16px 24px 0; }
+
 /*= avatar */
 .an-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--an-d,#e3ebfd) var(--an-l,#1b2a4d); color: var(--an-d,#1c46bd) var(--an-l,#b3c8ff); font-weight: 700; object-fit: cover; }
+
+/*= pager */
+.an-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.an-pager[hidden] { display: none; }
+.an-pager [aria-disabled] { opacity: .45; pointer-events: none; }
 
 /*= loading */
 .an-loading { display: inline-flex; align-items: center; gap: 10px; color: var(--t-muted); }

@@ -1,0 +1,45 @@
+// Quick questions run in the thread of the tasks (an_sqlite_direct). They must stay right when the same question becomes heavy, or somebody writes.
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+class Sum { total: int }
+
+async fn read(most: int): int fails {
+  let sum = try await db.one<Sum>(sql"with recursive n(x) as (select 1 union all select x + 1 from n where x < {most}) select sum(x) as total from n")
+  return sum?.total ?? -1
+}
+async fn small(id: int): string fails {
+  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  return note?.text ?? "none"
+}
+async fn reader(from: int): int fails {
+  var good = 0
+  for i in 1..200 {
+    let id = (from * 7 + i) % 60 + 1
+    if try await small(id) == "note {id}" { good += 1 }
+  }
+  return good
+}
+async fn writer(): int fails {
+  for i in 1..60 { try await db.insert<Note>(text: "more {i}") }
+  return 60
+}
+async fn go() fails {
+  for i in 1..60 { try await db.insert<Note>(text: "note {i}") }
+  var sum = 0
+  for i in 1..100 { sum += try await read(10) }
+  print("small {sum}")
+  print("heavy {try await read(300000)}")
+  for i in 1..50 { sum += try await read(if i % 9 == 0 { 40000 } else { 10 }) }
+  print("mixed {sum}")
+  let (r1, r2, r3, w, big) = try await all(reader(1), reader(2), reader(3), writer(), read(500000))
+  print("together {r1} {r2} {r3} {w} {big}")
+  try await db.transaction {
+    try await db.insert<Note>(text: "last")
+    print("inside {try await small(121)}")
+  }
+  print("count {try await db.count<Note>()}")
+}
+await go() catch err { print("bad: {err.message}") }

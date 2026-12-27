@@ -788,10 +788,42 @@ static AN_FAST an_sort_item *an_sort_bytes(an_sort_item *from, an_sort_item *to,
   return from;
 }
 
+// Whole numbers without `by`: only the numbers move, because equal ones are the same.
+static AN_FAST an_list *an_sort_numbers(const an_list *l, bool descending, int line) {
+  int64_t n = l->len;
+  uint32_t counts[8][256] = {0};
+  uint64_t flip = descending ? ~((uint64_t)1 << 63) : (uint64_t)1 << 63;
+  an_list *result = an_new_list(l->head.type, n);
+  uint64_t *all = an_grow(NULL, (size_t)n, sizeof *all), *from = (uint64_t *)result->data, *to = all;
+  for (int64_t i = 0; i < n; i++) {
+    uint64_t key = from[i] = ((const uint64_t *)l->data)[i] ^ flip;
+    for (int b = 0; b < 8; b++) counts[b][key >> (b * 8) & 255]++;
+  }
+  for (int b = 0; b < 8; b++) {
+    uint32_t *count = counts[b], at = 0;
+    if (count[from[0] >> (b * 8) & 255] == n) continue; // the same in all of them
+    for (int i = 0; i < 256; i++) { uint32_t next = at + count[i]; count[i] = at; at = next; }
+    for (int64_t i = 0; i < n; i++) to[count[from[i] >> (b * 8) & 255]++] = from[i];
+    an_ticks_of((unsigned)n, line);
+    uint64_t *swap = from;
+    from = to;
+    to = swap;
+  }
+  for (int64_t i = 0; i < n; i++) ((uint64_t *)result->data)[i] = from[i] ^ flip;
+  result->len = n;
+  free(all);
+  return result;
+}
+
 // The order of the items. Items with equal keys keep their order, also when it is descending.
 static AN_FAST an_list *an_sort(const an_list *l, const an_list *keys, bool descending, int line) {
   const an_type *t = l->head.type->item, *k = keys->head.type->item;
   int64_t n = l->len;
+  if (l == keys && (k->kind == AN_INT || k->kind == AN_TIME) && n >= 512 && n < UINT32_MAX) {
+    int64_t i = 1; // is it in order already?
+    for (const int64_t *all = (const int64_t *)l->data; i < n && (descending ? all[i - 1] >= all[i] : all[i - 1] <= all[i]); i++) {}
+    if (i < n) return an_sort_numbers(l, descending, line);
+  }
   bool exact = k->kind == AN_INT || k->kind == AN_TIME || k->kind == AN_FLOAT;
   an_sort_item *from = an_grow(NULL, (size_t)n, sizeof *from), *to = an_grow(NULL, (size_t)n, sizeof *to);
   bool ready = true; // it is in order already

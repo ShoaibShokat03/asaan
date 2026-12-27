@@ -1,2 +1,3 @@
-// expect: A socket has one input: the message
-socket "/chat" (message: string, room: string) allow public { message { sendAll(message) } }
+// expect: cannot be written in an address
+class Place { name: string }
+socket "/chat" (message: string, places: [Place]) allow public { message { sendAll(message) } }

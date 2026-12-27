@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.8.9: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.9.0: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
@@ -81,7 +81,7 @@ When you need more:
 5. [Groups](groups.md): many pages with the same rule
 6. [Keys, dragging and timers](keys-and-timers.md)
 7. [More than one language](languages.md)
-8. [Pages without internet](offline.md)
+8. [On a phone, and without internet](offline.md)
 9. [Settings of a website](settings.md)
 10. [HTTPS without another program](https.md)
 

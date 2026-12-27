@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *style_css_text = "", *look_js_text = "";
+const char *style_css_text = "", *look_js_text = "", *docs_js_text = "", *docs_css_text = "";
 
 // ---------- The parts ----------
 // parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.
@@ -53,6 +53,7 @@ const ScreenPart screen_parts[] = {
   {"table", "table([\"Name\", \"Price\"], [[\"Tea\", \"50\"]])", 0, 2, NULL, {NEEDED("columns", PART_TEXTS), NEEDED("rows", PART_ROWS), TEXT("label")}},
   {"chart", "chart([\"May\", \"June\"], [120, 150], label: \"Sales\")", 0, 2, NULL,
    {NEEDED("names", PART_TEXTS), NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT), CHOICE("kind", "bar;line;")}},
+  {"pager", "pager(page: page, size: 20, count: count)", 0, 0, NULL, {NEEDED("page", PART_INT), NEEDED("size", PART_INT), NEEDED("count", PART_INT), TEXT("name")}},
   // Inputs
   {"input", "input(label: \"Email\", name: \"email\", type: \"email\")", 0, 1, NULL,
    {NEEDED("label", PART_TEXT), TEXT("name"), CHOICE("type", "text;email;password;search;tel;url;number;date;time;"), TEXT("value"), TEXT("placeholder"), FLAG("required"), FLAG("disabled"), BIND, KEY}},
@@ -105,6 +106,7 @@ static const char *const color_names[] = {"background", "surface", "text", "mute
 #define COLOR_COUNT (int)(sizeof color_names / sizeof *color_names)
 static an_rgb colors[COLOR_COUNT]; // of the theme
 
+void screen_need(const char *part) { used[find_screen_part(part)] = true; }
 bool screen_uses(const char *part) { return used[find_screen_part(part)]; }
 
 bool screen_part_inside(const char *name) {

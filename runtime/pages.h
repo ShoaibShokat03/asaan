@@ -418,6 +418,40 @@ static bool an_site_send_code(const an_http_request *r, an_http_response *out) {
   return true;
 }
 
+// ---------- app.start(install: "icon.png"): a phone can keep the website like an app ----------
+
+#define AN_INSTALL_ADDRESS "/manifest.webmanifest"
+static const char *an_install_icon, *an_install_size = ""; // the size is "" for .svg
+
+static void an_install_text(an_buf *b, an_view s) { // in JSON
+  an_put_c(b, "\"");
+  for (int64_t i = 0; i < s.len; i++) {
+    char code[8];
+    if (s.data[i] == '"' || s.data[i] == '\\' || (unsigned char)s.data[i] < 32) snprintf(code, sizeof code, "\\u%04x", (unsigned char)s.data[i]);
+    else code[0] = s.data[i], code[1] = 0;
+    an_put_c(b, code);
+  }
+  an_put_c(b, "\"");
+}
+
+static bool an_install_answer(const an_http_request *r, an_http_response *out) {
+  if (!an_view_is(an_str_view(r->path), AN_INSTALL_ADDRESS) || an_site_has(AN_INSTALL_ADDRESS + 1)) return false;
+  an_str *name = an_web_setting("APP_NAME"), *about = an_web_setting("APP_ABOUT");
+  an_buf b = {0};
+  an_put_c(&b, "{\"id\":\"/\",\"start_url\":\"/\",\"display\":\"standalone\",\"name\":");
+  an_install_text(&b, name ? an_str_view(name) : an_view_of("Website"));
+  if (about) an_put_c(&b, ",\"description\":"), an_install_text(&b, an_str_view(about));
+  an_put_c(&b, ",\"icons\":[{\"src\":\"/"), an_put_c(&b, an_install_icon);
+  an_put_c(&b, "\",\"sizes\":\""), an_put_c(&b, *an_install_size ? an_install_size : "any");
+  an_put_c(&b, *an_install_size ? "\",\"type\":\"image/png\"}]}" : "\",\"type\":\"image/svg+xml\"}]}");
+  an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("no-cache"));
+  an_http_send(out, 200, "application/manifest+json; charset=utf-8", (an_view){b.data, b.len});
+  free(b.data);
+  if (name) an_release(name);
+  if (about) an_release(about);
+  return true;
+}
+
 // ---------- The head of a page ----------
 
 typedef struct {
@@ -527,6 +561,10 @@ static void an_site_send_page(const an_http_request *r, an_http_response *out, i
     looked = an_net_ms();
   }
   if (icon < 3 && !SAID("link icon")) an_site_put_meta(&b, "<link rel=\"icon\" href=\"/", "", icons[icon], (int64_t)strlen(icons[icon]));
+  if (an_install_icon && !SAID("link manifest")) {
+    an_put_c(&b, "<link rel=\"manifest\" href=\"" AN_INSTALL_ADDRESS "\">\n");
+    if (*an_install_size && !SAID("link apple-touch-icon")) an_site_put_meta(&b, "<link rel=\"apple-touch-icon\" href=\"/", "", an_install_icon, (int64_t)strlen(an_install_icon));
+  }
 #undef SAID
   an_put(&b, h->own.data, h->own.len);
   an_put(&b, h->start.data, h->start.len);

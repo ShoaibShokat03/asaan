@@ -1,0 +1,56 @@
+// db.save, db.add, db.insertAll and keep. The answer is in save.out.
+class Product {
+  id: int
+  code: string
+  price: decimal
+  stock: int?
+  size: float = 1.5
+  tags: [string] = []
+  madeAt: time
+  editedAt: time
+}
+class Sale {
+  id: int
+  productId: int
+  count: int
+}
+table products of Product {
+  code: unique, max 20
+  madeAt: now
+  editedAt: changed
+}
+table sales of Sale {
+  productId: references products
+}
+class ProductView extends Product {
+  salesCount: int
+}
+async fn show(word: string) fails {
+  let all = try await db.all<ProductView>(sort: "-salesCount", take: 3, keep: 10)
+  print("{word}: {all.map((p) => "{p.code} {p.price} {p.stock ?? -1} {p.salesCount}")} {try await db.count<Product>(keep: 5)} {try await db.sum<Product>("price", keep: 5)}")
+}
+async fn main() fails {
+  let a = try await db.save<Product>(by: "code", code: "A", price: 5.5, stock: 1)
+  try await show("one")
+  let b = try await db.save<Product>(by: "code", code: "A", price: 6.25, stock: 4)
+  print("{a.id == b.id} {b.price} {b.size} {b.editedAt >= b.madeAt}")
+  try await show("changed")
+  print(try await db.add<Product>(a.id, price: -0.05, stock: -1, size: 2.0))
+  print(try await db.add<Product>((p) => p.code == "A" && (p.stock ?? 0) >= 100, stock: -100))
+  try await show("added")
+  let old = time.of(2020, 1, 1)
+  try await db.insertAll([Product(0, "B", 1.0, null, 1.0, ["x", "y"], old, old), Product(0, "C", 2.0, 3, 1.0, [], old, old)])
+  try await db.insertAll([Sale(0, a.id, 1), Sale(0, 2, 1), Sale(0, 2, 5)])
+  try await show("more")
+  await db.insertAll([Product(0, "D", 1.0, null, 1.0, [], old, old), Product(0, "A", 2.0, 3, 1.0, [], old, old)]) catch err { print("refused: {err.message.length > 0}") }
+  try await show("same")
+  try await db.transaction {
+    try await db.update<Product>(1, price: 100.0)
+    try await show("inside")
+  }
+  try await show("after")
+  try await db.run(sql"update products set price = 1 where id = 1")
+  try await show("sql")
+  let tags = try await db.one<Product>((p) => p.code == "B", keep: 1)
+  print("{tags?.tags ?? []} {tags?.price ?? 0}")
+}

@@ -1,0 +1,103 @@
+// Rows of other tables in a class, search, filter, after, and `delete together`. The answer is in related.out.
+class User {
+  id: int
+  name: string
+  city: string
+}
+class Order {
+  id: int
+  userId: int
+  total: decimal
+  helperId: int?
+  note: string
+}
+class OrderItem {
+  id: int
+  orderId: int
+  name: string
+  price: decimal
+}
+class ItemPart {
+  id: int
+  itemId: int
+  word: string
+}
+class Category {
+  id: int
+  name: string
+  parentId: int?
+}
+
+table users of User { }
+table orders of Order {
+  userId: references users
+  helperId: references users
+}
+table order_items of OrderItem {
+  orderId: references orders, delete together
+}
+table item_parts of ItemPart {
+  itemId: references order_items, delete together
+}
+table categories of Category {
+  parentId: references categories, delete together
+}
+
+class ItemView extends OrderItem {
+  partsCount: int
+  parts: [ItemPart]
+}
+class OrderView extends Order {
+  user: User
+  helper: User?
+  items: [ItemView]
+  itemsCount: int
+  latestItem: OrderItem?
+}
+class CategoryView extends Category {
+  parent: Category?
+  children: [Category]
+  childrenCount: int
+}
+
+async fn main() fails {
+  let ali = try await db.insert<User>(name: "Ali", city: "Lahore")
+  let sara = try await db.insert<User>(name: "Sara", city: "Karachi")
+  for i in 1..6 {
+    let o = try await db.insert<Order>(userId: if i % 2 == 0 { ali.id } else { sara.id }, total: 10.5 * decimal(i), helperId: if i == 1 { ali.id } else { null }, note: "Order {i}")
+    for k in 0..i - 1 {
+      let item = try await db.insert<OrderItem>(orderId: o.id, name: "Item {i}-{k}", price: 9.5 + decimal(k))
+      if k == 1 { try await db.insert<ItemPart>(itemId: item.id, word: "part {i}") }
+    }
+  }
+  let all = try await db.all<OrderView>()
+  for o in all { print("{o.id} {o.user.name} {o.helper?.name ?? "-"} {o.items.length} {o.itemsCount} {o.latestItem?.name ?? "-"} {o.items.map((x) => x.partsCount)}") }
+  let l = try await db.all<OrderView>((o) => o.user.city == "Lahore" && o.itemsCount > 2, sort: "-itemsCount")
+  print(l.map((o) => o.note))
+  print((try await db.all<OrderView>((o) => o.items.length < 2)).length)
+  print((try await db.all<OrderView>((o) => (o.helper.name ?? "none") == "Ali")).length)
+  print((try await db.all<OrderView>((o) => (o.latestItem.price ?? 0) >= 12.5)).map((o) => o.id))
+  let three = try await db.one<OrderView>(3)
+  if three != null { print(three.items.map((x) => x.name)) }
+  let word = "ORDER 3"
+  let ids = [ali.id, sara.id]
+  let none: int? = null
+  let empty: [int] = []
+  print((try await db.all<Order>(search: word, in: ["note"])).length)
+  print((try await db.all<Order>(search: " ", in: ["note"])).length)
+  print(try await db.count<Order>((o) => o.total > 11, search: "order", in: ["note"], filter: { userId: ids, id: none }))
+  print(try await db.count<Order>(filter: { userId: ali.id }))
+  print(try await db.count<Order>(filter: { userId: empty, helperId: ali.id }))
+  print((try await db.all<Order>(after: 2, take: 2)).map((o) => o.id))
+  print((try await db.all<Order>(sort: "-id", after: 4, take: 2)).map((o) => o.id))
+  print((try await db.all<Order>(sort: "-id", after: none, take: 2, filter: { userId: sara.id })).map((o) => o.id))
+  let a = try await db.insert<Category>(name: "A", parentId: null)
+  let b = try await db.insert<Category>(name: "B", parentId: a.id)
+  let c = try await db.insert<Category>(name: "C", parentId: b.id)
+  let v = try await db.one<CategoryView>((x) => x.parent.name == "A")
+  print("{v?.name ?? ""} {v?.children?.length ?? 0} {v?.childrenCount ?? 0} {v?.parent?.name ?? "-"}")
+  print(try await db.delete<Category>(a.id))
+  print(try await db.count<Category>())
+  print(try await db.delete<Order>((o) => o.total > 30))
+  print("{try await db.count<Order>()} {try await db.count<OrderItem>()} {try await db.count<ItemPart>()}")
+}

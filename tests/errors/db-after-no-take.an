@@ -1,0 +1,7 @@
+// expect: `after` needs `take`
+class A {
+  id: int
+  name: string
+}
+table as of A { id: auto }
+print((try await db.all<A>(after: 3)).length)

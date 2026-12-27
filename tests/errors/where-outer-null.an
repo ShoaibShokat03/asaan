@@ -1,0 +1,13 @@
+// expect: This must be `int`, but it may be `null`
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  tags: [string]
+}
+table products of Product { }
+let word = "a"
+let most: int? = null
+print(try await db.count<Product>((p) => p.id < most))
+print(word)

@@ -1,0 +1,3 @@
+// expect: On a phone, the website needs a name under its picture
+app.start(install: "icon.png")
+page "/" () allow public { text("a") }

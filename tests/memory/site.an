@@ -1,0 +1,50 @@
+// Website for test.mjs: pages that were seen come from the memory of the browser.
+app.start(spa: true)
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 200
+}
+class Hit {
+  id: int
+  n: int
+}
+table hits of Hit { id: auto }
+server fn more(): int fails allow public {
+  try await db.insert<Hit>(n: 1)
+  return try await db.count<Hit>()
+}
+api POST "/in" (): string fails allow public {
+  let u = try await db.insert<User>(email: "a@b.c", passwordHash: try await auth.hash("secret word 1"))
+  try await auth.signIn(u)
+  return "ok"
+}
+api POST "/hit" (): string fails allow public {
+  try await db.insert<Hit>(n: 1)
+  return "ok"
+}
+layout(content: html) {
+  link("Home", to: "/")
+  link("Count", to: "/count")
+  link("Mine", to: "/mine")
+  link("Live", to: "/live")
+  raw(content)
+  raw(html"<script data-once>window.runs = (window.runs || 0) + 1</script>")
+}
+page "/" () allow public {
+  heading("Home")
+}
+page "/count" () allow public {
+  let hits = try await db.count<Hit>()
+  text("Visits {hits}", class: "n")
+}
+page "/mine" () allow user { text("Mail {user.email}", class: "n") }
+page "/live" () allow public {
+  state n = 0
+  button("More {n}", onClick: async () => { n = await more() catch 0 })
+}
+page "/login" () allow public { text("Please sign in", class: "n") }

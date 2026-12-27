@@ -26,8 +26,7 @@ page "/" (search: string = "") allow public {
     </form>
     """)
 
-  let like = "%{search}%"
-  let notes = try await db.all<Note>(sql"select * from notes where text like {like} order by id desc limit 100")
+  let notes = try await db.all<Note>(search: search, in: ["text"], sort: "-id", take: 100)
   if notes.length == 0 { text("No notes here yet.") }
 
   for note in notes {
@@ -42,7 +41,7 @@ page "/" (search: string = "") allow public {
 }
 
 page "/notes/{id}" (id: int) allow public {
-  let note = try await db.one<Note>(sql"select * from notes where id = {id}")
+  let note = try await db.one<Note>(id)
   if note == null { fail PublicError("This note does not exist") }
   heading(note.text)
   text(if note.done { "This is done." } else { "This is not done yet." })
@@ -58,18 +57,18 @@ api POST "/add" (text: string) fails allow public {
 }
 
 api POST "/done/{id}" (id: int) fails allow public {
-  try await db.run(sql"update notes set done = {true} where id = {id}")
+  try await db.update<Note>(id, done: true)
   goTo("/")
 }
 
 // The same notes for other programs, as JSON.
 api GET "/api/notes" (): [Note] fails allow public {
-  return try await db.all<Note>(sql"select * from notes order by id")
+  return try await db.all<Note>()
 }
 
 test "notes are saved" {
   let saved = try await db.insert<Note>(text: "Buy milk")
   expect(saved.text == "Buy milk")
-  let all = try await db.all<Note>(sql"select * from notes")
+  let all = try await db.all<Note>()
   expect(all.length == 1)
 }

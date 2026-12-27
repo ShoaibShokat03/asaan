@@ -9,6 +9,13 @@
 static char folder[1000];
 const char *main_folder = folder; // these two are in main.c, which is not part of this test
 
+int read_start(const char *path, unsigned char *b, int most) {
+  FILE *f = fopen(path, "rb");
+  int got = f ? (int)fread(b, 1, (size_t)most, f) : -1;
+  if (f) fclose(f);
+  return got;
+}
+
 bool file_exists(const char *path) {
   FILE *f = fopen(path, "rb");
   if (f) fclose(f);

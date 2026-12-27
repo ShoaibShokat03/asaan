@@ -1,0 +1,9 @@
+// expect: has nothing called `sned`
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+page "/" () allow public {
+  state all: [string] = []
+  let c = connect("/chat", room: "a")
+  button("x", onClick: () => c.sned("a"))
+  p("{all.length}")
+}
+

@@ -98,6 +98,21 @@ $text = (Get-Content build\store\out?.txt, build\store\err?.txt -Raw) -join ''
 if ($text.Trim() -or ($all | Where-Object ExitCode)) { "FAIL store: four at the same time: $text"; $script:bad++ }
 Run 'after the race' ((Notes "  personId: int`n  body: string`n  price: decimal = 2.5`n  extra: int = 3" "  personId: references people") + (& $main '  print("{try await db.count<Person>()} {(try await db.one<Note>(1))?.body ?? ""}")')) '^201 note 1!3\+\s'
 if ($exe) { Remove-Item $exe.FullName }
+if (-not $env:ASAAN_TEST_SERVER) { # quick questions of SQLite, see tests\store\direct.an
+  $env:DATABASE_URL = Get-Base 'direct'
+  Run 'direct' ([IO.File]::ReadAllText("$PWD\tests\store\direct.an")) '^small 5500\s+heavy 45000150000\s+mixed 4000107975\s+together 200 200 200 60 125000250000\s+inside last\s+count 121\s*$'
+}
+$env:DATABASE_URL = Get-Base 'conditions'
+Run 'conditions' ([IO.File]::ReadAllText("$PWD\tests\store\conditions.an")) '^1 .+lpha\s+2 beta_100%\s+2\s+1\s+1\s+2\s+0\s+1\s+2\s+Gamma\s+false\s+true\s+38.25 2.25 12.5 6 7.5\s+2\s+1\s*$'
+foreach ($name in 'related', 'save') { # the whole answer is in a file
+  $env:DATABASE_URL = Get-Base $name; $script:count++
+  $want = [IO.File]::ReadAllText("$PWD\tests\store\$name.out").Replace("`r", '').Trim()
+  $got = (cmd /c "build\asaan.exe run tests\store\$name.an 2>&1" | Out-String).Replace("`r", '').Trim()
+  if ($got -ne $want) { "FAIL store: $name"; "  wanted: $want"; "  got: $got"; $script:bad++ }
+}
+$env:DATABASE_URL = if ($env:ASAAN_TEST_SERVER) { Get-Base 'fuzz' } else { 'sqlite::memory:' }
+$text = (cmd /c "node tests\store\where-fuzz.mjs 5 3 2>&1" | Out-String); $script:count++
+if ($LASTEXITCODE) { "FAIL store: where-fuzz: $text"; $script:bad++ }
 "$($script:count - $script:bad) of $script:count store tests passed"
 Remove-Item env:DATABASE_URL, env:ASAAN_CHECK_MEMORY
 foreach ($part in 'owner', 'together', 'databases' | Where-Object { -not $env:ASAAN_TEST_SERVER -or $_ -ne 'databases' }) { # databases.ps1 needs files

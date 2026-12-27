@@ -1,0 +1,81 @@
+app.start(name: "My \"shop\"", apiDocs: "/docs", install: "icon.png")
+class User {
+  id: int
+  email: string
+  role: string
+  secret passwordHash: string
+}
+table users of User { email: unique, max 255 }
+page "/login" () allow public { heading("Sign in") }
+api POST "/login" (email: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email)
+  if user == null { fail PublicError("Unknown") }
+  try await auth.signIn(user, goTo: "/")
+}
+api GET "/items/{id}" (id: int min 1, words: [string]?, size: Size = Size.Small): Item allow public { return Item(id: id, name: "Tea <b>", price: 2.5, size: size) }
+api POST "/items" (name: string min 2 max 20, price: decimal, more: Item?): [Item] allow public { return [Item(id: 1, name: name, price: price, size: null)] }
+api DELETE "/items/{id}" (id: int) allow user { print("gone {id}") }
+api GET "/admin/all" (): int allow role("admin") { return 7 }
+api GET "/mine" (): int allow token { return user.id }
+api POST "/photo" (photo: Upload max 5 mb only ".png", note: string = ""): int allow public { return photo.size }
+fn main() fails {
+  for one in ["a", "b"] {
+    let user = await db.insert<User>(email: one, passwordHash: "x", role: if one == "a" { "admin" } else { "" }) catch err { continue } // it is there already
+    print(user.id)
+  }
+}
+enum Size {
+  Small
+  Big
+}
+class Item {
+  id: int
+  name: string
+  price: decimal
+  size: Size?
+}
+class Order {
+  id: int
+  items: [Item]
+  at: time?
+}
+table items of Item { }
+page "/{name}" (name: string) allow public { text("page {name}") }
+page "/" (tag: [string] = [], size: Size?, n: int = 1, day: time?, ok: bool = false) allow public {
+  text("tags {tag.join("|")} size {size ?? Size.Small} n {n} ok {ok} {day == null}")
+}
+page "/p/{id}" (id: int, word: string) allow public { text("{id} {word}") }
+page "/thanks" (flash order: Order?) allow public {
+  if order == null { text("nothing") } else { text("order {order.id} {order.items[0].name} {order.items[0].price}") }
+}
+page "/live" (page: int = 1) allow public {
+  state n = 3
+  button("go", onClick: () => { goTo("/", tag: ["a b", "ü&"], n: n, size: Size.Big) })
+  pager(page: page, size: 10, count: 35)
+}
+page "/list" (page: int = 1, word: string = "") allow public {
+  pager(page: page, size: 10, count: 45)
+  pager(page: 1, size: 10, count: 10, class: "alone")
+}
+page "/parts" (part: int = 1) allow public { pager(page: part, size: 0, count: 3, name: "part") }
+api POST "/save" () allow public { goTo("/", flash: "Saved <b>") }
+api POST "/order" () allow public { goTo("/thanks", flash: Order(id: 7, items: [Item(id: 1, name: "Tea", price: 2.50, size: null)], at: null)) }
+api POST "/go" (id: int) allow public {
+  let none: Size? = null
+  goTo("/p/{id}", word: "x y&z")
+  if id == 2 { goTo("/", tag: ["red", "blue"], size: Size.Big, n: 5, ok: true, day: time.now()) }
+  if id == 3 { goTo("/#end", size: none, n: 9) }
+  if id == 4 {
+    let to = "/thanks"
+    goTo(to, a: [1, 2], b: 1.5, flash: "text")
+  }
+}
+page "/wrong/{code}" (code: string) allow public {
+  let list = [1, 2]
+  if code == "slow" { await sleep(1100) } else { print(list[code.length]) }
+}
+api POST "/pay" (card: string) fails allow public { fail "Card {card} refused" }
+api POST "/pay2" (card: string) fails allow public {
+  let why = "Card {card} is bad"
+  fail why
+}

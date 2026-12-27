@@ -7,7 +7,7 @@
 
 typedef struct an_web_held { struct an_web_held *next; char address[46]; } an_web_held;
 static an_web_held *an_web_all_held;
-#define AN_WEB_MOST_HELD 50 // of one address
+static int an_web_most_held = 50; // of one address. See CONNECTIONS_PER_VISITOR
 
 static void an_web_held_free(void *data) {
   an_web_held **link = &an_web_all_held;
@@ -21,7 +21,7 @@ static void an_web_held_free(void *data) {
 static bool an_web_hold(an_web_call *c) {
   int same = 0;
   for (const an_web_held *h = an_web_all_held; h; h = h->next) same += !strcmp(h->address, c->address);
-  if (same >= AN_WEB_MOST_HELD || an_web_listener_count >= AN_WEB_MOST_LISTENERS) return an_web_refuse(c, same >= AN_WEB_MOST_HELD ? 429 : 503, "Too many open connections. Try again later"), false;
+  if (same >= an_web_most_held || an_web_listener_count >= an_web_most_listeners) return an_web_refuse(c, same >= an_web_most_held ? 429 : 503, "Too many open connections. Try again later"), false;
   an_web_held *h = an_shared_realloc(NULL, sizeof *h); // it is in a list with those of other visits
   if (!h) an_stop(0, "There is not enough memory");
   snprintf(h->address, sizeof h->address, "%s", c->address);

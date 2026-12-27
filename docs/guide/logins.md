@@ -152,6 +152,8 @@ Now the database keeps each user to their own rows. Inside `allow user`:
 | `db.update<Note>(id, text: text)` | changes only a row of `user` |
 | `db.delete<Note>(id)` | deletes only a row of `user` |
 
+A [condition in normal code](database.md#find-rows-without-sql) also finds only the rows of `user`: `db.all<Note>((note) => note.text.contains(word))`.
+
 When you write SQL yourself, `user_id = {user.id}` must be in it. If you forget it, the program does not compile:
 
 ```text

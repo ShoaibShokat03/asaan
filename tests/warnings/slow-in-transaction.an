@@ -1,0 +1,19 @@
+// expect: Others may have to wait for this transaction, and `sleep` can take long
+class Order {
+  id: int
+  customer: string
+}
+class Bill {
+  id: int
+  orderId: int
+}
+table orders of Order { }
+table bills of Bill { orderId: references orders }
+async fn save() fails {
+  try await db.transaction {
+    let order = try await db.insert<Order>(customer: "Ali")
+    await sleep(5)
+    try await db.insert<Bill>(orderId: order.id)
+  }
+}
+try await save()

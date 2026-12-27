@@ -1,0 +1,33 @@
+// Conditions in normal code. where-fuzz.mjs compares many more of them with `filter`.
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  size: float
+  sold: bool
+  tag: string?
+  status: string
+  madeAt: time
+}
+table products of Product { }
+async fn go(word: string, max: int?) fails {
+  try await db.insert<Product>(name: "Älpha", price: 12.5, stock: 3, size: 1.5, sold: false, tag: null, status: "a", madeAt: time.of(2024, 1, 2))
+  try await db.insert<Product>(name: "beta_100%", price: 2.25, stock: null, size: 2.5, sold: true, tag: "x", status: "b", madeAt: time.of(2025, 1, 2))
+  try await db.insert<Product>(name: "Gamma", price: 100.0, stock: 9, size: -2.5, sold: true, tag: "y", status: "a", madeAt: time.of(2026, 1, 2))
+  for p in try await db.all<Product>((p) => p.price < 100 && (word == "" || p.name.contains(word)), sort: "-price", take: 5) { print("{p.id} {p.name}") }
+  print(try await db.count<Product>((p) => p.tag != "x"))
+  print(try await db.count<Product>((p) => !(p.tag == "x" || p.sold)))
+  print(try await db.count<Product>((p) => p.stock != null && p.stock > 5))
+  print(try await db.count<Product>((p) => (p.stock ?? 0) < 5))
+  print(try await db.count<Product>((p) => max != null && p.id == max))
+  print(try await db.count<Product>((p) => [1, 3].contains(p.id) && p.name.lower().startsWith("ä")))
+  print(try await db.count<Product>((p) => p.name.endsWith("a") && p.name.length == 5))
+  print((try await db.one<Product>((p) => p.sold, sort: "-id"))?.name ?? "none")
+  print(try await db.exists<Product>((p) => p.name == "gamma"))
+  print(try await db.exists<Product>(2))
+  print("{try await db.average<Product>("price") ?? 0} {try await db.min<Product>("price") ?? 0} {try await db.max<Product>("price", (p) => !p.sold) ?? 0} {try await db.average<Product>("stock") ?? 0} {try await db.max<Product>("size", (p) => p.id > 50) ?? 7.5}")
+  print(try await db.update<Product>((p) => p.madeAt < time.of(2025, 6, 1), sold: false))
+  print(try await db.delete<Product>((p) => p.sold))
+}
+try await go("a", null)

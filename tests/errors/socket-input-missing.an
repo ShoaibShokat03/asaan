@@ -1,0 +1,8 @@
+// expect: also needs `room`
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+page "/" () allow public {
+  state all: [string] = []
+  let c = connect("/chat")
+  p("{all.length}")
+}
+

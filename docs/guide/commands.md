@@ -13,6 +13,8 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan new shop` | Makes a folder with a new website |
 | `asaan test hello.an` | Runs the [tests](tests.md) in it |
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
+| `asaan routes site.an` | Shows all addresses of a website, and [who may use them](#all-addresses-routes) |
+| `asaan logs site.an` | Shows the [errors and slow pages](#what-went-wrong-logs) of a website |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |
 | `asaan build shop.an --installer` | Also makes [a setup](windows-apps.md#a-setup-for-other-people) for a program with windows |
@@ -104,6 +106,25 @@ The `.an` file is not in the `.exe`, but every text that you wrote in your code 
 [`.env`](env.md), and not in the code.
 
 If a program with this name is running, stop it first. Windows does not replace a running program.
+
+## All addresses: `routes`
+
+`asaan routes site.an` shows every page and api, who may use it, and where it is in your code. Look at the word `everybody` before you put a website online:
+
+```text
+GET     /             page  everybody        site.an, line 8
+GET     /notes        page  signed-in users  site.an, line 12
+DELETE  /notes/{id}   api   role "admin"     site.an, line 20
+```
+
+## What went wrong: `logs`
+
+A website writes its errors, and pages that need longer than one second, into the file `app.log`, in the folder where it was started. `asaan logs site.an` shows them, the newest
+last, and counts what happened many times. You can also give it the file: `asaan logs C:\sites\app.log`.
+
+- Values of visitors are not in this file: no addresses with their values, no form fields, no cookies, tokens or passwords. In `fail "Card {card} refused"`, the log has `Card ... refused`.
+- The file stays small. After 1 MB it becomes `app.log.old`, and a new one starts.
+- `app.start(saveLogs: false)` or `SAVE_LOGS=off` switches it off.
 
 ## Words behind the command
 

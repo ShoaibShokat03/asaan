@@ -33,6 +33,17 @@ api GET "/list-sql" (sort: string = "", page: int = 1, size: int = 10): [string]
   let notes = try await db.all<Note>(sql"select * from notes where user_id = {user.id}", sort: sort, sortable: ["id", "text"], page: page, size: size)
   return notes.map((n) => n.text)
 }
+api GET "/list-where" (sort: string = "", page: int = 1, size: int = 10): [string] fails allow user {
+  let notes = try await db.all<Note>((n) => n.id > 0 || n.text == sort || true, sort: sort, sortable: ["id", "text"], page: page, size: size)
+  return notes.map((n) => n.text)
+}
+api GET "/count-where" (): [int] fails allow user {
+  let last = try await db.one<Note>((n) => true, sort: "id")
+  let mine = try await db.exists<Note>((n) => n.userId != user.id)
+  return [try await db.count<Note>((n) => true), try await db.sum<Note>("price", (n) => n.id > 0 || true), try await db.max<Note>("price", (n) => true) ?? 0, last?.id ?? 0, if mine { 1 } else { 0 }]
+}
+api POST "/change-where" (id: int, text: string): int fails allow user { return try await db.update<Note>((n) => n.id == id || n.id == id + 1000, text: text) }
+api POST "/remove-where" (id: int): int fails allow user { return try await db.delete<Note>((n) => n.id == id) }
 api GET "/count" (): [int] fails allow user {
   return [try await db.count<Note>(), try await db.count<Note>(sql"user_id = {user.id} and id > 0"), try await db.sum<Note>("price"), try await db.sum<Note>("price", sql"(id > 0 or id < 0) and user_id = {user.id}")]
 }
@@ -41,5 +52,5 @@ api POST "/change-sql" (id: int, text: string): int fails allow user { return tr
 api POST "/remove" (id: int): int fails allow user { return try await db.delete<Note>(id) }
 api POST "/remove-sql" (id: int): int fails allow user { return try await db.delete<Note>(sql"user_id = {user.id} and id = {id}") }
 api GET "/everyone" (): [int] fails allow public {
-  return [try await db.count<Note>(anyUser: true), (try await db.all<Note>(anyUser: true)).length, try await db.sum<Note>("price", sql"id > 0", anyUser: true), (try await db.one<Note>(1, anyUser: true))?.id ?? 0]
+  return [try await db.count<Note>(anyUser: true), (try await db.all<Note>(anyUser: true)).length, try await db.sum<Note>("price", sql"id > 0", anyUser: true), (try await db.one<Note>(1, anyUser: true))?.id ?? 0, try await db.count<Note>((n) => n.id > 0, anyUser: true)]
 }

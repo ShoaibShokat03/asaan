@@ -156,6 +156,32 @@ static void warn_translations(void) {
   }
 }
 
+// ---------- app.start(install: "icon.png") ----------
+
+int read_start(const char *path, unsigned char *b, int most); // main.c
+
+static void check_install(void) {
+  const char *name = program->app_install;
+  if (!name) return;
+  if (*name == '/') name = program->app_install = name + 1;
+  Loc loc = program->app_install_loc;
+  size_t n = strlen(name);
+  bool svg = n > 4 && !strcasecmp(name + n - 4, ".svg"), named = false;
+  here = file_of(loc.pos);
+  for (int i = 0; i < program->app_count; i++) named |= !strcmp(program->app[i].name, "APP_NAME");
+  if (!named) error_at(loc, "Add it, like: app.start(name: \"My shop\", install: \"icon.png\")", "On a phone, the website needs a name under its picture");
+  if (!svg && (n < 5 || strcasecmp(name + n - 4, ".png"))) { error_at(loc, "Best is a square .png picture of 512 x 512.", "The picture for a phone must be a .png or .svg file"); return; }
+  if (strchr(name, ':') || strchr(name, '\\') || strstr(name, "..") || strpbrk(name, "\"'<>& %?#")) { error_at(loc, "Put it in the folder public, and write: install: \"icon.png\"", "This cannot be the name of the picture"); return; }
+  unsigned char b[24] = {0};
+  int got = read_start(text_format("%spublic/%s", main_folder ? main_folder : "", name), b, sizeof b);
+  if (got < 0) { error_at(loc, "Put the picture in the folder public beside your main file.", "There is no file public/%s", name); return; }
+  if (svg) return;
+  if (got < 24 || memcmp(b, "\x89PNG\r\n\x1a\n", 8)) { error_at(loc, "Save it again as a real PNG picture.", "public/%s is not a PNG picture", name); return; }
+  for (int k = 0; k < 2; k++) program->app_install_size[k] = b[16 + 4 * k] << 24 | b[17 + 4 * k] << 16 | b[18 + 4 * k] << 8 | b[19 + 4 * k];
+  int wide = program->app_install_size[0], high = program->app_install_size[1];
+  if (wide != high || wide < 192) error_at(loc, "Best is a square picture of 512 x 512.", "The picture for a phone must be square and at least 192 x 192, but public/%s is %d x %d", name, wide, high);
+}
+
 // ---------- offline "/notes" ----------
 
 static void check_offline(void) {

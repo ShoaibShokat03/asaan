@@ -48,7 +48,7 @@ page "/login" () allow public {
 api POST "/signup" (email: string, password: string) fails allow public {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account") }
   let user = try await db.insert<User>(email: clean, passwordHash: hash)
   try await auth.signIn(user, goTo: "/")
@@ -56,7 +56,7 @@ api POST "/signup" (email: string, password: string) fails allow public {
 
 api POST "/login" (email: string, password: string) fails allow public {
   let clean = email.trim().lower()
-  let user = try await db.one<User>(sql"select * from users where email = {clean}")
+  let user = try await db.one<User>((user) => user.email == clean)
   let right = try await auth.check(password, user?.passwordHash, login: clean)
   if !right || user == null { fail PublicError("Wrong email or password") }
   try await auth.signIn(user, goTo: "/")
@@ -74,7 +74,7 @@ page "/" () allow user {
   raw(html"""
     <form method="post" action="/notes"><input name="text" placeholder="Write a note" required> <button>Add</button></form>
     """)
-  for note in try await db.all<Note>(sql"select * from notes where user_id = {user.id} order by id desc") {
+  for note in try await db.all<Note>((note) => note.userId == user.id, sort: "-id") {
     raw(html"""<form method="post" action="/notes/{note.id}/delete"><p>{note.text}</p><button>Delete</button></form>""")
   }
   if user.role == "admin" { link("Admin", to: "/admin") }
@@ -87,7 +87,7 @@ api POST "/notes" (text: string) fails allow user {
 }
 
 api POST "/notes/{id}/delete" (id: int) fails allow user {
-  try await db.run(sql"delete from notes where id = {id} and user_id = {user.id}")
+  try await db.delete<Note>((note) => note.id == id && note.userId == user.id)
   goTo("/")
 }
 
@@ -95,7 +95,7 @@ api POST "/notes/{id}/delete" (id: int) fails allow user {
 
 page "/admin" () allow role("admin") {
   heading("All accounts")
-  for person in try await db.all<User>(sql"select * from users order by email") {
+  for person in try await db.all<User>(sort: "email") {
     text("{person.email} ({person.role})")
   }
 }

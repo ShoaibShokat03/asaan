@@ -163,14 +163,14 @@ page "/" () allow public {
         </div>
         """)
       box(class: "pane site") {
-        raw(websiteBox())
+        raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{websiteBox()}</div>")
         box(class: "result") {
           raw(html"<p class='hint'>Try it. This page really works.</p>")
           Tasks()
         }
       }
       raw(html"""
-        <div class="pane app">{windowBox()}
+        <div class="pane app"><div class="box copied"><button class="copy" type="button">Copy</button>{windowBox()}</div>
           <div class="result"><p class="hint">What Windows shows</p>
             <div class="win" role="img" aria-label="A window with the title Shopping list, a field, a button and a list">
               <div class="cap"><span>Shopping list</span><i></i><i></i><i></i></div>
@@ -178,7 +178,7 @@ page "/" () allow public {
             </div>
           </div>
         </div>
-        <div class="pane run">{programBox()}
+        <div class="pane run"><div class="box copied"><a class="test" href="/try">Try it</a><button class="copy" type="button">Copy</button>{programBox()}</div>
           <div class="result"><p class="hint">What the terminal shows</p>
             <pre class="term">&gt; asaan run prices.an
       Tea costs 50

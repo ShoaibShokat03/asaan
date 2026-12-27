@@ -1,0 +1,5 @@
+// expect: cannot be written in an address
+class B {
+  a: int
+}
+socket "/a" (m: string, b: B) allow public { message { send(m) } }

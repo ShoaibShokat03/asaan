@@ -293,6 +293,21 @@ Many apis with the same rule can stand in a [group](groups.md).
 Requests from forms and scripts on **other** websites are refused, except for `GET`. That is why a `GET` should never change anything. To allow another
 website, see [`from`](server.md#calls-from-other-websites-from).
 
+## A page that explains your apis: `apiDocs`
+
+```js website check
+app.start(name: "My shop", apiDocs: "/docs")
+
+api GET "/price" (size: int min 1 max 5): decimal allow public { return 2.50 }
+```
+
+Now `/docs` shows your apis, their inputs and what they give, and everybody can try them there. `/docs/docs.json` is the same for other programs (OpenAPI 3.1).
+
+- Each visitor sees only the apis that they may use. An api with `allow user` or `allow token` is there only for somebody who is signed in, and one with `allow role("admin")` only for an admin.
+  Nothing says that there are more.
+- Trying an api is real: `DELETE` deletes.
+- It is off until you write it. On your server, `API_DOCS=off` switches it off again.
+
 ## Common mistakes
 
 | You wrote | Write this |

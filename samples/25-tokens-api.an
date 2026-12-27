@@ -37,7 +37,7 @@ group "/api" allow token {
   api GET "/me" (): User { return user }
 
   api GET "/notes" (): [Note] fails {
-    return try await db.all<Note>(sql"select * from notes where user_id = {user.id} order by id desc")
+    return try await db.all<Note>((note) => note.userId == user.id, sort: "-id")
   }
 
   api POST "/notes" (text: string min 1 max 500): Note fails {

@@ -1,0 +1,3 @@
+// expect: There is no file public/nothing.png
+app.start(name: "Shop", install: "nothing.png")
+page "/" () allow public { text("a") }

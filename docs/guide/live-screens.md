@@ -454,7 +454,7 @@ A `state` inside a page belongs to that page. Write it **outside** the pages whe
 menu or a footer, uses it by its name. You do not pass it along, and you do not need a library.
 
 ```js website check
-app.spa()
+app.start(spa: true)
 
 state name = "Guest"
 saved state cart: [string] = []
@@ -484,7 +484,7 @@ page "/shop" () allow public {
 | `state` outside | all pages and views | until the website is loaded again or closed |
 | `saved state` outside | all pages and views, also in other tabs | the browser keeps it, also after it was closed |
 
-- Use `app.spa()` with a `state` outside. Else a link to a page without any `state` loads the website again, and the value starts again. A `saved state` stays.
+- Use `app.start(spa: true)` with a `state` outside. Else a link to a page without any `state` loads the website again, and the value starts again. A `saved state` stays.
 - It can be in any file, and works in all files without `import`. Two of them cannot have the same name.
 - It starts with a fixed value, such as `0`, `""`, `[]` or `null`.
 - The server does not know the value. It always sends the page with the first value, and the browser shows the right one directly after. So an `api`, a `layout` and a `server fn`
@@ -498,7 +498,7 @@ page "/shop" () allow public {
 
 ## What goes to the browser
 
-A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this, unless you write [`app.spa()`](pages.md#a-single-page-app). When a page does need it, Asaan sends two files of its own:
+A page without `state`, `bind` or an event is plain HTML, and sends no JavaScript for this, unless you write [`app.start(spa: true)`](pages.md#a-single-page-app). When a page does need it, Asaan sends two files of its own:
 one that is the same for all pages, and one with your functions of the pages, made into JavaScript.
 
 **These stay on the server:** the code of a `server fn`, the database, files, `env`, and fields with `private` or `secret`.

@@ -59,5 +59,4 @@ while true {
 - The answers can also come from a file: `asaan run hello.an < answers.txt`. When there are no more lines, the program stops with an error.
 - `input` holds up the whole program. So it cannot be used in a `page`, an `api` or a test. Visitors of a website answer with a [form](forms.md).
 - In a `page`, `input(label: "Your name", name: "name")` is something else: the text box of a form. See [Design](design.md).
-- Before version 0.5.0 this was called `ask`. That word is now kept for asking an AI, in a later version.
 - For words behind the command, such as `asaan run copy.an one.txt`, see [Words behind the command](commands.md#words-behind-the-command).

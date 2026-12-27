@@ -22,7 +22,7 @@ typedef struct {
   volatile LONG stopping;
   int count, port;
   unsigned char key[32];
-  int64_t visits;
+  int64_t visits, began;
   int bells[AN_CORES_MOST];  // the port where each copy hears that there is a message
   int64_t open[AN_CORES_MOST];
   uint64_t written;          // bytes that were ever put into the ring
@@ -32,6 +32,7 @@ typedef struct {
   an_web_count counts[AN_WEB_COUNTS];
   _Alignas(16) char logins[(1 << 20) + 64]; // see an_limiter in auth.h
   an_cores_note notes[AN_CORES_NOTES];
+  int64_t data[AN_DATA_TABLES + 1]; // see an_data_place
   char ring[AN_CORES_RING];
 } an_cores_memory;
 
@@ -224,8 +225,9 @@ static void an_cores_tell(int kind, an_view one, an_view two) {
 
 static void an_cores_heard(int kind, an_view one, an_view two); // see the end of web.h
 static void an_cores_missed(void);
+static uint64_t an_cores_at; // the number of the message that an_cores_heard gets. Later ones have a higher number
 
-static void an_cores_read(void) {
+static void an_cores_read(bool gives_way) {
   while (an_cores_own.read != __atomic_load_n(&an_cores->written, __ATOMIC_ACQUIRE)) {
     an_cores_head h;
     char *text = NULL;
@@ -233,18 +235,22 @@ static void an_cores_read(void) {
     bool missed = an_cores->written - an_cores_own.read > AN_CORES_RING;
     if (!missed) {
       an_cores_copy(an_cores_own.read, &h, sizeof h, false);
-      if (h.from != an_core && (text = malloc((size_t)h.len + 1))) an_cores_copy(an_cores_own.read + sizeof h, text, (size_t)h.len, false);
+      if ((h.from != an_core || h.kind == AN_CORES_SOCKET) && (text = malloc((size_t)h.len + 1))) an_cores_copy(an_cores_own.read + sizeof h, text, (size_t)h.len, false);
       an_cores_own.read += sizeof h + (uint64_t)h.len;
     } else an_cores_own.read = an_cores->written;
+    uint64_t number = an_cores_at = an_cores_own.read;
     an_cores_unlock();
     if (missed) an_cores_missed();
+    an_cores_at = number;
     if (text) an_cores_heard(h.kind, (an_view){text, h.first}, (an_view){text + h.first, h.len - h.first});
     free(text);
-    an_give_way();
+    if (gives_way) an_give_way();
   }
 }
 
 // ---------- Running ----------
+
+static void an_cores_lost(int copy); // see the end of web.h
 
 static void an_cores_watch(an_net door) { // only in the first copy
   int64_t now = an_net_ms();
@@ -255,6 +261,7 @@ static void an_cores_watch(an_net door) { // only in the first copy
       an_cores_own.quick[k] = now - an_cores_own.started[k] < 5000 ? an_cores_own.quick[k] + 1 : 0;
       an_cores->bells[k] = 0, an_cores->open[k] = 0;
       an_cores_end_copy(k);
+      an_cores_lost(k);
       fprintf(stderr, an_cores_own.quick[k] >= 3 ? "Copy %d of the website cannot start, so the others go on without it\n" : "Copy %d of the website ended by mistake. It starts again\n", k + 1);
       if (an_cores_own.quick[k] >= 3) continue;
     }
@@ -263,8 +270,11 @@ static void an_cores_watch(an_net door) { // only in the first copy
   }
 }
 
+static void an_cores_new(void);
+
 static bool an_cores_work(void *unused) {
   (void)unused;
+  an_cores_new();
   for (;;) {
     an_http_server *s = an_web_server;
     if (!s) return true;
@@ -273,7 +283,7 @@ static bool an_cores_work(void *unused) {
     if (an_cores->stopping || (an_core && !an_cores_first_runs())) { an_cores->stopping = 1; an_http_stop(s); return true; }
     an_cores->open[an_core] = s->count;
     if (!an_core) an_cores_watch(s->listener);
-    an_cores_read();
+    an_cores_read(true);
     if (an_wait_net(an_cores_own.bell, POLLIN, an_net_ms() + AN_CORES_LOOK)) {
       char b[8];
       while (recv(an_cores_own.bell, b, sizeof b, 0) > 0) {}
@@ -320,6 +330,7 @@ static bool an_cores_begin(void) {
   if (an_data && !an_db_main.url) an_stop(0, "This website keeps its database in memory, so it can only use one core. Write a file, such as sqlite:app.db, or leave out app.cores()");
   if (!an_cores_make() || !an_random(an_cores->logins, 32)) an_stop(0, "The website could not start on more than one core. Leave out app.cores(), or try CORES=1");
   an_cores->count = n;
+  an_cores->began = (int64_t)time(NULL) << 20 ^ an_net_ms();
   return false;
 }
 

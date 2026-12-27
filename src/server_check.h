@@ -35,6 +35,10 @@ static const ServerCall server_calls[] = {
   {"visitor", "url", "visitor_url", {NULL}, 0, 's', false, false, "visitor.url()"},
   {"visitor", "host", "visitor_host", {NULL}, 0, 's', false, false, "visitor.host()"},
   {"visitor", "language", "visitor_language", {NULL}, 0, 'o', false, false, "visitor.language()"},
+  {"visitor", "isPhone", "visitor_is_phone", {NULL}, 0, 'b', false, false, "visitor.isPhone()"},
+  {"visitor", "browser", "visitor_browser", {NULL}, 0, 'o', false, false, "visitor.browser()"},
+  {"visitor", "system", "visitor_system", {NULL}, 0, 'o', false, false, "visitor.system()"},
+  {"visitor", "cameFrom", "visitor_came_from", {NULL}, 0, 'o', false, false, "visitor.cameFrom()"},
   {"visitor", "headers", "visitor_headers", {NULL}, 0, 'l', false, false, "visitor.headers()"},
   {"server", "port", "server_port", {NULL}, 0, 'i', false, false, "server.port()"},
   {"server", "uptime", "server_uptime", {NULL}, 0, 'i', false, false, "server.uptime()"},
@@ -292,14 +296,14 @@ static void check_route_input(const Route *r, const Input *in, bool in_path) {
   if (is_text_input(plain(t))) return;
   Type *many = plain(t)->kind == TY_LIST ? plain(t)->item : NULL; // name=a&name=b
   if (is_upload(plain(t)) || (many && is_upload(many))) {
-    if (in_path || !strcmp(r->method, "GET")) error_at(in->loc, "Use an `api POST`, and a form with enctype=\"multipart/form-data\".", "A file cannot be sent in an address");
+    if (in_path || r->is_socket || !strcmp(r->method, "GET")) error_at(in->loc, "Use an `api POST`, and a form with enctype=\"multipart/form-data\".", "A file cannot be sent in an address");
     return;
   }
   const Type *bad = not_for_json(t);
   if (bad) error_at(in->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "For a file from a form, use: photo: Upload. Its content is photo.bytes" : "Use values, lists, maps, classes and enums.", "An input cannot be `%s`", bad->name);
   else if (in_path) error_at(in->loc, "Use bool, int, float, decimal, string, or an enum without data.", "`%s` is in the path, so it cannot be `%s`", in->name, t->name);
   else if (many && is_text_input(many)) return;
-  else if (!strcmp(r->method, "GET")) error_at(in->loc, "Use an `api POST` that gets JSON.", "`%s` cannot be written in an address", t->name);
+  else if ((r->is_socket || !strcmp(r->method, "GET"))) error_at(in->loc, r->is_socket ? "Send it in a message, or use a simple value such as its id." : "Use an `api POST` that gets JSON.", "`%s` cannot be written in an address", t->name);
   else can_come_from_json(t, in->loc);
 }
 

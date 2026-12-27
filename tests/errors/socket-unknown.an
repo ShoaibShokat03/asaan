@@ -1,0 +1,8 @@
+// expect: There is no `socket` with the address "/chta"
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+page "/" () allow public {
+  state all: [string] = []
+  let c = connect("/chta", room: "a")
+  p("{all.length}")
+}
+

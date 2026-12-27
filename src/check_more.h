@@ -278,6 +278,7 @@ static Type *check_email(Node *n) {
 }
 
 #include "run_check.h"
+#include "visit_check.h"
 
 static Type *check_more(Node *n) {
   if (!strcmp(n->a->name, "cache")) return check_cache(n);

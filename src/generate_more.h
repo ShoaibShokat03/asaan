@@ -57,6 +57,20 @@ static Value call_more(Node *n) {
       EMIT("((%s *)%s)->f_code = %s;\n((%s *)%s)->f_text = %s;\n((%s *)%s)->f_errors = %s;\n", type, name, code, type, name, text, type, name, errors);
       return hold(name, n->type);
     }
+    case MORE_VISIT: {
+      Value v[6] = {0};
+      for (int i = 0; i < n->arg_count; i++) if (n->args[i].value) v[i] = value(n->args[i].value);
+      const char *status = new_name(), *text = new_name(), *html = new_name(), *path = new_name(), *type = text_format("c%d", visit_class.id), *json = NULL;
+      EMIT("int64_t %s = 0;\nan_str *%s = NULL, *%s = NULL, *%s = NULL;\n", status, text, html, path);
+      if (n->args[3].value) json = new_name(), EMIT("an_str *%s = an_value_to_json(%s, (%s[]){%s}, %d);\n", json, type_ref(n->args[3].value->type), c_type(n->args[3].value->type), v[3].c, line);
+      EMIT("an_web_visit(&(an_visit_how){%s, %s, %s, %s, %s, (an_head *)%s}, &%s, &%s, &%s, &%s, %d);\n", v[0].c, v[1].c ? v[1].c : "NULL", v[2].c ? v[2].c : "NULL", json ? json : "NULL", v[4].c ? v[4].c : "NULL", v[5].c ? v[5].c : "NULL", status, text, html, path, line);
+      if (json) EMIT("an_release(%s);\n", json);
+      for (int i = n->arg_count - 1; i >= 0; i--) if (n->args[i].value) done_with(v[i], n->args[i].value->type);
+      check_failure();
+      EMIT("an_head *%s = an_new(%s, sizeof(%s));\n", name, type_ref(visit_class.type), type);
+      EMIT("((%s *)%s)->f_status = %s;\n((%s *)%s)->f_text = %s;\n((%s *)%s)->f_html = %s;\n((%s *)%s)->f_path = %s;\n", type, name, status, type, name, text, type, name, html, type, name, path);
+      return hold(name, n->type);
+    }
     case MORE_PARALLEL: {
       Value items = value(n->args[0].value), cores = n->arg_count == 3 ? value(n->args[2].value) : (Value){"0", PLAIN};
       bool gives = n->type->kind != TY_NOTHING;

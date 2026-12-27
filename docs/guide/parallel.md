@@ -37,7 +37,7 @@ Use it for work that **calculates** for a long time: large lists, pictures, repo
 - For small work, it is slower than a loop, because the values must travel to the other cores and back.
 - For work that **waits**, such as other websites, use [`await all(...)`](async.md#two-things-at-the-same-time). It needs only one core.
 - On a computer with one core nothing breaks. It is only not faster.
-- For more visitors of a website, use [`app.cores()`](settings.md#all-cores).
+- For more visitors of a website, use [`app.start(cores: "all")`](settings.md#all-cores).
 
 ## How it works
 

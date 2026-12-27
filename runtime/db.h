@@ -447,6 +447,7 @@ typedef struct {
   const char *references; // another table, or NULL
   const char *references_field; // its automatic field; NULL means "id"
   bool now;               // gets the time when the row is made
+  bool changed;           // gets the time of every change
   bool index;             // makes searching by this field fast
   const char *was;        // the old name of this column, or NULL
   an_db_value (*fallback)(void); // the value for old rows, or NULL. The caller releases its text
@@ -460,15 +461,40 @@ typedef struct {
   const int *fields;
 } an_db_index;
 
-typedef struct {
+typedef struct an_db_table an_db_table;
+typedef struct { const an_db_table *table; int key; } an_db_child; // its rows go when the row goes that `key` points to
+
+struct an_db_table {
   const char *name;
   int count;
   const an_db_field *fields;
+  int child_count;
+  const an_db_child *children;
   int index_count;
   const an_db_index *indexes;      // over more than one field
   int removed_count;
   const char *const *removed;      // old columns that may be deleted
-} an_db_table;
+};
+
+// Data of other tables, see store_nested.h
+struct an_db_view;
+typedef enum { AN_DB_ONE, AN_DB_MANY, AN_DB_COUNT, AN_DB_LATEST } an_db_related_kind;
+typedef struct {
+  an_db_related_kind kind;
+  int field;                 // its place in the class
+  const char *name;          // of the field
+  const an_db_table *table;  // the other table
+  int key;                   // AN_DB_ONE: a field of the own table. All others: the field of the other table that points here
+  const char *owner;         // the column with the owner of a row of the other table, or NULL
+  const struct an_type *type;
+  const struct an_db_view *nested;
+  bool maybe;
+} an_db_related;
+typedef struct an_db_view {
+  const an_db_table *table; // its columns are the first fields of the class
+  int id, count;
+  const an_db_related *related;
+} an_db_view;
 
 // These limits are the strictest of the three databases.
 static bool an_db_check_name(const char *name, an_db_error *e) {
@@ -767,8 +793,12 @@ struct an_db {
   bool in_transaction;
   bool failed; // something went wrong inside the transaction, so it must be rolled back
   bool lost;   // the connection cannot be used any more
-  struct { void *statement; unsigned used; } kept[24]; // SQLite: commands that are ready to run again
+  struct { void *statement; unsigned used; unsigned char quick; } kept[24]; // SQLite: commands that are ready to run again
   unsigned turn;
+  unsigned char quick; // of the command that runs now: how often it was quick, see an_sqlite_direct
+  bool direct, again;  // it runs in the thread of the tasks. It took too long there, so it must run again
+  int64_t direct_turn; // the turn of a task in which it was used last, and how often
+  int direct_count;
 };
 
 #include "db_sqlite.h"
@@ -889,6 +919,16 @@ static bool an_db_do(an_db *db, const an_query *q, an_db_rows *rows, int64_t max
   for (int i = 0; ok && i < q->count; i++) ok = an_db_check_value(&q->values[i], e);
   if (ok) {
     an_db_job job = {db, sql, q, rows, changed, new_id, e, false};
+#ifdef AN_TASK_H
+    bool direct = rows && !changed && !new_id && !db->in_transaction && db->kind == AN_DB_SQLITE && an_sqlite_direct(db, sql);
+    if (direct) {
+      db->direct = true, db->again = false;
+      an_db_job_run(&job);
+      db->direct = false;
+      if (db->again) an_db_rows_free(rows), an_db_error_free(e), *rows = (an_db_rows){.max_rows = max_rows}, *e = (an_db_error){0}, direct = false;
+    }
+    if (!direct)
+#endif
     an_db_away(an_db_job_run, &job);
     ok = job.ok;
   }

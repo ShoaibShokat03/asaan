@@ -1,0 +1,92 @@
+// `visit` in tests. Run by test.mjs with: asaan test
+app.start(name: "Shop")
+class User {
+  id: int
+  email: string
+  role: string
+  secret passwordHash: string
+}
+table users of User { email: unique, max 255 }
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note { userId: owner }
+layout (content: html) { raw(html"<main><p>Shop</p>{content}</main>") }
+page "/" (n: int = 1) allow public { heading("Ali's \"tea\" & co {n}") }
+page "/login" () allow public { heading("Sign in") }
+page "/admin" () allow role("admin") { heading("Admin") }
+page "/notes" () allow user {
+  for n in try await db.all<Note>() { text(n.text) }
+}
+page "/crash" () fails allow public { fail "The secret plan" }
+page "/round" () allow public { goTo("/round") }
+api POST "/login" (email: string, password: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email)
+  if user == null { fail PublicError("Unknown") }
+  if !try await auth.check(password, user.passwordHash, login: email) { fail PublicError("Wrong password") }
+  try await auth.signIn(user, goTo: "/")
+}
+api POST "/add" (text: string min 2) fails allow user {
+  try await db.insert<Note>(text: text)
+  goTo("/notes", flash: "Saved")
+}
+api GET "/sum" (a: int, b: int): int allow public { return a + b }
+api POST "/json" (note: Note): string allow public { return note.text }
+api POST "/token" (email: string, password: string): string fails allow public {
+  return try await auth.token(email, password)
+}
+api DELETE "/me" (): string allow token { return user.email }
+async fn makeUser(email: string, role: string): User fails {
+  return try await db.insert<User>(email: email, role: role, passwordHash: try await auth.hash("secret 123"))
+}
+test "a page" {
+  let page = try await visit("/?n=5")
+  expect(page.status == 200)
+  expect(page.text == "Shop Ali's \"tea\" & co 5")
+  expect(page.html.contains("<h1"))
+  expect((try await visit("/nothing")).status == 404)
+  expect((try await visit("/sum?a=2&b=3")).text == "5")
+  expect((try await visit("/sum?a=2&b=x")).status == 400)
+  let j = try await visit("/json", json: { "note": Note(id: 1, userId: 2, text: "hey") })
+  expect(j.text == "\"hey\"")
+}
+test "nobody is signed in" {
+  let page = try await visit("/notes")
+  expect(page.path == "/login")
+}
+test "signs in with the form" {
+  try await makeUser("a@x.pk", "")
+  let bad = try await visit("/login", send: { "email": "a@x.pk", "password": "wrong 1234" })
+  expect(bad.status == 400)
+  let page = try await visit("/login", send: { "email": "a@x.pk", "password": "secret 123" })
+  expect(page.path == "/")
+  let after = try await visit("/add", send: { "text": "Milk" })
+  expect(after.path == "/notes")
+  expect(after.text == "Shop Saved Milk")
+  expect(!(try await visit("/notes")).text.contains("Saved"))
+}
+test "another user, roles and tokens" {
+  let sara = try await makeUser("s@x.pk", "")
+  let boss = try await makeUser("b@x.pk", "admin")
+  expect((try await visit("/notes", user: sara)).text == "Shop")
+  expect((try await visit("/add", send: { "text": "x" })).status == 400)
+  expect((try await visit("/admin")).status == 403)
+  expect((try await visit("/admin", user: boss)).text == "Shop Admin")
+  let token = (try await visit("/token", json: { "email": "b@x.pk", "password": "secret 123" })).text.replace("\"", "")
+  expect((try await visit("/me", method: "DELETE")).status == 401)
+  expect((try await visit("/me", method: "DELETE", token: token)).text == "\"b@x.pk\"")
+}
+test "a page that fails" {
+  let page = try await visit("/crash")
+  expect(page.status == 500 && !page.text.contains("secret"))
+  expect((try await visit("/")).status == 200)
+}
+test "a page that goes round" {
+  let page = await visit("/round") catch err {
+    expect(err.message.contains("round"))
+    return
+  }
+  expect(page.status >= 300)
+}

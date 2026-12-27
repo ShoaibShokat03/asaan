@@ -9,6 +9,31 @@ static bool is_send(const Node *n) {
   return (one || !strcmp(n->name, "sendAll")) && fn && (fn->gives_stream || fn->is_socket) && !find_var(n->name);
 }
 
+static bool in_socket_part(void) {
+  const Fn *fn = outer_fn();
+  return fn && fn->is_socket;
+}
+
+// Text and bytes go as they are, everything else as JSON.
+static Node *message_text(Node *text, bool *bytes) {
+  Type *t = check_needed(text, NULL);
+  if (t->kind == TY_BYTES) return *bytes = true, text;
+  if (plain(t)->kind == TY_STRING) return require(text, &type_string), text;
+  if (has_error(t)) return text;
+  const Type *bad = not_for_json(t);
+  if (bad || t->kind == TY_NULL || t->kind == TY_NOTHING) error_at(text->loc, bad ? json_help(bad, "Send text, or an object of a class.") : "Send text, or an object of a class.", "`%s` cannot be sent", t->name);
+  Node *json = new_node(N_JSON, text->loc);
+  json->args = mem(sizeof *json->args);
+  json->args[0] = (Arg){.loc = text->loc, .value = text};
+  json->arg_count = 1;
+  json->type = &type_string;
+  uses_json = true;
+  return json;
+}
+
+static Node *number_node(long value, Loc loc);
+static Node *text_node(const char *text, Loc loc);
+
 static Type *check_send(Node *n) {
   const Fn *fn = outer_fn();
   bool all = !strcmp(n->name, "sendAll"), right = n->arg_count == 1 && !n->args[0].name && !n->b;
@@ -23,31 +48,26 @@ static Type *check_send(Node *n) {
     return &type_nothing;
   }
   Node *text = n->args[0].value;
-  Type *t = check_needed(text, fn->gives_stream ? &type_string : NULL);
-  if (fn->gives_stream || plain(t)->kind == TY_STRING) require(text, &type_string);
-  else if (!has_error(t)) { // everything else goes as JSON
-    const Type *bad = not_for_json(t);
-    if (bad || t->kind == TY_NULL || t->kind == TY_NOTHING) error_at(text->loc, bad ? json_help(bad, "Send text, or an object of a class.") : "Send text, or an object of a class.", "`%s` cannot be sent", t->name);
-    Node *json = new_node(N_JSON, text->loc);
-    json->args = mem(sizeof *json->args);
-    json->args[0] = (Arg){.loc = text->loc, .value = text};
-    json->arg_count = 1;
-    json->type = &type_string;
-    uses_json = true;
-    text = json;
-  }
-  n->items = mem(sizeof *n->items);
-  n->items[0] = text;
-  n->item_count = 1;
+  bool bytes = false;
+  if (fn->gives_stream) check_needed(text, &type_string), require(text, &type_string);
+  else text = message_text(text, &bytes);
+  Node *flag = new_node(N_BOOL, n->loc), *none = new_node(N_NULL, n->loc);
+  flag->type = &type_bool, flag->flag = bytes, none->type = &type_null;
+  n->items = mem(sizeof *n->items * 6);
+  n->item_count = 0;
+  if (all) n->items[0] = number_node(-1, n->loc), n->items[1] = number_node('a', n->loc), n->items[2] = text_node("", n->loc), n->item_count = 3;
+  n->items[n->item_count++] = text;
+  if (!fn->gives_stream) n->items[n->item_count++] = flag;
+  if (all) n->items[n->item_count++] = none;
   n->arg_count = 0;
   n->kind = N_SERVER;
-  n->name = fn->gives_stream ? "stream_send" : all ? "socket_send_all" : "socket_send";
+  n->name = fn->gives_stream ? "stream_send" : all ? "socket_send_to" : "socket_send";
   return &type_nothing;
 }
 
 // status, cookie.set and others change the one answer of an `api`. A socket has none, and a stream has it already.
 static bool has_no_answer(const Node *n, const char *what, const char *code) {
-  static const char *const reads[] = {"cookie_get", "visitor_address", "visitor_header", "visitor_is_ai", "visitor_is_secure", "visitor_method", "visitor_path", "visitor_query", "visitor_url", "visitor_host", "visitor_language", "visitor_headers", "send_message"}, *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "listen", "go_to"};
+  static const char *const reads[] = {"cookie_get", "visitor_address", "visitor_header", "visitor_is_ai", "visitor_is_secure", "visitor_is_phone", "visitor_browser", "visitor_system", "visitor_came_from", "visitor_method", "visitor_path", "visitor_query", "visitor_url", "visitor_host", "visitor_language", "visitor_headers", "send_message"}, *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "listen", "go_to"};
   const Fn *fn = outer_fn();
   bool found = false;
   if (!fn || (!fn->is_socket && !fn->gives_stream)) return false;
@@ -59,15 +79,30 @@ static bool has_no_answer(const Node *n, const char *what, const char *code) {
   return true;
 }
 
-static void check_socket(const Fn *fn) {
+static void check_route_input(const Route *r, const Input *in, bool in_path);
+
+static void check_socket(const Route *r) {
+  const Fn *fn = r->fn;
+  for (int i = 1; i < fn->input_count; i++) { // these are in the address
+    const Input *also = &fn->inputs[i];
+    if (also->is_flash) error_at(also->loc, "Remove `flash`.", "A socket cannot have a `flash` input");
+    else check_route_input(r, also, false);
+  }
+  Fn *parts[] = {r->open, r->close};
+  for (int k = 0; k < 2; k++) { // each part has its own names for them
+    if (!parts[k] || fn->input_count < 2) continue;
+    parts[k]->input_count = fn->input_count - 1;
+    parts[k]->inputs = mem(sizeof *fn->inputs * (size_t)fn->input_count);
+    memcpy(parts[k]->inputs, fn->inputs + 1, sizeof *fn->inputs * (size_t)(fn->input_count - 1));
+  }
   const Input *in = &fn->inputs[0];
   Type *t = in->type;
   const Type *bad = has_error(t) ? NULL : not_for_json(t);
   if (in->fallback || t->kind == TY_OPTIONAL) error_at(in->loc, "Remove the `?` or the default value.", "There is always a message, so it cannot be left out");
-  else if (bad || (!has_error(t) && t->kind != TY_CLASS && t->kind != TY_LIST && t->kind != TY_MAP && t->kind != TY_ENUM && t->kind != TY_STRING))
+  else if ((bad && t->kind != TY_BYTES) || (!has_error(t) && t->kind != TY_CLASS && t->kind != TY_LIST && t->kind != TY_MAP && t->kind != TY_ENUM && t->kind != TY_STRING && t->kind != TY_BYTES))
     error_at(in->loc, is_union(bad) ? union_json_help(bad) : "Use `string`, or a class with the fields that you need.", "A socket cannot get `%s`", t->name);
   else if (!has_error(t)) {
-    if (t->kind != TY_STRING) can_come_from_json(t, in->loc);
+    if (t->kind != TY_STRING && t->kind != TY_BYTES) can_come_from_json(t, in->loc);
     check_rules(in);
   }
 }

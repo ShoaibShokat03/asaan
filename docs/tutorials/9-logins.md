@@ -75,7 +75,7 @@ page "/login" () allow public {
 api POST "/signup" (email: string email, password: string) fails allow public {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account") }
   let user = try await db.insert<User>(email: clean, passwordHash: hash)
   try await auth.signIn(user, goTo: "/")
@@ -83,7 +83,7 @@ api POST "/signup" (email: string email, password: string) fails allow public {
 
 api POST "/login" (email: string, password: string) fails allow public {
   let clean = email.trim().lower()
-  let user = try await db.one<User>(sql"select * from users where email = {clean}")
+  let user = try await db.one<User>((user) => user.email == clean)
   let right = try await auth.check(password, user?.passwordHash, login: clean)
   if !right || user == null { fail PublicError("Wrong email or password") }
   try await auth.signIn(user, goTo: "/")
@@ -154,7 +154,7 @@ page "/login" () allow public {
 api POST "/signup" (email: string email, password: string) fails allow public {
   let clean = email.trim().lower()
   let hash = try await auth.hash(password)
-  let old = try await db.one<User>(sql"select * from users where email = {clean}")
+  let old = try await db.one<User>((user) => user.email == clean)
   if old != null { fail PublicError("This email already has an account") }
   let user = try await db.insert<User>(email: clean, passwordHash: hash)
   try await auth.signIn(user, goTo: "/")
@@ -162,7 +162,7 @@ api POST "/signup" (email: string email, password: string) fails allow public {
 
 api POST "/login" (email: string, password: string) fails allow public {
   let clean = email.trim().lower()
-  let user = try await db.one<User>(sql"select * from users where email = {clean}")
+  let user = try await db.one<User>((user) => user.email == clean)
   let right = try await auth.check(password, user?.passwordHash, login: clean)
   if !right || user == null { fail PublicError("Wrong email or password") }
   try await auth.signIn(user, goTo: "/")

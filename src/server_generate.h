@@ -37,6 +37,11 @@ static const char *input_rules(const Rules *r) {
   return b.data;
 }
 
+static bool has_docs(void) { // app.start(apiDocs: "/docs")
+  for (int i = 0; i < program->app_count; i++) if (!strcmp(program->app[i].name, "API_DOCS")) return true;
+  return false;
+}
+
 static void route_options(const Route *r) {
   if (r->fn->shows_mistakes) EMIT(", .shows_mistakes = true");
   if (r->limit) EMIT(", .limit = %d, .limit_seconds = %d", r->limit, r->limit_seconds);
@@ -44,11 +49,14 @@ static void route_options(const Route *r) {
   if (r->fn->needs_token) EMIT(", .by_token = true");
   if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);
   if (r->fn->gives_stream) EMIT(", .is_stream = true");
-  if (r->tool) {
+  bool docs = has_docs();
+  if (docs && r->fn->needs_user) EMIT(", .needs_user = true");
+  if (docs && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);
+  if (docs && !r->fn->is_page && !r->fn->gives_json && !r->fn->gives_stream && r->fn->result->kind != TY_NOTHING) EMIT(", .result = %s", type_ref(r->fn->result));
+  if (r->tool || docs) {
     unsigned long long needed = 0;
     for (int i = 0; i < r->fn->input_count && i < 64; i++) if (!r->fn->inputs[i].fallback && r->fn->inputs[i].type->kind != TY_OPTIONAL) needed |= 1ull << i;
-    EMIT(", .tool = \"%s\", .about = ", r->tool);
-    c_string(out, r->about);
+    if (r->tool) EMIT(", .tool = \"%s\", .about = ", r->tool), c_string(out, r->about);
     EMIT(", .needed = %lluu", needed);
   }
   if (!r->is_hook) return;

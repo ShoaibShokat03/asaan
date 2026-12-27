@@ -44,7 +44,7 @@ export table orders of Order {
 
 // Puts some products in the shop when it is empty.
 export async fn fillShop() fails {
-  let first = try await db.all<Product>(sql"select * from products limit 1")
+  let first = try await db.all<Product>(take: 1)
   if first.length > 0 { return }
   try await db.insert<Product>(name: "Pen", price: 25)
   try await db.insert<Product>(name: "Book", price: 450)
@@ -89,7 +89,7 @@ page "/" () allow public {
   try await fillShop()
   raw(menu())
   heading("Our shop")
-  let all = try await db.all<Product>(sql"select * from products order by name")
+  let all = try await db.all<Product>(sort: "name")
   let rows = all.map((product) => html"<tr><td>{product.name}</td><td>{money(product.price)}</td></tr>")
   raw(html"<table>{rows}</table>")
 }
@@ -141,52 +141,43 @@ fn checkOrder(customer: string, count: int): string fails {
 
 api POST "/order" (productId: int, customer: string, count: int) fails allow public {
   let name = try checkOrder(customer, count)
-  let product = try await db.one<Product>(sql"select * from products where id = {productId}")
+  let product = try await db.one<Product>(productId)
   if product == null { fail PublicError("We do not have this product") }
   let order = try await db.insert<Order>(productId: product.id, customer: name, count: count, total: product.price * decimal(count))
   goTo("/thanks/{order.id}")
 }
 
 page "/thanks/{id}" (id: int) allow public {
-  let order = try await db.one<Order>(sql"select * from orders where id = {id}")
+  let order = try await db.one<Order>(id)
   if order == null { fail PublicError("There is no such order") }
   raw(menu())
   heading("Thank you!")
   text("Your order number is {order.id}. Please pay {money(order.total)}.")
 }
 
-// One row of the list. It has fields from two tables.
-class OrderLine {
-  id: int
-  customer: string
-  product: string
-  count: int
-  total: decimal
-  sent: bool
+// An order together with its product.
+class OrderLine extends Order {
+  product: Product
 }
 
 page "/orders" () allow public {
   raw(menu())
   heading("Orders")
-  let lines = try await db.all<OrderLine>(sql"""
-    select orders.id, customer, products.name as product, count, total, sent
-    from orders join products on products.id = orders.product_id
-    order by orders.id desc limit 100
-    """)
+  let lines = try await db.all<OrderLine>(sort: "-id", take: 100)
   if lines.length == 0 { text("No orders yet.") }
   var sum: decimal = 0
   var rows: [html] = []
   for line in lines {
     sum += line.total
     let state = if line.sent { html"sent" } else { html"<form method='post' action='/sent/{line.id}'><button>Send</button></form>" }
-    rows.add(html"<tr><td>{line.customer}</td><td>{line.count} x {line.product}</td><td>{money(line.total)}</td><td>{state}</td></tr>")
+    rows.add(html"<tr><td>{line.customer}</td><td>{line.count} x {line.product.name}</td><td>{money(line.total)}</td><td>{state}</td></tr>")
   }
   raw(html"<table>{rows}</table>")
   text("Together: {money(sum)}")
 }
 
 api POST "/sent/{id}" (id: int) fails allow public {
-  try await db.run(sql"update orders set sent = {true} where id = {id}")
+  try await db.update<Order>(id, sent: true)
   goTo("/orders")
 }
 
@@ -200,8 +191,7 @@ test "an order is checked" {
 
 - `checkOrder` has no `export`, so only this file can use it.
 - The price comes from the database, and never from the form. A visitor can change everything in a form.
-- `join` puts two tables together. In the database, `productId` is called `product_id`.
-- `OrderLine` has no table. It only says what one row of this answer looks like.
+- `OrderLine extends Order` has everything of an order, and also its `product`. Asaan finds the right one with `productId`. More: [Rows with their own rows](../guide/database.md#rows-with-their-own-rows).
 
 ## Step 5: connect it
 
@@ -216,7 +206,7 @@ page "/" () allow public {
   try await fillShop()
   raw(menu())
   heading("Our shop")
-  let all = try await db.all<Product>(sql"select * from products order by name")
+  let all = try await db.all<Product>(sort: "name")
   for product in all {
     raw(html"<h2>{product.name}</h2><p>{money(product.price)}</p>{orderForm(product)}")
   }

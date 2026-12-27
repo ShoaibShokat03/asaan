@@ -1,0 +1,3 @@
+// expect: There is no page with this address
+page "/shop" (page: int = 1) allow public { text("{page}") }
+api POST "/a" () allow public { goTo("/shp", page: 2) }

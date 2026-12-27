@@ -1,0 +1,13 @@
+// expect: quick-inside.an, line 7
+class Point {
+  var x: float
+}
+fn part(x: float, y: float): float {
+  let sum = x + y
+  let unused = sum / (y - y)
+  return x
+}
+let p = Point(9.0)
+p.x += part(p.x, 2.0)
+p.x += part(p.x, 3.0)
+print(p.x)

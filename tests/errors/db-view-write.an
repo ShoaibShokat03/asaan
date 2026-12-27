@@ -1,0 +1,18 @@
+// expect: `V` is only for reading. The table is of `A`
+class A {
+  id: int
+  name: string
+}
+class B {
+  id: int
+  aId: int
+}
+class V extends A {
+  bCount: int
+}
+table as of A { id: auto }
+table b of B {
+  id: auto
+  aId: references as
+}
+try await db.insert<V>(name: "a")

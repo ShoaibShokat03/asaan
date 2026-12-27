@@ -1,0 +1,7 @@
+// expect: A `Item` cannot be written in an address
+class Item { id: int }
+page "/shop" (page: int = 1) allow public { text("{page}") }
+api POST "/a" () allow public {
+  let to = "/shop"
+  goTo(to, item: Item(id: 1))
+}

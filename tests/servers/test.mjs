@@ -33,7 +33,7 @@ async function stopServer() {
   const done = new Promise(r => server.on('exit', r)); server.kill(); await done
 }
 
-const names = ['live', 'v_values', 'site', 'old', 'types', 'store_app', 'store_new', 'store_time', 'store_rules', 'owner_app', 'together_app', 'login_site', 'login_test', 'login_sample', 'page', 'page_old']
+const names = ['live', 'v_values', 'site', 'old', 'types', 'store_app', 'store_new', 'store_time', 'store_rules', 'store_direct', 'store_conditions', 'store_fuzz', 'owner_app', 'together_app', 'login_site', 'login_test', 'login_sample', 'page', 'page_old']
 async function all() {
   let r
   if (pg) { fs.writeFileSync(path.join(work, 'pw.txt'), pw); r = run(exe('initdb'), ['-D', data, '-U', 'root', '-A', 'scram-sha-256', `--pwfile=${path.join(work, 'pw.txt')}`, '-E', 'UTF8', '--locale=C']) }

@@ -679,7 +679,7 @@ const icon = (name, p, label) => tag("svg", `${cls(name === "arrow" || name === 
 const given = (s) => s !== undefined && s !== null // an empty text is also given
 const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)} loading="lazy" decoding="async">`
 
-const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن" } }
+const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي" } }
 const word = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
 const fromRight = (code) => ["ar", "ur", "fa", "he", "ps", "sd", "ug", "yi", "dv", "ckb"].includes(code.split("-")[0])
 
@@ -740,6 +740,13 @@ const parts = {
     if (given(p.image)) return picture("an-avatar", p, p.image, p.name)
     const words = p.name.split(" ").filter(Boolean), last = words.length > 1 ? words.at(-1) : ""
     return tag("span", cls("an-avatar", p) + ' role="img"' + attr("aria-label", p.name), escape(([...(words[0] ?? "")][0] ?? "") + ([...last][0] ?? "")))
+  }],
+  pager: [(p) => {
+    const name = p.name || "page", size = Math.max(p.size, 1), last = p.count > 0 ? Math.floor((p.count - 1) / size) + 1 : 1, now = Math.max(p.page, 1)
+    const code = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    const kept = [...new URLSearchParams(location.search)].filter(([k]) => k !== name).map(([k, v]) => `${code(k)}=${code(v)}&`).join("")
+    const turn = (page, on, text, rel) => on ? tag("a", ` class="an-button" rel="${rel}"${link("href", `${/^[/][/\\]/.test(location.pathname) ? "" : location.pathname}?${kept}${name}=${page}`)}`, word(text)) : tag("span", ' class="an-button" aria-disabled="true"', word(text))
+    return tag("nav", cls("an-pager", p) + attr("hidden", last < 2 && now < 2) + attr("aria-label", word("Pages")), turn(Math.min(now - 1, last), now > 1, "Previous", "prev") + " " + tag("span", "", `${now} / ${last}`) + " " + turn(now + 1, now < last, "Next", "next") + " ")
   }],
   loading: [(p) => tag("span", cls("an-loading", p) + ' role="status"', escape(p.text))],
   progress: [(p) => {
@@ -1231,25 +1238,84 @@ let trip = 0, visit = 0, shownPath = ""
 let replaced = false // `asaan dev`: a newer version works in this page now
 const scrolls = new Map()
 
+// goTo("/shop", page: 2): each value is [name, type, value]. A list is written as tag=red&tag=blue.
+export function addressWith(to, values) {
+  const [path, end] = to.split(/(?=#)/), all = new URLSearchParams()
+  for (const [name, t, v] of values) {
+    const sent = t.write(v)
+    for (const one of Array.isArray(sent) ? sent : [sent]) if (one !== null && one !== undefined) all.append(name, String(one))
+  }
+  const text = String(all)
+  return path + (text ? (path.includes("?") ? "&" : "?") + text : "") + (end ?? "")
+}
+
 export function goTo(to) {
   if (!safeAddress(to) || to[0] !== "/" || new URL(to, location.href).origin !== location.origin) stop("goTo can only open a page of this app, such as goTo(\"/notes\")")
   travel(new URL(to, location.href), true)
 }
 
+// Pages that were seen come from here at once, and the server is asked behind the visitor's back if they are still right.
+// Only a page without `state`, at its own address, and without anything of a signed-in visitor: the server sends those with `no-store`.
+const memory = new Map(), MOST_PAGES = 60, MOST_TEXT = 400000
+let changes = 0 // how often this page asked the server to change something
+const forgetPages = () => { changes++; memory.clear() }
+
+async function askPage(href) {
+  const before = changes
+  const answer = await fetch(href, { headers: { accept: "text/html" }, credentials: "same-origin" })
+  const text = await answer.text(), url = answer.url || href
+  const next = new DOMParser().parseFromString(text, "text/html")
+  memory.delete(href)
+  const may = answer.ok && !answer.redirected && !/no-store/.test(answer.headers.get("cache-control") ?? "no-store") && text.length <= MOST_TEXT && before === changes
+  if (may && next.getElementById("an-data") && readData(next).page === 0) {
+    memory.set(href, { text, url })
+    if (memory.size > MOST_PAGES) memory.delete(memory.keys().next().value) // the one that was not used for the longest time
+  }
+  return { text, url, next }
+}
+
+// The visitor sees the page from the memory. If the server has a newer one, it takes its place.
+async function askAgain(key, url, mine, old) {
+  let page
+  try { page = await askPage(key) } catch { return } // no connection: what is on the screen stays
+  if (page.text === old.text || mine !== trip || replaced) return
+  const root = document.getElementById("an")
+  if ([...root.querySelectorAll(CONTROLS)].some((el) => el === document.activeElement || typedIn(el))) return
+  if (page.url !== old.url || !page.next.getElementById("an") || !page.next.getElementById("an-data") || readData(page.next).page !== 0) return travel(url, false)
+  document.title = page.next.title
+  changeBody(page.next.body, false)
+  document.dispatchEvent(new Event("an-show"))
+}
+
+// A script of the `layout` with `data-once` runs once, and stays when the visitor goes to another page.
+const ownScripts = (d, base) => [...d.querySelectorAll("script[src]")].filter((el) => !el.getAttribute("src").startsWith(base) && !el.getAttribute("src").startsWith("/-asaan/"))
+const onceOnly = (d, base) => ownScripts(d, base).map((el) => el.hasAttribute("data-once") && !el.closest("#an") ? el.getAttribute("src") : null)
+function scriptsStay(next, base) {
+  const now = onceOnly(document, base), then = onceOnly(next, base)
+  return !now.includes(null) && !then.includes(null) && now.join() === then.join()
+}
+
 async function travel(url, push) {
   const mine = ++trip
   scrolls.set(visit, window.scrollY)
-  current?.root.setAttribute("aria-busy", "true")
+  const key = url.href.split("#")[0], known = memory.get(key)
+  if (!known) current?.root.setAttribute("aria-busy", "true")
   let next, answer
   try {
-    answer = await fetch(url.href, { headers: { accept: "text/html" }, credentials: "same-origin" })
-    next = new DOMParser().parseFromString(await answer.text(), "text/html")
+    if (known) {
+      memory.delete(key), memory.set(key, known) // used now
+      answer = { url: known.url }
+      next = new DOMParser().parseFromString(known.text, "text/html")
+    } else {
+      answer = await askPage(key)
+      next = answer.next
+    }
     const data = readData(next)
     // Another kind of answer, or the app was updated: let the browser open it.
     if (data.home !== home.pathname || (data.page !== 0 && !pages.has(data.page)) || !next.getElementById("an")) throw new Error("not ours")
     if (mine !== trip) return
     // A page with scripts of its own must start from the beginning.
-    if ([next, document].some((d) => [...d.querySelectorAll("script[src]")].some((el) => !el.getAttribute("src").startsWith(data.home) && !el.getAttribute("src").startsWith("/-asaan/")))) throw new Error("has scripts")
+    if (!scriptsStay(next, data.home)) throw new Error("has scripts")
     await loadStyles(next)
     if (mine !== trip) return
     arrived = data
@@ -1257,6 +1323,7 @@ async function travel(url, push) {
     if (mine === trip) push ? location.assign(url.href) : location.reload()
     return
   }
+  if (known) setTimeout(() => { if (mine === trip) askAgain(key, url, mine, known) })
   current?.end()
   for (const [name, { forPage }] of kept) if (forPage) kept.delete(name)
   hideProblem()
@@ -1282,8 +1349,8 @@ async function travel(url, push) {
 const NEAR = 40 // how far to look for the same element
 const CONTROLS = "input,textarea,select", WHOLE = "script,iframe,video,audio,object,embed,template," + CONTROLS
 
-function changeBody(now) {
-  for (const el of document.querySelectorAll("[popover]")) if (el.matches(":popover-open")) el.hidePopover() // the menu of a phone, a dialog
+function changeBody(now, newPage = true) {
+  if (newPage) for (const el of document.querySelectorAll("[popover]")) if (el.matches(":popover-open")) el.hidePopover() // the menu of a phone, a dialog
   const scrolled = new Set([...document.querySelectorAll("#an *")].filter((el) => el.scrollTop || el.scrollLeft)), top = []
   changeInside(document.body, now, false, scrolled, top)
   for (const el of top) el.scrollTop = el.scrollLeft = 0
@@ -1359,6 +1426,7 @@ export function server(name, inputs, result) {
     inputs.forEach(([input, t], i) => { body[input] = t.write(values[i]) })
     const text = JSON.stringify(body)
     let answer, json = null
+    forgetPages() // it can change any page
     try {
       answer = await fetch(new URL("/_an/call/" + name, home).href, {
         method: "POST",
@@ -1371,6 +1439,7 @@ export function server(name, inputs, result) {
       })
       json = JSON.parse(await answer.text())
     } catch { /* below */ }
+    forgetPages()
     if (json !== null && typeof json === "object") {
       if (Object.hasOwn(json, "ok") && answer.ok) {
         try { return result.read(json.ok) } catch { fail("Something went wrong") }
@@ -1384,6 +1453,104 @@ export function server(name, inputs, result) {
     fail("There was no answer from the server. Check your connection, and see if it worked before you try again", "network")
   }
 }
+
+// ---------- A socket ----------
+
+// let chat = connect("/chat", room: "sales", onMessage: ...). Its value is true while it is connected.
+// It connects again by itself, and then says which message it got last, so that the server sends what came after it.
+class Line extends State {
+  constructor(path, inputs, events) {
+    super(false)
+    this.events = events
+    this.turn = 0 // how often it failed, one after the other
+    this.waits = [] // what is sent before it is connected
+    this.number = 0
+    owner?.things.push({ end: () => this.close() })
+    const online = () => { if (!this.socket && !this.ended && this.path) this.open() }
+    window.addEventListener("online", online)
+    this.forget = () => window.removeEventListener("online", online)
+    watch(() => addressWith(path, inputs()), (to) => {
+      this.path = to
+      this.birth = null // another room: nothing was missed there
+      this.open()
+    })
+    queueMicrotask(() => { if (!this.ended) this.path = quietly(() => addressWith(path, inputs())), this.open() })
+  }
+  open() {
+    clearTimeout(this.later)
+    this.drop()
+    const to = new URL(this.path, home)
+    to.protocol = to.protocol === "https:" ? "wss:" : "ws:"
+    const again = this.birth ? ["asaan-after-" + this.birth + "-" + this.number] : []
+    const s = (this.socket = new WebSocket(to.href, ["asaan-1", ...again]))
+    this.ready = false // the messages from before are still coming
+    this.seen = new Set()
+    s.onmessage = (e) => { if (s === this.socket) this.got(String(e.data)) }
+    s.onclose = (e) => {
+      if (s !== this.socket) return
+      this.socket = null
+      this.v = false
+      if ([1003, 1007, 1008, 1009].includes(e.code)) { // the server does not want it, so again would not help
+        this.end()
+        this.run("onClose", e.reason || "The connection was closed")
+        return
+      }
+      const pause = Math.min(30000, 500 * 2 ** this.turn++)
+      this.later = setTimeout(() => this.open(), pause * (0.5 + Math.random() / 2)) // not all pages at the same moment
+    }
+  }
+  drop() {
+    const s = this.socket
+    this.socket = null
+    this.v = false
+    if (s) s.close()
+  }
+  async run(name, ...values) {
+    const work = this.events[name]
+    if (work) try { await work(...values) } catch (e) { problem(e) }
+  }
+  got(data) {
+    const kind = data[0]
+    if (kind === "h") {
+      this.birth = data.slice(1)
+      this.turn = 0
+    } else if (kind === "x") this.run("onMissed")
+    else if (kind === "d") {
+      this.ready = true
+      this.number = Math.max(this.number, ...this.seen)
+      this.v = true
+      for (const text of this.waits.splice(0)) this.socket.send(text)
+    } else if (kind === "m") {
+      const end = data.indexOf("\n"), number = Number(data.slice(1, end)), text = data.slice(end + 1), t = this.events.gets
+      if (number) {
+        if (this.seen.has(number)) return
+        if (this.ready) this.number = Math.max(this.number, number)
+        else this.seen.add(number)
+      }
+      let value = text
+      if (t) try { value = t.read(JSON.parse(text)) } catch { problem(new Error("A message of the socket does not fit onMessage: " + text.slice(0, 200))); return }
+      this.run("onMessage", value)
+    }
+  }
+  send(value) {
+    if (this.ended) stop("This connection is closed")
+    const t = this.events.sends, text = t ? JSON.stringify(t.write(value)) : clean(value)
+    if (quietly(() => this.v)) this.socket.send(text)
+    else if (this.waits.length < 100) this.waits.push(text)
+    else stop("There is no connection, and too many messages wait")
+  }
+  end() {
+    this.ended = true
+    clearTimeout(this.later)
+    this.forget()
+  }
+  close() {
+    this.end()
+    this.drop()
+  }
+}
+const connectLine = (path, inputs, events) => new Line(path, inputs, events)
+export { connectLine as connect }
 
 // ---------- Start ----------
 

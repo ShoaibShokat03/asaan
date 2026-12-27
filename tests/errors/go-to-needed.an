@@ -1,0 +1,3 @@
+// expect: "/shop" also needs `word`
+page "/shop" (page: int = 1, word: string) allow public { text("{page} {word}") }
+api POST "/a" () allow public { goTo("/shop", page: 2) }

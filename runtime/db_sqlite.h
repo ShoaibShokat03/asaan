@@ -13,6 +13,8 @@
   X(int, close, (void *)) \
   X(int, exec, (void *, const char *, void *, void *, char **)) \
   X(int, busy_timeout, (void *, int)) \
+  X(void, progress_handler, (void *, int, int (*)(void *), void *)) \
+  X(int, stmt_readonly, (void *)) \
   X(int, db_config, (void *, int, ...)) \
   X(int, extended_errcode, (void *)) \
   X(const char *, errmsg, (void *)) \
@@ -121,6 +123,34 @@ static void an_sqlite_sum_end(void *context) {
   } else an_sqlite.result_error(context, sum->state == 2 ? "decimal_sum: the result is too big" : "decimal_sum: a value is not a decimal", -1);
 }
 
+static bool an_sqlite_decimal(void *value, an_dec *d) {
+  int type = an_sqlite.value_type(value);
+  if (type == 1) return *d = (an_dec)an_sqlite.value_int64(value) * AN_ONE, true;
+  const char *text = type == 3 ? an_sqlite.value_text(value) : NULL;
+  return text && an_db_parse_dec(text, an_sqlite.value_bytes(value), false, d);
+}
+static void an_sqlite_add(void *context, int count, void **values) {
+  (void)count;
+  an_dec a, b;
+  if (!an_sqlite_decimal(values[0], &a) || !an_sqlite_decimal(values[1], &b)) return an_sqlite.result_error(context, "decimal_add: a value is not a decimal", -1);
+  if (__builtin_add_overflow(a, b, &a)) return an_sqlite.result_error(context, "decimal_add: the result is too big", -1);
+  an_str *s = an_db_dec_text(a);
+  an_sqlite.result_text(context, s->data, (int)s->len, (void *)-1);
+  an_db_disown(s);
+}
+
+// The `lower` and `upper` of SQLite only know a to z. These do the same as text.lower() and text.upper().
+static void an_sqlite_change_case(void *context, void *value, bool upper) {
+  if (an_sqlite.value_type(value) == 5) return an_sqlite.result_null(context);
+  const char *text = an_sqlite.value_text(value);
+  an_str *s = an_db_own(text ? text : "", text ? an_sqlite.value_bytes(value) : 0), *changed = an_change_case(s, upper);
+  an_db_disown(s);
+  an_sqlite.result_text(context, changed->data, (int)changed->len, (void *)-1);
+  an_release(changed);
+}
+static void an_sqlite_lower(void *context, int count, void **values) { (void)count; an_sqlite_change_case(context, values[0], false); }
+static void an_sqlite_upper(void *context, int count, void **values) { (void)count; an_sqlite_change_case(context, values[0], true); }
+
 static bool an_sqlite_error(an_db *db, an_db_error *e) {
   int code = an_sqlite.extended_errcode(db->handle);
   an_db_problem kind = code == 2067 || code == 1555 || code == 2579 ? AN_DB_UNIQUE
@@ -133,11 +163,13 @@ static bool an_sqlite_error(an_db *db, an_db_error *e) {
 
 // Getting a command ready often takes longer than running it. So the last ones stay ready.
 static void *an_sqlite_kept(an_db *db, const an_str *sql) {
+  db->quick = 0;
   for (int i = 0; i < 24; i++) {
     void *s = db->kept[i].statement;
     const char *text = s ? an_sqlite.sql(s) : NULL;
     if (!text || strlen(text) != (size_t)sql->len || memcmp(text, sql->data, (size_t)sql->len)) continue;
     db->kept[i].statement = NULL; // it is in use
+    db->quick = db->kept[i].quick;
     return s;
   }
   return NULL;
@@ -158,7 +190,31 @@ static void an_sqlite_keep(an_db *db, void *s, const an_str *sql) {
   if (db->kept[oldest].statement) an_sqlite_end(db->kept[oldest].statement);
   db->kept[oldest].statement = s;
   db->kept[oldest].used = ++db->turn;
+  db->kept[oldest].quick = db->quick;
 }
+
+#ifdef AN_TASK_H
+// To give a command to another thread, and to hear that it is ready, takes much longer than a small question. So a command
+// that only reads, and that was quick 3 times, runs in the thread of the tasks. There it may not wait, and only do a little
+// work. When it needs more, it stops, runs again on another thread, and must be quick 3 times again. An answer that was
+// only late (the computer was busy) counts against it, but one of them does not end this.
+enum { AN_SQLITE_QUICK = 3, AN_SQLITE_BEST = 12, AN_SQLITE_LATE = 4, AN_SQLITE_STEPS = 4000, AN_SQLITE_IN_A_ROW = 16 };
+
+static bool an_sqlite_direct(an_db *db, const an_str *sql) {
+  if (!an_task_now || !db->handle) return false;
+  if (db->direct_turn != an_loop.turns) db->direct_turn = an_loop.turns, db->direct_count = 0;
+  if (db->direct_count >= AN_SQLITE_IN_A_ROW) return false; // the other tasks want to work too
+  for (int i = 0; i < 24; i++) {
+    if (db->kept[i].quick < AN_SQLITE_QUICK) continue;
+    const char *text = db->kept[i].statement ? an_sqlite.sql(db->kept[i].statement) : NULL;
+    if (text && !strncmp(text, sql->data, (size_t)sql->len) && !text[sql->len]) return db->direct_count++, true;
+  }
+  return false;
+}
+
+// SQLite counts the steps of a kept command from its first run on, so the first call can come after any number of steps.
+static int an_sqlite_too_long(void *calls) { return ++*(int *)calls > 1; }
+#endif
 
 static void an_sqlite_close(an_db *db) {
   for (int i = 0; i < 24; i++) if (db->kept[i].statement) an_sqlite_end(db->kept[i].statement), db->kept[i].statement = NULL;
@@ -175,6 +231,11 @@ static bool an_sqlite_exec(an_db *db, const char *sql, an_db_error *e) {
 
 static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db_value *values, an_db_rows *rows, int64_t *changed, int64_t *new_id, an_db_error *e) {
   void *s = an_sqlite_kept(db, sql);
+#ifdef AN_TASK_H
+  int64_t began = an_net_us();
+  int calls = 0;
+  if (db->direct) an_sqlite.busy_timeout(db->handle, 0), an_sqlite.progress_handler(db->handle, AN_SQLITE_STEPS, an_sqlite_too_long, &calls);
+#endif
   int before = an_sqlite.total_changes(db->handle);
   if (!s) {
     if (an_sqlite.prepare_v2(db->handle, sql->data, (int)sql->len + 1, &s, NULL)) return an_sqlite_error(db, e);
@@ -233,6 +294,18 @@ static bool an_sqlite_query(an_db *db, const an_str *sql, int count, const an_db
       an_db_add(rows, type == 3 ? an_db_text(t) : an_db_bytes(t));
     }
   }
+#ifdef AN_TASK_H
+  if (db->direct) {
+    int code = ok ? 0 : an_sqlite.extended_errcode(db->handle) & 255;
+    db->again = code == 5 || code == 6 || code == 9; // someone writes, or it was too much work
+    an_sqlite.progress_handler(db->handle, 0, NULL, NULL);
+    an_sqlite.busy_timeout(db->handle, 5000);
+  }
+  int late = db->direct ? AN_SQLITE_LATE : 1;
+  if (!ok || !an_sqlite.stmt_readonly(s)) db->quick = 0;
+  else if (an_net_us() - began < (db->direct ? 2000 : 400)) db->quick += db->quick < AN_SQLITE_BEST;
+  else db->quick = db->quick > late ? db->quick - late : 0;
+#endif
   if (!ok) return an_sqlite_end(s), false;
   an_sqlite_keep(db, s, sql);
   if (changed) *changed = an_sqlite.total_changes(db->handle) == before ? 0 : an_sqlite.changes(db->handle);
@@ -269,7 +342,10 @@ static bool an_sqlite_open(an_db *db, const an_db_address *a, an_db_error *e) {
   // 1010: a bad command cannot damage the file. 1013 and 1014: "x" is always a name, never text.
   if (an_sqlite.busy_timeout(h, 5000) || an_sqlite.db_config(h, 1010, 1, NULL) || an_sqlite.db_config(h, 1013, 0, NULL) || an_sqlite.db_config(h, 1014, 0, NULL)
       || an_sqlite.create_collation(h, "an_decimal", 1, NULL, an_sqlite_compare)
-      || an_sqlite.create_function_v2(h, "decimal_sum", 1, 1 | 0x800 | 0x200000, NULL, NULL, an_sqlite_sum_step, an_sqlite_sum_end, NULL)) return an_sqlite_error(db, e);
+      || an_sqlite.create_function_v2(h, "decimal_sum", 1, 1 | 0x800 | 0x200000, NULL, NULL, an_sqlite_sum_step, an_sqlite_sum_end, NULL)
+      || an_sqlite.create_function_v2(h, "decimal_add", 2, 1 | 0x800 | 0x200000, NULL, an_sqlite_add, NULL, NULL, NULL)
+      || an_sqlite.create_function_v2(h, "an_lower", 1, 1 | 0x800 | 0x200000, NULL, an_sqlite_lower, NULL, NULL, NULL)
+      || an_sqlite.create_function_v2(h, "an_upper", 1, 1 | 0x800 | 0x200000, NULL, an_sqlite_upper, NULL, NULL, NULL)) return an_sqlite_error(db, e);
   return an_sqlite_setting(db, "pragma trusted_schema = off", "pragma trusted_schema", "0", e)
     && an_sqlite_setting(db, "pragma foreign_keys = on", "pragma foreign_keys", "1", e)
     && (a->existing || an_sqlite_setting(db, "pragma journal_mode = wal", "pragma journal_mode", strcmp(a->path, ":memory:") ? "wal" : "memory", e));

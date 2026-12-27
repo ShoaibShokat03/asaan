@@ -365,7 +365,10 @@ static inline void an_copy(char *to, const char *from, size_t len) {
   if (len > 16) memcpy(to, from, len);
   else if (len >= 8) memcpy(a, from, 8), memcpy(b, from + len - 8, 8), memcpy(to, a, 8), memcpy(to + len - 8, b, 8);
   else if (len >= 4) memcpy(a, from, 4), memcpy(b, from + len - 4, 4), memcpy(to, a, 4), memcpy(to + len - 4, b, 4);
-  else for (size_t i = 0; i < len; i++) to[i] = from[i];
+  else if (len) { // 1 to 3, without a choice between them
+    char first = from[0], middle = from[len >> 1], last = from[len - 1];
+    to[0] = first, to[len >> 1] = middle, to[len - 1] = last;
+  }
 }
 
 static inline uint64_t an_word(const char *p) { uint64_t w; return memcpy(&w, p, 8), w; }
@@ -410,6 +413,25 @@ static an_str *an_system_text(const char *s) {
 }
 #endif
 
+// The same for two and three parts, which are almost all of them
+static an_str *an_join2(const an_str *a, const an_str *b) {
+  int64_t len;
+  if (__builtin_add_overflow(a->len, b->len, &len) || len > INT64_MAX / 2) an_stop(0, "This text is too long");
+  an_str *s = an_new_text(len);
+  an_copy(s->data, a->data, (size_t)a->len);
+  an_copy(s->data + a->len, b->data, (size_t)b->len);
+  return s;
+}
+static an_str *an_join3(const an_str *a, const an_str *b, const an_str *c) {
+  int64_t len;
+  if (__builtin_add_overflow(a->len, b->len, &len) || __builtin_add_overflow(len, c->len, &len) || len > INT64_MAX / 2) an_stop(0, "This text is too long");
+  an_str *s = an_new_text(len);
+  an_copy(s->data, a->data, (size_t)a->len);
+  an_copy(s->data + a->len, b->data, (size_t)b->len);
+  an_copy(s->data + a->len + b->len, c->data, (size_t)c->len);
+  return s;
+}
+
 static an_str *an_join(int n, an_str **parts) {
   int64_t len = 0;
   for (int i = 0; i < n; i++)
@@ -453,14 +475,20 @@ AN_CHECKED(an_mul_int, int64_t, __builtin_mul_overflow, AN_TOO_BIG)
 AN_CHECKED(an_add_dec, an_dec, __builtin_add_overflow, AN_DEC_TOO_BIG)
 AN_CHECKED(an_sub_dec, an_dec, __builtin_sub_overflow, AN_DEC_TOO_BIG)
 
+// Many processors divide small numbers 2 to 4 times quicker, but only when the program asks for a small division.
+// Not for a number that is written in the code: gcc makes a multiplication of it.
+#define AN_SMALL(a, b) (!__builtin_constant_p(b) && !((uint64_t)((a) | (b)) >> 32))
+
 static inline int64_t an_div(int64_t a, int64_t b, int line) {
   if (!b) an_stop(line, AN_ZERO);
+  if (AN_SMALL(a, b)) return (uint32_t)a / (uint32_t)b;
   if (b == -1) return an_sub_int(0, a, line);
   return a / b;
 }
 
 static inline int64_t an_rest_int(int64_t a, int64_t b, int line) {
   if (!b) an_stop(line, AN_ZERO);
+  if (AN_SMALL(a, b)) return (uint32_t)a % (uint32_t)b;
   return b == -1 ? 0 : a % b;
 }
 
@@ -621,7 +649,7 @@ typedef struct {
   uint64_t *hashes;       // 0 for a removed item
   an_key *keys;
   char *values;
-  uint32_t *places;       // twice as many as `cap`. Item number + 1, or 0
+  uint64_t *places;       // twice as many as `cap`. Item number + 1 in the low half, or 0. A part of its hash is in the high half
   int64_t last;           // the item that was found last. Programs often read a key, and then set it
 } an_map;
 
@@ -1004,11 +1032,11 @@ static an_str *an_text_int(int64_t n) {
 // The digits of a number inside a longer text. Nobody counts it, so it needs no memory of its own.
 typedef struct { int64_t head[(sizeof(an_str) + 7) / 8]; char room[24]; } an_short_text;
 static an_str *an_short_int(an_short_text *d, int64_t n) {
-  char b[24], *from = an_write_int(n, b);
+  char b[48], *from = an_write_int(n, b); // longer than needed, so that 24 can always be copied
   an_str *s = (an_str *)d;
   s->count = -1;
   s->len = b + 23 - from;
-  memcpy(s->data, from, (size_t)s->len + 1);
+  memcpy(s->data, from, 24);
   return s;
 }
 
@@ -1504,15 +1532,17 @@ static inline uint64_t an_hash_key(const an_map *m, an_key key) {
   return h ? h : 1;
 }
 
+#define AN_PLACE_GONE UINT32_MAX // the item was removed, but others may come after it
 static int64_t an_find_hash(const an_map *m, an_key key, uint64_t hash) {
   if (!m->len) return -1;
   uint64_t mask = (uint64_t)m->cap * 2 - 1;
   bool text = an_text_keys(m);
   int64_t last = m->last;
   if (last < m->used && m->hashes[last] == hash && (text ? an_same(m->keys[last].s, key.s) : m->keys[last].i == key.i)) return last;
-  for (uint64_t at = hash & mask; m->places[at]; at = (at + 1) & mask) {
-    int64_t i = m->places[at] - 1;
-    if (m->hashes[i] == hash && (text ? an_same(m->keys[i].s, key.s) : m->keys[i].i == key.i)) return ((an_map *)m)->last = i;
+  for (uint64_t at = hash & mask, p; (p = m->places[at]); at = (at + 1) & mask) {
+    if ((p ^ hash) >> 32 || (uint32_t)p == AN_PLACE_GONE) continue;
+    int64_t i = (int64_t)(uint32_t)p - 1;
+    if ((text ? an_same(m->keys[i].s, key.s) : m->keys[i].i == key.i)) return ((an_map *)m)->last = i;
   }
   return -1;
 }
@@ -1522,7 +1552,7 @@ static int64_t an_find_key(const an_map *m, an_key key) { return m->len ? an_fin
 static void an_place(an_map *m, int64_t i) {
   uint64_t mask = (uint64_t)m->cap * 2 - 1, at = m->hashes[i] & mask;
   while (m->places[at]) at = (at + 1) & mask;
-  m->places[at] = (uint32_t)i + 1;
+  m->places[at] = m->hashes[i] >> 32 << 32 | (uint64_t)(i + 1);
 }
 
 // Moves the items of `from` into `m`, with room for `cap`, and leaves out removed ones.
@@ -1532,7 +1562,7 @@ static void an_map_resize(an_map *m, const an_map *from, int64_t cap) {
   uint64_t *hashes = an_grow(NULL, (size_t)cap, sizeof *hashes);
   an_key *keys = an_grow(NULL, (size_t)cap, sizeof *keys);
   char *values = an_grow(NULL, (size_t)cap, size);
-  uint32_t *places = an_get((size_t)cap * 2 * sizeof *places);
+  uint64_t *places = an_get((size_t)cap * 2 * sizeof *places);
   int64_t n = 0;
   for (int64_t i = 0; i < from->used; i++) {
     if (!from->hashes[i]) continue;
@@ -1578,8 +1608,10 @@ static void an_map_set(an_map **place, an_key key, const void *value) {
   an_own_map(place);
   an_map *m = *place;
   const an_type *item = m->head.type->item;
-  uint64_t hash = an_hash_key(m, key);
-  int64_t i = an_find_hash(m, key, hash);
+  // Often the program has just read the same key: counts.set(word, (counts.get(word) ?? 0) + 1)
+  int64_t i = m->last;
+  uint64_t hash = 0;
+  if (i >= m->used || !m->hashes[i] || !(an_text_keys(m) ? an_same(m->keys[i].s, key.s) : m->keys[i].i == key.i)) hash = an_hash_key(m, key), i = an_find_hash(m, key, hash);
   if (i >= 0) {
     char *at = m->values + (size_t)i * item->size;
     void *old = NULL;
@@ -1609,6 +1641,9 @@ static void an_map_remove(an_map **place, an_key key) {
   an_key old_key = m->keys[i];
   void *old = NULL;
   if (item->kind >= AN_TEXT) memcpy(&old, m->values + (size_t)i * item->size, sizeof old);
+  uint64_t mask = (uint64_t)m->cap * 2 - 1, at = m->hashes[i] & mask;
+  while ((uint32_t)m->places[at] != (uint32_t)i + 1) at = (at + 1) & mask;
+  m->places[at] |= AN_PLACE_GONE;
   m->hashes[i] = 0;
   if (!--m->len) {
     m->used = 0;
@@ -1631,8 +1666,18 @@ static an_list *an_map_keys(const an_type *type, const an_map *m) {
 // ---------- Working with text ----------
 
 static int64_t an_text_length(const an_str *s) {
-  int64_t n = 0;
-  for (int64_t i = 0; i < s->len; i++) n += ((unsigned char)s->data[i] & 0xC0) != 0x80;
+  const uint64_t ones = 0x0101010101010101u;
+  int64_t n = s->len, i = 0;
+  while (i + 8 <= s->len) { // 8 bytes at a time: a byte that only continues a letter begins with the bits 10
+    uint64_t more = 0;
+    for (int64_t end = s->len - i > 255 * 8 ? i + 255 * 8 : s->len; i + 8 <= end; i += 8) {
+      uint64_t w = an_word(s->data + i);
+      more += w >> 7 & ~w >> 6 & ones; // 8 small counts, each up to 255
+    }
+    more = (more & 0x00FF00FF00FF00FFu) + (more >> 8 & 0x00FF00FF00FF00FFu);
+    n -= (int64_t)(more * 0x0001000100010001u >> 48);
+  }
+  for (; i < s->len; i++) n -= ((unsigned char)s->data[i] & 0xC0) == 0x80;
   return n;
 }
 
@@ -1701,6 +1746,29 @@ static an_list *an_split(const an_type *type, const an_str *s, const an_str *by)
     an_list_add(&l, &part);
     if (end < 0) return l;
   }
+}
+
+// for word in text.split(" ") { }: makes each part only when the loop wants it, so there is no list.
+typedef struct { const an_str *s, *by; int64_t start; bool ended; int64_t room; } an_split_walk;
+
+static bool an_split_next(an_split_walk *w, an_str **part) {
+  if (w->ended || (!w->by->len && w->start == w->s->len)) return an_release(*part), *part = NULL, false;
+  int64_t start = w->start, end;
+  if (w->by->len) end = an_find(w->s, w->by, start);
+  else {
+    for (end = start + 1; end < w->s->len && ((unsigned char)w->s->data[end] & 0xC0) == 0x80; end++) {}
+  }
+  w->ended = end < 0;
+  w->start = end + w->by->len;
+  int64_t len = (end < 0 ? w->s->len : end) - start;
+  if (!*part || (*part)->count != 1 || len > w->room) { // else nobody kept the last part, so its memory is used again
+    an_release(*part);
+    *part = NULL;
+    *part = an_new_text(w->room = len < 15 ? 15 : len);
+  }
+  (*part)->len = len;
+  an_copy((*part)->data, w->s->data + start, (size_t)len);
+  return true;
 }
 
 static an_str *an_replace(const an_str *s, const an_str *old, const an_str *new) {

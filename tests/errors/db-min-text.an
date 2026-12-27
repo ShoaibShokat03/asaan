@@ -1,0 +1,12 @@
+// expect: To get the first or last row, write: db.one<Product>((row) => true, sort: "name")
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int?
+  tags: [string]
+}
+table products of Product { }
+let word = "a"
+print(try await db.min<Product>("name") ?? 0)
+print(word)

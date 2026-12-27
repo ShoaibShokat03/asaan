@@ -4,11 +4,14 @@
 #ifndef AN_SERVER_H
 #define AN_SERVER_H
 
+static bool an_web_testing; // `visit` in a test, which has values of its own
+
 // ---------- Settings ----------
 
 static struct {
   an_str *proxies; // TRUSTED_PROXY
   bool log;        // LOG_REQUESTS
+  bool save;       // SAVE_LOGS
   int64_t max_body;  // of a request without files
   bool has_key;
   unsigned char key[AN_HASH]; // signs cookies, and hides addresses in the table of limits
@@ -42,6 +45,9 @@ static void an_web_setup_start(void) {
   an_str *log = an_web_setting("LOG_REQUESTS");
   an_web_setup.log = log && (an_view_is(an_str_view(log), "on") || an_view_is(an_str_view(log), "true") || an_view_is(an_str_view(log), "1"));
   if (log) an_release(log);
+  an_str *save = an_web_setting("SAVE_LOGS");
+  an_web_setup.save = !save || !(an_view_is(an_str_view(save), "off") || an_view_is(an_str_view(save), "false") || an_view_is(an_str_view(save), "0"));
+  if (save) an_release(save);
   an_web_setup.max_body = an_web_setting_number("MAX_BODY_MB", 1, 1, 1000) << 20;
   an_web_make_key();
 }
@@ -581,20 +587,54 @@ static an_web_form_note *an_web_note_take(const char *id) {
   return found ? mine : NULL;
 }
 
-// True when the visitor goes back to the form.
-static bool an_web_send_back(an_web_call *c, an_http_response *out) {
-  an_view page;
-  unsigned char random[16];
-  if (!c->mistakes.count || !an_web_form_page(c, &page) || !an_random(random, sizeof random) || !an_http_go_to(out, page)) return false;
+// A free place for a note, and its number. When all are used, the oldest is lost.
+static an_web_form_note *an_web_note_new(const unsigned char random[16]) {
   an_web_form_note *n = &an_web_notes[0];
-  int64_t now = an_net_ms(), size = 0;
+  int64_t now = an_net_ms();
   for (int i = 0; i < AN_WEB_NOTES; i++) {
     if (an_web_notes[i].until <= now) an_web_note_free(&an_web_notes[i]);
     if (an_web_notes[i].until < n->until) n = &an_web_notes[i];
   }
   an_web_note_free(n);
   n->until = now + 600000;
-  for (size_t i = 0; i < sizeof random; i++) snprintf(n->id + i * 2, 3, "%02x", random[i]);
+  for (int i = 0; i < 16; i++) snprintf(n->id + i * 2, 3, "%02x", random[i]);
+  return n;
+}
+
+// The note is complete. The browser gets its number.
+static void an_web_note_done(an_web_call *c, an_web_form_note *n, const char *cookie) {
+  if (an_cores) an_web_note_share(n);
+  void *before = an_now->visit;
+  an_now->visit = c;
+  an_web_put_cookie(cookie, (int64_t)strlen(cookie), an_view_of(n->id), 600);
+  an_now->visit = before;
+  if (an_cores) an_web_note_free(n);
+}
+
+// Takes the note with this number away, or gives NULL. It must be freed with an_web_note_free and free.
+static an_web_form_note *an_web_note_find(const an_str *id) {
+  if (id->len != 32) return NULL;
+  if (an_cores) return an_web_note_take(id->data);
+  for (int i = 0; i < AN_WEB_NOTES; i++) {
+    an_web_form_note *n = &an_web_notes[i];
+    if (!*n->id || n->until <= an_net_ms() || !an_same_secret(n->id, id->data, 32)) continue;
+    an_web_form_note *mine = calloc(1, sizeof *mine);
+    if (!mine) return NULL;
+    for (int k = 0; k < n->mistakes.count; k++) an_http_pairs_add(&mine->mistakes, an_copy_text(n->mistakes.items[k].name), an_copy_text(n->mistakes.items[k].value));
+    for (int k = 0; k < n->sent.count; k++) an_http_pairs_add(&mine->sent, an_copy_text(n->sent.items[k].name), an_copy_text(n->sent.items[k].value));
+    an_web_note_free(n);
+    return mine;
+  }
+  return NULL;
+}
+
+// True when the visitor goes back to the form.
+static bool an_web_send_back(an_web_call *c, an_http_response *out) {
+  an_view page;
+  unsigned char random[16];
+  if (!c->mistakes.count || !an_web_form_page(c, &page) || !an_random(random, sizeof random) || !an_http_go_to(out, page)) return false;
+  an_web_form_note *n = an_web_note_new(random);
+  int64_t size = 0;
   an_owner *visit = an_owner_use(NULL); // this lives longer than the visit
   for (int i = 0; i < c->mistakes.count; i++) an_http_pairs_add(&n->mistakes, an_copy_text(c->mistakes.items[i].name), an_copy_text(c->mistakes.items[i].value));
   for (int i = 0; i < c->form.count; i++) {
@@ -604,12 +644,7 @@ static bool an_web_send_back(an_web_call *c, an_http_response *out) {
     if (!an_web_is_private(p->name)) an_http_pairs_add(&n->sent, an_copy_text(p->name), an_copy_text(p->value));
   }
   an_owner_use(visit);
-  if (an_cores) an_web_note_share(n);
-  void *before = an_now->visit;
-  an_now->visit = c;
-  an_web_put_cookie("asaan_form", 10, an_view_of(n->id), 600);
-  an_now->visit = before;
-  if (an_cores) an_web_note_free(n);
+  an_web_note_done(c, n, "asaan_form");
   return true;
 }
 
@@ -620,20 +655,8 @@ static const an_web_form_note *an_web_note_now(void) {
   c->note = &none;
   an_str *id = an_http_cookie(c->request, "asaan_form");
   if (!id) return c->note;
-  if (an_cores && id->len == 32) {
-    an_web_form_note *mine = an_web_note_take(id->data);
-    if (mine) c->note = c->note_now = mine;
-  }
-  for (int i = 0; i < AN_WEB_NOTES && id->len == 32 && !an_cores; i++) {
-    an_web_form_note *n = &an_web_notes[i];
-    if (!*n->id || n->until <= an_net_ms() || !an_same_secret(n->id, id->data, 32)) continue;
-    an_web_form_note *mine = calloc(1, sizeof *mine);
-    if (!mine) break;
-    for (int k = 0; k < n->mistakes.count; k++) an_http_pairs_add(&mine->mistakes, an_copy_text(n->mistakes.items[k].name), an_copy_text(n->mistakes.items[k].value));
-    for (int k = 0; k < n->sent.count; k++) an_http_pairs_add(&mine->sent, an_copy_text(n->sent.items[k].name), an_copy_text(n->sent.items[k].value));
-    an_web_note_free(n);
-    c->note = c->note_now = mine;
-  }
+  an_web_form_note *mine = an_web_note_find(id);
+  if (mine) c->note = c->note_now = mine;
   an_release(id);
   an_web_put_cookie("asaan_form", 10, an_view_of(""), -1);
   return c->note;
@@ -759,6 +782,45 @@ static an_str *an_server_visitor_language(int line) {
   int64_t n = 0;
   while (n < all.len && n < 20 && ((all.data[n] | 32) >= 'a' && (all.data[n] | 32) <= 'z' ? true : all.data[n] == '-' || (all.data[n] >= '0' && all.data[n] <= '9'))) n++;
   return n ? an_view_text((an_view){all.data, n}) : NULL;
+}
+
+// What the browser says about itself. Anyone can write anything there.
+static bool an_visitor_says(const char *what) {
+  an_view who;
+  return an_http_header(an_web_now->request, "user-agent", &who) && an_http_find(who, an_view_of(what));
+}
+
+static bool an_server_visitor_is_phone(int line) {
+  (void)line;
+  an_view says;
+  if (an_http_header(an_web_now->request, "sec-ch-ua-mobile", &says)) return an_view_is(says, "?1");
+  return an_visitor_says("iPhone") || an_visitor_says("iPod") || (an_visitor_says("Android") && an_visitor_says("Mobile")) || an_visitor_says("Windows Phone") || an_visitor_says("Opera Mini");
+}
+
+static an_str *an_visitor_first(const char *const (*all)[2], int count) {
+  for (int i = 0; i < count; i++) if (an_visitor_says(all[i][0])) return an_from_c(all[i][1]);
+  return NULL;
+}
+
+// Most browsers also write the names of others, so the special ones come first.
+static an_str *an_server_visitor_browser(int line) {
+  static const char *const all[][2] = {{"Edg/", "Edge"}, {"EdgA/", "Edge"}, {"EdgiOS/", "Edge"}, {"OPR/", "Opera"}, {"Opera", "Opera"}, {"SamsungBrowser/", "Samsung Internet"}, {"Firefox/", "Firefox"}, {"FxiOS/", "Firefox"}, {"CriOS/", "Chrome"}, {"Chrome/", "Chrome"}, {"Safari/", "Safari"}};
+  (void)line;
+  return an_visitor_first(all, sizeof all / sizeof *all);
+}
+
+static an_str *an_server_visitor_system(int line) {
+  static const char *const all[][2] = {{"iPhone", "iOS"}, {"iPad", "iOS"}, {"iPod", "iOS"}, {"Android", "Android"}, {"CrOS", "ChromeOS"}, {"Windows", "Windows"}, {"Mac OS X", "macOS"}, {"Macintosh", "macOS"}, {"Linux", "Linux"}};
+  (void)line;
+  return an_visitor_first(all, sizeof all / sizeof *all);
+}
+
+// The page where the visitor followed a link. NULL when the browser does not say it.
+static an_str *an_server_visitor_came_from(int line) {
+  (void)line;
+  an_view from;
+  if (!an_http_header(an_web_now->request, "referer", &from) || !from.len || !an_utf8_ok(from.data, from.len)) return NULL;
+  return an_view_text(from);
 }
 
 // Every program says itself who it is, so this can be wrong. Never use it to keep something safe.
@@ -904,7 +966,74 @@ static void an_server_send_csv(const an_type *t, const an_list *rows, const an_s
 // ---------- Log ----------
 
 // One line for each request. Without what comes after `?`, because that can be private.
+#define AN_WEB_LOG_FILE "app.log"
+#define AN_WEB_LOG_MOST (1 << 20) // bytes. Then the file becomes app.log.old, and a new one starts
+#define AN_WEB_SLOW 1000          // milliseconds
+
+// The `fail` lines of the program, with only their fixed words. The last one has the place 0.
+typedef struct { int place; const char *text; } an_web_fail_text;
+static const an_web_fail_text *an_web_fail_texts;
+
+// One line of app.log, for `asaan logs`. The address is the one in the code, such as /orders/{id}. Values of visitors
+// are left out: those in a `fail`, and what stands in quotes or in =( ) in a message of Asaan or of the database.
+static void an_web_save_log(const char *kind, const an_web_route *route, int at, int64_t ms, const char *message, int64_t len) {
+  if (!an_web_setup.save || !route || an_web_testing) return;
+  int line = at;
+  const char *file = an_file_at(&line);
+  bool is_fail = false;
+  for (const an_web_fail_text *f = an_web_fail_texts; at && f && f->place; f++) {
+    if (f->place != at) continue;
+    is_fail = true;
+    message = f->text ? f->text : "This `fail` has a text that is made while the program runs, so it is not saved here";
+    len = (int64_t)strlen(message);
+    break;
+  }
+  an_buf b = {0};
+  char head[80], place[400] = "";
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+  strftime(head, sizeof head, "%Y-%m-%d %H:%M:%S", t ? t : &(struct tm){.tm_mday = 1});
+  if (line > 0) snprintf(place, sizeof place, "%.300s, line %d", file, line);
+  an_put_c(&b, head);
+  an_put_c(&b, "\t"), an_put_c(&b, kind);
+  an_put_c(&b, "\t"), an_put_c(&b, route->method), an_put_c(&b, " "), an_put_c(&b, route->path);
+  an_put_c(&b, "\t"), an_put_c(&b, place);
+  snprintf(head, sizeof head, "\t%lld\t", (long long)ms);
+  an_put_c(&b, head);
+  char quote = 0;
+  if (is_fail) for (int64_t i = 0; i < len && i < 1000; i++) an_put(&b, (unsigned char)message[i] < 0x20 ? " " : &message[i], 1);
+  else for (int64_t i = 0; i < len && i < 1000; i++) {
+    char c = message[i];
+    if (quote) {
+      if (c == quote) quote = 0, an_put(&b, &c, 1);
+      continue;
+    }
+    bool starts = c == '"' || (c == '\'' && (!i || !isalnum((unsigned char)message[i - 1]))); // not the one in: doesn't
+    if (c == '(' && i && message[i - 1] == '=') quote = ')', an_put(&b, "(...", 4); // PostgreSQL: Key (email)=(a@b.c) is there already
+    else if (starts && memchr(message + i + 1, c, (size_t)(len - i - 1))) quote = c, an_put(&b, &c, 1), an_put_c(&b, "...");
+    else an_put(&b, (unsigned char)c < 0x20 ? " " : &c, 1);
+  }
+  an_put_c(&b, "\n");
+  if (an_cores) an_cores_lock();
+  FILE *f = fopen(AN_WEB_LOG_FILE, "ab");
+  if (f) {
+    fseek(f, 0, SEEK_END);
+    if (ftell(f) > AN_WEB_LOG_MOST) {
+      fclose(f);
+      remove(AN_WEB_LOG_FILE ".old");
+      rename(AN_WEB_LOG_FILE, AN_WEB_LOG_FILE ".old");
+      f = fopen(AN_WEB_LOG_FILE, "ab");
+    }
+    if (f) fwrite(b.data, 1, (size_t)b.len, f), fclose(f);
+  }
+  if (an_cores) an_cores_unlock();
+  free(b.data);
+}
+
 static void an_web_log(const an_web_call *c, int status, int64_t started) {
+  int64_t took = an_net_ms() - started;
+  bool stays = c->route && (c->route->is_stream || c->route->socket || c->room);
+  if (took >= AN_WEB_SLOW && !stays) an_web_save_log("slow", c->route, 0, took, "", 0);
   if (!an_web_setup.log) return;
   const an_http_request *r = c->request;
   an_view rest = r->target, path;

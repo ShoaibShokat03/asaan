@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.8.9.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.9.0.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -105,6 +105,8 @@ api POST "/add" (title: string) fails allow public {
 - Apps and programs: `return try await auth.token(email, password, days: 30)`, then `api GET "/me" (): User allow token { return user }`.
 - One rule for many: `group "/admin" allow role("admin") { page "/orders" () { } }`. No `allow` inside.
 - WebSocket: `socket "/chat" (message: string) allow user { open { send("Hi") } message { sendAll(message) } close { } }`.
+- Rooms: more inputs come once, from the address: `socket "/chat" (message: string, room: string) allow user { open { join(room) } message { sendTo(room, message) } }`. Also `leave`, `sendToOthers(room, x)`, `sendToUser(id, x)`, `online(room): [int]`, `onlineCount(room)`, `isOnline(id)`, `closeUser(id)`, `reconnected()`. Outside a socket, with more than one: `socket: "/chat"`.
+- In a page: `let chat = connect("/chat", room: "sales", onMessage: (text) => all.add(text))`, then `chat.send("Hi")`, `chat.isConnected`, `chat.close()`. It connects again by itself. Objects: `onMessage: (p: Price) => ...`.
 - A tool for AI assistants, at `/mcp`: `tool findNotes "Finds notes by a word" (word: string max 50): [Note] allow token { }`.
 - An answer in parts: `api GET "/numbers" (): stream allow public { await send("1") }`.
 - `try await email.send(to: a, subject: b, text: c)`, `try await http.put(url, value)`, `try await http.delete(url)`,
@@ -112,7 +114,11 @@ api POST "/add" (title: string) fails allow public {
 - Page parts: `title`, `heading`, `text`, `link("Text", to: "/path")`, `raw(html"...")`.
 - In `<head>`: `description(text)`, `canonical(path)`, `shareImage(path)`, `jsonLd(object)`, `meta("og:type", "article")`,
   `headLink("alternate", to: "/ur", language: "ur")`. No `<head>`, no `http-equiv`.
-- Settings outside pages: `app.port(3000)`, or `app.start(port: 3000, spa: true, name: "Shop", logs: true)`. `.env` comes first.
+- Settings, once, outside pages: `app.start(port: 3000, spa: true, name: "Shop", cores: "all", maxConnections: 5000, dbConnections: 8, apiDocs: "/docs", install: "icon.png")`. `.env` comes first.
+- Go to a page with values: `goTo("/shop", tag: ["red"], page: 2, flash: "Saved")`. `flash` is shown once. An object: `page "/thanks" (flash order: Order?) ...`.
+- Next and previous: `pager(page: page, size: 20, count: count)` under a list with the same `page:` and `size:`.
+- Test a page: `let page = try await visit("/save", send: { "name": "Tea" }, user: sara)`, then `page.status`, `page.text`, `page.html`, `page.path`. Also `json:`, `token:`, `method:`.
+- `asaan routes site.an`: all addresses and who may use them. `asaan logs site.an`: errors and slow pages.
 - Optional names: `page.head { page.title("A") page.meta.author("B") }` (one a line) and `page.body { }`.
 - Tags as functions: `div({class: "a"}, p("Hi"), ul(names.map((n) => li(n))))` gives `html`, and is shown on its own line of a page.
 - Without inputs: `request.get("q")`, `request.post("email")`, `request.all("tags")` (text or null), `try request.file("photo", only: ".jpg .png", maxMb: 5)`, `try request.files("docs")`.
@@ -123,6 +129,10 @@ api POST "/add" (title: string) fails allow public {
 - Inputs come from `{name}` in the path, then from `?name=` (page, `api GET`) or from the form or JSON (other methods).
 - A second database, at the top of a file: `let oldShop = Database("mysql", host: env("OLD_HOST"), user: ..., password: ..., name: ...)`. It has the same calls as `db`. `Database` is a type, and `db` is a value of it. A table that exists there: `table orders of Order in oldShop { id: auto }`. `let s = await db.status()` never fails: `s.isConnected`, `s.error`, `s.version`.
 - Database: `db.all<T>`, `db.one<T>` (gives `T?`), `db.run`, `db.insert<T>(field: value)`. Always `try await`.
+- Conditions in normal code: `db.all<Task>((t) => !t.done && t.title.contains(word), sort: "-id", take: 20)`. Also for `one`, `exists`, `count`, `sum`, `average`, `min`, `max`, `update` and `delete`. Use `sql"..."` only for groups and calculations.
+- Rows of other tables: `class OrderView extends Order { user: User  items: [ItemView]  itemsCount: int }` (one field on each line), then `db.all<OrderView>((o) => o.user.city == "Lahore")`. Also `search: "word", in: ["title"]`, `filter: { ... }`, `after: id`, `keep: 10` (minutes).
+- `db.save<T>(by: "code", ...)` inserts or changes, `db.add<T>(id, stock: -1)` counts safely, `db.insertAll(list)` saves many.
+- Changes that belong together go into `try await db.transaction { ... }`.
 - Never put quotes around a value in `sql"..."`: write `where name = {name}`.
 - A field `createdAt` is the column `created_at`.
 - `fail PublicError("...")` shows the message to the visitor. `fail "..."` stays private.
@@ -142,7 +152,7 @@ page "/" () allow public {
 
 - `state`, `computed`, `load`, `watch`, `timer` and `fn` come first in a `page` or `view`. Call a `server fn` with `await` and `catch`.
 - Shared state, outside pages: `state cart: [Item] = []` (all pages and views use it by name), `saved state` (the browser keeps it), `page state` (only the parts of one page). Fixed first value. Not in `layout`, `api` or `server fn`.
-- `app.spa()` outside pages: links change pages without loading everything again, also without `state`.
+- `app.start(spa: true)` outside pages: links change pages without loading everything again, also without `state`.
 - `computed price = await getPrice(size)` asks a `server fn` and is null until the answer. Use `isLoading(price)`, `errorOf(price)` (`""` when well) and `reload(price)`. No `catch`.
 - `optimistic { likes += 1  await like() } catch err { }` (one statement a line) in an `async fn` puts changes before the first `await` back when it fails.
 - `onMount { }` and `onDestroy { }` in a page or view, with the first lines.

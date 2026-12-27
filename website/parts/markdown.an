@@ -156,6 +156,14 @@ fn keywords(): Set<string> {
   return Set("let var const if else for in while do return fn async await try catch fail fails match class interface enum error import export from table page api layout view group allow public user role state computed load watch timer server test expect true false null is with this static private secret break continue defer yield each step job every retry webhook socket type unsafe library handle as get saved optimistic translate offline package goTo foreach sitemap extends window tool".split(" "))
 }
 
+// These work in the browser too, for the page /try.
+const small = "abcdefghijklmnopqrstuvwxyz"
+const big = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const digits = "0123456789"
+fn isLetter(s: string): bool { return s != "" && (small.contains(s) || big.contains(s) || s == "_") }
+fn isDigit(s: string): bool { return s != "" && digits.contains(s) }
+fn isWord(s: string): bool { return isLetter(s) || isDigit(s) }
+
 export fn colours(code: string): [html] {
   let s = code.split("")
   let known = keywords()
@@ -197,20 +205,20 @@ export fn colours(code: string): [html] {
         if !long && (s[end - 1] == "\"" || s[end - 1] == "\n") { break }
       }
       end = math.min(end, s.length)
-    } else if letter.matches("[A-Za-z_]") {
-      while end < s.length && s[end].matches("\\w") { end += 1 }
+    } else if isLetter(letter) {
+      while end < s.length && isWord(s[end]) { end += 1 }
       let word = s.slice(i, end).join("")
       let before = if i > 0 { s[i - 1] } else { "" }
       if before != "." && known.has(word) {
         kind = "k"
-      } else if letter.matches("[A-Z]") {
+      } else if big.contains(letter) {
         kind = "t"
       } else {
         now.add(word)
       }
-    } else if letter.matches("\\d") {
+    } else if digits.contains(letter) {
       kind = "n"
-      while end < s.length && s[end].matches("[\\w.]") && !(s[end] == "." && !(s.get(end + 1) ?? "").matches("\\d")) { end += 1 }
+      while end < s.length && (isWord(s[end]) || s[end] == ".") && !(s[end] == "." && !isDigit(s.get(end + 1) ?? "")) { end += 1 }
     } else {
       now.add(letter)
       end = i + 1
@@ -248,7 +256,8 @@ export fn cells(line: string): [string] {
   return hidden.slice(1, hidden.length - 1).split("|").map((cell) => cell.replace("\u{1}", "|").trim())
 }
 
-fn codeBox(info: string, code: string): html {
+// `runs` is true when the result stands below the code, so it is a whole program that can be tried.
+fn codeBox(info: string, code: string, runs: bool): html {
   let kind = info.split(" ")[0]
   let label = match kind {
     "output" => "Result"
@@ -265,7 +274,7 @@ fn codeBox(info: string, code: string): html {
   let parts = info.split(" ")
   let name = if " {info} ".contains(" file ") { html"<figcaption class='name'>{parts[parts.length - 1]}</figcaption>" } else { html"" }
   if kind != "js" { return html"<figure class='box'>{name}<pre>{code}</pre></figure>" }
-  return html"<figure class='box code'>{name}<pre>{colours(code)}</pre></figure>"
+  return html"<figure class='box code'>{name}{if runs { html"<a class='test' href='/try'>Try it</a>" } else { html"" }}<button class='copy' type='button'>Copy</button><pre>{colours(code)}</pre></figure>"
 }
 
 fn headingOf(level: int, title: string, from: string): html {
@@ -290,7 +299,10 @@ fn blocks(lines: [string], from: string): [html] {
     } else if line.startsWith("```") {
       var end = i + 1
       while end < lines.length && !lines[end].startsWith("```") { end += 1 }
-      out.add(codeBox(line.slice(3), code: lines.slice(i + 1, end).join("\n")))
+      var after = end + 1
+      while after < lines.length && lines[after].trim() == "" { after += 1 }
+      let runs = line == "```js" && (lines.get(after) ?? "").startsWith("```output")
+      out.add(codeBox(line.slice(3), code: lines.slice(i + 1, end).join("\n"), runs: runs))
       i = end + 1
     } else if line.startsWith("#") {
       let level = line.indexOf(" ") ?? 1

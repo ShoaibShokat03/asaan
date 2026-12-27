@@ -1,4 +1,4 @@
-// expect: needs at least one new value
+// expect: needs at least one value with a name
 class Note {
   id: int
   userId: int

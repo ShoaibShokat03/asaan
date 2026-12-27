@@ -1,0 +1,6 @@
+// expect: `join` can only be used in a `socket`
+socket "/chat" (message: string, room: string) allow public { message { sendTo(room, message) } }
+api GET "/" (): string allow public {
+  join("a")
+  return "x"
+}

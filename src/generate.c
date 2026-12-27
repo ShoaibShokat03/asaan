@@ -9,6 +9,7 @@
 //   over to a new owner. `return`, `break`, `fail` and others release everything in the list
 //   that they leave behind.
 // - A borrowed value owns nothing. It is safe because something else keeps it alive.
+#include <stdlib.h>
 #include "asaan.h"
 #include "library.h"
 #include <string.h>
@@ -248,6 +249,19 @@ static void c_string(Buf *b, const char *s) {
   buf_text(b, "\"");
 }
 
+// For app.log: the fixed words of a `fail`, without the values in it, which can be private.
+static Buf fail_texts;
+
+static void note_fail(const Node *n) {
+  buf_format(&fail_texts, "\n  {%d, ", place_of(n->loc.pos));
+  if (n->a->kind == N_STRING) {
+    Buf b = {0};
+    for (int i = 0; i < n->a->item_count; i++) buf_text(&b, n->a->items[i]->kind == N_TEXT ? n->a->items[i]->name : "...");
+    c_string(&fail_texts, b.len ? b.data : "");
+  } else buf_text(&fail_texts, "NULL");
+  buf_text(&fail_texts, "},");
+}
+
 static Value constant_text(const char *s) {
   int id = next_id++;
   buf_format(&constants, "static an_str s%d = {-1, %zu, ", id, strlen(s));
@@ -325,9 +339,10 @@ static Value text(Node *n) {
     } else parts[i] = to_text(value(n->items[i]), n->items[i]->type);
   if (n->item_count == 1) return parts[0];
   const char *name = new_name();
-  EMIT("an_str *%s = an_join(%d, (an_str *[]){", name, n->item_count);
+  if (n->item_count == 2 || n->item_count == 3) EMIT("an_str *%s = an_join%d(", name, n->item_count);
+  else EMIT("an_str *%s = an_join(%d, (an_str *[]){", name, n->item_count);
   for (int i = 0; i < n->item_count; i++) EMIT("%s%s", i ? ", " : "", parts[i].c);
-  EMIT("});\n");
+  EMIT(n->item_count == 2 || n->item_count == 3 ? ");\n" : "});\n");
   for (int i = n->item_count - 1; i >= 0; i--) done_with(parts[i], &type_string);
   return hold(name, &type_string);
 }
@@ -376,6 +391,10 @@ static const char *float_zero = ""; // C that says if one of the parts was divid
 
 static bool looks_later(void); // see generate_fast.h
 static void look_later(const char *c, int line, const char *zero);
+static void shows_parts(const Node *n);
+static bool in_trial(void);
+static const char *waiting(const Node *n);
+static Value quick_call(const Node *n);
 
 static Value binary(Node *n) {
   bool is_part = float_part, is_long = n->type->kind == TY_FLOAT && n->a->type->kind == TY_FLOAT && strchr("+-*/", n->op < 128 ? n->op : '?');
@@ -416,7 +435,7 @@ static Value binary(Node *n) {
     if (n->op == '/' && (n->b->kind != N_FLOAT || !n->b->name[strspn(n->b->name, "0.")])) float_zero = zero = text_format("%s || %s == 0", *zero ? zero : "0", b.c);
     if (is_part) return (Value){name, PLAIN};
     float_zero = zero_before;
-    if (later) return look_later(name, place_of(n->loc.pos), *zero ? zero : "0"), (Value){name, PLAIN};
+    if (later) return look_later(name, place_of(n->loc.pos), *zero ? zero : "0"), shows_parts(n), (Value){name, PLAIN};
     EMIT("if (AN_NOT_REAL(%s)) an_stop(%d, %s ? AN_ZERO : AN_FLOAT_TOO_BIG);\n", name, place_of(n->loc.pos), zero);
     return (Value){name, PLAIN};
   }
@@ -906,9 +925,31 @@ static Value new_part(Node *n) {
   bool css = n->builtin == B_STYLESHEET;
   if (n->builtin == B_NO_INDEX) EMIT("an_web_no_index();\n");
   else if (n->builtin == B_GO_TO) {
-    Value to = value(first), forever = {"false", PLAIN};
-    if (n->arg_count == 2) forever = value(n->args[1].value);
-    EMIT("an_web_go_to(%s, %s, %d);\n", to.c, forever.c, line);
+    Value to = value(first), forever = {"false", PLAIN}, flash = {0}, *values = mem(sizeof *values * (size_t)n->arg_count);
+    Type *flash_type = NULL;
+    int count = 0;
+    for (int i = 1; i < n->arg_count; i++) {
+      const Arg *a = &n->args[i];
+      values[i] = value(a->value);
+      if (!strcmp(a->name, "permanent")) forever = values[i];
+      else if (!strcmp(a->name, "flash")) flash = values[i], flash_type = a->value->type;
+      else count++;
+    }
+    int id = next_id++;
+    if (count) {
+      Buf names = {0}, types = {0}, places = {0};
+      for (int i = 1; i < n->arg_count; i++) {
+        const Arg *a = &n->args[i];
+        if (!strcmp(a->name, "permanent") || !strcmp(a->name, "flash")) continue;
+        buf_format(&names, "%s, ", quoted_c(a->name));
+        buf_format(&types, "%s, ", type_ref(a->value->type));
+        buf_format(&places, "(%s[]){%s}, ", c_type(a->value->type), values[i].c);
+      }
+      EMIT("an_str *to%d = an_web_address(%s, %d, (const char *[]){%s}, (const an_type *[]){%s}, (const void *[]){%s}, %d);\n", id, to.c, count, names.data, types.data, places.data, line);
+      EMIT("an_web_go_to(to%d, %s, %d);\nan_release(to%d);\n", id, forever.c, line, id);
+    } else EMIT("an_web_go_to(%s, %s, %d);\n", to.c, forever.c, line);
+    if (flash_type) EMIT("an_web_go_flash(%s, (%s[]){%s}, %d);\n", type_ref(flash_type), c_type(flash_type), flash.c, line);
+    for (int i = n->arg_count - 1; i > 0; i--) done_with(values[i], n->args[i].value->type);
     done_with(to, &type_string);
   } else if (n->builtin == B_JSON_LD) {
     Value v = value(first);
@@ -1322,6 +1363,7 @@ static Value call_json(Node *n) {
   return hold(name, n->type);
 }
 
+#include "store_where_generate.h"
 #include "store-generate.h"
 
 #include "server_generate.h"
@@ -1712,7 +1754,7 @@ static Value value(Node *n) {
     case N_TRANSLATE: return translated(n);
     case N_TEMP: return (Value){n->c ? inside(n->c->name, n->c->type) : n->name, is_counted(n->type) ? STABLE : PLAIN};
     case N_NAME: return read_name(n, false);
-    case N_FIELD: return n->method ? builtin_method(n) : read_field(n, false);
+    case N_FIELD: return in_trial() && waiting(n) ? (Value){waiting(n), PLAIN} : n->method ? builtin_method(n) : read_field(n, false);
     case N_INDEX: return read_index(n, false);
     case N_HTML: return html(n);
     case N_DB: return call_db(n);
@@ -1737,7 +1779,7 @@ static Value value(Node *n) {
     case N_LIST: return new_list(n);
     case N_MAP: return new_map(n);
     case N_NEW_SET: return new_set(n);
-    case N_CALL: return n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
+    case N_CALL: return in_trial() && !n->builtin ? quick_call(n) : n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
     case N_CALL_VALUE: return call_value(n);
     case N_NEW: return new_object(n);
     case N_WITH: return changed_copy(n);
@@ -1803,7 +1845,38 @@ static void mark(const char *place) { if (on_screen) EMIT("an_live_%s();\n", pla
 
 #include "generate_fast.h"
 
+// for word in text.split(" ") { }: without a list of all words
+static void for_each_part(Node *n) {
+  Loop outer = loop;
+  int id = next_id++;
+  EMIT("{\n");
+  const char *text = take(value(n->a->a), &type_string);
+  hold(text, &type_string);
+  const char *by = take(value(n->a->args[0].value), &type_string);
+  hold(by, &type_string);
+  const char *part = new_name();
+  EMIT("an_str *%s = NULL;\nan_split_walk walk%d = {%s, %s};\n", part, id, text, by);
+  hold(part, &type_string);
+  loop = (Loop){true, id, held_count, false};
+  Var *item = n->var2 ? n->var2 : n->var;
+  mark("open");
+  EMIT("for (int64_t i%d = 0; an_split_next(&walk%d, &%s); i%d++) {\nan_str *%s = %s;\n", id, id, part, id, var_name(item), part);
+  if (n->var2) EMIT("int64_t %s = i%d;\n", var_name(n->var), id);
+  EMIT("an_tick(%d);\n", place_of(n->loc.pos));
+  mark("open");
+  block(n->c);
+  mark("close");
+  EMIT("next%d:;\n}\n", id);
+  mark("close");
+  done_with((Value){part, HELD}, &type_string);
+  done_with((Value){by, HELD}, &type_string);
+  done_with((Value){text, HELD}, &type_string);
+  EMIT("}\n");
+  loop = outer;
+}
+
 static void for_each(Node *n) {
+  if (!debug.on && !each_body && !on_screen && n->a->kind == N_METHOD && n->a->method == M_SPLIT) return for_each_part(n);
   Loop outer = loop;
   int id = next_id++;
   Type *t = n->a->type;
@@ -1970,6 +2043,7 @@ static void statement(Node *n) {
       else EMIT("continue;\n");
       break;
     case N_FAIL: {
+      if (uses_web) note_fail(n);
       if (n->a->type->kind == TY_CLASS) {
         const char *error = take(value(n->a), n->a->type);
         EMIT("an_fail_with(%s, an_keep(((c%d *)%s)->f_message), ((c%d *)%s)->f_kind, %d);\n", error, error_class.id, error, error_class.id, error, place_of(n->loc.pos));
@@ -2085,7 +2159,7 @@ static void visit(const Route *r, int id) {
   Fn *fn = r->fn;
   if (fn->input_count) {
     EMIT("\nstatic const an_web_input visit%d_inputs[] = {", id);
-    for (int i = 0; i < fn->input_count; i++) EMIT("\n  {\"%s\", %s%s},", fn->inputs[i].name, type_ref(fn->inputs[i].type), input_rules(fn->inputs[i].rules));
+    for (int i = 0; i < fn->input_count; i++) EMIT("\n  {\"%s\", %s%s},", fn->inputs[i].is_flash ? "" : fn->inputs[i].name, type_ref(fn->inputs[i].type), input_rules(fn->inputs[i].rules));
     EMIT("\n};\n");
   }
   start_code(NULL, &type_nothing);
@@ -2097,6 +2171,7 @@ static void visit(const Route *r, int id) {
     const Input *input = &fn->inputs[i];
     const char *name = var_name(input->var), *end = !is_counted(input->type) ? "" : is_text(input->type) ? " AN_TEXT_NAME" : " AN_NAME";
     EMIT("%s %s%s = {0};\n", c_type(input->type), name, end);
+    if (input->is_flash) { EMIT("an_web_flash(call, %s, &%s);\n", type_ref(input->type), name); continue; }
     bool may_miss = input->fallback || input->type->kind == TY_OPTIONAL;
     if (may_miss) EMIT("if (an_web_has(call, %d)) {\n", i);
     EMIT("ok = an_web_read(call, %d, &%s) && ok;\n", i, name);
@@ -2130,7 +2205,7 @@ static void route_list(void) {
     c_string(out, r->is_call ? text_format("/_an/call/%s", call_name(r->fn)) : r->path);
     EMIT(", %s, %d, ", r->fn->is_page ? "true" : "false", r->fn->input_count);
     if (r->fn->input_count) EMIT("visit%d_inputs", i); else EMIT("NULL");
-    if (r->is_socket) EMIT(", an_socket_serve"); else EMIT(", visit%d", i);
+    EMIT(", visit%d", i);
     EMIT(", %d, %s", r->special, r->no_index ? "true" : "false");
     if (r->is_socket) EMIT(", .socket = &visit%d_socket", i);
     if (r->is_call) EMIT(", .is_call = true");
@@ -2164,6 +2239,7 @@ static void start_program(bool is_test) {
     for (int i = 0; i < file_count; i++) c_string(out, files[i].path), EMIT(", ");
     EMIT("};\n");
   }
+  if (program->route_count && fail_texts.len) EMIT("\nstatic const an_web_fail_text fails[] = {%s\n  {0}};\n", fail_texts.data);
   if (uses_parallel) parallel_functions();
   EMIT("\nint main(void) {\nan_start(");
   c_string(out, source.path);
@@ -2184,11 +2260,28 @@ static void start_program(bool is_test) {
   }
   if (shrinks_uploads) EMIT("an_web_shrink = an_image_shrink;\n");
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
+  if (program->route_count && fail_texts.len) EMIT("an_web_fail_texts = fails;\n");
+  if (uses_flash) EMIT("an_flash_used = true;\n");
   for (int i = 0; i < program->app_count && !is_test && !program->window_count; i++) { // app.port(3000)
     const Default *d = program->app[i].value;
     EMIT("an_app_set(\"%s\", ", program->app[i].name);
     if (d->type == &type_bool) EMIT("an_from_c(d%d() ? \"on\" : \"off\"));\n", d->id);
     else EMIT(d->type == &type_int ? "an_db_int_text(d%d()));\n" : "d%d());\n", d->id);
+  }
+  if (program->app_install) {
+    EMIT("an_install_icon = ");
+    c_string(out, program->app_install);
+    if (program->app_install_size[0]) EMIT(", an_install_size = \"%dx%d\"", program->app_install_size[0], program->app_install_size[1]);
+    EMIT(";\n");
+  }
+  if (!is_test && has_docs()) {
+    Buf js = {0};
+    short_js(&js, docs_js_text);
+    EMIT("an_docs_start(");
+    c_string(out, js.data);
+    EMIT(", ");
+    c_string(out, docs_css_text);
+    EMIT(");\n");
   }
   if (program->connect[0] && !is_test) { // tests have their own empty database
     EMIT("an_data_from_code(%d", place_of(program->connect_loc.pos));
@@ -2458,6 +2551,9 @@ static void number_classes(void) {
   run_class.id = p->class_count + 104;
   run_class.family = run_class.next_member = NULL;
   run_class.members = &run_class;
+  visit_class.id = p->class_count + 107;
+  visit_class.family = visit_class.next_member = NULL;
+  visit_class.members = &visit_class;
   Class *const ready[] = {&database_class, &status_class};
   for (int i = 0; i < 2; i++) ready[i]->id = p->class_count + 105 + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
   json_class.id = p->class_count + 101;
@@ -2493,7 +2589,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
   Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html, &type_bytes};
   program = p;
-  constants = definitions = jobs = bodies = (Buf){0};
+  constants = definitions = jobs = bodies = fail_texts = (Buf){0};
   each_body = NULL;
   each_call = 0;
   memset(&debug, 0, sizeof debug);
@@ -2532,6 +2628,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->fns[i]->used_as_value) function_value(p->fns[i]);
 
   out = &body;
+  quick_functions(p);
   for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->library) c_function(p->fns[i], i); else function(p->fns[i]);
   for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window) window_code(p->views[i]); else function(p->views[i]);
   for (int i = 0; i < p->local_count; i++) function(p->locals[i]);
@@ -2564,11 +2661,21 @@ void generate(Program *p, Mode mode, Buf *result) {
       block(p->tests[i]->body);
     }
     start_program(true);
+    if (uses_visit) {
+      EMIT("an_web_site_look = &look;\nan_web_all = (an_web_site){routes, %d};\n", p->route_count);
+      if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
+      if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
+      if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
+      if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
+      if (uses_login) EMIT("an_visit_sign_in = an_login_sign_in;\n");
+    }
     for (int i = 0; i < p->test_count; i++) {
+      if (uses_visit) EMIT("an_visit_new();\n");
       EMIT(uses_task ? "an_run_task_test(" : "an_run_test(");
       c_string(out, p->tests[i]->name);
       EMIT(", test%d);\n", i);
     }
+    if (uses_visit) EMIT("an_visit_end();\n");
     end_program();
     EMIT("return an_finish_tests();\n}\n");
   } else {
@@ -2619,7 +2726,9 @@ void generate(Program *p, Mode mode, Buf *result) {
     EMIT("},");
   }
   if (p->code_count) EMIT("\n};\n");
+  for (int i = 0; i < p->table_count; i++) EMIT("static const an_db_table table%d;\n", i);
   for (int i = 0; i < p->table_count; i++) describe_table(p->tables[i]);
+  for (int i = 0; i < p->class_count; i++) describe_view(p->classes[i]);
   if (tables_in(0, false) || p->job_count || p->hook_count) {
     EMIT("static const an_db_table *const tables[] = {");
     for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->base) EMIT("&table%d, ", i);
@@ -2649,6 +2758,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
   if (picture_class.type->id) class_struct(&structs, &picture_class);
   if (run_class.type->id) class_struct(&structs, &run_class);
+  if (visit_class.type->id) class_struct(&structs, &visit_class);
   if (database_class.type->id) class_struct(&structs, &database_class);
   if (status_class.type->id) class_struct(&structs, &status_class);
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);

@@ -19,6 +19,10 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 | `LOG_REQUESTS` | `on` writes one line for each visit, without the part after `?` | off |
 | `MAX_BODY_MB` | the biggest request without files, 1 to 1000 | 1 |
 | `MAX_SECONDS` | the longest time for one answer, 1 to 3600 | 30 |
+| `MAX_CONNECTIONS` | open connections at the same time, 10 to 50000 | 1000 |
+| `DB_CONNECTIONS` | connections to each database, 1 to 32 | 4 |
+| `SAVE_LOGS` | `off` writes no `app.log` | on |
+| `API_DOCS` | `off` switches the [page of your apis](api.md#a-page-that-explains-your-apis-apidocs) off | what `app.start` says |
 | `CORES` | how many [cores](#all-cores) your website uses, 1 to 64, or `all` | 1 |
 | `TRUSTED_PROXY` | the address of the program in front of yours, such as `127.0.0.1` | nobody is trusted |
 | `HTTPS_CERT`, `HTTPS_KEY` | the files of the certificate. They turn [`https`](https.md) on | no `https` |
@@ -41,16 +45,7 @@ In the older `cmd` window, write `set PORT=8081`. The setting is only there unti
 
 ## The settings in your code: `app`
 
-You can also write the settings in your code, outside of the pages:
-
-```js website check
-app.port(3000)
-app.spa()
-
-page "/" () allow public { heading("Home") }
-```
-
-Or all together:
+You can also write the settings in your code, once, outside of the pages:
 
 ```js website check
 app.start(
@@ -66,26 +61,34 @@ page "/" () allow public { heading("Home") }
 
 A [Windows app](windows-apps.md#your-own-icon-name-and-version) has only `app.name`, `app.version`, `app.icon` and `app.maker`.
 
-You do not need `app.start()`. The website starts by itself. It is only a short way to write many settings.
+You do not need `app.start()`. The website starts by itself. It is only the place for the settings. One setting can also stand alone: `app.port(3000)` is the same as
+`app.start(port: 3000)`.
 
-| Write | It means | The same setting in `.env` |
+| In `app.start` | It means | The same setting in `.env` |
 |---|---|---|
-| `app.spa()` | links [do not load the whole page again](pages.md#a-single-page-app). `app.singlePage()` is the same | |
-| `app.port(3000)` | the port | `PORT` |
-| `app.host("0.0.0.0")` | other computers can open it too | `HOST` |
-| `app.siteUrl("https://shop.pk")` | the real address | `SITE_URL` |
-| `app.name("My shop")`, `app.about("...")` | what [AI assistants](layout.md#ai-assistants-llmstxt) read about your website | `APP_NAME`, `APP_ABOUT` |
-| `app.aiAgents(false)` | asks AI programs to stay away | `AI_AGENTS=off` |
-| `app.logs(true)` | one line in the terminal for each visit | `LOG_REQUESTS` |
-| `app.maxBodyMb(10)` | the biggest request without files | `MAX_BODY_MB` |
-| `app.maxSeconds(60)` | the longest time for one answer | `MAX_SECONDS` |
-| `app.cores()`, `app.cores(4)` | use [all cores](#all-cores), or 4 of them | `CORES` |
-| `app.trustedProxy("127.0.0.1")` | the program in front of yours | `TRUSTED_PROXY` |
-| `app.httpsCert("a.pem")`, `app.httpsKey("a.key")` | the files for `https` | `HTTPS_CERT`, `HTTPS_KEY` |
-| `app.httpPort(80)`, `app.http2(false)` | more for `https` | `HTTP_PORT`, `HTTP2` |
+| `spa: true` | links [do not load the whole page again](pages.md#a-single-page-app) | |
+| `port: 3000` | the port | `PORT` |
+| `host: "0.0.0.0"` | other computers can open it too | `HOST` |
+| `siteUrl: "https://shop.pk"` | the real address | `SITE_URL` |
+| `name: "My shop"`, `about: "..."` | what [AI assistants](layout.md#ai-assistants-llmstxt) read about your website | `APP_NAME`, `APP_ABOUT` |
+| `aiAgents: false` | asks AI programs to stay away | `AI_AGENTS=off` |
+| `logs: true` | one line in the terminal for each visit | `LOG_REQUESTS` |
+| `saveLogs: false` | no file for [`asaan logs`](commands.md#what-went-wrong-logs) | `SAVE_LOGS` |
+| `apiDocs: "/docs"` | [a page that explains your apis](api.md#a-page-that-explains-your-apis-apidocs) | `API_DOCS` |
+| `install: "icon.png"` | people can [keep the website on a phone](offline.md#install-the-website-on-a-phone) | |
+| `maxConnections: 5000` | [how many connections](#many-visitors) can be open | `MAX_CONNECTIONS` |
+| `dbConnections: 8` | [connections to the database](#many-visitors) | `DB_CONNECTIONS` |
+| `connectionsPerVisitor: 200` | [open lines from one address](#many-visitors) | `CONNECTIONS_PER_VISITOR` |
+| `socketMessages: 100`, `socketKb: 200` | [limits of a socket](#many-visitors) | `SOCKET_MESSAGES`, `SOCKET_KB` |
+| `maxBodyMb: 10` | the biggest request without files | `MAX_BODY_MB` |
+| `maxSeconds: 60` | the longest time for one answer | `MAX_SECONDS` |
+| `cores: "all"`, `cores: 4` | use [all cores](#all-cores), or 4 of them | `CORES` |
+| `trustedProxy: "127.0.0.1"` | the program in front of yours | `TRUSTED_PROXY` |
+| `httpsCert: "a.pem"`, `httpsKey: "a.key"` | the files for `https` | `HTTPS_CERT`, `HTTPS_KEY` |
+| `httpPort: 80`, `http2: false` | more for `https` | `HTTP_PORT`, `HTTP2` |
 
 A setting from `.env` or from the terminal comes first. So the code has the normal value, and a server can have another one. Values can come from
-[`env`](env.md): `app.port(env("MY_PORT"))`. Passwords and keys stay in `.env`, never in the code.
+[`env`](env.md): `app.start(port: env("MY_PORT"))`. Passwords and keys stay in `.env`, never in the code.
 
 ## The port
 
@@ -101,7 +104,7 @@ Good numbers for trying are 8080, 8081 and 3000. The normal port for websites is
 A computer has more than one core, and each core can work for itself. Your website normally uses one. With this line it uses all of them:
 
 ```js website
-app.cores()
+app.start(cores: "all")
 
 page "/" () allow public { heading("Home") }
 ```
@@ -111,8 +114,8 @@ Asaan then runs one copy of your website for each core. You start and stop it as
 | Your computer | Write |
 |---|---|
 | 1 or 2 cores, or little memory | nothing. One core is enough for thousands of visitors |
-| 4 cores or more, and many visitors | `app.cores()` |
-| other programs need the computer too | a number, such as `app.cores(2)` |
+| 4 cores or more, and many visitors | `cores: "all"` |
+| other programs need the computer too | a number, such as `cores: 2` |
 
 These things work for all copies together: logins, cookies, `limit`, live messages, `sendAll`, the mistakes of forms, and [jobs](jobs.md). `every 1 hour { }`
 runs in one copy only. Four things are different:
@@ -123,6 +126,25 @@ runs in one copy only. Four things are different:
 - With SQLite, all copies read at the same time, but only one can write. For very many changes, use [PostgreSQL or MySQL](databases.md).
 
 Each copy needs its own memory. `asaan dev` always uses one core.
+
+## Many visitors
+
+| Setting | Normal | Up to |
+|---|---|---|
+| `maxConnections` | 1000 open connections | 50000 |
+| `dbConnections` | 4 to each database server or file | 32 |
+| `connectionsPerVisitor` | 50 sockets and live messages from one address | 50000 |
+| `socketMessages` | 50 messages in a second from one [socket](sockets.md) | 1000 |
+| `socketKb` | 64 KB for one message | 1000 |
+
+Many people in a school or office can have the same address. Then `connectionsPerVisitor` must be higher.
+
+Change them only when you need it. More connections need more memory, and a database server has a limit of its own.
+
+- Live messages and sockets keep a connection open. They can use four of every five connections, so that normal pages always have some.
+- With [all cores](#all-cores), each copy has this many. With `cores: 4` and `dbConnections: 10`, your database gets up to 40.
+- With SQLite, more connections only help with reading. Only one can write at a time.
+- On Linux, each connection is an open file. Asaan asks for up to 65536 by itself, and your system can allow fewer.
 
 ## Other computers and phones
 
@@ -149,7 +171,7 @@ Do this only in a network that you trust, and never to put a site on the interne
 | Memory for one visit | 128 MB |
 | Time for one visit | 30 seconds, or `MAX_SECONDS` |
 | Work without a pause in one visit | 5 seconds |
-| Open connections | 1000 |
+| Open connections | 1000, or `MAX_CONNECTIONS` |
 
 A visit that goes over a limit is stopped. That visitor sees "Something went wrong", and your terminal shows the line in your code. The website goes on for
 everybody else.

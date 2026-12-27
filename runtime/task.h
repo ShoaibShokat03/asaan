@@ -205,7 +205,7 @@ typedef struct an_work {
   bool done;
 } an_work;
 
-#define AN_WORKERS 8
+#define AN_WORKERS 200 // the most. an_pool_most says how many there are now
 #define AN_MOST_TASKS 10000 // at the same time in one request
 #define AN_SPARE_FIBERS 256 // making one takes longer than a small answer. Each one that was used needs about 20 KB
 
@@ -231,6 +231,8 @@ static struct {
   an_net bell;
   volatile LONG rung;
 } an_loop;
+
+static int an_pool_most = 8; // threads that help. More are made when the database may use more connections
 
 static struct { // `lock` guards everything here
   an_lock lock;
@@ -689,7 +691,7 @@ static void an_off_thread(void (*run)(void *data), void *data) {
   an_stop_if_cancelled();
   an_work w = {.run = run, .data = data, .task = an_task_now};
   an_lock_take(&an_pool.lock);
-  if (an_pool.waiting >= an_pool.idle && an_pool.count < AN_WORKERS && an_thread_start(&an_pool.threads[an_pool.count], an_worker)) an_pool.count++;
+  if (an_pool.waiting >= an_pool.idle && an_pool.count < an_pool_most && an_thread_start(&an_pool.threads[an_pool.count], an_worker)) an_pool.count++;
   bool here = !an_pool.count;
   if (!here) {
     if (an_pool.first) an_pool.last->next = &w;

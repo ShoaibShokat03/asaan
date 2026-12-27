@@ -1,0 +1,57 @@
+// Small functions with only float, and pieces that store in objects, get one look at the end. The results must stay the same.
+class Point {
+  var x: float
+  var y: float
+}
+
+fn root(x: float): float {
+  var r = x / 2.0 + 0.5
+  for i in 1..12 { r = (r + x / r) / 2.0 }
+  return r
+}
+fn far(x: float, y: float): float { return root(x * x + y * y) }
+fn first(x: float, y: float): float {
+  let unused = y * 2.0
+  return x + 0.0 * unused
+}
+
+fn pull(a: Point, b: Point): float {
+  let dx = a.x - b.x
+  let dy = a.y - b.y
+  let force = 1.0 / (far(dx, dy) + 1.0)
+  a.x -= dx * force
+  a.y -= dy * force
+  b.x += dx * force
+  b.y += dy * force
+  b.x *= 2.0
+  return force
+}
+
+fn same(a: Point, b: Point) {
+  a.x += 1.0
+  b.x += a.x * 2.0
+  a.y = b.x + root(a.x)
+  b.y -= a.y
+}
+
+print(root(2.0))
+print(far(3.0, 4.0))
+print(first(y: 1.0, x: 2.0))
+let p = Point(1.0, 2.0)
+let q = Point(4.0, 6.0)
+print(pull(p, q))
+print("{p.x} {p.y} {q.x} {q.y}")
+print(pull(p, p))
+print("{p.x} {p.y}")
+same(p, q)
+print("{p.x} {p.y} {q.x} {q.y}")
+same(q, q)
+print("{q.x} {q.y}")
+
+// Many big numbers together are too big, but each one is fine
+let big = Point(1.5 * 100000000.0, 1.0)
+for i in 1..8 {
+  big.x = big.x * big.x / 100000000.0
+  big.y = big.x / root(4.0)
+}
+print(big.y > 0.0)

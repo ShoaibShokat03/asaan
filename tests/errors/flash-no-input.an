@@ -1,0 +1,4 @@
+// expect: "/shop" has no `flash` input
+class Item { id: int }
+page "/shop" (page: int = 1) allow public { text("{page}") }
+api POST "/a" () allow public { goTo("/shop", flash: Item(id: 1)) }
