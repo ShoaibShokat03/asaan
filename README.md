@@ -176,3 +176,7 @@ First real goal, at the end of stage 5: sample 10, a notes website with login, r
 - `installer`: makes `dist\AsaanSetup.exe`
 - `tests` and `test.ps1`: run all tests with `powershell -ExecutionPolicy Bypass -File test.ps1`
 - `editor\vscode`: colors for `.an` files in VS Code
+
+## Licence
+
+[MIT](LICENSE): free to use, change, share and sell. Programs that you make with Asaan are yours, see [Licence](LICENSE-PROGRAMS.md).

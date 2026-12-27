@@ -124,6 +124,10 @@ GET /hello/Ali           the method and the address
 `POST /add text=Milk` means that a form sent this data. The status 200 is good, 303 leads to another page, 400 and 404 are mistakes of
 the visitor, and 500 is a problem in the program.
 
+## Licence
+
+Asaan is free under the MIT licence, and the programs that you make are yours. See [Licence](../../LICENSE-PROGRAMS.md).
+
 ## What is not ready
 
 - PostgreSQL and MySQL 8 are built in, but nobody has used them with a real server yet. MariaDB was tried.

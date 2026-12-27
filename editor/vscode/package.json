@@ -4,6 +4,7 @@
   "description": "Asaan (.an) files: colors, errors while you type, help, suggestions, formatting and a debugger",
   "version": "0.8.9",
   "publisher": "asaan",
+  "license": "MIT",
   "engines": { "vscode": "^1.75.0" },
   "categories": ["Programming Languages", "Formatters", "Debuggers"],
   "main": "./extension.js",

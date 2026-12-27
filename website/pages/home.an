@@ -151,7 +151,7 @@ page "/" () allow public {
         <h1>The easy language for websites and apps</h1>
         <p>Asaan is easy to read and hard to get wrong. Pages, database, login and design are already inside. You get one small file, and it works.</p>
         <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">Start in ten minutes{sign("arrow")}</a></p>
-        <p class="small">Free. For 64-bit Windows 10 and 11. <a href="/more/linux">On Linux and Mac</a> you build it from the code.</p>
+        <p class="small">Free and <a href="/about/license-programs">open source</a>. For 64-bit Windows 10 and 11. <a href="/more/linux">On Linux and Mac</a> you build it from the code.</p>
       </div></section>
       """)
     box(class: "demo") {

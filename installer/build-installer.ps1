@@ -21,7 +21,7 @@ $env:EXTRA_FLAGS = ''
 if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
 New-Item -ItemType Directory -Force $payload, "$payload\samples", (Split-Path $Output) | Out-Null
 Copy-Item "$root\build\asaan.exe" $payload
-Copy-Item "$root\GUIDE.md", "$root\AI-GUIDE.md", "$root\RULES.md" $payload
+Copy-Item "$root\GUIDE.md", "$root\AI-GUIDE.md", "$root\RULES.md", "$root\LICENSE", "$root\LICENSE-PROGRAMS.md" $payload
 Copy-Item "$root\docs" "$payload\docs" -Recurse
 Copy-Item "$root\editor" "$payload\editor" -Recurse
 # The website of Asaan, ready to run for `asaan learn`.

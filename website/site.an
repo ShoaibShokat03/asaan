@@ -46,7 +46,7 @@ layout(content: html, title: string, path: string) {
       <div class="about"><a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"><b>Asaan</b></a><p>Asaan means easy in Urdu. This website is written in Asaan.</p></div>
       <nav aria-label="Learn"><b>Learn</b><a href="{startPath}">Install and start</a><a href="{tutorialsPath}">Tutorials</a><a href="{guidePath}">The guide</a><a href="/guide/words">From PHP or JavaScript</a></nav>
       <nav aria-label="Make"><b>Make</b><a href="/guide/pages">Websites</a><a href="/guide/windows-apps">Windows apps</a><a href="/guide/api">Apis</a><a href="/guide/online">Going online</a></nav>
-      <nav aria-label="Project"><b>Project</b><a href="{newsPath}">What is new</a><a href="/guide/security">Security</a><a href="{github}">Code on GitHub</a><a href="{github}/issues">Report a problem</a></nav>
+      <nav aria-label="Project"><b>Project</b><a href="{newsPath}">What is new</a><a href="/guide/security">Security</a><a href="/about/license-programs">Licence</a><a href="{github}">Code on GitHub</a><a href="{github}/issues">Report a problem</a></nav>
     </div></footer>
     """)
 }

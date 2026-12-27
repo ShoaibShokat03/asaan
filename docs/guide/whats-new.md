@@ -1,5 +1,9 @@
 # What is new
 
+## Next version
+
+- Asaan has a [licence](../../LICENSE-PROGRAMS.md): MIT. You may use, change, share and sell it. The programs that you make are yours.
+
 ## Asaan 0.8.9
 
 - [`asaan learn`](commands.md#learn) opens the real website of Asaan, which is written in Asaan itself.

@@ -35,6 +35,7 @@ $page = ''
 for ($i = 0; $i -lt 40 -and -not $page; $i++) { Start-Sleep -Milliseconds 250; try { $page = (New-Object Net.WebClient).DownloadString('http://localhost:27396/tutorials/16-windows-app') } catch { } }
 if (-not $learn.HasExited) { Stop-Process -Id $learn.Id }
 Check 'opens the website with asaan learn' ($page -match 'Your first Windows app')
+Check 'has the licence' ((Test-Path -LiteralPath "$to\LICENSE") -and (Test-Path -LiteralPath "$to\LICENSE-PROGRAMS.md"))
 Check 'has the guide' (Test-Path -LiteralPath "$to\GUIDE.md")
 $links = @([regex]::Matches([IO.File]::ReadAllText("$to\GUIDE.md"), '\]\((?!https?:)([^)#]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 $lost = @($links | Where-Object { -not (Test-Path -LiteralPath "$to\$_") })
