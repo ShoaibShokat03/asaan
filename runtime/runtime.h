@@ -73,7 +73,17 @@ static unsigned an_ticks;
 __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
 __declspec(dllimport) unsigned long long __stdcall GetTickCount64(void);
 static unsigned long an_main_thread; // 0 until an_start
+#ifdef __x86_64__ // every piece of memory asks this, so without a call: the address of what Windows keeps about this thread
+static void *an_main_place;
+static inline void *an_thread_place(void) {
+  void *p;
+  __asm__("movq %%gs:0x30, %0" : "=r"(p));
+  return p;
+}
+static inline bool an_on_main(void) { return an_thread_place() == an_main_place || !an_main_thread; }
+#else
 static bool an_on_main(void) { return !an_main_thread || GetCurrentThreadId() == an_main_thread; }
+#endif
 #endif
 
 // ---------- Stopping with an error ----------
@@ -164,6 +174,9 @@ static void an_start(const char *file) {
   an_check_memory = getenv("ASAAN_CHECK_MEMORY") != NULL;
   if (an_check_memory) an_main_cleaner.limit = 20; // clean up often, to find mistakes sooner
 #ifdef _WIN32
+#ifdef __x86_64__
+  an_main_place = an_thread_place();
+#endif
   an_main_thread = GetCurrentThreadId();
   unsigned long spare = 65536;
   SetThreadStackGuarantee(&spare);
@@ -195,12 +208,20 @@ static void an_start(const char *file) {
 #define free(old) an_piece_free(old)
 #endif
 #define an_tick(line) ((void)(line))
+#define an_ticks_of(turns, line) ((void)(line))
 #define an_enter(line) ((void)0) // the system sees when the stack is full
 static inline an_owner *an_owner_use(an_owner *o) { return o; }
 #else
 // Every turn of a loop in the program calls this.
 static inline void an_tick(int line) {
   if (__builtin_expect(!(++an_ticks & 1023), 0) && an_run_until && (int64_t)GetTickCount64() > an_run_until) an_stop(line, "This ran too long without a pause");
+}
+
+// The same for many turns at once.
+static inline void an_ticks_of(unsigned turns, int line) {
+  unsigned before = an_ticks;
+  an_ticks += turns;
+  if (__builtin_expect((before ^ an_ticks) >> 10, 0) && an_run_until && (int64_t)GetTickCount64() > an_run_until) an_stop(line, "This ran too long without a pause");
 }
 
 // Every function of the program calls this first.
@@ -338,7 +359,33 @@ static inline void an_release(an_str *s) {
   }
 }
 
-static bool an_same(const an_str *a, const an_str *b) { return a == b || (a && b && a->len == b->len && !memcmp(a->data, b->data, (size_t)a->len)); }
+// Short texts are the most common ones, and a call for each of them takes longer than the copy.
+static inline void an_copy(char *to, const char *from, size_t len) {
+  uint64_t a[2], b[2];
+  if (len > 16) memcpy(to, from, len);
+  else if (len >= 8) memcpy(a, from, 8), memcpy(b, from + len - 8, 8), memcpy(to, a, 8), memcpy(to + len - 8, b, 8);
+  else if (len >= 4) memcpy(a, from, 4), memcpy(b, from + len - 4, 4), memcpy(to, a, 4), memcpy(to + len - 4, b, 4);
+  else for (size_t i = 0; i < len; i++) to[i] = from[i];
+}
+
+static inline uint64_t an_word(const char *p) { uint64_t w; return memcpy(&w, p, 8), w; }
+
+// Up to 16 bytes as two numbers. With the same length, they are only the same for the same bytes.
+static inline void an_words(const char *p, size_t len, uint64_t w[2]) {
+  uint32_t a, b;
+  if (len >= 8) w[0] = an_word(p), w[1] = an_word(p + len - 8);
+  else if (len >= 4) memcpy(&a, p, 4), memcpy(&b, p + len - 4, 4), w[0] = a, w[1] = b;
+  else w[0] = len ? (uint64_t)(unsigned char)p[0] << 16 | (uint64_t)(unsigned char)p[len >> 1] << 8 | (unsigned char)p[len - 1] : 0, w[1] = 0;
+}
+
+static inline bool an_same_bytes(const char *a, const char *b, size_t len) {
+  uint64_t x[2], y[2];
+  if (len > 16) return !memcmp(a, b, len);
+  an_words(a, len, x), an_words(b, len, y);
+  return !((x[0] ^ y[0]) | (x[1] ^ y[1]));
+}
+
+static bool an_same(const an_str *a, const an_str *b) { return a == b || (a && b && a->len == b->len && an_same_bytes(a->data, b->data, (size_t)a->len)); }
 
 static an_str *an_from_c(const char *s) {
   size_t len = strlen(s);
@@ -370,7 +417,7 @@ static an_str *an_join(int n, an_str **parts) {
   an_str *s = an_new_text(len);
   char *p = s->data;
   for (int i = 0; i < n; i++) {
-    memcpy(p, parts[i]->data, (size_t)parts[i]->len);
+    an_copy(p, parts[i]->data, (size_t)parts[i]->len);
     p += parts[i]->len;
   }
   return s;
@@ -575,6 +622,7 @@ typedef struct {
   an_key *keys;
   char *values;
   uint32_t *places;       // twice as many as `cap`. Item number + 1, or 0
+  int64_t last;           // the item that was found last. Programs often read a key, and then set it
 } an_map;
 
 typedef struct {
@@ -722,7 +770,12 @@ static void an_free_pending(void) {
   while (an_pending) {
     an_head *h = an_pending;
     an_pending = h->next;
-    an_visit(h, an_lose_part);
+    if (h->type->kind == AN_LIST && h->type->item->kind == AN_TEXT) {
+      an_str **texts = (an_str **)((an_list *)h)->data;
+      for (int64_t i = 0, n = ((an_list *)h)->len; i < n; i++) an_release(texts[i]);
+    } else {
+      an_visit(h, an_lose_part);
+    }
     an_free_parts(h);
     if (!h->listed) free(h); // an_collect frees the others
   }
@@ -937,7 +990,9 @@ static char *an_write_int(int64_t n, char b[24]) { // gives where it starts in `
   char *p = b + 23;
   uint64_t u = n < 0 ? -(uint64_t)n : (uint64_t)n;
   *p = 0;
-  do *--p = (char)('0' + u % 10); while (u /= 10);
+  for (; u >= 100; u /= 100) memcpy(p -= 2, "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899" + u % 100 * 2, 2);
+  if (u >= 10) *--p = (char)('0' + u % 10), u /= 10;
+  *--p = (char)('0' + u);
   if (n < 0) *--p = '-';
   return p;
 }
@@ -1331,7 +1386,8 @@ static void an_list_add(an_list **place, const void *item) {
     l->cap = l->cap < 4 ? 8 : l->cap * 2;
     l->data = an_grow(l->data, (size_t)l->cap, size);
   }
-  memcpy(l->data + (size_t)l->len++ * size, item, size);
+  if (size == 8) memcpy(l->data + (size_t)l->len++ * 8, item, 8);
+  else memcpy(l->data + (size_t)l->len++ * size, item, size);
 }
 
 static void an_list_remove(an_list **place, int64_t i, int line) {
@@ -1377,8 +1433,8 @@ static an_str *an_list_join(const an_list *l, const an_str *between) {
   char *to = all->data;
   for (int64_t i = 0; i < l->len; i++) {
     const an_str *s = ((an_str **)l->data)[i];
-    if (i) memcpy(to, between->data, (size_t)between->len), to += between->len;
-    memcpy(to, s->data, (size_t)s->len);
+    if (i) an_copy(to, between->data, (size_t)between->len), to += between->len;
+    an_copy(to, s->data, (size_t)s->len);
     to += s->len;
   }
   return all;
@@ -1430,19 +1486,21 @@ static uint64_t an_hash(const char *data, size_t len) {
 
 static bool an_text_keys(const an_map *m) { return m->head.type->key->kind == AN_TEXT; }
 
-// Programs often read and then change the same key, so the last short text keeps its hash.
-static uint64_t an_hash_short(const char *data, size_t len) {
-  static struct { uint64_t words[2], hash; size_t len; } last;
-  uint64_t words[2] = {0};
-  if (len >= 8) memcpy(words, data, 8), memcpy(words + 1, data + len - 8, 8);
-  else for (size_t i = 0; i < len; i++) words[0] |= (uint64_t)(unsigned char)data[i] << (8 * i);
-  if (len && last.len == len && last.words[0] == words[0] && last.words[1] == words[1]) return last.hash;
-  last.words[0] = words[0], last.words[1] = words[1], last.len = len;
-  return last.hash = an_hash(data, len);
+// Multiplies to 128 bits, and puts both halves together.
+static inline uint64_t an_fold(uint64_t a, uint64_t b) { unsigned __int128 r = (unsigned __int128)a * b; return (uint64_t)r ^ (uint64_t)(r >> 64); }
+
+// For up to 16 bytes, as in wyhash: Go uses it for its maps too. Each number is mixed with the secret of this run first.
+static inline uint64_t an_hash_words(const uint64_t w[2], uint64_t len) {
+  if (__builtin_expect(!an_seed[0], 0)) an_start_hash();
+  uint64_t h = an_fold(w[0] ^ an_seed[0] ^ 0xa0761d6478bd642fu, w[1] ^ an_seed[1] ^ 0xe7037ed1a0b428dbu);
+  return an_fold(h ^ an_seed[1] ^ 0x8ebc6af09c88c6e3u, len ^ an_seed[0] ^ 0x589965cc75374cc3u);
 }
 
-static uint64_t an_hash_key(const an_map *m, an_key key) {
-  uint64_t h = !an_text_keys(m) ? an_hash((const char *)&key, sizeof key) : key.s->len <= 16 ? an_hash_short(key.s->data, (size_t)key.s->len) : an_hash(key.s->data, (size_t)key.s->len);
+static inline uint64_t an_hash_key(const an_map *m, an_key key) {
+  uint64_t h, w[2] = {(uint64_t)key.i, 0};
+  if (!an_text_keys(m)) h = an_hash_words(w, 8);
+  else if (key.s->len > 16) h = an_hash(key.s->data, (size_t)key.s->len);
+  else an_words(key.s->data, (size_t)key.s->len, w), h = an_hash_words(w, (uint64_t)key.s->len);
   return h ? h : 1;
 }
 
@@ -1450,9 +1508,11 @@ static int64_t an_find_hash(const an_map *m, an_key key, uint64_t hash) {
   if (!m->len) return -1;
   uint64_t mask = (uint64_t)m->cap * 2 - 1;
   bool text = an_text_keys(m);
+  int64_t last = m->last;
+  if (last < m->used && m->hashes[last] == hash && (text ? an_same(m->keys[last].s, key.s) : m->keys[last].i == key.i)) return last;
   for (uint64_t at = hash & mask; m->places[at]; at = (at + 1) & mask) {
     int64_t i = m->places[at] - 1;
-    if (m->hashes[i] == hash && (text ? an_same(m->keys[i].s, key.s) : m->keys[i].i == key.i)) return i;
+    if (m->hashes[i] == hash && (text ? an_same(m->keys[i].s, key.s) : m->keys[i].i == key.i)) return ((an_map *)m)->last = i;
   }
   return -1;
 }
@@ -1488,6 +1548,7 @@ static void an_map_resize(an_map *m, const an_map *from, int64_t cap) {
   }
   m->hashes = hashes, m->keys = keys, m->values = values, m->places = places;
   m->len = m->used = n;
+  m->last = 0;
   m->cap = cap;
   for (int64_t i = 0; i < n; i++) an_place(m, i);
 }
@@ -1523,7 +1584,8 @@ static void an_map_set(an_map **place, an_key key, const void *value) {
     char *at = m->values + (size_t)i * item->size;
     void *old = NULL;
     if (item->kind >= AN_TEXT) memcpy(&old, at, sizeof old);
-    memcpy(at, value, item->size);
+    if (item->size == 8) memcpy(at, value, 8);
+    else memcpy(at, value, item->size);
     if (an_text_keys(m)) an_release(key.s);
     if (item->kind == AN_TEXT) an_release(old);
     else an_drop(old);
@@ -1576,7 +1638,7 @@ static int64_t an_text_length(const an_str *s) {
 
 static an_str *an_part(const an_str *s, int64_t start, int64_t end) {
   an_str *t = an_new_text(end - start);
-  memcpy(t->data, s->data + start, (size_t)(end - start));
+  an_copy(t->data, s->data + start, (size_t)(end - start));
   return t;
 }
 
@@ -1609,6 +1671,9 @@ static an_str *an_trim(const an_str *s) { return an_trim_sides(s, true, true); }
 // Where `part` starts in `s`, at or after `from`. -1 when it is not there.
 static int64_t an_find(const an_str *s, const an_str *part, int64_t from) {
   if (!part->len) return from;
+  // Often it is only a few letters away. Then this is quicker than a call.
+  for (int64_t most = s->len - part->len, near = from + 16; from <= most && from < near; from++)
+    if (s->data[from] == part->data[0] && (part->len == 1 || !memcmp(s->data + from, part->data, (size_t)part->len))) return from;
   while (from <= s->len - part->len) {
     const char *p = memchr(s->data + from, part->data[0], (size_t)(s->len - part->len - from + 1));
     if (!p) return -1;

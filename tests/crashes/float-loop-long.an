@@ -1,0 +1,7 @@
+// expect: too big for `float`
+// Must stop at once, and not after all turns.
+fn main() {
+  var a = 2.0
+  for i in 1..1000000000000000 { a = a * a }
+  print(a)
+}

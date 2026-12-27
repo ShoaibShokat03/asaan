@@ -21,6 +21,10 @@ static void an_page_put(an_bytes *g, const char *s) { an_grow_add(g, s, (int64_t
 static void an_page_safe(an_bytes *g, const char *s, int64_t len) {
   int64_t from = 0;
   for (int64_t i = 0; i < len;) {
+    if ((s[i] >= '?' && s[i] < 0x7F) || s[i] == ' ' || (s[i] >= '(' && s[i] < '<')) { // most letters
+      i++;
+      continue;
+    }
     const char *code = NULL;
     int size = an_utf8_size(s + i, len - i);
     if (!size) size = 1, code = "\xEF\xBF\xBD"; // not a character

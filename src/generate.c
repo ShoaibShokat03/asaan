@@ -374,6 +374,9 @@ static bool is_float_part(const Node *n, const Node *whole) {
 static bool float_part; // the next binary() makes such a part
 static const char *float_zero = ""; // C that says if one of the parts was divided by zero
 
+static bool looks_later(void); // see generate_fast.h
+static void look_later(const char *c, int line, const char *zero);
+
 static Value binary(Node *n) {
   bool is_part = float_part, is_long = n->type->kind == TY_FLOAT && n->a->type->kind == TY_FLOAT && strchr("+-*/", n->op < 128 ? n->op : '?');
   float_part = false;
@@ -407,11 +410,13 @@ static Value binary(Node *n) {
   }
   const char *op = n->op == T_SHL ? "left" : n->op == T_SHR ? "right" : n->op == '+' ? "add" : n->op == '-' ? "sub" : n->op == '*' ? "mul" : n->op == '%' ? "rest" : "divide";
   if (n->op == '/' && t->kind == TY_INT) t = &type_float;
-  if (is_part || *zero) {
+  bool later = is_long && looks_later();
+  if (is_part || *zero || later) {
     EMIT("double %s = %s %c %s;\n", name, a.c, n->op, b.c);
-    if (n->op == '/' && n->b->kind != N_FLOAT) float_zero = zero = text_format("%s || %s == 0", *zero ? zero : "0", b.c);
+    if (n->op == '/' && (n->b->kind != N_FLOAT || !n->b->name[strspn(n->b->name, "0.")])) float_zero = zero = text_format("%s || %s == 0", *zero ? zero : "0", b.c);
     if (is_part) return (Value){name, PLAIN};
     float_zero = zero_before;
+    if (later) return look_later(name, place_of(n->loc.pos), *zero ? zero : "0"), (Value){name, PLAIN};
     EMIT("if (AN_NOT_REAL(%s)) an_stop(%d, %s ? AN_ZERO : AN_FLOAT_TOO_BIG);\n", name, place_of(n->loc.pos), zero);
     return (Value){name, PLAIN};
   }
@@ -1796,6 +1801,8 @@ static Value value(Node *n) {
 // The browser finds the parts that come and go with a comment before and after them.
 static void mark(const char *place) { if (on_screen) EMIT("an_live_%s();\n", place); }
 
+#include "generate_fast.h"
+
 static void for_each(Node *n) {
   Loop outer = loop;
   int id = next_id++;
@@ -1805,6 +1812,16 @@ static void for_each(Node *n) {
   Value v = value(n->a);
   loop = (Loop){true, id, held_count, false};
   mark("open");
+  const Var *vars[FLOAT_VARS];
+  int float_vars = t->kind == TY_LIST && !n->var2 && may_group() ? float_loop_vars(n->c, vars) : 0;
+  if (float_vars) {
+    EMIT("int64_t i%d = 0, end%d = %s->len - 1;\nif (i%d <= end%d) ", id, id, v.c, id, id);
+    float_loop(n->c, id, text_format("%s %s = ((%s *)%s->data)[i%d];\n", c_type(n->var->type), var_name(n->var), c_type(t->item), v.c, id), vars, float_vars, place_of(n->loc.pos));
+    done_with(v, t);
+    EMIT("}\n");
+    loop = outer;
+    return;
+  }
   if (t->kind == TY_LIST) {
     Var *item = n->var2 ? n->var2 : n->var;
     EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n", id, id, v.c, id);
@@ -1915,6 +1932,15 @@ static void statement(Node *n) {
       Value from = value(n->a), to = value(n->b), step = n->by ? value(n->by) : (Value){"", PLAIN};
       EMIT("int64_t end%d = %s;\n", id, to.c);
       EMIT("int64_t i%d = %s;\n", id, from.c);
+      const Var *vars[FLOAT_VARS];
+      int float_vars = !n->by && may_group() ? float_loop_vars(n->c, vars) : 0;
+      if (float_vars) {
+        EMIT("if (i%d <= end%d) ", id, id);
+        float_loop(n->c, id, text_format("int64_t %s = i%d;\n(void)%s;\n", var_name(n->var), id, var_name(n->var)), vars, float_vars, place_of(n->loc.pos));
+        EMIT("}\n");
+        loop = outer;
+        break;
+      }
       if (n->by) {
         EMIT("int64_t step%d = %s;\n", id, step.c);
         if (n->by->kind != N_INT) EMIT("if (!step%d) an_stop(%d, \"The `step` of a loop cannot be 0\");\n", id, place_of(n->by->loc.pos));
@@ -1979,7 +2005,9 @@ static void lines_of(Node *n, int from) {
       return;
     }
     if (page) on_screen = i >= first_part(current);
-    statement(n->items[i]);
+    int written = float_lines(n, i);
+    if (written) i += written - 1;
+    else if (!borrowed_line(n, i)) statement(n->items[i]);
   }
 }
 

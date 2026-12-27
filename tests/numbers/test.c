@@ -84,6 +84,9 @@ static void test_pieces(int count) {
 
 int main(void) {
   an_main_thread = GetCurrentThreadId();
+#ifdef __x86_64__
+  an_main_place = an_thread_place();
+#endif
   test_numbers(300000);
   test_pieces(1500000);
   printf("numbers: %s\n", bad ? "failed" : "all good");

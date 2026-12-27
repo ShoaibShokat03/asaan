@@ -444,6 +444,7 @@ struct Fn {
   Node *body; // NULL in an interface
   bool is_test, fails, is_async, is_exported;
   bool has_yield;
+  signed char calm; // used by generate_fast.h. 0: not known yet, 1 yes, -1 no
   bool is_getter; // get area: int { }: a function of a class that is read like a field
   Class *owner;   // static fn: its class. The name is then Box.square, and it has no `this`
   Enum *of_enum;  // a function in an enum. The name is then Size.label, and `this` is its first input

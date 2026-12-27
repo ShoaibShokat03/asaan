@@ -1,0 +1,94 @@
+// `let item = list[i]` is not counted when nothing can take it away. Here something does, or nearly does.
+class Node {
+  name: string
+  var next: Node?
+  var size: float
+}
+class Box {
+  var items: [Node]
+  var words: [string]
+  var numbers: [int]
+}
+
+fn total(box: Box): float {
+  var sum = 0.0
+  for i in 0..box.items.length - 1 {
+    let item = box.items[i]
+    sum += item.size
+  }
+  return sum
+}
+fn longest(node: Node?): int {
+  if node == null { return 0 }
+  let next = node.next
+  return 1 + longest(next)
+}
+fn clear(box: Box) { box.items = [] }
+fn clearDeep(box: Box, depth: int) {
+  if depth == 0 { clear(box) } else { clearDeep(box, depth - 1) }
+}
+fn even(n: int, box: Box): bool { return if n == 0 { true } else { odd(n - 1, box) } }
+fn odd(n: int, box: Box): bool {
+  if n == 0 {
+    box.items = []
+    return false
+  }
+  return even(n - 1, box)
+}
+fn first(box: Box): Node {
+  let item = box.items[0]
+  return item
+}
+fn word(box: Box, i: int): string {
+  let found = box.words[i]
+  if found == "b" { return found }
+  return "{found}!"
+}
+
+fn full(): Box { return Box([Node("a{1}", null, 1.5), Node("b{2}", Node("c{3}", null, 4.0), 2.5)], ["a", "b", "c{4}"], [1, 2, 3]) }
+
+fn main() {
+  let box = full()
+  print("{total(box)} {longest(box.items[1])} {word(box, 0)} {word(box, 1)} {word(box, 2)}")
+
+  let kept = box.items[1]
+  clear(box)
+  print("{kept.name} {kept.size} {box.items.length}")
+
+  let two = full()
+  let deep = two.items[0]
+  clearDeep(two, 3)
+  print("{deep.name} {deep.size}")
+
+  let three = full()
+  let turned = three.items[1]
+  print("{even(3, three)} {turned.name} {three.items.length}")
+
+  let four = full()
+  let one = first(four)
+  four.items = []
+  print("{one.name} {one.size}")
+
+  let five = full()
+  let numbers = five.numbers
+  five.numbers[0] = 100
+  print("{numbers[0]} {five.numbers[0]}")
+
+  let six = full()
+  let old = six.items[1].next
+  six.items[1].next = null
+  if old != null { print("{old.name} {longest(six.items[1])}") }
+
+  var list = full().items
+  for i in 0..1 {
+    let item = list[i]
+    list = [Node("new{i}", null, 9.0), Node("new{i + 1}", null, 9.5)]
+    print("{item.name} {list[i].name}")
+  }
+
+  let seven = full()
+  let words = seven.words[2]
+  seven.words.add("d")
+  seven.words = []
+  print(words)
+}

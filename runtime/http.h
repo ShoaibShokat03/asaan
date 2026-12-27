@@ -813,17 +813,22 @@ static bool an_http_head_bytes(const an_http_response *r, int64_t length, bool k
       {"Content-Security-Policy", "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"}};
   static const char days[] = "SunMonTueWedThuFriSat", months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
   char b[128];
-  an_grow_add(out, b, snprintf(b, sizeof b, "HTTP/1.1 %d %s\r\n", r->status, an_http_status_name(r->status)));
+  an_grow_room(out, 1000 + (length > 0 && length < 65536 ? length : 0)); // most answers fit
+  if (r->status == 200) an_grow_add(out, "HTTP/1.1 200 OK\r\n", 17);
+  else an_grow_add(out, b, snprintf(b, sizeof b, "HTTP/1.1 %d %s\r\n", r->status, an_http_status_name(r->status)));
+  static time_t last; // many answers go out in the same second
+  static char date[128];
   time_t now = time(NULL);
-  struct tm *t = gmtime(&now);
-  if (t) {
-    snprintf(b, sizeof b, "%.3s, %02d %.3s %d %02d:%02d:%02d GMT", days + 3 * t->tm_wday, t->tm_mday, months + 3 * t->tm_mon, 1900 + t->tm_year, t->tm_hour, t->tm_min, t->tm_sec);
-    an_http_put_header(out, "Date", b);
+  struct tm *t = now == last ? NULL : gmtime(&now);
+  if (now == last) an_http_put_header(out, "Date", date);
+  else if (t) {
+    snprintf(date, sizeof date, "%.3s, %02d %.3s %d %02d:%02d:%02d GMT", days + 3 * t->tm_wday, t->tm_mday, months + 3 * t->tm_mon, 1900 + t->tm_year, t->tm_hour, t->tm_min, t->tm_sec);
+    last = now;
+    an_http_put_header(out, "Date", date);
   }
   bool no_body = r->status == 204 || r->status == 304;
   if (!no_body && length >= 0) {
-    snprintf(b, sizeof b, "%lld", (long long)length);
-    an_http_put_header(out, "Content-Length", b);
+    an_http_put_header(out, "Content-Length", an_write_int(length, b));
   } else if (!no_body && length == AN_HTTP_IN_CHUNKS) an_http_put_header(out, "Transfer-Encoding", "chunked");
   an_http_put_header(out, "Connection", keep_alive ? "keep-alive" : "close");
   for (size_t i = 0; i < sizeof safe / sizeof *safe; i++) {

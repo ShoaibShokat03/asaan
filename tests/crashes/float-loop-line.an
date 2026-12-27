@@ -1,0 +1,11 @@
+// expect: line 8
+// This loop looks at its results once for 256 turns, and then finds the right line.
+fn main() {
+  var a = 1.0
+  var sum = 0.0
+  for i in 1..1000 {
+    sum = sum + float(i)
+    a = a * 3.5
+  }
+  print("{a} {sum}")
+}

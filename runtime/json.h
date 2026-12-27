@@ -14,10 +14,11 @@
 // Bytes that grow. After a failed add, `failed` stays true, so one check at the end is enough.
 typedef struct { char *data; int64_t len, room; bool failed; } an_bytes;
 
-static bool an_grow_add(an_bytes *g, const void *data, int64_t len) {
+// Room for `len` more bytes.
+static bool an_grow_room(an_bytes *g, int64_t len) {
   if (g->failed) return false;
   if (len > g->room - g->len) {
-    int64_t need, room = g->room ? g->room : 64;
+    int64_t need, room = g->room ? g->room : 256;
     if (__builtin_add_overflow(g->len, len, &need) || need > INT64_MAX / 4) return !(g->failed = true);
     while (room < need) room *= 2;
     char *p = realloc(g->data, (size_t)room);
@@ -25,7 +26,12 @@ static bool an_grow_add(an_bytes *g, const void *data, int64_t len) {
     g->data = p;
     g->room = room;
   }
-  if (len) memcpy(g->data + g->len, data, (size_t)len);
+  return true;
+}
+
+static bool an_grow_add(an_bytes *g, const void *data, int64_t len) {
+  if ((g->failed || len > g->room - g->len) && !an_grow_room(g, len)) return false;
+  if (len) an_copy(g->data + g->len, data, (size_t)len);
   g->len += len;
   return true;
 }
@@ -51,6 +57,10 @@ static int an_utf8_size(const char *text, int64_t left) {
 
 static bool an_utf8_ok(const char *s, int64_t len) {
   for (int64_t i = 0; i < len;) {
+    if (len - i >= 8 && !(an_word(s + i) & 0x8080808080808080u)) { // eight plain letters
+      i += 8;
+      continue;
+    }
     int size = an_utf8_size(s + i, len - i);
     if (!size) return false;
     i += size;

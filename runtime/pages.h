@@ -137,6 +137,7 @@ static bool an_site_has(const char *path) {
 
 static uint64_t an_site_hash(const char *s, int64_t len) {
   uint64_t h = 14695981039346656037u;
+  for (; len >= 8; len -= 8, s += 8) h = an_fold(h ^ an_word(s), 0xa0761d6478bd642fu) + 0xe7037ed1a0b428dbu;
   for (int64_t i = 0; i < len; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211u;
   return h;
 }
@@ -488,8 +489,8 @@ static bool an_site_right_to_left(const char *language) {
 }
 
 static void an_site_send_page(const an_http_request *r, an_http_response *out, int status, an_site_head *h, const an_buf *body, const char *language, bool styled) {
-  an_buf b = {0};
-  char policy[500];
+  an_buf b = {.cap = body->len + h->own.len + h->start.len + h->css.len + h->code.len + 1500};
+  b.data = an_grow(NULL, (size_t)b.cap, 1);
 #define SAID(name) an_site_said(h, name, h->names.len) // then the one of the program counts
   an_put_c(&b, "<!doctype html>\n<html lang=\"");
   an_put_c(&b, *language ? language : "en"); // an_part_language checked it
@@ -519,11 +520,13 @@ static void an_site_send_page(const an_http_request *r, an_http_response *out, i
     }
   }
   static const char *const icons[] = {"icon.svg", "icon.png", "favicon.ico"};
-  for (int i = 0; i < 3; i++)
-    if (!SAID("link icon") && an_site_has(icons[i])) {
-      an_site_put_meta(&b, "<link rel=\"icon\" href=\"/", "", icons[i], (int64_t)strlen(icons[i]));
-      break;
-    }
+  static int icon; // 3: there is none
+  static int64_t looked; // on the disk, at most once in two seconds
+  if (!looked || an_net_ms() - looked > 2000) {
+    for (icon = 0; icon < 3 && !an_site_has(icons[icon]);) icon++;
+    looked = an_net_ms();
+  }
+  if (icon < 3 && !SAID("link icon")) an_site_put_meta(&b, "<link rel=\"icon\" href=\"/", "", icons[icon], (int64_t)strlen(icons[icon]));
 #undef SAID
   an_put(&b, h->own.data, h->own.len);
   an_put(&b, h->start.data, h->start.len);
@@ -545,14 +548,14 @@ static void an_site_send_page(const an_http_request *r, an_http_response *out, i
   an_dev_put_script(&b);
 #endif
   an_put_c(&b, "</body>\n</html>\n");
-  snprintf(policy, sizeof policy,
-    "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'%s; img-src 'self' https: data:; manifest-src 'self'; "
-    "media-src 'self' https:; font-src 'self' https:; frame-src https:; form-action 'self'; base-uri 'none'; frame-ancestors 'self'", styled ? "; style-src-attr 'unsafe-inline'" : "");
-  an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of(policy));
+#define AN_SITE_POLICY(more) "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'" more "; img-src 'self' https: data:; manifest-src 'self'; " \
+    "media-src 'self' https:; font-src 'self' https:; frame-src https:; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
+  an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of(styled ? AN_SITE_POLICY("; style-src-attr 'unsafe-inline'") : AN_SITE_POLICY("")));
   bool known = false;
   if (status == 200 && !h->personal) {
-    char tag[40];
-    snprintf(tag, sizeof tag, "\"%016llx\"", (unsigned long long)an_site_hash(b.data, b.len));
+    char tag[19] = "\"0000000000000000\"";
+    uint64_t hash = an_site_hash(b.data, b.len);
+    for (int i = 16; hash; hash >>= 4) tag[i--] = "0123456789abcdef"[hash & 15];
     an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("private, no-cache")); // the browser asks every time
     known = an_site_known(r, out, tag);
   }

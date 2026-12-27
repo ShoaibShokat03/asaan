@@ -3,6 +3,8 @@
 ## Next version
 
 - Asaan has a [licence](../../LICENSE-PROGRAMS.md): MIT. You may use, change, share and sell it. The programs that you make are yours.
+- Faster programs, without any change to your code: calculating with `float`, work with many small objects, text, maps and JSON. Websites answer more visitors in the same time. See [the numbers](../speed.md).
+- A long calculation with `/ 0.0` in it now says "Cannot divide by zero", and not that the result is too big.
 
 ## Asaan 0.8.9
 

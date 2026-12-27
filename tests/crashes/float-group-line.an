@@ -1,0 +1,13 @@
+// expect: line 9
+// Lines with float are looked at together. The message still names the first line that went wrong.
+class P { var x: float }
+fn main() {
+  var big = 1.0
+  for i in 1..200 { big = big * 10.0 }
+  let p = P(1.0)
+  let a = big * 2.0
+  let b = a * big
+  let c = b - 1.0
+  p.x = c * 0.5
+  print(p.x)
+}

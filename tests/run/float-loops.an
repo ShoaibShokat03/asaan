@@ -1,0 +1,27 @@
+// Loops with only float lines look at their results once for 256 turns.
+fn main() {
+  var a = 0.0
+  for i in 1..256 { a += float(i) }
+  for i in 1..257 { a += 0.5 }
+  for i in 5..4 { a += 1000.0 }
+  print(a)
+  var x = 1.0
+  var y = 0.0
+  for i in 1..1000 {
+    let step = x * 0.5
+    y = y + step
+    x = x * 0.75 + step * 0.25
+  }
+  print("{y < 5.0} {x < 0.001}")
+  var most = 0.0
+  for v in [1.5, 2.5, 3.0] { most = most + v * v }
+  let none: [float] = []
+  for v in none { most += 100.0 }
+  print(most)
+  // Together they are too big, and each one is fine
+  var big = 1.0
+  for i in 1..308 { big = big * 10.0 }
+  let one = big * 1.5
+  let two = big * 1.25
+  print("{one > two} {one - two > 0.0}")
+}
