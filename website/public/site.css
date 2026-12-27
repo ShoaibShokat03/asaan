@@ -107,15 +107,22 @@ blockquote { margin: 0 0 15px; padding: 12px 16px; border: 0; border-radius: 7px
 .words { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .words :is(button, a) { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 18px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); color: var(--ink); font-size: 16px; font-weight: 400; text-decoration: none; } .words :is(button, a):hover { background: var(--side); }
 .empty > .an-raw .sign { width: 44px; height: 44px; stroke-width: 1; color: var(--green); } .hit { display: block; padding: 16px 0; border-bottom: 1px solid var(--line); } .hit a { font-size: 18px; font-weight: 600; text-decoration: none; } .hit a:hover { text-decoration: underline; } .hit p { margin: 2px 0 0; } .hit .where { color: var(--soft); font-size: 14.5px; } .hit .where + p { margin-top: 6px; } .words > button { align-self: center; }
 
-/* While the next page comes, Asaan sets aria-busy. After a short moment grey shapes stand where the text will be. */
-.bones i, #an[aria-busy="true"]::before { --b: linear-gradient(var(--line) 0 0); }
-.bones i { display: block; height: 18px; margin: 8px 0; border-radius: 5px; background: var(--line); animation: breathe 1.2s ease-in-out infinite alternate; } .bones i:first-child { width: 38%; } .bones i:nth-child(2) { width: 22%; height: 14px; } .bones i:last-child { width: 86%; }
+/* While the next page comes, Asaan sets aria-busy. After a short moment the old text goes, and shapes with a moving light stand there.
+   They are as wide as the place of the text, and stay at the top of the screen, also when the visitor was at the end of the old page. */
+.bones i, #an[aria-busy="true"]::before { background: linear-gradient(100deg, var(--bone) 40%, var(--shine) 50%, var(--bone) 60%) 0 0 / 300% 100%; animation: shimmer 1.6s linear infinite; }
+:root { --bone: light-dark(#e6ebe9, #232b28); --shine: light-dark(#f5f8f7, #323c38); }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.bones i { display: block; height: 18px; margin: 8px 0; border-radius: 9px; } .bones i:first-child { width: 38%; } .bones i:nth-child(2) { width: 22%; height: 14px; } .bones i:last-child { width: 86%; }
+#an[aria-busy="true"]::before { content: ""; display: block; position: sticky; z-index: 2; top: 73px; height: 640px; max-width: 820px; margin: 0 auto -640px; mask: url(bones.svg) 0 0 / 100% 640px no-repeat; opacity: 0; animation: shimmer 1.6s linear infinite, bones .01s .18s forwards; }
+.frame:has(.side.listed) #an[aria-busy="true"]::before { max-width: none; margin-inline: 0; }
+@media (min-width: 1181px) { .frame:has(.side.listed) #an[aria-busy="true"]::before { margin-right: 240px; } }
+@media (max-width: 868px) { .frame:not(:has(.side.listed)) #an[aria-busy="true"]::before { margin-inline: var(--gap); } }
+#an[aria-busy="true"] { overflow: clip; } #an[aria-busy="true"] > * { animation: gone .01s .18s forwards; } @keyframes gone { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .bones i { animation: none; } #an[aria-busy="true"]::before { animation: bones .01s .18s forwards; } }
+
 #an { position: relative; }
-#an[aria-busy="true"]::before { content: ""; position: fixed; z-index: 2; top: 64px; bottom: 0; left: max(24px, calc(50vw - 636px)); right: max(24px, calc(50vw - 636px)); opacity: 0; background: var(--b) 0 40px / 45% 44px, var(--b) 0 112px / 80% 20px, var(--b) 0 146px / 72% 20px, var(--b) 0 196px / 100% 130px, var(--b) 0 350px / 78% 20px, var(--b) 0 384px / 64% 20px, var(--b) 0 434px / 100% 130px; background-repeat: no-repeat; background-color: var(--paper); animation: bones .01s .18s forwards; }
-.frame:has(.side) #an[aria-busy="true"]::before { left: max(322px, calc(50vw - 338px)); right: max(24px, calc(50vw - 340px)); clip-path: inset(0 -260px 0 -20px); }
-@keyframes bones { to { opacity: 1; } } @keyframes breathe { from { opacity: 1; } to { opacity: .5; } } @keyframes come { from { opacity: .2; transform: translateY(5px); } } @keyframes stay { to { opacity: 1; } }
-@media (prefers-reduced-motion: no-preference) { #an > * { animation: come .2s ease-out; } #an[aria-busy="true"] > * { animation: stay 1s; } }
-@media (prefers-reduced-motion: reduce) { .bones i { animation: none; } }
+@keyframes bones { to { opacity: 1; } } @keyframes come { from { opacity: .2; transform: translateY(5px); } }
+@media (prefers-reduced-motion: no-preference) { #an > * { animation: come .2s ease-out; } }
 
 @media (max-width: 1180px) { .frame:has(.side) { grid-template-columns: 240px minmax(0, 1fr); gap: 0 36px; } .read { display: block; } .inside { display: none; } }
 @media (max-width: 1080px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .first { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -126,7 +133,6 @@ blockquote { margin: 0 0 15px; padding: 12px 16px; border: 0; border-radius: 7px
 @media (max-width: 800px) {
   .frame:has(.side) { display: block; } .open { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 18px 0 0; padding: 0 16px; text-align: left; font: inherit; font-weight: 600; color: var(--ink); background: var(--side); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
   .side:not(:popover-open) { display: none; } .side:popover-open { position: fixed; inset: 0 auto 0 0; width: min(330px, 86vw); height: 100%; max-height: none; padding: 20px 12px; background: var(--paper);  } .side::backdrop { background: rgb(0 0 0 / .45); } .side a { padding-block: 10px; }
-  .frame:has(.side) #an[aria-busy="true"]::before { left: 16px; right: 16px; top: 140px; }
   .home .pane { grid-template-columns: minmax(0, 1fr); height: auto; } .pane .code { height: auto; } .home .result { height: auto; min-height: 340px; border-left: 0; border-top: 1px solid var(--line); }
   .end .in { grid-template-columns: repeat(3, minmax(0, 1fr)); } .end .about { grid-column: 1 / -1; }
 }
@@ -207,7 +213,7 @@ h1, h2, h3 { font-weight: 650; letter-spacing: -.022em; }
 .pill { min-height: 36px; border-color: var(--line); background: var(--paper); font-weight: 500; }
 
 /* The first page */
-.hero { position: relative; padding: clamp(48px, 6vw, 84px) 0 34px; background: url(/rise.svg) center bottom / 1400px 640px no-repeat, linear-gradient(var(--mark), var(--paper) 88%); }
+.hero { position: relative; padding: clamp(48px, 6vw, 84px) 0 34px; background: url(rise.svg) center bottom / 1400px 640px no-repeat, linear-gradient(var(--mark), var(--paper) 88%); }
 .hero h1 { margin-top: 28px; font-size: clamp(38px, 6vw, 74px); font-weight: 700; line-height: 1.04; letter-spacing: -.038em; } .hero p { margin-top: 24px; font-size: clamp(17px, 1.6vw, 20.5px); line-height: 1.55; } .hero .do { margin-top: 36px; } .hero .small { margin-top: 24px; }
 .home .pane { border-radius: 18px; } .home .result .hint { font-size: 14px; }
 .band { padding: clamp(64px, 8.5vw, 116px) 0; } .band h2 { font-size: clamp(29px, 3.6vw, 46px); letter-spacing: -.03em; } .lead { margin-top: 16px; text-wrap: balance; }
@@ -223,7 +229,7 @@ h1, h2, h3 { font-weight: 650; letter-spacing: -.022em; }
 
 @media (max-width: 960px) { .bar { min-height: 64px; } .brand { margin-right: auto; } .side.listed, .side { padding-top: 0; } .side .main a, .side .foot a { margin: 0; padding: 0 12px; border: 0; } .side .main a[aria-current] { color: var(--green); } .side details a { padding-block: 10px; } }
 @media (max-width: 640px) { .hero { background-size: 900px 411px, auto; } .find { padding: 0; } .tabs label { padding: 0 6px; } .cards, .first { margin-top: 32px; gap: 1px; } .card, .card:hover { padding: 22px 20px; } .card .sign { margin: 1px 0 0; } .home .pane, .cards, .first, .term, .honest { border-radius: 14px; } }
-.hero { padding-bottom: 102px; background: url(/rise.svg) center bottom / 1800px 800px no-repeat, linear-gradient(var(--mark), var(--paper) 88%); } .demo { position: relative; margin-top: -68px; }
+.hero { padding-bottom: 102px; background: url(rise.svg) center bottom / 1800px 800px no-repeat, linear-gradient(var(--mark), var(--paper) 88%); } .demo { position: relative; margin-top: -68px; }
 @media (max-width: 1100px) { .hero { background: linear-gradient(var(--mark), var(--paper) 88%); } }
 /* No shadows anywhere, also not from the ready parts of Asaan */
 *, *::before, *::after { box-shadow: none !important; }
@@ -248,3 +254,20 @@ h1, h2, h3 { font-weight: 650; letter-spacing: -.022em; }
 .try .write { scrollbar-width: thin; } .try .paper { min-height: 0; } .try .paper textarea, .try .paper textarea:focus, .try .paper pre { min-height: 460px; } .try .desk { min-height: 462px; } @media (max-width: 800px) { .try .paper textarea, .try .paper textarea:focus, .try .paper pre { min-height: 300px; } }
 .try .picks { gap: 0 20px; } .try .picks button { flex: none; white-space: nowrap; }
 .copying { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; }
+
+/* ========== Search: the field at the top, and the page /search. All fields look the same ========== */
+.seek { position: relative; display: flex; align-items: center; width: 260px; margin: 0 0 0 auto; } .seek .sign { position: absolute; left: 15px; width: 18px; height: 18px; color: var(--soft); pointer-events: none; }
+.seek input, .look .an-field input { width: 100%; margin: 0; border: 1px solid var(--edge); border-radius: 999px; background: var(--paper); color: var(--ink); appearance: none; transition: border-color .15s; }
+.seek input { height: 44px; min-height: 44px; padding: 0 44px 0 42px; border-color: var(--line); font-size: 15px; } .seek input::placeholder, .look .an-field input::placeholder { color: var(--soft); opacity: 1; }
+.seek input:hover, .look .an-field input:hover { border-color: var(--ink); } .seek input:focus, .look .an-field input:focus, .screen input:focus { border-color: var(--green); outline: 2px solid var(--green); outline-offset: -1px; }
+.seek kbd { position: absolute; right: 12px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--soft); font: 13px/22px var(--mono); pointer-events: none; } .seek input:focus ~ kbd, .seek input:not(:placeholder-shown) ~ kbd { display: none; } .seek input:not(:placeholder-shown) { padding-right: 14px; }
+.find { display: none; }
+@media (max-width: 1100px) { .seek { width: 210px; } .seek kbd { display: none; } .seek input { padding-right: 14px; } }
+@media (max-width: 960px) { .seek { display: none; } .find { display: flex; justify-content: center; width: 44px; margin-left: 0; padding: 0; border: 0; color: inherit; } }
+.look > .an-field { position: relative; margin-top: 20px; } .look > .an-field .an-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.look .an-field input { min-height: 54px; padding: 0 20px 0 52px; font-size: 17px; }
+.look > .an-field::before { content: ""; position: absolute; z-index: 1; left: 20px; top: 17px; width: 20px; height: 20px; background: var(--soft); mask: url(search.svg) center / contain no-repeat; pointer-events: none; }
+.screen input, .tool select { border-radius: 10px; }
+.found { margin-top: 24px; } .hit { padding: 18px 0; } .hit p { max-width: 68ch; } .words :is(button, a) { min-height: 42px; padding: 0 18px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: 15px; font-weight: 500; text-decoration: none; } .words :is(button, a):hover { border-color: var(--ink); }
+/* The small cross that empties a search field, in our own look */
+.seek input::-webkit-search-cancel-button, .look input::-webkit-search-cancel-button { appearance: none; width: 18px; height: 18px; margin: 0; background: var(--soft); mask: url(cross.svg) center / contain no-repeat; cursor: pointer; }

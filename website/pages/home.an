@@ -4,7 +4,7 @@ import { load, tutorialList } from "../parts/files"
 import { sign } from "../parts/icons"
 
 export const homePath = "/"
-const setup = "https://github.com/ShoaibShokat03/asaan/releases/latest/download/AsaanSetup.exe"
+const setup = "https://github.com/ShoaibShokat03/asaan/releases/latest" // the page of the newest release, with the setup and what is new
 
 // ---------- The three examples ----------
 

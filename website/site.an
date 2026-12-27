@@ -46,7 +46,8 @@ layout(content: html, title: string, path: string) {
       <button class="more" type="button" popovertarget="the_menu" aria-label="Open the menu">{sign("menu")}</button>
       <a class="brand" href="/">{sign("logo")}<b>Asaan</b> <span>(Easy)</span></a>
       <nav class="menu" aria-label="Main">{menuLink("Start", to: startPath, path: path)}{menuLink("Tutorials", to: tutorialsPath, path: path)}{menuLink("Guide", to: guidePath, path: path)}{if tryIsOn() { menuLink("Try it", to: tryPath, path: path) } else { html"" }}{menuLink("Speed", to: speedPath, path: path)}{menuLink("What is new", to: newsPath, path: path)}</nav>
-      <a class="find" href="{searchPath}">{sign("search")}<span>Search the guide</span><kbd>/</kbd></a>
+      <form class="seek" role="search" action="{searchPath}">{sign("search")}<input type="search" name="q" maxlength="80" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><kbd>/</kbd></form>
+      <a class="find" href="{searchPath}" aria-label="Search the guide">{sign("search")}</a>
       <a class="hub" href="{github}" aria-label="Code on GitHub">{sign("hub")}</a>
     """)
   darkMode()
@@ -68,7 +69,32 @@ layout(content: html, title: string, path: string) {
       show()
       document.addEventListener("an-show", show)
       addEventListener("keydown", (e) => {
-        if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); document.querySelector(".find").click() }
+        if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
+          e.preventDefault()
+          const on = field() ?? document.querySelector(".seek input")
+          if (on.checkVisibility()) { on.focus(); on.select() } else document.querySelector(".find").click()
+        }
+      })
+      // The field in the bar at the top. Enter opens /search. There, it and the field of the page always have the same word.
+      const top = () => document.querySelector(".seek input")
+      const same = () => { const t = top(); if (t && t !== document.activeElement) t.value = field()?.value ?? "" }
+      document.addEventListener("an-show", () => setTimeout(same))
+      setTimeout(same)
+      addEventListener("submit", (e) => {
+        if (!e.target.matches?.(".seek")) return
+        e.preventDefault()
+        const word = top().value.trim(), f = field()
+        if (f) { f.focus(); return }
+        const a = document.querySelector(".find"), before = a.getAttribute("href")
+        a.setAttribute("href", before + (word ? "?q=" + encodeURIComponent(word) : ""))
+        top().blur()
+        a.click() // as a link, so the page changes without loading everything again
+        a.setAttribute("href", before)
+      })
+      addEventListener("input", (e) => {
+        const f = field()
+        if (!f) return
+        if (e.target === top()) { f.value = top().value; f.dispatchEvent(new Event("input", { bubbles: true })) } else if (e.target === f) same()
       })
       // "Try it" beside a code box takes the code to the page /try.
       const bring = () => {
@@ -80,18 +106,19 @@ layout(content: html, title: string, path: string) {
       bring()
       document.addEventListener("an-show", bring)
       // The page /search: ready to type, and its word is in the address, so that Back finds it again.
-      const field = () => (location.pathname === "/search" ? document.querySelector("input[type=search]") : null)
+      const place = () => new URL(document.querySelector(".find").href).pathname // the website can also stand in a folder, such as /asaan/search
+      const field = () => (location.pathname === place() ? document.querySelector(".look input[type=search]") : null)
       const ready = () => { const f = field(); if (f && !f.value) f.focus({ preventScroll: true }) }
       ready()
       document.addEventListener("an-show", () => setTimeout(ready))
       const keep = () => setTimeout(() => {
         const f = field()
         if (!f) return
-        const to = f.value.trim() ? "/search?q=" + encodeURIComponent(f.value.trim()) : "/search"
+        const to = place() + (f.value.trim() ? "?q=" + encodeURIComponent(f.value.trim()) : "")
         if (location.pathname + location.search !== to) history.replaceState(history.state, "", to)
       })
       addEventListener("input", keep)
-      addEventListener("click", (e) => { if (e.target.closest?.(".look button")) keep() })
+      addEventListener("click", (e) => { if (e.target.closest?.(".look button")) { keep(); setTimeout(same, 50) } })
       addEventListener("keydown", (e) => {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest?.(".try")) { e.preventDefault(); document.querySelector(".try .run").click() }
       })

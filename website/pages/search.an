@@ -12,7 +12,7 @@ page "/search" (q: string = "") allow public {
   noIndex()
   box(class: "plain look") {
     heading("Search")
-    input("A word, such as loops", bind: typed, type: "search")
+    input("Search the guide", bind: typed, type: "search", placeholder: "A word, such as loops")
     box(class: "found") {
       if errorOf(found) != "" {
         box(class: "empty") {
