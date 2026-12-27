@@ -102,8 +102,21 @@ layout(content: html, title: string, path: string) {
       addEventListener("click", async (e) => {
         const b = e.target.closest?.(".copy")
         if (!b) return
-        await navigator.clipboard.writeText((b.closest(".box, .pane").querySelector("textarea")?.value ?? b.closest(".box, .pane").querySelector("pre").textContent))
-        b.textContent = "Copied"
+        const text = (b.closest(".box, .pane").querySelector("textarea")?.value ?? b.closest(".box, .pane").querySelector("pre").textContent)
+        let done = false
+        try { await navigator.clipboard.writeText(text); done = true } catch {
+          // Without https, the browser has no clipboard for us (or it said no). Then the old way: select it, and copy.
+          const area = document.createElement("textarea")
+          area.value = text
+          area.readOnly = true
+          area.className = "copying"
+          document.body.append(area)
+          area.select()
+          done = document.execCommand("copy")
+          area.remove()
+          b.focus()
+        }
+        b.textContent = done ? "Copied" : "Not copied"
         setTimeout(() => { b.textContent = "Copy" }, 1500)
       })
     })()

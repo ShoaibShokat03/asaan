@@ -247,3 +247,4 @@ h1, h2, h3 { font-weight: 650; letter-spacing: -.022em; }
 @media (max-width: 800px) { .try .paper textarea, .try .paper pre { min-height: 300px; } .try .picks { flex: 1 0 100%; } .try .tool > button { flex: 1; } }
 .try .write { scrollbar-width: thin; } .try .paper { min-height: 0; } .try .paper textarea, .try .paper textarea:focus, .try .paper pre { min-height: 460px; } .try .desk { min-height: 462px; } @media (max-width: 800px) { .try .paper textarea, .try .paper textarea:focus, .try .paper pre { min-height: 300px; } }
 .try .picks { gap: 0 20px; } .try .picks button { flex: none; white-space: nowrap; }
+.copying { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; }

@@ -9,7 +9,7 @@ fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); fs.mkdirSync(di
 let text = ''
 const server = spawn(win ? 'build\\asaan.exe' : 'build/asaan', ['learn', '--port', String(port)], { env: { ...process.env, ASAAN_NO_BROWSER: '1' } })
 server.stdout.on('data', (d) => { text += d }); server.stderr.on('data', (d) => { text += d })
-const edge = spawn(browser, ['--headless', '--disable-gpu', '--no-first-run', '--window-size=1280,900', '--remote-debugging-port=' + (port + 1), '--user-data-dir=' + dir + '/browser', 'about:blank'], { stdio: 'ignore' })
+const edge = spawn(browser, ['--headless', '--host-resolver-rules=MAP asaan.test 127.0.0.1', '--disable-gpu', '--no-first-run', '--window-size=1280,900', '--remote-debugging-port=' + (port + 1), '--user-data-dir=' + dir + '/browser', 'about:blank'], { stdio: 'ignore' })
 let bad = 0, count = 0
 const check = (name, ok, got) => { count++; if (!ok) bad++, console.log('FAIL learn-browser:', name, '\n  ', got) }
 try {
@@ -59,8 +59,22 @@ try {
   await run('document.querySelector(".hit a").click()'); await until('location.pathname !== "/search"'); await sleep(400)
   await run('history.back()'); await until('document.querySelector("input[type=search]")', 5000); await sleep(800)
   check('Back finds the word again', await run('return document.querySelector("input[type=search]")?.value + " " + (document.querySelectorAll(".hit a").length > 0)') === 'loops true', await run('return location.href + " " + document.querySelector("input[type=search]")?.value'))
-  await run('history.back()'); await sleep(900)
+  const back = async () => { await run('history.back()'); await sleep(900) }
+  await back()
   check('and Back again leaves the search', await run('return location.pathname') === '/guide/loops', await run('return location.href'))
+
+  // Copy, also on http with an address that is not localhost: there the browser gives no navigator.clipboard.
+  for (const [address, has] of [[site, true], [`http://asaan.test:${port}`, false]]) {
+    await open(address + '/guide/loops')
+    check('the clipboard on ' + address, await run('return !!navigator.clipboard') === has)
+    await run(`window.wrong = []; addEventListener('unhandledrejection', (e) => wrong.push(String(e.reason))); document.addEventListener('copy', () => { window.copied = document.activeElement.value })
+      if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { window.copied = t }`)
+    const [x, y] = JSON.parse(await run('const b = document.querySelector("article .copy"); b.scrollIntoView({ block: "center", behavior: "instant" }); await new Promise((r) => setTimeout(r, 200)); const r = b.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2])'))
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+    await sleep(300)
+    const r = JSON.parse(await run('const b = document.querySelector("article .copy"); return JSON.stringify([b.textContent, window.copied === b.closest(".box").querySelector("pre").textContent, wrong, document.querySelectorAll(".copying").length])'))
+    check('Copy on ' + address, JSON.stringify(r) === '["Copied",true,[],0]', r)
+  }
 } catch (e) { bad++; console.log('FAIL learn-browser:', e, text) }
 for (const p of [server, edge]) win ? spawnSync('taskkill', ['/T', '/F', '/PID', String(p.pid)]) : p.kill()
 console.log(`learn-browser: ${count - bad} of ${count} good`)
