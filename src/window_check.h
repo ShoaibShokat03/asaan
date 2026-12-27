@@ -68,12 +68,53 @@ static bool window_word_inputs(Node *n, int count, const char *usage) {
   return right;
 }
 
+// notify("Tea is ready", text: "In the kitchen"), remind("Drink water", at: time.tomorrow.clock(9), every: "day"), cancelReminder("Drink water")
+static Type *check_notify(Node *n, Builtin b) {
+  static const char *const words[] = {"title", "text", "name", "at", "every"}; // the inputs, by their number
+  static const char *const every[] = {"hour", "day", "week", "month", "year"};
+  const char *usage = b == B_NOTIFY ? "notify(\"Tea is ready\", text: \"It is in the kitchen\")" : b == B_REMIND ? "remind(\"Drink water\", at: time.tomorrow.clock(9), every: \"day\")" : "cancelReminder(\"Drink water\")";
+  if (!program->is_phone) {
+    error_at(n->loc, "Leave it out. To show a text in a window, use: await message(\"Saved\")", "`%s` is only for phone apps", n->name);
+    check_args_only(n);
+    return &type_nothing;
+  }
+  bool given[5] = {false}, right = true;
+  int most = b == B_NOTIFY ? 3 : b == B_REMIND ? 5 : 1;
+  for (int i = 0; i < n->arg_count; i++) {
+    Arg *arg = &n->args[i];
+    int k = arg->name ? 1 : 0;
+    while (arg->name && k < most && strcmp(words[k], arg->name)) k++;
+    if (k >= most || given[k] || (!arg->name && i)) { right = false; break; }
+    given[k] = true;
+    arg->input = k;
+  }
+  if (!right || !given[0] || (b == B_REMIND && !given[3])) {
+    error_at(n->loc, text_format("Use it like: %s", usage), b == B_REMIND && right && given[0] ? "`remind` needs the time" : "`%s` is not used correctly", n->name);
+    check_args_only(n);
+    return &type_nothing;
+  }
+  for (int i = 0; i < n->arg_count; i++) {
+    Node *v = n->args[i].value;
+    Type *want = n->args[i].input == 3 ? &type_time : &type_string;
+    if (check_needed(v, want)->kind != TY_ERROR) require(v, want);
+    if (n->args[i].input != 4) continue;
+    const char *word = only_text(v);
+    size_t k = 0;
+    while (word && k < sizeof every / sizeof *every && strcmp(every[k], word)) k++;
+    if (!word || k == sizeof every / sizeof *every) error_at(v->loc, "Write one of these: \"hour\", \"day\", \"week\", \"month\" or \"year\".", word ? "`every` cannot be \"%s\"" : "`every` needs a fixed text", word);
+    else n->op = *word;
+  }
+  if (current && current->is_view) error_at(n->loc, text_format("Use it in an event, like: button(\"Remind me\", onClick: () => %s)", usage), "This would happen again each time the screen is shown");
+  return &type_nothing;
+}
+
 // title("My notes"), size(400, 300), close(), await message("Saved"), await confirm("Delete it?")
 static Type *check_window_word(Node *n) {
   static const struct { const char *name; Builtin builtin; int count; const char *usage; } words[] = {
     {"title", B_WIN_TITLE, 1, "title(\"My notes\")"}, {"size", B_WIN_SIZE, 2, "size(400, 300)"}, {"darkMode", B_WIN_DARK, 1, "darkMode(true), or with a state: darkMode(dark)"}, {"close", B_WIN_CLOSE, 0, "close()"},
     {"message", B_MESSAGE, 1, "await message(\"Saved\")"}, {"confirm", B_CONFIRM, 1, "if await confirm(\"Delete it?\") { }"},
     {"chooseFile", B_CHOOSE_FILE, -1, "let path = await chooseFile(\"txt\", \"md\")"}, {"chooseSaveFile", B_CHOOSE_SAVE_FILE, 1, "let path = await chooseSaveFile(\"notes.txt\")"},
+    {"notify", B_NOTIFY, 0, NULL}, {"remind", B_REMIND, 0, NULL}, {"cancelReminder", B_REMIND_STOP, 0, NULL},
   };
   size_t i = 0;
   while (i < sizeof words / sizeof *words && strcmp(words[i].name, n->name)) i++;
@@ -84,6 +125,7 @@ static Type *check_window_word(Node *n) {
   Builtin b = words[i].builtin;
   if (b <= B_WIN_CLOSE && !window) return NULL;
   n->builtin = b;
+  if (b >= B_NOTIFY) return check_notify(n, b);
   Type *gives = b == B_CONFIRM ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE ? optional_of(&type_string) : &type_nothing;
   if (program->is_phone && (b == B_WIN_SIZE || b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE)) {
     error_at(n->loc, b == B_WIN_SIZE ? "Leave it out. Each phone has its own size." : NULL, b == B_WIN_SIZE ? "A screen has no `size`" : "`%s` does not work on a phone yet", n->name);

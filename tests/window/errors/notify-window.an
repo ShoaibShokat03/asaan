@@ -1,0 +1,4 @@
+// expect: `notify` is only for phone apps
+window Main() {
+  button("a", onClick: () => notify("Hello"))
+}

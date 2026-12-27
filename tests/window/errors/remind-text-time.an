@@ -1,0 +1,4 @@
+// expect: This must be `time`, but it is `string`
+screen Main() {
+  button("a", onClick: () => remind("Drink water", at: "09:00"))
+}

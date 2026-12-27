@@ -190,6 +190,7 @@ screen Show(note: Note) {
 ```
 
 - Only on a phone: `switch(label: "News", bind: news)`, `card("Title") { }`, `icon("star")`, `item("Ali", text: "Lahore", icon: "user", onClick: open)` (or `image:`), `icon:` on `button` and `tab`, and in `list`: `text: (x) => ...`, `icon: (x) => "user"`, `empty: "Nothing yet"`.
+- Notifications, only in events: `notify("Tea is ready", text: "...")`, `remind("Drink water", at: time.tomorrow.clock(9), every: "day", name: "water")`, `cancelReminder("water")`. `every`: hour, day, week, month or year. No push from a server yet.
 - `tabs` directly in a screen are at the bottom. Look: `app.icon("logo.png")`, `app.color("#0a5c4c")`.
 - Parts: the ones of a Windows app, and `divider()`. No `size`, `menu`, `table` and `key`.
 - A program has `screen` or `window`, not both.

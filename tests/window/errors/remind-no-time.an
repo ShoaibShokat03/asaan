@@ -1,0 +1,4 @@
+// expect: `remind` needs the time
+screen Main() {
+  button("a", onClick: () => remind("Drink water"))
+}

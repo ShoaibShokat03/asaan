@@ -119,13 +119,20 @@ static void build_android(const char *code, const char *output) {
   ANDROID("making the program", t->clang, "--target=aarch64-linux-android26", "-std=gnu11", "-O2", "-w", "-fsigned-char", "-fbracket-depth=100000", "-fPIC", "-shared", "-s",
           "-Wl,-z,max-page-size=16384", "-Wl,--no-undefined", "-o", "lib/arm64-v8a/libapp.so", "program.c", "-llog", "-lm", "-ldl", last_program->uses_db ? android_sqlite(t, folder) : NULL);
   android_java(t, folder);
+  // USE_EXACT_ALARM: reminders come at the minute, and nobody is asked. The Play shop of Google allows it only for apps whose main work is reminders.
+  bool notifies = strstr(code, "an_notify(") || strstr(code, "an_remind("), reminds = strstr(code, "an_remind(") != NULL;
+  const char *may = text_format("%s%s", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
+    reminds ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\"/>\n<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\"/>\n" : "");
+  // Starts again after the phone was off, after an update of the app, and when its owner allows exact times.
+  const char *later = reminds ? "<receiver android:name=\"asaan.app.Main$Later\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/>"
+    "<action android:name=\"android.intent.action.TIME_SET\"/><action android:name=\"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED\"/></intent-filter></receiver>" : "";
   const char *manifest = text_format(
     "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"%s\" android:versionCode=\"%d\" android:versionName=\"%s\">\n"
-    "<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"34\"/>\n"
+    "<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"34\"/>\n%s"
     "<application android:label=\"%s\" android:icon=\"@mipmap/icon\" android:theme=\"@style/App\" android:allowBackup=\"false\" android:supportsRtl=\"true\">\n"
     "<activity android:name=\"asaan.app.Main\" android:exported=\"true\" android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\" android:configChanges=\"orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation\">\n"
-    "<intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n",
-    package, android_number(), xml_text(app_number()), xml_text(last_program->app_title ? last_program->app_title : title));
+    "<intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity>%s</application></manifest>\n",
+    package, android_number(), xml_text(app_number()), may, xml_text(last_program->app_title ? last_program->app_title : title), later);
   if (!write_texts(text_format("%s/AndroidManifest.xml", folder), &manifest, 1)) stop("Cannot write into the folder ", folder);
   write_android_look(folder, last_program->app_title ? last_program->app_title : title);
   ANDROID("reading the icon", t->aapt, "compile", "--dir", "res", "-o", "res.zip");

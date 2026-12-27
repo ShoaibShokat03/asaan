@@ -1,0 +1,4 @@
+// expect: `every` cannot be "minute"
+screen Main() {
+  button("a", onClick: () => remind("Drink water", at: time.tomorrow, every: "minute"))
+}

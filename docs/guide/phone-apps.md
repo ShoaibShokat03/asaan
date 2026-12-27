@@ -106,6 +106,43 @@ screen Main() {
 - `list` can have a second `text` and an `icon` for each row, and `empty`: what it says when there is nothing.
 - For a few rows take `for` with `item`. For hundreds take `list`: it makes only the rows that can be seen.
 
+## Notifications and reminders
+
+```js check
+screen Main() {
+  title("Water")
+  state text = ""
+
+  button("Tea is ready", onClick: () => notify("Tea is ready", text: "It is in the kitchen"))
+
+  input(label: "Remind me of", bind: text)
+  button("Tomorrow at 9", kind: "main", disabled: text == "", onClick: () => {
+    remind(text, at: time.tomorrow.clock(9))
+  })
+  button("Water every day at 10", onClick: () => remind("Drink water", at: time.today.clock(10), every: "day", name: "water"))
+  button("No more water", onClick: () => cancelReminder("water"))
+}
+```
+
+| Write | What it does |
+|---|---|
+| `notify("Tea is ready", text: "...")` | shows a notification now |
+| `remind("Drink water", at: time.tomorrow.clock(9))` | shows it at this [time](time.md) |
+| `remind(..., every: "day")` | shows it again and again: `"hour"`, `"day"`, `"week"`, `"month"` or `"year"` |
+| `cancelReminder("Drink water")` | stops it, and takes it away from the list of the phone |
+
+- The phone itself keeps the reminders. They need no internet, no server and no Google, and come also when the app is closed or the phone was off. One that was missed comes when the phone is on again.
+- A reminder has one name. Without `name`, its title is the name. A new one with the same name takes the place of the old one, so nothing comes twice.
+- The phone asks the person once if the app may show notifications. Asaan does that at the first `notify` or `remind`. After a no, the app shows a message with a button to the settings.
+- A tap on a notification opens the app.
+- A time that is already over: the reminder comes at once. With `every`, it comes at the next time.
+- Some phones stop apps to save battery, or when a person stops the app by force in the settings. Then reminders come again after the app was opened.
+- `notify` can also have a `name`. Then a new one takes the place of the old one, for example for a score.
+- The phone on your computer shows a small card at the top. It keeps reminders only while the app is open.
+- For the Play shop of Google: it allows reminders at the exact minute only in apps whose main work is reminders, alarms or a calendar.
+
+Messages that a server sends to a phone (push) do not exist yet.
+
 ## More than one screen
 
 Open another screen with `.open()`. It gets its inputs like a function:

@@ -1507,6 +1507,7 @@ static bool an_win_key(an_win *w, const MSG *m) {
 }
 
 #include "window_phone.h"
+#include "window_notify.h"
 
 static LRESULT CALLBACK an_win_proc(HWND h, UINT message, WPARAM a, LPARAM b) {
   an_win *w = (an_win *)GetWindowLongPtrW(h, GWLP_USERDATA);
@@ -1758,6 +1759,7 @@ static int an_wins_timers(int64_t now, int ms) { // starts what must start now, 
 }
 
 static void an_wins_step(int ms) {
+  an_laters_step();
   int64_t now = an_net_ms(), next = an_wins.shown_at + 15;
   ms = an_wins_timers(now, ms);
   if (an_wins.dirty) {

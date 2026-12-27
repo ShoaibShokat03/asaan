@@ -95,7 +95,20 @@ static void window_timer(Node *n) {
   done_with(every, n->a->type);
 }
 
+static Value notify_word(Node *n) {
+  Value v[5] = {{0}};
+  const char *every = n->op ? text_format("'%c'", n->op) : "0";
+  for (int i = 0; i < n->arg_count; i++) if (n->args[i].input != 4) v[n->args[i].input] = value(n->args[i].value);
+  for (int i = 0; i < 4; i++) if (!v[i].c) v[i].c = "NULL";
+  if (n->builtin == B_NOTIFY) EMIT("an_notify(%s, %s, %s);\n", v[2].c, v[0].c, v[1].c);
+  else if (n->builtin == B_REMIND) EMIT("an_remind(%s, %s, %s, %s, %s);\n", v[2].c, v[0].c, v[1].c, v[3].c, every);
+  else EMIT("an_remind_stop(%s);\n", v[0].c);
+  for (int i = n->arg_count - 1; i >= 0; i--) if (n->args[i].input != 4) done_with(v[n->args[i].input], n->args[i].value->type);
+  return (Value){"", PLAIN};
+}
+
 static Value window_word(Node *n) {
+  if (n->builtin >= B_NOTIFY) return notify_word(n);
   if (n->builtin == B_CHOOSE_FILE || n->builtin == B_CHOOSE_SAVE_FILE) {
     Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
     for (int i = 0; i < n->arg_count; i++) all[i] = value(n->args[i].value);

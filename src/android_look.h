@@ -75,7 +75,7 @@ static bool draw_android_icon(const char *picture, const char *letter, int brand
 }
 
 static const char *const look_folders[] = {"res/drawable-nodpi", "res/drawable", "res/mipmap-anydpi-v26", "res/values", "res/values-night", "res/values-v31", "res/values-night-v31", "res", "assets"};
-static const char *const look_files[] = {"res/drawable-nodpi/logo.png", "res/drawable/splash.xml", "res/mipmap-anydpi-v26/icon.xml", "res/values/app.xml", "res/values-night/app.xml", "res/values-v31/app.xml", "res/values-night-v31/app.xml", "res.zip"};
+static const char *const look_files[] = {"res/drawable-nodpi/logo.png", "res/drawable/splash.xml", "res/mipmap-anydpi-v26/icon.xml", "res/values/app.xml", "res/values-night/app.xml", "res/values-v31/app.xml", "res/values-night-v31/app.xml", "res/drawable/bell.xml", "res.zip"};
 
 static void android_text(const char *folder, const char *name, const char *text) {
   if (!write_texts(text_format("%s/%s", folder, name), &text, 1)) stop("Cannot write into the folder ", folder);
@@ -93,6 +93,9 @@ static void write_android_look(const char *folder, const char *title) {
   android_text(folder, "res/drawable/splash.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<layer-list xmlns:android=\"http://schemas.android.com/apk/res/android\"><item android:drawable=\"@color/brand\"/>"
     "<item android:width=\"192dp\" android:height=\"192dp\" android:gravity=\"center\"><shape android:shape=\"oval\"><solid android:color=\"@color/behind\"/><size android:width=\"128dp\" android:height=\"128dp\"/></shape></item>"
     "<item android:width=\"192dp\" android:height=\"192dp\" android:gravity=\"center\" android:drawable=\"@drawable/logo\"/></layer-list>\n");
+  // The small sign of a notification. Android uses only its shape.
+  android_text(folder, "res/drawable/bell.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"24dp\" android:height=\"24dp\" android:viewportWidth=\"24\" android:viewportHeight=\"24\">"
+    "<path android:pathData=\"M6,16V11a6,6 0,0 1,12 0v5l2,2H4zM10,21h4\" android:strokeColor=\"#ffffff\" android:strokeWidth=\"2\" android:strokeLineCap=\"round\" android:strokeLineJoin=\"round\"/></vector>\n");
   for (int i = 0; i < 4; i++) {
     bool night = i % 2, new_one = i > 1;
     android_text(folder, look_files[3 + i], text_format("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>%s<style name=\"App\" parent=\"@android:style/Theme.DeviceDefault%s.NoActionBar\"><item name=\"android:windowBackground\">@drawable/splash</item>%s</style></resources>\n",

@@ -1,0 +1,16 @@
+// notify and remind in the phone on the computer: a card over the phone, and it goes away by itself.
+screen Main() {
+  title("Reminders")
+  state news = "none"
+  text("Status: {news}")
+  button("Now", onClick: () => {
+    notify("Tea is ready", text: "It is in the \"kitchen\"")
+    news = "sent"
+  })
+  button("Soon", onClick: () => remind("Drink water", at: time.now.addSeconds(1), text: "One big glass"))
+  button("Later", onClick: () => remind("Call Sara", at: time.now.addSeconds(2), name: "sara"))
+  button("Not Sara", onClick: () => cancelReminder("sara"))
+  button("Old", onClick: () => remind("Too late", at: time.yesterday))
+  button("Rent", onClick: () => remind("Pay the rent", at: time.of(2026, 1, 31), every: "month"))
+  button("Not water", onClick: () => cancelReminder("nothing with this name"))
+}

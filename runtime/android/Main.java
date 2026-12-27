@@ -2,7 +2,17 @@
 package asaan.app;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -28,6 +38,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -62,6 +73,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
@@ -84,6 +96,7 @@ public class Main extends Activity {
     screen.post(() -> {
       char kind = all.charAt(0);
       if (kind == 'I') learn(rest);
+      else if (kind == 'N' || kind == 'R' || kind == 'C') Later.told(kind, rest.split("\u001f", -1));
       else if (kind == 'S') {
         last = rest;
         if (now != null) now.show(rest);
@@ -97,6 +110,127 @@ public class Main extends Activity {
         box.show();
       } else if (kind == 'X') System.exit(1);
     });
+  }
+
+  // ---------- Notifications ----------
+  // The phone itself keeps the time, without Google and without internet. All reminders are in one small file of the app, and
+  // one alarm of the phone is set for the first of them. So there can be many, and this also works when the app is closed.
+
+  public static class Later extends BroadcastReceiver {
+    static Context app;
+    static boolean asked, complained;
+    static final ArrayList<Runnable> waiting = new ArrayList<>(); // for the answer of the person
+    static final Runnable look = () -> check(app);
+
+    static SharedPreferences all(Context c) { return c.getSharedPreferences("reminders", Context.MODE_PRIVATE); }
+
+    @Override public void onReceive(Context c, Intent i) { check(c); }
+
+    static void told(char kind, String[] f) {
+      if (kind == 'N') {
+        if (may()) show(app, f[1], f[2], f[3]);
+        else if (asked) waiting.add(() -> show(app, f[1], f[2], f[3]));
+      } else if (kind == 'C') {
+        all(app).edit().remove(f[1]).apply();
+        app.getSystemService(NotificationManager.class).cancel(f[1], 1);
+        check(app);
+      } else { // when, every, name, title, text
+        long when = Long.parseLong(f[0]), at = when, now = System.currentTimeMillis();
+        if (at <= now && !f[1].equals("-")) at = next(when, f[1].charAt(0), now);
+        all(app).edit().putString(f[2], at + "\u001f" + when + "\u001f" + f[1] + "\u001f" + f[3] + "\u001f" + f[4]).apply();
+        if (may()) check(app);
+        else {
+          if (asked) waiting.add(look);
+          arm(app);
+        }
+      }
+    }
+
+    // Has the person allowed it? Asks once. After a no, one message says where to change it.
+    static boolean may() {
+      if (app.getSystemService(NotificationManager.class).areNotificationsEnabled()) return true;
+      if (now == null || asked) return false;
+      SharedPreferences own = app.getSharedPreferences("asaan", Context.MODE_PRIVATE);
+      if (Build.VERSION.SDK_INT >= 33 && (!own.getBoolean("asked", false) || now.shouldShowRequestPermissionRationale("android.permission.POST_NOTIFICATIONS"))) {
+        asked = true;
+        own.edit().putBoolean("asked", true).apply();
+        now.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+      } else if (!complained) {
+        complained = true;
+        new AlertDialog.Builder(now).setMessage("Notifications are off for this app.").setNegativeButton("Not now", null)
+          .setPositiveButton("Settings", (d, w) -> { if (now != null) now.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.getPackageName())); }).show();
+      }
+      return false;
+    }
+
+    static void answered(boolean yes) {
+      asked = false;
+      complained = !yes; // not a second question at once
+      if (yes) for (Runnable r : waiting) r.run();
+      waiting.clear();
+    }
+
+    // Shows what is due, and sets the alarm for the next one.
+    static void check(Context c) {
+      long now = System.currentTimeMillis();
+      SharedPreferences all = all(c);
+      SharedPreferences.Editor change = all.edit();
+      for (java.util.Map.Entry<String, ?> one : all.getAll().entrySet()) {
+        String[] f = ((String)one.getValue()).split("\u001f", -1);
+        if (Long.parseLong(f[0]) > now) continue;
+        show(c, one.getKey(), f[3], f[4]);
+        if (f[2].equals("-")) change.remove(one.getKey());
+        else {
+          f[0] = "" + next(Long.parseLong(f[1]), f[2].charAt(0), now);
+          change.putString(one.getKey(), String.join("\u001f", f));
+        }
+      }
+      change.commit();
+      arm(c);
+    }
+
+    static void arm(Context c) {
+      long first = Long.MAX_VALUE;
+      for (Object one : all(c).getAll().values()) first = Math.min(first, Long.parseLong(((String)one).substring(0, ((String)one).indexOf('\u001f'))));
+      AlarmManager clock = c.getSystemService(AlarmManager.class);
+      PendingIntent me = PendingIntent.getBroadcast(c, 0, new Intent(c, Later.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+      screen.removeCallbacks(look);
+      if (first == Long.MAX_VALUE) {
+        clock.cancel(me);
+        return;
+      }
+      if (Build.VERSION.SDK_INT < 31 || clock.canScheduleExactAlarms()) clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first, me);
+      else clock.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first, me); // can be some minutes late
+      long wait = first - System.currentTimeMillis();
+      if (app != null && wait < 86400000) screen.postDelayed(look, Math.max(0, wait) + 20); // exact while the app is open
+    }
+
+    // Counted from the first time, so the 31st comes back after a shorter month.
+    static long next(long first, char every, long now) {
+      if (every == 'h') return first + (Math.max(0, now - first) / 3600000 + 1) * 3600000;
+      int unit = every == 'd' ? Calendar.DAY_OF_YEAR : every == 'w' ? Calendar.WEEK_OF_YEAR : every == 'm' ? Calendar.MONTH : Calendar.YEAR;
+      Calendar day = Calendar.getInstance();
+      for (int i = 1; ; i++) {
+        day.setTimeInMillis(first);
+        day.add(unit, i);
+        if (day.getTimeInMillis() > now) return day.getTimeInMillis();
+      }
+    }
+
+    static int count = (int)(System.currentTimeMillis() / 100 % 1000000000) + 2;
+
+    static void show(Context c, String name, String title, String text) {
+      NotificationManager to = c.getSystemService(NotificationManager.class);
+      to.createNotificationChannel(new NotificationChannel("asaan", "Notifications", NotificationManager.IMPORTANCE_HIGH));
+      Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+      Notification.Builder n = new Notification.Builder(c, "asaan").setContentTitle(title).setAutoCancel(true).setShowWhen(true)
+        .setSmallIcon(c.getResources().getIdentifier("bell", "drawable", c.getPackageName()))
+        .setColor(c.getColor(c.getResources().getIdentifier("brand", "color", c.getPackageName())))
+        .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+      if (!text.isEmpty()) n.setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text));
+      if (name.isEmpty()) to.notify(count++, n.build());
+      else to.notify(name, 1, n.build()); // takes the place of the one with the same name
+    }
   }
 
   static final int CUTOUT = Build.VERSION.SDK_INT >= 30 ? 3 : Build.VERSION.SDK_INT >= 28 ? 1 : 0; // use the space beside the camera: always, or on the short edges
@@ -188,13 +322,19 @@ public class Main extends Activity {
     setTheme(dark ? android.R.style.Theme_DeviceDefault_NoActionBar : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
     super.onCreate(saved);
     now = this;
+    Later.app = getApplicationContext();
     build();
     if (last != null) show(last);
     if (!started) {
       started = true;
       System.loadLibrary("app");
       start(getFilesDir().getPath());
+      Later.check(Later.app); // a phone forgets them when the app was stopped by force
     }
+  }
+
+  @Override public void onRequestPermissionsResult(int code, String[] names, int[] answers) {
+    if (answers.length > 0) Later.answered(answers[0] == PackageManager.PERMISSION_GRANTED);
   }
 
   @Override protected void onDestroy() {

@@ -1,0 +1,22 @@
+window Reminders
+click Now
+see Status: sent
+window Tea is ready
+window Reminders
+click Not water
+click Soon
+window Drink water
+window Reminders
+click Later
+click Not Sara
+click Old
+window Too late
+window Reminders
+click Rent
+wait 2500
+noWindow Call Sara
+noWindow Pay the rent
+wait 4500
+noWindow Too late
+close
+ends 0

@@ -1,0 +1,4 @@
+// expect: `notify` is not used correctly
+screen Main() {
+  button("a", onClick: () => notify("Drink water", at: time.tomorrow))
+}

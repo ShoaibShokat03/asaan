@@ -686,6 +686,43 @@ static bool an_wins_run(void *open_main) {
   return true;
 }
 
+// ---------- Notifications ----------
+// These words are used in tasks, so they wait here until the loop gives them to Java. Java does the rest, see Later in Main.java.
+
+typedef struct an_news { struct an_news *next; size_t len; char text[]; } an_news;
+static an_news *an_news_first, **an_news_end = &an_news_first;
+
+static void an_news_add(char kind, const char *numbers, const an_str *const *texts, int count) {
+  size_t len = 1 + strlen(numbers);
+  for (int i = 0; i < count; i++) len += 1 + (texts[i] ? (size_t)texts[i]->len : 0);
+  an_news *n = (malloc)(sizeof *n + len);
+  if (!n) an_no_memory();
+  char *p = n->text;
+  *p++ = kind;
+  for (const char *c = numbers; *c; c++) *p++ = *c;
+  for (int i = 0; i < count; i++) {
+    *p++ = '\x1f';
+    for (int64_t k = 0; texts[i] && k < texts[i]->len; k++) *p++ = (unsigned char)texts[i]->data[k] >= 32 || texts[i]->data[k] == '\n' ? texts[i]->data[k] : ' ';
+  }
+  n->next = NULL, n->len = len;
+  *an_news_end = n, an_news_end = &n->next;
+}
+
+static void an_news_send(void) {
+  for (an_news *n; (n = an_news_first); (free)(n)) {
+    if (!(an_news_first = n->next)) an_news_end = &an_news_first;
+    an_java_tell(n->text, n->len);
+  }
+}
+
+static void an_notify(const an_str *name, const an_str *title, const an_str *text) { an_news_add('N', "", (const an_str *[]){name, title, text}, 3); }
+static void an_remind(const an_str *name, const an_str *title, const an_str *text, int64_t when, char every) {
+  char numbers[40];
+  snprintf(numbers, sizeof numbers, "%lld\x1f%c", (long long)when, every ? every : '-');
+  an_news_add('R', numbers, (const an_str *[]){name ? name : title, title, text}, 3);
+}
+static void an_remind_stop(const an_str *name) { an_news_add('C', "", &name, 1); }
+
 static void an_java_icons(void);
 
 // Opens the first screen, and comes back when all are closed.
@@ -701,7 +738,9 @@ static void an_run_windows(void (*open_main)(void), bool phone) {
     an_wins_step(1000);
     if (an_wins.fresh && !m.ended) an_wins.fresh = false, an_java_tell(an_wins.last.data, an_wins.last.len);
     an_wins_taps();
+    if (an_news_first) an_news_send();
   }
+  an_news_send();
   if (!an_loop_end(10000)) an_stop(0, "Some work did not stop in time");
 }
 
