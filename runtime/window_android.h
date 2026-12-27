@@ -11,10 +11,10 @@
 
 #define AN_NO_COLOR (-1)
 
-typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_DIVIDER, AN_UI_TIMER, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_LIST, AN_UI_CARD, AN_UI_ICON, AN_UI_ENTRY, AN_UI_IMAGE, AN_UI_TABS } an_pane_kind;
+typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_DIVIDER, AN_UI_TIMER, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_LIST, AN_UI_CARD, AN_UI_ICON, AN_UI_ENTRY, AN_UI_IMAGE, AN_UI_TABS, AN_UI_SHIMMER, AN_UI_MORE, AN_UI_PLACE, AN_UI_SHEET, AN_UI_OPENS } an_pane_kind;
 
-// Of a timer. It stays while its function runs, also when the screen is closed.
-typedef struct { int64_t every, next; bool busy, gone; } an_win_tick;
+// Of a timer, or of a button of a phone. It stays while its function runs, also when the screen is closed.
+typedef struct { int64_t every, next; bool busy, gone; int again; } an_win_tick; // again: taps while it was busy
 
 typedef struct an_pane_node {
   an_pane_kind kind;
@@ -31,7 +31,10 @@ typedef struct an_pane_node {
   bool of_text;        // the items are text
   int first_row, last_row; // the rows that can be seen
   int chosen;
-  int tab, count;      // of tabs: the open one, and how many
+  int tab, count;      // of tabs: the open one, and how many. tab of an accordion: 1 when it is open
+  char set;            // of the parts of an_pane_more: what `place` holds
+  bool started;
+  an_head *swiped;     // of a list: onSwipe
 } an_pane_node;
 
 typedef struct an_win {
@@ -45,6 +48,7 @@ typedef struct an_win {
   bool making, waited; // it gets its first values now. That takes long, so a person sees that it works
   int64_t opened_at;
   an_str *failed;      // why it could not open
+  bool waits;          // for the Login screen, see an_win_sign_in
 } an_win;
 
 typedef struct an_win_job {
@@ -62,11 +66,14 @@ typedef struct { char *data; size_t len, cap; } an_note;
 static struct {
   an_win *first;
   an_task *main;
-  int64_t turns, shown_at;
+  int64_t turns, shown_at, rounds; // rounds: of the loop
   bool dirty, fresh; // fresh: `now` must go to Java
   struct an_win_job *done;
   an_note now, last;
   int color, dark_color; // the main one of the app
+  void (*login)(void); // opens `screen Login()`. NULL: there is none
+  void (*login_show)(an_head *);
+  bool signed_in; // since the Login screen opened
 } an_wins = {.color = 0x0a5c4c, .dark_color = 0x6fdcc0};
 
 static an_win *an_pane;          // the screen whose code runs now
@@ -78,7 +85,7 @@ static an_pane_node *an_pane_in; // the column or row that gets the next part
 typedef struct an_tap {
   struct an_tap *next;
   int id, a, b; // id: the part. 0: the way back
-  char what;    // T: a tap, W: words were written, C: a checkbox, P: one of several was picked, R: a row, S: rows can be seen
+  char what;    // T: a tap, W: words were written, C: a checkbox, P: one of several was picked, R: a row, S: rows can be seen, H: the server answered, A: the camera or the microphone did
   int len;
   char text[];
 } an_tap;
@@ -155,14 +162,30 @@ static void an_win_failed(void) {
 
 // ---------- Tasks for the taps ----------
 
+static struct an_win_job *an_win_start(struct an_win *w, an_head *event, void *item, bool of_text);
+
+// The server says that nobody is signed in. Then `screen Login()` opens, if the app has one, and `made`, the screen that could
+// not get its first values, waits for it. False: the person must see the message.
+static bool an_win_sign_in(an_win *made) {
+  if (!an_wins.login || !an_failure || strcmp(an_failure_about, "signedOut")) return false;
+  an_win *open = an_wins.first;
+  while (open && (open->closing || open->show != an_wins.login_show)) open = open->next;
+  if (open && (!made || made == open)) return false;
+  an_release(an_take_failure());
+  if (made) made->waits = made->waited = true;
+  if (!open) an_wins.login();
+  return true;
+}
+
 static bool an_win_job_run(void *data) {
   an_win_job *j = data;
+  int64_t turn = an_wins.rounds;
   if (j->window) {
     an_win *w = j->window;
     bool made = w->make(w->state);
     w->making = false;
     if (made) w->ready = true;
-    else {
+    else if (!an_win_sign_in(w)) {
       int line = an_failure_line;
       const char *file = an_file_at(&line);
       an_release(w->failed);
@@ -172,8 +195,14 @@ static bool an_win_job_run(void *data) {
   } else {
     if (j->item) ((void (*)(an_head *, void *))((an_fn *)j->event)->code)(j->event, j->item);
     else ((void (*)(an_head *))((an_fn *)j->event)->code)(j->event);
-    if (an_failure) an_win_failed();
-    if (j->tick && j->tick->gone) free(j->tick); else if (j->tick) j->tick->busy = false;
+    if (an_failure && !an_win_sign_in(NULL)) an_win_failed();
+    an_win_tick *t = j->tick;
+    if (t && t->gone) free(t);
+    else if (t) {
+      t->busy = false;
+      if (t->again && turn == an_wins.rounds) t->again--, t->busy = true, an_win_start(NULL, j->event, NULL, false)->tick = t; // it did not wait, so each tap counts
+      else t->again = 0;
+    }
     if (j->of_text) an_release(j->item); else an_drop(j->item);
     an_drop(j->event);
   }
@@ -252,6 +281,7 @@ static void an_pane_free(an_pane_node *n) {
   an_drop(n->object);
   an_drop(n->items);
   an_drop(n->row);
+  an_drop(n->swiped);
 }
 
 static void an_pane_hold(an_head **place, an_head *object) {
@@ -321,7 +351,7 @@ static an_pane_node *an_pane_find(an_pane_node *n, int id) {
 static int64_t an_pane_level_of(int64_t level) { return level < 1 ? 1 : level > 6 ? 6 : level; }
 static int64_t an_pane_steps(int64_t n) { return n < 0 ? 0 : n > 2500 ? 2500 : n; }
 
-static void an_pane_title(const an_str *title) { AN_NOTE('H', title, 0); }
+static void an_pane_title(const an_str *title, bool large) { AN_NOTE('H', title, large); }
 
 static void an_pane_place(bool row, int site, int64_t gap, int64_t padding, int64_t width) {
   an_pane_new n = an_pane_next(row ? AN_UI_ROW : AN_UI_COLUMN, site);
@@ -342,15 +372,26 @@ static void an_pane_text(int site, const an_str *text, int64_t level, int64_t wi
   AN_NOTE('T', text, n.node->id, level, an_pane_steps(width), n.ink, n.back);
 }
 
+static bool an_float_wanted; // for the next button: it stays at the bottom, over the parts
+static const an_str an_float_mark = {-1, 1, "1"};
+static void an_pane_floating_next(bool floating) { an_float_wanted = floating; }
+
 static void an_pane_button(int site, const an_str *text, const an_str *kind, bool disabled, an_head *event, int64_t width, int key, const char *keys) {
   (void)key, (void)keys;
   an_pane_new n = an_pane_next(AN_UI_BUTTON, site);
   n.node->disabled = disabled;
   an_pane_hold(&n.node->event, event);
   int look = !kind || kind->len < 4 ? 0 : *kind->data == 'm' ? 1 : *kind->data == 'd' ? 2 : 3; // main, danger or plain
-  AN_NOTE('B', text, n.node->id, look, disabled, an_pane_steps(width), n.ink, n.back);
+  AN_NOTE('B', text, n.node->id, look, disabled, an_pane_steps(width), n.ink, n.back, n.node->tick && n.node->tick->busy);
   an_note_text(an_icon_taken());
+  an_note_text(an_float_wanted ? &an_float_mark : NULL);
+  an_float_wanted = false;
 }
+
+#include "window_extra.h"
+
+static const an_list *an_suggest_wanted; // for the next field
+static void an_pane_suggest_next(const an_list *words) { an_suggest_wanted = words; }
 
 static void an_pane_field(char kind, int site, const an_str *label, const an_str *type, const an_str *hint, int64_t rows, bool disabled, an_head *object, an_str **place, int64_t width) {
   an_pane_node *n = an_pane_next(AN_UI_INPUT, site).node;
@@ -358,6 +399,10 @@ static void an_pane_field(char kind, int site, const an_str *label, const an_str
   an_pane_hold(&n->object, object);
   AN_NOTE(kind, label, n->id, disabled, an_pane_steps(width), n->turn, rows);
   an_note_text(type), an_note_text(hint), an_note_text(*place);
+  const an_str *found[AN_SUGGEST_MOST];
+  int count = n->turn ? an_suggest(an_suggest_wanted, *place, found) : 0; // only after a person wrote something
+  an_suggest_wanted = NULL;
+  for (int i = 0; i < count; i++) an_note_text(found[i]);
 }
 
 static void an_pane_input(int site, const an_str *label, const an_str *type, const an_str *hint, bool disabled, an_head *object, an_str **place, int64_t width) { an_pane_field('I', site, label ? label : &an_no_text, type, hint, 1, disabled, object, place, width); }
@@ -388,7 +433,27 @@ static void an_pane_icon(int site, const an_str *name, const an_str *label) {
   an_note_text(label);
 }
 
+// shimmer { }: the shapes of its parts, in grey
+static void an_pane_shimmer(int site) {
+  an_pane_node *n = an_pane_next(AN_UI_SHIMMER, site).node;
+  AN_NOTE('s', NULL, n->id);
+  an_pane_enter(n);
+}
+
+// tour([["New", "Press it to write a note"]]). The phone remembers which ones were shown.
+static void an_pane_tour(const an_list *steps) {
+  if (!steps->len) return;
+  AN_NOTE('U', NULL, 0);
+  for (int64_t i = 0; i < steps->len; i++) {
+    const an_list *one = ((an_list **)steps->data)[i];
+    for (int k = 0; k < 2; k++) an_note_text(k < one->len ? ((an_str **)one->data)[k] : NULL);
+  }
+}
+
 // ---------- Pictures ----------
+
+static const an_str *an_moves_wanted; // for the next picture
+static void an_pane_moves_next(const an_str *name) { an_moves_wanted = name; }
 
 static struct { const char *const *names; int count; } an_win_kept; // the pictures inside the app
 static void an_win_pictures(const char *const *names, int count) { an_win_kept.names = names, an_win_kept.count = count; }
@@ -406,7 +471,8 @@ static void an_note_picture(const an_str *name) { // "#2": the third one of the 
 
 static void an_pane_image(int site, const an_str *source, const an_str *label, int64_t width) {
   AN_NOTE('M', label ? label : &an_no_text, an_pane_next(AN_UI_IMAGE, site).node->id, an_pane_steps(width));
-  an_note_picture(source);
+  an_note_picture(source), an_note_text(an_moves_wanted);
+  an_moves_wanted = NULL;
 }
 
 // item("Ali", text: "Lahore", icon: "user", onClick: open)
@@ -470,9 +536,10 @@ static an_str *an_pane_row_text(an_pane_node *n, int64_t at) { // to release, wh
   return n->row ? ((an_str *(*)(an_head *, void *))((an_fn *)n->row)->code)(n->row, item) : item;
 }
 
-static an_head *an_list_text, *an_list_icon; // for the next list
+static an_head *an_list_text, *an_list_icon, *an_list_group; // for the next list
 static const an_str *an_list_empty;
-static void an_pane_list_more(an_head *text, an_head *icon, const an_str *empty) { an_list_text = text, an_list_icon = icon, an_list_empty = empty; }
+static an_head *an_list_swipe;
+static void an_pane_list_more(an_head *text, an_head *icon, const an_str *empty, an_head *group, an_head *swipe) { an_list_text = text, an_list_icon = icon, an_list_empty = empty, an_list_group = group, an_list_swipe = swipe; }
 
 static void an_note_row(an_head *from, void *item) {
   if (!from) return;
@@ -488,6 +555,7 @@ static void an_pane_list(int site, const an_list *columns, an_list *items, bool 
   an_pane_hold(&n->row, row);
   an_pane_hold(&n->event, event);
   an_pane_hold(&n->object, object);
+  an_pane_hold(&n->swiped, an_list_swipe);
   n->of_text = of_text, n->place = place;
   const void *want = place ? *(void **)place : NULL;
   if (!want) n->chosen = -1;
@@ -496,7 +564,7 @@ static void an_pane_list(int site, const an_list *columns, an_list *items, bool 
   if (to > items->len) to = items->len;
   if (from > to - AN_ROWS_MORE) from = to - AN_ROWS_MORE;
   if (from < 0) from = 0;
-  AN_NOTE('L', label ? label : &an_no_text, n->id, an_pane_steps(width), an_pane_steps(height), event || place, items->len, n->chosen, from, (an_list_text ? 1 : 0) + (an_list_icon ? 2 : 0));
+  AN_NOTE('L', label ? label : &an_no_text, n->id, an_pane_steps(width), an_pane_steps(height), event || place, items->len, n->chosen, from, (an_list_text ? 1 : 0) + (an_list_icon ? 2 : 0) + (an_list_group ? 4 : 0) + (an_list_swipe ? 8 : 0));
   an_note_text(an_list_empty);
   for (int64_t i = from; i < to; i++) {
     an_str *text = an_pane_row_text(n, i);
@@ -504,8 +572,76 @@ static void an_pane_list(int site, const an_list *columns, an_list *items, bool 
     if (n->row) an_release(text);
     an_note_row(an_list_text, ((void **)items->data)[i]);
     an_note_row(an_list_icon, ((void **)items->data)[i]);
+    an_note_row(an_list_group, ((void **)items->data)[i]);
   }
-  an_list_text = an_list_icon = NULL, an_list_empty = NULL;
+  an_list_text = an_list_icon = an_list_group = an_list_swipe = NULL, an_list_empty = NULL;
+}
+
+// Everything else that a phone has. Its values go to Java as they are, see Own in Main.java.
+static void an_note_number(double value) {
+  char text[40];
+  int len = snprintf(text, sizeof text, "\x1f%.12g", value != value || value > 1e300 || value < -1e300 ? 0 : value);
+  an_note_add(text, (size_t)len, true);
+}
+
+static void an_note_list(const an_list *all, bool numbers) {
+  int64_t count = !all ? 0 : all->len > 2000 ? 2000 : all->len;
+  for (int64_t i = 0; i < count; i++) if (numbers) an_note_number(((const double *)all->data)[i]); else an_note_text(((an_str **)all->data)[i]);
+}
+
+static void an_pane_more(int site, const an_more *m) {
+  an_pane_node *n = an_pane_next(AN_UI_MORE, site).node;
+  n->disabled = m->disabled, n->set = m->set, n->place = m->place;
+  an_pane_hold(&n->event, m->event);
+  an_pane_hold(&n->object, m->object);
+  double value = m->set == 'i' ? (double)*(int64_t *)m->place : m->value;
+  bool on = m->set == 'b' ? *(bool *)m->place : m->event ? n->tick && n->tick->busy : m->on;
+  const an_list *texts = m->texts, *chosen = m->set == 'l' ? *(an_list **)m->place : NULL;
+  int64_t counts[3] = {texts ? texts->len : 0, m->numbers ? m->numbers->len : 0, chosen ? chosen->len : 0};
+  for (int i = 0; i < 3; i++) if (counts[i] > 2000) counts[i] = 2000;
+  char name[40];
+  int len = snprintf(name, sizeof name, "\x1f%s", m->name);
+  AN_NOTE('w', NULL, n->id, m->disabled, n->turn, on);
+  an_note_add(name, (size_t)len, true);
+  if (!strcmp(m->name, "qr")) { // the squares, row after row
+    static an_qr q;
+    if (m->text->len <= AN_QR_BYTES && an_qr_make(&q, (const unsigned char *)m->text->data, (int)m->text->len)) {
+      value = q.size;
+      an_note_add("\x1f", 1, true);
+      for (int y = 0; y < q.size; y++) for (int x = 0; x < q.size; x++) an_note_add(q.dark[y][x] ? "1" : "0", 1, true);
+    } else an_note_text(&an_no_text);
+  } else an_note_text(m->text);
+  an_note_text(m->label), an_note_text(m->set == 's' ? *(an_str **)m->place : m->kind), an_note_picture(m->image);
+  an_note_number(value), an_note_number(m->min), an_note_number(m->max), an_note_number(m->step);
+  for (int i = 0; i < 3; i++) an_note_number((double)counts[i]);
+  an_note_list(texts, false), an_note_list(m->numbers, true), an_note_list(chosen, false);
+}
+
+// grid(columns: 2) { }, and with 0 columns: shelf { }
+static void an_pane_cells(int site, int64_t columns) {
+  an_pane_node *n = an_pane_next(AN_UI_PLACE, site).node;
+  AN_NOTE('g', NULL, n->id, columns < 0 ? 1 : columns > 12 ? 12 : columns);
+  an_pane_enter(n);
+}
+
+static bool an_pane_sheet(int site, const an_str *title, an_head *object, bool *place) {
+  if (!*place) return false;
+  an_pane_node *n = an_pane_next(AN_UI_SHEET, site).node;
+  n->set = 'b', n->place = place;
+  an_pane_hold(&n->object, object);
+  AN_NOTE('e', title ? title : &an_no_text, n->id);
+  an_pane_enter(n);
+  return true;
+}
+
+static bool an_pane_opens(int site, const an_str *title, bool open) {
+  an_pane_node *n = an_pane_next(AN_UI_OPENS, site).node;
+  if (!n->started) n->started = true, n->tab = open;
+  AN_NOTE('a', title, n->id, n->tab);
+  an_pane_enter(n);
+  if (n->tab) return true;
+  an_pane_leave();
+  return false;
 }
 
 static void an_pane_divider(int site) { AN_NOTE('D', NULL, an_pane_next(AN_UI_DIVIDER, site).node->id); }
@@ -518,6 +654,7 @@ static void an_win_open(an_head *state, bool (*make)(an_head *), void (*show)(an
   *w = (an_win){.state = state, .make = make, .show = show, .id = an_pane_new_id(), .opened_at = an_net_ms(), .making = true};
   while (*last) last = &(*last)->next;
   *last = w;
+  if (show == an_wins.login_show) an_wins.signed_in = false;
   an_win_start(w, NULL, NULL, false);
 }
 
@@ -557,7 +694,10 @@ static void an_win_show(void) {
   w->want_dark = -1;
   an_pane_enter(&w->root);
   if (w->ready) w->show(w->state);
-  else AN_NOTE('V', w->failed ? w->failed : &an_no_text, w->id, w->failed != NULL);
+  else {
+    for (const an_win *o = an_wins.first; o; o = o->next) if (o->ready && !o->closing) w->want_dark = o->want_dark; // as the screen before
+    AN_NOTE('V', w->failed ? w->failed : &an_no_text, w->id, w->failed != NULL);
+  }
   an_pane_close();
   AN_NOTE('Z', NULL, w->want_dark);
   an_pane = NULL;
@@ -579,7 +719,7 @@ static int an_wins_timers(int64_t now, int ms) { // starts what must start now, 
     if (!w->ready || w->closing) continue;
     for (an_pane_node *n = w->root.first; n; n = n->next) {
       an_win_tick *t = n->tick;
-      if (!t) continue;
+      if (!t || n->kind != AN_UI_TIMER) continue;
       if (t->next <= now) {
         t->next += t->every;
         if (t->next <= now) t->next = now + t->every; // the phone was asleep, or busy
@@ -597,6 +737,13 @@ static void an_pane_put(an_pane_node *n, an_str *text) { // the state gets a new
   an_release(old);
 }
 
+// A tap on a button. While its function waits for something, more taps do nothing.
+static void an_pane_press(an_pane_node *n) {
+  if (!n->tick) n->tick = an_get(sizeof *n->tick), *n->tick = (an_win_tick){0};
+  if (n->tick->busy) n->tick->again += n->tick->again < 50;
+  else n->tick->busy = true, an_win_start(NULL, n->event, NULL, false)->tick = n->tick;
+}
+
 static void an_pane_tap(an_win *top, const an_tap *t) {
   an_pane_node *n = t->id ? an_pane_find(&top->root, t->id) : NULL;
   if (!t->id && top != an_wins.first) top->closing = true;
@@ -607,8 +754,16 @@ static void an_pane_tap(an_win *top, const an_tap *t) {
   }
   if (!n || n->disabled) return;
   const an_list *all = (const an_list *)n->items;
-  if (t->what == 'T' && (n->kind == AN_UI_BUTTON || n->kind == AN_UI_ENTRY) && n->event) an_win_start(NULL, n->event, NULL, false);
-  else if (t->what == 'W' && n->kind == AN_UI_INPUT) {
+  if (t->what == 'T' && (n->kind == AN_UI_BUTTON || n->kind == AN_UI_ENTRY) && n->event) an_pane_press(n);
+  else if (t->what == 'T' && n->kind == AN_UI_MORE && n->event) an_pane_press(n);
+  else if (t->what == 'T' && n->kind == AN_UI_OPENS) n->tab = !n->tab;
+  else if (t->what == 'V' && n->set && (n->kind == AN_UI_MORE || n->kind == AN_UI_SHEET)) {
+    an_str *text = an_new_text(t->len);
+    memcpy(text->data, t->text, (size_t)t->len);
+    n->turn = t->a;
+    an_more_put(n->set, n->place, t->b, text);
+    an_release(text);
+  } else if (t->what == 'W' && n->kind == AN_UI_INPUT) {
     an_str *text = an_new_text(t->len);
     memcpy(text->data, t->text, (size_t)t->len);
     n->turn = t->a;
@@ -620,15 +775,51 @@ static void an_pane_tap(an_win *top, const an_tap *t) {
   } else if (t->what == 'P' && n->kind == AN_UI_TABS) {
     if (t->b >= 0 && t->b < n->count) n->tab = t->b;
   } else if (t->what == 'S' && n->kind == AN_UI_LIST) n->first_row = t->a, n->last_row = t->b;
-  else if (t->what == 'R' && n->kind == AN_UI_LIST && t->a >= 0 && t->a < all->len) {
+  else if ((t->what == 'R' || t->what == 'D') && n->kind == AN_UI_LIST && t->a >= 0 && t->a < all->len) {
     an_str *text = an_pane_row_text(n, t->a);
     bool same = text->len == t->len && !memcmp(text->data, t->text, (size_t)t->len); // the list can have changed under the finger
     if (n->row) an_release(text);
     if (!same) return;
     void *item = ((void **)all->data)[t->a];
+    if (t->what == 'D') {
+      if (n->swiped) an_win_start(NULL, n->swiped, item, n->of_text);
+      return;
+    }
     if (n->place && n->of_text) an_pane_put(n, an_keep(item));
     else if (n->place) an_pane_hold(n->place, item);
     if (n->event) an_win_start(NULL, n->event, item, n->of_text);
+  }
+}
+
+// ---------- What a task asks Java ----------
+
+typedef struct an_java_wait {
+  struct an_java_wait *next;
+  an_task *task;
+  int id, status, len;
+  bool done;
+  char *text; // of the system: Java's news comes outside of the task
+} an_java_wait;
+static an_java_wait *an_java_waits;
+
+static void an_java_forget(void *data) {
+  an_java_wait **at = &an_java_waits, *w = data;
+  while (*at && *at != w) at = &(*at)->next;
+  if (*at) *at = w->next;
+  (free)(w->text);
+  (free)(w);
+}
+
+static void an_java_answered(const an_tap *t) {
+  if (t->what == 'H' && t->b) an_wins.signed_in = true;
+  for (an_java_wait *w = an_java_waits; w; w = w->next) {
+    if (w->id != t->id || w->done) continue;
+    w->text = (malloc)((size_t)t->len + 1);
+    if (!w->text) an_no_memory();
+    memcpy(w->text, t->text, (size_t)t->len);
+    w->len = t->len, w->status = t->a, w->done = true;
+    an_wake(w->task);
+    return;
   }
 }
 
@@ -642,7 +833,8 @@ static void an_wins_taps(void) {
   for (an_tap *next; t; t = next) {
     next = t->next;
     an_win *top = an_win_top();
-    if (top) an_pane_tap(top, t), an_wins.dirty = true;
+    if (t->what == 'H' || t->what == 'A') an_java_answered(t);
+    else if (top) an_pane_tap(top, t), an_wins.dirty = true;
     (free)(t);
   }
   an_owner_use(owner);
@@ -650,6 +842,7 @@ static void an_wins_taps(void) {
 
 // Lets the tasks work. When they did something, the screen is made again, but not more than about 60 times a second.
 static void an_wins_step(int ms) {
+  an_wins.rounds++;
   int64_t now = an_net_ms(), next = an_wins.shown_at + 15;
   ms = an_wins_timers(now, ms);
   if (an_wins.dirty) {
@@ -662,6 +855,20 @@ static void an_wins_step(int ms) {
   an_wins.turns = 0;
 }
 
+// When the Login screen closes, the screens that waited for it start again. Without a login they say so, with "Try again".
+static void an_win_after_login(void) {
+  bool closes = false;
+  for (const an_win *w = an_wins.first; w; w = w->next) closes |= w->closing && an_wins.login_show && w->show == an_wins.login_show;
+  for (an_win *w = an_wins.first; w && closes; w = w->next) {
+    if (!w->waits) continue;
+    w->waits = false;
+    if (w->closing) continue;
+    w->waited = false, w->opened_at = an_net_ms();
+    if (an_wins.signed_in) w->making = true, an_win_start(w, NULL, NULL, false);
+    else w->failed = an_from_c("Please sign in first");
+  }
+}
+
 static bool an_wins_run(void *open_main) {
   an_task *me = an_wins.main = an_task_now;
   ((void (*)(void))open_main)();
@@ -669,6 +876,7 @@ static bool an_wins_run(void *open_main) {
     an_park(0, false);
     an_wins.turns = 1; // this one is not a reason to show them again
     an_wins.dirty = false;
+    an_win_after_login();
     an_win_show();
     for (an_win **at = &an_wins.first, *w; (w = *at);) if (w->closing && !w->making) *at = w->next, an_win_free(w); else at = &w->next;
     for (an_win_job *j; (j = an_wins.done);) an_wins.done = j->next, free(j);
@@ -708,6 +916,28 @@ static void an_news_add(char kind, const char *numbers, const an_str *const *tex
   *an_news_end = n, an_news_end = &n->next;
 }
 
+// Gives the status, or 0 without an answer. `more`: after the number of the question. `ms`: how long to wait at most, or 0.
+static int an_java_ask(char kind, const char *more, const an_str *const *texts, int count, int64_t ms, an_str **answer) {
+  static int last;
+  char numbers[40];
+  an_java_wait *w = (malloc)(sizeof *w);
+  if (!w) an_no_memory();
+  *w = (an_java_wait){.next = an_java_waits, .task = an_task_now, .id = ++last};
+  an_java_waits = w;
+  an_end *end = an_on_end(an_java_forget, w);
+  if (!end) an_no_memory();
+  snprintf(numbers, sizeof numbers, "%d%s", w->id, more);
+  an_news_add(kind, numbers, texts, count);
+  for (int64_t until = ms ? an_net_ms() + ms : 0; !w->done && (!ms || an_net_ms() < until);) an_park(until, true);
+  int status = w->status;
+  if (w->done && an_utf8_ok(w->text, w->len)) {
+    *answer = an_new_text(w->len);
+    if (w->len) memcpy((*answer)->data, w->text, (size_t)w->len);
+  }
+  an_end_done(end, true);
+  return status;
+}
+
 static void an_news_send(void) {
   for (an_news *n; (n = an_news_first); (free)(n)) {
     if (!(an_news_first = n->next)) an_news_end = &an_news_first;
@@ -722,6 +952,52 @@ static void an_remind(const an_str *name, const an_str *title, const an_str *tex
   an_news_add('R', numbers, (const an_str *[]){name ? name : title, title, text}, 3);
 }
 static void an_remind_stop(const an_str *name) { an_news_add('C', "", &name, 1); }
+
+static void an_toast(const an_str *text) { an_news_add('T', "", &text, 1); }
+static void an_celebrate(void) { an_news_add('F', "", NULL, 0); }
+
+// The camera, photos and the microphone: the name of the new file, or NULL. See Phone.java.
+static an_str *an_device_ask(const char *what) {
+  an_str *name = NULL;
+  if (an_java_ask('D', what, NULL, 0, 0, &name) == 1 && name) return name;
+  if (name) an_release(name);
+  return NULL;
+}
+static an_str *an_camera(void) { return an_device_ask("\x1f" "1"); }
+static an_str *an_choose_photo(void) { return an_device_ask("\x1f" "2"); }
+static an_str *an_record(void) { return an_device_ask("\x1f" "3"); }
+
+static void an_sound_play(const an_str *name) {
+  char inside[20];
+  for (int i = 0; i < an_win_kept.count; i++) {
+    if (strlen(an_win_kept.names[i]) != (size_t)name->len || memcmp(an_win_kept.names[i], name->data, (size_t)name->len)) continue;
+    snprintf(inside, sizeof inside, "\x1f#%d", i);
+    an_news_add('P', inside, NULL, 0);
+    return;
+  }
+  an_news_add('P', "", &name, 1);
+}
+static void an_sound_stop(void) { an_news_add('P', "\x1f", NULL, 0); }
+
+// The rest of the phone, see Phone.told and Phone.ask.
+static void an_device_copy(const an_str *text) { an_news_add('G', "copy", &text, 1); }
+static void an_device_share(const an_str *text) { an_news_add('G', "share", &text, 1); }
+static void an_device_print(const an_str *title, const an_str *text) { an_news_add('G', "print", (const an_str *[]){title, text}, 2); }
+static void an_device_buzz(void) { an_news_add('G', "buzz", NULL, 0); }
+static bool an_device_place(double *latitude, double *longitude, int64_t *within) {
+  an_str *text = an_device_ask("\x1f" "4");
+  int meters = 0;
+  bool found = text && sscanf(text->data, "%lf %lf %d", latitude, longitude, &meters) == 3;
+  if (text) an_release(text);
+  *within = meters;
+  return found;
+}
+static bool an_device_unlock(const an_str *why) {
+  an_str *text = NULL;
+  bool open = an_java_ask('D', "\x1f" "5", &why, 1, 0, &text) == 1;
+  if (text) an_release(text);
+  return open;
+}
 
 static void an_java_icons(void);
 

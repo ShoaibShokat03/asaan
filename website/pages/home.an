@@ -153,7 +153,7 @@ class App {
   operatingSystem: string = "Windows, Linux, macOS"
   offers: Offer
 }
-const what = "Asaan is an easy and safe programming language for websites and Windows apps. Database, login and design are built in, and you get one small file."
+const what = "Asaan is an easy and safe programming language for websites, Windows apps and phone apps. Database, login and design are built in, and you get one small file."
 
 page "/" () allow public {
   load first = getFirst()
@@ -218,7 +218,7 @@ page "/" () allow public {
           {card("bolt", title: "Live screens", to: "/guide/live-screens", text: "A page changes while it is open, and you write no JavaScript.")}
           {card("edit", title: "Design", to: "/guide/design", text: "Cards, menus, forms and dark mode, ready for phones.")}
           {card("window", title: "Windows apps", to: "/guide/windows-apps", text: "Real windows with lists, tables and menus, your own icon and a setup.")}
-          {card("speed", title: "All cores", to: "/guide/parallel", text: "One word gives heavy work to every core of the computer.")}
+          {card("phone", title: "Phone apps", to: "/guide/phone-apps", text: "Real screens for Android phones, with camera, sound and your own server.")}
           {card("chat", title: "Tools for AI", to: "/guide/ai-tools", text: "AI assistants can use what your website offers.")}
         </div>
       </div></section>
@@ -256,7 +256,7 @@ page "/" () allow public {
       </div></section>
       <section class="band"><div class="in"><div class="honest">
         <h2>Before you trust it</h2>
-        <p>Asaan is new. Every version is tested on Windows. <a href="/more/linux">Linux and Mac</a> are tested less often, and few people have used it yet. Windows apps are the newest part, and still small. There are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects.</p>
+        <p>Asaan is new. Every version is tested on Windows. <a href="/more/linux">Linux and Mac</a> are tested less often, and few people have used it yet. Phone apps are the newest part. They work on Android, and not on the iPhone yet. There are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects.</p>
       </div></div></section>
       """)
   }

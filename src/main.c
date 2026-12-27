@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -566,12 +566,12 @@ static int runtime_parts(const char **parts) {
   if (uses_std) parts[n++] = std_text;
   if (is_debug) parts[n++] = debug_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
-  if (uses_web || uses_http || uses_pdf) parts[n++] = gzip_text;
-  if (uses_web || uses_http) parts[n++] = http_text;
+  if (uses_web || uses_http || uses_calls || uses_pdf) parts[n++] = gzip_text;
+  if (uses_web || uses_http || uses_calls) parts[n++] = http_text;
   if (uses_web || uses_window) parts[n++] = style_text;
   if (uses_web) parts[n++] = web_text;
   if (uses_login) parts[n++] = login_text;
-  if (uses_http) parts[n++] = client_text;
+  if (uses_http || uses_calls) parts[n++] = client_text;
   if (uses_sock) parts[n++] = sock_text;
   if (uses_ask) parts[n++] = keyboard_text;
   if (uses_args) parts[n++] = args_text;
@@ -582,6 +582,7 @@ static int runtime_parts(const char **parts) {
   if (uses_run) parts[n++] = process_text;
   if (uses_parallel) parts[n++] = parallel_text;
   if (uses_window) parts[n++] = window_text;
+  if (uses_calls) parts[n++] = calls_text;
   if (uses_c) parts[n++] = c_library_text;
   if (is_db_page) parts[n++] = db_page_files(), parts[n++] = db_page_text;
   return n;
@@ -747,7 +748,7 @@ static bool finish_program(const char *exe, const char *exe_name, const char *ab
     for (int k = 0; ok && pictures && k < last_program->picture_count; k++) {
       const char *name = last_program->pictures[k];
       ok = put_file(file, 100 + k, text_format("%s%s", main_folder, name));
-      if (!ok) stop("Cannot read the picture ", name);
+      if (!ok) stop("Cannot read this file for the app: ", name);
     }
     if (app) ok = ok && put_file(file, 200, app) && put_file(file, 201, remover);
     if (unreadable) stop("Windows cannot read this picture for the icon: ", last_program->app_icon);
@@ -821,7 +822,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     if (uses_window && fast_program) args[count++] = "-Wl,--subsystem,windows"; // without a black window
     if (uses_window) args[count++] = "-luser32";
     if (uses_std) args[count++] = "-lbcrypt";
-    if (uses_http) args[count++] = "-lsecur32";
+    if (uses_http || uses_calls) args[count++] = "-lsecur32";
 #endif
     result = run_gcc(args, folder, &started);
 #ifndef _WIN32
@@ -910,6 +911,24 @@ const char *ready_website(const char *home) {
 
 #include "routes.h"
 
+// asaan build apk shop.an, asaan build windows, asaan build setup: easier to remember than --android and --installer.
+// Without a file it is main.an, the name that `asaan new` gives.
+static char **easy_build(int *argc, char **argv) {
+  static const char *const kinds[][2] = {{"apk", "--android"}, {"windows", NULL}, {"setup", "--installer"}, {"aab", "--aab"}};
+  int k = 0;
+  while (k < 4 && strcmp(kinds[k][0], argv[2])) k++;
+  if (k == 4) return argv;
+  bool named = *argc > 3 && argv[3][0] != '-';
+  if (!named && !file_exists("main" LANG_EXT)) stop(text_format("There is no main" LANG_EXT " here. Write the name of your file: " LANG " build %s shop" LANG_EXT, argv[2]), "");
+  char **all = mem(sizeof *all * (size_t)(*argc + 3));
+  int n = 0;
+  all[n++] = argv[0], all[n++] = argv[1], all[n++] = named ? argv[3] : (char *)"main" LANG_EXT;
+  for (int i = named ? 4 : 3; i < *argc; i++) all[n++] = argv[i];
+  if (kinds[k][1]) all[n++] = (char *)kinds[k][1];
+  *argc = n;
+  return all;
+}
+
 static int usage(void) {
   puts(LANG " " LANG_VERSION "\n\n"
        "  " LANG " learn                     Open the guide and the tutorials in your browser. Or one page: learn loops\n"
@@ -926,9 +945,12 @@ static int usage(void) {
        "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
-       "  " LANG " build file" LANG_EXT " --installer  Also make a setup for a program with windows\n"
-       "  " LANG " build file" LANG_EXT " --android    Make an app for Android phones, from a program with a screen\n"
+       "  " LANG " build windows file" LANG_EXT "     The same: an .exe for Windows\n"
+       "  " LANG " build setup file" LANG_EXT "       Also make a setup for a program with windows\n"
+       "  " LANG " build apk file" LANG_EXT "         Make an app for Android phones, from a program with a screen\n"
+       "  " LANG " build aab file" LANG_EXT "         The same for the Play Store. It needs a key, made once with: " LANG " key\n"
        "  " LANG " add github.com/user/shop  Get a package. Or a folder: add ../shop. Also: remove, update, packages\n"
+       "  " LANG " install android           Get the tools for phone apps. Only once\n"
        "  " LANG " install                   Get all packages that are written in asaan.json\n"
        "  " LANG " show-c file" LANG_EXT "            Show the C code that is made\n"
        "  " LANG " lsp                       The language server, for editors\n"
@@ -949,7 +971,15 @@ int main(int argc, char **argv) {
   int code_of_tool;
   if (argc >= 2 && run_tool(argc, argv, &code_of_tool)) return code_of_tool;
   if (!strcmp(argv[1], "logs") && argc < 4) return show_logs(argc == 3 ? argv[2] : NULL);
+  if (argc == 2 && !strcmp(argv[1], "key")) {
+#ifdef _WIN32
+    return make_store_key();
+#else
+    stop("Android apps can only be made on Windows for now", "");
+#endif
+  }
   if (argc < 3) return usage();
+  if (!strcmp(argv[1], "build")) argv = easy_build(&argc, argv);
   if (!strcmp(argv[1], "db")) {
     is_db_page = true;
     if (argc == 5 && !strcmp(argv[3], "--copy-from")) db_copy_from = argv[4], argc = 3;
@@ -965,7 +995,7 @@ int main(int argc, char **argv) {
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
   int given = is_run && !wait ? argc - 3 : 0;
-  bool with_setup = false, for_android = false, is_web = false, repairs = false;
+  bool with_setup = false, for_android = false, for_store = false, is_web = false, repairs = false;
   while (is_check && !is_routes && argc > 3) {
     if (!strcmp(argv[argc - 1], "--web")) is_web = true;
     else if (!strcmp(argv[argc - 1], "--fix")) repairs = true;
@@ -974,8 +1004,9 @@ int main(int argc, char **argv) {
   }
   if (repairs && !is_web) stop("Write it like: " LANG " check site.an --web --fix", "");
   for (int i = 3; is_build && i < argc; i++)
-    if (!strcmp(argv[i], "--installer") || !strcmp(argv[i], "--android")) {
-      *(argv[i][2] == 'i' ? &with_setup : &for_android) = true;
+    if (!strcmp(argv[i], "--installer") || !strcmp(argv[i], "--android") || !strcmp(argv[i], "--aab")) {
+      if (argv[i][2] == 'i') with_setup = true;
+      else for_android = true, for_store |= argv[i][3] == 'a';
       argc--;
       for (int k = i--; k < argc; k++) argv[k] = argv[k + 1];
     }
@@ -1008,12 +1039,13 @@ int main(int argc, char **argv) {
   if (is_show) return fputs(code.data, stdout), 0;
 
   if (for_android) {
-    if (!last_program->is_phone) stop("--android is for a program with a screen, like: screen Main() { text(\"Hello\") }", "");
-    if (with_setup) stop("Use --android or --installer, not both", "");
+    if (!last_program->is_phone) stop("An app for phones is for a program with a screen, like: screen Main() { text(\"Hello\") }", "");
+    if (with_setup) stop("Make an app for phones or a setup, not both at once", "");
 #ifdef _WIN32
     if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
     size_t n = strlen(output);
-    build_android(code.data, n > 4 && !strcmp(output + n - 4, ".apk") ? output : text_format("%s.apk", output));
+    const char *end = for_store ? ".aab" : ".apk";
+    build_android(code.data, n > 4 && !strcmp(output + n - 4, end) ? output : text_format("%s%s", output, end), for_store);
     return 0;
 #else
     stop("Android apps can only be made on Windows for now", "");
@@ -1022,7 +1054,7 @@ int main(int argc, char **argv) {
 #ifndef _WIN32
   if (uses_window) stop(last_program->is_phone ? "Screens can only be shown on Windows for now. `asaan check` works here" : "A program with `window` can only be made on Windows for now. `asaan check` works here", "");
 #endif
-  if (with_setup && !uses_window) stop("An installer is only for programs with `window`. Leave out --installer, and give people the finished program", "");
+  if (with_setup && !uses_window) stop("A setup is only for programs with `window`. Use `" LANG " build`, and give people the finished program", "");
   if (is_build) {
     if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
     size_t n = strlen(output);
@@ -1033,7 +1065,7 @@ int main(int argc, char **argv) {
     for (int i = 0; with_setup && i < last_program->library_count; i++)
       if (!last_program->libraries[i]->is_system && !last_program->libraries[i]->is_archive) stop("The setup cannot take this file with it yet: ", last_program->libraries[i]->name);
   }
-  if (is_build && last_program->is_phone) puts("This shows the phone on a computer. For a real phone, add --android");
+  if (is_build && last_program->is_phone) printf("This shows the phone on a computer. For a real phone: " LANG " build apk %s\n", path);
   if (is_build && has_two_sides && program_side == SIDE_SERVER) puts("This is the server. The screens are shown with: " LANG " run");
   const bool both = is_run && has_two_sides && program_side == SIDE_SERVER;
   const char *compiler = plain_name(find_c_compiler());
@@ -1065,6 +1097,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < given; i++) args[i + 1] = argv[i + 3];
     bool started;
 #ifdef _WIN32
+    // The server writes its address in this file, so that the screens find it.
+    const char *place = text_format("%s/server", folder);
+    if (both) SetEnvironmentVariableW(L"ASAAN_SERVER_FILE", wide(place));
     HANDLE screens = both && !is_db_page ? start_screens("run", path) : NULL;
 #else
     (void)both;
@@ -1072,6 +1107,7 @@ int main(int argc, char **argv) {
     result = run(args, &started);
 #ifdef _WIN32
     if (screens) CloseHandle(screens); // ends them too
+    if (both) remove_file(place);
 #endif
     if (!started) fprintf(stderr, "Error: The program could not start\n");
   }

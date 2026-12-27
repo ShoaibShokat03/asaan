@@ -1,0 +1,2 @@
+// expect: Only a phone app can have a `large` title
+window Main() { title("Notes", large: true) }

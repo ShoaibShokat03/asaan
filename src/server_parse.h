@@ -5,6 +5,7 @@
 #define RULE_HELP "The rules are: min 3, max 100, email. For example: name: string min 3 max 100. For a file: photo: Upload max 5 mb only \".jpg .png\""
 
 static const char *file_ends(void);
+static int parse_seconds(const char *help);
 
 static const char *rule_number(bool *minus, Loc *loc) {
   *minus = take('-');
@@ -82,6 +83,11 @@ static void parse_route_options(Route *r) {
   for (;;) {
     Token *word = peek();
     if (is_word(word, "limit") && !r->limit) parse_limit(r);
+    else if (is_word(word, "every") && r->fn->is_page && !r->renew) {
+      if (!r->is_fixed) fatal_at(word->loc, "Write: static page. Or remove `every`: a normal page is made for each visit.", "`every` is only for a `static page`");
+      next();
+      r->renew = parse_seconds("Write it like: static page \"/prices\" () allow public every \"10 minutes\" { }");
+    }
     else if (is_word(word, "from") && !r->from) {
       if (r->fn->is_page) fatal_at(word->loc, "Remove it. Everybody can already open a page.", "`from` is only for an `api`");
       if (r->fn->needs_user && !r->fn->needs_token) fatal_at(word->loc, "Another website never gets the login of your visitors. Use `allow public`.", "`from` cannot be used with a login");

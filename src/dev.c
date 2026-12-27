@@ -284,6 +284,7 @@ int dev(const char *path, bool https) {
   compiler = _strdup(plain_name(find_c_compiler()));
   own_temp_folder = keep(new_temp_folder());
   state_path = keep(text_format("%s/state", narrow(own_temp_folder)));
+  if (program_side == SIDE_SERVER) SetEnvironmentVariableW(L"ASAAN_SERVER_FILE", wide(text_format("%s/server", narrow(own_temp_folder)))); // for the screens, see runtime/calls.h
   watch(path);
   bool ended = false;
   while (!stopping) {

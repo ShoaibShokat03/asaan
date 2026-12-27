@@ -1,0 +1,2 @@
+// expect: `celebrate` is not used correctly
+screen Main() { button("Save", onClick: () => celebrate("Hi")) }

@@ -168,7 +168,7 @@ static bool needs_table(Node *n, const Class *c) {
     error_at(n->loc, text_format("Write: %s.%s<%s>(...)", right, n->name, c->name), "The table `%s` is in `%s`, not in `%s`", n->table->name, right, database_name(base));
   }
   if (n->table) return true;
-  if (table_on_other_side(c->name)) error_at(n->loc, program->is_phone ? "Write `on phone` after the class, if this belongs to the phone. A screen cannot read the tables of the server yet." : "The server cannot see the phones. Leave out `on phone`, if this belongs to the server.", program->is_phone ? "The table of `%s` is on the server" : "The table of `%s` is on the phone", c->name);
+  if (table_on_other_side(c->name)) error_at(n->loc, program->is_phone ? "Write `on phone` after the class, if this belongs to the phone. Else ask the server: write a `server fn` that gives the data, and call it." : "The server cannot see the phones. Leave out `on phone`, if this belongs to the server.", program->is_phone ? "The table of `%s` is on the server" : "The table of `%s` is on the phone", c->name);
   else error_at(n->loc, text_format("Add a table: table notes of %s%s { id: auto }", c->name, program->is_phone ? " on phone" : ""), "`%s` has no table", c->name);
   return false;
 }

@@ -1,0 +1,4 @@
+// expect: The default value of `most` belongs to the server
+const limit = 5
+server fn add(a: int, most: int = limit): int allow public { return a + most }
+screen Main() { button("Add", onClick: async () => print(try await add(1))) }

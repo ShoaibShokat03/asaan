@@ -1,0 +1,3 @@
+// expect: The app and its server need a safe connection
+app.server("http://myshop.com")
+screen Main() { text("Hi") }

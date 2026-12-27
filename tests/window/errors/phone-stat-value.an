@@ -1,0 +1,2 @@
+// expect: `stat` needs `value`
+screen Main() { stat("Sales") }

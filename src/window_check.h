@@ -68,18 +68,18 @@ static bool window_word_inputs(Node *n, int count, const char *usage) {
   return right;
 }
 
-// notify("Tea is ready", text: "In the kitchen"), remind("Drink water", at: time.tomorrow.clock(9), every: "day"), cancelReminder("Drink water")
+// notify("Tea is ready", text: "In the kitchen"), remind("Drink water", at: time.tomorrow.clock(9), every: "day"), cancelReminder("Drink water"), toast("Saved"), celebrate()
 static Type *check_notify(Node *n, Builtin b) {
   static const char *const words[] = {"title", "text", "name", "at", "every"}; // the inputs, by their number
   static const char *const every[] = {"hour", "day", "week", "month", "year"};
-  const char *usage = b == B_NOTIFY ? "notify(\"Tea is ready\", text: \"It is in the kitchen\")" : b == B_REMIND ? "remind(\"Drink water\", at: time.tomorrow.clock(9), every: \"day\")" : "cancelReminder(\"Drink water\")";
+  const char *usage = b == B_NOTIFY ? "notify(\"Tea is ready\", text: \"It is in the kitchen\")" : b == B_REMIND ? "remind(\"Drink water\", at: time.tomorrow.clock(9), every: \"day\")" : b == B_TOAST ? "toast(\"Saved\")" : b == B_CELEBRATE ? "celebrate()" : b == B_COPY ? "copy(\"0300 1234567\")" : b == B_SHARE ? "share(\"Look at this: https://example.com\")" : b == B_PRINT_PAGE ? "printPage(\"Bill\", text: \"Tea: 100\")" : "cancelReminder(\"Drink water\")";
   if (!program->is_phone) {
     error_at(n->loc, "Leave it out. To show a text in a window, use: await message(\"Saved\")", "`%s` is only for phone apps", n->name);
     check_args_only(n);
     return &type_nothing;
   }
   bool given[5] = {false}, right = true;
-  int most = b == B_NOTIFY ? 3 : b == B_REMIND ? 5 : 1;
+  int most = b == B_NOTIFY ? 3 : b == B_REMIND ? 5 : b == B_CELEBRATE ? 0 : b == B_PRINT_PAGE ? 2 : 1;
   for (int i = 0; i < n->arg_count; i++) {
     Arg *arg = &n->args[i];
     int k = arg->name ? 1 : 0;
@@ -88,7 +88,7 @@ static Type *check_notify(Node *n, Builtin b) {
     given[k] = true;
     arg->input = k;
   }
-  if (!right || !given[0] || (b == B_REMIND && !given[3])) {
+  if (!right || (most && !given[0]) || (b == B_REMIND && !given[3]) || (b == B_PRINT_PAGE && !given[1])) {
     error_at(n->loc, text_format("Use it like: %s", usage), b == B_REMIND && right && given[0] ? "`remind` needs the time" : "`%s` is not used correctly", n->name);
     check_args_only(n);
     return &type_nothing;
@@ -108,13 +108,51 @@ static Type *check_notify(Node *n, Builtin b) {
   return &type_nothing;
 }
 
+static Type *check_window_word(Node *n);
+
+// sound.play("done.mp3") and sound.stop(). From here on it is a word with this whole name.
+static bool is_device(const Node *n, const char *word) {
+  if (n->kind != N_METHOD || n->flag || n->a->kind != N_NAME || strcmp(n->a->name, word) || !program->window_count) return false;
+  return !find_var(word) && !find_fn(word) && !find_class(word) && !find_enum(word);
+}
+
+static Type *check_sound(Node *n) {
+  bool play = !strcmp(n->name, "play");
+  if (!play && strcmp(n->name, "stop")) {
+    error_at(n->loc2, "Write: sound.play(\"done.mp3\") or sound.stop()", "`sound` has nothing called `%s`", n->name);
+    check_args_only(n);
+    return &type_nothing;
+  }
+  n->kind = N_CALL, n->a = NULL;
+  n->name = play ? "sound.play" : "sound.stop";
+  return check_window_word(n);
+}
+
+// phone.buzz(), await phone.place() and await phone.unlock("Open your notes"), in the same way.
+static Type *check_phone(Node *n) {
+  static const char *const words[][2] = {{"buzz", "phone.buzz"}, {"place", "phone.place"}, {"unlock", "phone.unlock"}};
+  for (int i = 0; i < 3; i++) {
+    if (strcmp(words[i][0], n->name)) continue;
+    n->kind = N_CALL, n->a = NULL;
+    n->name = words[i][1];
+    return check_window_word(n);
+  }
+  error_at(n->loc2, "Write: phone.buzz(), await phone.place() or await phone.unlock(\"Open your notes\")", "`phone` has nothing called `%s`", n->name);
+  check_args_only(n);
+  return &type_nothing;
+}
+
 // title("My notes"), size(400, 300), close(), await message("Saved"), await confirm("Delete it?")
 static Type *check_window_word(Node *n) {
   static const struct { const char *name; Builtin builtin; int count; const char *usage; } words[] = {
     {"title", B_WIN_TITLE, 1, "title(\"My notes\")"}, {"size", B_WIN_SIZE, 2, "size(400, 300)"}, {"darkMode", B_WIN_DARK, 1, "darkMode(true), or with a state: darkMode(dark)"}, {"close", B_WIN_CLOSE, 0, "close()"},
     {"message", B_MESSAGE, 1, "await message(\"Saved\")"}, {"confirm", B_CONFIRM, 1, "if await confirm(\"Delete it?\") { }"},
     {"chooseFile", B_CHOOSE_FILE, -1, "let path = await chooseFile(\"txt\", \"md\")"}, {"chooseSaveFile", B_CHOOSE_SAVE_FILE, 1, "let path = await chooseSaveFile(\"notes.txt\")"},
+    {"camera", B_CAMERA, 0, "let photo = await camera()"}, {"choosePhoto", B_CHOOSE_PHOTO, 0, "let photo = await choosePhoto()"}, {"record", B_RECORD, 0, "let recording = await record()"},
+    {"sound.play", B_SOUND_PLAY, 1, "sound.play(\"done.mp3\")"}, {"sound.stop", B_SOUND_STOP, 0, "sound.stop()"},
+    {"phone.buzz", B_BUZZ, 0, "phone.buzz()"}, {"phone.place", B_PLACE, 0, "let place = await phone.place()"}, {"phone.unlock", B_UNLOCK, 1, "if await phone.unlock(\"Open your notes\") { }"},
     {"notify", B_NOTIFY, 0, NULL}, {"remind", B_REMIND, 0, NULL}, {"cancelReminder", B_REMIND_STOP, 0, NULL},
+    {"toast", B_TOAST, 0, NULL}, {"celebrate", B_CELEBRATE, 0, NULL}, {"copy", B_COPY, 0, NULL}, {"share", B_SHARE, 0, NULL}, {"printPage", B_PRINT_PAGE, 0, NULL},
   };
   size_t i = 0;
   while (i < sizeof words / sizeof *words && strcmp(words[i].name, n->name)) i++;
@@ -126,16 +164,34 @@ static Type *check_window_word(Node *n) {
   if (b <= B_WIN_CLOSE && !window) return NULL;
   n->builtin = b;
   if (b >= B_NOTIFY) return check_notify(n, b);
-  Type *gives = b == B_CONFIRM ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE ? optional_of(&type_string) : &type_nothing;
+  Type *gives = b == B_PLACE ? optional_of(place_class.type) : b == B_CONFIRM || b == B_UNLOCK ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE || b == B_CAMERA || b == B_CHOOSE_PHOTO || b == B_RECORD ? optional_of(&type_string) : &type_nothing;
+  bool of_sound = b == B_SOUND_PLAY || b == B_SOUND_STOP || b == B_BUZZ; // done at once, without an answer
+  if (!program->is_phone && (of_sound || b == B_PLACE || b == B_UNLOCK || b == B_CAMERA || b == B_CHOOSE_PHOTO || b == B_RECORD)) {
+    error_at(n->loc, b == B_CHOOSE_PHOTO || b == B_CAMERA ? "In a window, use: await chooseFile(\"jpg\", \"png\")" : "Leave it out.", "`%s` is only for phone apps", n->name);
+    check_args_only(n);
+    return gives;
+  }
   if (program->is_phone && (b == B_WIN_SIZE || b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE)) {
     error_at(n->loc, b == B_WIN_SIZE ? "Leave it out. Each phone has its own size." : NULL, b == B_WIN_SIZE ? "A screen has no `size`" : "`%s` does not work on a phone yet", n->name);
     check_args_only(n);
     return gives;
   }
-  if (!window_word_inputs(n, words[i].count, words[i].usage)) return gives;
+  Arg *large = b == B_WIN_TITLE && n->arg_count == 2 && n->args[1].name && !strcmp(n->args[1].name, "large") ? &n->args[1] : NULL; // title("Notes", large: true)
+  if (large) {
+    if (!program->is_phone) error_at(large->loc, "Leave it out. For large words in the window, use: heading(\"Notes\")", "Only a phone app can have a `large` title");
+    check_needed(large->value, &type_bool), require(large->value, &type_bool);
+    n->arg_count = 1;
+  }
+  bool fits = window_word_inputs(n, words[i].count, words[i].usage);
+  if (large) n->arg_count = 2;
+  if (!fits) return gives;
   Type *want = b == B_WIN_SIZE ? &type_int : b == B_WIN_DARK ? &type_bool : &type_string;
-  for (int k = 0; k < n->arg_count; k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
-  if (b == B_WIN_TITLE || b == B_WIN_SIZE || b == B_WIN_DARK) {
+  for (int k = 0; k < (large ? 1 : n->arg_count); k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
+  if (b == B_CAMERA || b == B_CHOOSE_PHOTO) uses_image = uses_std = true; // the phone on the computer makes the photo smaller
+  if (b == B_SOUND_PLAY) keep_sound(n->args[0].value);
+  if (of_sound) {
+    if (current && current->is_view) error_at(n->loc, text_format("Use it in an event, like: button(\"Play\", onClick: () => %s)", words[i].usage), "This would happen again each time the screen is shown");
+  } else if (b == B_WIN_TITLE || b == B_WIN_SIZE || b == B_WIN_DARK) {
     if (current != window) error_at(n->loc, b == B_WIN_DARK ? "Write it directly in the window, with a `state`: darkMode(dark). Then change the `state` in the function." : "Write it directly in the window. It can use a `state`, like: title(\"Notes: {count}\")", "`%s` cannot be used in a function", n->name);
   } else if (b == B_WIN_CLOSE) {
     if (!runs_later(current) && !(current && current->is_local)) error_at(n->loc, "Use it in an event, like: button(\"Close\", onClick: () => close())", "The window would close at once");

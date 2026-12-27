@@ -1,0 +1,2 @@
+// expect: `camera` waits for an answer, so it cannot be used while the screen is made
+screen Main() { let photo = await camera() }

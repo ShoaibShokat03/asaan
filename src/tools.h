@@ -24,6 +24,7 @@ const char *read_from(const char *folder, const char *name, int *len, const char
 const char *read_main_file(const char *path, int *len);
 const char *own_folder(void);   // of this program, or NULL
 const char *cache_folder(void); // for what can be made again, or NULL
+const char *android_folder(void); // where `asaan install android` puts the tools, or NULL
 extern const char *main_folder; // with a slash at the end, or empty
 const char *find_c_compiler(void);
 bool split_runtime(const char *text, Buf *code, Buf *lines); // split.c

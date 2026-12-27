@@ -19,12 +19,12 @@ static void add_name(Names *all, const char *name) {
 
 static bool on_phone; // are the names of the app read now?
 
-// A screen that calls the server directly. This comes with the next versions.
-static void no_server_call(const Node *n) {
+// A job is put in the queue by the server.
+static void no_job_call(const Node *n) {
   for (int i = 0; on_phone && n->kind == N_CALL && i < program->fn_count; i++) {
     const Fn *fn = program->fns[i];
-    if (strcmp(fn->name, n->name) || (!fn->is_server && !fn->queue)) continue;
-    error_at(n->loc, "This does not work yet. For now, a screen can only use its own data and a `table ... on phone`.", "`%s` runs on the server, and a screen cannot call it yet", n->name);
+    if (strcmp(fn->name, n->name) || !fn->queue) continue;
+    error_at(n->loc, "Make a `server fn` that puts it in the queue, and call that one.", "`%s` is a job of the server, so a screen cannot start it", n->name);
     return;
   }
 }
@@ -32,7 +32,7 @@ static void no_server_call(const Node *n) {
 static void add_names(Names *all, const Node *n) { // every name that this code uses
   if (!n) return;
   if (n->kind == N_CALL || n->kind == N_NAME || n->kind == N_METHOD || n->kind == N_FIELD || n->kind == N_NEW) add_name(all, n->name);
-  no_server_call(n);
+  no_job_call(n);
   add_names(all, n->a), add_names(all, n->b), add_names(all, n->c), add_names(all, n->by);
   for (int i = 0; i < n->item_count; i++) add_names(all, n->items[i]);
   for (int i = 0; i < n->arg_count; i++) add_names(all, n->args[i].value);
@@ -42,6 +42,16 @@ static void add_names(Names *all, const Node *n) { // every name that this code 
     for (int k = 0; k < arm->value_count; k++) add_names(all, arm->values[k]);
   }
   if (n->fn) add_names(all, n->fn->body);
+}
+
+// The app never gets the code of a `server fn`. A default value is filled in by the app, so it must be a plain one.
+static void plain_defaults(const Fn *fn) {
+  for (int i = 0; i < fn->input_count; i++) {
+    const Input *in = &fn->inputs[i];
+    Names used = {0};
+    if (in->fallback) add_names(&used, in->fallback->value);
+    if (used.count) error_at(in->loc, "A screen calls it. So use a plain value, like: limit: int = 10. Or leave out the default value.", "The default value of `%s` belongs to the server", in->name);
+  }
 }
 
 typedef struct { Fn **all; int count; } FnList;
@@ -55,9 +65,10 @@ static void reach(Names *all, int side) {
     for (int k = 0; k < 3; k++)
       for (int i = 0; i < lists[k].count; i++) {
         Fn *fn = lists[k].all[i];
-        if (fn->side & side || fn->is_window || (side == SIDE_APP && (fn->is_server || fn->queue)) || !has_name(all, fn->name)) continue;
+        if (fn->side & side || fn->is_window || (side == SIDE_APP && fn->queue) || !has_name(all, fn->name)) continue;
         fn->side |= side, more = true;
-        add_names(all, fn->body);
+        if (side == SIDE_APP && fn->is_server) plain_defaults(fn);
+        else add_names(all, fn->body);
       }
     for (int k = 0; k < p->class_count + p->generic_class_count; k++) {
       Class *c = k < p->class_count ? p->classes[k] : p->generic_classes[k - p->class_count];
@@ -99,6 +110,7 @@ static void choose_side(void) {
   for (int i = 0; i < p->fn_count; i++) servers += p->fns[i]->queue != 0;
   for (int i = 0; i < p->table_count && !screens; i++)
     if (p->tables[i]->on_phone.len) fatal_at(p->tables[i]->on_phone, "Leave out `on phone`, or make a screen: screen Main() { }", "This program has no `screen`, so it has no phone");
+  if (!screens && p->app_server) fatal_at(p->app_server_loc, "Leave it out. The pages of a website always ask their own server.", "`app.server` is only for phone apps");
   if (!screens) return;
   if (screens != p->window_count) {
     int i = 0;
@@ -146,7 +158,7 @@ static void choose_side(void) {
   p->is_phone = app;
   if (!app) {
     p->window_count = 0, uses_window = false;
-    p->app_window_loc.len = 0, p->app_icon = p->app_version = p->app_maker = p->app_color = NULL;
+    p->app_window_loc.len = 0, p->app_icon = p->app_version = p->app_maker = p->app_id = p->app_color = NULL;
     p->uses_db = p->table_count || p->change_count || p->database_count || p->connect_loc.len;
     return;
   }
@@ -154,6 +166,13 @@ static void choose_side(void) {
   uses_web = p->uses_db = p->table_count > 0;
   p->uses_env = false;
   if (!has_two_sides) return;
+  for (int i = 0; i < p->fn_count; i++) {
+    Fn *fn = p->fns[i];
+    if (!fn->is_server) continue;
+    uses_calls = fn->is_remote = fn->fails = true;
+    fn->needs_user = false, fn->role = NULL; // the server looks at that
+    fn->body->item_count = 0;
+  }
   p->route_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
   p->connect_loc.len = p->theme_loc.len = p->single_page_loc.len = 0;
   p->has_app = p->single_page = false, p->app_install = NULL;

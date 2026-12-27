@@ -1,0 +1,3 @@
+// expect: "https://myshop.com/shop" is not the address of a server
+app.server("https://myshop.com/shop")
+screen Main() { text("Hi") }

@@ -1,0 +1,2 @@
+// expect: `camera` takes time, so it needs `await`
+screen Main() { button("Photo", onClick: async () => { let photo = camera() }) }

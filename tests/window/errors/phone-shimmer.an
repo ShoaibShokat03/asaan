@@ -1,0 +1,2 @@
+// expect: `shimmer` needs { } with what is inside
+screen Main() { shimmer() }

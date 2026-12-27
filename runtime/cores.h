@@ -9,6 +9,7 @@
 #define AN_CORES_MOST 64
 #define AN_CORES_RING (4 << 20)  // bytes of messages that not every copy has read yet
 #define AN_CORES_NOTES 256
+#define AN_REMAKES 256 // numbers for remake("/prices"). Two addresses can share one
 #define AN_CORES_NOTE 16000
 #define AN_CORES_LOOK 500        // milliseconds. How often a copy looks if the others still run
 
@@ -33,6 +34,7 @@ typedef struct {
   _Alignas(16) char logins[(1 << 20) + 64]; // see an_limiter in auth.h
   an_cores_note notes[AN_CORES_NOTES];
   int64_t data[AN_DATA_TABLES + 1]; // see an_data_place
+  int64_t remade[AN_REMAKES];       // see static_page.h
   char ring[AN_CORES_RING];
 } an_cores_memory;
 

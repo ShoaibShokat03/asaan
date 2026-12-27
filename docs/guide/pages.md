@@ -231,6 +231,31 @@ Put them in the folder `public`. See [Pictures, CSS and JavaScript files](own-fi
 
 See [Live screens](live-screens.md).
 
+## A page that is made once: `static page`
+
+Many pages are the same for every visitor: prices, a menu, a list of articles. Write `static` before `page`. Asaan then makes the page once, keeps it, and sends it to everybody. That is faster, and the database rests.
+
+```js check
+class Price {
+  id: int
+  name: string
+  cost: int
+}
+table prices of Price { id: auto }
+
+static page "/prices" () fails allow public {
+  load all = try await db.all<Price>()
+  heading("Prices")
+  for price in all { text("{price.name}: {price.cost}") }
+}
+```
+
+- When your program changes a table that the page has read, the page is made again by itself.
+- Something that changes by itself, like the time, needs a limit: `static page "/news" () allow public every "10 minutes" { ... }`.
+- To make a page again now, write `remake("/prices")` in an api or a click.
+- A page with [inputs from the address](#inputs-from-the-address) is kept once for each input.
+- Everybody gets the same page, so it can have nothing about one person: no login, no cookies, no forms. Asaan finds this before the program runs. Then use a normal `page`.
+
 ## A single-page app
 
 Write this line once, outside the pages:

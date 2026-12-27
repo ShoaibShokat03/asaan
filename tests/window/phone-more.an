@@ -1,0 +1,51 @@
+// The second dozen of a phone app: tour, large title, groups, stat, suggestions, shimmer, a button that waits. See phone-more.txt.
+app.name("Notes")
+
+class Note {
+  text: string
+  day: string
+}
+
+screen Main() {
+  state city = ""
+  state busy = 0
+  state taps = 0
+  state loading = true
+  state notes = [Note("Milk", "Today"), Note("Bread", "Today"), Note("Tax", "Friday")]
+  title("Notes", large: true)
+  tour([["Save", "Press it to save"], ["City", "Write the first letters"]])
+  input(label: "City", bind: city, suggest: ["Lahore", "Lodhran", "Karachi", "New Lahti", "Multan"])
+  text("City is {city}")
+  row {
+    stat("Sales", "1,250", change: 12)
+    stat("Visits", "80", change: -2.5)
+    stat("Open", "{taps}")
+  }
+  row {
+    button("Save", kind: "main", onClick: async () => {
+      await sleep(400)
+      busy += 1
+    })
+    button("Tap", onClick: () => taps += 1)
+    button("Load", onClick: () => loading = !loading)
+  }
+  text("Saved {busy}")
+  if loading {
+    shimmer {
+      card("Not seen") { text("Hidden words") }
+      item("A name", text: "A city", icon: "user")
+      button("Never")
+    }
+  } else { text("Loaded") }
+  button("More", onClick: () => Second(notes).open())
+}
+
+screen Second(given: [Note]) {
+  state notes = given
+  state chosen: Note? = null
+  title("All notes")
+  text("Chosen {chosen?.text ?? "none"}")
+  image("green.jpg", label: "Green", width: 20, moves: "photo-1")
+  list(notes, row: (n) => n.text, group: (n) => n.day, bind: chosen, label: "By day")
+  button("Add", onClick: () => notes.add(Note("Shoes", "Friday")))
+}

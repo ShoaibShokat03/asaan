@@ -11,9 +11,17 @@ static const struct { const char *part, *inputs; } window_parts[] = {
 
 // What only a phone has, or has more than a window.
 static const struct { const char *part, *inputs; } phone_parts[] = {
-  {"button", " text kind icon color disabled onClick width "}, {"switch", " label disabled bind "}, {"tab", " title icon "},
+  {"button", " text kind icon floating color disabled onClick width "}, {"switch", " label disabled bind "}, {"tab", " title icon "},
   {"card", " title gap "}, {"icon", " name label color "}, {"item", " title text icon image onClick "},
-  {"list", " items row text icon label empty bind onOpen width height "},
+  {"list", " items row text group icon label empty bind onOpen onSwipe width height "},
+  {"input", " label type placeholder suggest disabled bind width "}, {"image", " src label moves width "},
+  {"stat", " label value change "}, {"shimmer", " "}, {"tour", " steps "},
+  {"slider", " label min max step disabled bind "}, {"stepper", " label min max step disabled bind "}, {"rating", " label max disabled bind "},
+  {"choice", " label options disabled bind "}, {"radio", " label options disabled bind "}, {"chips", " label options disabled bind "}, {"tags", " label disabled bind "},
+  {"like", " label disabled bind "}, {"slideTo", " text disabled onClick "}, {"refresh", " onClick "}, {"sensor", " kind bind "}, {"ring", " value label max "}, {"progress", " value label max "},
+  {"counter", " value label "}, {"done", " text "}, {"ticker", " text "}, {"loading", " text "}, {"badge", " text kind "}, {"alert", " text kind "},
+  {"spark", " values label "}, {"heat", " values label "}, {"chart", " names values label kind "}, {"qr", " text label "}, {"avatar", " name image "}, {"avatars", " names "},
+  {"bubble", " text mine "}, {"steps", " names at "}, {"grid", " columns "}, {"shelf", " "}, {"sheet", " title bind "}, {"accordion", " title open "},
 };
 
 static const char *window_inputs(const char *name) { // NULL: there is no such part here
@@ -66,8 +74,8 @@ static void check_window_key(Arg *a) {
 // list(notes, row: (note) => note.title, bind: chosen) and table(["Name"], notes, row: (note) => [note.title]).
 // `row` gives the text of one item, and runs only for the rows that can be seen.
 static void check_window_list(Node *n, const ScreenPart *part, const char *allowed) {
-  static const char *const names[] = {"columns", "rows", "items", "row", "label", "bind", "onOpen", "width", "height", "sort", "text", "icon", "empty"};
-  enum { COLUMNS, ROWS, ITEMS, ROW, LABEL, BIND_TO, OPEN, WIDTH, HEIGHT, SORT, SECOND, ICON, EMPTY, COUNT };
+  static const char *const names[] = {"columns", "rows", "items", "row", "label", "bind", "onOpen", "width", "height", "sort", "text", "group", "icon", "empty", "onSwipe"};
+  enum { COLUMNS, ROWS, ITEMS, ROW, LABEL, BIND_TO, OPEN, WIDTH, HEIGHT, SORT, SECOND, GROUP, ICON, EMPTY, SWIPE, COUNT };
   Arg *given[COUNT] = {0};
   bool table = !strcmp(part->name, "table");
   const char *usage = table ? "Write it like: table([\"Name\", \"Price\"], items, row: (item) => [item.name, \"{item.price}\"])" : "Write it like: list(names), or: list(notes, row: (note) => note.title)";
@@ -84,7 +92,7 @@ static void check_window_list(Node *n, const ScreenPart *part, const char *allow
     check_as(a->value, NULL);
     if (at < COUNT) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name);
     else if (!*a->name) error_at(a->value->loc, usage, "`%s` is not used correctly", part->name);
-    else if (program->is_phone) error_at(a->loc, "On a phone, `list` can have: items, row, text, icon, label, empty, bind, onOpen, width and height.", "`%s` has no `%s`", part->name, a->name);
+    else if (program->is_phone) error_at(a->loc, "On a phone, `list` can have: items, row, text, group, icon, label, empty, bind, onOpen, onSwipe, width and height.", "`%s` has no `%s`", part->name, a->name);
     else error_at(a->loc, text_format("In a window, `%s` can have: %srow, label, bind, onOpen, %swidth and height.", part->name, table ? "columns, rows, " : "items, ", table ? "sort, " : ""), "`%s` has no `%s` in a window", part->name, a->name);
   }
   Arg *items = given[table ? ROWS : ITEMS];
@@ -112,18 +120,18 @@ static void check_window_list(Node *n, const ScreenPart *part, const char *allow
   }
   Type **inputs = mem(sizeof *inputs);
   *inputs = item;
-  for (int i = ROW; i <= ICON; i++) {
-    if (!given[i] || i == LABEL || (i > OPEN && i < SECOND)) continue;
+  for (int i = ROW; i <= SWIPE; i++) {
+    if (!given[i] || i == LABEL || i == EMPTY || (i > OPEN && i < SECOND)) continue;
     Node *v = given[i]->value;
     if (!item) {
       if (v->kind != N_LAMBDA) check_as(v, NULL);
       else v->type = &type_error;
-    } else if (i == ROW || i >= SECOND) {
+    } else if (i == ROW || (i >= SECOND && i <= ICON)) {
       check_as(v, fn_type(inputs, 1, i == ROW ? line : &type_string, false));
       const Node *body = i == ICON && v->kind == N_LAMBDA ? v->fn->body : NULL, *last = body && body->item_count ? body->items[body->item_count - 1] : NULL;
       if (last && last->a && (last->kind == N_EXPR || last->kind == N_RETURN)) check_choice(last->a, "icon", icon_choices());
     }
-    else if (i == OPEN) check_event(v, fn_type(inputs, 1, &type_nothing, false));
+    else if (i == OPEN || i == SWIPE) check_event(v, fn_type(inputs, 1, &type_nothing, false));
     else {
       check_bind(v, optional_of(item));
       if (v->kind == N_INDEX) error_at(v->loc, "Use a `state` of the window.", "In a window, `bind` cannot use a place in a list");
@@ -132,32 +140,38 @@ static void check_window_list(Node *n, const ScreenPart *part, const char *allow
   check_place(n, part);
 }
 
-// image("logo.png"): a name that is written in the code goes into the program. Also both names of: dark ? "a.png" : "b.png"
-static void keep_picture(Node *n) {
+// image("logo.png"), sound.play("done.mp3"): a name that is written in the code goes into the program. Also both names of: dark ? "a.png" : "b.png"
+static void keep_file(Node *n, bool sound) {
   if (n->kind == N_CONVERT) n = n->a;
   for (int i = 0; n->kind == N_IF && i < 2; i++) {
     const Node *block = i ? n->c : n->b, *last = block && block->item_count ? block->items[block->item_count - 1] : NULL;
-    if (last && last->kind == N_EXPR) keep_picture(last->a);
+    if (last && last->kind == N_EXPR) keep_file(last->a, sound);
   }
   const char *name = fixed_text(n);
   if (!name) return;
   size_t len = strlen(name);
   const char *end = len > 4 ? name + len - 4 : "";
-  if (strcasecmp(end, ".png") && strcasecmp(end, ".jpg") && strcasecmp(end, "jpeg")) {
+  if (sound && strcasecmp(end, ".mp3") && strcasecmp(end, ".wav")) {
+    error_at(n->loc, "Save the sound as a .mp3 or .wav file.", "An app can play mp3 and wav sounds");
+    return;
+  }
+  if (!sound && strcasecmp(end, ".png") && strcasecmp(end, ".jpg") && strcasecmp(end, "jpeg")) {
     error_at(n->loc, "Save the picture as a .png or .jpg file.", "A window can show png and jpg pictures");
     return;
   }
   if (strchr(name, ':') || *name == '/' || *name == '\\') {
-    error_at(n->loc, "Put the picture beside your program, and write: image(\"logo.png\", label: \"Our logo\")", "The name of a picture starts at the folder of your program");
+    error_at(n->loc, sound ? "Put the sound beside your program, and write: sound.play(\"done.mp3\")" : "Put the picture beside your program, and write: image(\"logo.png\", label: \"Our logo\")", "The name of a %s starts at the folder of your program", sound ? "sound" : "picture");
     return;
   }
   if (!file_exists(text_format("%s%s", main_folder ? main_folder : "", name))) {
-    error_at(n->loc, "The name starts at the folder of your main file, like: image(\"pictures/logo.png\", label: \"Our logo\")", "There is no picture `%s`", name);
+    error_at(n->loc, sound ? "The name starts at the folder of your main file, like: sound.play(\"sounds/done.mp3\")" : "The name starts at the folder of your main file, like: image(\"pictures/logo.png\", label: \"Our logo\")", "There is no %s `%s`", sound ? "sound" : "picture", name);
     return;
   }
   for (int i = 0; i < program->picture_count; i++) if (!strcmp(program->pictures[i], name)) return;
   LIST_ADD(program->pictures, program->picture_count, program->picture_cap, name);
 }
+static void keep_picture(Node *n) { keep_file(n, false); }
+void keep_sound(Node *n) { keep_file(n, true); }
 
 // What can be in a menu, and where a menu can be.
 static void check_menu_place(const Node *n, const ScreenPart *part) {
@@ -165,6 +179,14 @@ static void check_menu_place(const Node *n, const ScreenPart *part) {
   bool menu = !strcmp(part->name, "menu"), item = menu || !strcmp(part->name, "button") || !strcmp(part->name, "checkbox") || !strcmp(part->name, "divider");
   if (!strcmp(parent, "menu") && !item) error_at(n->loc, "A menu can have: button, checkbox, divider and another menu.", "`%s` cannot be in a menu", part->name);
   if (menu && *parent && strcmp(parent, "menu")) error_at(n->loc, "Write it directly in the window. It is always shown at the top.", "A `menu` cannot be inside `%s`", parent);
+}
+
+bool uses_steps;
+
+// What the `state` of a part holds.
+static Type *bind_type(const char *part) {
+  const char *name = text_format(" %s ", part);
+  return strstr(" checkbox switch like sheet ", name) ? &type_bool : strstr(" slider stepper rating sensor ", name) ? &type_int : strstr(" chips tags ", name) ? list_of(&type_string) : &type_string;
 }
 
 static void check_window_part(Node *n) {
@@ -177,6 +199,10 @@ static void check_window_part(Node *n) {
     return;
   }
   bool given[12] = {0}, binds = find_input(part, "bind") >= 0;
+  if (!strcmp(part->name, "sensor") && n->arg_count) {
+    const char *kind = fixed_text(n->args[0].value);
+    uses_steps |= !kind || !strcmp(kind, "steps");
+  }
   int errors_before = error_count;
   if (!allowed) error_at(n->loc, WINDOW_PARTS, "`%s` does not work in a window yet", part->name);
   for (int i = 0; i < n->arg_count; i++) {
@@ -217,6 +243,16 @@ static void check_window_part(Node *n) {
       a->input = LOOK_LATER;
       continue;
     }
+    if (at < 0 && !strcmp(name, "floating")) {
+      check_as(a->value, &type_bool);
+      a->input = LOOK_LATER;
+      continue;
+    }
+    if (at < 0 && (!strcmp(name, "suggest") || !strcmp(name, "moves"))) {
+      check_as(a->value, *name == 's' ? list_of(&type_string) : &type_string);
+      a->input = LOOK_LATER;
+      continue;
+    }
     if (at < 0) { // gap, padding, width, color or background
       if (!strcmp(name, "color") || !strcmp(name, "background")) check_window_color(name, a);
       else check_as(a->value, &type_int);
@@ -226,15 +262,15 @@ static void check_window_part(Node *n) {
     if (given[at]) error_at(a->loc, "Remove one of them.", "`%s` is given twice", name);
     given[at] = true;
     a->input = at;
-    check_input(&part->inputs[at], a, !strcmp(part->name, "checkbox") || !strcmp(part->name, "switch") ? &type_bool : &type_string);
+    check_input(&part->inputs[at], a, bind_type(part->name));
     if (!strcmp(name, "src") || !strcmp(name, "image")) uses_image = uses_std = true, keep_picture(a->value);
     if (!strcmp(name, "bind") && a->value->kind == N_INDEX) error_at(a->value->loc, "Use the field of an object, like: bind: item.name", "In a window, `bind` cannot use a place in a list");
     const char *type = !strcmp(name, "type") ? fixed_text(a->value) : NULL;
-    if (type && (!strcmp(type, "date") || !strcmp(type, "time"))) error_at(a->value->loc, "Use a normal field, and read the text later.", "An `input` for a %s does not work in a window yet", type);
+    if (type && !program->is_phone && (!strcmp(type, "date") || !strcmp(type, "time"))) error_at(a->value->loc, "Use a normal field, and read the text later.", "An `input` for a %s does not work in a window yet", type);
   }
   for (int i = 0; part->inputs[i].name && errors_before == error_count; i++)
     if (part->inputs[i].needed && !given[i]) error_at(n->loc, text_format("Use it like: %s", part->usage), "`%s` needs `%s`", part->name, part->inputs[i].name);
   if (binds && errors_before == error_count && !has_input(part, given, "bind"))
-    error_at(n->loc, !strcmp(part->name, "checkbox") ? "Write it like: state done = false, and: checkbox(label: \"Done\", bind: done)" : !strcmp(part->name, "switch") ? "Write it like: state news = true, and: switch(label: \"News\", bind: news)" : !strcmp(part->name, "select") ? "Write it like: state size = \"Small\", and: select(label: \"Size\", options: sizes, bind: size)" : !strcmp(part->name, "textarea") ? "Write it like: state notes = \"\", and: textarea(label: \"Notes\", bind: notes)" : "Write it like: state word = \"\", and: input(label: \"Word\", bind: word)", "In a window, `%s` needs `bind`", part->name);
+    error_at(n->loc, !strcmp(part->name, "checkbox") ? "Write it like: state done = false, and: checkbox(label: \"Done\", bind: done)" : !strcmp(part->name, "switch") ? "Write it like: state news = true, and: switch(label: \"News\", bind: news)" : !strcmp(part->name, "select") ? "Write it like: state size = \"Small\", and: select(label: \"Size\", options: sizes, bind: size)" : !strcmp(part->name, "textarea") ? "Write it like: state notes = \"\", and: textarea(label: \"Notes\", bind: notes)" : !strcmp(part->name, "input") ? "Write it like: state word = \"\", and: input(label: \"Word\", bind: word)" : text_format("Give it a `state`, like: %s", part->usage), "In a window, `%s` needs `bind`", part->name);
   if (allowed) check_place(n, part);
 }

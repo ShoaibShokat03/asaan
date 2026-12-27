@@ -1,0 +1,5 @@
+// expect: This must be `[string]`, but it is `string`
+screen Main() {
+  state city = ""
+  input(label: "City", bind: city, suggest: "Lahore")
+}

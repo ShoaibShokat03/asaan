@@ -75,6 +75,32 @@ const ScreenPart screen_parts[] = {
   {"item", "item(\"Ali\", text: \"Lahore\", icon: \"user\", onClick: open)", 0, 1, NULL, // only on phones
    {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL}, TEXT("image"), {"onClick", PART_EVENT, false, NULL, NULL}}},
   {"divider", "menu(\"File\") { divider() }", 0, 0, "menu", {{0}}},
+  // Only on phones too
+  {"stat", "stat(\"Sales\", \"1,250\", change: 12)", 0, 2, NULL, {NEEDED("label", PART_TEXT), NEEDED("value", PART_TEXT), {"change", PART_FLOAT, false, NULL, NULL}}},
+  {"shimmer", "shimmer { item(\"Name\", text: \"City\") }", 2, 0, NULL, {{0}}},
+  {"tour", "tour([[\"New\", \"Press it to write a note\"]])", 0, 1, NULL, {NEEDED("steps", PART_ROWS)}},
+  {"slider", "slider(label: \"Volume\", max: 100, bind: volume)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("min", PART_INT, "0"), NORMAL("max", PART_INT, "100"), NORMAL("step", PART_INT, "1"), FLAG("disabled"), BIND}},
+  {"stepper", "stepper(label: \"Cups\", min: 1, max: 9, bind: cups)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("min", PART_INT, "0"), NORMAL("max", PART_INT, "1000000"), NORMAL("step", PART_INT, "1"), FLAG("disabled"), BIND}},
+  {"rating", "rating(label: \"How was it?\", bind: stars)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("max", PART_INT, "5"), FLAG("disabled"), BIND}},
+  {"choice", "choice(label: \"Size\", options: [\"Small\", \"Big\"], bind: size)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NEEDED("options", PART_TEXTS), FLAG("disabled"), BIND}},
+  {"chips", "chips(label: \"With\", options: [\"Milk\", \"Sugar\"], bind: extras)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NEEDED("options", PART_TEXTS), FLAG("disabled"), BIND}},
+  {"tags", "tags(label: \"Words\", bind: words)", 0, 0, NULL, {NEEDED("label", PART_TEXT), FLAG("disabled"), BIND}},
+  {"like", "like(label: \"I like it\", bind: liked)", 0, 0, NULL, {NEEDED("label", PART_TEXT), FLAG("disabled"), BIND}},
+  {"slideTo", "slideTo(\"Slide to pay\", onClick: pay)", 0, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("disabled"), {"onClick", PART_EVENT, true, NULL, NULL}}},
+  {"ring", "ring(70, label: \"Steps\")", 0, 1, NULL, {NEEDED("value", PART_FLOAT), NEEDED("label", PART_TEXT), NORMAL("max", PART_FLOAT, "100")}},
+  {"counter", "counter(1250, label: \"Visitors\")", 0, 1, NULL, {NEEDED("value", PART_INT), TEXT("label")}},
+  {"done", "done(\"Order sent\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
+  {"ticker", "ticker(\"Sale today\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
+  {"spark", "spark([3, 5, 4, 8], label: \"This week\")", 0, 1, NULL, {NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT)}},
+  {"heat", "heat([0, 2, 5, 1], label: \"This month\")", 0, 1, NULL, {NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT)}},
+  {"qr", "qr(\"https://example.com\", label: \"Our website\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), NEEDED("label", PART_TEXT)}},
+  {"avatars", "avatars([\"Sara Khan\", \"Ali\"])", 0, 1, NULL, {NEEDED("names", PART_TEXTS)}},
+  {"bubble", "bubble(\"Hello\", mine: true)", 0, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("mine")}},
+  {"steps", "steps([\"Cart\", \"Address\", \"Pay\"], at: 1)", 0, 1, NULL, {NEEDED("names", PART_TEXTS), NEEDED("at", PART_INT)}},
+  {"refresh", "refresh(reload)", 0, 1, NULL, {{"onClick", PART_EVENT, true, NULL, NULL}}},
+  {"sensor", "sensor(\"steps\", bind: steps)", 0, 1, NULL, {{"kind", PART_CHOICE, true, NULL, "steps;shake;light;near;tilt;turn;compass;"}, BIND}},
+  {"shelf", "shelf { card(\"Tea\") { } }", 2, 0, NULL, {{0}}},
+  {"sheet", "sheet(\"Filter\", bind: open) { }", 2, 1, NULL, {TEXT("title"), BIND}},
   {0},
 };
 #define PART_COUNT (int)(sizeof screen_parts / sizeof *screen_parts - 1)
@@ -86,7 +112,7 @@ bool is_html_tag(const char *name) {
   return false;
 }
 
-bool is_only_in_windows(const char *name) { return !strcmp(name, "list") || !strcmp(name, "divider") || !strcmp(name, "item"); }
+bool is_only_in_windows(const char *name) { return strstr(" list divider item stat shimmer tour slider stepper rating choice chips tags like slideTo ring counter done ticker spark heat qr avatars bubble steps refresh sensor shelf sheet ", text_format(" %s ", name)); }
 
 int find_screen_part(const char *name) {
   for (int i = 0; i < PART_COUNT; i++)

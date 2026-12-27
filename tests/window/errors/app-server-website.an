@@ -1,0 +1,3 @@
+// expect: `app.server` is only for phone apps
+app.server("https://myshop.com")
+page "/" () allow public { text("Hi") }

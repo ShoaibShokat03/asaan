@@ -1,0 +1,84 @@
+// A phone app that calls its own server: values of all kinds, mistakes, and a login that is kept.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+enum Size {
+  small
+  large
+}
+
+class Line {
+  name: string
+  price: decimal
+  at: time
+  size: Size
+  counts: {string: int}
+  note: string?
+}
+
+app.port(8123)
+
+const hidden = "SecretOfTheServer"
+
+server fn hello(name: string, times: int = 2): string allow public { return "{name} {times} {hidden.length}" }
+server fn echo(line: Line, more: [Line]): [Line] allow public { return [line, ...more] }
+server fn nothing() allow public { print("server: nothing") }
+server fn wrong() fails allow public { fail PublicError("Not today") }
+server fn broken() fails allow public { fail "SecretReason" }
+server fn boss() allow role("admin") { print("server: boss") }
+
+server fn signUp(email: string, password: string) fails allow public {
+  let user = try await db.insert<User>(email: email, passwordHash: try await auth.hash(password))
+  try await auth.signIn(user)
+}
+server fn me(): string allow user { return user.email }
+server fn leave() fails allow user { try await auth.signOut() }
+
+page "/" () allow public { text("Website") }
+
+async fn all() fails {
+  print("1 {try await hello("Sara")} / {try await hello("Ali", times: 5)}")
+  let line = Line("Tea \"x\" اردو", 12.50, try time.parse("2026-12-28T10:00:00Z"), Size.large, {"a": 1, "b": 2}, null)
+  let back = try await echo(line, [line, line])
+  print("2 {back.length} {back[2].name} {back[0].price} {back[0].size} {back[0].counts["b"] ?? 0} {back[0].note ?? "none"} {back[0].at == line.at}")
+  try await nothing()
+  await wrong() catch err { print("3 {err.kind}: {err.message}") }
+  await broken() catch err { print("4 {err.kind}: {err.message}") }
+  await boss() catch err { print("5 {err.kind}: {err.message}") }
+}
+
+screen Main() {
+  load who = try await me()
+  state done = false
+  title("Main")
+  text("Hello {who}")
+  timer 100 {
+    if done { return }
+    done = true
+    print("signed in as {who}")
+    try await all()
+    try await leave()
+    await me() catch err { print("6 {err.kind}: {err.message}") }
+    print("END")
+  }
+}
+
+screen Login() {
+  state busy = false
+  title("Sign in")
+  timer 100 {
+    if busy { return }
+    busy = true
+    print("the Login screen is open")
+    try await signUp("sara@example.com", "a long password")
+    close()
+  }
+}

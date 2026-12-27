@@ -86,7 +86,7 @@ static void an_phone_draw_bar(an_win *w) {
   if (right) words.right -= start, words.left += an_px(w, 16), arrow.left = arrow.right - an_px(w, AN_PHONE_BACK_WIDTH);
   else words.left += start, words.right -= an_px(w, 16), arrow.right = arrow.left + an_px(w, AN_PHONE_BACK_WIDTH);
   HGDIOBJ old = an_wins.use(dc, an_win_font(w, 2));
-  an_look_words(dc, w->title ? w->title : L"", words, DT_NOPREFIX | 0x8000 /* DT_END_ELLIPSIS */ | (right ? DT_RIGHT | DT_RTLREADING : DT_LEFT), ink);
+  if (!w->large || w->scroll > an_px(w, 40)) an_look_words(dc, w->title ? w->title : L"", words, DT_NOPREFIX | 0x8000 /* DT_END_ELLIPSIS */ | (right ? DT_RIGHT | DT_RTLREADING : DT_LEFT), ink);
   if (back) {
     LOGFONTW f = {.lfHeight = -an_px(w, 18), .lfCharSet = DEFAULT_CHARSET, .lfQuality = CLEARTYPE_QUALITY};
     wcscpy(f.lfFaceName, L"Segoe MDL2 Assets"); // the arrows of Windows 10 and 11
@@ -208,6 +208,7 @@ static LRESULT an_phone_button(an_win *w, an_pane_node *n, an_custom_draw *d) {
   bool full = n->main || n->ink != AN_NO_COLOR;
   COLORREF on = off ? an_rgb_mix(an_ph(w, AN_PH_SOFT), page, 60) : n->ink != AN_NO_COLOR ? an_look_on(n->ink) : n->main ? an_ph(w, AN_PH_ON) : n->danger ? an_ph(w, AN_PH_BAD) : an_ph(w, AN_PH_INK);
   if (down || over) face = an_rgb_mix(on, face, down ? 16 : 7);
+  if (n->works) on = an_rgb_mix(on, face, 45); // its function waits for something
   if (an_soft_start(&s, d->dc, r)) {
     an_soft_box(&s, 0, 0, (float)wide, (float)high, (float)high, 0, face);
     if (!full && !off) an_soft_box(&s, 0, 0, (float)wide, (float)high, (float)high, (float)an_px(w, 1), line);
@@ -236,6 +237,17 @@ static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw) {
     GetClientRect(n->control, &r);
     an_look_words(d->dc, n->empty ? n->empty : L"", r, DT_CENTER | DT_NOPREFIX, an_ph(w, AN_PH_SOFT));
     return 0;
+  }
+  an_str *title = d->stage == 0x10001 ? an_pane_group_title(n, (int)d->item) : NULL;
+  if (title) {
+    RECT r = {0};
+    SendMessageW(n->control, 0x100E /* LVM_GETITEMRECT */, d->item, (LPARAM)&r);
+    an_look_fill(d->dc, &r, an_ph(w, AN_PH_QUIET));
+    wchar_t *text = an_wide(title);
+    r.left += an_px(w, 14), r.right -= an_px(w, 14);
+    an_look_words(d->dc, text, r, side, an_ph(w, AN_PH_SOFT));
+    free(text), an_release(title);
+    return 4;
   }
   const an_list *all = (const an_list *)n->items;
   int at = d->stage == 0x10001 ? an_pane_item(n, (int)d->item) : -1;
@@ -298,7 +310,7 @@ static void an_phone_front(void) {
   const an_win *top = NULL;
   for (const an_win *w = an_wins.first; w; w = w->next) if (w->window && w->ready && !w->closing) top = w;
   if (!top || top->window == an_wins.shown) return;
-  HWND before = an_wins.shown;
+  HWND before = an_wins.shown && IsWindow(an_wins.shown) ? an_wins.shown : NULL; // the Login screen can be gone already
   RECT r, work;
   int x, y;
   GetWindowRect(before ? before : top->window, &r);

@@ -1,0 +1,16 @@
+// Copy, share, print, place, unlock and a sensor, on the phone of the computer.
+screen Main() {
+  state said = "Nothing"
+  state walked = 0
+  sensor("steps", bind: walked)
+  title("Hardware")
+  text("Said: {said}, steps {walked}")
+  button("Unlock", onClick: async () => { said = await phone.unlock("Open your notes") ? "open" : "closed" })
+  button("Where", onClick: async () => {
+    let place = await phone.place()
+    said = place == null ? "no place" : "{place.latitude} {place.longitude} {place.within}"
+  })
+  button("Buzz", onClick: () => phone.buzz())
+  button("Share", onClick: () => share("Hello"))
+  button("Print", onClick: () => printPage("Bill 12", text: "Tea: 100"))
+}

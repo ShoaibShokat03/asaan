@@ -1,2 +1,2 @@
-// expect: `allow` does not work on a screen yet
+// expect: A screen has no `allow`, because the server decides who gets the data
 screen Main() allow user { text("a") }

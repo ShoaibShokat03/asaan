@@ -1,6 +1,6 @@
 # 18. Your first phone screens
 
-You make a small notes app with two screens. It opens in a phone on your computer. This part of Asaan is still being built and comes with the next setup: 0.9.1 does not know `screen` yet. You see the phone only on Windows. You can also put the app on a [real Android phone](../guide/phone-apps.md#on-a-real-phone).
+You make a small notes app with two screens. It opens in a phone on your computer. You see the phone only on Windows. You can also put the app on a [real Android phone](../guide/phone-apps.md#on-a-real-phone).
 
 It helps when you know the database. It is in the tutorial about the [notes website](5-notes-website.md).
 

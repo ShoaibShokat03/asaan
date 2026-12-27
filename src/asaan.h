@@ -10,7 +10,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.9.1"
+#define LANG_VERSION "0.9.2"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf
@@ -317,7 +317,7 @@ typedef enum {
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
   B_IS_LOADING, B_ERROR_OF, B_RELOAD, // of: computed price = await getPrice(size)
-  B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
+  B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_CAMERA, B_CHOOSE_PHOTO, B_RECORD, B_SOUND_PLAY, B_SOUND_STOP, B_BUZZ, B_PLACE, B_UNLOCK, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_TOAST, B_CELEBRATE, B_COPY, B_SHARE, B_PRINT_PAGE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART // a screen part. op: its number in screen_parts
@@ -467,6 +467,7 @@ struct Fn {
   bool is_window;  // window Main() { }. `is_view` is then true too
   bool is_screen;  // screen Main() { }, for a phone. `is_window` is then true too
   unsigned char side; // SIDE_APP, SIDE_SERVER or both: who uses it. Only when a program has both, see sides.h
+  bool is_remote;  // a `server fn`, in the app: it has no code here, and asks the server
   Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
   bool is_server;  // server fn: the browser can call it
   bool is_local;   // inside a page or view. `captures` are extra inputs
@@ -662,7 +663,8 @@ extern const ScreenPart screen_parts[];
 enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
 bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
 bool is_window_part(const char *name);
-#define WINDOW_PARTS (phone_words ? "A screen can have: column, row, text, heading, button, input, textarea, checkbox, switch, select, list, item, card, icon, tabs, image and divider." : "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu.")
+void keep_sound(Node *n); // sound.play("done.mp3"): the file goes into the program
+#define WINDOW_PARTS (phone_words ? "A screen can have: column, row, text, heading, button, input, textarea, checkbox, switch, select, list, item, card, stat, icon, tabs, image, avatar, badge, alert, choice, chips, radio, slider, stepper, rating, tags, like, slideTo, progress, ring, counter, chart, spark, heat, steps, qr, bubble, grid, shelf, sheet, accordion, refresh, loading, done, ticker, shimmer, tour and divider." : "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu.")
 extern const char *main_folder;            // with a slash at the end, or empty
 bool file_exists(const char *path); // in main.c
 bool is_only_in_windows(const char *name); // list and divider. No website can use them
@@ -694,6 +696,8 @@ typedef struct {
   const char *method, *path;
   int special; // RouteKind
   bool no_index; // uses noIndex(), so it is not in the sitemap
+  bool is_fixed; // static page "/about" () allow public { }, see static_check.h
+  int renew;     // its `every "10 minutes"` in seconds, or 0
   Loc loc, path_loc;
   Fn *fn; // also has the inputs
   int limit, limit_seconds; // 0: no limit
@@ -797,7 +801,9 @@ typedef struct {
   Loc app_zone_loc;
   const char *app_color; // the main color of a phone app
   Loc app_color_loc;
-  const char *app_title, *app_version, *app_icon, *app_maker; // fixed texts, for apps with windows. NULL: not given
+  const char *app_server; // app.server("https://myshop.com"): where a phone app finds its server
+  Loc app_server_loc;
+  const char *app_title, *app_version, *app_icon, *app_maker, *app_id; // fixed texts, for apps with windows. NULL: not given
   Loc app_window_loc, app_icon_loc, single_page_loc; // the first: the first line that is only for windows
   Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
   int shared_count, shared_cap;
@@ -845,6 +851,7 @@ extern Class reply_class; // what `http.get` gives
 extern Class pdf_class;   // what `Pdf("title")` makes
 extern Class database_class, status_class; // Database(...), and what its `status` gives
 extern Class visit_class; // what `visit` gives in a test
+extern Class place_class; // what phone.place() gives
 extern Class run_class;   // what `program.run` gives
 extern Class json_class;  // what `json.read` gives
 extern Class picture_class; // what `image.read` gives
@@ -923,6 +930,8 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
 extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit;
+extern bool uses_calls; // a screen calls a `server fn`
+extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)

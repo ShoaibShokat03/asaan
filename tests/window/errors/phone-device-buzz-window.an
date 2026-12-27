@@ -1,0 +1,2 @@
+// expect: `phone.buzz` is only for phone apps
+window Main() { button("A", onClick: () => phone.buzz()) }

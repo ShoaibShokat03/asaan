@@ -1,5 +1,6 @@
 // Turns tokens into a program tree.
 #include <ctype.h>
+#include <stdio.h>
 #include "packages.h"
 #include <string.h>
 
@@ -2047,11 +2048,14 @@ static Route *parse_special(void) {
   return r;
 }
 
+static bool is_static_page(void) { return is_word(peek(), "static") && is_word(peek_after(), "page"); }
+
 // api GET "/notes/{id}" (id: int): Note fails allow public { }
 // page "/" (search: string = "") allow public { }
 static Route *parse_route(void) {
   Route *r = mem(sizeof *r);
   Fn *fn = r->fn = mem(sizeof *fn);
+  if (is_word(peek(), "static")) next(), r->is_fixed = true;
   Token *word = next();
   r->loc = fn->loc = word->loc;
   r->method = "GET";
@@ -2067,6 +2071,7 @@ static Route *parse_route(void) {
     if (!r->method) fatal_at(t->loc, "Use GET, POST, PUT, PATCH or DELETE, like: api GET \"/notes\" (): [Note] allow public { }", "Expected a method, but found %s", describe(t));
   }
   r->path_loc = peek()->loc;
+  if (r->is_fixed && is(T_INT)) fatal_at(peek()->loc, "Remove `static`.", "`page %s` is for a visit that went wrong, so it cannot be static", peek()->text);
   if (fn->is_page && is(T_INT)) { // page 404 (): what people see when something is wrong
     Token *t = next();
     static const char *const known[] = {"400", "403", "404", "500"};
@@ -2083,6 +2088,7 @@ static Route *parse_route(void) {
   fn->fails = take_word("fails") || fn->is_page;
   if (fn->is_api && is(':')) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes after the result type");
   parse_allow(fn);
+  if (r->is_fixed && fn->needs_user) fatal_at(fn->allow_loc, "Write: allow public. Or remove `static`.", "Everybody gets the same static page, so it cannot be only for some people");
   parse_route_options(r);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes before `allow`");
   in_screen = fn->is_page;
@@ -2125,7 +2131,7 @@ static Fn *parse_view(void) {
   *fn = (Fn){.name = name->text, .loc = name->loc, .result = &type_nothing, .is_view = true, .is_window = window, .is_screen = screen};
   if (!is('(')) expect_token('(', "`(`", example);
   parse_inputs(fn);
-  if (screen && is_word(peek(), "allow")) fatal_at(peek()->loc, "Leave it out for now: screen Main() { }", "`allow` does not work on a screen yet");
+  if (screen && is_word(peek(), "allow")) fatal_at(peek()->loc, "Write `allow user` at the `server fn` that gives the data. When nobody is signed in, `screen Login()` opens by itself.", "A screen has no `allow`, because the server decides who gets the data");
   if (!is('{')) fatal_at(peek()->loc, example, "Expected `{`, but found %s", describe(peek()));
   in_screen = true;
   fn->body = parse_block();
@@ -2359,7 +2365,7 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color."
+#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color and server."
 
 // app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
 static void parse_app_text(const Token *name, const char **place, const char *example) {
@@ -2383,6 +2389,37 @@ static void parse_app_text(const Token *name, const char **place, const char *ex
   if (*c || parts > 4) fatal_at(t->loc, help, "A version has 1 to 4 numbers with points between them");
 }
 
+// app.server("https://myshop.com"). Without https anyone on the way could read passwords, so that is only for the own network.
+static void check_app_server(Loc loc) {
+  const char *help = "Write it like: app.server(\"https://myshop.com\")", *all = program->app_server;
+  bool safe = !strncmp(all, "https://", 8), other = !strncmp(all, "http://", 7);
+  const char *host = all + (safe ? 8 : 7), *end = host;
+  if (!safe && !other) fatal_at(loc, help, "\"%s\" is not the address of a server", all);
+  while (isalnum((unsigned char)*end) || (*end && strchr(".-", *end))) end++;
+  const char *rest = end;
+  if (*rest == ':') for (rest++; isdigit((unsigned char)*rest); rest++) {}
+  if (end == host || end[-1] == '.' || (*end == ':' && (rest == end + 1 || rest > end + 6)) || (*rest && strcmp(rest, "/"))) fatal_at(loc, help, "\"%s\" is not the address of a server", all);
+  int a = -1, b = -1, c = -1, d = -1, used = 0;
+  bool numbers = sscanf(host, "%3d.%3d.%3d.%3d%n", &a, &b, &c, &d, &used) == 4 && host + used == end;
+  bool own = (end - host == 9 && !strncmp(host, "localhost", 9)) || (numbers && (a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31)));
+  if (!safe && !own) fatal_at(loc, "Write https:// before it. http:// is only for trying, with an address of your own network, like: app.server(\"http://192.168.1.5:8080\")", "The app and its server need a safe connection");
+  program->app_server = text_copy(all, (size_t)(rest - all));
+}
+
+// app.id("com.myshop.app"): two or more words with points between them. Android wants exactly this.
+static void check_app_id(Loc loc) {
+  const char *c = program->app_id;
+  int words = 0;
+  for (bool more = true; more; words++) {
+    if (!isalpha((unsigned char)*c)) { words = -100; break; }
+    while (isalnum((unsigned char)*c) || *c == '_') c++;
+    more = *c == '.';
+    c += more;
+  }
+  if (*c || words < 2 || strlen(program->app_id) > 150) fatal_at(loc, "Use letters, numbers and points. Best is the name of your website turned around, like: app.id(\"com.myshop.app\")", "\"%s\" cannot be the id of an app", program->app_id);
+  if (!strncmp(program->app_id, "com.example", 11)) fatal_at(loc, "Write your own name, like: app.id(\"com.myshop.app\")", "The Play Store takes no id that starts with com.example");
+}
+
 // One setting: the value after `app.port(` or `app.start(port:`. The name is that of the setting in .env.
 static void parse_app_setting(const Token *name) {
   static const struct { const char *name, *setting; char type; } all[] = {
@@ -2399,6 +2436,12 @@ static void parse_app_setting(const Token *name) {
   }
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
   if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
+  if (!strcmp(name->text, "id")) {
+    const Loc at = peek()->loc;
+    parse_app_text(name, &program->app_id, "com.myshop.app");
+    check_app_id(at);
+    return;
+  }
   if (!strcmp(name->text, "zone")) { // app.zone("+05:00")
     const Loc window = program->app_window_loc, at = peek()->loc;
     parse_app_text(name, &program->app_zone, "+05:00");
@@ -2407,6 +2450,13 @@ static void parse_app_setting(const Token *name) {
     bool number = strlen(z) == 6 && strchr("+-", *z) && isdigit((unsigned char)z[1]) && isdigit((unsigned char)z[2]) && z[3] == ':' && z[4] >= '0' && z[4] <= '5' && isdigit((unsigned char)z[5]) && atoi(z + 1) * 60 + atoi(z + 4) <= 840;
     if (!number && strcmp(z, "local") && strcmp(z, "utc")) fatal_at(at, "Write the difference to UTC, like: app.zone(\"+05:00\") for Pakistan. Also \"local\" (the clock of the computer or phone) and \"utc\".", "\"%s\" is not a time zone", z);
     return;
+  }
+  if (!strcmp(name->text, "server")) {
+    const Loc window = program->app_window_loc;
+    program->app_server_loc = peek()->loc;
+    parse_app_text(name, &program->app_server, "https://myshop.com");
+    program->app_window_loc = window; // the file has also a website
+    return check_app_server(program->app_server_loc);
   }
   if (!strcmp(name->text, "color")) return program->app_color_loc = peek()->loc, parse_app_text(name, &program->app_color, "#0a5c4c");
   if (!strcmp(name->text, "icon")) return program->app_icon_loc = peek()->loc, parse_app_text(name, &program->app_icon, "logo.png");
@@ -2726,7 +2776,7 @@ static void parse_file(void) {
     else if (is_word(t, "app") && after == '.' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == '(' && !has_own_app()) parse_app();
     else if ((is_word(t, "sitemap") && after == '{') || (is_word(t, "layout") && after == '(' && tokens[now + 2].kind == T_NAME && tokens[now + 3].kind == ':'))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
-    else if ((is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
+    else if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());

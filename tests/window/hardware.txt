@@ -1,0 +1,25 @@
+window Hardware
+see Sensor: steps
+click +
+click +
+see Said: Nothing, steps 2
+click Unlock
+message
+click &Yes
+window Hardware
+see Said: open, steps 2
+click Unlock
+message
+click &No
+window Hardware
+see Said: closed, steps 2
+click Where
+message
+click &Yes
+window Hardware
+see Said: 31.5204 74.3587 20, steps 2
+click Buzz
+click Share
+output Shared: Hello
+click Print
+output Printed: Bill 12

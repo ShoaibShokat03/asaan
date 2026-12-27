@@ -1,0 +1,64 @@
+window Notes
+count Notes=1
+window Tour: Save
+picture tour.bmp
+clickAt 5
+window Tour: City
+clickAt 5
+window Notes
+noWindow Tour: Save
+noWindow Tour: City
+see Sales
+see 1,250
+see +12%
+see −2.5%
+see Saved 0
+gone Hidden words
+gone A name
+gone Never
+picture main.bmp
+type City=l
+window Suggestions: Lahore, Lodhran, New Lahti
+picture words.bmp
+clickAt 50
+window Notes
+see City is Lodhran
+noWindow Suggestions: Lahore, Lodhran, New Lahti
+type City=x
+noWindow Suggestions: Lahore, Lodhran, New Lahti
+click Tap
+click Tap
+click Tap
+see 3
+click Save
+click Save
+click Save
+wait 700
+see Saved 1
+wait 600
+see Saved 1
+click Save
+see Saved 2
+click Load
+see Loaded
+click Load
+gone Loaded
+click More
+window All notes
+rows By day=5
+row By day=0:Today
+row By day=1:Milk
+row By day=3:Friday
+row By day=4:Tax
+picture groups.bmp
+tap By day=0
+see Chosen none
+tap By day=4
+see Chosen Tax
+click Add
+rows By day=6
+row By day=5:Shoes
+tap By day=3
+see Chosen Tax
+close
+ends 0

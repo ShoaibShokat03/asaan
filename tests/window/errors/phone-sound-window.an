@@ -1,0 +1,2 @@
+// expect: `sound.play` is only for phone apps
+window Main() { button("Play", onClick: () => sound.play("a.mp3")) }

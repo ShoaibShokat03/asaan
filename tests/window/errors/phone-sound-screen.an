@@ -1,0 +1,2 @@
+// expect: This would happen again each time the screen is shown
+screen Main() { sound.stop() }

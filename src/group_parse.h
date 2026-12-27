@@ -85,7 +85,7 @@ static void parse_group(void) {
     int after = peek_after()->kind;
     if (is(T_EOF)) fatal_at(start, "Add } where the group ends.", "This `{` has no matching `}`");
     if (is_word(t, "page") && after == T_INT) fatal_at(t->loc, "Put it outside the group.", "`page %s` is for the whole website", tokens[now + 1].text);
-    if ((is_word(t, "page") && (after == T_STRING || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING))) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
+    if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING))) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (is_word(t, "group") && after == T_STRING) parse_group();
     else fatal_at(t->loc, "Put it outside the group.", "A group can only have `page`, `api`, `socket` and other groups in it");

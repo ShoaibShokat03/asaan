@@ -28,6 +28,8 @@ static const char *const parts[][3] = {
   {"db", "update", "try await db.update<Note>(id, text: \"...\")"}, {"db", "delete", "try await db.delete<Note>(id)"}, {"db", "count", "try await db.count<Note>()"}, {"db", "sum", "try await db.sum<Order>(\"price\")"},
   {"db", "transaction", "try await db.transaction { ... }"}, {"db", "backup", "try await db.backup(\"backups/monday.db\")"}, {"db", "version", "try await db.version()"}, {"db", "status", "await db.status()"},
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},
+  {"sound", "play", "sound.play(\"done.mp3\")"}, {"sound", "stop", "sound.stop()"},
+  {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
   {"file", "append", "try await file.append(path, text)"}, {"file", "exists", "await file.exists(path)"},
   {"file", "list", "try await file.list(path)"}, {"file", "remove", "try await file.remove(path)"},
   {"file", "makeFolder", "try await file.makeFolder(path)"}, {"file", "readBytes", "try await file.readBytes(path)"}, {"file", "writeBytes", "try await file.writeBytes(path, bytes)"}, {"json", "text", "json.text(value)"},
@@ -519,7 +521,7 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Database"};
   const char *as;

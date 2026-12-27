@@ -132,6 +132,8 @@ typedef struct {
   bool needs_user;          // this and the next two are only for the documents, see docs.h
   const char *role;
   const an_type *result;
+  bool fixed; // static page, see static_page.h
+  int renew;  // the seconds of `every`, or 0
 } an_web_route;
 typedef struct { const an_web_route *routes; int count; } an_web_site;
 static an_web_site an_web_all;
@@ -187,6 +189,7 @@ struct an_web_call {
   an_str *hook_message;  // see webhook.h
   int64_t hook_until;
   bool hook_taken, hook_repeated;
+  struct an_kept_visit *keeping; // see static_page.h
   struct an_socket *socket; // see socket.h
 };
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
@@ -428,10 +431,17 @@ static void an_live_close(void) { an_put_c(&an_web_now->body, "<!--]-->"); }
 
 // A call to a `server fn`. Only our own JavaScript sends this header: a browser asks before another
 // website may send it, and the answer is always no. The value shows that the page is not an old one.
+// A phone app has no page, so it says "app" instead. A browser cannot say that from another website, and it always adds where
+// its page came from, so a call that has one of those is never from an app. See runtime/calls.h.
+static bool an_web_from_app(const an_web_call *c) {
+  an_view home, other;
+  return c->route->is_call && an_http_header(c->request, "x-an-home", &home) && an_view_is(home, "app") && !an_http_header(c->request, "origin", &other) && !an_http_header(c->request, "sec-fetch-site", &other);
+}
+
 static void an_web_check_call(an_web_call *c) {
   an_view home;
   if (!an_http_header(c->request, "x-an-home", &home)) an_web_refuse(c, 403, "This can only be used by the pages of this website");
-  else if (!an_view_same(home, an_view_of(an_web_site_look->home))) an_web_refuse(c, 409, "This page is old");
+  else if (!an_web_from_app(c) && !an_view_same(home, an_view_of(an_web_site_look->home))) an_web_refuse(c, 409, "This page is old");
   else if (!c->has_json) an_web_refuse(c, 400, "Send JSON");
 }
 
@@ -865,6 +875,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 
 #include "mcp.h"
 #include "docs.h"
+#include "static_page.h"
 
 // Runs in its own task, so other visitors go on while this one waits.
 static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
@@ -944,9 +955,19 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   if (c.route->is_stream && !c.status) an_web_hold(&c);
   an_browser_line = 0;
 
+  struct an_kept_visit kept;
+  kept.on = false;
+  if (c.route->fixed && !c.status && an_kept_start(&c, out, &kept)) {
+    an_web_log(&c, out->status, started);
+    an_web_free(&c);
+    if (!an_web_testing) an_check_owner(2 * out->headers.count);
+    return;
+  }
+
   if (!c.status && !c.hook_repeated) an_web_run(&c, c.route);
   bool worked = !an_failure && !c.status;
   int status = c.answer_status ? c.answer_status : 200;
+  bool sent = false; // a page without a mistake
   if (c.route->socket && an_stream_started(&c)) {} // it has said everything
   else if (c.route->is_stream && !c.go_to && an_stream_end(&c)) {}
   else if (an_failure) an_web_answer_failure(&c, out);
@@ -959,7 +980,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     const char *reason = NULL;
     if (c.live) an_json_close(&c.data, '}'), an_json_close(&c.data, '}'), c.data_text = an_json_done(&c.data, &reason), c.live = 0;
     if (reason) an_web_send_mistake(&c, out, 0, reason, (int64_t)strlen(reason));
-    else if (an_web_put_layout(&c)) an_web_send_page(&c, out, status);
+    else if (an_web_put_layout(&c)) an_web_send_page(&c, out, status), sent = true;
     else an_web_send_problem(&c, out, 500, "Something went wrong", 20);
   }
   else if (c.room) an_web_answer_live(&c);
@@ -969,6 +990,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     an_http_send(out, status, c.sent_type, an_str_view(c.sent));
   } else if (c.answer) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(c.answer));
   else out->status = c.answer_status ? c.answer_status : 204;
+  if (kept.on) an_kept_end(&c, out, &kept, sent);
   if (c.route->hook) an_webhook_close(&c, worked && out->status < 300);
   an_web_log(&c, out->status, started);
 
@@ -1034,6 +1056,11 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_cores_go(an_web_server);
   char shown[20] = "";
   if (!https || port != 443) snprintf(shown, sizeof shown, ":%ld", port);
+#ifdef _WIN32
+  const wchar_t *place = is_copy ? NULL : _wgetenv(L"ASAAN_SERVER_FILE"); // the screens of the same program wait for it
+  FILE *to = place && *place ? _wfopen(place, L"wb") : NULL;
+  if (to) fprintf(to, "%s://%s%s\n", https ? "https" : "http", *host && strcmp(host, "0.0.0.0") && !strchr(host, ':') ? host : "localhost", shown), fclose(to);
+#endif
   if (!is_copy) printf("Your website is ready: %s://localhost%s\n", https ? "https" : "http", shown);
   if (an_cores && !is_copy) printf("It uses %d cores.\n", an_cores->count);
   if (an_https.own && !is_copy) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");

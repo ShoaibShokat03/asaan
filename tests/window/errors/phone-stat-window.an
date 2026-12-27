@@ -1,0 +1,2 @@
+// expect: `stat` does not work in a window yet
+window Main() { stat("Sales", "12") }

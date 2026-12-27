@@ -1,0 +1,3 @@
+// expect: "shop" cannot be the id of an app
+app.id("shop")
+screen Main() { text("Hi") }

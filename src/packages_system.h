@@ -87,6 +87,8 @@ static bool open_winhttp(void) {
   return true;
 }
 
+static const char *download_part; // "Range: bytes=0-99" when only a part is wanted
+
 // Reads https://host/path, at most `most` bytes. The answer must be freed. Gives a problem, or NULL.
 static const char *download(const char *url, size_t most, unsigned char **data, size_t *len, int *status) {
   bool safe = !strncmp(url, "https://", 8);
@@ -103,7 +105,7 @@ static const char *download(const char *url, size_t most, unsigned char **data, 
   void *request = connection ? http_OpenRequest(connection, L"GET", wide(path), NULL, NULL, NULL, safe ? 0x00800000 : 0) : NULL;
   if (request) http_SetTimeouts(request, 15000, 15000, 30000, 30000);
   // A server that answers with another https address is followed. From https to http is never followed.
-  bool ok = request && http_SetOption(request, 63, &off, sizeof off) && http_SendRequest(request, NULL, 0, NULL, 0, 0, 0) && http_ReceiveResponse(request, NULL) &&
+  bool ok = request && http_SetOption(request, 63, &off, sizeof off) && http_SendRequest(request, download_part ? wide(download_part) : NULL, (DWORD)-1, NULL, 0, 0, 0) && http_ReceiveResponse(request, NULL) &&
             http_QueryHeaders(request, 19 | 0x20000000, NULL, &number, &size, NULL);
   *status = (int)number;
   DWORD promised = 0;

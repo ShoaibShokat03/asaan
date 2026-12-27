@@ -395,6 +395,7 @@ static bool an_keep_rows(an_data_sql *s, const an_query *q, an_db_rows *rows, in
   static const an_type text_type = {.kind = AN_TEXT, .name = "string", .size = sizeof(an_str *)};
   an_database *base = an_data_base(s);
   an_bytes b = {0};
+  if (an_data_seen) an_data_seen(base, q); // also when the rows are in the cache
   int64_t state = 1 + __atomic_load_n(&an_data_versions[AN_DATA_TABLES], __ATOMIC_SEQ_CST);
   for (int i = 0; s->tables && s->tables[i]; i++) state += __atomic_load_n(&an_data_versions[an_data_place(base, s->tables[i], strlen(s->tables[i]))], __ATOMIC_SEQ_CST);
   an_grow_add(&b, "\1db", 3); // no key of cache.get starts like this

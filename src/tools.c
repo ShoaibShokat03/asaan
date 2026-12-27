@@ -83,6 +83,7 @@ bool replace_file(const char *path, const Buf *text) {
 }
 
 #include "packages_install.h"
+#include "android_install.h"
 
 static int format_files(int count, char **paths, bool only_check) {
   int result = 0;
@@ -149,6 +150,7 @@ static int check_json(const char *path) {
 bool run_tool(int argc, char **argv, int *code) {
   const char *command = argv[1];
   if (!strcmp(command, "new") && (argc == 3 || argc == 4)) *code = new_project(argv[2], argc == 4 ? argv[3] : "website");
+  else if (!strcmp(command, "install") && argc >= 3 && !strcmp(argv[2], "android") && (argc == 3 || (argc == 4 && !strcmp(argv[3], "--agree")))) *code = install_android(argc == 4);
   else if (argc == 3 ? !strcmp(command, "add") || !strcmp(command, "remove") || !strcmp(command, "update") : argc == 2 && (!strcmp(command, "install") || !strcmp(command, "update") || !strcmp(command, "packages")))
     *code = package_command(command, argc == 3 ? argv[2] : NULL);
   else if (!strcmp(command, "dev") && argc == 3 && strcmp(argv[2], "--https")) *code = dev(argv[2], false);

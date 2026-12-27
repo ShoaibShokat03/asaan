@@ -1,0 +1,2 @@
+// expect: `printPage` is not used correctly
+screen Main() { button("A", onClick: () => printPage("Bill")) }

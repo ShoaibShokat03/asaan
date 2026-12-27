@@ -7,6 +7,11 @@
 #include <string.h>
 #include <time.h>
 
+// These are in main.c. No broken program finds a file here.
+const char *main_folder = "";
+bool file_exists(const char *path) { (void)path; return false; }
+int read_start(const char *path, unsigned char *b, int most) { (void)path, (void)b, (void)most; return -1; }
+
 static uint64_t state;
 static char changed[200000];
 static int n;

@@ -2049,6 +2049,7 @@ static void make_tag(Node *n) {
 static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->args[0].name && n->args[0].value->kind == N_MAP; }
 
 #include "unsafe_check.h"
+#include "place_check.h"
 #include "window_check.h"
 
 static Type *check_call(Node *n) {
@@ -2108,7 +2109,7 @@ static Type *check_call(Node *n) {
     if (fn->is_async) takes_time(n, fn->name);
     check_inputs(n, fn);
     if (fn->needs_user && !in_event()) give_user(n, fn);
-    if (fn->is_server && in_event()) can_fail(n, text_format("`%s` asks the server, so it", fn->name));
+    if (fn->is_remote || (fn->is_server && in_event())) can_fail(n, text_format("`%s` asks the server, so it", fn->name));
     else if (fn->fails) can_fail(n, text_format("`%s`", fn->name));
     return fn->result;
   }
@@ -2150,7 +2151,7 @@ static Type *check_call(Node *n) {
   }
   bool is_server = find_server_call(NULL, n->name) != NULL;
   Var *var = find_var(n->name);
-  if (is_server && is_in(false) && !(var && (!strcmp(n->name, "setLanguage") || !strcmp(n->name, "sentAll")))) return check_server(n, NULL);
+  if (is_server && (is_in(false) || (current && !in_event() && !var && !strcmp(n->name, "remake"))) && !(var && (!strcmp(n->name, "setLanguage") || !strcmp(n->name, "sentAll")))) return check_server(n, NULL);
   if (var) {
     Node *name = new_node(N_NAME, (Loc){n->loc.pos, (int)strlen(n->name)});
     name->name = n->name;
@@ -2386,7 +2387,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2738,7 +2739,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &place_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -3200,6 +3201,8 @@ static Type *check_take(Node *n, Type *t);
 
 static Type *check_member(Node *n, Type *want) {
   if (program->window_count && n->kind == N_METHOD && opens_window(n)) return open_window(n);
+  if (is_device(n, "sound")) return check_sound(n);
+  if (is_device(n, "phone")) return check_phone(n);
   Node *a = n->a;
   Fn *job = a->kind == N_NAME && !find_var(a->name) ? find_fn_to_use(a->name) : NULL;
   if (job && job->queue) return check_queue(n, job);
@@ -4065,7 +4068,7 @@ static void check_block(Node *block) {
 }
 
 static void check_fn(Fn *fn) {
-  if (fn->library) { // C code: there is nothing to check
+  if (fn->library || fn->is_remote) { // C code, or code of the server: there is nothing to check
     for (int i = 0; i < fn->input_count; i++) { // never seen by other code, so any name is fine
       Input *in = &fn->inputs[i];
       in->var = mem(sizeof *in->var);
@@ -4413,6 +4416,18 @@ static void check_hook(const Fn *fn) {
   else if (!has_error(t)) can_come_from_json(t, in->loc);
 }
 
+// A `server fn` that a screen calls: its inputs go to the server, and its result comes back.
+static void check_remote(Fn *fn) {
+  here = file_of(fn->loc.pos);
+  for (int i = 0; i <= fn->input_count; i++) {
+    Type *t = i == fn->input_count ? fn->result : fn->inputs[i].type;
+    Loc loc = i == fn->input_count ? fn->loc : fn->inputs[i].loc;
+    const Type *bad = has_error(t) ? NULL : not_for_json(t);
+    if (bad) error_at(loc, json_help(bad, "A `server fn` can use values, lists, maps, classes and enums."), "`%s` cannot be sent between the app and the server", bad->name);
+    else if (i == fn->input_count && t->kind != TY_NOTHING && !has_error(t)) can_come_from_json(t, loc);
+  }
+}
+
 static void check_route(Route *r) {
   Fn *fn = r->fn;
   here = file_of(r->loc.pos);
@@ -4490,6 +4505,7 @@ static void check_type_names(void) {
   start_pdf_class();
   start_run_class();
   start_visit_class();
+  start_place_class();
   start_database_classes();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
   for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
@@ -4537,6 +4553,8 @@ static void check_type_names(void) {
   for (int i = 0; i < p->generic_fn_count; i++) check_params(p->generic_fns[i]->params, p->generic_fns[i]->param_count);
   for (int i = 0; i < p->generic_class_count; i++) check_params(p->generic_classes[i]->params, p->generic_classes[i]->param_count);
 }
+
+#include "static_check.h"
 
 void check(Program *p, Mode mode) {
   program = program_now = p;
@@ -4595,6 +4613,7 @@ void check(Program *p, Mode mode) {
   check_tables();
   check_jobs();
   check_routes();
+  for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->is_remote) check_remote(p->fns[i]);
   check_offline();
   check_install();
   check_copies();
@@ -4610,6 +4629,7 @@ void check(Program *p, Mode mode) {
   check_copies();
   if (p->timed_count && !p->route_count) error_at(p->timed[0]->loc, "Add a page, like: page \"/\" () allow public { }", "`every` needs a website, because other programs end after their last line");
   share_captures();
+  check_static_pages();
   warn_translations();
 
   finish_styles();

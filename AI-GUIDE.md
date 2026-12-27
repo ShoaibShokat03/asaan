@@ -1,7 +1,7 @@
 # Asaan for AI tools
 
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
-Asaan is a typed language for websites. Files end in `.an`. Version 0.9.1.
+Asaan is a typed language for websites. Files end in `.an`. Version 0.9.2.
 
 ## Rules that are different from JavaScript and PHP
 
@@ -107,6 +107,7 @@ api POST "/add" (title: string) fails allow public {
 - Every `page` and `api` needs `allow public`, `allow user` or `allow role("admin")`. With the last two, `user` is the signed-in `User`.
 - Logins: a class `User` with a table and `secret passwordHash: string`, then `auth.hash`, `auth.check`, `auth.signIn`, `auth.signOut`.
 - Apps and programs: `return try await auth.token(email, password, days: 30)`, then `api GET "/me" (): User allow token { return user }`.
+- `static page "/prices" () allow public { }` is made once and kept until a table that it read changes. With the time in it: `allow public every "10 minutes"`. `remake("/prices")` makes it again. Nothing of one visitor in it: no `user`, cookies or forms.
 - One rule for many: `group "/admin" allow role("admin") { page "/orders" () { } }`. No `allow` inside.
 - WebSocket: `socket "/chat" (message: string) allow user { open { send("Hi") } message { sendAll(message) } close { } }`.
 - Rooms: more inputs come once, from the address: `socket "/chat" (message: string, room: string) allow user { open { join(room) } message { sendTo(room, message) } }`. Also `leave`, `sendToOthers(room, x)`, `sendToUser(id, x)`, `online(room): [int]`, `onlineCount(room)`, `isOnline(id)`, `closeUser(id)`, `reconnected()`. Outside a socket, with more than one: `socket: "/chat"`.
@@ -167,7 +168,7 @@ page "/" () allow public {
 
 ## Phone apps
 
-New, not in the setup of 0.9.1, and still being built: a phone in a window on Windows (`asaan run`). `asaan build file.an --android` makes an .apk, also with tables `on phone`. Safe areas, the keyboard, light and dark, loading and "Try again" work by themselves. No iPhone app yet. `screen` can stand beside `page`, `api` and `server fn` in one file. A screen cannot call a `server fn` or read a server table yet.
+New since 0.9.2: a phone in a window on Windows (`asaan run`). `asaan install android` gets the tools for real Android apps, once. `asaan build aab file.an` makes the file for the Play Store: it needs `app.id("com.myshop.app")`, and a key made once with `asaan key`. `asaan build apk file.an` makes an .apk, also with tables `on phone`. Safe areas, the keyboard, light and dark, loading and "Try again" work by themselves. No iPhone app yet. `screen` can stand beside `page`, `api` and `server fn` in one file. A screen calls a `server fn` with `try await` (it can always fail), and cannot read a server table itself.
 
 ```js
 class Note {
@@ -190,6 +191,12 @@ screen Show(note: Note) {
 ```
 
 - Only on a phone: `switch(label: "News", bind: news)`, `card("Title") { }`, `icon("star")`, `item("Ali", text: "Lahore", icon: "user", onClick: open)` (or `image:`), `icon:` on `button` and `tab`, and in `list`: `text: (x) => ...`, `icon: (x) => "user"`, `empty: "Nothing yet"`.
+- Also only on a phone: `title("Notes", large: true)`, `stat("Sales", "1,250", change: 12)` (percent), `list(items, group: (x) => x.day)` (sort first), `input(..., suggest: ["Lahore", "Multan"])`, `shimmer { item("Name") }` for grey shapes while loading, `image(..., moves: "photo-{id}")` with the same name in two screens, `tour([["Save", "Press it to save"]])` shown once. A button whose `async` onClick runs shows that by itself and ignores more taps.
+- More parts only on a phone. With `bind`: `slider(label:, min:, max:, step:, bind:)`, `stepper(...)` the same, `rating(label:, max:, bind:)` (int); `choice` and `radio(label:, options:, bind:)` (string); `chips(label:, options:, bind:)`, `tags(label:, bind:)` ([string]); `like(label:, bind:)` (bool); `input` with `type: "date"` (2026-12-31), `"time"` (09:30), `"search"`. To look at: `ring(70, label:, max:)`, `progress(40, label:, max:)`, `counter(12, label:)`, `chart(names, values, label:, kind: "bar"|"line")`, `spark(values, label:)`, `heat(values, label:)`, `steps(names, at: 1)`, `badge` and `alert("Saved", kind: "info"|"good"|"warning"|"bad")`, `done("Sent")`, `loading("One moment")`, `ticker("Sale")`, `avatar("Sara Khan", image:)`, `avatars(names)`, `bubble("Hello", mine: true)`, `qr("https://...", label:)`. Places: `grid(columns: 2) { }`, `shelf { }`, `accordion("Title", open: true) { }`, `sheet("Title", bind: open) { }`. Actions: `slideTo("Slide to pay", onClick: pay)`, `refresh(reload)`, `list(items, onSwipe: (x) => ...)`, `button("Add", floating: true, onClick: add)`.
+- Only in events of a phone app: `toast("Saved")` shows a short text, `celebrate()` lets colored paper fall.
+- Server: `app.server("https://myshop.com")` is needed for a real phone (http only in the own network). `load notes = try await myNotes()`. With `allow user`, `screen Login()` opens by itself when nobody is signed in; it calls a `server fn` with `auth.signIn(user)` and then `close()`. No `allow` on a screen. `err.kind`: `"network"`, `"signedOut"`, `"notAllowed"`, `"badInput"`, `"public"`, `"server"`.
+- Camera and sound, only in events of a phone app: `let photo = await camera()`, `await choosePhoto()`, `await record()` give the name of a new file, or `null`. Show it with `image(photo, label: "...")`. Send it to a `server fn` as text: `(try await file.readBytes(photo)).toBase64()`, with `app.start(maxBodyMb: 10)`; there `try await image.from(try base64.toBytes(text))`. `sound.play("done.mp3")` (mp3 or wav beside the program, or a recording), `sound.stop()`.
+- The rest of the phone, only in events: `copy(text)`, `share(text)`, `printPage("Bill", text: "...")`, `phone.buzz()`, `let place = await phone.place()` (`null`, or `latitude`, `longitude` and `within` in meters), `if await phone.unlock("Open your notes") { }` (bool; not a login). Directly in a screen: `sensor("steps", bind: walked)` puts an int into a `state`; kinds: `steps`, `shake`, `light`, `near` (0 or 1), `tilt`, `turn`, `compass`; -1 when the phone does not have it.
 - Notifications, only in events: `notify("Tea is ready", text: "...")`, `remind("Drink water", at: time.tomorrow.clock(9), every: "day", name: "water")`, `cancelReminder("water")`. `every`: hour, day, week, month or year. No push from a server yet.
 - `tabs` directly in a screen are at the bottom. Look: `app.icon("logo.png")`, `app.color("#0a5c4c")`.
 - Parts: the ones of a Windows app, and `divider()`. No `size`, `menu`, `table` and `key`.

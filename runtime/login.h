@@ -178,7 +178,7 @@ static void *an_login_need(an_web_call *c, const char *role, int line) {
   }
   const an_str *has = role ? *(an_str *const *)an_login_field(user, an_login_users.role) : NULL;
   if (role && (has->len != (int64_t)strlen(role) || memcmp(has->data, role, (size_t)has->len))) an_web_refuse(c, 403, "Your account cannot use this");
-  else if ((c->route->socket || an_web_reads_body(c)) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
+  else if ((c->route->socket || an_web_reads_body(c)) && !an_web_from_app(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
   else return user;
   an_drop(user);
   return NULL;

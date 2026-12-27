@@ -294,7 +294,9 @@ static void an_data_slow(const an_query *q, int64_t us) {
 #endif
 
 // Runs one command on a free connection. `rows` and `changed` may be NULL.
+static void (*an_data_seen)(const an_database *b, const an_query *q); // set by static_page.h
 static bool an_data_command(an_database *b, const an_query *q, an_db_rows *rows, int64_t max_rows, int64_t *changed, an_db_error *e) {
+  if (an_data_seen) an_data_seen(b, q);
   bool writes = an_data_writes(q);
   if (writes && !an_data_may_change(b, e)) return false;
   an_data_seat *seat = an_data_take(b, writes);

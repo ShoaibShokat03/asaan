@@ -1,6 +1,9 @@
 // The part of an Asaan app that shows real Android views. The program itself is in libapp.so, see window_android.h.
 package asaan.app;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
@@ -20,11 +23,16 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -61,8 +69,8 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListPopupWindow;
 import android.widget.ListView;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -96,8 +104,15 @@ public class Main extends Activity {
     screen.post(() -> {
       char kind = all.charAt(0);
       if (kind == 'I') learn(rest);
+      else if (kind == 'H') Server.call(Later.app, rest);
+      else if (kind == 'D') Phone.ask(rest);
+      else if (kind == 'P') Phone.play(rest.substring(1));
+      else if (kind == 'G') Phone.told(rest.split("\u001f", -1));
       else if (kind == 'N' || kind == 'R' || kind == 'C') Later.told(kind, rest.split("\u001f", -1));
-      else if (kind == 'S') {
+      else if (kind == 'T') android.widget.Toast.makeText(Later.app, rest.substring(1), android.widget.Toast.LENGTH_SHORT).show();
+      else if (kind == 'F') {
+        if (now != null && moving()) now.addContentView(new More.Paper(now), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      } else if (kind == 'S') {
         last = rest;
         if (now != null) now.show(rest);
       } else if (kind == 'Q') {
@@ -244,6 +259,7 @@ public class Main extends Activity {
   int paper() { return dark ? 0xFF101413 : 0xFFFFFFFF; }
   int quiet() { return dark ? 0xFF1B2220 : 0xFFF4F6F5; }
   int lines() { return dark ? 0xFF2C3532 : 0xFFDFE5E3; }
+  int good() { return dark ? 0xFF8FDCAE : 0xFF1A6B3C; }
   int bad() { return dark ? 0xFFFFB3AA : 0xFF8F1D14; }
   int tint() { return mix(main(), paper(), 0.14f); }
   int touch() { return ink() & 0xFFFFFF | 0x1F000000; }
@@ -255,6 +271,8 @@ public class Main extends Activity {
   }
 
   static int on(int face) { return Color.luminance(face) > 0.179 ? face == 0xFF6FDCC0 ? 0xFF06231C : 0xFF14191A : 0xFFFFFFFF; }
+
+  static boolean moving() { return ValueAnimator.areAnimatorsEnabled(); } // false: the person wants less movement
 
   static Typeface medium() { return Typeface.create("sans-serif-medium", Typeface.NORMAL); }
 
@@ -334,11 +352,25 @@ public class Main extends Activity {
   }
 
   @Override public void onRequestPermissionsResult(int code, String[] names, int[] answers) {
-    if (answers.length > 0) Later.answered(answers[0] == PackageManager.PERMISSION_GRANTED);
+    boolean yes = answers.length > 0 && answers[0] == PackageManager.PERMISSION_GRANTED;
+    if (code == Phone.STEPS) Sense.allowed(yes);
+    else if (code == Phone.RECORD || code == Phone.PLACE) Phone.allowed(yes);
+    else if (answers.length > 0) Later.answered(yes);
+  }
+
+  @Override protected void onActivityResult(int code, int result, Intent data) { Phone.result(code, result, data); }
+
+  @Override protected void onStop() {
+    super.onStop();
+    Phone.quiet(); // no sound when the person is in another app
   }
 
   @Override protected void onDestroy() {
-    if (now == this) now = null;
+    if (now == this) {
+      Phone.closed();
+      now = null;
+    }
+    for (More.Sheet s : sheets) s.close();
     super.onDestroy();
   }
 
@@ -348,14 +380,26 @@ public class Main extends Activity {
   }
 
   @Override public void onBackPressed() {
+    if (tour != null) {
+      tour.end();
+      return;
+    }
+    View at = getCurrentFocus();
+    if (at != null && at.getParent() instanceof Words && ((Words)at.getParent()).hide()) return;
     if (canGoBack) tap(0);
     else moveTaskToBack(true); // the app stays as it is
   }
+
+  void arrow() { back.setImageDrawable(icon(getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? "arrow" : "back", 24, ink())); }
 
   // The bar with the title and the way back, and below it the place for the screens.
   void build() {
     screens.clear();
     views.clear();
+    for (More.Sheet s : sheets) s.close();
+    sheets.clear();
+    refresh = null;
+    tour = null; // it comes again for the new parts
     all = new LinearLayout(this);
     all.setOrientation(LinearLayout.VERTICAL);
     all.setBackgroundColor(paper());
@@ -363,7 +407,7 @@ public class Main extends Activity {
     bar.setGravity(Gravity.CENTER_VERTICAL);
     back = new ImageView(this);
     back.setScaleType(ImageView.ScaleType.CENTER);
-    back.setImageDrawable(icon(getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? "arrow" : "back", 24, ink()));
+    arrow();
     back.setBackground(new RippleDrawable(ColorStateList.valueOf(touch()), null, null));
     back.setContentDescription("Back");
     back.setOnClickListener(v -> tap(0));
@@ -421,6 +465,7 @@ public class Main extends Activity {
 
   int under; // the height of the lowest bar, while no keyboard is open
 
+  boolean typing; // the keyboard is open
   void safe(WindowInsets i) {
     int left, top, right, bottom, keys = 0, buttons;
     if (Build.VERSION.SDK_INT >= 30) {
@@ -438,6 +483,7 @@ public class Main extends Activity {
       bottom = i.getSystemWindowInsetBottom();
       buttons = bottom; // also right for the keyboard
     }
+    typing = Build.VERSION.SDK_INT >= 30 ? keys > 0 : bottom > i.getStableInsetBottom() + dp(100);
     int free = Math.max(keys, buttons);
     boolean tabs = keys == 0 && barWanted;
     this.bottom.setVisibility(tabs ? View.VISIBLE : View.GONE); // no tabs above the keyboard
@@ -451,7 +497,12 @@ public class Main extends Activity {
   void edges(ScrollView s) {
     int wide = all.getWidth() - all.getPaddingLeft() - all.getPaddingRight(), side = Math.max(dp(16), (wide - dp(640)) / 2);
     View inside = s.getChildAt(0);
-    if (inside.getPaddingLeft() != side || inside.getPaddingBottom() != dp(16) + under) inside.setPadding(side, dp(16), side, dp(16) + under);
+    int below = dp(s.getTag() == Boolean.TRUE ? 88 : 16) + under; // a floating button covers nothing at the end
+    if (inside.getPaddingLeft() != side || inside.getPaddingBottom() != below) inside.setPadding(side, dp(16), side, below);
+    for (Pill p : floats) {
+      p.setTranslationY(-under);
+      p.setVisibility(typing ? View.GONE : View.VISIBLE); // it would cover the field
+    }
   }
 
   void hideKeyboard() {
@@ -467,6 +518,10 @@ public class Main extends Activity {
   int at;
   HashMap<Integer, View> old;
   HashSet<Integer> used, coming; // coming: all parts of this message
+  More refresh; // refresh(...) of the screen that can be seen
+  final ArrayList<More.Sheet> sheets = new ArrayList<>(); // those that are open
+  ArrayList<More.Sheet> sheetsNow = new ArrayList<>();
+  ArrayList<Pill> floats = new ArrayList<>(), floatsNow = new ArrayList<>(); // button(floating: true)
 
   static int number(String[] f, int i) { return Integer.parseInt(f[i]); }
 
@@ -474,7 +529,9 @@ public class Main extends Activity {
     parts = message.split("\u001e", -1);
     boolean want = phoneIsDark(getResources().getConfiguration());
     String name = "";
+    String[] steps = null;
     int id = 0;
+    large = false;
     boolean other = false;
     HashSet<Integer> open = new HashSet<>();
     ArrayList<String> own = new ArrayList<>();
@@ -484,7 +541,11 @@ public class Main extends Activity {
       switch (p.charAt(0)) {
         case 'O': id = number(f, 1); canGoBack = number(f, 2) > 1; break;
         case 'K': open.add(number(f, 1)); break;
-        case 'H': name = f[2]; break;
+        case 'H':
+          name = f[2];
+          large = f[1].equals("1");
+          break;
+        case 'U': steps = f; break;
         case 'Y':
           other = light != number(f, 1);
           light = number(f, 1);
@@ -501,19 +562,22 @@ public class Main extends Activity {
     title.setText(name);
     title.setPadding(dp(canGoBack ? 0 : 16), 0, dp(16), 0);
     back.setVisibility(canGoBack ? View.VISIBLE : View.GONE);
+    if (back.getDrawable() == null) arrow(); // the icons came after the bar was made
     ScrollView view = screens.get(id);
     if (view == null) {
-      view = new ScrollView(this);
+      view = new More.Pull(this);
       view.setFillViewport(true);
       view.setDefaultFocusHighlightEnabled(false); // with a keyboard, Android makes the whole screen grey otherwise
       LinearLayout inside = box(false);
       view.addView(inside);
       edges(view);
+      view.setOnScrollChangeListener((v, x, y, x2, y2) -> smallTitle());
       screens.put(id, view);
       views.put(id, new HashMap<>());
     }
     screens.keySet().retainAll(open);
     views.keySet().retainAll(open);
+    if (large) own.add(0, "T\u001f" + BIG + "\u001f1\u001f0\u001f-1\u001f-1\u001f" + name);
     parts = own.toArray(new String[0]);
     at = 0;
     old = views.get(id);
@@ -522,15 +586,43 @@ public class Main extends Activity {
     for (String p : parts) if (p.charAt(0) != 'E' && p.charAt(0) != 'J') coming.add(number(p.split("\u001f", 3), 1));
     top = view;
     barTabs = null;
+    refresh = null;
+    sheetsNow.clear();
+    floatsNow = new ArrayList<>();
     fill((LinearLayout)view.getChildAt(0), 3, false);
     showBar();
     old.keySet().retainAll(used);
+    for (More.Sheet s : sheets) if (!sheetsNow.contains(s)) s.close();
+    sheets.clear();
+    sheets.addAll(sheetsNow);
+    big = large ? (Big)old.get(BIG) : null;
+    smallTitle();
     if (place.getChildAt(0) != view) { // each screen keeps how far it was scrolled
       hideKeyboard(); // it was for a field of the other screen
+      ArrayList<Photo> before = new ArrayList<>();
+      ArrayList<RectF> from = new ArrayList<>();
+      if (place.getChildCount() > 0 && moving()) movers(place.getChildAt(0), before);
+      for (Photo p : before) from.add(where(p));
       place.removeAllViews();
       place.addView(view);
       setTitle(name);
+      if (!before.isEmpty()) fly(view, before, from);
     }
+    if (!floatsNow.equals(floats) || place.getChildCount() != floatsNow.size() + 1) {
+      while (place.getChildCount() > 1) place.removeViewAt(1);
+      floats = floatsNow;
+      for (Pill p : floats) {
+        if (p.getParent() != null) ((ViewGroup)p.getParent()).removeView(p);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(56), Gravity.BOTTOM | Gravity.END);
+        l.setMarginEnd(dp(16));
+        l.bottomMargin = dp(16) + dp(64) * (place.getChildCount() - 1);
+        place.addView(p, l);
+      }
+      view.setTag(!floats.isEmpty());
+      edges(view);
+    }
+    if (steps != null) startTour(steps, id);
+    else if (tour != null) tour.leave();
   }
 
   LinearLayout box(boolean row) {
@@ -574,6 +666,38 @@ public class Main extends Activity {
         }
         v = b;
         fill(b, number(f, 2), false);
+      } else if (kind == 'g') {
+        if (number(f, 2) == 0) {
+          More.Shelf s = fresh ? new More.Shelf(this) : (More.Shelf)v;
+          v = s;
+          fill(s.inside, 3, true);
+        } else {
+          More.Cells c = fresh ? new More.Cells(this) : (More.Cells)v;
+          c.columns = number(f, 2);
+          v = c;
+          fill(c, 0, false);
+        }
+      } else if (kind == 'e') {
+        More.Sheet s = fresh ? new More.Sheet(this) : (More.Sheet)v;
+        s.setId(id);
+        sheetsNow.add(s);
+        v = s;
+        fill(s.inside, 3, false);
+        s.show(f[2]);
+      } else if (kind == 'a') {
+        More.Opens o = fresh ? new More.Opens(this) : (More.Opens)v;
+        o.show(f[3], f[2].equals("1"));
+        v = o;
+        fill(o.inside, 3, false);
+      } else if (kind == 'w') {
+        More m = fresh ? new More(this) : (More)v;
+        m.setId(id);
+        m.show(f);
+        v = m;
+      } else if (kind == 's') {
+        Grey b = fresh ? new Grey(this) : (Grey)v;
+        v = b;
+        fill(b, 3, false);
       } else if (kind == 'Q') {
         LinearLayout b = fresh ? box(false) : (LinearLayout)v;
         ArrayList<String[]> outer = tabs, own = tabs = new ArrayList<>();
@@ -600,6 +724,7 @@ public class Main extends Activity {
       } else if (kind == 'M') {
         Photo m = fresh ? new Photo(this) : (Photo)v;
         width = number(f, 2);
+        m.moves = f[5];
         m.show(f[4], f[3]);
         v = m;
       } else if (kind == 'N') {
@@ -611,42 +736,56 @@ public class Main extends Activity {
         LinearLayout b = fresh ? box(false) : (LinearLayout)v;
         b.removeAllViews();
         b.setGravity(Gravity.CENTER_HORIZONTAL);
-        b.setPadding(0, dp(120), 0, 0);
+        b.setPadding(0, dp(f[2].equals("1") ? 120 : 0), 0, 0);
         if (f[2].equals("1")) {
           b.addView(plain("This could not open", 18, ink(), true));
           TextView why = plain(f[3], 15, soft(), false);
           why.setPadding(0, dp(8), 0, dp(20));
           b.addView(why);
-          Button again = pill();
+          Pill again = pill();
           dress(again, 1, false, -1, -1, "");
           again.setText("Try again");
           again.setOnClickListener(x -> tap(-1));
           b.addView(again, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         } else {
-          ProgressBar p = new ProgressBar(this);
-          p.setIndeterminateTintList(ColorStateList.valueOf(main()));
-          p.setContentDescription("Loading");
-          b.addView(p, dp(40), dp(40));
+          Grey g = new Grey(this);
+          TextView first = plain("Loading here", 24, ink(), true);
+          first.setGravity(Gravity.START);
+          first.setPadding(0, 0, 0, dp(12));
+          g.addView(first);
+          for (int i = 0; i < 6; i++) {
+            Entry e = new Entry(this);
+            e.show(i % 2 == 0 ? "One moment please" : "One moment", i % 3 == 0 ? "It is loading now" : "It is loading, please wait", "check", "", false);
+            g.addView(e);
+          }
+          b.addView(g, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         v = b;
       } else if (kind == 'T') {
-        TextView t = fresh ? new TextView(this) : (TextView)v;
+        TextView t = fresh ? id == BIG ? new Big(this) : new TextView(this) : (TextView)v;
         int level = number(f, 2), color = number(f, 4), behind = number(f, 5);
         width = number(f, 3);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, level == 0 ? 16 : level == 1 ? 28 : level == 2 ? 22 : 17);
-        if (level > 0) t.setTypeface(medium());
-        t.setAccessibilityHeading(level > 0);
-        t.setTextColor(color < 0 ? ink() : color | 0xFF000000);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, level == 0 ? 16 : level == 1 ? 28 : level == 2 ? 22 : level < 7 ? 17 : 13); // 7 to 9: see stat
+        if (level > 0 && level != 7) t.setTypeface(medium());
+        t.setAccessibilityHeading(level > 0 && level < 7);
+        t.setTextColor(color < 0 ? level == 7 ? soft() : level == 8 ? good() : level == 9 ? bad() : ink() : color | 0xFF000000);
         if (behind >= 0) t.setBackgroundColor(behind | 0xFF000000);
         words(t, f[6]);
         v = t;
       } else if (kind == 'B') {
-        Button b = fresh ? pill() : (Button)v;
+        Pill b = fresh ? pill() : (Pill)v;
         if (fresh) b.setOnClickListener(x -> tap(id));
         width = number(f, 4);
-        dress(b, number(f, 2), f[3].equals("1"), number(f, 5), number(f, 6), f[8]);
-        words(b, f[7]);
+        dress(b, number(f, 2), f[3].equals("1"), number(f, 5), number(f, 6), f[9]);
+        words(b, f[8]);
+        b.work(f[7].equals("1"));
         v = b;
+        if (f[10].equals("1")) { // it stays over the parts, at the bottom
+          floatsNow.add(b);
+          if (fresh) old.put(id, v);
+          v.setId(id);
+          continue;
+        }
       } else if (kind == 'I' || kind == 'A') {
         Words w = fresh ? new Words(this, kind == 'A') : (Words)v;
         width = number(f, 3);
@@ -700,8 +839,428 @@ public class Main extends Activity {
     return t;
   }
 
-  Button pill() {
-    Button b = new Button(this, null, 0);
+  // A button. While its function waits, a ring turns in it.
+  static class Pill extends Button {
+    boolean works, shows;
+    Ring ring;
+    final Runnable start = () -> {
+      shows = works;
+      if (!shows) return;
+      ring = new Ring(((Main)getContext()).dp(20), getCurrentTextColor());
+      ring.setCallback(this);
+      setContentDescription(getText() + ", one moment");
+      invalidate();
+    };
+    Pill(Main app) { super(app, null, 0); }
+
+    void work(boolean now) {
+      if (now == works) return;
+      works = now;
+      if (now) postDelayed(start, 150); // what is ready at once does not flicker
+      else {
+        removeCallbacks(start);
+        if (shows) setContentDescription(null);
+        shows = false;
+        ring = null;
+        invalidate();
+      }
+    }
+
+    @Override protected boolean verifyDrawable(Drawable d) { return d == ring || super.verifyDrawable(d); }
+
+    @Override protected void onDraw(Canvas c) { // the button keeps its size
+      if (!shows) {
+        super.onDraw(c);
+        return;
+      }
+      c.save();
+      c.translate(getScrollX() + (getWidth() - ring.size) / 2f, getScrollY() + (getHeight() - ring.size) / 2f);
+      ring.setBounds(0, 0, ring.size, ring.size);
+      ring.draw(c);
+      c.restore();
+      if (moving()) postInvalidateOnAnimation();
+    }
+  }
+
+  static class Ring extends Drawable {
+    final int size;
+    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    Ring(int size, int color) {
+      this.size = size;
+      paint.setColor(color);
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(size / 9f);
+      paint.setStrokeCap(Paint.Cap.ROUND);
+    }
+    public void draw(Canvas c) {
+      float edge = size / 8f, turn = moving() ? SystemClock.uptimeMillis() % 900 * 0.4f : 0;
+      c.drawArc(edge, edge, size - edge, size - edge, turn - 90, 270, false, paint);
+    }
+    public void setAlpha(int a) { paint.setAlpha(a); }
+    public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
+    public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+  }
+
+  // The parts inside as grey shapes, with a quiet light that goes over them.
+  static class Grey extends LinearLayout {
+    final Main app;
+    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Matrix place = new Matrix();
+    LinearGradient light;
+
+    Grey(Main app) {
+      super(app);
+      this.app = app;
+      setOrientation(VERTICAL);
+      setWillNotDraw(false);
+      setContentDescription("Loading");
+      setFocusable(true);
+      setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+      paint.setColor(app.dark ? 0xFF242C2A : 0xFFE9EDEC);
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) { return true; }
+    @Override public void addChildrenForAccessibility(ArrayList<View> to) {}
+
+    @Override protected void dispatchDraw(Canvas c) {
+      if (moving() && getWidth() > 0) {
+        int wide = app.dp(180), base = paint.getColor(), over = app.dark ? 0xFF303A37 : 0xFFF5F7F6;
+        if (light == null) light = new LinearGradient(0, 0, wide, 0, new int[]{base, over, base}, null, Shader.TileMode.CLAMP);
+        place.setTranslate(SystemClock.uptimeMillis() % 1500 / 1100f * (getWidth() + wide) - wide, 0);
+        light.setLocalMatrix(place);
+        paint.setShader(light);
+        postInvalidateOnAnimation();
+      } else paint.setShader(null);
+      shapes(c, this, 0, 0);
+    }
+
+    void shapes(Canvas c, ViewGroup of, int left, int top) {
+      for (int i = 0; i < of.getChildCount(); i++) {
+        View v = of.getChildAt(i);
+        int x = left + v.getLeft() - of.getScrollX(), y = top + v.getTop() - of.getScrollY(), w = v.getWidth(), h = v.getHeight(), round = app.dp(8);
+        if (v.getVisibility() != VISIBLE || w == 0 || h == 0) continue;
+        if (v instanceof ViewGroup && !(v instanceof ListView)) {
+          if (v.getBackground() instanceof GradientDrawable) { // the thin line of a card
+            c.save();
+            c.translate(x, y);
+            v.getBackground().setBounds(0, 0, w, h);
+            v.getBackground().draw(c);
+            c.restore();
+          }
+          shapes(c, (ViewGroup)v, x, y);
+          continue;
+        }
+        if (v instanceof Pill) round = h / 2;
+        else if (v instanceof TextView && !(v instanceof EditText) && !(v instanceof Button)) { // one bar for each line
+          android.text.Layout l = ((TextView)v).getLayout();
+          for (int k = 0; l != null && k < l.getLineCount(); k++) {
+            float size = ((TextView)v).getTextSize() * 0.72f, middle = y + v.getPaddingTop() + (l.getLineTop(k) + l.getLineBottom(k)) / 2f, start = x + v.getPaddingLeft() + l.getLineLeft(k);
+            c.drawRoundRect(start, middle - size / 2, start + Math.max(app.dp(24), l.getLineWidth(k)), middle + size / 2, app.dp(5), app.dp(5), paint);
+          }
+          continue;
+        } else if (v instanceof ImageView && w == h) round = h / 2;
+        c.drawRoundRect(x, y, x + w, y + h, round, round, paint);
+      }
+    }
+  }
+
+  // ---------- A large title ----------
+  // It stands above the parts. When it is scrolled away, the small one comes into the bar.
+
+  static final int BIG = -5;
+  boolean large, small = true;
+  Big big;
+
+  static class Big extends TextView {
+    float part = 1; // of its height. A list that fills the screen scrolls by itself, so the title gets smaller above it
+    int whole;
+    ValueAnimator way;
+    Big(Main app) { super(app); }
+    @Override protected void onMeasure(int w, int h) {
+      super.onMeasure(w, h);
+      whole = getMeasuredHeight();
+      setMeasuredDimension(getMeasuredWidth(), Math.round(whole * part));
+    }
+    void fold(boolean away) {
+      float to = away ? 0 : 1;
+      if (way != null) way.cancel();
+      way = ValueAnimator.ofFloat(part, to).setDuration(160);
+      way.addUpdateListener(a -> {
+        part = (float)a.getAnimatedValue();
+        setAlpha(part);
+        requestLayout();
+      });
+      way.start();
+    }
+  }
+
+  void smallTitle() {
+    boolean want = !large || big == null || folded(big) || top.getScrollY() > big.getBottom() - dp(10) && big.getHeight() > 0;
+    if (want == small) return;
+    small = want;
+    title.setImportantForAccessibility(want ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    title.animate().alpha(want ? 1 : 0).setDuration(large ? 150 : 0).start();
+  }
+
+  static boolean folded(Big b) { return b.way != null && b.getTag() == Boolean.TRUE; }
+
+  void listMoved(Rows r) {
+    if (big == null || !r.fills || !(r.getParent() instanceof View) || big.getParent() != r.getParent() || r.list.getChildCount() == 0) return;
+    View one = r.list.getChildAt(0);
+    int over = r.list.getFirstVisiblePosition() > 0 ? 9999 : r.list.getPaddingTop() - one.getTop();
+    boolean away = folded(big);
+    if (!away && over > dp(24) && (long)r.count * one.getHeight() > r.list.getHeight() + 2L * big.whole || away && over <= 0) {
+      big.setTag(away ? null : Boolean.TRUE);
+      big.fold(!away);
+      smallTitle();
+    }
+  }
+
+  // ---------- A picture that grows into the next screen ----------
+
+  void movers(View v, ArrayList<Photo> to) {
+    if (v instanceof Photo && !((Photo)v).moves.isEmpty() && ((Photo)v).shown != null && v.isShown()) to.add((Photo)v);
+    if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup)v).getChildCount(); i++) movers(((ViewGroup)v).getChildAt(i), to);
+  }
+
+  RectF where(View v) {
+    int[] a = new int[2], b = new int[2];
+    v.getLocationInWindow(a);
+    place.getLocationInWindow(b);
+    return new RectF(a[0] - b[0], a[1] - b[1], a[0] - b[0] + v.getWidth(), a[1] - b[1] + v.getHeight());
+  }
+
+  void fly(View to, ArrayList<Photo> before, ArrayList<RectF> from) {
+    to.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+      public boolean onPreDraw() {
+        to.getViewTreeObserver().removeOnPreDrawListener(this);
+        ArrayList<Photo> after = new ArrayList<>();
+        movers(to, after);
+        for (Photo p : after)
+          for (int i = 0; i < before.size(); i++) {
+            if (!before.get(i).moves.equals(p.moves)) continue;
+            Fly f = new Fly(p.shown, from.get(i), where(p), dp(16));
+            f.setBounds(0, 0, place.getWidth(), place.getHeight());
+            place.getOverlay().add(f);
+            p.setAlpha(0f); // a picture also has one with whole numbers, up to 255
+            ValueAnimator way = ValueAnimator.ofFloat(0, 1).setDuration(280);
+            way.setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0, 0, 1));
+            way.addUpdateListener(a -> {
+              f.part = (float)a.getAnimatedValue();
+              f.invalidateSelf();
+            });
+            way.addListener(new AnimatorListenerAdapter() {
+              @Override public void onAnimationEnd(Animator a) {
+                p.setAlpha(1f);
+                place.getOverlay().remove(f);
+              }
+            });
+            way.start();
+            break;
+          }
+        return true;
+      }
+    });
+  }
+
+  static class Fly extends Drawable {
+    final Bitmap picture;
+    final RectF from, to, now = new RectF();
+    final Path edge = new Path();
+    final Rect piece = new Rect();
+    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    final int round;
+    float part;
+    Fly(Bitmap picture, RectF from, RectF to, int round) {
+      this.picture = picture;
+      this.from = from;
+      this.to = to;
+      this.round = round;
+    }
+    public void draw(Canvas c) {
+      now.set(from.left + (to.left - from.left) * part, from.top + (to.top - from.top) * part, from.right + (to.right - from.right) * part, from.bottom + (to.bottom - from.bottom) * part);
+      if (now.width() < 1 || now.height() < 1) return;
+      float w = picture.getWidth(), h = picture.getHeight(), size = Math.min(w / now.width(), h / now.height()), cutW = now.width() * size, cutH = now.height() * size;
+      piece.set(Math.round((w - cutW) / 2), Math.round((h - cutH) / 2), Math.round((w + cutW) / 2), Math.round((h + cutH) / 2));
+      edge.rewind();
+      edge.addRoundRect(now, round, round, Path.Direction.CW);
+      c.save();
+      c.clipPath(edge);
+      c.drawBitmap(picture, piece, now, paint);
+      c.restore();
+    }
+    public void setAlpha(int a) { paint.setAlpha(a); }
+    public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
+    public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+  }
+
+  // ---------- The tour ----------
+  // Shown once on each phone. A step whose title is the text of a part gets a frame around that part.
+
+  Tour tour;
+
+  void startTour(String[] f, int id) {
+    String key = "tour " + Arrays.toString(Arrays.copyOfRange(f, 2, f.length)).hashCode();
+    if (tour != null && (tour.id != id || !tour.key.equals(key))) tour.leave();
+    if (tour != null || getSharedPreferences("asaan", MODE_PRIVATE).getBoolean(key, false)) return;
+    hideKeyboard();
+    tour = new Tour(this, f, id, key);
+    addContentView(tour, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    all.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    final Tour mine = tour;
+    screen.post(() -> { if (tour == mine) mine.step(0); });
+  }
+
+  View partWith(View v, String words) {
+    if (!v.isShown() || v == title && !small) return null;
+    if (v instanceof TextView && words.contentEquals(((TextView)v).getText()) || words.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v.getParent() instanceof Field ? (View)v.getParent() : v;
+    if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup)v).getChildCount(); i++) {
+      View found = partWith(((ViewGroup)v).getChildAt(i), words);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  static class Tour extends FrameLayout {
+    final Main app;
+    final String[] f;
+    final String key;
+    final int id;
+    final LinearLayout card;
+    final TextView name, text, count;
+    final Pill skip, next;
+    final Paint grey = new Paint(), line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path path = new Path();
+    final RectF hole = new RectF();
+    View part;
+    int at;
+
+    Tour(Main app, String[] f, int id, String key) {
+      super(app);
+      this.app = app;
+      this.f = f;
+      this.id = id;
+      this.key = key;
+      setWillNotDraw(false);
+      setClickable(true); // nothing below it can be touched
+      grey.setColor(0xA6000000);
+      line.setColor(app.main());
+      line.setStyle(Paint.Style.STROKE);
+      line.setStrokeWidth(app.dp(2));
+      card = app.box(false);
+      card.setBackground(app.round(app.paper(), 16));
+      card.setPadding(app.dp(20), app.dp(18), app.dp(20), app.dp(14));
+      name = app.plain("", 18, app.ink(), true);
+      text = app.plain("", 15, app.soft(), false);
+      count = app.plain("", 13, app.soft(), false);
+      name.setGravity(Gravity.START);
+      text.setGravity(Gravity.START);
+      text.setPadding(0, app.dp(6), 0, app.dp(12));
+      name.setAccessibilityHeading(true);
+      card.addView(name);
+      card.addView(text);
+      LinearLayout row = app.box(true);
+      count.setGravity(Gravity.START);
+      row.addView(count, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+      skip = app.pill();
+      skip.setText("Skip");
+      app.dress(skip, 3, false, -1, -1, "");
+      skip.setOnClickListener(v -> end());
+      row.addView(skip);
+      next = app.pill();
+      app.dress(next, 1, false, -1, -1, "");
+      next.setOnClickListener(v -> { if (at + 1 < steps()) step(at + 1); else end(); });
+      row.addView(next);
+      card.addView(row, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      card.setVisibility(INVISIBLE);
+      addView(card, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+    }
+
+    int steps() { return (f.length - 2) / 2; }
+
+    void step(int to) {
+      at = to;
+      name.setText(f[2 + at * 2]);
+      text.setText(f[3 + at * 2]);
+      text.setVisibility(text.length() == 0 ? GONE : VISIBLE);
+      count.setText(steps() > 1 ? at + 1 + " of " + steps() : "");
+      boolean last = at + 1 == steps();
+      skip.setVisibility(last ? GONE : VISIBLE);
+      next.setText(last ? "Done" : "Next");
+      part = f[2 + at * 2].isEmpty() ? null : app.partWith(app.all, f[2 + at * 2]);
+      if (part != null) part.requestRectangleOnScreen(new Rect(0, 0, part.getWidth(), part.getHeight()), true);
+      app.screen.post(this::find);
+      name.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+    }
+
+    // The place of the part. It can move, for example when the phone is turned.
+    RectF place() {
+      RectF r = new RectF();
+      if (part == null || !part.isShown()) return r;
+      int[] a = new int[2], b = new int[2];
+      part.getLocationInWindow(a);
+      getLocationInWindow(b);
+      r.set(a[0] - b[0], a[1] - b[1], a[0] - b[0] + part.getWidth(), a[1] - b[1] + part.getHeight());
+      r.inset(-app.dp(6), -app.dp(6));
+      return r;
+    }
+
+    final ViewTreeObserver.OnPreDrawListener watch = this::look;
+    boolean look() {
+      if (card.getVisibility() == VISIBLE && !place().equals(hole)) find();
+      return true;
+    }
+    @Override protected void onAttachedToWindow() {
+      super.onAttachedToWindow();
+      getViewTreeObserver().addOnPreDrawListener(watch);
+    }
+    @Override protected void onDetachedFromWindow() {
+      getViewTreeObserver().removeOnPreDrawListener(watch);
+      super.onDetachedFromWindow();
+    }
+
+    void find() {
+      hole.set(place());
+      boolean below = hole.isEmpty() || hole.centerY() < getHeight() / 2f;
+      LayoutParams p = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, below ? Gravity.BOTTOM : Gravity.TOP);
+      int side = Math.max(app.dp(16), (getWidth() - app.dp(520)) / 2);
+      p.setMargins(app.all.getPaddingLeft() + side, app.all.getPaddingTop() + app.dp(16), app.all.getPaddingRight() + side, app.all.getPaddingBottom() + app.under + app.dp(16));
+      card.setLayoutParams(p);
+      card.setVisibility(VISIBLE);
+      invalidate();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int w2, int h2) {
+      super.onSizeChanged(w, h, w2, h2);
+      if (w2 != 0) app.screen.postDelayed(() -> { // the parts have their new places now
+        if (part != null) part.requestRectangleOnScreen(new Rect(0, 0, part.getWidth(), part.getHeight()), true);
+        find();
+      }, 60);
+    }
+
+    @Override protected void onDraw(Canvas c) {
+      path.rewind();
+      path.setFillType(Path.FillType.EVEN_ODD);
+      path.addRect(0, 0, getWidth(), getHeight(), Path.Direction.CW);
+      if (!hole.isEmpty()) path.addRoundRect(hole, app.dp(14), app.dp(14), Path.Direction.CW);
+      c.drawPath(path, grey);
+      if (!hole.isEmpty()) c.drawRoundRect(hole, app.dp(14), app.dp(14), line);
+    }
+
+    void leave() {
+      if (getParent() != null) ((ViewGroup)getParent()).removeView(this);
+      app.all.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+      if (app.tour == this) app.tour = null;
+    }
+
+    void end() {
+      app.getSharedPreferences("asaan", MODE_PRIVATE).edit().putBoolean(key, true).apply();
+      leave();
+    }
+  }
+
+  Pill pill() {
+    Pill b = new Pill(this);
     b.setGravity(Gravity.CENTER);
     b.setClickable(true);
     b.setFocusable(true);
@@ -763,10 +1322,20 @@ public class Main extends Activity {
   static final ExecutorService reader = Executors.newFixedThreadPool(2);
 
   interface Got { void got(Bitmap b); }
+  interface First { void got(Bitmap b, int width, int height); } // a very small one, and the size of the real one
 
   InputStream open(String name) throws IOException { return name.startsWith("#") ? getAssets().open(name.substring(1)) : new FileInputStream(name.startsWith("/") ? name : getFilesDir() + "/" + name); }
 
-  void picture(String name, int most, Got then) {
+  void picture(String name, int most, Got then) { picture(name, most, null, then); }
+
+  static Bitmap turned(Bitmap b, int turn) {
+    if (b == null || turn == 0) return b;
+    Matrix m = new Matrix();
+    m.postRotate(turn);
+    return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+  }
+
+  void picture(String name, int most, First first, Got then) {
     String key = name.startsWith("#") ? name + " " + most : name + " " + most + " " + new File(name.startsWith("/") ? name : getFilesDir() + "/" + name).lastModified();
     Bitmap kept = pictures.get(key);
     if (kept != null) {
@@ -782,17 +1351,21 @@ public class Main extends Activity {
         o.inSampleSize = 1;
         while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= most) o.inSampleSize *= 2;
         o.inJustDecodeBounds = false;
-        try (InputStream in = open(name)) { b = BitmapFactory.decodeStream(in, null, o); }
         int turn = 0;
         try (InputStream in = open(name)) {
           int way = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
           turn = way == 3 ? 180 : way == 6 ? 90 : way == 8 ? 270 : 0;
         } catch (Exception e) { }
-        if (b != null && turn != 0) {
-          Matrix m = new Matrix();
-          m.postRotate(turn);
-          b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+        int own = o.inSampleSize, w = o.outWidth / own, h = o.outHeight / own;
+        if (first != null && w * h > 200000) { // a large one takes a moment
+          while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= 24) o.inSampleSize *= 2;
+          Bitmap little;
+          try (InputStream in = open(name)) { little = turned(BitmapFactory.decodeStream(in, null, o), turn); }
+          boolean lies = turn % 180 != 0;
+          if (little != null) screen.post(() -> first.got(little, lies ? h : w, lies ? w : h));
+          o.inSampleSize = own;
         }
+        try (InputStream in = open(name)) { b = turned(BitmapFactory.decodeStream(in, null, o), turn); }
       } catch (IOException | RuntimeException | OutOfMemoryError e) { }
       final Bitmap done = b;
       if (done != null) pictures.put(key, done);
@@ -802,7 +1375,8 @@ public class Main extends Activity {
 
   static class Photo extends ImageView {
     final Main app;
-    String now;
+    String now, moves = "";
+    Bitmap shown;
     Photo(Main app) {
       super(app);
       this.app = app;
@@ -812,13 +1386,41 @@ public class Main extends Activity {
       setClipToOutline(true);
       setMinimumHeight(app.dp(48));
     }
+    Bitmap blurry;
+    final Paint over = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    @Override protected void onDraw(Canvas c) {
+      super.onDraw(c);
+      if (blurry != null && shown != null) c.drawBitmap(blurry, null, new Rect(0, 0, getWidth(), getHeight()), over);
+    }
+
     void show(String name, String label) {
       setContentDescription(label);
       setImportantForAccessibility(label.isEmpty() ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_YES);
       if (name.equals(now)) return;
       now = name;
+      shown = blurry = null;
       if (name.isEmpty()) setImageDrawable(null);
-      else app.picture(name, app.getResources().getDisplayMetrics().widthPixels, b -> { if (name.equals(now)) setImageBitmap(b); });
+      else app.picture(name, app.getResources().getDisplayMetrics().widthPixels, (b, w, h) -> { // first a blurry one
+        if (name.equals(now)) setImageDrawable(new BitmapDrawable(app.getResources(), b) {
+          @Override public int getIntrinsicWidth() { return w; }
+          @Override public int getIntrinsicHeight() { return h; }
+        });
+        if (name.equals(now)) blurry = b;
+      }, b -> {
+        if (!name.equals(now)) return;
+        shown = b;
+        setImageBitmap(b);
+        if (b == null || blurry == null || !moving()) blurry = null;
+        if (blurry == null) return;
+        ValueAnimator way = ValueAnimator.ofInt(255, 0).setDuration(250); // the blurry one goes away over the sharp one
+        way.addUpdateListener(a -> {
+          over.setAlpha((int)a.getAnimatedValue());
+          if (over.getAlpha() == 0) blurry = null;
+          invalidate();
+        });
+        way.start();
+      });
     }
   }
 
@@ -955,11 +1557,19 @@ public class Main extends Activity {
     if (kind == 'D') {
       high = row ? ViewGroup.LayoutParams.MATCH_PARENT : Math.max(1, dp(1));
       if (row) wide = Math.max(1, dp(1));
+    } else if (kind == 'e') { // it is over the screen
+      high = wide = 0;
+      before = 0;
     } else if (width > 0) wide = dp(width * 4);
-    else if (row && (kind == 'C' || kind == 'F' || kind == 'N' || kind == 'Q' || kind == 'W' || kind == 'I' || kind == 'A' || kind == 'P' || kind == 'L' || kind == 'T' && ((TextView)v).getPaint().measureText(((TextView)v).getText().toString()) > dp(160))) { // a long text leaves space for the others
+    else if (row && (kind == 'C' || kind == 'F' || kind == 's' || kind == 'N' || kind == 'Q' || kind == 'W' || kind == 'I' || kind == 'A' || kind == 'P' || kind == 'L' || kind == 'g' || kind == 'a' || kind == 'w' && ((More)v).wide() || kind == 'T' && ((TextView)v).getPaint().measureText(((TextView)v).getText().toString()) > dp(160))) { // a long text leaves space for the others
       wide = 0;
       share = 1;
     }
+    if (share > 0 && v.getParent() != null && v.getParent().getParent() instanceof More.Shelf) {
+      wide = dp(240);
+      share = 0;
+    }
+    if (kind == 'F' && row) high = ViewGroup.LayoutParams.MATCH_PARENT; // cards beside each other are equally high
     if (kind == 'L' && !row && ((Rows)v).fills) { // the space that is left on the screen
       high = 0;
       share = 1;
@@ -1009,6 +1619,77 @@ public class Main extends Activity {
   static class Words extends Field {
     final EditText field;
     String type = "";
+    ListPopupWindow words; // that go with what was written
+    String[] offered = {};
+
+    final BaseAdapter adapter = new BaseAdapter() {
+      public int getCount() { return offered.length; }
+      public Object getItem(int i) { return offered[i]; }
+      public long getItemId(int i) { return i; }
+      public View getView(int i, View old, ViewGroup parent) {
+        TextView t = old != null ? (TextView)old : app.plain("", 16, app.ink(), false);
+        t.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        t.setMinHeight(app.dp(48));
+        t.setPadding(app.dp(14), app.dp(8), app.dp(14), app.dp(8));
+        t.setText(offered[i]);
+        return t;
+      }
+    };
+
+    // The choice of Android itself. The text is as in a page: 2026-12-31 and 09:30
+    void ask() {
+      Calendar c = Calendar.getInstance();
+      String[] had = field.getText().toString().split("[-:]");
+      try {
+        if (type.equals("date") && had.length == 3) c.set(Integer.parseInt(had[0]), Integer.parseInt(had[1]) - 1, Integer.parseInt(had[2]));
+        else if (type.equals("time") && had.length >= 2) {
+          c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(had[0]));
+          c.set(Calendar.MINUTE, Integer.parseInt(had[1]));
+        }
+      } catch (NumberFormatException e) { }
+      if (type.equals("date")) new android.app.DatePickerDialog(app, (v, y, m, d) -> field.setText(String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", y, m + 1, d)), c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+      else new android.app.TimePickerDialog(app, (v, h, m) -> field.setText(String.format(java.util.Locale.ROOT, "%02d:%02d", h, m)), c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(app)).show();
+    }
+
+    boolean hide() {
+      if (words == null || !words.isShowing()) return false;
+      words.dismiss();
+      return true;
+    }
+
+    void offer(String[] now) {
+      if (now.length == 0 || !field.hasFocus() || !isAttachedToWindow()) {
+        hide();
+        return;
+      }
+      if (words != null && words.isShowing() && Arrays.equals(now, offered)) return;
+      offered = now;
+      if (words == null) {
+        words = new ListPopupWindow(app, null, 0, 0); // without the shadow of Android
+        words.setAnchorView(field);
+        words.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NEEDED);
+        words.setBackgroundDrawable(frame(false));
+        words.setVerticalOffset(app.dp(4));
+        words.setOnItemClickListener((l, v, i, x) -> {
+          field.setText(offered[i]);
+          field.setSelection(field.length());
+          words.dismiss();
+        });
+      }
+      words.setAdapter(adapter);
+      words.setHeight(Math.min(now.length, 4) * app.dp(48) + app.dp(2));
+      words.show();
+      ListView l = words.getListView();
+      if (l == null) return;
+      l.setDivider(null);
+      l.setSelector(new RippleDrawable(ColorStateList.valueOf(app.touch()), null, new ColorDrawable(-1)));
+      l.setClipToOutline(true);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+      hide();
+      super.onDetachedFromWindow();
+    }
 
     Words(Main app, boolean lines) {
       super(app);
@@ -1034,7 +1715,7 @@ public class Main extends Activity {
       addView(field, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    void show(String[] f) { // id, disabled, width, turn, rows, label, type, hint, text
+    void show(String[] f) { // id, disabled, width, turn, rows, label, type, hint, text, suggestions...
       if (!f[7].equals(type)) {
         type = f[7];
         int as = InputType.TYPE_CLASS_TEXT;
@@ -1044,6 +1725,16 @@ public class Main extends Activity {
         else if (type.equals("tel")) as = InputType.TYPE_CLASS_PHONE;
         else if (type.equals("number")) as = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED | InputType.TYPE_NUMBER_FLAG_DECIMAL;
         field.setInputType(as);
+        boolean ask = type.equals("date") || type.equals("time");
+        if (ask) {
+          field.setInputType(InputType.TYPE_NULL);
+          field.setFocusable(false);
+          field.setOnClickListener(v -> ask());
+        }
+        Drawable sign = app.icon(type.equals("date") ? "calendar" : type.equals("time") ? "clock" : type.equals("search") ? "search" : "", 20, app.soft());
+        field.setCompoundDrawablePadding(app.dp(10));
+        field.setCompoundDrawablesRelativeWithIntrinsicBounds(ask ? null : sign, null, ask ? sign : null, null);
+        if (type.equals("search")) field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         field.setTypeface(Typeface.DEFAULT); // a password has other letters otherwise
       }
       if (f[0].charAt(0) == 'A') field.setLines(number(f, 5));
@@ -1053,6 +1744,7 @@ public class Main extends Activity {
       field.setHint(f[8]);
       field.setEnabled(f[2].equals("0"));
       field.setAlpha(f[2].equals("0") ? 1 : 0.5f);
+      if (number(f, 4) == turn) offer(Arrays.copyOfRange(f, 10, f.length));
       if (number(f, 4) != turn || f[9].contentEquals(field.getText())) return;
       quiet = true;
       field.setText(f[9]);
@@ -1202,6 +1894,64 @@ public class Main extends Activity {
     public int getOpacity() { return PixelFormat.TRANSLUCENT; }
   }
 
+  // A row of a list, with the title of its group above it when a new group starts.
+  static class Line extends LinearLayout {
+    final TextView group;
+    final Entry entry;
+    Line(Main app) {
+      super(app);
+      setOrientation(VERTICAL);
+      group = groupTitle(app);
+      group.setClickable(true); // it opens nothing
+      group.setAccessibilityHeading(true);
+      entry = new Entry(app);
+      addView(group, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      addView(entry, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+  }
+
+  static TextView groupTitle(Main app) {
+    TextView t = app.plain("", 13, app.soft(), true);
+    t.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    t.setBackgroundColor(app.quiet());
+    t.setPadding(app.dp(14), app.dp(8), app.dp(14), app.dp(8));
+    t.setSingleLine();
+    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    return t;
+  }
+
+  // The title of the first group stays at the top, and the next one pushes it away.
+  static class Groups extends ListView {
+    final Rows of;
+    final TextView top;
+    Groups(Main app, Rows of) {
+      super(app);
+      this.of = of;
+      top = groupTitle(app);
+    }
+    @Override protected void dispatchDraw(Canvas c) {
+      super.dispatchDraw(c);
+      if ((of.looks & 4) == 0 || getChildCount() == 0) return;
+      int wide = getWidth() - getPaddingLeft() - getPaddingRight(), y = getPaddingTop();
+      if (getChildAt(0).getTop() >= y) return; // it stands there itself
+      words(top, of.groupOf(getFirstVisiblePosition()));
+      top.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);
+      top.setLayoutDirection(getLayoutDirection());
+      top.layout(0, 0, wide, top.getMeasuredHeight());
+      for (int i = 1; i < getChildCount(); i++) {
+        View v = getChildAt(i);
+        if (!(v instanceof Line) || ((Line)v).group.getVisibility() != VISIBLE) continue;
+        y = Math.min(y, v.getTop() - top.getHeight());
+        break;
+      }
+      c.save();
+      c.clipRect(getPaddingLeft(), getPaddingTop(), getWidth() - getPaddingRight(), getHeight());
+      c.translate(getPaddingLeft(), y);
+      top.draw(c);
+      c.restore();
+    }
+  }
+
   // The program sends only the rows around those that can be seen, so a list can be very long.
   static class Rows extends Field {
     final ListView list;
@@ -1216,21 +1966,154 @@ public class Main extends Activity {
       public Object getItem(int i) { return null; }
       public long getItemId(int i) { return i; }
       public View getView(int i, View old, ViewGroup parent) {
-        Entry t = old == null ? new Entry(app) : (Entry)old;
+        Line l = old == null ? new Line(app) : (Line)old;
+        Entry t = l.entry;
+        l.animate().cancel();
+        l.setAlpha(1);
+        l.setTranslationX(0);
+        l.setTranslationY(0);
         int k = (i - from) * each;
-        boolean here = i >= from && k + each <= rows.length;
-        t.show(here ? rows[k] : "", here && (looks & 1) != 0 ? rows[k + 1] : "", here && (looks & 2) != 0 ? rows[k + each - 1] : "", "", false);
+        boolean here = i >= from && k >= 0 && k + each <= rows.length;
+        t.show(here ? rows[k] : "", here && (looks & 1) != 0 ? rows[k + 1] : "", here && (looks & 2) != 0 ? rows[k + 1 + (looks & 1)] : "", "", false);
+        boolean starts = here && (looks & 4) != 0 && (i == 0 || i > from && !groupOf(i).equals(groupOf(i - 1)));
+        l.group.setVisibility(starts ? VISIBLE : GONE);
+        if (starts) words(l.group, groupOf(i));
         t.setMinimumHeight(app.dp((looks & 1) != 0 ? 64 : 52));
         t.setPadding(app.dp(14), app.dp(6), app.dp(14), app.dp(6));
         t.setActivated(i == chosen);
         t.setBackgroundColor(i == chosen ? app.tint() : 0);
-        return t;
+        if ((looks & 8) != 0) l.setAccessibilityDelegate(new View.AccessibilityDelegate() { // for who cannot swipe
+          @Override public void onInitializeAccessibilityNodeInfo(View of, android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(of, info);
+            info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS);
+          }
+          @Override public boolean performAccessibilityAction(View of, int what, Bundle more) {
+            if (what != android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS) return super.performAccessibilityAction(of, what, more);
+            swiped(l, i);
+            return true;
+          }
+        });
+        return l;
       }
     };
 
+    void swiped(Line l, int i) { act(getId(), 'D', i, 0, bytes(l.entry.title.getText().toString())); }
+
+    // onSwipe: a finger moves a row to the side. Beyond a third of it, the program is told.
+    Line held;
+    int heldAt;
+    float startX, startY;
+    boolean slides;
+    boolean swipe(MotionEvent e) {
+      int what = e.getActionMasked();
+      if (what == MotionEvent.ACTION_DOWN) {
+        startX = e.getX();
+        startY = e.getY();
+        slides = false;
+        heldAt = list.pointToPosition((int)startX, (int)startY);
+        View v = heldAt < 0 ? null : list.getChildAt(heldAt - list.getFirstVisiblePosition());
+        held = v instanceof Line ? (Line)v : null;
+        return false;
+      }
+      if (held == null) return false;
+      float far = e.getX() - startX, slop = android.view.ViewConfiguration.get(app).getScaledTouchSlop();
+      if (what == MotionEvent.ACTION_MOVE && !slides) {
+        if (Math.abs(e.getY() - startY) > slop) held = null;
+        else if (Math.abs(far) > slop) {
+          slides = true;
+          list.getParent().requestDisallowInterceptTouchEvent(true);
+          MotionEvent stop = MotionEvent.obtain(e);
+          stop.setAction(MotionEvent.ACTION_CANCEL);
+          list.onTouchEvent(stop); // it is no tap any more
+          stop.recycle();
+        }
+      }
+      if (!slides) return false;
+      Line l = held;
+      if (what == MotionEvent.ACTION_MOVE) {
+        l.setTranslationX(far);
+        l.setAlpha(1 - Math.min(0.7f, Math.abs(far) / Math.max(1, l.getWidth())));
+      } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) {
+        held = null;
+        if (what == MotionEvent.ACTION_UP && Math.abs(far) > l.getWidth() / 3f) swiped(l, heldAt);
+        l.animate().translationX(0).alpha(1).setStartDelay(what == MotionEvent.ACTION_UP ? 150 : 0).setDuration(180).start();
+      }
+      return true;
+    }
+
+    String groupOf(int i) {
+      int k = (i - from + 1) * each - 1;
+      return i >= from && (looks & 4) != 0 && k < rows.length ? rows[k] : "";
+    }
+
+    // The rows that can be seen, by their text. A second one with the same text gets a number.
+    HashMap<String, View> seen() {
+      HashMap<String, View> all = new HashMap<>();
+      for (int i = 0; i < list.getChildCount(); i++) {
+        String text = ((Line)list.getChildAt(i)).entry.title.getText().toString(), key = text;
+        for (int n = 2; all.containsKey(key); n++) key = text + "\u001f" + n;
+        all.put(key, list.getChildAt(i));
+      }
+      return all;
+    }
+
+    // Rows that stay move to their new place, new ones come in from the side, and what is gone goes out.
+    void slide(HashMap<String, View> before) {
+      HashMap<String, Integer> tops = new HashMap<>();
+      HashMap<String, Bitmap> gone = new HashMap<>();
+      HashSet<String> will = new HashSet<>();
+      for (int i = 0; i + each <= rows.length; i += each) {
+        String key = rows[i];
+        for (int n = 2; !will.add(key); n++) key = rows[i] + "\u001f" + n;
+      }
+      for (String key : before.keySet()) {
+        View v = before.get(key);
+        tops.put(key, v.getTop());
+        if (will.contains(key) || v.getWidth() == 0) continue;
+        Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        gone.put(key, b);
+      }
+      if (gone.size() == before.size()) return; // another list
+      int left = list.getPaddingLeft();
+      for (String key : gone.keySet()) {
+        BitmapDrawable d = new BitmapDrawable(getResources(), gone.get(key));
+        int y = tops.get(key), w = gone.get(key).getWidth(), h = gone.get(key).getHeight(), way = getLayoutDirection() == LAYOUT_RTL ? w : -w;
+        d.setBounds(left, y, left + w, y + h);
+        list.getOverlay().add(d);
+        ValueAnimator out = ValueAnimator.ofFloat(0, 1).setDuration(180);
+        out.addUpdateListener(a -> {
+          float part = (float)a.getAnimatedValue();
+          int x = left + Math.round(way * part * 0.4f);
+          d.setBounds(x, y, x + w, y + h);
+          d.setAlpha(Math.round(255 * (1 - part)));
+        });
+        out.addListener(new AnimatorListenerAdapter() { @Override public void onAnimationEnd(Animator a) { list.getOverlay().remove(d); } });
+        out.start();
+      }
+      list.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+        public boolean onPreDraw() {
+          list.getViewTreeObserver().removeOnPreDrawListener(this);
+          HashMap<String, View> after = seen();
+          for (String key : after.keySet()) {
+            View v = after.get(key);
+            Integer from = tops.get(key);
+            if (from != null && from == v.getTop()) continue;
+            if (from != null) v.setTranslationY(from - v.getTop());
+            else {
+              v.setAlpha(0);
+              v.setTranslationX((getLayoutDirection() == LAYOUT_RTL ? -1 : 1) * app.dp(40));
+            }
+            v.animate().translationX(0).translationY(0).alpha(1).setDuration(220).start();
+          }
+          return true;
+        }
+      });
+    }
+
     Rows(Main app) {
       super(app);
-      list = new ListView(app);
+      list = new Groups(app, this);
       list.setId(View.generateViewId());
       list.setSaveEnabled(false);
       list.setBackground(frame(false));
@@ -1240,14 +2123,15 @@ public class Main extends Activity {
       list.setDivider(new ColorDrawable(app.lines()));
       list.setDividerHeight(Math.max(1, app.dp(1)));
       list.setAdapter(adapter);
-      list.setOnItemClickListener((l, v, i, x) -> { if (opens) act(getId(), 'R', i, 0, bytes(((Entry)v).title.getText().toString())); });
+      list.setOnItemClickListener((l, v, i, x) -> { if (opens) act(getId(), 'R', i, 0, bytes(((Line)v).entry.title.getText().toString())); });
       list.setOnTouchListener((v, e) -> { // the finger moves the list and not the whole screen, when the list has more rows
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (list.canScrollVertically(1) || list.canScrollVertically(-1))) list.getParent().requestDisallowInterceptTouchEvent(true);
-        return false;
+        return (looks & 8) != 0 && swipe(e);
       });
       list.setOnScrollListener(new AbsListView.OnScrollListener() {
         public void onScrollStateChanged(AbsListView l, int state) {}
         public void onScroll(AbsListView l, int top, int seen, int all) {
+          app.listMoved(Rows.this);
           if (seen == 0 || Math.abs(top - first) < 15 && Math.abs(top + seen - last) < 15) return;
           first = top;
           last = top + seen;
@@ -1270,7 +2154,7 @@ public class Main extends Activity {
       chosen = number(f, 6);
       from = number(f, 7);
       looks = number(f, 8);
-      each = 1 + (looks & 1) + (looks >> 1);
+      each = 1 + (looks & 1) + (looks >> 1 & 1) + (looks >> 2 & 1);
       name(f[9], list);
       words(nothing, f[10].isEmpty() ? "Nothing here yet" : f[10]);
       nothing.setVisibility(count == 0 ? VISIBLE : GONE);
@@ -1278,7 +2162,9 @@ public class Main extends Activity {
       if (!opens) list.setSelector(android.R.color.transparent);
       String[] now = Arrays.copyOfRange(f, 11, f.length);
       if (count == before && chosen == was && Arrays.equals(now, rows)) return;
+      HashMap<String, View> shown = count != before && count > 0 && before > 0 && list.isShown() && moving() ? seen() : null;
       rows = now;
+      if (shown != null) slide(shown);
       adapter.notifyDataSetChanged();
     }
   }

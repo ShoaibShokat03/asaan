@@ -1,0 +1,2 @@
+// expect: `sound` has nothing called `pause`
+screen Main() { button("Play", onClick: () => sound.pause()) }

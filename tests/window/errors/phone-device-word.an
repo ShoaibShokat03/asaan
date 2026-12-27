@@ -1,0 +1,2 @@
+// expect: `phone` has nothing called `jump`
+screen Main() { button("A", onClick: () => phone.jump()) }

@@ -1,4 +1,4 @@
-// expect: `add` runs on the server, and a screen cannot call it yet
+// expect: `add` asks the server, so it can fail, and that is not handled here
 server fn add(a: int): int allow public { return a + 1 }
 fn more(): string { return "a" }
 page "/" () allow public { text("a") }

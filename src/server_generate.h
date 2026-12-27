@@ -44,6 +44,7 @@ static bool has_docs(void) { // app.start(apiDocs: "/docs")
 
 static void route_options(const Route *r) {
   if (r->fn->shows_mistakes) EMIT(", .shows_mistakes = true");
+  if (r->is_fixed) EMIT(", .fixed = true, .renew = %d", r->renew);
   if (r->limit) EMIT(", .limit = %d, .limit_seconds = %d", r->limit, r->limit_seconds);
   if (r->from) EMIT(", .from = "), c_string(out, r->from);
   if (r->fn->needs_token) EMIT(", .by_token = true");

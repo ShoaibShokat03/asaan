@@ -17,11 +17,18 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan logs site.an` | Shows the [errors and slow pages](#what-went-wrong-logs) of a website |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |
-| `asaan build shop.an --installer` | Also makes [a setup](windows-apps.md#a-setup-for-other-people) for a program with windows |
+| `asaan build windows shop.an` | The same as `asaan build shop.an`: an `.exe` for Windows |
+| `asaan build setup shop.an` | Also makes [a setup](windows-apps.md#a-setup-for-other-people) for a program with windows |
+| `asaan build apk shop.an` | Makes [an app for Android phones](phone-apps.md#on-a-real-phone), `shop.apk` |
+| `asaan build aab shop.an` | Makes the file for [the Play Store](phone-apps.md#in-the-play-store), `shop.aab` |
+| `asaan install android` | Gets [the tools for phone apps](phone-apps.md#on-a-real-phone). Only once |
+| `asaan key` | Makes your key for the Play Store. Only once |
 | `asaan show-c hello.an` | Shows the C code that Asaan makes. Only for people who are curious |
 | `asaan add github.com/user/shop` | Gets a [package](packages.md). Also: `asaan remove`, `install`, `update` and `packages` |
 | `asaan format hello.an` | Writes the code in one style |
 | `asaan version` | Shows the version |
+
+After `build windows`, `build setup`, `build apk` and `build aab` you can leave the file out. Then it is `main.an`. All of them can have `-o` with another name.
 
 You can also right-click an `.an` file and choose **Run with Asaan**.
 

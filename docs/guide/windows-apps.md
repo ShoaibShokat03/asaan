@@ -318,7 +318,7 @@ window Main() { heading("Welcome") }
 ## A setup for other people
 
 ```text
-asaan build shop.an --installer
+asaan build setup shop.an
 ```
 
 This makes `shop.exe` and `shop-setup.exe`. Give people only the setup. It puts the program in the start menu, on the desktop when they want it, and in the list of apps of Windows. There they can remove it again. It needs no administrator.

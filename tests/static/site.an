@@ -1,0 +1,29 @@
+app.start(port: 28533)
+
+class Price {
+  id: int
+  name: string
+  cost: int
+}
+table prices of Price { id: auto }
+
+static page "/prices" () fails allow public {
+  load all = try await db.all<Price>()
+  heading("Prices {all.length}")
+  for price in all { text("{price.name}: {price.cost}") }
+}
+
+static page "/clock" () allow public every "2 seconds" {
+  text("ms {time.now}")
+}
+
+static page "/plain" (page: int = 1) allow public { text("Page {page}") }
+
+api GET "/add" (): string fails allow public {
+  try await db.insert<Price>(name: "Tea", cost: 50)
+  return "ok"
+}
+api GET "/again" (): string allow public {
+  remake("/plain")
+  return "ok"
+}

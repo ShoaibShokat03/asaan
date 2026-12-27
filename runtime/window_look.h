@@ -42,6 +42,7 @@ static COLORREF an_look_on(COLORREF back) { return an_color_light(an_rgb_of(back
 
 // The color of the letters.
 static COLORREF an_pane_ink(const an_win *w, const an_pane_node *n) {
+  if (n && n->mood) return n->mood == 1 ? an_ph(w, AN_PH_SOFT) : n->mood == 3 ? an_ph(w, AN_PH_BAD) : w->dark ? RGB(143, 220, 174) : RGB(26, 107, 60);
   if (n && n->ink != AN_NO_COLOR && n->kind != AN_UI_BUTTON) return w->dark ? an_look_dark(n->ink, AN_INK) : n->ink;
   COLORREF back = an_pane_behind(w, n);
   return back == GetSysColor(COLOR_WINDOW) && !w->dark ? GetSysColor(COLOR_WINDOWTEXT) : an_look_on(back);
@@ -85,6 +86,14 @@ static void an_pane_erase(const an_win *w, const an_pane_node *n, HDC dc) {
     RECT r = an_pane_box(w, n);
     an_look_fill(dc, &r, an_pane_behind(w, n));
   }
+  if (n->ghost && !n->first && n->kind != AN_UI_COLUMN && n->kind != AN_UI_ROW) { // only its shape
+    RECT r = an_pane_box(w, n);
+    an_soft s;
+    if (n->kind == AN_UI_TEXT && n->natural < r.right - r.left) { if (w->from_right) r.left = r.right - n->natural; else r.right = r.left + n->natural; }
+    if (n->kind == AN_UI_TEXT) InflateRect(&r, 0, -an_px(w, 4));
+    if (r.bottom > 0 && an_soft_start(&s, dc, r)) an_soft_box(&s, 0, 0, (float)s.w, (float)s.h, (float)an_px(w, n->kind == AN_UI_BUTTON && !n->is_entry ? 100 : 8), 0, w->dark ? RGB(36, 44, 42) : RGB(233, 237, 236)), an_soft_end(&s);
+    return;
+  }
   if (n->is_card || n->kind == AN_UI_ICON) {
     RECT r = an_pane_box(w, n);
     an_soft s;
@@ -110,7 +119,7 @@ static void an_pane_repaint(an_win *w, an_pane_node *n, uint64_t *look) {
     const LONG all[] = {n->at.left, n->at.top, n->at.right, n->at.bottom, (LONG)n->back};
     for (int i = 0; i < 5; i++) *look = (*look ^ (uint32_t)all[i]) * 1099511628211u;
   }
-  if (n->is_card || n->kind == AN_UI_ICON) {
+  if (n->is_card || n->ghost || n->kind == AN_UI_ICON) {
     const LONG all[] = {n->at.left, n->at.top, n->at.right, n->at.bottom, n->icon, (LONG)n->ink};
     for (int i = 0; i < 6; i++) *look = (*look ^ (uint32_t)all[i]) * 1099511628211u;
   }

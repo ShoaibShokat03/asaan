@@ -1,0 +1,2 @@
+// expect: `camera` is only for phone apps
+window Main() { button("Photo", onClick: async () => { let photo = await camera() }) }

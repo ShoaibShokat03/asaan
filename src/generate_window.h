@@ -31,6 +31,24 @@ static const char *window_bind(Node *n, Value *object) {
   return text_format("(an_head *)%s, &%s", object->c, field_place(object->c, n->a->type->class, n->name));
 }
 
+// slider(...), chart(...) and all the others that only a phone has. They go to the program in one way, see an_more in runtime/window_extra.h
+static const char *const more_parts = " slider stepper rating choice radio chips tags like slideTo refresh sensor ring progress counter done ticker loading badge alert spark heat chart qr avatar avatars bubble steps ";
+
+static void window_more(const Node *n, const Value *all, int site, const char *bound) {
+  const char *name = screen_parts[n->op].name;
+  bool few = !strcmp(name, "steps");
+  const char *text = window_value(n, all, "text", window_value(n, all, !strcmp(name, "avatar") ? "name" : "title", "NULL"));
+  EMIT("an_pane_more(%d, &(an_more){.name = \"%s\", .text = %s, .label = %s, .kind = %s, .image = %s", site, name, text, window_value(n, all, "label", "NULL"), window_value(n, all, "kind", "NULL"), window_value(n, all, "image", "NULL"));
+  EMIT(", .value = (double)%s, .min = (double)%s, .max = (double)%s, .step = (double)%s", window_value(n, all, few ? "at" : "value", "0"), window_value(n, all, "min", "0"), window_value(n, all, "max", !strcmp(name, "rating") ? "5" : !strcmp(name, "stepper") ? "1000000" : "100"), window_value(n, all, "step", "1"));
+  EMIT(", .texts = %s, .numbers = %s", window_value(n, all, "options", !strcmp(name, "avatar") ? "NULL" : window_value(n, all, "names", "NULL")), window_value(n, all, "values", "NULL"));
+  EMIT(", .disabled = %s, .on = %s, .event = (an_head *)%s", window_value(n, all, "disabled", "false"), window_value(n, all, "mine", "false"), window_value(n, all, "onClick", "NULL"));
+  if (bound) {
+    const char *place = strstr(bound, ", &");
+    EMIT(", .set = '%c', .object = %.*s, .place = %s", strstr(" slider stepper rating sensor ", text_format(" %s ", name)) ? 'i' : !strcmp(name, "like") ? 'b' : !strcmp(name, "chips") || !strcmp(name, "tags") ? 'l' : 's', (int)(place - bound), bound, place + 2);
+  }
+  EMIT("});\n");
+}
+
 static Value window_part(Node *n) {
   const char *name = screen_parts[n->op].name, *bound = NULL;
   Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1)), object = {"", PLAIN};
@@ -53,7 +71,11 @@ static Value window_part(Node *n) {
   if (ink || behind) EMIT("an_pane_look(%s, %s);\n", ink ? ink : "NULL", behind ? behind : "NULL"); // for the next part
   const char *icon = GIVEN("icon", NULL);
   if (icon && (!strcmp(name, "button") || !strcmp(name, "tab"))) EMIT("an_pane_icon_next(%s);\n", icon);
-  if (phone_words && !strcmp(name, "list")) EMIT("an_pane_list_more((an_head *)%s, (an_head *)%s, %s);\n", GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("empty", "NULL"));
+  if (phone_words && !strcmp(name, "list")) EMIT("an_pane_list_more((an_head *)%s, (an_head *)%s, %s, (an_head *)%s, (an_head *)%s);\n", GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("empty", "NULL"), GIVEN("group", "NULL"), GIVEN("onSwipe", "NULL"));
+  if (GIVEN("floating", NULL)) EMIT("an_pane_floating_next(%s);\n", GIVEN("floating", NULL));
+  const char *suggest = GIVEN("suggest", NULL), *moves = GIVEN("moves", NULL);
+  if (suggest) EMIT("an_pane_suggest_next(%s);\n", suggest);
+  if (moves) EMIT("an_pane_moves_next(%s);\n", moves);
   if (!strcmp(name, "column") || !strcmp(name, "row")) EMIT("an_pane_place(%s, %d, %s, %s, %s);\n", *name == 'r' ? "true" : "false", site, GIVEN("gap", "3"), GIVEN("padding", behind ? "3" : "0"), width);
   else if (!strcmp(name, "text")) EMIT("an_pane_text(%d, %s, 0, %s);\n", site, GIVEN("text", ""), width);
   else if (!strcmp(name, "heading")) EMIT("an_pane_text(%d, %s, an_pane_level_of(%s), %s);\n", site, GIVEN("text", ""), GIVEN("level", "1"), width);
@@ -70,7 +92,14 @@ static Value window_part(Node *n) {
   else if (!strcmp(name, "card")) EMIT("an_pane_card(%d, %s, %s);\n", site, GIVEN("title", "NULL"), GIVEN("gap", "3"));
   else if (!strcmp(name, "icon")) EMIT("an_pane_icon(%d, %s, %s);\n", site, GIVEN("name", ""), label);
   else if (!strcmp(name, "item")) EMIT("an_pane_entry(%d, %s, %s, %s, %s, (an_head *)%s);\n", site, GIVEN("title", ""), GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("image", "NULL"), GIVEN("onClick", "NULL"));
+  else if (!strcmp(name, "stat")) EMIT("an_pane_stat(%d, %s, %s, %s, %s);\n", site, label, GIVEN("value", ""), GIVEN("change", NULL) ? "true" : "false", GIVEN("change", "0"));
+  else if (!strcmp(name, "shimmer")) EMIT("an_pane_shimmer(%d);\n", site);
+  else if (!strcmp(name, "tour")) EMIT("an_pane_tour(%s);\n", GIVEN("steps", ""));
   else if (!strcmp(name, "divider")) EMIT("an_pane_divider(%d);\n", site);
+  else if (!strcmp(name, "grid") || !strcmp(name, "shelf")) EMIT("an_pane_cells(%d, %s);\n", site, *name == 'g' ? GIVEN("columns", "2") : "0");
+  else if (!strcmp(name, "sheet")) EMIT("bool tab%d = an_pane_sheet(%d, %s, %s);\n", site, site, GIVEN("title", "NULL"), bound);
+  else if (!strcmp(name, "accordion")) EMIT("bool tab%d = an_pane_opens(%d, %s, %s);\n", site, site, GIVEN("title", ""), GIVEN("open", "false"));
+  else if (strstr(more_parts, text_format(" %s ", name))) window_more(n, all, site, bound);
   else if (!strcmp(name, "list") || !strcmp(name, "table")) {
     const Type *item = NULL;
     for (int i = 0; i < n->arg_count; i++) if (!strcmp(n->args[i].name, "rows") || !strcmp(n->args[i].name, "items")) item = n->args[i].value->type->item;
@@ -80,7 +109,7 @@ static Value window_part(Node *n) {
 #undef GIVEN
   if (owner) done_with(object, owner->type);
   for (int i = n->arg_count - 1; i >= 0; i--) if (all[i].c) done_with(all[i], n->args[i].value->type);
-  bool tab = !strcmp(name, "tab");
+  bool tab = !strcmp(name, "tab") || !strcmp(name, "sheet") || !strcmp(name, "accordion");
   if (tab) EMIT("if (tab%d) {\n", site); // the others are not made
   if (n->b) block(n->b), EMIT(!strcmp(name, "tabs") ? "an_pane_tabs_end();\n" : "an_pane_leave();\n");
   if (tab) EMIT("}\n");
@@ -102,6 +131,10 @@ static Value notify_word(Node *n) {
   for (int i = 0; i < 4; i++) if (!v[i].c) v[i].c = "NULL";
   if (n->builtin == B_NOTIFY) EMIT("an_notify(%s, %s, %s);\n", v[2].c, v[0].c, v[1].c);
   else if (n->builtin == B_REMIND) EMIT("an_remind(%s, %s, %s, %s, %s);\n", v[2].c, v[0].c, v[1].c, v[3].c, every);
+  else if (n->builtin == B_TOAST) EMIT("an_toast(%s);\n", v[0].c);
+  else if (n->builtin == B_CELEBRATE) EMIT("an_celebrate();\n");
+  else if (n->builtin == B_COPY || n->builtin == B_SHARE) EMIT("an_device_%s(%s);\n", n->builtin == B_COPY ? "copy" : "share", v[0].c);
+  else if (n->builtin == B_PRINT_PAGE) EMIT("an_device_print(%s, %s);\n", v[0].c, v[1].c);
   else EMIT("an_remind_stop(%s);\n", v[0].c);
   for (int i = n->arg_count - 1; i >= 0; i--) if (n->args[i].input != 4) done_with(v[n->args[i].input], n->args[i].value->type);
   return (Value){"", PLAIN};
@@ -119,13 +152,30 @@ static Value window_word(Node *n) {
     for (int i = n->arg_count - 1; i >= 0; i--) done_with(all[i], &type_string);
     return hold(path, &type_string);
   }
+  if (n->builtin == B_CAMERA || n->builtin == B_CHOOSE_PHOTO || n->builtin == B_RECORD) {
+    const char *path = new_name();
+    EMIT("an_str *%s = %s();\n", path, n->builtin == B_CAMERA ? "an_camera" : n->builtin == B_RECORD ? "an_record" : "an_choose_photo");
+    return hold(path, &type_string);
+  }
+  if (n->builtin == B_PLACE) {
+    const char *place = new_name(), *type = type_ref(place_class.type);
+    int id = place_class.id;
+    EMIT("double %s_a = 0, %s_b = 0;\nint64_t %s_c = 0;\nan_head *%s = NULL;\n", place, place, place, place);
+    EMIT("if (an_device_place(&%s_a, &%s_b, &%s_c)) {\n%s = an_new(%s, sizeof(c%d));\n", place, place, place, place, type, id);
+    EMIT("((c%d *)%s)->f_latitude = %s_a, ((c%d *)%s)->f_longitude = %s_b, ((c%d *)%s)->f_within = %s_c;\n}\n", id, place, place, id, place, place, id, place, place);
+    return hold(place, place_class.type);
+  }
   Value a = n->arg_count ? value(n->args[0].value) : (Value){"", PLAIN}, b = n->arg_count > 1 ? value(n->args[1].value) : (Value){"", PLAIN};
   const char *answer = "";
   switch (n->builtin) {
-    case B_WIN_TITLE: EMIT("an_pane_title(%s);\n", a.c); break;
+    case B_WIN_TITLE: EMIT("an_pane_title(%s, %s);\n", a.c, *b.c ? b.c : "false"); break;
     case B_WIN_SIZE: EMIT("an_pane_size(%s, %s, %d);\n", a.c, b.c, place_of(n->loc.pos)); break;
     case B_WIN_DARK: EMIT("an_pane->want_dark = %s;\n", a.c); break;
     case B_WIN_CLOSE: EMIT("an_win_close(%s);\n", var_name(n->var)); break;
+    case B_SOUND_PLAY: EMIT("an_sound_play(%s);\n", a.c); break;
+    case B_SOUND_STOP: EMIT("an_sound_stop();\n"); break;
+    case B_BUZZ: EMIT("an_device_buzz();\n"); break;
+    case B_UNLOCK: answer = new_name(), EMIT("bool %s = an_device_unlock(%s);\n", answer, a.c); break;
     case B_MESSAGE: EMIT("an_message(%s);\n", a.c); break;
     default:
       answer = new_name();
@@ -181,6 +231,15 @@ static void window_code(const Fn *fn) {
   start_code(fn, &type_nothing);
   EMIT("\nstatic void win_show%d(an_head *%s) ", id, this);
   block(fn->body);
+}
+
+// `screen Login()` opens by itself when the server says that nobody is signed in.
+static bool is_login(const Fn *w) { return uses_calls && w->is_screen && !strcmp(w->name, "Login") && !w->input_count; }
+
+static void app_server(const Program *p) {
+  if (!uses_calls) return;
+  if (p->app_server) EMIT("an_call_home = \"%s\";\n", p->app_server);
+  for (int i = 0; i < p->window_count; i++) if (is_login(p->windows[i])) EMIT("an_wins.login = open_login, an_wins.login_show = win_show%d;\n", p->windows[i]->hidden->id);
 }
 
 static void app_color(const Program *p) {

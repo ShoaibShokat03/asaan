@@ -1,0 +1,61 @@
+// A photo and a recording go from the phone to the server. See device.ps1 for who presses the buttons.
+app.port(8127)
+app.server("http://192.168.1.5:8127")
+app.start(maxBodyMb: 10)
+
+server fn savePhoto(photo: string): string fails allow public {
+  let picture = try await image.from(try base64.toBytes(photo))
+  return "{picture.width} x {picture.height}"
+}
+server fn saveSound(recording: string): int fails allow public {
+  return (try base64.toBytes(recording)).length
+}
+page "/" () allow public { text("Website") }
+
+async fn asText(path: string): string fails {
+  let data = try await file.readBytes(path)
+  return data.toBase64()
+}
+
+screen Main() {
+  state photo: string? = null
+  state done = false
+  title("Photo")
+  if photo != null { image(photo, label: "My photo") }
+  button("Play", onClick: () => sound.play("ding.wav"))
+  timer 200 {
+    if done { return }
+    done = true
+    sound.play("ding.wav")
+    await sleep(700)
+    sound.play("silent.mp3")
+    await sleep(700)
+    sound.play("nothing.wav".replace("nothing", "none"))
+    let first = await camera()
+    print("1 {first ?? "nothing"}")
+    let second = await choosePhoto()
+    print("2 {second != null}")
+    if second != null {
+      photo = second
+      print("3 {try await savePhoto(try await asText(second))}")
+    }
+    let third = await choosePhoto()
+    print("4 {third ?? "nothing"}")
+    let voice = await record()
+    print("5 {voice != null}")
+    if voice != null {
+      print("6 {try await saveSound(try await asText(voice)) > 1000}")
+      sound.play(voice)
+      await sleep(500)
+    }
+    sound.stop()
+    print("7 {await phone.unlock("Open your notes")}")
+    print("8 {await phone.unlock("Open your notes")}")
+    let place = await phone.place()
+    print("9 {place == null ? "nothing" : "{place.latitude} {place.longitude} {place.within}"}")
+    phone.buzz()
+    share("Hello")
+    printPage("Bill 12", text: "Tea: 100")
+    print("END")
+  }
+}

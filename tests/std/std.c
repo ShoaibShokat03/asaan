@@ -425,8 +425,8 @@ static void times(void) {
 
   an_time_read("2026-12-23T19:05:09.007Z", 24, &t);
   CHECK(shows(t, 0, "yyyy-MM-dd HH:mm:ss.SSS", "2026-12-23 19:05:09.007") && shows(t, 300, "EEEE, d MMMM yyyy h:mm a", "Thursday, 24 December 2026 12:05 AM"));
-  CHECK(shows(t, -420, "EEE dd MMM 'at' hh a ''M/d", "Wed 23 Dec at 12 PM '12/23") && shows(t, 0, "", "") && shows(t, 0, "تاریخ dd", "تاریخ 23") && shows(t, 0, "H", "19"));
-  static const char *const bad_patterns[] = {"yy", "YYYY", "DD", "MMMMM", "m", "hello", "'open", "ddd", "yyyyy"};
+  CHECK(shows(t, -420, "EEE dd MMM 'at' hh a ''M/d", "Wed 23 Dec at 12 PM '12/23") && shows(t, 0, "", "") && shows(t, 0, "تاریخ dd", "تاریخ 23") && shows(t, 0, "H", "19") && shows(t, 0, "d.M.yy", "23.12.26"));
+  static const char *const bad_patterns[] = {"YYYY", "DD", "MMMMM", "m", "hello", "'open", "ddd", "yyyyy"};
   for (size_t i = 0; i < sizeof bad_patterns / sizeof *bad_patterns; i++) CHECK(shows(t, 0, bad_patterns[i], NULL));
   CHECK(shows(t, 841, "dd", NULL) && shows(AN_TIME_LAST, 300, "dd", NULL) && shows(INT64_MAX, 0, "dd", NULL) && shows(INT64_MIN, -300, "dd", NULL));
 

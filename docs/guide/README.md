@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.9.1: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.9.2: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
 
@@ -55,7 +55,7 @@ What changed in this version: [What is new](whats-new.md).
 14. [All cores](parallel.md): `parallel`
 15. [TCP and UDP](tcp.md): other kinds of servers and devices
 16. [Windows apps](windows-apps.md): `window`, with real buttons and fields
-17. [Phone apps](phone-apps.md): `screen`, on a phone on your computer. Still being built
+17. [Phone apps](phone-apps.md): `screen`, for Android phones, with a phone on your computer to try it
 
 ## Websites
 

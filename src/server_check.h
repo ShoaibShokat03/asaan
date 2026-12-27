@@ -60,6 +60,7 @@ static const ServerCall server_calls[] = {
   {"request", "url", "visitor_url", {NULL}, 0, 's', false, false, "request.url()"},
   {"request", "header", "visitor_header", {"s:name"}, 1, 'o', false, false, "request.header(\"User-Agent\")"},
   {"request", "headers", "visitor_headers", {NULL}, 0, 'l', false, false, "request.headers()"},
+  {NULL, "remake", "remake", {"s:path"}, 1, 0, false, false, "remake(\"/prices\")"},
   {NULL, "setLanguage", "set_language", {"s:code"}, 1, 0, false, true, "setLanguage(\"ur\")"},
 };
 #define SERVER_CALL_COUNT (int)(sizeof server_calls / sizeof *server_calls)
@@ -131,13 +132,20 @@ static Type *check_server(Node *n, const char *group) {
     return result;
   }
   bool timed = current && (current->seconds || current->queue) && !strcmp(call->code, "send_message");
-  bool anywhere = group && (!strcmp(group, "server") || !strcmp(group, "db")); // about the program, not about a visit
+  bool remake = !strcmp(call->code, "remake");
+  bool anywhere = remake || (group && (!strcmp(group, "server") || !strcmp(group, "db"))); // about the program, not about a visit
   if (anywhere) uses_web = true;
   if ((!is_in(call->page_only) && !timed && !anywhere) || (call->api_only && is_in(true))) {
     check_args_only(n);
     if (!strcmp(call->code, "set_language")) error_at(n->loc, "Write it like: button(\"English\", onClick: () => setLanguage(\"en\"))", "`setLanguage` can only be used in an event or an `api`");
     else error_at(n->loc, NULL, call->page_only ? "`%s%s%s` can only be used inside a `page`" : call->api_only ? "`%s%s%s` can only be used inside an `api`" : "`%s%s%s` can only be used inside an `api` or a `page`", group ? group : "", group ? "." : "", n->name);
     return result;
+  }
+  if (remake) {
+    const Node *path = given[0]->kind == N_STRING && given[0]->item_count == 1 && given[0]->items[0]->kind == N_TEXT ? given[0]->items[0] : NULL;
+    bool any = false, found = false;
+    for (int i = 0; i < program->route_count; i++) any |= program->routes[i]->is_fixed, found |= program->routes[i]->is_fixed && (!path || strchr(program->routes[i]->path, '{') || !strcmp(program->routes[i]->path, path->name));
+    if (!any || !found) error_at(n->loc, "Use the path of a page that is written as: static page \"/prices\" () allow public { }", any ? "There is no `static page` with this address" : "This program has no `static page`");
   }
   if (has_no_answer(n, group ? text_format("%s.%s", group, n->name) : n->name, call->code)) return check_args_only(n), result;
   n->items = mem(sizeof *n->items * 3);

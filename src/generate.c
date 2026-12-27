@@ -2135,7 +2135,10 @@ static void start_code(const Fn *fn, const Type *result) {
   debug.on = false;
 }
 
+#include "server_call.h"
+
 static void function(const Fn *fn) {
+  if (fn->is_remote) return server_call(fn);
   start_code(fn, gives_nothing(fn) ? &type_nothing : fn->result);
   EMIT("\n");
   fn_start(fn);
@@ -2559,6 +2562,9 @@ static void number_classes(void) {
   visit_class.id = p->class_count + 107;
   visit_class.family = visit_class.next_member = NULL;
   visit_class.members = &visit_class;
+  place_class.id = p->class_count + 108;
+  place_class.family = place_class.next_member = NULL;
+  place_class.members = &place_class;
   Class *const ready[] = {&database_class, &status_class};
   for (int i = 0; i < 2; i++) ready[i]->id = p->class_count + 105 + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
   json_class.id = p->class_count + 101;
@@ -2691,6 +2697,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     for (int i = 0; i < p->window_count; i++) {
       const Fn *w = p->windows[i];
       if (!strcmp(w->name, "Main")) EMIT("\nstatic void open_main(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
+      if (is_login(w)) EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
     }
     start_program(false);
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
@@ -2700,7 +2707,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
     if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
     if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
-    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), app_color(p), EMIT("an_run_windows(open_main, %s);\n", p->is_phone ? "true" : "false");
+    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), app_color(p), app_server(p), EMIT("an_run_windows(open_main, %s);\n", p->is_phone ? "true" : "false");
     if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
     end_program();
     EMIT("return an_finish();\n}\n");
@@ -2764,6 +2771,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (picture_class.type->id) class_struct(&structs, &picture_class);
   if (run_class.type->id) class_struct(&structs, &run_class);
   if (visit_class.type->id) class_struct(&structs, &visit_class);
+  if (place_class.type->id) class_struct(&structs, &place_class);
   if (database_class.type->id) class_struct(&structs, &database_class);
   if (status_class.type->id) class_struct(&structs, &status_class);
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);

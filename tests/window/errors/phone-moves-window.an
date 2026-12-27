@@ -1,0 +1,2 @@
+// expect: `image` has no `moves` in a window
+window Main() { image("flag.png", label: "x", moves: "a") }

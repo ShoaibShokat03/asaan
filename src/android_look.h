@@ -103,7 +103,7 @@ static void write_android_look(const char *folder, const char *title) {
       new_one ? "<item name=\"android:windowSplashScreenBackground\">@color/brand</item><item name=\"android:windowSplashScreenIconBackgroundColor\">@color/behind</item><item name=\"android:windowSplashScreenAnimatedIcon\">@drawable/logo</item>" : ""));
   }
   for (int i = 0; i < p->picture_count; i++)
-    if (!copy_program(text_format("%s%s", main_folder, p->pictures[i]), text_format("%s/assets/%d", folder, i))) stop("Cannot read the picture ", p->pictures[i]);
+    if (!copy_program(text_format("%s%s", main_folder, p->pictures[i]), text_format("%s/assets/%d", folder, i))) stop("Cannot read this file for the app: ", p->pictures[i]);
 }
 
 static void remove_android_look(const char *folder) {

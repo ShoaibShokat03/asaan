@@ -296,7 +296,8 @@ static bool step(const char *word, char *rest) {
     if (sscanf(rest, "%d/%d", &n, &of) != 2 || !GetWindowRect(window, &r)) return false;
     PostMessageW(window, WM_NCLBUTTONDOWN, 19 /* HTOBJECT */, MAKELPARAM(r.left + (r.right - r.left) * (2 * n - 1) / (2 * of), r.bottom - 35));
     ok = true;
-  } else if (!strcmp(word, "press")) ok = press(rest);
+  } else if (!strcmp(word, "clickAt")) PostMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(20, atoi(rest))), ok = true; // a click on a small window of a phone, this far from its top
+  else if (!strcmp(word, "press")) ok = press(rest);
   else if (!strcmp(word, "file")) { // writes the name into the window for a file, and clicks its main button
     HWND edit = NULL;
     EnumChildWindows(window, look_for_edit, (LPARAM)&edit);

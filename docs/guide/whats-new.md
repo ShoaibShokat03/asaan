@@ -1,18 +1,17 @@
 # What is new
 
-## Asaan 0.9.1
+## Asaan 0.9.2
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
 
 ### New in this version
 
-- [Pictures](own-files.md#fast-pictures) get their size by themselves, so a page does not jump. The first one comes at once.
-- [`asaan check --web`](commands.md#is-my-website-easy-to-use---web) finds what makes a page slow or hard to use. `--fix` adds the sizes of pictures.
-- [`asaan dev`](commands.md#how-fast-is-my-page) says how fast the open page is.
-- A click that shows a [long list](live-screens.md#lists) gets its answer at once: 5000 rows took 1.15 seconds, and now 0.07.
-- [Forms](ai-tools.md#forms-for-ai-assistants) that an AI assistant in the browser can fill in.
-- **Try it** in [`asaan learn`](commands.md#learn): write code in the browser and run it on your own computer.
-- `/llms.txt` lists the addresses of your [`sitemap`](layout.md) too, so AI assistants find all pages.
+- [Phone apps](phone-apps.md): write a `screen`, and see it in a phone on your computer. It has real buttons, lists, charts, tabs and more than 40 other parts.
+- [`asaan build apk`](phone-apps.md#on-a-real-phone) makes an app for Android phones. `asaan install android` gets the tools with one command. [`asaan build aab`](phone-apps.md#in-the-play-store) makes the file for the Play Store.
+- Phone apps can use [data on the phone](phone-apps.md#data-on-the-phone), [your server with a login](phone-apps.md#ask-your-server), [the camera and sound](phone-apps.md#camera-photos-and-sound), [reminders](phone-apps.md#notifications-and-reminders) and [sensors](phone-apps.md#sensors).
+- [`static page`](pages.md#a-page-that-is-made-once-static-page): a page that is made once, and again when its data changes.
+- [Time and dates](time.md) are easier to read and write: `time.today`, `start.year`, and `app.zone` for your country.
+- Shorter commands: `asaan build windows`, `asaan build setup` and `asaan build apk`. Without a file they take `main.an`.
 
 ### The language
 
@@ -48,8 +47,14 @@ One setup gives you the language, the web server, the database, the design and t
 - [Real windows](windows-apps.md) with fields, lists, tables, tabs, menus and timers, and a dark look.
 - [Your own icon and name](windows-apps.md#your-own-icon-name-and-version), and a setup for other people.
 
+### Phone apps
+
+- [Screens](phone-apps.md) for Android phones, with the same code for the phone on your computer.
+- A website, its server and the app [in one file](phone-apps.md#a-website-and-an-app-in-one-file).
+
 ### Tools
 
+- [`asaan check --web`](commands.md#is-my-website-easy-to-use---web) finds what makes a page slow or hard to use, and [`asaan learn`](commands.md#learn) lets you try code in the browser.
 - [An editor](editor.md) that shows mistakes while you type, and a debugger in VS Code.
 - [Tests](tests.md), also for [whole pages, forms and logins](tests.md#testing-whole-pages-visit).
 - [`asaan dev`](commands.md) shows every change at once, [`asaan routes`](commands.md#all-addresses-routes) shows who may open what, and [`asaan logs`](commands.md#what-went-wrong-logs) what went wrong.

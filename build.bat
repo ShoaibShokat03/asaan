@@ -47,6 +47,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   process_text runtime\program_run.h ^
   parallel_text runtime\parallel.h ^
   window_text runtime\window.h ^
+  calls_text runtime\calls.h ^
   setup_text runtime\setup.h ^
   c_library_text runtime\c_library.h ^
   db_page_text runtime\db_page.h ^
@@ -70,7 +71,11 @@ build\embed.exe --posix build\android_text.c android_runtime_text runtime\runtim
   android_style_text runtime\style.h ^
   android_data_text runtime\window_data.h ^
   android_window_text runtime\window_android.h ^
-  android_java_text runtime\android\Main.java || exit /b 1
+  android_calls_text runtime\calls.h ^
+  android_java_text runtime\android\Main.java ^
+  android_more_text runtime\android\More.java ^
+  android_server_text runtime\android\Server.java ^
+  android_phone_text runtime\android\Phone.java || exit /b 1
 rem The icon. A gcc without windres builds the same program, only without its picture.
 set ICON=
 windres installer\icon\icon.rc -O coff -o build\icon.o 2>nul && set ICON=build\icon.o

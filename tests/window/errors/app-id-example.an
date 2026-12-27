@@ -1,0 +1,3 @@
+// expect: The Play Store takes no id that starts with com.example
+app.id("com.example.shop")
+screen Main() { text("Hi") }
