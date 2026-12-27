@@ -1,6 +1,6 @@
 // The search in all pages. It runs on the server.
-import { addressOf } from "./markdown.an"
-import { load, guideList, tutorialList } from "./files.an"
+import { addressOf } from "./markdown"
+import { load, guideList, tutorialList } from "./files"
 
 export class Found {
   title: string

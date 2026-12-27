@@ -28,6 +28,13 @@ Check 'runs one line without main' ((& "$to\asaan.exe" run "$to\one line.an") -e
 Check 'runs sample 1' (((& "$to\asaan.exe" run "$to\samples\01-hello.an") -join '|') -eq 'Hello Ali|Line 1|Line 2|Line 3')
 & "$to\asaan.exe" build "$to\samples\02-functions.an" -o "$to\made app.exe" | Out-Null
 Check 'builds a finished program' (@(& "$to\made app.exe")[0] -eq 'Total: 65.967')
+# The website is ready in the setup, so nothing is built here.
+$env:ASAAN_NO_BROWSER = '1'
+$learn = Start-Process "$to\asaan.exe" -ArgumentList 'learn', '--port', '27396' -WorkingDirectory $env:windir -PassThru -WindowStyle Hidden
+$page = ''
+for ($i = 0; $i -lt 40 -and -not $page; $i++) { Start-Sleep -Milliseconds 250; try { $page = (New-Object Net.WebClient).DownloadString('http://localhost:27396/tutorials/16-windows-app') } catch { } }
+if (-not $learn.HasExited) { Stop-Process -Id $learn.Id }
+Check 'opens the website with asaan learn' ($page -match 'Your first Windows app')
 Check 'has the guide' (Test-Path -LiteralPath "$to\GUIDE.md")
 $links = @([regex]::Matches([IO.File]::ReadAllText("$to\GUIDE.md"), '\]\((?!https?:)([^)#]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 $lost = @($links | Where-Object { -not (Test-Path -LiteralPath "$to\$_") })

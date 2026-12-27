@@ -20,6 +20,7 @@ export fn sign(name: string): html {
     "shield" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4'/></svg>"
     "code" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M9 7l-5 5 5 5M15 7l5 5-5 5'/></svg>"
     "chat" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 5h16v11H10l-5 4v-4H4z'/></svg>"
+    "window" => html"<svg class='sign' viewBox='0 0 24 24' aria-hidden='true'><path d='M4 5h16v14H4zM4 9h16M7 7h.01M10 7h.01'/></svg>"
     else => html""
   }
 }

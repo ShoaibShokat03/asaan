@@ -1,8 +1,8 @@
 // The guide, the tutorials and the other .md files.
-import { words, addressOf, plain } from "../parts/markdown.an"
-import { Entry, load, guideList, tutorialList } from "../parts/files.an"
-import { cards } from "../parts/lists.an"
-import { sign } from "../parts/icons.an"
+import { words, addressOf, plain } from "../parts/markdown"
+import { Entry, load, guideList, tutorialList } from "../parts/files"
+import { cards } from "../parts/lists"
+import { sign } from "../parts/icons"
 
 export const guidePath = "/guide"
 export const tutorialsPath = "/tutorials"
@@ -23,9 +23,12 @@ async fn article(path: string): html fails {
   let inside = page.parts.filter((p) => p.level == 2)
   let links = inside.map((p) => html"<a href='#{p.id}'>{p.title}</a>")
   let aside = if inside.length > 1 { html"<nav class='inside' aria-label='On this page'><b>On this page</b>{links}</nav>" } else { html"" }
+  let part = if at == null { "" } else { entries[at].section }
+  let whole = if path.startsWith("docs/tutorials/") { html"<a href='{tutorialsPath}'>Tutorials</a>" } else { html"<a href='{guidePath}'>Guide</a>" }
+  let crumbs = if at == null { html"" } else { html"<nav class='crumbs' aria-label='You are here'>{whole}{if part == "" { html"" } else { html"<span>{part}</span>" }}</nav>" }
   return html"""
     <div class="read">
-      <main><article>{page.body}</article><nav class="turn" aria-label="Next page">{turn(before, name: "Before", kind: "before")}{turn(after, name: "Next", kind: "next")}</nav></main>
+      <main>{crumbs}<article>{page.body}</article><nav class="turn" aria-label="Next page">{turn(before, name: "Before", kind: "before")}{turn(after, name: "Next", kind: "next")}</nav></main>
       {aside}
     </div>
     """
@@ -78,7 +81,7 @@ page "/tutorials" () allow public {
   computed count = steps.filter((s) => done.contains(s.address)).length
 
   title("Tutorials")
-  description("Fifteen tutorials. Each makes one real thing, step by step.")
+  description("Each tutorial makes one real thing, step by step.")
   box(class: "plain") {
     heading("Tutorials")
     text("Each one makes a real thing, step by step. Do them in this order when you are new.")

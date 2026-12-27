@@ -753,7 +753,7 @@ Read the last line first. It starts with **Help:** and says what to do. Common o
 
 | You want | Read |
 |---|---|
-| Bigger lessons, step by step | [15 tutorials](docs/tutorials/README.md) |
+| Bigger lessons, step by step | [17 tutorials](docs/tutorials/README.md) |
 | Every feature, one page for each | [The guide](docs/guide/README.md) |
 | PHP and JavaScript words, side by side | [Words](docs/guide/words.md) |
 | Design: cards, colours, dark mode | [Design](docs/guide/design.md) |

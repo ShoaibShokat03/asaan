@@ -1,6 +1,6 @@
 // Finds while you type: `search` runs on the server.
-import { search } from "../parts/find.an"
-import { sign } from "../parts/icons.an"
+import { search } from "../parts/find"
+import { sign } from "../parts/icons"
 
 export const searchPath = "/search"
 

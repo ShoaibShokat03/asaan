@@ -153,7 +153,7 @@ export fn words(text: string, from: string): [html] {
 // ---------- Code with colours ----------
 
 fn keywords(): Set<string> {
-  return Set("let var const if else for in while do return fn async await try catch fail fails match class interface enum error import export from table page api layout view group allow public user role state computed load watch timer server test expect true false null is with this static private secret break continue defer yield each step job every retry webhook socket type unsafe library handle as get saved optimistic translate offline package goTo foreach sitemap extends".split(" "))
+  return Set("let var const if else for in while do return fn async await try catch fail fails match class interface enum error import export from table page api layout view group allow public user role state computed load watch timer server test expect true false null is with this static private secret break continue defer yield each step job every retry webhook socket type unsafe library handle as get saved optimistic translate offline package goTo foreach sitemap extends window tool".split(" "))
 }
 
 export fn colours(code: string): [html] {

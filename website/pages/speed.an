@@ -1,5 +1,5 @@
 // The tables of docs/speed.md as bars.
-import { words, cells } from "../parts/markdown.an"
+import { words, cells } from "../parts/markdown"
 
 export const speedPath = "/speed"
 const programs = "https://github.com/ShoaibShokat03/asaan/tree/main/tests/speed"

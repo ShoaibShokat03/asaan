@@ -1,4 +1,5 @@
-// asaan learn: makes web pages of the guide and the tutorials (docs/*.md), and shows them in the browser with the small server in learn_server.c. Needs no internet.
+// asaan learn: opens the website of Asaan (the folder `website`) in the browser, see learn_server.c. Needs no internet.
+// With --to it makes simple web pages of the guide and the tutorials (docs/*.md) as files.
 // Knows only the Markdown that these pages use: headings, lists, tables, quotes, code, links, bold and italics.
 #include "editor.h"
 #include "tools.h"
@@ -21,8 +22,6 @@ static Page **pages;
 static int page_count, page_cap, entry_count, entry_cap;
 static Entry *entries;
 static const char *home;
-static LearnFile *made; // without --to, the pages stay in memory
-static int made_count, made_cap;
 
 static const char *read_page(const char *path) {
   FILE *f = open_file(text_format("%s/%s", home, path), "rb");
@@ -374,10 +373,6 @@ static void read_order(const Page *list, bool tutorial) {
 }
 
 static void write_page(const char *folder, const char *name, const Buf *b) {
-  if (!folder) {
-    LIST_ADD(made, made_count, made_cap, ((LearnFile){name, b->data, b->len}));
-    return;
-  }
   const char *path = text_format("%s/%s", folder, name);
   FILE *f = open_file(path, "wb");
   if (!f || fwrite(b->data, 1, b->len, f) != b->len || fclose(f)) stop("Cannot write the file ", path);
@@ -495,12 +490,21 @@ static const Page *page_about(const char *word) {
   return NULL;
 }
 
+// The address of a page on the website, as addressOf in website/parts/markdown.an.
+static const char *site_address(const char *path) {
+  if (!strcmp(path, "GUIDE.md")) return "/start";
+  int len = (int)strlen(path) - 3;
+  if (!strncmp(path, "docs/guide/", 11) || !strncmp(path, "docs/tutorials/", 15)) return text_format("%.*s", len - 4, path + 4);
+  return !strncmp(path, "docs/", 5) ? text_format("/more/%.*s", len - 5, path + 5) : "/";
+}
+
 int learn(const char *word, const char *to, int port) {
   static const char *const places[] = {"", "/.."}; // next to the program, and in the repository above build
   const char *own = own_folder();
   for (size_t i = 0; own && !home && i < sizeof places / sizeof *places; i++)
     if (file_exists(text_format("%s%s/docs/guide/README.md", own, places[i]))) home = text_format("%s%s", own, places[i]);
   if (!home) stop("The guide is not on this computer. Read it here: ", "https://github.com/ShoaibShokat03/asaan/tree/main/docs/guide");
+  if (!to && !word) return learn_serve(home, "/", port);
   if (to) make_folder(to);
 
   Page *guide = find_page("docs/guide/README.md"), *tutorials = find_page("docs/tutorials/README.md");
@@ -511,6 +515,11 @@ int learn(const char *word, const char *to, int port) {
     int count;
     Line *lines = lines_of(pages[i]->text, &count);
     blocks(&pages[i]->body, pages[i], lines, count);
+  }
+  if (!to) {
+    const Page *page = page_about(word);
+    if (!page) return fprintf(stderr, "There is no page about \"%s\". To see all pages, write: " LANG " learn\n", word), 1;
+    return learn_serve(home, site_address(page->path), port);
   }
   Buf index = {0};
   buf_text(&index, "const PAGES = [\n");
@@ -536,9 +545,5 @@ int learn(const char *word, const char *to, int port) {
   make_first_page(to);
   make_missing_page(to);
 
-  const Page *page = word ? page_about(word) : NULL;
-  if (word && !page) return fprintf(stderr, "There is no page about \"%s\". To see all pages, write: " LANG " learn\n", word), 1;
-  const char *url = page ? page->url : "index.html";
-  if (to) return printf("Made %d pages. Open this one in your browser: %s/%s\n", page_count + 1, to, url), 0;
-  return learn_serve(made, made_count, page ? url : "", port);
+  return printf("Made %d pages. Open this one in your browser: %s/index.html\n", page_count + 1, to), 0;
 }

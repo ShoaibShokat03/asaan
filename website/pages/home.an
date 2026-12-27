@@ -1,15 +1,16 @@
 // The first page. The small website beside the code really works.
-import { addressOf, plain } from "../parts/markdown.an"
-import { load, tutorialList } from "../parts/files.an"
-import { sign } from "../parts/icons.an"
+import { addressOf, plain, cells } from "../parts/markdown"
+import { load, tutorialList } from "../parts/files"
+import { sign } from "../parts/icons"
 
 export const homePath = "/"
 const setup = "https://github.com/ShoaibShokat03/asaan/releases/latest/download/AsaanSetup.exe"
 
-// The code beside it, with its colours.
-fn example(): html {
+// ---------- The three examples ----------
+
+fn websiteBox(): html {
   return html"""
-    <pre tabindex='0' aria-label='The code of the small website'><span class='k'>class</span> <span class='t'>Task</span> \{
+    <pre class='code' tabindex='0' aria-label='The code of a small website'><span class='k'>class</span> <span class='t'>Task</span> \{
       id: int
       title: string
     }
@@ -17,7 +18,7 @@ fn example(): html {
 
     <span class='k'>page</span> <span class='s'>"/"</span> () <span class='k'>allow</span> <span class='k'>public</span> \{
       heading(<span class='s'>"My tasks"</span>)
-      <span class='k'>let</span> tasks = <span class='k'>try</span> <span class='k'>await</span> db.all&lt;<span class='t'>Task</span>>()
+      <span class='k'>let</span> tasks = <span class='k'>try</span> <span class='k'>await</span> db.all&lt;<span class='t'>Task</span>&gt;()
       <span class='k'>for</span> task <span class='k'>in</span> tasks \{ text(task.title) }
 
       form(to: <span class='s'>"/add"</span>) \{
@@ -27,10 +28,69 @@ fn example(): html {
     }
 
     <span class='k'>api</span> POST <span class='s'>"/add"</span> (title: string) <span class='k'>fails</span> <span class='k'>allow</span> <span class='k'>public</span> \{
-      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Task</span>>(title: title)
+      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Task</span>&gt;(title: title)
       goTo(<span class='s'>"/"</span>)
     }</pre>
     """
+}
+fn windowBox(): html {
+  return html"""
+    <pre class='code' tabindex='0' aria-label='The code of a Windows app'><span class='k'>window</span> <span class='t'>Main</span>() \{
+      <span class='k'>state</span> items = [<span class='s'>"Milk"</span>, <span class='s'>"Tea"</span>]
+      <span class='k'>state</span> word = <span class='s'>""</span>
+
+      <span class='k'>fn</span> add() \{
+        items.add(word)
+        word = <span class='s'>""</span>
+      }
+
+      title(<span class='s'>"Shopping list"</span>)
+      row \{
+        input(label: <span class='s'>"New item"</span>, bind: word)
+        button(<span class='s'>"Add"</span>, kind: <span class='s'>"main"</span>, onClick: add)
+      }
+      list(items)
+    }</pre>
+    """
+}
+fn programBox(): html {
+  return html"""
+    <pre class='code' tabindex='0' aria-label='The code of a small program'><span class='k'>class</span> <span class='t'>Item</span> \{
+      name: string
+      price: int
+    }
+
+    <span class='k'>let</span> items = [<span class='t'>Item</span>(<span class='s'>"Tea"</span>, <span class='n'>50</span>), <span class='t'>Item</span>(<span class='s'>"Milk"</span>, <span class='n'>200</span>)]
+
+    <span class='k'>for</span> item <span class='k'>in</span> items \{
+      print(<span class='s'>"\{item.name} costs \{item.price}"</span>)
+    }
+
+    <span class='k'>let</span> cheap = items.filter((item) =&gt; item.price &lt; <span class='n'>100</span>)
+    print(<span class='s'>"Cheap: \{cheap.length} of \{items.length}"</span>)</pre>
+    """
+}
+
+// ---------- Speed, from docs/speed.md ----------
+
+class Bar {
+  name: string
+  text: string
+  size: float
+}
+server fn getBars(): [Bar] fails allow public {
+  let lines = (try await file.read("docs/speed.md")).replace("\r", "").split("\n")
+  let start = lines.findIndex((line) => line.startsWith("## Websites")) ?? 0
+  let table = lines.slice(start).filter((line) => line.startsWith("|"))
+  let names = cells(table.first() ?? "")
+  let row = cells(table.find((line) => line.startsWith("| JSON")) ?? "")
+  var bars: [Bar] = []
+  for i, cell in row {
+    if i == 0 { continue }
+    let text = cell.replace("*", "")
+    bars.add(Bar(name: names[i].replace("*", ""), text: text, size: text.replace(",", "").toFloat() ?? 0.0))
+  }
+  return bars.sort((bar) => -bar.size)
 }
 
 class First {
@@ -43,7 +103,7 @@ server fn getFirst(): [First] fails allow public {
 }
 server fn getVersion(): string fails allow public {
   let news = try await load("docs/guide/whats-new.md")
-  return (news.parts.find((p) => p.level == 2)?.title ?? "").replace("Asaan ", "")
+  return (news.parts.find((p) => p.level == 2 && p.title.startsWith("Asaan "))?.title ?? "").replace("Asaan ", "")
 }
 
 view Tasks() {
@@ -74,55 +134,111 @@ view Tasks() {
   }
 }
 
+fn card(icon: string, title: string, to: string, text: string): html {
+  return html"<a class='card' href='{to}'>{sign(icon)}<b>{title}</b><span>{text}</span></a>"
+}
+
 page "/" () allow public {
   load first = getFirst()
   load version = getVersion()
+  load bars = getBars()
 
-  description("Asaan is an easy and safe programming language. Website, database, login and design are built in, and you get one small file.")
+  description("Asaan is an easy and safe programming language for websites and Windows apps. Database, login and design are built in, and you get one small file.")
   box(class: "home") {
-    box(class: "hero") {
-      box(class: "in") {
-        raw(html"""
-          <div class="say">
-            <h1>One small file, and your website works.</h1>
-            <p>Asaan is a programming language that is easy to read and hard to get wrong. Pages, database, login and design are already inside.</p>
-            <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">{sign("start")}Start in ten minutes</a></p>
-            <p class="small">Version {version}, free, 64-bit Windows 10 and 11</p>
-          </div>
-          """)
-        box(class: "show") {
-          raw(example())
+    raw(html"""
+      <section class="hero"><div class="in">
+        <a class="pill" href="/guide/whats-new">Version {version} is here<span>See what is new{sign("arrow")}</span></a>
+        <h1>The easy language for websites and apps</h1>
+        <p>Asaan is easy to read and hard to get wrong. Pages, database, login and design are already inside. You get one small file, and it works.</p>
+        <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">Start in ten minutes{sign("arrow")}</a></p>
+        <p class="small">Free. For 64-bit Windows 10 and 11. <a href="/more/linux">On Linux and Mac</a> you build it from the code.</p>
+      </div></section>
+      """)
+    box(class: "demo") {
+      raw(html"""
+        <div class="tabs" role="radiogroup" aria-label="Example">
+          <label><input type="radio" name="demo" id="demo-site" checked>Website</label>
+          <label><input type="radio" name="demo" id="demo-app">Windows app</label>
+          <label><input type="radio" name="demo" id="demo-run">Program</label>
+        </div>
+        """)
+      box(class: "pane site") {
+        raw(websiteBox())
+        box(class: "result") {
+          raw(html"<p class='hint'>Try it. This page really works.</p>")
           Tasks()
         }
       }
+      raw(html"""
+        <div class="pane app">{windowBox()}
+          <div class="result"><p class="hint">What Windows shows</p>
+            <div class="win" role="img" aria-label="A window with the title Shopping list, a field, a button and a list">
+              <div class="cap"><span>Shopping list</span><i></i><i></i><i></i></div>
+              <div class="body"><span>New item</span><div class="line"><u></u><em>Add</em></div><ul><li>Milk</li><li>Tea</li></ul></div>
+            </div>
+          </div>
+        </div>
+        <div class="pane run">{programBox()}
+          <div class="result"><p class="hint">What the terminal shows</p>
+            <pre class="term">&gt; asaan run prices.an
+      Tea costs 50
+      Milk costs 200
+      Cheap: 1 of 2</pre>
+          </div>
+        </div>
+        """)
     }
     raw(html"""
-      <section class="facts"><div>
-      <h2>What you do not have to install</h2>
-      <dl>
-        <div>{sign("server")}<dt><a href="/guide/server">A web server</a></dt><dd>Your program is the website. Start it, and it answers.</dd></div>
-        <div>{sign("database")}<dt><a href="/guide/database">A database</a></dt><dd>SQLite is inside. MySQL, MariaDB and PostgreSQL work with the same code.</dd></div>
-        <div>{sign("lock")}<dt><a href="/guide/logins">Logins</a></dt><dd>Accounts, passwords and roles. Every page says who may open it.</dd></div>
-        <div>{sign("bolt")}<dt><a href="/guide/live-screens">A JavaScript framework</a></dt><dd>A page changes while it is open, and you write only Asaan.</dd></div>
-        <div>{sign("edit")}<dt><a href="/guide/design">A design kit</a></dt><dd>Cards, menus, forms and dark mode, ready for phones.</dd></div>
-        <div>{sign("info")}<dt><a href="/guide/errors">A dictionary for errors</a></dt><dd>Each mistake is explained in simple English, with what to write instead.</dd></div>
-      </dl>
+      <section class="band"><div class="in">
+        <h2>Everything is inside</h2>
+        <p class="lead">You install one thing. There is no framework to choose, and no list of packages to keep up to date.</p>
+        <div class="cards">
+          {card("server", title: "Web server", to: "/guide/server", text: "Your program is the website. Start it, and it answers.")}
+          {card("database", title: "Database", to: "/guide/database", text: "SQLite is inside. MySQL, MariaDB and PostgreSQL work with the same code.")}
+          {card("lock", title: "Logins", to: "/guide/logins", text: "Accounts, passwords and roles. Every page says who may open it.")}
+          {card("bolt", title: "Live screens", to: "/guide/live-screens", text: "A page changes while it is open, and you write no JavaScript.")}
+          {card("edit", title: "Design", to: "/guide/design", text: "Cards, menus, forms and dark mode, ready for phones.")}
+          {card("window", title: "Windows apps", to: "/guide/windows-apps", text: "Real windows with lists, tables and menus, your own icon and a setup.")}
+          {card("speed", title: "All cores", to: "/guide/parallel", text: "One word gives heavy work to every core of the computer.")}
+          {card("chat", title: "Tools for AI", to: "/guide/ai-tools", text: "AI assistants can use what your website offers.")}
+        </div>
+      </div></section>
+      <section class="band tint"><div class="in two">
+        <div>
+          <h2>Mistakes are explained</h2>
+          <p class="lead">Asaan finds a mistake before your program runs. It shows the place, says what is wrong in simple English, and tells you what to write instead.</p>
+          <p class="go"><a href="/guide/errors">How errors work{sign("arrow")}</a></p>
+        </div>
+        <pre class="term"><b>Error: This may be `null`, so it cannot be used like this</b>
+        in hello.an, line 7, column 7
+
+          7 | print(sara.email.length)
+            |       <b>^^^^^^^^^^</b>
+
+        <i>Help: Save it with `let` and check it: if value != null \{ ... }.
+        Or give another value with `??`.</i></pre>
       </div></section>
       """)
-    box(class: "learn") {
-      box(class: "in") {
-        heading("Learn it by making things", level: 2)
-        box(class: "steps") {
-          for i, step in first { raw(html"<div class='step'><div><a href='{step.address}'>{i + 1}. {step.title}</a><span>{step.note}</span></div></div>") }
-        }
-        raw(html"<p class='all-of'><a href='/tutorials'>All tutorials{sign("arrow")}</a></p>")
-      }
-    }
     raw(html"""
-      <section class="honest"><div>
-      <h2>Before you trust it</h2>
-      <p>Asaan is new. It is tested on Windows, not yet on Linux or Mac, there are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects. <a href="/speed">See how fast it is</a>, also where it loses.</p>
+      <section class="band"><div class="in two">
+        <div>
+          <h2>Small, and fast</h2>
+          <p class="lead">A program is made into machine code. This is how many JSON answers a website gives in one second, all on the same old laptop with 2 cores.</p>
+          <p class="note">Go and C# use both cores here, Asaan and Node.js one.</p>
+          <p class="go"><a href="/speed">All numbers, also where Asaan loses{sign("arrow")}</a></p>
+        </div>
+        <ul class="bars">{bars.map((bar) => html"<li class='{if bar.name == "Asaan" { "us" } else { "" }}'><span>{bar.name}</span><progress max='{bars[0].size}' value='{bar.size}'></progress><b>{bar.text}</b></li>")}</ul>
       </div></section>
+      <section class="band tint"><div class="in">
+        <h2>Learn it by making things</h2>
+        <p class="lead">Each tutorial makes one real thing, step by step. You need to know nothing before the first one.</p>
+        <ol class="first">{first.map((step) => html"<li><a href='{step.address}'><b>{step.title}</b><span>{step.note}</span></a></li>")}</ol>
+        <p class="go"><a href="/tutorials">All tutorials{sign("arrow")}</a></p>
+      </div></section>
+      <section class="band"><div class="in"><div class="honest">
+        <h2>Before you trust it</h2>
+        <p>Asaan is new. All its tests pass on Windows, Linux and Mac, but few people have used it yet. Windows apps are the newest part, and still small. There are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects.</p>
+      </div></div></section>
       """)
   }
 }

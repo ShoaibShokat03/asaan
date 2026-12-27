@@ -1,4 +1,5 @@
-// Makes the pages of `asaan learn` in build/learn, and checks every link and that no Markdown is left over. Opens no browser.
+// Makes the pages of `asaan learn --to` in build/learn, and checks every link and that no Markdown is left over.
+// Then starts the website with `asaan learn`. Its pages are checked by website/test.mjs. Opens no browser.
 import fs from 'fs'; import path from 'path'; import http from 'http'; import { execFileSync, spawn, spawnSync } from 'child_process'
 const root = path.resolve(import.meta.dirname, '../..'), dir = path.join(root, 'build', 'learn'), asaan = process.argv[2] || path.join(root, 'build', process.platform === 'win32' ? 'asaan.exe' : 'asaan')
 fs.rmSync(dir, { recursive: true, force: true })
@@ -27,8 +28,8 @@ fs.writeFileSync(path.join(dir, 'hello.an'), page['index.html'].match(/<pre data
 const hello = spawnSync(asaan, ['check', path.join(dir, 'hello.an')], { encoding: 'utf8' })
 if (hello.status) say('the example on the first page has a mistake: ' + hello.stderr + hello.stdout)
 
-// The small server: the same pages, only for this computer.
-const env = { ...process.env, ASAAN_NO_BROWSER: '1' }
+// The website, only for this computer. The settings are meant for other websites, so they must change nothing.
+const env = { ...process.env, ASAAN_NO_BROWSER: '1', PORT: '1', HOST: '0.0.0.0', SITE_URL: 'https://example.com', HTTPS_CERT: 'none' }
 const start = (...words) => new Promise(done => { // gives the address, and the program while it runs
   const p = spawn(asaan, ['learn', ...words], { env }); let out = ''
   p.stdout.on('data', d => { out += d; if (/Ctrl/.test(out)) done({ p, out, port: +out.match(/localhost:(\d+)/)[1] }) })
@@ -37,23 +38,27 @@ const start = (...words) => new Promise(done => { // gives the address, and the 
 })
 const get = (port, url, more = {}) => new Promise(done => http.request({ host: '127.0.0.1', port, path: url, agent: false, ...more }, r => { let text = ''; r.setEncoding('utf8'); r.on('data', d => text += d); r.on('end', () => done({ status: r.statusCode, text, type: r.headers['content-type'] })) }).on('error', e => done({ status: String(e) })).end())
 const port = 27391, first = await start('loops', '--port', port)
-if (first.port !== port || !first.out.includes(`http://localhost:${port}/guide-loops.html`)) say('the server did not start: ' + first.out)
+if (first.port !== port || !first.out.includes(`http://localhost:${port}/guide/loops`)) say('the website did not start: ' + first.out)
 else {
-  const net = (await import('net')).default, quiet = Array.from({ length: 60 }, () => net.connect(port, '127.0.0.1').on('error', () => {})) // connections that say nothing
-  for (const f of [...Object.keys(page), 'learn.css', 'learn.js', 'pages.js']) {
-    const got = await get(port, '/' + f)
-    if (got.status !== 200 || got.text !== fs.readFileSync(path.join(dir, f), 'utf8')) say(`the server gives another ${f}: ${got.status}`)
+  for (const [url, part] of [['/', 'Everything is inside'], ['/guide/loops', '<h1'], ['/tutorials', 'Windows app'], ['/search?q=parallel', 'value="parallel"'], ['/asaan-learn', 'asaan-learn ']]) {
+    const got = await get(port, url)
+    if (got.status !== 200 || !got.text.includes(part)) say(`${url} is ${got.status}, without "${part}"`)
   }
   const many = await Promise.all(Array.from({ length: 30 }, () => get(port, '/')))
-  if (many.some(r => r.status !== 200 || r.text !== page['index.html'])) say('30 visits at once: ' + many.map(r => r.status))
-  for (const [url, status, more] of [['/nothing.html', 404], ['/../../src/main.c', 404], ['/..%2f..%2fREADME.md', 404], ['/', 405, { method: 'POST' }], ['/', 403, { headers: { Host: 'example.com' } }], ['/', 200, { headers: { Host: 'localhost' } }], ['/?a=1', 200], ['/' + 'x'.repeat(9000), 'Error']]) {
-    const got = await get(port, url, more)
-    if (!String(got.status).startsWith(String(status))) say(`${url.slice(0, 40)} must be ${status}, but is ${got.status}`)
+  if (many.some(r => r.status !== 200)) say('30 visits at once: ' + many.map(r => r.status))
+  for (const url of ['/nothing.html', '/guide/nothing', '/guide/..%2f..%2f..%2fREADME', '/more/..%2f..%2fsrc%2fmain']) { const got = await get(port, url); if (got.status !== 404 && got.status !== 400) say(`${url} must not be found, but is ${got.status}`) }
+  // Other computers must not reach it.
+  const own = Object.values((await import('os')).networkInterfaces()).flat().find(a => a.family === 'IPv4' && !a.internal)?.address
+  if (own && (await get(port, '/', { host: own, timeout: 2000 })).status === 200) say('another computer can open the website')
+  for (const [words, page] of [[[], '/'], [['maps'], '/guide/maps'], [['calculator'], '/tutorials/2-calculator']]) {
+    const again = await start(...words, '--port', port)
+    if (again.code !== 0 || !/already runs/.test(again.out) || !again.out.includes(`:${port}${page}\n`.replace('\n', again.out.includes('\r') ? '\r\n' : '\n'))) say(`a second start with "${words}": ${again.out}`)
   }
-  quiet.forEach(s => s.destroy())
-  const second = await start('--port', port)
-  if (second.code !== 0 || !/already runs/.test(second.out)) say('a second start: ' + second.out)
   first.p.kill()
+  await new Promise(r => first.p.on('exit', r))
+  let left = 200
+  for (let i = 0; i < 40 && left === 200; i++) { left = (await get(port, '/')).status; await new Promise(r => setTimeout(r, 50)) }
+  if (left === 200) say('the website still runs after asaan learn has ended')
 }
 const taken = http.createServer((q, r) => r.end('other')).listen(port + 1, '127.0.0.1'); await new Promise(r => taken.on('listening', r))
 const refused = await start('--port', port + 1); taken.close()

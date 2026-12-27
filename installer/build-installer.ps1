@@ -24,6 +24,10 @@ Copy-Item "$root\build\asaan.exe" $payload
 Copy-Item "$root\GUIDE.md", "$root\AI-GUIDE.md", "$root\RULES.md" $payload
 Copy-Item "$root\docs" "$payload\docs" -Recurse
 Copy-Item "$root\editor" "$payload\editor" -Recurse
+# The website of Asaan, ready to run for `asaan learn`.
+New-Item -ItemType Directory -Force "$payload\website" | Out-Null
+cmd /c "`"$root\build\asaan.exe`" build `"$root\website\site.an`" -o `"$payload\website\learn.exe`""
+if ($LASTEXITCODE) { throw 'The website did not build' }
 # Only samples that this version can run.
 foreach ($s in Get-ChildItem "$root\samples" -Filter *.an) {
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'

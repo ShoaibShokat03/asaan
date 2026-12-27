@@ -19,6 +19,8 @@ Each tutorial makes one real thing, step by step. After each step you run the pr
 | 13 | [An api for a phone app](13-mobile-api.md) | tokens |
 | 14 | [Jobs and webhooks](14-jobs-and-webhooks.md) | work in the background, payments, email |
 | 15 | [Your own package](15-package.md) | code that many programs can use |
+| 16 | [Your first Windows app](16-windows-app.md) | a real window with a list, a menu and a file |
+| 17 | [Give your app to other people](17-share-your-app.md) | an icon, a version, a setup |
 
 Do them in this order when you are new. They need no knowledge before the first one. You need Windows with Asaan installed, and a program to
 write text, such as Notepad or VS Code.

@@ -144,4 +144,6 @@ For a new version, change the `version` in `asaan.json` and make a new tag. Neve
 | `import { total } from "prices"` | uses it |
 | `...prices: decimal` | any number of inputs |
 
-More is in the guide: [Packages](../guide/packages.md). This was the last tutorial. The [guide](../guide/README.md) has everything else.
+More is in the guide: [Packages](../guide/packages.md).
+
+Next: [Your first Windows app](16-windows-app.md).

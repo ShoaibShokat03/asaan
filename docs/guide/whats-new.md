@@ -1,5 +1,10 @@
 # What is new
 
+## Next version
+
+- [`asaan learn`](commands.md#learn) opens the real website of Asaan, which is written in Asaan itself.
+- Two new tutorials: [your first Windows app](../tutorials/16-windows-app.md), and [how to give it to other people](../tutorials/17-share-your-app.md).
+
 ## Asaan 0.8.8
 
 - [Windows apps](windows-apps.md): `window Main() { }` opens a real window, with the buttons and text fields of Windows, lists, tables, tabs, pictures, menus, and choosing a file. They have [their own icon and version](windows-apps.md#your-own-icon-name-and-version), and `asaan build shop.an --installer` makes [a setup](windows-apps.md#a-setup-for-other-people). It is new and still small.

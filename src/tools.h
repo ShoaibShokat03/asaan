@@ -34,8 +34,8 @@ int local_package_folders(const char ***list);
 int dev(const char *path, bool https);
 int language_server(void);
 int learn(const char *word, const char *to, int port); // word and to can be NULL. port 0: the usual one
-typedef struct { const char *name, *data; size_t len; } LearnFile;
-int learn_serve(const LearnFile *files, int count, const char *page, int port); // ends only when it cannot start, or runs already
+int learn_serve(const char *home, const char *page, int port); // ends only when it cannot start, or runs already
+const char *ready_website(const char *home); // the finished program of the folder `website`
 extern bool is_dev;                 // the program that is built gets the reload helper
 bool was_stopped(void);             // Ctrl+C was pressed in `asaan dev`
 

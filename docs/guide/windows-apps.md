@@ -2,7 +2,7 @@
 
 An Asaan program can open real windows, with the real buttons and text fields of Windows. There is no browser and no web page inside.
 
-This part is new and still small. It works only on Windows.
+This part is new and still small. It works only on Windows. To make an app step by step, follow the tutorial [Your first Windows app](../tutorials/16-windows-app.md).
 
 ```js check
 window Main() {

@@ -1,5 +1,5 @@
 // Reads the .md files, and the order of the pages from the two README files. Everything is kept for 10 minutes.
-import { Page, makePage, cells } from "./markdown.an"
+import { Page, makePage, cells } from "./markdown"
 
 export async fn load(path: string): Page fails {
   return try await cache.get("page {path}", minutes: 10, () => read(path))

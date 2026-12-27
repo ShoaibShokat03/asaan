@@ -838,6 +838,41 @@ static void wait_for_enter(void) {
   for (int c; (c = getchar()) != '\n' && c != EOF;) {}
 }
 
+// For asaan learn. The setup has the finished program. From the code of Asaan it is built one time, and again after a change.
+const char *ready_website(const char *home) {
+  const char *ready = text_format("%s/website/learn" EXE, home), *path = text_format("%s/website/site" LANG_EXT, home), *cache = cache_folder();
+  if (file_exists(ready)) return ready;
+  if (!file_exists(path)) stop("The website of the guide is not on this computer. Read it here: ", "https://github.com/ShoaibShokat03/asaan/tree/main/docs/guide");
+  int len;
+  const char *text = read_main_file(path, &len);
+  Buf code = {0};
+  if (!compile(path, text, len, MODE_PROGRAM, &code)) {
+    fputs(error_text.data, stderr);
+    stop("The website of the guide has a mistake: ", path);
+  }
+  uint64_t hash = 14695981039346656037u;
+  const char *stamp = LANG_VERSION " " __DATE__ " " __TIME__;
+  for (const char *c = stamp; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
+  for (size_t i = 0; i < code.len; i++) hash = (hash ^ (unsigned char)code.data[i]) * 1099511628211u;
+  if (cache) make_folder(cache), cache = text_format("%s/learn", cache), make_folder(cache);
+  // Only one program is kept, and beside it a file that says what it was made from.
+  const char *kept = cache ? text_format("%s/website" EXE, cache) : NULL, *made_from = cache ? text_format("%s/website.txt", cache) : NULL, *now = text_format("%016llx", (unsigned long long)hash);
+  FILE *f = kept && file_exists(kept) ? open_file(made_from, "rb") : NULL;
+  char before[17] = "";
+  if (f) before[fread(before, 1, 16, f)] = 0, fclose(f);
+  if (!strcmp(before, now)) return kept;
+  puts("Building the website. Only the first time.");
+  fflush(stdout);
+  const char *folder = new_temp_folder(), *exe = text_format("%s/program" EXE, folder);
+  build(plain_name(find_c_compiler()), code.data, folder, false);
+  if (kept) remove_file(made_from);
+  if (!kept || !copy_program(exe, kept)) return exe; // the old one can still be running
+  write_texts(made_from, &now, 1);
+  remove_file(exe);
+  remove_folder(folder);
+  return kept;
+}
+
 static int usage(void) {
   puts(LANG " " LANG_VERSION "\n\n"
        "  " LANG " learn                     Open the guide and the tutorials in your browser. Or one page: learn loops\n"

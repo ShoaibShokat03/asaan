@@ -1,6 +1,6 @@
 // Lists of pages: at the side of the text, and on the first page of the guide and the tutorials.
-import { words, addressOf } from "./markdown.an"
-import { Entry } from "./files.an"
+import { words, addressOf } from "./markdown"
+import { Entry } from "./files"
 
 export fn listOf(entries: [Entry], path: string): html {
   var out: [html] = []
