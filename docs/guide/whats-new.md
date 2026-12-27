@@ -1,6 +1,6 @@
 # What is new
 
-## Next version
+## Asaan 0.8.9
 
 - [`asaan learn`](commands.md#learn) opens the real website of Asaan, which is written in Asaan itself.
 - Two new tutorials: [your first Windows app](../tutorials/16-windows-app.md), and [how to give it to other people](../tutorials/17-share-your-app.md).

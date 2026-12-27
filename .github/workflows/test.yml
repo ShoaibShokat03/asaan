@@ -146,6 +146,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sh ./test.sh pictures
 
+      - name: "Tests: asaan learn, and the website of Asaan"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sh ./test.sh learn
+
       - name: "Tests: the guide"
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sh ./test.sh guide

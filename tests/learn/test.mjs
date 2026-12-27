@@ -54,6 +54,8 @@ else {
     const again = await start(...words, '--port', port)
     if (again.code !== 0 || !/already runs/.test(again.out) || !again.out.includes(`:${port}${page}\n`.replace('\n', again.out.includes('\r') ? '\r\n' : '\n'))) say(`a second start with "${words}": ${again.out}`)
   }
+  const all = spawnSync(process.execPath, [path.join(root, 'website/test.mjs'), `http://localhost:${port}`], { encoding: 'utf8' }) // every page and link
+  if (all.status) say('the pages of the website: ' + all.stdout + all.stderr)
   first.p.kill()
   await new Promise(r => first.p.on('exit', r))
   let left = 200

@@ -79,7 +79,7 @@ mkdir -p "$log" build/home
 export HOME="$root/build/home" ASAAN_CHECK_MEMORY=1
 unset XDG_CACHE_HOME
 bad=0
-[ $# -gt 0 ] || set -- run samples checks warnings errors crashes visit dev parts website https packages types pictures guide
+[ $# -gt 0 ] || set -- run samples checks warnings errors crashes visit dev parts website https packages types pictures learn guide
 for group; do
   rm -f "$log/$group"-*
   case $group in
@@ -201,6 +201,11 @@ error: The other server was not found"
       mkdir -p "$log/pictures" && cp tests/port/picture.* "$log/pictures/"
       (cd "$log/pictures" && limit 120 ../../asaan run picture.an) >"$log/pictures/text" 2>&1 </dev/null
       if tr -d '\r' <tests/port/picture.out | cmp -s - "$log/pictures/text"; then echo "pictures: ok"; else echo "FAIL pictures:"; head -n 12 "$log/pictures/text" | cut -c1-300; bad=1; fi
+      continue ;;
+    learn) # `asaan learn`: the website of Asaan, with all its pages
+      command -v node >/dev/null || { echo "learn: not tested, Node.js is missing"; bad=1; continue; }
+      if limit 400 node --no-warnings tests/learn/test.mjs build/asaan >"$log/learn.txt" 2>&1 </dev/null; then echo "learn: ok, $(tail -n 1 "$log/learn.txt")"
+      else echo "FAIL learn:"; head -n 40 "$log/learn.txt" | cut -c1-600; bad=1; fi
       continue ;;
     guide) # every program in the guide
       command -v node >/dev/null || { echo "guide: not tested, Node.js is missing"; bad=1; continue; }
