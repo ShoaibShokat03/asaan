@@ -896,6 +896,7 @@ static int usage(void) {
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
+       "  " LANG " check file" LANG_EXT " --web       Look for what makes its pages slow or hard to use. With --fix, pictures get their size\n"
        "  " LANG " routes file" LANG_EXT "            All addresses of a website, and who may use them\n"
        "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
@@ -938,7 +939,14 @@ int main(int argc, char **argv) {
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
   int given = is_run && !wait ? argc - 3 : 0;
-  bool with_setup = false;
+  bool with_setup = false, is_web = false, repairs = false;
+  while (is_check && !is_routes && argc > 3) {
+    if (!strcmp(argv[argc - 1], "--web")) is_web = true;
+    else if (!strcmp(argv[argc - 1], "--fix")) repairs = true;
+    else return usage();
+    argc--;
+  }
+  if (repairs && !is_web) stop("Write it like: " LANG " check site.an --web --fix", "");
   for (int i = 3; is_build && i < argc; i++)
     if (!strcmp(argv[i], "--installer")) {
       with_setup = true;
@@ -957,6 +965,15 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (is_routes) return show_routes(last_program);
+  if (is_web) {
+    if (!last_program->route_count) stop("This program has no pages. --web is for a website", "");
+    warning_count = 0, warning_text = (Buf){0};
+    check_web(last_program);
+    if (repairs && repair_web()) return puts("Look again with: " LANG " check your-file --web"), 0;
+    if (!warning_count) return puts("No problems found. " LANG " cannot see how fast the internet of a visitor is, or if a text is good"), 0;
+    fputs(warning_text.data, stderr);
+    return printf(warning_count > 20 ? "\nThe first 20 of %d things to make better\n" : warning_count == 1 ? "\n%d thing to make better\n" : "\n%d things to make better\n", warning_count), 0;
+  }
   if ((is_check || is_build) && warning_count) fputs(warning_text.data, stderr);
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");

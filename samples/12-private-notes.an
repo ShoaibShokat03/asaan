@@ -31,8 +31,8 @@ await db.run(sql"update users set role = 'admin' where email = {admin}") catch e
 fn accountForm(action: string, button: string): html {
   return html"""
     <form method="post" action="{action}">
-      <input name="email" type="email" placeholder="Email" required>
-      <input name="password" type="password" placeholder="Password" required>
+      <input name="email" type="email" placeholder="Email" aria-label="Email" required>
+      <input name="password" type="password" placeholder="Password" aria-label="Password" required>
       <button>{button}</button>
     </form>
     """
@@ -41,7 +41,7 @@ fn accountForm(action: string, button: string): html {
 page "/login" () allow public {
   heading("Sign in")
   raw(accountForm("/login", "Sign in"))
-  heading("New here?")
+  heading("New here?", level: 2)
   raw(accountForm("/signup", "Make an account"))
 }
 
@@ -72,7 +72,7 @@ api POST "/logout" () fails allow public {
 page "/" () allow user {
   heading("Notes of {user.email}")
   raw(html"""
-    <form method="post" action="/notes"><input name="text" placeholder="Write a note" required> <button>Add</button></form>
+    <form method="post" action="/notes"><input name="text" placeholder="Write a note" aria-label="Write a note" required> <button>Add</button></form>
     """)
   for note in try await db.all<Note>((note) => note.userId == user.id, sort: "-id") {
     raw(html"""<form method="post" action="/notes/{note.id}/delete"><p>{note.text}</p><button>Delete</button></form>""")

@@ -3,6 +3,7 @@
 #ifndef AN_PAGES_H
 #define AN_PAGES_H
 #include "public.h"
+#include "picture_size.h"
 
 // The compiler fills these.
 typedef struct { const char *name; int64_t len; const char *text; } an_site_code; // the name is a hash and .css or .js, or a hash and /style.css
@@ -124,6 +125,31 @@ static bool an_site_find(const char *path, an_site_file *f) {
 
 static void an_site_close(an_site_file *f) {
   if (f->handle != INVALID_HANDLE_VALUE) CloseHandle(f->handle);
+}
+
+// The size of a picture in the folder public, so that the browser can keep its place free before it has come.
+// `src` is any address. False when it is not such a picture.
+static bool an_site_picture(an_view src, int *wide, int *high) {
+  char path[300];
+  int64_t len = 0;
+  if (src.len < 2 || src.data[0] != '/' || src.data[1] == '/') return false;
+  while (len + 1 < src.len && src.data[len + 1] != '?' && src.data[len + 1] != '#') len++;
+  if (len >= (int64_t)sizeof path || memchr(src.data, '%', (size_t)src.len) || memchr(src.data, 0, (size_t)src.len)) return false;
+  memcpy(path, src.data + 1, (size_t)len), path[len] = 0;
+  an_site_file f;
+  if (!an_site_find(path, &f)) return false;
+  bool ok = false;
+  if (f.data) ok = an_picture_size((const unsigned char *)f.data, (size_t)f.size, wide, high);
+  else for (DWORD most = 4096; !ok && most <= AN_PICTURE_START; most *= 8) { // on the disk, with `asaan run`. Nearly always, the first part is enough
+    LARGE_INTEGER start = {.QuadPart = 0};
+    unsigned char *part = malloc(most);
+    DWORD n = 0;
+    ok = part && SetFilePointerEx(f.handle, start, NULL, FILE_BEGIN) && ReadFile(f.handle, part, most, &n, NULL) && an_picture_size(part, n, wide, high);
+    free(part);
+    if (n < most) break;
+  }
+  an_site_close(&f);
+  return ok;
 }
 
 static bool an_site_has(const char *path) {

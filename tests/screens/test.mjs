@@ -176,7 +176,8 @@ function seen(root) {
   const show = (n) => {
     if (n.nodeType === 3) return n.data.trim() || n.parentNode.localName === "textarea" ? n.data : ""
     if (n.nodeType === 8) return `<!--${n.data}-->`
-    const all = [...n.attributes].map(({ name, value }) => [name, name === "style" ? n.style.list().map((d) => d.join(":")).sort().join(";") : value.replace(/^an(-b)?\d+(?=$|-title$)/, (id) => ids.get(id) ?? (ids.set(id, `id${ids.size}`), ids.get(id)))])
+    // Only the server says which picture is the first one of the page.
+    const all = [...n.attributes].map((a) => a.name === "fetchpriority" ? { name: "loading", value: "lazy" } : a).map(({ name, value }) => [name, name === "style" ? n.style.list().map((d) => d.join(":")).sort().join(";") : value.replace(/^an(-b)?\d+(?=$|-title$)/, (id) => ids.get(id) ?? (ids.set(id, `id${ids.size}`), ids.get(id)))])
     return `\n<${n.localName}${all.filter(([name, value]) => name !== "style" || value).sort().map(([k, v]) => ` ${k}="${v}"`).join("")}>${n.childNodes.map(show).join("")}</>`
   }
   return show(root)

@@ -11,7 +11,7 @@ Where your code runs:
 | `onClick`, `onSubmit`, `watch`, and the functions inside a `page` or `view` | in the browser. Asaan makes JavaScript from them |
 | `js"..."` | in the browser, as you wrote it |
 
-# The language
+## The language
 
 ## Variables
 
@@ -315,7 +315,7 @@ import { total } from "./shop.an"
 `import { total as shopTotal }` works too. See [More than one file](imports.md). Asaan has its own [packages](packages.md). Packages from npm cannot be used in Asaan code. A finished `.js` file for the browser can: see
 [Raw JavaScript](#raw-javascript).
 
-# The browser
+## The browser
 
 In JavaScript you find an element, and change it. In Asaan you change a **value**, and everything on the screen that uses it changes too. There is
 no `querySelector`, and nothing to keep in step. All words are in [Live screens](live-screens.md).

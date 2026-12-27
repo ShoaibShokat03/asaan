@@ -9,12 +9,24 @@ export const tutorialsPath = "/tutorials"
 export const startPath = "/start"
 export const newsPath = "/guide/whats-new"
 
+// For Google: what this page is.
+class Article {
+  type: string = "TechArticle"
+  headline: string
+  description: string
+  inLanguage: string = "en"
+}
+
 fn turn(e: Entry?, name: string, kind: string): html {
   if e == null { return html"" }
   return html"<a class='{kind}' href='{addressOf(e.path) ?? "/"}'><small>{if kind == "before" { sign("back") } else { html"" }}{name}{if kind == "next" { sign("arrow") } else { html"" }}</small>{words(e.title, from: "docs/guide/README.md")}</a>"
 }
 
+// Kept as finished HTML. Only for a file that is there, so nobody can fill the memory with names.
 async fn article(path: string): html fails {
+  return try await cache.get("article {path}", minutes: 10, () => makeArticle(path))
+}
+async fn makeArticle(path: string): html fails {
   let page = try await load(path)
   let entries = if path.startsWith("docs/tutorials/") { try await tutorialList() } else { try await guideList() }
   let at = entries.findIndex((e) => e.path == path)
@@ -51,7 +63,7 @@ page "/start" () allow public {
 
 page "/guide" () allow public {
   title("The guide")
-  description("The complete guide to Asaan: one page for each subject.")
+  description("The complete guide to Asaan, the easy programming language: one page for each subject, from names and loops to databases, logins and live screens.")
   raw(html"<main class='plain'><h1>The guide</h1><p>One page for each subject. If you are new to programming, do the <a href='/tutorials'>tutorials</a> first. If you know PHP or JavaScript, see the <a href='/guide/words'>words side by side</a>.</p><div class='all'>{cards(try await guideList())}</div></main>")
 }
 // ---------- The tutorials, with what the visitor has done ----------
@@ -81,7 +93,7 @@ page "/tutorials" () allow public {
   computed count = steps.filter((s) => done.contains(s.address)).length
 
   title("Tutorials")
-  description("Each tutorial makes one real thing, step by step.")
+  description("Learn Asaan by making real things, step by step: a first program, a website with a database, logins, a shop, a chat and a Windows app.")
   box(class: "plain") {
     heading("Tutorials")
     text("Each one makes a real thing, step by step. Do them in this order when you are new.")
@@ -107,7 +119,10 @@ page "/guide/{name}" (name: string) allow public {
     raw(missing())
     return
   }
-  title((try await load(path)).title)
+  let shown = try await load(path)
+  title(shown.title)
+  description(shown.about)
+  jsonLd(Article(headline: shown.title, description: shown.about))
   raw(try await article(path))
 }
 page "/tutorials/{name}" (name: string) allow public {
@@ -117,7 +132,10 @@ page "/tutorials/{name}" (name: string) allow public {
     raw(missing())
     return
   }
-  title((try await load(path)).title)
+  let shown = try await load(path)
+  title(shown.title)
+  description(shown.about)
+  jsonLd(Article(headline: shown.title, description: shown.about))
   raw(try await article(path))
 }
 page "/more/{name}" (name: string) allow public {
@@ -127,7 +145,10 @@ page "/more/{name}" (name: string) allow public {
     raw(missing())
     return
   }
-  title((try await load(path)).title)
+  let shown = try await load(path)
+  title(shown.title)
+  description(shown.about)
+  jsonLd(Article(headline: shown.title, description: shown.about))
   raw(try await article(path))
 }
 page "/about/{name}" (name: string) allow public {
@@ -137,7 +158,10 @@ page "/about/{name}" (name: string) allow public {
     raw(missing())
     return
   }
-  title((try await load(path)).title)
+  let shown = try await load(path)
+  title(shown.title)
+  description(shown.about)
+  jsonLd(Article(headline: shown.title, description: shown.about))
   raw(try await article(path))
 }
-page "/news" () allow public { goTo(newsPath, permanent: true) }
+api GET "/news" () allow public { goTo(newsPath, permanent: true) }

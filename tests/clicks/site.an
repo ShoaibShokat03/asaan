@@ -1,0 +1,23 @@
+fn rows(count: int): [int] {
+  var all: [int] = []
+  for n in 1..count { all.add(n) }
+  return all
+}
+
+page "/" () allow public {
+  state shown = rows(0)
+  state clicks = 0
+  heading("Long list")
+  button("Show", onClick: () => shown = rows(5000))
+  button("More", onClick: () => shown = rows(5300))
+  button("Turn", onClick: () => shown = shown.sort((n) => -n))
+  button("Few", onClick: () => shown = rows(3))
+  button("Count {clicks}", onClick: () => clicks += 1)
+  for n in shown {
+    card("Product {n}") {
+      text("Price {n * 5}")
+      button("Buy", onClick: () => clicks += n)
+    }
+  }
+  text("The end")
+}

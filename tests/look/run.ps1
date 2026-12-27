@@ -27,7 +27,7 @@ if (-not $server.HasExited) {
   Has 'menu' $p '<header class="an-menu"><a class="an-brand" href="ok">ok</a><button class="an-button an-menu-button" type="button" popovertarget="an1" aria-label="Menu">'
   Has 'this page' $p '<a class="an-link" href="/" aria-current="page">Home</a>'
   Has 'main link' $p '<a class="an-link an-button an-main" href="ok">ok</a>'
-  Has 'hero' $p '<img class="an-image" src="/a.png" alt="ok" loading="lazy" decoding="async"><div class="an-hero-text"><h1 class="an-heading">Hello ok</h1>'
+  Has 'hero' $p '<img class="an-image" src="/a.png" alt="ok" fetchpriority="high" decoding="async"><div class="an-hero-text"><h1 class="an-heading">Hello ok</h1>'
   Has 'later look' $p 'style="gap:12px"'
   Has 'later color' $p 'style="color:var(--an-d,#ff0000)'
   Has 'later choice' $p 'font-weight:700"'

@@ -164,6 +164,7 @@
       await Promise.all(["browser.js", "library.js"].filter((name) => code.includes(`"./${name}"`)).map((name) => fetch(now.home + name).then((a) => a.blob())))
     }
     const old = remember()
+    calm = performance.now() + 1000
     globalThis.asaanKept = live?.save() ?? null
     live?.end()
     removeStyles()
@@ -182,6 +183,57 @@
     setTimeout(() => { globalThis.asaanKept = null }, 500) // not for a page that opens later
     return true
   }
+
+  // ----- How fast the page is, in the window of `asaan dev` -----
+  // The three numbers of Google: when the biggest thing is there, what jumps, and how long a click takes.
+
+  let calm = 0 // until then, what moves is because of a new version
+  function measure() {
+    const kinds = globalThis.PerformanceObserver?.supportedEntryTypes ?? []
+    if (!kinds.includes("largest-contentful-paint")) return // Firefox and Safari do not have all of them
+    let biggest = null, jumps = 0, worst = null, mostJump = 0, told = false
+    const told2 = new Set(), clicks = new Map(), page = location.pathname
+    const say = (text) => { fetch("/-asaan/speed?text=" + encodeURIComponent(text)).catch(() => { }) }
+    const short = (s) => (s.length > 60 ? s.slice(0, 57) + "..." : s)
+    const nameOf = (el) => {
+      if (el?.nodeType === 3) el = el.parentElement
+      if (!el?.localName) return "something that is gone now"
+      const text = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ")
+      return el.localName === "img" ? `the picture ${short(el.getAttribute("src") ?? "")}` : `<${el.localName}>${text ? ` "${short(text)}"` : ""}`
+    }
+    const mark = (n, good, bad) => (n <= good ? "good" : n <= bad ? "slow" : "bad")
+    const watch = (type, use, more) => { try { new PerformanceObserver((list) => list.getEntries().forEach(use)).observe({ type, buffered: true, ...more }) } catch { /* not in this browser */ } }
+    const jumped = () => `Jumps on ${page}: ${jumps.toFixed(2)}, ${jumps > 0.25 ? "bad" : "not good"}. The most: ${worst}. Good is 0.10 or less.`
+    watch("largest-contentful-paint", (e) => { biggest = { time: e.startTime, name: nameOf(e.element) } })
+    watch("layout-shift", (e) => {
+      if (e.hadRecentInput || e.startTime < calm) return
+      jumps += e.value
+      if (e.value > mostJump) mostJump = e.value, worst = nameOf(e.sources?.[0]?.node)
+      if (told && jumps > 0.1 && !told2.has("jumps")) told2.add("jumps"), say(jumped())
+    })
+    watch("event", (e) => {
+      if (!e.interactionId || e.duration <= 200) return
+      const one = clicks.get(e.interactionId) ?? { time: 0 } // one click gives several events, and not all say where it was
+      if (!clicks.has(e.interactionId)) clicks.set(e.interactionId, one), setTimeout(() => {
+        const name = nameOf(one.target)
+        if (told2.has(name)) return
+        told2.add(name)
+        say(`Slow click on ${page}: ${Math.round(one.time)} ms, ${name}. Good is 200 ms or less.`)
+      }, 300)
+      one.time = Math.max(one.time, e.duration)
+      one.target ??= e.target
+    }, { durationThreshold: 200 })
+    setTimeout(() => {
+      told = true
+      if (!biggest) return // the page is in a tab behind another one
+      const result = mark(biggest.time, 2500, 4000)
+      let before = null
+      try { before = sessionStorage.getItem("asaan-speed " + page); sessionStorage.setItem("asaan-speed " + page, result) } catch { /* not allowed */ }
+      if (before !== result) say(`Speed of ${page}: the biggest thing is there after ${(biggest.time / 1000).toFixed(1)} s, ${result}${result === "good" ? "" : `. It is ${biggest.name}. Good is 2.5 s or less`}.`)
+      if (jumps > 0.1) told2.add("jumps"), say(jumped())
+    }, 3000)
+  }
+  measure()
 
   async function look() {
     try {

@@ -66,7 +66,7 @@ A part with `{ }` has other parts inside it. A part without `{ }`, such as `text
 | `text("Hello")` | |
 | `link("Order", to: "/order", kind: "main")` | with `main` or `button` it looks like a button |
 | `button("Delete", kind: "danger")` | `main`, `plain` or `danger` |
-| `image("/tea.jpg", label: "A cup of tea")` | the label is for people who cannot see it. Write `""` when it is only decoration |
+| `image("/tea.jpg", label: "A cup of tea")` | the label is for people who cannot see it. Write `""` when it is only decoration. See [fast pictures](own-files.md#fast-pictures) |
 | `video("/film.mp4", label: "How we bake")` | |
 | `icon("cart")` | with a wrong name, the compiler tells you the right ones |
 | `badge("New", kind: "good")` | `info`, `good`, `warning` or `bad` |
@@ -126,6 +126,8 @@ The buttons keep the other values of the address, such as `word`. With only one 
 write it: `pager(page: part, size: 20, count: count, name: "part")`.
 
 ## Inputs
+
+An AI assistant in the browser can help to fill in a form. See [Forms for AI assistants](ai-tools.md#forms-for-ai-assistants).
 
 Every input needs a `label`, and in a normal form also a `name`. The `name` becomes the input of your [`api`](api.md).
 

@@ -9,7 +9,7 @@ import { guidePath, tutorialsPath, startPath, newsPath, missing } from "./pages/
 import { speedPath } from "./pages/speed"
 import { searchPath } from "./pages/search"
 import { tryPath } from "./pages/try"
-import { addressOf } from "./parts/markdown"
+import { addressOf, tryIsOn } from "./parts/markdown"
 import { guideList, tutorialList } from "./parts/files"
 import { listOf } from "./parts/lists"
 import { sign } from "./parts/icons"
@@ -38,20 +38,21 @@ api GET "/asaan-learn" (): string allow public { return "asaan-learn {env("ASAAN
 layout(content: html, title: string, path: string) {
   language("en")
   title(if path == homePath { "Asaan: the easy programming language" } else { "{title} - Asaan" })
+  shareImage("/share.png")
   stylesheet("/site.css")
   raw(html"""
-    <a class="skip" href="#content">Go to the text</a>
+    <a class="skip" href="#the_text">Go to the text</a>
     <header class="top"><div class="bar">
-      <button class="more" type="button" popovertarget="menu" aria-label="Open the menu">{sign("menu")}</button>
+      <button class="more" type="button" popovertarget="the_menu" aria-label="Open the menu">{sign("menu")}</button>
       <a class="brand" href="/">{sign("logo")}<b>Asaan</b> <span>(Easy)</span></a>
-      <nav class="menu" aria-label="Main">{menuLink("Start", to: startPath, path: path)}{menuLink("Tutorials", to: tutorialsPath, path: path)}{menuLink("Guide", to: guidePath, path: path)}{menuLink("Try it", to: tryPath, path: path)}{menuLink("Speed", to: speedPath, path: path)}{menuLink("What is new", to: newsPath, path: path)}</nav>
+      <nav class="menu" aria-label="Main">{menuLink("Start", to: startPath, path: path)}{menuLink("Tutorials", to: tutorialsPath, path: path)}{menuLink("Guide", to: guidePath, path: path)}{if tryIsOn() { menuLink("Try it", to: tryPath, path: path) } else { html"" }}{menuLink("Speed", to: speedPath, path: path)}{menuLink("What is new", to: newsPath, path: path)}</nav>
       <a class="find" href="{searchPath}">{sign("search")}<span>Search the guide</span><kbd>/</kbd></a>
       <a class="hub" href="{github}" aria-label="Code on GitHub">{sign("hub")}</a>
     """)
   darkMode()
   raw(html"""
     </div></header>
-    <div class="frame">{try await sideOf(path)}<div id="content">{content}</div></div>
+    <div class="frame">{try await sideOf(path)}<div id="the_text">{content}</div></div>
     <footer class="end"><div class="in">
       <div class="about"><a class="brand" href="/">{sign("logo")}<b>Asaan</b></a><p>Asaan means easy in Urdu. This website is written in Asaan.</p></div>
       <nav aria-label="Learn"><b>Learn</b><a href="{startPath}">Install and start</a><a href="{tutorialsPath}">Tutorials</a><a href="{guidePath}">The guide</a><a href="/guide/words">From PHP or JavaScript</a></nav>
@@ -78,6 +79,19 @@ layout(content: html, title: string, path: string) {
       }
       bring()
       document.addEventListener("an-show", bring)
+      // The page /search: ready to type, and its word is in the address, so that Back finds it again.
+      const field = () => (location.pathname === "/search" ? document.querySelector("input[type=search]") : null)
+      const ready = () => { const f = field(); if (f && !f.value) f.focus({ preventScroll: true }) }
+      ready()
+      document.addEventListener("an-show", () => setTimeout(ready))
+      const keep = () => setTimeout(() => {
+        const f = field()
+        if (!f) return
+        const to = f.value.trim() ? "/search?q=" + encodeURIComponent(f.value.trim()) : "/search"
+        if (location.pathname + location.search !== to) history.replaceState(history.state, "", to)
+      })
+      addEventListener("input", keep)
+      addEventListener("click", (e) => { if (e.target.closest?.(".look button")) keep() })
       addEventListener("keydown", (e) => {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest?.(".try")) { e.preventDefault(); document.querySelector(".try .run").click() }
       })
@@ -98,26 +112,37 @@ layout(content: html, title: string, path: string) {
 }
 
 // The list of all pages beside a page of the guide or a tutorial. On a phone, a button opens it.
+// Kept as finished HTML, but only for real pages: anybody can ask for any address, and must not fill the memory.
 async fn sideOf(path: string): html fails {
+  let real = try await cache.get("addresses", minutes: 10, () => allAddresses())
+  if !real.contains(path) { return try await makeSide(path) }
+  return try await cache.get("side {path}", minutes: 10, () => makeSide(path))
+}
+async fn makeSide(path: string): html fails {
   let tutorial = path.startsWith("{tutorialsPath}/")
   let listed = tutorial || path.startsWith("{guidePath}/") || path == startPath
   let name = if tutorial { "All tutorials" } else { "All pages of the guide" }
   let entries = if tutorial { try await tutorialList() } else { try await guideList() }
   let pages = if listed { html"<div class='pages'><p class='what'>{name}</p>{listOf(entries, path: path)}</div>" } else { html"" }
   return html"""
-    <div class="side {if listed { "listed" } else { "" }}" id="menu" popover>
-      <div class="phone head"><a class="brand" href="/">{sign("logo")}<b>Asaan</b></a><button class="shut" type="button" popovertarget="menu" popovertargetaction="hide" aria-label="Close the menu">{sign("close")}</button></div>
-      <nav class="phone main" aria-label="Menu">{phoneLink("start", name: "Start", to: startPath, path: path)}{phoneLink("tutorials", name: "Tutorials", to: tutorialsPath, path: path)}{phoneLink("guide", name: "Guide", to: guidePath, path: path)}{phoneLink("code", name: "Try it", to: tryPath, path: path)}{phoneLink("speed", name: "Speed", to: speedPath, path: path)}{phoneLink("news", name: "What is new", to: newsPath, path: path)}</nav>
+    <div class="side {if listed { "listed" } else { "" }}" id="the_menu" popover>
+      <div class="phone head"><a class="brand" href="/">{sign("logo")}<b>Asaan</b></a><button class="shut" type="button" popovertarget="the_menu" popovertargetaction="hide" aria-label="Close the menu">{sign("close")}</button></div>
+      <nav class="phone main" aria-label="Menu">{phoneLink("start", name: "Start", to: startPath, path: path)}{phoneLink("tutorials", name: "Tutorials", to: tutorialsPath, path: path)}{phoneLink("guide", name: "Guide", to: guidePath, path: path)}{if tryIsOn() { phoneLink("code", name: "Try it", to: tryPath, path: path) } else { html"" }}{phoneLink("speed", name: "Speed", to: speedPath, path: path)}{phoneLink("news", name: "What is new", to: newsPath, path: path)}</nav>
       <nav aria-label="{name}">{pages}</nav>
       <div class="phone foot"><a href="{github}">{sign("hub")}Code on GitHub</a></div>
     </div>
     """
 }
 
-sitemap {
+async fn allAddresses(): [string] fails {
   var list = (try await guideList()).map((e) => addressOf(e.path) ?? "/")
   list.addAll((try await tutorialList()).map((e) => addressOf(e.path) ?? "/"))
   return list
 }
 
-page 404 () allow public { raw(missing()) }
+sitemap { return try await allAddresses() }
+
+page 404 () allow public {
+  title("There is no such page")
+  raw(missing())
+}

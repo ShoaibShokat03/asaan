@@ -10,6 +10,10 @@ bool make_folder(const char *path); // false when it already exists
 void remove_file(const char *path);
 void remove_folder(const char *path); // only an empty one
 bool file_exists(const char *path);
+int read_start(const char *path, unsigned char *b, int most); // how many bytes it got, or -1
+bool replace_file(const char *path, const Buf *text);         // in one step
+void check_web(const Program *p);                             // web_check.c
+int repair_web(void);
 bool is_full_path(const char *p);
 const char *plain_name(const char *path);
 #ifdef _WIN32

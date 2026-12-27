@@ -115,6 +115,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\memory\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  foreach ($name in 'clicks', 'speed-page', 'web-check') {
+    node "tests\$name\test.mjs"
+    if ($LASTEXITCODE) { $failed++ }
+  }
   node tests\sockets\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\packages\test.mjs
@@ -127,6 +131,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\learn\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\learn\browser.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\data-page\test.mjs
   if ($LASTEXITCODE) { $failed++ }
 } else { 'skip  live tests and guide: Node.js is not installed' }
@@ -135,7 +141,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\test-kept-runtime.
 if ($LASTEXITCODE) { $failed++ }
 
 if ($FuzzSeconds) {
-  gcc -std=gnu11 -O1 -fsanitize=undefined -fsanitize-trap=undefined '-Wl,--stack,67108864' -o build\fuzz.exe tests\fuzz.c (Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c, learn.c, learn_server.c | ForEach-Object { "src\$($_.Name)" })
+  gcc -std=gnu11 -O1 -fsanitize=undefined -fsanitize-trap=undefined '-Wl,--stack,67108864' -o build\fuzz.exe tests\fuzz.c (Get-ChildItem src -Filter *.c | Where-Object Name -notin main.c, tools.c, dev.c, lsp.c, learn.c, learn_server.c, web_check.c | ForEach-Object { "src\$($_.Name)" })
   $programs = @(Get-ChildItem tests\run -Filter *.an | Where-Object Name -ne 'decimals-random.an' | ForEach-Object FullName) + @(Get-ChildItem samples\0[2-5]*.an, tests\site\site.an, tests\server\server.an, tests\server\files.an, tests\login\site.an, tests\pages\site\site.an, samples\15-shop-website.an, samples\12-private-notes.an, tests\checks\database.an, tests\checks\store.an, tests\store\changes.an, tests\store\databases.an, samples\14-shop.an, tests\look\look.an, samples\08-counter.an, tests\screens\app.an | ForEach-Object FullName)
   $seed = Get-Random
   & .\build\fuzz.exe $FuzzSeconds $seed $programs

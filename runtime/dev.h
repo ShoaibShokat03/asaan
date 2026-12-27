@@ -61,6 +61,20 @@ static bool an_dev_answer(const an_http_request *r, an_http_response *out) {
     an_http_send(out, 200, "text/javascript; charset=utf-8", an_view_of(an_dev_script));
     return true;
   }
+  an_view value;
+  if (an_view_is(path, "/-asaan/speed")) { // dev.js says how fast the open page is
+    bool own = an_http_header(r, "sec-fetch-site", &value) && an_view_is(value, "same-origin");
+    if (own && r->query->count == 1) {
+      an_view text = an_str_view(r->query->items[0].value);
+      char line[401];
+      int n = 0;
+      for (int64_t i = 0; i < text.len && n < 400; i++) line[n++] = (unsigned char)text.data[i] < 32 || text.data[i] == 127 ? ' ' : text.data[i];
+      printf("%.*s\n", n, line);
+      fflush(stdout);
+    }
+    an_http_send(out, 200, "text/plain; charset=utf-8", an_view_of(""));
+    return true;
+  }
   if (!an_view_is(path, "/-asaan/state")) return false;
   const an_dev_letter *name = AN_DEV_NAME();
   FILE *f = name ? AN_DEV_OPEN(name, "rb") : NULL;

@@ -3,6 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
+// These are in main.c, which is not part of this test.
+const char *main_folder = ".";
+int read_start(const char *path, unsigned char *b, int most) { (void)path, (void)b, (void)most; return -1; }
+bool file_exists(const char *path) { (void)path; return false; }
+
 static const char *const cases[][2] = {
   {"<b>{}</b>", "t"}, {"{}{}", "tt"}, {"<a href=\"{}\">{}</a>", "ut"}, {"<a href='/n/{}?q={}'>", "pp"}, {"<a href=\"{}{}\">", "up"},
   {"<p title=\"a{}\" class='{}'>", "aa"}, {"<img src=\"{}\" alt=\"{}\">", "ua"}, {"<input value=\"{}\" disabled>", "a"},

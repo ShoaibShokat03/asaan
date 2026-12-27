@@ -37,6 +37,25 @@ While you write a website, start it with `asaan dev main.an`, and open it in you
 - A page with a script of your own is loaded again, because the script must start from the beginning.
 - The program itself starts again. Values in the memory of the server are lost, and the database stays.
 
+### How fast is my page?
+
+In Chrome and Edge, `asaan dev` also writes how the open page does. These are the three numbers that Google looks at:
+
+```text
+Speed of /shop: the biggest thing is there after 0.4 s, good.
+Jumps on /shop: 0.30, bad. The most: <form> "Name Order". Good is 0.10 or less.
+Slow click on /shop: 864 ms, <button> "Show all". Good is 200 ms or less.
+```
+
+| Number | Good is | What helps |
+|---|---|---|
+| The biggest thing is there (LCP) | 2.5 s or less | a smaller [picture](images.md), and `first: true` for the big one at the top |
+| Jumps (CLS) | 0.1 or less | a size for every picture, and a place for what comes later |
+| A click gets its answer (INP) | 0.2 s or less | heavy work in a [`server fn`](live-screens.md#ask-the-server-server-fn) |
+
+Your own PC is faster than the phone of a visitor. So a page that is slow here is much slower there. These numbers are only for you: a finished program does not
+measure your visitors.
+
 ## Learn
 
 `asaan learn` opens the website of Asaan, with this guide and the tutorials, at `http://localhost:27226`. It works on big and small screens. It has a search, a dark mode and a **Copy** button on every example. It is on
@@ -48,6 +67,10 @@ your computer, so you need no internet, and no other computer can open it. `asaa
 | `asaan learn loops` | Opens the page about loops |
 | `asaan learn --port 27300` | Uses another port |
 | `asaan learn --to pages` | Only makes simple pages, in the folder `pages`. You can put this folder on a website |
+
+On the page **Try it** you write code in the browser and run it. The code runs on your own computer, like every other program, so only run code that you
+understand. It stops after 10 seconds, or when it writes too much. Only the browser that `asaan learn` opened can do this: the address in the terminal has
+a key in it, so do not give that address to anybody.
 
 It runs until you press **Ctrl+C** or close the window. If the port is taken, Asaan takes the next free one and shows you the address. Type `asaan learn` a
 second time, and the same website opens again.
@@ -96,6 +119,26 @@ No errors found
 
 With warnings, the program still runs. Start a name with `_` to keep it without a warning. `asaan build` shows the same warnings.
 `asaan run` does not.
+
+### Is my website easy to use? `--web`
+
+`asaan check site.an --web` looks at every page, and finds what makes it slow, or hard to use for people who hear it, for Google and for AI assistants:
+
+- a picture in `html"..."` without a size, so that the page jumps when it comes, or without an `alt`
+- a link or a button without a name, and an input without a label
+- a page without a title or a [description](layout.md#search-engines)
+- more than one main heading, and a heading that skips a level
+
+```text
+Warning: The page jumps when the picture /tea.jpg comes, because it has no size
+  in site.an, line 6, column 7
+
+  Help: Add: width='640' height='427'. Or let Asaan do it, with --fix.
+```
+
+`asaan check site.an --web --fix` writes the sizes of the pictures into your code. It changes nothing else: only you know the right words.
+
+It reads your code, and does not open the page. So it can miss something, and it cannot see how fast the internet of a visitor is.
 
 ## Build
 

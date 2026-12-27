@@ -86,11 +86,14 @@ static void an_part_group(an_page *p, const char *tag, const char *kind, const c
   an_part_put(p, ">");
 }
 
-static void an_part_image_tag(an_page *p, const char *kind, const char *look, const an_str *src, const an_str *label) {
+// The first picture of a page is mostly the biggest thing that people see, so the browser gets it at once.
+// The others wait until they are nearly on the screen.
+static void an_part_image_tag(an_page *p, const char *kind, const char *look, const an_str *src, const an_str *label, bool first) {
   an_ui_start(p, "img", kind, look);
   an_part_address(p, "src", src);
   an_ui_attribute(p, "alt", label);
-  an_part_put(p, " loading=\"lazy\" decoding=\"async\">");
+  an_part_put(p, first || !an_web_now->has_picture ? " fetchpriority=\"high\" decoding=\"async\">" : " loading=\"lazy\" decoding=\"async\">");
+  an_web_now->has_picture = true;
 }
 
 // ---------- Places ----------
@@ -133,7 +136,7 @@ static void an_part_section_end(an_page *p) { an_part_close(p, "</section>\n"); 
 
 static void an_part_card(an_page *p, const char *look, const an_str *title, const an_str *image, const an_str *label) {
   an_part_group(p, "article", "an-card", look);
-  if (image) an_part_image_tag(p, "an-image an-cover", NULL, image, label);
+  if (image) an_part_image_tag(p, "an-image an-cover", NULL, image, label, false);
   if (title) an_part_text_in(p, "h3", "an-heading", title);
   an_part_done(p);
 }
@@ -146,7 +149,7 @@ static void an_part_first_title(const an_str *text) { // the title of the page, 
 static void an_part_hero(an_page *p, const char *look, const an_str *title, const an_str *text, const an_str *image, const an_str *label) {
   an_part_first_title(title);
   an_part_group(p, "section", "an-hero", look);
-  if (image) an_part_image_tag(p, "an-image", NULL, image, label);
+  if (image) an_part_image_tag(p, "an-image", NULL, image, label, false);
   an_part_put(p, "<div class=\"an-hero-text\">");
   an_part_text_in(p, "h1", "an-heading", title);
   if (text) an_part_text_in(p, "p", "an-text", text);
@@ -220,9 +223,27 @@ static void an_part_dialog(an_page *p, const char *look, const an_str *button, c
 }
 static void an_part_dialog_end(an_page *p) { an_part_close(p, "</div></dialog>\n"); }
 
-static void an_part_form(an_page *p, const char *look, const an_str *to, const an_str *method, bool has_submit) {
+// form(tool: "Orders a product"): an AI assistant in the browser may fill it in. The visitor still presses the button.
+// Its name is the address of the form: /shop/order is shop_order. The same as in browser.js.
+static void an_part_tool(an_page *p, const an_str *to, const an_str *tool) {
+  char name[61];
+  int n = 0;
+  for (int64_t i = 0; to && i < to->len && n < 60 && to->data[i] != '?' && to->data[i] != '#'; i++) {
+    char c = to->data[i];
+    bool good = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+    if (good) name[n++] = c;
+    else if (n && name[n - 1] != '_') name[n++] = '_';
+  }
+  while (n && name[n - 1] == '_') n--;
+  name[n] = 0;
+  an_part_format(p, " toolname=\"%s\"", n ? name : "form");
+  an_ui_attribute(p, "tooldescription", tool);
+}
+
+static void an_part_form(an_page *p, const char *look, const an_str *to, const an_str *method, const an_str *tool, bool has_submit) {
   an_ui_start(p, "form", "an-form", look);
   if (to) an_part_address(p, "action", to);
+  if (tool && tool->len) an_part_tool(p, to, tool);
   an_part_format(p, " method=\"%s\">", has_submit ? "dialog" : an_part_kind(method, " get post ", "post"));
   an_part_done(p);
 }
@@ -260,8 +281,15 @@ static void an_part_button(an_page *p, const char *look, const an_str *text, con
   an_part_close(p, "</button>\n");
 }
 
-static void an_part_image(an_page *p, const char *look, const an_str *src, const an_str *label) {
-  an_part_image_tag(p, "an-image", look, src, label);
+static void an_part_image(an_page *p, const char *look, const an_str *src, const an_str *label, bool first) {
+  int wide, high;
+  if (!p->own_size && an_site_picture(an_str_view(src), &wide, &high)) {
+    char size[60];
+    snprintf(size, sizeof size, " width=\"%d\" height=\"%d\"", wide, high);
+    an_page_put(&p->more, size);
+  }
+  p->own_size = false;
+  an_part_image_tag(p, "an-image", look, src, label, first);
   an_part_close(p, "\n");
 }
 
@@ -306,7 +334,10 @@ static void an_part_alert(an_page *p, const char *look, const an_str *text, cons
 // A picture, or the first letters of the name.
 static void an_part_avatar(an_page *p, const char *look, const an_str *name, const an_str *image) {
   if (image) {
-    an_part_image_tag(p, "an-avatar", look, image, name);
+    an_ui_start(p, "img", "an-avatar", look); // small, so it is never the biggest thing
+    an_part_address(p, "src", image);
+    an_ui_attribute(p, "alt", name);
+    an_part_put(p, " loading=\"lazy\" decoding=\"async\">");
     an_part_close(p, "\n");
     return;
   }

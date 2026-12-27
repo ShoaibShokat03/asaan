@@ -677,7 +677,7 @@ let iconPaths = {}
 export const icons = (all) => { iconPaths = all } // the ones that this program uses
 const icon = (name, p, label) => tag("svg", `${cls(name === "arrow" || name === "back" ? "an-icon an-turn" : "an-icon", p)} viewBox="0 0 24 24"${label ? ` role="img"${attr("aria-label", label)}` : ' aria-hidden="true"'}`, `<path d="${escape(iconPaths[name] ?? "")}"/>`)
 const given = (s) => s !== undefined && s !== null // an empty text is also given
-const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)} loading="lazy" decoding="async">`
+const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
 
 const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي" } }
 const word = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
@@ -722,7 +722,7 @@ const parts = {
   dialog: [(p, id) => button(p, "", ` type="button" popovertarget="${id}"`, escape(p.button))
     + tag("dialog", ` class="an-dialog" id="${id}" popover="" aria-labelledby="${id}-title"`, tag("div", ' class="an-dialog-head"', tag("h2", ` class="an-heading" id="${id}-title"`, escape(p.title ?? p.button))
       + tag("button", ` class="an-button an-close" type="button" popovertarget="${id}" popovertargetaction="hide"${attr("aria-label", word("Close"))}`, icon("close"))) + tag("div", ' class="an-panel"')), ".an-panel", 2],
-  form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post"))), ""],
+  form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post"))), ""],
 
   heading: [(p) => tag(`h${limit(p.level ?? 1, 1, 6)}`, cls("an-heading", p), escape(p.text))],
   text: [(p) => tag("p", cls("an-text", p), escape(p.text))],
@@ -787,6 +787,7 @@ const parse = (html) => {
 function change(el, old, now, inside, oldInside, nowInside) {
   for (const { name } of [...old.attributes]) if (!now.hasAttribute(name)) el.removeAttribute(name)
   for (const { name, value } of [...now.attributes]) if (old.getAttribute(name) !== value) el.setAttribute(name, value)
+  if (el.localName === "img" && old.getAttribute("src") !== now.getAttribute("src")) el.removeAttribute("width"), el.removeAttribute("height") // of the old picture
   if (el === inside) return
   const was = [...old.childNodes], want = [...now.childNodes], have = [...el.childNodes]
   if (was.length === want.length && was.every((n, i) => n.nodeName === want[i].nodeName)) {
@@ -805,6 +806,7 @@ function change(el, old, now, inside, oldInside, nowInside) {
 
 // ---------- Building the screen ----------
 
+const GROUP = 100 // rows of a long list that come at once
 class Mismatch extends Error {}
 let connecting = false // to the HTML of the server
 const touched = new WeakSet() // elements with events. The next page cannot use them again
@@ -1044,11 +1046,12 @@ class Place {
   }
 
   // One piece for each item. `key` says which item is which, so that its piece can move along with it.
+  // Many new ones come in groups: the first at once, and the others while the page can already be used.
   each(items, key, fill) {
     this.mark("[")
     const { page, parent } = this
-    let rows = new Map(), end = null
-    owner.things.push({ end() { for (const row of rows.values()) row.scope.end() } })
+    let rows = new Map(), end = null, timer = 0
+    owner.things.push({ end() { clearTimeout(timer); for (const row of rows.values()) row.scope.end() } })
     each(items, (list) => {
       const next = new Map(), wanted = []
       if (!Array.isArray(list)) list = [...list] // a map or set
@@ -1062,6 +1065,8 @@ class Place {
         const row = { item: new State(item), i: new State(i) }
         return Object.assign(row, where.piece(fill, row.item, row.i))
       }
+      clearTimeout(timer)
+      if (!end && !this.found && wanted.length > GROUP) end = this.mark("]")
       if (!end) {
         for (const [id, item, i] of wanted) next.set(id, make(this, item, i))
         rows = next
@@ -1075,23 +1080,35 @@ class Place {
         row.start.remove()
         row.end.remove()
       }
-      const old = rows
-      rows = next
-      keepFocus(() => {
-        let after = end
-        for (const [id, item, i] of wanted.reverse()) {
-          let row = old.get(id)
-          if (row) {
-            row.item.v = item
-            row.i.v = i
-            if (row.end.nextSibling !== after) move(row.start, row.end, after)
-          } else {
-            try { row = make(new Place(page, parent, after, false), item, i) } catch (e) { next.delete(id); problem(e); continue }
+      wanted.reverse()
+      for (const [id] of wanted) if (!rows.has(id)) next.delete(id)
+      const bad = new Set()
+      let most = GROUP, began = 0
+      const draw = () => {
+        const old = rows, now = performance.now(), again = began > 0
+        if (again) most = limit(Math.round((most * 50) / (now - began)), 20, 2000) // by the time that the browser needed for the last group
+        began = now
+        let news = wanted.length - next.size - bad.size
+        const more = news > most
+        rows = next
+        keepFocus(() => {
+          let after = end
+          for (const [id, item, i] of wanted) { // from the end, so the first ones that it meets are for later
+            let row = old.get(id)
+            if (row) {
+              if (!again) row.item.v = item, row.i.v = i
+              if (row.end.nextSibling !== after) move(row.start, row.end, after)
+            } else if (bad.has(id) || news-- > most) continue
+            else {
+              try { row = make(new Place(page, parent, after, false), item, i) } catch (e) { bad.add(id); problem(e); continue }
+            }
+            next.set(id, row)
+            after = row.start
           }
-          next.set(id, row)
-          after = row.start
-        }
-      })
+        })
+        if (more) timer = setTimeout(() => { try { quietly(draw) } catch (e) { problem(e) } })
+      }
+      draw()
     })
   }
 

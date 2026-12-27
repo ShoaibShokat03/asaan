@@ -36,7 +36,7 @@ static void one(an_web_call *c) {
   an_str *p[2];
   an_db_value v = an_sql_value(&t_int, &id);
   an_query q = ask("select * from notes where id = ", "", &v, p);
-  AN_NAME note *n = an_data_one(&an_db_main, &t_note, NULL, &q, NULL, 50);
+  AN_NAME note *n = an_data_one(&an_db_main, &t_note, NULL, &q, NULL, NULL, 50);
   an_release(p[0]), an_release(p[1]);
   if (!an_failure && !n) an_fail(an_from_c("No <note>"), true, 51);
   if (!an_failure) an_web_answer(c, &t_note, &n);

@@ -79,7 +79,7 @@ mkdir -p "$log" build/home
 export HOME="$root/build/home" ASAAN_CHECK_MEMORY=1
 unset XDG_CACHE_HOME
 bad=0
-[ $# -gt 0 ] || set -- run samples checks warnings errors crashes visit dev parts website https packages types pictures learn guide
+[ $# -gt 0 ] || set -- run samples checks warnings errors crashes visit dev parts website https packages types pictures clicks speed-page web-check learn guide
 for group; do
   rm -f "$log/$group"-*
   case $group in
@@ -194,6 +194,11 @@ error: The other server was not found"
       kill -TERM $server
       wait $server
       if [ "$text" = 200 ]; then echo "https, asaan dev --https: ok"; else echo "FAIL https, asaan dev --https: $text"; head -n 12 "$log/dev-https.txt" | cut -c1-300; bad=1; fi
+      continue ;;
+    clicks | speed-page | web-check) # long lists, the speed in `asaan dev`, and `asaan check --web`. Without a browser, the first two say so
+      command -v node >/dev/null || { echo "$group: not tested, Node.js is missing"; bad=1; continue; }
+      if limit 300 node --no-warnings "tests/$group/test.mjs" >"$log/$group.txt" 2>&1 </dev/null; then echo "$group: ok, $(tail -n 1 "$log/$group.txt")"
+      else echo "FAIL $group:"; head -n 40 "$log/$group.txt" | cut -c1-400; bad=1; fi
       continue ;;
     packages | types) # packages: adding, changing and refusing them, with a small GitHub on this computer. types: values of several types
       command -v node >/dev/null || { echo "$group: not tested, Node.js is missing"; bad=1; continue; }

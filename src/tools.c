@@ -67,7 +67,7 @@ static int new_project(const char *name, const char *kind) {
 }
 
 // Puts the new text in the place of the old file in one step, so that it is never lost.
-static bool replace_file(const char *path, const Buf *text) {
+bool replace_file(const char *path, const Buf *text) {
   const char *next = text_format("%s.new", path);
   FILE *f = open_new(next);
   if (!f) return false;

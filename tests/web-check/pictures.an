@@ -1,0 +1,16 @@
+page "/" () allow public {
+  let tall = 90
+  let file = "/c.gif"
+    heading("Pictures")
+    image("/b.jpg", label: "B")
+    image("/a.png?v=2", label: "A")
+    image(file, label: "C")
+    image("/turned.jpg", label: "T")
+    image("/none.png", label: "N")
+    image("https://example.com/x.png", label: "X")
+    image("/a.png", label: "H", height: tall)
+    image("/a.png", label: "K", class: "logo")
+    image("/a.png", label: "F", first: true)
+    avatar("Sara", image: "/a.png")
+    card("Tea", image: "/b.jpg", label: "Tea") { }
+}

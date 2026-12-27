@@ -1037,6 +1037,10 @@ static Value screen_part(Node *n) {
     EMIT("const char *%s = an_ui_look(an_ui, %s, %s);\n", classes, look, all[i].c);
     look = classes;
   }
+  bool own_size = false; // with only a height, a width from the file would press the picture together
+  for (int i = 0; !strcmp(part->name, "image") && i < n->arg_count; i++)
+    own_size |= n->args[i].input == LOOK_CLASS || (n->args[i].name && strstr(n->args[i].name, "eight"));
+  if (own_size) EMIT("an_ui->own_size = true;\n");
   EMIT("an_part_%s(an_ui, %s", part->name, look);
   for (int i = 0; part->inputs[i].name; i++) {
     const PartInput *in = &part->inputs[i];

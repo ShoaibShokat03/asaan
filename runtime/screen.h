@@ -56,6 +56,7 @@ typedef struct {
   an_bytes more;  // the same: `attributes:`
   an_bytes look;  // the classes of the next part, with `class:`
   bool styled;
+  bool own_size;  // the next picture gets its size from a look or a class
 } an_page;
 
 // ---------- Style values that are not known until now ----------

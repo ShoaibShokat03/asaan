@@ -1,12 +1,21 @@
 // Write Asaan in the browser, and run it.
 //
-// This website never runs the code itself. It asks a separate program, the runner, which knows no secrets of the website.
-// The page is switched off, until the setting TRY_ASAAN has the key of the runner. The page gives this key only to a browser
-// that opened it as localhost. For the internet, the runner must be a closed box: see the plan.
+// This website never runs the code itself. `asaan learn` does it, for the person at this computer: see src/learn_run.h.
+// It gives this website a key in TRY_ASAAN, and opens the browser with it, so only that browser has it, as a cookie.
+// Without TRY_ASAAN, such as on the internet, nothing here says "Try it". There, the runner must be a closed box first.
 import { colours } from "../parts/markdown"
 import { sign } from "../parts/icons"
 
+import { tryIsOn } from "../parts/markdown"
+
 export const tryPath = "/try"
+
+api GET "/asaan-open" (key: string max 100, to: string = "/") allow public {
+  if tryIsOn() && key == env("TRY_ASAAN") { cookie.set("try", key, days: 30) }
+  goTo(if to.startsWith("/") && !to.startsWith("//") && !to.contains("\\") { to } else { "/" })
+}
+
+fn mayRun(key: string): bool { return tryIsOn() && key == env("TRY_ASAAN") }
 
 class Answer {
   text: string
@@ -19,10 +28,10 @@ class Job {
 }
 
 async fn asaan(code: string, key: string, work: string): Answer fails {
-  if key == "" || key != env("TRY_ASAAN") { fail PublicError("The online compiler is not switched on here. Install Asaan, and run the code on your computer.") }
+  if !mayRun(key) { fail PublicError("This browser may not run code. Stop `asaan learn` in the terminal with Ctrl+C, and start it again.") }
   if code.length > 10000 { fail PublicError("The code is too long. At most 10000 letters, please.") }
-  let reply = await http.post("http://127.0.0.1:8091/", Job(work, code), headers: { "x-key": key }, timeoutMs: 20000) catch err {
-    fail PublicError("The online compiler does not answer now. Try again later.")
+  let reply = await http.post("http://127.0.0.1:27225/", Job(work, code), headers: { "x-key": env("TRY_ASAAN") ?? "" }, timeoutMs: 60000) catch err {
+    fail PublicError("Asaan does not answer now. Try again in a moment.")
   }
   return try reply.json<Answer>()
 }
@@ -85,9 +94,8 @@ fn example(name: string): string {
 }
 
 page "/try" () allow public {
-  let host = visitor.host()
-  let mine = host == "localhost" || host.startsWith("localhost:") || host == "127.0.0.1" || host.startsWith("127.0.0.1:")
-  let key = if mine { env("TRY_ASAAN") ?? "" } else { "" }
+  let key = cookie.get("try") ?? "" // what this browser already has. The page never gives it to another one
+  let on = mayRun(key)
   state name = "Hello"
   state code = example("Hello")
   state answer = ""
@@ -128,11 +136,11 @@ page "/try" () allow public {
   }
 
   title("Try Asaan")
-  description("Write Asaan code in your browser and run it. You install nothing.")
+  noIndex() // it only works on the computer of the person who learns
   box(class: "try") {
     heading("Try Asaan")
-    text("Change the code and press Run. You install nothing.", class: "lead")
-    if key == "" { text("The online compiler is not switched on here. You can write code, but not run it.", class: "off") }
+    text("Change the code and press Run. It runs on your own computer.", class: "lead")
+    if !on { text("You can write code here, but not run it. To run it, install Asaan and start `asaan learn`.", class: "off") }
     box(class: "tool") {
       box(class: "picks") {
         for one in ["Hello", "Loops", "Classes and lists", "Functions", "A mistake"] {
@@ -155,6 +163,6 @@ page "/try" () allow public {
         raw(html"<pre class='{if good { "" } else { "bad" }}' role='status'>{if answer == "" { "The result comes here." } else { answer }}</pre>")
       }
     }
-    text("Run: Ctrl + Enter. A program can work for 10 seconds. Websites and Windows apps need Asaan on your computer.", class: "small")
+    text("Run: Ctrl + Enter. A program can work for 10 seconds. The first one after an update takes longer. For a website, use `asaan dev`.", class: "small")
   }
 }

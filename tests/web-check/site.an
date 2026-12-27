@@ -1,0 +1,34 @@
+view Two(name: string) {
+  raw(html"<h4>{name}</h4>")
+}
+
+page "/" () allow public {
+  raw(html"<p>No title <img src='/b.jpg'><a href='/x'><svg></svg></a></p>")
+}
+
+page "/shop" (page: int = 1) allow public {
+  heading("Shop")
+  if page > 1 {
+    heading("Next", level: 2)
+  } else {
+    heading("First", level: 2)
+  }
+  Two("Sara")
+  raw(html"""
+    <div><img src="/a.png" alt="{page}"><img src="/b.jpg" alt="" class="x">
+    <button><img src="/a.png" alt=""></button> <button aria-label="Close"></button>
+    <label>Name <input name="ok"></label><input name="bad"><input type="hidden" name="h"></div>
+  """)
+  hero("Again") { }
+}
+
+page "/good" (n: int = 1) allow public {
+  title("Good")
+  noIndex()
+  if n == 2 {
+    heading("Two")
+    return
+  }
+  heading("One")
+  card("Tea") { heading("Small", level: 4) }
+}

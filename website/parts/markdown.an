@@ -3,6 +3,9 @@
 
 const github = "https://github.com/ShoaibShokat03/asaan"
 
+// Can code run here? See pages/try.an.
+export fn tryIsOn(): bool { return env("TRY_ASAAN") != null }
+
 export class Part {
   level: int
   id: string
@@ -12,6 +15,7 @@ export class Part {
 
 export class Page {
   title: string
+  about: string // how the page begins, for Google
   body: html
   parts: [Part]
 }
@@ -63,7 +67,8 @@ fn anchorOf(title: string): string {
 }
 
 export fn plain(text: string): string {
-  return text.replacePattern("\\]\\([^)]*\\)", "").replacePattern("[`*\\[\\]\\\\]", "")
+  let parts = text.replacePattern("\\]\\([^)]*\\)", "").split(" * ") // in 12 * 3 it is no sign of Markdown
+  return parts.map((part) => part.replacePattern("[`*\\[\\]\\\\]", "")).join(" * ")
 }
 
 // ---------- Words inside a line ----------
@@ -274,7 +279,7 @@ fn codeBox(info: string, code: string, runs: bool): html {
   let parts = info.split(" ")
   let name = if " {info} ".contains(" file ") { html"<figcaption class='name'>{parts[parts.length - 1]}</figcaption>" } else { html"" }
   if kind != "js" { return html"<figure class='box'>{name}<pre>{code}</pre></figure>" }
-  return html"<figure class='box code'>{name}{if runs { html"<a class='test' href='/try'>Try it</a>" } else { html"" }}<button class='copy' type='button'>Copy</button><pre>{colours(code)}</pre></figure>"
+  return html"<figure class='box code'>{name}{if runs && tryIsOn() { html"<a class='test' href='/try'>Try it</a>" } else { html"" }}<button class='copy' type='button'>Copy</button><pre>{colours(code)}</pre></figure>"
 }
 
 fn headingOf(level: int, title: string, from: string): html {
@@ -370,6 +375,27 @@ fn blocks(lines: [string], from: string): [html] {
 
 // ---------- A complete file ----------
 
+// The first sentences, without code, lists and tables. At most 155 letters, because Google shows no more.
+fn beginOf(lines: [string], title: string): string {
+  var out = ""
+  var inCode = false
+  for line in lines {
+    if line.startsWith("```") { inCode = !inCode }
+    if inCode || line.matches("(```|[#|>]|- |[0-9]+\\. ).*") { continue }
+    if line.trim() == "" && out.length >= 60 { break }
+    out = "{out} {plain(line).trim()}".trim()
+  }
+  out = out.replacePattern(":$", ".")
+  if out.length < 60 { return "{title} in Asaan, the easy and safe programming language, with examples to try. {out}".trim() }
+  if out.length <= 155 { return out }
+  let short = out.slice(0, 156)
+  let stop = short.split(". ")
+  let whole = stop.slice(0, stop.length - 1).join(". ")
+  if whole.length >= 60 { return "{whole}." }
+  let some = out.slice(0, 152).split(" ")
+  return "{some.slice(0, some.length - 1).join(" ")}..."
+}
+
 export fn makePage(text: string, path: string): Page {
   let lines = text.replace("\r", "").split("\n")
   var parts: [Part] = []
@@ -394,5 +420,6 @@ export fn makePage(text: string, path: string): Page {
   parts.add(Part(level: level, id: if parts.length < 2 { "" } else { anchorOf(title) }, title: title, text: under.join(" ")))
   parts = parts.filter((part) => part.title != "")
   let first = parts.find((part) => part.level == 1)
-  return Page(title: first?.title ?? path, body: html"{blocks(lines, from: path)}", parts: parts)
+  let name = first?.title ?? path
+  return Page(title: name, about: beginOf(lines, title: name), body: html"{blocks(lines, from: path)}", parts: parts)
 }

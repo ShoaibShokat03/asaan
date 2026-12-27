@@ -1,0 +1,27 @@
+page "/" () allow public {
+  state open = false
+  state n = 0
+  title("Slow")
+  raw(html"<div id='late'></div>")
+  stylesheet(css".big { height: 400px }")
+  script(js"setTimeout(() => { document.querySelector('#late').innerHTML = '<div class=big>Late</div>' }, 1200)")
+  heading("Slow page")
+  text("Text that is long enough to move when the late part comes. It has some words more.")
+  form(to: "/shop/order?x=1", tool: "Orders \"bread\"") {
+    input(label: "Name", name: "name")
+    button("Order")
+  }
+  form(onSubmit: () => n += 1, tool: "Counts") { button("Go") }
+  if open {
+    form(to: "/later", tool: "Later") { button("Later") }
+  }
+  button("Open", onClick: () => open = true)
+  button("Heavy", onClick: () => {
+    var x = 0
+    for i in 1..90000001 { x = (x + i) % 1000 }
+    n = x
+  })
+  text("{n}")
+}
+api POST "/shop/order" (name: string) allow public { goTo("/") }
+api POST "/later" () allow public { goTo("/") }

@@ -1,6 +1,6 @@
 # Start with Asaan
 
-For version 0.9.0. In ten minutes you install Asaan, run a program, and open your first website.
+For version 0.9.1. In ten minutes you install Asaan, run a program, and open your first website.
 
 1. [Install](#1-install)
 2. [Your first program](#2-your-first-program)
@@ -162,7 +162,7 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 | Jobs, webhooks, sockets, tokens, email, cache | Ready to learn and try |
 | [Running other programs](docs/guide/run-programs.md), [C libraries](docs/guide/c-libraries.md), bits, `do { } while` | New, and the first two only on Windows |
 | Two-step login, pictures, PDF files, `defer`, smaller pages with gzip | New in this version |
-| MySQL, MariaDB and PostgreSQL | Built in. Used with a real MariaDB server; not yet with PostgreSQL or MySQL 8 |
+| MySQL, MariaDB and PostgreSQL | Built in. Tried with real servers: MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 |
 | Linux and macOS | Not possible |
 
 Do not use Asaan for a real business yet: nobody outside has checked its security. The rules of the language are in [RULES.md](RULES.md).

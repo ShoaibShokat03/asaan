@@ -157,6 +157,7 @@ struct an_web_call {
   int translated;        // the number of the language for t"...", from 1. 0: the text in the code
   bool styled;           // has a style value that was not known before
   int ids;               // how many parts got an id
+  bool has_picture;      // the first one on a page is not lazy
   int live;              // the number of a page with JavaScript, or 0
   an_json_out data;      // the values that its JavaScript needs
   an_str *data_text;     // the same, when they are ready to send
@@ -658,6 +659,35 @@ static void an_web_send_sitemap(an_web_call *c, an_http_response *out) {
   an_http_send(out, 200, "application/xml; charset=utf-8", (an_view){c->body.data, c->body.len});
 }
 
+// Puts the addresses that `sitemap` gives into llms.txt: <url><loc>address</loc></url> becomes - [guide/loops](address)
+static void an_web_put_llms_more(an_web_call *c, const an_http_request *r) {
+  an_buf before = c->body, home = {0};
+  c->body = (an_buf){0};
+  an_web_run_special(c, AN_WEB_SITEMAP);
+  an_buf more = c->body;
+  c->body = before;
+  an_site_put_home(&home, r);
+  static const char start[] = "<loc>", end[] = "</loc>";
+  const int64_t s = sizeof start - 1, e = sizeof end - 1;
+  for (int64_t i = 0, count = 0; i + s <= more.len && count < 5000; i++) {
+    if (memcmp(more.data + i, start, (size_t)s)) continue;
+    int64_t from = i + s, to = from;
+    while (to + e <= more.len && memcmp(more.data + to, end, (size_t)e)) to++;
+    if (to + e > more.len) break;
+    int64_t name = to - from > home.len + 1 && !memcmp(more.data + from, home.data, (size_t)home.len) ? from + home.len + 1 : from;
+    an_put_c(&c->body, "- [");
+    for (int64_t k = name; k < to; k++) an_put(&c->body, more.data[k] == '[' || more.data[k] == ']' ? " " : more.data + k, 1);
+    an_put_c(&c->body, "](");
+    for (int64_t k = from; k < to; k++) { // in XML an & is &amp;
+      an_put(&c->body, more.data + k, 1);
+      if (more.data[k] == '&' && to - k > 4 && !memcmp(more.data + k, "&amp;", 5)) k += 4;
+    }
+    an_put_c(&c->body, ")\n");
+    i = to, count++;
+  }
+  free(more.data), free(home.data);
+}
+
 // llms.txt tells AI assistants what the website is, and which pages it has. The same pages as in the sitemap.
 static void an_web_send_llms(an_web_call *c, an_http_response *out) {
   an_str *name = an_web_setting("APP_NAME"), *about = an_web_setting("APP_ABOUT");
@@ -677,6 +707,7 @@ static void an_web_send_llms(an_web_call *c, an_http_response *out) {
     an_put_c(&c->body, r->path);
     an_put_c(&c->body, ")\n");
   }
+  an_web_put_llms_more(c, c->request);
   an_put_c(&c->body, "\n## More\n\n- [All addresses](");
   an_site_put_home(&c->body, c->request);
   an_put_c(&c->body, "/sitemap.xml)\n");

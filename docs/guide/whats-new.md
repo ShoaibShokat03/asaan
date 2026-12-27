@@ -1,8 +1,18 @@
 # What is new
 
-## Asaan 0.9.0
+## Asaan 0.9.1
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
+
+### New in this version
+
+- [Pictures](own-files.md#fast-pictures) get their size by themselves, so a page does not jump. The first one comes at once.
+- [`asaan check --web`](commands.md#is-my-website-easy-to-use---web) finds what makes a page slow or hard to use. `--fix` adds the sizes of pictures.
+- [`asaan dev`](commands.md#how-fast-is-my-page) says how fast the open page is.
+- A click that shows a [long list](live-screens.md#lists) gets its answer at once: 5000 rows took 1.15 seconds, and now 0.07.
+- [Forms](ai-tools.md#forms-for-ai-assistants) that an AI assistant in the browser can fill in.
+- **Try it** in [`asaan learn`](commands.md#learn): write code in the browser and run it on your own computer.
+- `/llms.txt` lists the addresses of your [`sitemap`](layout.md) too, so AI assistants find all pages.
 
 ### The language
 

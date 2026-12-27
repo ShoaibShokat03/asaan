@@ -36,13 +36,28 @@ const start = (...words) => new Promise(done => { // gives the address, and the 
   p.stderr.on('data', d => out += d)
   p.on('exit', code => done({ code, out }))
 })
-const get = (port, url, more = {}) => new Promise(done => http.request({ host: '127.0.0.1', port, path: url, agent: false, ...more }, r => { let text = ''; r.setEncoding('utf8'); r.on('data', d => text += d); r.on('end', () => done({ status: r.statusCode, text, type: r.headers['content-type'] })) }).on('error', e => done({ status: String(e) })).end())
+const get = (port, url, more = {}) => new Promise(done => http.request({ host: '127.0.0.1', port, path: url, agent: false, ...more }, r => { let text = ''; r.setEncoding('utf8'); r.on('data', d => text += d); r.on('end', () => done({ status: r.statusCode, text, type: r.headers['content-type'], to: r.headers.location, cookie: r.headers['set-cookie'] })) }).on('error', e => done({ status: String(e) })).end())
 const port = 27391, first = await start('loops', '--port', port)
-if (first.port !== port || !first.out.includes(`http://localhost:${port}/guide/loops`)) say('the website did not start: ' + first.out)
+if (first.port !== port || !new RegExp(`http://localhost:${port}/asaan-open\\?key=[0-9a-f]{32}&to=/guide/loops`).test(first.out)) say('the website did not start: ' + first.out)
 else {
   for (const [url, part] of [['/', 'Everything is inside'], ['/guide/loops', '<h1'], ['/tutorials', 'Windows app'], ['/search?q=parallel', 'value="parallel"'], ['/asaan-learn', 'asaan-learn ']]) {
     const got = await get(port, url)
     if (got.status !== 200 || !got.text.includes(part)) say(`${url} is ${got.status}, without "${part}"`)
+  }
+  // "Try it" runs code only for the browser that has the key.
+  const open = await get(port, first.out.match(/\/asaan-open\S+/)[0]), shown = await get(port, '/try')
+  if (open.status !== 303 && open.status !== 302) say('the address with the key is ' + open.status)
+  if (/[0-9a-f]{32}/.test(shown.text.replace(/_an\/[0-9a-f]+/g, '')) || !shown.text.includes('but not run it')) say('a browser without the key must not run code')
+  const outside = await get(port, '/asaan-open?key=wrong&to=//example.com')
+  if (outside.cookie || outside.to !== '/') say('a wrong key: ' + JSON.stringify(outside))
+  const llms = await get(port, '/llms.txt')
+  if (!/- \[guide\/loops\]\(http:\/\/[^)]*\/guide\/loops\)/.test(llms.text)) say('llms.txt has not all pages')
+  // What Google and WhatsApp see: every page has its own name and its own words, and no code in them.
+  const all99 = [...(await get(port, '/sitemap.xml')).text.matchAll(/<loc>https?:\/\/[^/]+(.*?)<\/loc>/g)].map(m => m[1]), names = new Set()
+  for (const url of all99) {
+    const { status, text } = await get(port, url), title = text.match(/<title>(.*?)<\/title>/)?.[1], about = text.match(/name="description" content="(.*?)"/)?.[1] ?? ''
+    if (status !== 200 || !title || names.has(title) || names.has(about) || about.length < 50 || about.length > 190 || /[{}]\s*$|print\(/.test(about) || !text.includes('og:image') || text.match(/<h1/g)?.length !== 1) say(`${url} is not ready for Google: ${status}, ${title}, ${about}`)
+    names.add(title), names.add(about)
   }
   const many = await Promise.all(Array.from({ length: 30 }, () => get(port, '/')))
   if (many.some(r => r.status !== 200)) say('30 visits at once: ' + many.map(r => r.status))

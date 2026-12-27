@@ -388,15 +388,15 @@ static an_list *an_server_socket_online(const an_type *t, int64_t route, const a
   an_room *r = an_room_find(an_room_route(route), name, false);
   an_list *all = an_new_list(t, r ? r->person_count : 0);
   for (an_room_person *p = r ? r->people : NULL; p; p = p->next) {
-    char b[AN_SOCKET_WHO];
+    char digits[AN_SOCKET_WHO];
     if (t->item->kind == AN_TEXT) {
       an_str *who = an_new_text(p->len);
       memcpy(who->data, p->who, (size_t)p->len);
       an_list_add(&all, &who);
       continue;
     }
-    snprintf(b, sizeof b, "%.*s", p->len, p->who);
-    int64_t id = strtoll(b, NULL, 10);
+    snprintf(digits, sizeof digits, "%.*s", p->len, p->who);
+    int64_t id = strtoll(digits, NULL, 10);
     an_list_add(&all, &id);
   }
   return all;

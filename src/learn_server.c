@@ -1,4 +1,5 @@
 // Runs the website of Asaan (the folder `website`) for `asaan learn`: chooses a port, starts it only for this computer, and opens the browser.
+#define _CRT_RAND_S // rand_s, for the key of learn_run.h
 #include "tools.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,6 +90,8 @@ static bool is_ours(int port) {
   return strstr(answer, "\"asaan-learn " LANG_VERSION "\"") != NULL;
 }
 
+#include "learn_run.h"
+
 static bool open_browser(const char *address) {
   if (getenv("ASAAN_NO_BROWSER")) return false; // for the tests
 #ifdef _WIN32
@@ -151,6 +154,7 @@ static volatile pid_t site;
 
 static void on_end(int number) {
   if (site > 0) kill(site, SIGTERM);
+  if (run_child > 0) kill(-run_child, SIGKILL);
   _exit(128 + number);
 }
 
@@ -207,16 +211,23 @@ int learn_serve(const char *home, const char *page, int port) {
   }
   close_socket(door); // it was only to see that the port is free
   const char *exe = ready_website(home);
+  bool runs = start_runner();
+  set_env("TRY_ASAAN", runs ? run_key : NULL);
   if (!start_site(exe, home, at)) stop("The website could not start: ", exe);
+  static const char *const ours[] = {"TRY_ASAAN", "PORT", "HOST", "ASAAN_LEARN"}; // not for the programs of "Try it"
+  for (size_t i = 0; i < sizeof ours / sizeof *ours; i++) set_env(ours[i], NULL);
   int code = 1;
   for (int i = 0; !is_ours(at); i++) {
     if (site_ended(50, &code)) return fputs("Error: The website of the guide has ended\n", stderr), code ? code : 1;
     if (i == 200) stop("The website does not answer. Start it again: ", LANG " learn");
   }
   const char *address = text_format("http://localhost:%d%s", at, page);
-  bool opened = open_browser(address);
+  const char *with_key = runs ? text_format("http://localhost:%d/asaan-open?key=%s&to=%s", at, run_key, page) : address; // the key makes "Try it" work in this browser
+  bool opened = open_browser(with_key);
+  if (!opened) address = with_key;
   printf("%s: %s\nTo stop it, press Ctrl+C or close this window.\n", opened ? "The guide is open in your browser" : "Open this in your browser", address);
   fflush(stdout);
-  site_ended(-1, &code);
+  if (!runs) return site_ended(-1, &code), code;
+  while (!site_ended(0, &code)) run_what_comes();
   return code;
 }

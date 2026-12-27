@@ -30,6 +30,27 @@ page "/" () allow public {
 - One file can have at most 100 MB.
 - Files from visitors do not belong here. See [Uploads](uploads.md).
 
+## Fast pictures
+
+With `image(...)`, Asaan does these things by itself:
+
+- It writes the width and height of a picture in `public` (PNG, JPEG, GIF or WebP). So the browser keeps its place free, and the page does not jump.
+- The first picture of a page comes at once. The others wait until the visitor is near them.
+
+Is another picture the big one at the top? Say it:
+
+```js website
+page "/" () allow public {
+  image("/logo.png", label: "The logo of my shop")
+  image("/bread.jpg", label: "Fresh bread", first: true)
+}
+```
+
+- For a picture from another website or an [upload](uploads.md), Asaan does not know the size. Give its shape: `image(photo, label: "Tea", ratio: "4:3")`.
+- With a `class` or a `height`, Asaan writes no size, because your own look decides.
+- Does your own CSS set only the height of all pictures? Then also write there `width: auto`.
+- In `html"..."` you write the size yourself. [`asaan check --web --fix`](commands.md#is-my-website-easy-to-use---web) can do it for you.
+
 ## The icon of the website
 
 Put `icon.svg`, `icon.png` or `favicon.ico` in `public`. Asaan uses it by itself. You do not need a `<link>`.

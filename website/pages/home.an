@@ -1,5 +1,5 @@
 // The first page. The small website beside the code really works.
-import { addressOf, plain, cells } from "../parts/markdown"
+import { addressOf, plain, cells, tryIsOn } from "../parts/markdown"
 import { load, tutorialList } from "../parts/files"
 import { sign } from "../parts/icons"
 
@@ -138,12 +138,31 @@ fn card(icon: string, title: string, to: string, text: string): html {
   return html"<a class='card' href='{to}'>{sign(icon)}<b>{title}</b><span>{text}</span></a>"
 }
 
+// For Google: what Asaan is.
+class Offer {
+  type: string = "Offer"
+  price: string = "0"
+  priceCurrency: string = "USD"
+}
+class App {
+  type: string = "SoftwareApplication"
+  name: string
+  description: string
+  softwareVersion: string
+  applicationCategory: string = "DeveloperApplication"
+  operatingSystem: string = "Windows, Linux, macOS"
+  offers: Offer
+}
+const what = "Asaan is an easy and safe programming language for websites and Windows apps. Database, login and design are built in, and you get one small file."
+
 page "/" () allow public {
   load first = getFirst()
   load version = getVersion()
   load bars = getBars()
+  let canTry = tryIsOn()
 
-  description("Asaan is an easy and safe programming language for websites and Windows apps. Database, login and design are built in, and you get one small file.")
+  description(what)
+  jsonLd(App(name: "Asaan", description: what, softwareVersion: version, offers: Offer()))
   box(class: "home") {
     raw(html"""
       <section class="hero"><div class="in">
@@ -178,7 +197,7 @@ page "/" () allow public {
             </div>
           </div>
         </div>
-        <div class="pane run"><div class="box copied"><a class="test" href="/try">Try it</a><button class="copy" type="button">Copy</button>{programBox()}</div>
+        <div class="pane run"><div class="box copied">{if canTry { html"<a class='test' href='/try'>Try it</a>" } else { html"" }}<button class="copy" type="button">Copy</button>{programBox()}</div>
           <div class="result"><p class="hint">What the terminal shows</p>
             <pre class="term">&gt; asaan run prices.an
       Tea costs 50
@@ -237,7 +256,7 @@ page "/" () allow public {
       </div></section>
       <section class="band"><div class="in"><div class="honest">
         <h2>Before you trust it</h2>
-        <p>Asaan is new. All its tests pass on Windows, Linux and Mac, but few people have used it yet. Windows apps are the newest part, and still small. There are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects.</p>
+        <p>Asaan is new. Every version is tested on Windows. <a href="/more/linux">Linux and Mac</a> are tested less often, and few people have used it yet. Windows apps are the newest part, and still small. There are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects.</p>
       </div></div></section>
       """)
   }
