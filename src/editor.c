@@ -486,7 +486,7 @@ static void suggest_members(Program *p, Node *n) {
   for (int i = 0; server_name(i, &group, &name, &usage); i++)
     if (group && !strcmp(group, n->a->name)) suggest(name, usage, METHOD);
   for (int i = 0; library_at(i); i++)
-    if (!strcmp(library_at(i)->on, n->a->name) && !library_on_value(library_at(i))) suggest(library_at(i)->name, text_format("%s%s", library_at(i)->flags & L_FAILS ? "try " : "", library_usage(library_at(i))), METHOD);
+    if (!strcmp(library_at(i)->on, n->a->name) && (!library_on_value(library_at(i)) || !strcmp(n->a->name, "time"))) suggest(library_at(i)->name, text_format("%s%s", library_at(i)->flags & L_FAILS ? "try " : "", library_usage(library_at(i))), METHOD);
   if (!strcmp(n->a->name, "log")) {
     suggest("info", "log.info(\"Order saved\", order: 15)", METHOD);
     suggest("warn", "log.warn(\"Slow page\", milliseconds: 1500)", METHOD);

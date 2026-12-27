@@ -1,0 +1,4 @@
+// expect: Write it like: time.date(2026, 12, 31)
+fn main() {
+  print(time.now.date(2026, 12))
+}

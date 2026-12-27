@@ -78,6 +78,7 @@ static int64_t an_time_month(int64_t t, const an_str *zone, int line) { return a
 static int64_t an_time_day(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).day; }
 static int64_t an_time_hour(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).hour; }
 static int64_t an_time_minute(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).minute; }
+static int64_t an_time_second(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).second; }
 static int64_t an_time_weekday(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).weekday; }
 
 // The moment when a clock in the zone shows this date. False when there is no such date.
@@ -111,6 +112,138 @@ static an_str *an_time_show(int64_t t, const an_str *pattern, const an_str *zone
   an_str *s = NULL;
   if (!an_time_format(t, an_zone(zone, t, false, line), pattern, &s, &e)) an_stop(line, e.message);
   return s;
+}
+
+// ---------- Today, names, starts and ends ----------
+
+static int64_t an_time_put(an_date d, const an_str *zone, int line) {
+  int64_t t = 0;
+  if (!an_time_at(&d, zone, &t, line)) an_stop(line, AN_TIME_RANGE);
+  return t;
+}
+
+// Moves a date by days, on the clock of the zone, so a day with 23 or 25 hours is also one day.
+static int64_t an_zone_add_days(int64_t t, int64_t count, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line), moved;
+  int64_t plain = 0;
+  if (!an_time_from(&d, 0, &plain) || !an_time_add(plain, count, AN_TIME_DAY, &plain) || !an_time_parts(plain, 0, &moved)) an_stop(line, AN_TIME_RANGE);
+  return an_time_put(moved, zone, line);
+}
+static int64_t an_zone_add_weeks(int64_t t, int64_t count, const an_str *zone, int line) { return an_zone_add_days(t, an_clamp(count, -1000000, 1000000) * 7, zone, line); }
+static int64_t an_zone_add_months(int64_t t, int64_t count, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line), moved;
+  int64_t plain = 0;
+  if (!an_time_from(&d, 0, &plain) || !an_time_add_months(plain, count, &plain) || !an_time_parts(plain, 0, &moved)) an_stop(line, AN_TIME_RANGE);
+  return an_time_put(moved, zone, line);
+}
+static int64_t an_zone_add_years(int64_t t, int64_t count, const an_str *zone, int line) { return an_zone_add_months(t, an_clamp(count, -20000, 20000) * 12, zone, line); }
+
+static int64_t an_time_today(const an_str *zone, int line) { return an_start_of_day(an_time_now(), zone, line); }
+static int64_t an_time_tomorrow(const an_str *zone, int line) { return an_zone_add_days(an_time_today(zone, line), 1, zone, line); }
+static int64_t an_time_yesterday(const an_str *zone, int line) { return an_zone_add_days(an_time_today(zone, line), -1, zone, line); }
+
+static int64_t an_time_start_of_week(int64_t t, const an_str *zone, int line) { // Monday
+  t = an_start_of_day(t, zone, line);
+  return an_zone_add_days(t, 1 - an_time_weekday(t, zone, line), zone, line);
+}
+static int64_t an_time_start_of_month(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  return an_time_put((an_date){.year = d.year, .month = d.month, .day = 1}, zone, line);
+}
+static int64_t an_time_start_of_year(int64_t t, const an_str *zone, int line) { return an_time_put((an_date){.year = an_time_in(t, zone, line).year, .month = 1, .day = 1}, zone, line); }
+
+// The last thousandth of the day.
+static int64_t an_time_end_of_day(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  d.hour = 23, d.minute = d.second = 59, d.ms = 999;
+  return an_time_put(d, zone, line);
+}
+static int64_t an_time_end_of_week(int64_t t, const an_str *zone, int line) { return an_time_end_of_day(an_zone_add_days(an_time_start_of_week(t, zone, line), 6, zone, line), zone, line); }
+static int64_t an_time_end_of_month(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  return an_time_put((an_date){d.year, d.month, an_days_in_month(d.year, d.month), 23, 59, 59, 999, 0}, zone, line);
+}
+static int64_t an_time_end_of_year(int64_t t, const an_str *zone, int line) { return an_time_put((an_date){an_time_in(t, zone, line).year, 12, 31, 23, 59, 59, 999, 0}, zone, line); }
+
+static int64_t an_time_millisecond(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).ms; }
+static int64_t an_time_quarter(int64_t t, const an_str *zone, int line) { return (an_time_in(t, zone, line).month + 2) / 3; }
+static int64_t an_time_days_in_month(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  return an_days_in_month(d.year, d.month);
+}
+static int64_t an_time_day_of_year(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  return an_date_days(d.year, d.month, d.day) - an_date_days(d.year, 1, 1) + 1;
+}
+// The week with the first Thursday of the year is week 1, as on most calendars.
+static int64_t an_time_week_of_year(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  int64_t thursday = an_date_days(d.year, d.month, d.day) + 4 - d.weekday, first = an_date_days(d.year, 1, 1), next = an_date_days(d.year + 1, 1, 1);
+  if (thursday < first) first = an_date_days(d.year - 1, 1, 1);
+  else if (thursday >= next) first = next;
+  return (thursday - first) / 7 + 1;
+}
+
+static bool an_time_is_leap_year(int64_t t, const an_str *zone, int line) { return an_days_in_month(an_time_in(t, zone, line).year, 2) == 29; }
+static bool an_time_is_weekend(int64_t t, const an_str *zone, int line) { return an_time_in(t, zone, line).weekday > 5; }
+static int64_t an_time_day_number(int64_t t, const an_str *zone, int line) {
+  an_date d = an_time_in(t, zone, line);
+  return an_date_days(d.year, d.month, d.day);
+}
+static bool an_time_is_same_day(int64_t t, int64_t other, const an_str *zone, int line) { return an_time_day_number(t, zone, line) == an_time_day_number(other, zone, line); }
+static bool an_time_is_today(int64_t t, const an_str *zone, int line) { return an_time_is_same_day(t, an_time_now(), zone, line); }
+static bool an_time_is_tomorrow(int64_t t, const an_str *zone, int line) { return an_time_day_number(t, zone, line) == an_time_day_number(an_time_now(), zone, line) + 1; }
+static bool an_time_is_yesterday(int64_t t, const an_str *zone, int line) { return an_time_day_number(t, zone, line) == an_time_day_number(an_time_now(), zone, line) - 1; }
+static bool an_time_is_past(int64_t t) { return t < an_time_now(); }
+static bool an_time_is_future(int64_t t) { return t > an_time_now(); }
+
+// Whole months between two dates: from 31 January to 28 February it is one, because addMonths(1) gives that day.
+static int64_t an_time_months_until(int64_t t, int64_t other, const an_str *zone, int line) {
+  if (other < t) return -an_time_months_until(other, t, zone, line);
+  an_date a = an_time_in(t, zone, line), b = an_time_in(other, zone, line);
+  int64_t months = (b.year - a.year) * 12 + b.month - a.month;
+  return months > 0 && an_zone_add_months(t, months, zone, line) > other ? months - 1 : months;
+}
+static int64_t an_time_years_until(int64_t t, int64_t other, const an_str *zone, int line) { return an_time_months_until(t, other, zone, line) / 12; }
+
+static an_str *an_time_words(int64_t t, const char *pattern, const an_str *zone, int line) {
+  an_str *p = an_from_c(pattern), *s = an_time_show(t, p, zone, line);
+  an_release(p);
+  return s;
+}
+static an_str *an_time_text_day_name(int64_t t, const an_str *zone, int line) { return an_time_words(t, "EEEE", zone, line); }
+static an_str *an_time_text_short_day(int64_t t, const an_str *zone, int line) { return an_time_words(t, "EEE", zone, line); }
+static an_str *an_time_text_month_name(int64_t t, const an_str *zone, int line) { return an_time_words(t, "MMMM", zone, line); }
+static an_str *an_time_text_short_month(int64_t t, const an_str *zone, int line) { return an_time_words(t, "MMM", zone, line); }
+static an_str *an_time_text_date(int64_t t, const an_str *zone, int line) { return an_time_words(t, "d MMM yyyy", zone, line); }
+static an_str *an_time_text_clock(int64_t t, const an_str *zone, int line) { return an_time_words(t, "HH:mm", zone, line); }
+
+// "just now", "5 minutes ago", "in 3 days"
+static an_str *an_time_ago(int64_t t) {
+  static const struct { int64_t seconds; const char *name; } units[] = {{31536000, "year"}, {2592000, "month"}, {86400, "day"}, {3600, "hour"}, {60, "minute"}};
+  int64_t from = an_time_now() - t, seconds = (from < 0 ? -from : from) / 1000;
+  char b[60];
+  for (int i = 0; i < 5; i++) {
+    int64_t n = seconds / units[i].seconds;
+    if (!n) continue;
+    snprintf(b, sizeof b, "%s%lld %s%s%s", from < 0 ? "in " : "", (long long)n, units[i].name, n == 1 ? "" : "s", from < 0 ? "" : " ago");
+    return an_from_c(b);
+  }
+  return an_from_c("just now");
+}
+
+// start with { day: 1, hour: 9 }. Without a day, 31 January with { month: 2 } is the last day of February.
+static int64_t an_time_with(int64_t t, int64_t year, int64_t month, int64_t day, int64_t hour, int64_t minute, int64_t second, const an_str *zone, int line) {
+#define GIVEN(x) ((x) != 9007199254740991)
+  an_date d = an_time_in(t, zone, line);
+  if (GIVEN(year)) d.year = (int)an_clamp(year, -1, 100000);
+  if (GIVEN(month)) d.month = (int)an_clamp(month, -1, 100000);
+  int most = d.month >= 1 && d.month <= 12 ? an_days_in_month(d.year, d.month) : 31;
+  if (!GIVEN(day) && d.day > most) d.day = most;
+  int ms = GIVEN(second) ? 0 : d.ms;
+  int64_t made = an_time_of(d.year, d.month, GIVEN(day) ? day : d.day, GIVEN(hour) ? hour : d.hour, GIVEN(minute) ? minute : d.minute, GIVEN(second) ? second : d.second, zone, line);
+#undef GIVEN
+  return made + ms;
 }
 
 // ---------- Reading dates ----------

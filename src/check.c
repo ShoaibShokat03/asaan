@@ -117,6 +117,8 @@ static const char *json_help(const Type *bad, const char *help);
 static void check_statement(Node *n);
 static void check_guard(Node *guard);
 static Type *check_with(Node *n);
+static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want);
+static Type *check_member(Node *n, Type *want);
 static Type *check_taken(Node *n, Type *t);
 #define DATABASE_HELP "Write it at the top of a file, outside of { }: let oldShop = Database(\"mysql\", host: env(\"OLD_HOST\"), user: env(\"OLD_USER\"), password: env(\"OLD_PASSWORD\"), name: \"shop\")"
 static const Constant *find_constant(const char *name);
@@ -2809,6 +2811,8 @@ static Type *check_numbers(const Arg *given, const LibInput *inputs, int count, 
   return want && (want->kind != TY_INT || !point) ? want : point ? &type_float : &type_int;
 }
 
+static Node *already_checked; // the first input of start.year(2027), see check_set_time
+
 // The value of an input that was not given.
 static Node *library_default(Node *call, const char *text) {
   bool is_text = *text == '"', is_word = *text >= 'a' && *text <= 'z';
@@ -2822,6 +2826,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (f->flags & L_WAITS) takes_time(n, text_format("%s.%s", f->on, f->name));
   int count;
   LibInput *inputs = library_inputs(f, &count);
+  if (n->kind == N_FIELD && library_without_brackets(f)) n->kind = N_METHOD;
   Arg *given = mem(sizeof *given * (size_t)(count + 1)), *args = mem(sizeof *args * (size_t)(count + 1));
   bool right = n->kind == N_METHOD && n->arg_count <= count;
   for (int i = 0; right && i < n->arg_count; i++) {
@@ -2847,7 +2852,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   for (int k = 0; k < count; k++) {
     if (!given[k].value) {
       if (!strcmp(inputs[k].fallback, "item")) continue;
-      args[total++] = given[k] = (Arg){.loc = n->loc, .input = k, .value = library_default(n, inputs[k].fallback)};
+      args[total++] = given[k] = (Arg){.loc = n->loc, .input = k, .value = library_default(n, !strcmp(inputs[k].fallback, "\"utc\"") ? text_format("\"%s\"", program->app_zone ? program->app_zone : program->is_phone ? "local" : "utc") : inputs[k].fallback)};
     }
     Node *value = given[k].value;
     if (!strncmp(inputs[k].type, "fn", 2)) {
@@ -2863,7 +2868,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
       if (!types.t) return &type_error;
     } else {
       Type *type = library_type(inputs[k].type, &types);
-      if (strcmp(inputs[k].type, "N") || is_written_number(value)) check_needed(value, type); // others were checked in check_numbers
+      if (strcmp(inputs[k].type, "N") || (is_written_number(value) && value != already_checked)) if (value != already_checked) check_needed(value, type); // others were checked in check_numbers
       require(value, type);
     }
   }
@@ -2925,11 +2930,15 @@ static Type *check_group(Node *n, Type *want) {
   const char *group = n->a->name;
   if (!strcmp(group, "log")) return check_log(n);
   const LibFn *f = find_library(group, n->name);
-  if (f && library_on_value(f)) f = NULL;
+  if (f && library_on_value(f)) { // time.year is time.now.year
+    Node *moment = new_node(N_METHOD, n->a->loc);
+    moment->name = "now", moment->loc2 = n->a->loc, moment->a = n->a;
+    n->a = moment;
+    return check_member(n, want);
+  }
   if (f) return check_library(n, f, NULL, want);
   check_args_only(n);
   const char *help = other_name_help(group, n->name);
-  if (find_library(group, n->name)) help = "Call it on a value, like: time.now().addDays(1)";
   error_at(n->loc2, help ? help : text_format("`%s` has: %s.", group, library_names(group)), "`%s` has nothing called `%s`", group, n->name);
   fail_seen = true;
   return &type_error;
@@ -2937,8 +2946,49 @@ static Type *check_group(Node *n, Type *want) {
 
 static bool is_group_here(const char *name) { return is_library_group(name) && (strcmp(name, "sock") || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
+// A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
+static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {
+  static const char *const day_parts[] = {"year", "month", "day"}, *const clock_parts[] = {"hour", "minute", "second"};
+  Node *first = n->kind == N_METHOD && n->arg_count && !n->args[0].name ? n->args[0].value : NULL;
+  Type *type = first ? check_needed(first, NULL) : NULL;
+  if (!type || type->kind == TY_STRING || has_error(type)) {
+    already_checked = first;
+    return check_library(n, f, t, want);
+  }
+  const char *usage = library_set_usage(f);
+  if (!usage) {
+    for (int i = 1; i < n->arg_count; i++) check_value(n->args[i].value, NULL);
+    error_at(n->loc, "Set one of these: year, month, day, hour, minute, second, date or clock. Like: start.day(1)", "`%s` can only be read, not set", n->name);
+    return &type_error;
+  }
+  bool is_date = !strcmp(f->name, "date"), is_clock = !strcmp(f->name, "clock");
+  int most = is_date || is_clock ? 3 : 1, least = is_date ? 3 : 1, numbers = 0;
+  while (numbers < n->arg_count && !n->args[numbers].name) numbers++;
+  bool right = numbers >= least && numbers <= most && n->arg_count <= numbers + 1 && (n->arg_count == numbers || !strcmp(n->args[numbers].name, "zone"));
+  if (!right) {
+    for (int i = 1; i < n->arg_count; i++) check_value(n->args[i].value, NULL);
+    error_at(n->loc, text_format("Write it like: %s", usage), "`%s` is not used correctly", n->name);
+    return &type_error;
+  }
+  Arg *args = mem(sizeof *args * 5);
+  memcpy(args, n->args, sizeof *args * (size_t)n->arg_count);
+  for (int i = 0; i < numbers; i++) args[i].name = is_date ? day_parts[i] : is_clock ? clock_parts[i] : f->name;
+  for (int i = numbers; is_clock && i < 3; i++) { // start.clock(9) is 09:00:00
+    Node *zero = new_node(N_INT, n->loc);
+    zero->name = "0";
+    args[n->arg_count++] = (Arg){.name = clock_parts[i], .loc = n->loc, .value = zero};
+  }
+  n->args = args;
+  n->name = "with";
+  already_checked = first;
+  return check_library(n, library_with(), t, want);
+}
+
 static Type *check_builtin_member(Node *n, Type *t, Type *want) {
+  if (t->kind == TY_TIME && n->a->kind == N_LIBRARY && !strcmp(n->a->lib->name, "now") && find_library("time", n->name) && !library_on_value(find_library("time", n->name)) && strcmp(n->name, "now"))
+    return check_library(n, find_library("time", n->name), NULL, want); // time.now.today is time.today
   const LibFn *f = find_library(library_on(t), n->name);
+  if (f && library_on_value(f) && t->kind == TY_TIME && library_without_brackets(f) && strcmp(f->inputs, "()")) return check_set_time(n, f, t, want);
   if (f && library_on_value(f)) return check_library(n, f, t, want);
   int m = 0;
   while (m < METHOD_COUNT && (methods[m].on != t->kind || strcmp(methods[m].name, n->name))) m++;
@@ -3502,7 +3552,7 @@ static void check_set(Node *n) {
     if (place->kind == N_FIELD && place->flag) error_at(place->loc, "Check it first: if user != null { ... }", "`?.` cannot be used on the left of `=`");
     type = check_value(place, NULL);
     if (place->kind == N_FIELD || place->kind == N_INDEX) require_change(place);
-    else if (!has_error(type)) error_at(place->loc, place->kind == N_METHOD && place->fn && place->fn->is_getter ? "Change the fields that it is worked out from." : place->kind == N_WITH ? "Write: user = user with { ... }" : NULL, "This cannot be set");
+    else if (!has_error(type)) error_at(place->loc, place->kind == N_METHOD && place->fn && place->fn->is_getter ? "Change the fields that it is worked out from." : place->kind == N_WITH ? "Write: user = user with { ... }" : place->kind == N_LIBRARY && !strcmp(place->lib->on, "time") && place->a ? "Write it with brackets, and save it: start = start.day(1)" : NULL, "This cannot be set");
     if (place->kind == N_INDEX && place->a->type->kind == TY_MAP) {
       type = place->a->type->item;
       if (n->op != '=') error_at(place->loc, "Write it like: counts[key] = (counts[key] ?? 0) + 1", "This key may not be in the map yet");
@@ -3677,6 +3727,7 @@ static void check_expression(Node *n) {
     while (inside->kind == N_TRY || inside->kind == N_CATCH) inside = inside->a;
     const char *help = a->kind == N_BINARY && a->op == T_EQ ? "To set a value, use one `=`." : "Save it with `let`, or remove it.";
     if (inside->kind == N_LIBRARY && inside->type->kind == TY_LIST && strcmp(inside->name, "..")) help = text_format("`%s` gives a new list. Save it, like: names = names.%s()", inside->name, inside->name);
+    if (inside->kind == N_LIBRARY && inside->type->kind == TY_TIME && inside->a) help = !strcmp(inside->name, "with") ? "This gives a new time. Save it, like: start = start.day(1)" : text_format("This gives a new time. Save it, like: start = start.%s(...)", inside->name);
     error_at(n->loc, help, "This value is not used");
   }
 }

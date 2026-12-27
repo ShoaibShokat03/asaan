@@ -793,6 +793,8 @@ typedef struct {
   const char *app_install; // the picture for a phone, in the folder public. NULL: not given
   Loc app_install_loc;
   int app_install_size[2]; // 0 for .svg
+  const char *app_zone;  // app.zone("+05:00"): the clock that time functions use when they are given none
+  Loc app_zone_loc;
   const char *app_color; // the main color of a phone app
   Loc app_color_loc;
   const char *app_title, *app_version, *app_icon, *app_maker; // fixed texts, for apps with windows. NULL: not given

@@ -63,8 +63,21 @@ static Type *check_all_choices(Node *n, Enum *e) {
 static Type *check_with(Node *n) {
   Type *t = check_needed(n->a, NULL);
   Class *c = t->kind == TY_CLASS ? t->class : NULL;
+  if (t->kind == TY_TIME) { // start with { day: 1, hour: 9 }
+    int count, before = error_count;
+    LibInput *inputs = library_inputs(library_with(), &count);
+    for (int i = 0; i < n->arg_count; i++) {
+      int k = 0;
+      while (k < count && strcmp(inputs[k].name, n->args[i].name)) k++;
+      if (k == count) error_at(n->args[i].loc, "It can change: year, month, day, hour, minute and second. A `zone` can be there too.", "A `time` has no `%s` to change", n->args[i].name);
+      for (int j = 0; j < i; j++) if (!strcmp(n->args[j].name, n->args[i].name)) error_at(n->args[i].loc, NULL, "`%s` is given twice", n->args[i].name);
+    }
+    if (error_count > before) return check_args_only(n), &type_error;
+    n->kind = N_METHOD, n->name = "with";
+    return check_library(n, library_with(), t, NULL);
+  }
   if (t->kind == TY_OPTIONAL) may_be_null(n->a);
-  else if (!c && !has_error(t)) error_at(n->loc2, t->kind == TY_LIST || t->kind == TY_MAP ? "Copy it with `var`, and change the copy." : NULL, "`with` is only for an object of a class, but this is `%s`", t->name);
+  else if (!c && !has_error(t)) error_at(n->loc2, t->kind == TY_LIST || t->kind == TY_MAP ? "Copy it with `var`, and change the copy." : NULL, "`with` is only for an object of a class or a time, but this is `%s`", t->name);
   else if (c && (c->is_interface || c->is_error || c->is_handle || c == &error_class || c == &reply_class || c == &run_class || c == &visit_class || c == &database_class || c == &status_class || c == &upload_class)) {
     error_at(n->loc2, c->is_interface ? "Use it where the class is known." : NULL, "`with` cannot be used with %s, but this is `%s`", c->is_interface ? "an interface" : c->is_handle ? "a handle" : "an error or a ready object", c->name);
     c = NULL;

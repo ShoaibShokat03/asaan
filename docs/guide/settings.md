@@ -82,6 +82,7 @@ You do not need `app.start()`. The website starts by itself. It is only the plac
 | `socketMessages: 100`, `socketKb: 200` | [limits of a socket](#many-visitors) | `SOCKET_MESSAGES`, `SOCKET_KB` |
 | `maxBodyMb: 10` | the biggest request without files | `MAX_BODY_MB` |
 | `maxSeconds: 60` | the longest time for one answer | `MAX_SECONDS` |
+| `zone: "+05:00"` | the clock for [dates and times](time.md#which-clock). In a program without pages: `app.zone("+05:00")` | |
 | `cores: "all"`, `cores: 4` | use [all cores](#all-cores), or 4 of them | `CORES` |
 | `trustedProxy: "127.0.0.1"` | the program in front of yours | `TRUSTED_PROXY` |
 | `httpsCert: "a.pem"`, `httpsKey: "a.key"` | the files for `https` | `HTTPS_CERT`, `HTTPS_KEY` |

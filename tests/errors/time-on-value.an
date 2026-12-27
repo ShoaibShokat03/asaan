@@ -1,4 +1,4 @@
-// expect: Call it on a value, like: time.now().addDays(1)
+// expect: Use it like: time.addDays(count, zone)
 fn main() {
-  print(time.addDays(1))
+  print(time.addDays())
 }

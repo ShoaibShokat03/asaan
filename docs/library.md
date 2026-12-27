@@ -118,7 +118,7 @@ ages.merge(others)               // a new map. When both have a key, the value o
 Printed it looks like `2026-01-31T09:05:00.000Z`.
 
 ```
-let now = time.now()
+let now = time.now               // also: time.today, time.tomorrow, time.yesterday
 let start = time.of(2026, 1, 31, hour: 9, minute: 5)
 let day = try time.parse("2026-12-31")
 let other = try time.parse("31/12/2026", "dd/MM/yyyy")
@@ -127,13 +127,14 @@ start.addDays(7)                 // also: addSeconds, addMinutes, addHours, addM
 start.addMonths(1)               // 28 February, because there is no 31 February
 start.daysUntil(end)             // also: secondsUntil, minutesUntil, hoursUntil. Below 0 when `end` is before
 start < end                      // times can be compared and sorted
-start.year()                     // also: month, day, hour, minute, second, weekday (Monday is 1)
-start.startOfDay()
+start.year                       // also: month, day, hour, minute, second, dayName, monthName, date, clock and more
+start.year(2027)                 // sets it, and gives a new time. Also: month, day, hour, minute, second, date, clock
+start.startOfDay
 start.toMilliseconds()           // and time.fromMilliseconds(n)
 start.format("dd MMM yyyy, HH:mm")   // "31 Jan 2026, 09:05"
 ```
 
-Everything is UTC when you say nothing. Give a zone for another clock: `"local"` (the computer that runs the
+All parts are in docs/guide/time.md. Everything is UTC when you say nothing (a phone app: the clock of the phone). `app.zone("+05:00")` chooses once. Give a zone for another clock: `"local"` (the computer that runs the
 program, so on a website the server), or a difference such as `"+05:00"`:
 
 ```
@@ -188,6 +189,6 @@ It writes one line of JSON to the error output. A field with a name such as `pas
 ## In live screens
 
 Most ready functions also work in `state`, events and other code that runs in the browser. `log`, `random` and `hash` and others that
-need the server give an error there. In a `let` of a page, `time.now()` is the time of the server when the page was made.
+need the server give an error there. In a `let` of a page, `time.now` is the time of the server when the page was made.
 
 Joined, but not tested yet: a page with a `state` list that uses `sort`, `insert`, `sum`, `format` and a `time`, compared with the server.

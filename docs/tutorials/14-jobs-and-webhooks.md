@@ -165,7 +165,7 @@ job markPaid(id: int) retry 3 {
 }
 
 job cleanUp() every "1 day" {
-  let old = time.now().addDays(-7)
+  let old = time.now.addDays(-7)
   try await db.delete<Order>(sql"paid = {false} and created_at < {old}")
 }
 

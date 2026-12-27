@@ -219,7 +219,7 @@ export const now = () => Date.now()
 export const timeText = (t) => new Date(t).toISOString() // what `print` and "{time}" show
 export const timeFromMs = (n) => inRange(n)
 export const timeMs = (t) => t
-export const addSeconds = steps(1000), addMinutes = steps(60000), addHours = steps(3600000), addDays = steps(DAY)
+export const addSeconds = steps(1000), addMinutes = steps(60000), addHours = steps(3600000)
 export const secondsUntil = until(1000), minutesUntil = until(60000), hoursUntil = until(3600000), daysUntil = until(DAY)
 
 // Dates of JavaScript read the years 0 to 99 as 1900 to 1999, so the year is set apart.
@@ -229,13 +229,12 @@ function utc(year, month, day, hour = 0, minute = 0, second = 0, ms = 0) {
   d.setUTCHours(hour, minute, second, ms)
   return d
 }
-export function addMonths(t, count) {
+function plusMonths(t, count) {
   const d = new Date(t), months = d.getUTCFullYear() * 12 + d.getUTCMonth() + count, year = Math.floor(months / 12), month = months - year * 12
   if (!(year >= 1 && year <= 9999)) inRange(NaN)
   const lastDay = utc(year, month + 2, 0).getUTCDate()
   return utc(year, month + 1, Math.min(d.getUTCDate(), lastDay), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()).getTime()
 }
-export const addYears = (t, count) => addMonths(t, count * 12)
 
 // Minutes that the zone is ahead of UTC. In the browser, "local" is the clock of the visitor.
 function zoneOf(zone, t, isLocal) {
@@ -262,19 +261,78 @@ export const timeMonth = (t, zone) => shifted(t, zone).getUTCMonth() + 1
 export const timeDay = (t, zone) => shifted(t, zone).getUTCDate()
 export const timeHour = (t, zone) => shifted(t, zone).getUTCHours()
 export const timeMinute = (t, zone) => shifted(t, zone).getUTCMinutes()
-export const timeSecond = (t) => new Date(t).getUTCSeconds()
+export const timeSecond = (t, zone) => shifted(t, zone).getUTCSeconds()
 export const timeWeekday = (t, zone) => shifted(t, zone).getUTCDay() || 7
 export function startOfDay(t, zone) {
   const d = shifted(t, zone)
   d.setUTCHours(0, 0, 0, 0)
   return back(d, zone)
 }
+// Days, months and years move on the clock of the zone.
+const onClock = (move) => (t, count, zone) => back(new Date(move(shifted(t, zone).getTime(), count)), zone)
+export const addDays = onClock(steps(DAY)), addWeeks = (t, count, zone) => addDays(t, count * 7, zone)
+export const addMonths = onClock(plusMonths), addYears = (t, count, zone) => addMonths(t, count * 12, zone)
+export const today = (zone) => startOfDay(now(), zone), tomorrow = (zone) => addDays(today(zone), 1, zone), yesterday = (zone) => addDays(today(zone), -1, zone)
+export const startOfWeek = (t, zone) => addDays(startOfDay(t, zone), 1 - timeWeekday(t, zone), zone)
+export const startOfMonth = (t, zone) => back(utc(timeYear(t, zone), timeMonth(t, zone), 1), zone)
+export const startOfYear = (t, zone) => back(utc(timeYear(t, zone), 1, 1), zone)
+export function endOfDay(t, zone) {
+  const d = shifted(t, zone)
+  d.setUTCHours(23, 59, 59, 999)
+  return back(d, zone)
+}
+export const endOfWeek = (t, zone) => endOfDay(addDays(startOfWeek(t, zone), 6, zone), zone)
+export const endOfMonth = (t, zone) => back(utc(timeYear(t, zone), timeMonth(t, zone), daysInMonth(t, zone), 23, 59, 59, 999), zone)
+export const endOfYear = (t, zone) => back(utc(timeYear(t, zone), 12, 31, 23, 59, 59, 999), zone)
+export const timeMillisecond = (t, zone) => shifted(t, zone).getUTCMilliseconds()
+export const timeQuarter = (t, zone) => Math.ceil(timeMonth(t, zone) / 3)
+const lastDay = (year, month) => utc(year, month + 1, 0).getUTCDate()
+export const daysInMonth = (t, zone) => lastDay(timeYear(t, zone), timeMonth(t, zone))
+const dayNumber = (t, zone) => Math.floor(shifted(t, zone).getTime() / DAY)
+export const dayOfYear = (t, zone) => dayNumber(t, zone) - utc(timeYear(t, zone), 1, 1).getTime() / DAY + 1
+export function weekOfYear(t, zone) { // the week with the first Thursday is week 1
+  const thursday = new Date((dayNumber(t, zone) + 4 - timeWeekday(t, zone)) * DAY)
+  return Math.floor((thursday - utc(thursday.getUTCFullYear(), 1, 1)) / DAY / 7) + 1
+}
+export const isLeapYear = (t, zone) => lastDay(timeYear(t, zone), 2) === 29
+export const isWeekend = (t, zone) => timeWeekday(t, zone) > 5
+export const isSameDay = (t, other, zone) => dayNumber(t, zone) === dayNumber(other, zone)
+export const isToday = (t, zone) => isSameDay(t, now(), zone)
+export const isTomorrow = (t, zone) => dayNumber(t, zone) === dayNumber(now(), zone) + 1
+export const isYesterday = (t, zone) => dayNumber(t, zone) === dayNumber(now(), zone) - 1
+export const isPast = (t) => t < now(), isFuture = (t) => t > now()
+export function monthsUntil(t, other, zone) {
+  if (other < t) return -monthsUntil(other, t, zone) + 0
+  const count = (timeYear(other, zone) - timeYear(t, zone)) * 12 + timeMonth(other, zone) - timeMonth(t, zone)
+  return count > 0 && addMonths(t, count, zone) > other ? count - 1 : count
+}
+export const yearsUntil = (t, other, zone) => Math.trunc(monthsUntil(t, other, zone) / 12) + 0
+export const dayNameText = (t, zone) => timeFormat(t, "EEEE", zone)
+export const shortDayText = (t, zone) => timeFormat(t, "EEE", zone)
+export const monthNameText = (t, zone) => timeFormat(t, "MMMM", zone)
+export const shortMonthText = (t, zone) => timeFormat(t, "MMM", zone)
+export const dateText = (t, zone) => timeFormat(t, "d MMM yyyy", zone)
+export const clockText = (t, zone) => timeFormat(t, "HH:mm", zone)
+export function timeAgo(t) {
+  const from = now() - t, seconds = Math.trunc(Math.abs(from) / 1000)
+  for (const [size, name] of [[31536000, "year"], [2592000, "month"], [86400, "day"], [3600, "hour"], [60, "minute"]]) {
+    const n = Math.floor(seconds / size), words = `${n} ${name}${n === 1 ? "" : "s"}`
+    if (n) return from < 0 ? "in " + words : words + " ago"
+  }
+  return "just now"
+}
+// start with { day: 1, hour: 9 }
+export function timeWith(t, year, month, day, hour, minute, second, zone) {
+  const d = shifted(t, zone), or = (given, now) => (given === Number.MAX_SAFE_INTEGER ? now : given)
+  const y = or(year, d.getUTCFullYear()), m = or(month, d.getUTCMonth() + 1), most = m >= 1 && m <= 12 ? lastDay(y, m) : 31, ms = or(second, null) === null ? d.getUTCMilliseconds() : 0
+  return timeOf(y, m, or(day, Math.min(d.getUTCDate(), most)), or(hour, d.getUTCHours()), or(minute, d.getUTCMinutes()), or(second, d.getUTCSeconds()), zone) + ms
+}
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 export function timeFormat(t, pattern, zone) {
   const d = shifted(t, zone), hour = d.getUTCHours(), month = months[d.getUTCMonth()], day = days[d.getUTCDay()]
   const parts = {
-    yyyy: () => two(d.getUTCFullYear(), 4), M: () => d.getUTCMonth() + 1, MM: () => two(d.getUTCMonth() + 1), MMM: () => month.slice(0, 3), MMMM: () => month,
+    yyyy: () => two(d.getUTCFullYear(), 4), yy: () => two(d.getUTCFullYear() % 100), M: () => d.getUTCMonth() + 1, MM: () => two(d.getUTCMonth() + 1), MMM: () => month.slice(0, 3), MMMM: () => month,
     d: () => d.getUTCDate(), dd: () => two(d.getUTCDate()), EEE: () => day.slice(0, 3), EEEE: () => day, H: () => hour, HH: () => two(hour), h: () => hour % 12 || 12, hh: () => two(hour % 12 || 12),
     mm: () => two(d.getUTCMinutes()), ss: () => two(d.getUTCSeconds()), SSS: () => two(d.getUTCMilliseconds(), 3), a: () => (hour < 12 ? "AM" : "PM"),
   }

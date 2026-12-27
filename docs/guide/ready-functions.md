@@ -235,4 +235,4 @@ Each call writes one line of JSON. Fields with a name such as `password`, `token
 
 ## Dates
 
-They have [their own page](time.md).
+`time.year`, `time.dayName`, `start.addDays(7)` and many others have [their own page](time.md).

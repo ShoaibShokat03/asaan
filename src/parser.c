@@ -2359,7 +2359,7 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color."
+#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color."
 
 // app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
 static void parse_app_text(const Token *name, const char **place, const char *example) {
@@ -2399,6 +2399,15 @@ static void parse_app_setting(const Token *name) {
   }
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
   if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
+  if (!strcmp(name->text, "zone")) { // app.zone("+05:00")
+    const Loc window = program->app_window_loc, at = peek()->loc;
+    parse_app_text(name, &program->app_zone, "+05:00");
+    program->app_window_loc = window; // every kind of program can have it
+    const char *z = program->app_zone;
+    bool number = strlen(z) == 6 && strchr("+-", *z) && isdigit((unsigned char)z[1]) && isdigit((unsigned char)z[2]) && z[3] == ':' && z[4] >= '0' && z[4] <= '5' && isdigit((unsigned char)z[5]) && atoi(z + 1) * 60 + atoi(z + 4) <= 840;
+    if (!number && strcmp(z, "local") && strcmp(z, "utc")) fatal_at(at, "Write the difference to UTC, like: app.zone(\"+05:00\") for Pakistan. Also \"local\" (the clock of the computer or phone) and \"utc\".", "\"%s\" is not a time zone", z);
+    return;
+  }
   if (!strcmp(name->text, "color")) return program->app_color_loc = peek()->loc, parse_app_text(name, &program->app_color, "#0a5c4c");
   if (!strcmp(name->text, "icon")) return program->app_icon_loc = peek()->loc, parse_app_text(name, &program->app_icon, "logo.png");
   if (!strcmp(name->text, "install")) { // app.install("icon.png"), or app.install(icon: "icon.png")

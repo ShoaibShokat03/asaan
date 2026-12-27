@@ -1,0 +1,4 @@
+// expect: `dayName` can only be read, not set
+fn main() {
+  print(time.now.dayName(3))
+}

@@ -43,6 +43,10 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.1.
 - Values one by one: `fn count(to: int): each int { var i = 1  while i <= to { yield i  i += 1 } }`, only used as `for n in count(5) { }` or `count(100).take(5)`.
   With errors: `each int fails` and `for n in try count(5) { }`. It is not a value or a list, and there is no `next()`.
 - JSON without a class: `let data = try json.read(text)`, then `data["user"]["name"].text ?? ""`. Words after the program: `program.args`.
+- Time. Read a part without brackets: `time.now`, `time.today`, `time.tomorrow`, `time.yesterday`, `time.year` (of now), `start.year month day hour minute second dayName shortDay monthName shortMonth date clock weekday dayOfYear weekOfYear daysInMonth quarter`.
+  Set a part with a number, and save the result: `start = start.day(1).hour(9)`, `start.date(2026, 12, 31)`, `start.clock(9, 30)`. Make: `time.of(2026, 1, 31, hour: 9)`, `try time.parse("31/12/2026", "dd/MM/yyyy")`.
+  `addDays(7)` (Seconds to Years, also Weeks), `start.daysUntil(end)` (also months, years), `startOfWeek`, `endOfMonth`, `isToday`, `isPast`, `isWeekend`, `isSameDay(other)`, `ago` ("5 minutes ago"), `format("dd MMM yyyy, HH:mm")`.
+  The clock is UTC, on a phone the clock of the phone. Choose once at the top: `app.zone("+05:00")`.
 - All cores, for heavy calculating: `let results = await parallel(items, work)`. `work` is the name of a `fn` with one input. For waiting work, use `all`.
 - Whole numbers of any size: `import { Big } from "asaan/big"`, `Big.of(5)`, `try Big.parse(text)`, `+ - * / %`, `.power(n)`, `.text()`.
 - TCP and UDP: `import { connect, listen, openUdp, Connection } from "asaan/net"`, `try await c.write(text)`, `try await c.readLine()`, `try await server.serve(talk)`.

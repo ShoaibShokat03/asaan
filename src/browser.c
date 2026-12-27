@@ -63,7 +63,7 @@ static bool runs_code(const Node *n) {
     case N_CALL_VALUE: case N_SUPER: case N_DB: case N_AUTH: case N_FILE: case N_JSON: case N_ALL: case N_HTTP: case N_SLEEP: case N_MORE: return true;
     case N_METHOD: return n->fn != NULL;
     case N_LOG: case N_QUEUE: return true;
-    case N_LIBRARY: return n->lib->flags & (L_STD | L_WAITS); // time.now() in a `let`: the browser gets the value of the server
+    case N_LIBRARY: return n->lib->flags & L_WAITS || (n->lib->flags & L_STD && strncmp(n->lib->name, "add", 3)); // time.now() in a `let`: the browser gets the value of the server
     default: return false;
   }
 }

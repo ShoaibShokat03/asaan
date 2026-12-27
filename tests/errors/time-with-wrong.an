@@ -1,0 +1,4 @@
+// expect: A `time` has no `week` to change
+fn main() {
+  print(time.now with { week: 3 })
+}

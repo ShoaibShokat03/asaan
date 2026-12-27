@@ -1,0 +1,18 @@
+fn next(number: int): int { return number + 1 }
+
+fn main() {
+  let start = time.of(2026, 1, 31, 9, 5, 7)
+  print("{start.year(2024)} {start.month(2)} {start.day(1)} {start.hour(23)} {start.minute(0)} {start.second(0)}")
+  print("{start.date(2027, 12, 25)} {start.clock(8)} {start.clock(8, 30)} {start.clock(8, 30, 15)}")
+  print("{start.year} {start.year()} {start.hour("+05:00")} {start.hour(zone: "+05:00")} {start.hour(0, zone: "+05:00")}")
+  print("{start.year(next(2026)).month(next(1)).dayName} {start with { day: 2, hour: 3 }}")
+  var party = start
+  party = party.date(2026, 12, 31).clock(20)
+  print("{party.date} {party.clock} {party.dayName}")
+  print(time.year == time.now.year && time.day == time.now().day() && time.dayName == time.today.dayName && time.now.today == time.today)
+  print(time.addDays(1).isTomorrow && time.year(2020).year == 2020 && time.daysUntil(time.addDays(3)) == 3)
+  let maybe = [start].first()
+  print(maybe?.year ?? 0)
+  let days = [start, start.day(3)]
+  print("{days.map((day) => day.day)} {days.sort()[0].day}")
+}

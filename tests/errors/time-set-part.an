@@ -1,0 +1,6 @@
+// expect: Write it with brackets, and save it: start = start.day(1)
+fn main() {
+  var start = time.now
+  start.day = 1
+  print(start)
+}

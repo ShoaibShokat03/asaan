@@ -62,6 +62,7 @@ app.version("1.2.0")
 ```
 
 - `app.icon` is a .png or .jpg beside your program, best 512 by 512. Asaan makes the round icon of the phone from it, and the first picture that is shown while the app starts. Without it, the icon is the first letter of the name.
+- [Dates and times](time.md) use the clock of the phone. `app.zone("+05:00")` chooses another one.
 - `app.color` is the main color: main buttons, switches, the open tab, and the first picture. The dark look gets a lighter one by itself. Without it, the color is green.
 
 ## Tabs at the bottom

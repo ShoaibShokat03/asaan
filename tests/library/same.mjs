@@ -40,11 +40,25 @@ print(`${show(lib.values(map))} ${show(lib.merge(map, new Map([["b", 3], ["c", 4
 const u = "utc", at = (y, mo, d, h = 0, mi = 0, s = 0, z = u) => lib.timeOf(y, mo, d, h, mi, s, z)
 const times = [at(2026, 1, 31, 9, 5, 7), at(1, 1, 1), at(9997, 12, 31, 23, 59, 59), at(1969, 12, 31, 12), at(2024, 2, 29), at(50, 6, 1)]
 for (const t of times) {
-  print([t, lib.addDays(t, 30), lib.addHours(t, 5), lib.addMinutes(t, 61), lib.addSeconds(t, 3601), lib.addMonths(t, 1), lib.addMonths(t, 13), lib.addYears(t, 1)].map(t2).join(" "))
+  print([t, lib.addDays(t, 30, u), lib.addHours(t, 5), lib.addMinutes(t, 61), lib.addSeconds(t, 3601), lib.addMonths(t, 1, u), lib.addMonths(t, 13, u), lib.addYears(t, 1, u)].map(t2).join(" "))
   print([lib.timeMs(t), lib.daysUntil(t, times[0]), lib.hoursUntil(t, times[0]), lib.minutesUntil(t, times[0]), lib.secondsUntil(t, times[0])])
-  print([lib.timeYear(t, u), lib.timeMonth(t, u), lib.timeDay(t, u), lib.timeHour(t, "+05:30"), lib.timeMinute(t, "+05:30"), lib.timeSecond(t), lib.timeWeekday(t, u), lib.timeWeekday(t, "+14:00")])
-  print(`${t2(lib.startOfDay(t, u))} ${t2(lib.startOfDay(lib.addDays(t, 2), "+05:00"))} ${lib.timeFormat(t, "yyyy/M/d MM dd MMM MMMM EEE EEEE H HH h hh:mm:ss.SSS a 'at' ''", u)}`)
+  print([lib.timeYear(t, u), lib.timeMonth(t, u), lib.timeDay(t, u), lib.timeHour(t, "+05:30"), lib.timeMinute(t, "+05:30"), lib.timeSecond(t, u), lib.timeWeekday(t, u), lib.timeWeekday(t, "+14:00")])
+  print(`${t2(lib.startOfDay(t, u))} ${t2(lib.startOfDay(lib.addDays(t, 2, u), "+05:00"))} ${lib.timeFormat(t, "yyyy yy/M/d MM dd MMM MMMM EEE EEEE H HH h hh:mm:ss.SSS a 'at' ''", u)}`)
 }
+const no = Number.MAX_SAFE_INTEGER, all = (list) => list.map(t2).join(" ")
+for (const t of [...times, at(2021, 1, 3), at(2020, 12, 31, 22), at(2024, 12, 30), at(2027, 1, 1), at(2000, 3, 1), 1769850307123]) {
+  for (const z of ["utc", "+05:00", "-09:30"]) {
+    if (lib.timeYear(t, u) === 1 || lib.timeYear(t, u) > 9000) continue
+    print([lib.timeYear, lib.timeMonth, lib.timeDay, lib.timeWeekday, lib.dayOfYear, lib.weekOfYear, lib.daysInMonth, lib.timeQuarter, lib.timeMillisecond].map((f) => f(t, z)))
+    print([lib.dayNameText, lib.shortDayText, lib.monthNameText, lib.shortMonthText, lib.dateText, lib.clockText, lib.isLeapYear, lib.isWeekend].map((f) => f(t, z)).join(" ") + " " + lib.isSameDay(t, lib.addHours(t, 6), z))
+    print(all([lib.startOfWeek, lib.startOfMonth, lib.startOfYear, lib.endOfDay, lib.endOfWeek, lib.endOfMonth, lib.endOfYear].map((f) => f(t, z))))
+    print(all([lib.addDays(t, -40, z), lib.addWeeks(t, 3, z), lib.addMonths(t, 1, z), lib.addMonths(t, -13, z), lib.addYears(t, 2, z)]))
+    print([lib.monthsUntil(t, times[0], z), lib.yearsUntil(t, times[0], z), lib.monthsUntil(times[4], t, z), lib.monthsUntil(t, lib.addMonths(t, 1, z), z)])
+    print(all([lib.timeWith(t, 2023, no, no, no, no, no, z), lib.timeWith(t, no, 2, no, no, no, no, z), lib.timeWith(t, no, no, 1, 0, no, no, z), lib.timeWith(t, no, no, no, no, 7, 8, z)]))
+  }
+}
+print([lib.isToday(lib.today(u), u), lib.isTomorrow(lib.tomorrow(u), u), lib.isYesterday(lib.yesterday(u), u), lib.isPast(lib.yesterday(u)), lib.isFuture(lib.tomorrow(u)), lib.timeHour(lib.today(u), u)].join(" "))
+for (const n of [0, 59, 61, 7300, 90000, 5000000, 90000000]) print(lib.timeAgo(lib.addSeconds(lib.now(), -n)) + " " + lib.timeAgo(lib.addSeconds(lib.now(), n + 5)))
 print(t2(at(2026, 7, 1, 10, 0, 0, "-03:30")))
 print(t2(lib.timeFromMs(-1)))
 process.stdout.write(out.join("\n") + "\n")

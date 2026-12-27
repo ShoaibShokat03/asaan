@@ -44,7 +44,7 @@ let total = try await db.sum<Bill>("price")                   // 0 when there ar
 ```
 
 `update` and `delete` always need an id or a condition. For every row, write `sql"1 = 1"`.
-A `time` is saved as milliseconds in a number column, so it can be sorted and compared: `sql"created_at >= {time.now().addDays(-7)}"`.
+A `time` is saved as milliseconds in a number column, so it can be sorted and compared: `sql"created_at >= {time.now.addDays(-7)}"`.
 `now` fills a field of type `time`, `string` or `int`. A field that was `int` with `now` can become `time` without other changes.
 Values in `{ }` are sent apart from the command, so they can never act as SQL.
 

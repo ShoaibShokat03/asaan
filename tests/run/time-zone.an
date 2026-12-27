@@ -1,0 +1,10 @@
+app.zone("+05:00")
+
+fn main() {
+  let start = time.of(2026, 1, 1)
+  print("{start} {start.day} {start.clock} {start.date}")
+  print("{start.endOfDay} {start.day("utc")} {start with { hour: 20 }}")
+  print(start.addMonths(2).clock)
+  print(start.dayName)
+  print((time.parse("2026-01-01") catch start.addDays(9)) == start)
+}

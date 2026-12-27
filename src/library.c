@@ -81,17 +81,21 @@ static const LibFn library[] = {
 
   // `zone` is "utc", "local" (of the computer that runs it), or a difference such as "+05:00".
   {"time", "now", "()", "time", "an_time_now", "now", L_STD, 0},
+  {"time", "today", "(zone: string = \"utc\")", "time", "an_time_today", "today", L_STD | L_LINE, 0},
+  {"time", "tomorrow", "(zone: string = \"utc\")", "time", "an_time_tomorrow", "tomorrow", L_STD | L_LINE, 0},
+  {"time", "yesterday", "(zone: string = \"utc\")", "time", "an_time_yesterday", "yesterday", L_STD | L_LINE, 0},
   {"time", "of", "(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0, zone: string = \"utc\")", "time", "an_time_of", "timeOf", L_STD | L_LINE, 0},
   {"time", "parse", "(text: string, pattern: string = \"\", zone: string = \"utc\")", "time", "an_time_parse", NULL, L_STD | L_LINE | L_FAILS, 0},
   {"time", "fromMilliseconds", "(milliseconds: int)", "time", "an_time_from_ms", "timeFromMs", L_LINE, 0},
   {"time", "toMilliseconds", "()", "int", "an_time_ms", "timeMs", 0, 0},
-  {"time", "format", "(pattern: string, zone: string = \"utc\")", "string", "an_time_show", "timeFormat", L_STD | L_LINE, 0},
+  {"time", "format", "(pattern: string = \"d MMM yyyy, HH:mm\", zone: string = \"utc\")", "string", "an_time_show", "timeFormat", L_STD | L_LINE, 0},
   {"time", "addSeconds", "(count: int)", "time", "an_add_seconds", "addSeconds", L_LINE, 0},
   {"time", "addMinutes", "(count: int)", "time", "an_add_minutes", "addMinutes", L_LINE, 0},
   {"time", "addHours", "(count: int)", "time", "an_add_hours", "addHours", L_LINE, 0},
-  {"time", "addDays", "(count: int)", "time", "an_add_days", "addDays", L_LINE, 0},
-  {"time", "addMonths", "(count: int)", "time", "an_add_months", "addMonths", L_LINE, 0},
-  {"time", "addYears", "(count: int)", "time", "an_add_years", "addYears", L_LINE, 0},
+  {"time", "addDays", "(count: int, zone: string = \"utc\")", "time", "an_zone_add_days", "addDays", L_STD | L_LINE, 0},
+  {"time", "addWeeks", "(count: int, zone: string = \"utc\")", "time", "an_zone_add_weeks", "addWeeks", L_STD | L_LINE, 0},
+  {"time", "addMonths", "(count: int, zone: string = \"utc\")", "time", "an_zone_add_months", "addMonths", L_STD | L_LINE, 0},
+  {"time", "addYears", "(count: int, zone: string = \"utc\")", "time", "an_zone_add_years", "addYears", L_STD | L_LINE, 0},
   {"time", "secondsUntil", "(other: time)", "int", "an_seconds_until", "secondsUntil", 0, 0},
   {"time", "minutesUntil", "(other: time)", "int", "an_minutes_until", "minutesUntil", 0, 0},
   {"time", "hoursUntil", "(other: time)", "int", "an_hours_until", "hoursUntil", 0, 0},
@@ -101,7 +105,36 @@ static const LibFn library[] = {
   {"time", "day", "(zone: string = \"utc\")", "int", "an_time_day", "timeDay", L_STD | L_LINE, 0},
   {"time", "hour", "(zone: string = \"utc\")", "int", "an_time_hour", "timeHour", L_STD | L_LINE, 0},
   {"time", "minute", "(zone: string = \"utc\")", "int", "an_time_minute", "timeMinute", L_STD | L_LINE, 0},
-  {"time", "second", "()", "int", "an_time_second", "timeSecond", 0, 0},
+  {"time", "second", "(zone: string = \"utc\")", "int", "an_time_second", "timeSecond", L_STD | L_LINE, 0},
+  {"time", "millisecond", "(zone: string = \"utc\")", "int", "an_time_millisecond", "timeMillisecond", L_STD | L_LINE, 0},
+  {"time", "dayOfYear", "(zone: string = \"utc\")", "int", "an_time_day_of_year", "dayOfYear", L_STD | L_LINE, 0},
+  {"time", "weekOfYear", "(zone: string = \"utc\")", "int", "an_time_week_of_year", "weekOfYear", L_STD | L_LINE, 0},
+  {"time", "daysInMonth", "(zone: string = \"utc\")", "int", "an_time_days_in_month", "daysInMonth", L_STD | L_LINE, 0},
+  {"time", "quarter", "(zone: string = \"utc\")", "int", "an_time_quarter", "timeQuarter", L_STD | L_LINE, 0},
+  {"time", "dayName", "(zone: string = \"utc\")", "string", "an_time_text_day_name", "dayNameText", L_STD | L_LINE, 0},
+  {"time", "shortDay", "(zone: string = \"utc\")", "string", "an_time_text_short_day", "shortDayText", L_STD | L_LINE, 0},
+  {"time", "monthName", "(zone: string = \"utc\")", "string", "an_time_text_month_name", "monthNameText", L_STD | L_LINE, 0},
+  {"time", "shortMonth", "(zone: string = \"utc\")", "string", "an_time_text_short_month", "shortMonthText", L_STD | L_LINE, 0},
+  {"time", "date", "(zone: string = \"utc\")", "string", "an_time_text_date", "dateText", L_STD | L_LINE, 0},
+  {"time", "clock", "(zone: string = \"utc\")", "string", "an_time_text_clock", "clockText", L_STD | L_LINE, 0},
+  {"time", "isLeapYear", "(zone: string = \"utc\")", "bool", "an_time_is_leap_year", "isLeapYear", L_STD | L_LINE, 0},
+  {"time", "isWeekend", "(zone: string = \"utc\")", "bool", "an_time_is_weekend", "isWeekend", L_STD | L_LINE, 0},
+  {"time", "isToday", "(zone: string = \"utc\")", "bool", "an_time_is_today", "isToday", L_STD | L_LINE, 0},
+  {"time", "isTomorrow", "(zone: string = \"utc\")", "bool", "an_time_is_tomorrow", "isTomorrow", L_STD | L_LINE, 0},
+  {"time", "isYesterday", "(zone: string = \"utc\")", "bool", "an_time_is_yesterday", "isYesterday", L_STD | L_LINE, 0},
+  {"time", "isPast", "()", "bool", "an_time_is_past", "isPast", L_STD, 0},
+  {"time", "isFuture", "()", "bool", "an_time_is_future", "isFuture", L_STD, 0},
+  {"time", "ago", "()", "string", "an_time_ago", "timeAgo", L_STD, 0},
+  {"time", "isSameDay", "(other: time, zone: string = \"utc\")", "bool", "an_time_is_same_day", "isSameDay", L_STD | L_LINE, 0},
+  {"time", "startOfWeek", "(zone: string = \"utc\")", "time", "an_time_start_of_week", "startOfWeek", L_STD | L_LINE, 0},
+  {"time", "startOfMonth", "(zone: string = \"utc\")", "time", "an_time_start_of_month", "startOfMonth", L_STD | L_LINE, 0},
+  {"time", "startOfYear", "(zone: string = \"utc\")", "time", "an_time_start_of_year", "startOfYear", L_STD | L_LINE, 0},
+  {"time", "endOfDay", "(zone: string = \"utc\")", "time", "an_time_end_of_day", "endOfDay", L_STD | L_LINE, 0},
+  {"time", "endOfWeek", "(zone: string = \"utc\")", "time", "an_time_end_of_week", "endOfWeek", L_STD | L_LINE, 0},
+  {"time", "endOfMonth", "(zone: string = \"utc\")", "time", "an_time_end_of_month", "endOfMonth", L_STD | L_LINE, 0},
+  {"time", "endOfYear", "(zone: string = \"utc\")", "time", "an_time_end_of_year", "endOfYear", L_STD | L_LINE, 0},
+  {"time", "monthsUntil", "(other: time, zone: string = \"utc\")", "int", "an_time_months_until", "monthsUntil", L_STD | L_LINE, 0},
+  {"time", "yearsUntil", "(other: time, zone: string = \"utc\")", "int", "an_time_years_until", "yearsUntil", L_STD | L_LINE, 0},
   {"time", "weekday", "(zone: string = \"utc\")", "int", "an_time_weekday", "timeWeekday", L_STD | L_LINE, 0},
   {"time", "startOfDay", "(zone: string = \"utc\")", "time", "an_start_of_day", "startOfDay", L_STD | L_LINE, 0},
 
@@ -149,6 +182,23 @@ const LibFn *library_part(const Type *t) {
   return t->kind == TY_STRING ? &text : t->kind == TY_LIST ? &list : NULL;
 }
 
+// start with { day: 1, hour: 9 }. An input that is not given is the last number.
+const LibFn *library_with(void) {
+#define NOT_GIVEN "int = 9007199254740991"
+  static const LibFn with = {"time", "with", "(year: " NOT_GIVEN ", month: " NOT_GIVEN ", day: " NOT_GIVEN ", hour: " NOT_GIVEN ", minute: " NOT_GIVEN ", second: " NOT_GIVEN ", zone: string = \"utc\")", "time", "an_time_with", "timeWith", L_STD | L_LINE, 0};
+#undef NOT_GIVEN
+  return &with;
+}
+
+// time.now, start.year, start.dayName: nothing must be given, so it also works without brackets.
+bool library_without_brackets(const LibFn *f) { return !strcmp(f->on, "time") && (!strcmp(f->inputs, "()") || !strcmp(f->inputs, "(zone: string = \"utc\")")); }
+
+const char *library_set_usage(const LibFn *f) {
+  static const char *const all[][2] = {{"year", "time.year(2027)"}, {"month", "time.month(12)"}, {"day", "time.day(31)"}, {"hour", "time.hour(9)"}, {"minute", "time.minute(30)"}, {"second", "time.second(0)"}, {"date", "time.date(2026, 12, 31)"}, {"clock", "time.clock(9, 30)"}};
+  for (size_t i = 0; !strcmp(f->on, "time") && i < sizeof all / sizeof *all; i++) if (!strcmp(all[i][0], f->name)) return all[i][1];
+  return NULL;
+}
+
 const LibFn *library_at(int i) { return i < LIBRARY_COUNT ? &library[i] : NULL; }
 
 const char *library_on(const Type *t) {
@@ -185,7 +235,7 @@ const LibFn *find_library(const char *on, const char *name) {
 
 // time.now, time.of and others that make a time are written on the word `time`, not on a value.
 bool library_on_value(const LibFn *f) {
-  static const char *const makers[] = {"now", "of", "parse", "fromMilliseconds"};
+  static const char *const makers[] = {"now", "today", "tomorrow", "yesterday", "of", "parse", "fromMilliseconds"};
   if (strcmp(f->on, "time")) return !is_library_group(f->on);
   for (size_t i = 0; i < sizeof makers / sizeof *makers; i++)
     if (!strcmp(makers[i], f->name)) return false;
@@ -265,6 +315,7 @@ const char *library_usage(const LibFn *f) {
   LibInput *inputs = library_inputs(f, &count);
   Buf b = {0};
   const char *on = !library_on_value(f) ? f->on : !strcmp(f->on, "string") ? "text" : strstr("int float decimal", f->on) ? "number" : f->on;
+  if (library_without_brackets(f)) return library_set_usage(f) ? text_format("%s.%s, and to set it: %s", on, f->name, library_set_usage(f)) : text_format("%s.%s", on, f->name);
   buf_format(&b, "%s.%s(", on, f->name);
   for (int i = 0; i < count; i++) {
     bool is_fn = !strncmp(inputs[i].type, "fn", 2);
@@ -314,8 +365,10 @@ static const struct { const char *on, *name, *help; } others[] = {
   {"set", "size", "set.length"}, {"set", "count", "set.length"}, {"set", "delete", "set.remove(value)"}, {"set", "contains", "set.has(value)"}, {"set", "includes", "set.has(value)"}, {"set", "forEach", "for value in set { }"},
   {"set", "union", "set.joined(other)"}, {"set", "intersection", "set.common(other)"}, {"set", "difference", "set.without(other)"}, {"set", "values", "set.toList()"}, {"set", "map", "set.toList().map((item) => item)"}, {"set", "filter", "set.toList().filter((item) => item > 2)"},
   {"set", "sort", "set.toList().sort()"}, {"set", "join", "set.toList().join(\", \")"}, {"set", "merge", "set.joined(other)"}, {"set", "addAll", "set = set.joined(other)"},
-  {"time", "getTime", "time.toMilliseconds()"}, {"time", "getFullYear", "time.year()"}, {"time", "getMonth", "time.month(). January is 1"}, {"time", "getDate", "time.day()"}, {"time", "getDay", "time.weekday(). Monday is 1"}, {"time", "getHours", "time.hour()"},
-  {"time", "toISOString", "\"{time}\""}, {"time", "modify", "time.addDays(count)"}, {"time", "add", "time.addDays(count)"}, {"time", "diff", "time.daysUntil(other)"}, {"time", "date", "time.of(2026, 12, 31)"},
+  {"time", "getTime", "time.toMilliseconds()"}, {"time", "getFullYear", "time.year"}, {"time", "getMonth", "time.month. January is 1"}, {"time", "getDate", "time.day"}, {"time", "getDay", "time.weekday. Monday is 1"}, {"time", "getHours", "time.hour"},
+  {"time", "toISOString", "\"{time}\""}, {"time", "modify", "time.addDays(count)"}, {"time", "add", "time.addDays(count)"}, {"time", "diff", "time.daysUntil(other)"}, {"time", "today", "time.today, or for a value: value.startOfDay"}, {"time", "tomorrow", "time.tomorrow, or for a value: value.addDays(1)"}, {"time", "yesterday", "time.yesterday, or for a value: value.addDays(-1)"}, {"time", "now", "time.now"},
+  {"time", "set", "value.day(1), value.hour(9) or value.date(2026, 12, 31)"}, {"time", "setDay", "value.day(1)"}, {"time", "setMonth", "value.month(1)"}, {"time", "setYear", "value.year(2027)"}, {"time", "setHours", "value.hour(9)"},
+  {"time", "week", "time.weekOfYear"}, {"time", "dayNumber", "time.day, time.weekday (Monday is 1) or time.dayOfYear"}, {"time", "weekdayName", "time.dayName"}, {"time", "age", "birthday.yearsUntil(time.now)"}, {"time", "timeAgo", "time.ago"}, {"time", "fromNow", "time.ago"}, {"time", "toDateString", "time.date"},
   {"int", "toString", "\"{number}\""}, {"float", "toString", "\"{number}\""}, {"decimal", "toString", "\"{number}\""}, {"int", "toLocaleString", "number.format()"}, {"float", "toLocaleString", "number.format()"}, {"decimal", "toLocaleString", "number.format()"},
   {"int", "round", "math.round(number)"}, {"float", "round", "math.round(number)"}, {"decimal", "round", "math.round(number)"}, {"math", "random", "random.float(), or random.int(1, 6)"}, {"math", "trunc", "int(number)"},
   {"random", "string", "random.text(20)"}, {"random", "choice", "random.pick(list)"}, {"random", "range", "random.int(from, to)"}, {"log", "warning", "log.warn(\"message\")"}, {"log", "debug", "log.info(\"message\")"},

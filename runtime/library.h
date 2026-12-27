@@ -1111,7 +1111,6 @@ static int64_t an_add_years(int64_t t, int64_t count, int line) {
   if (count < -10000 || count > 10000) an_stop(line, AN_TIME_RANGE);
   return an_add_months(t, count * 12, line);
 }
-static int64_t an_time_second(int64_t t) { return (t - AN_TIME_FIRST) / 1000 % 60; }
 
 // ---------- Base64 and web addresses ----------
 

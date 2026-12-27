@@ -44,7 +44,22 @@ fn main() {
     print("{t} {t.addDays(30)} {t.addHours(5)} {t.addMinutes(61)} {t.addSeconds(3601)} {t.addMonths(1)} {t.addMonths(13)} {t.addYears(1)}")
     print([t.toMilliseconds(), t.daysUntil(times[0]), t.hoursUntil(times[0]), t.minutesUntil(times[0]), t.secondsUntil(times[0])])
     print([t.year(), t.month(), t.day(), t.hour("+05:30"), t.minute("+05:30"), t.second(), t.weekday(), t.weekday("+14:00")])
-    print("{t.startOfDay()} {t.addDays(2).startOfDay("+05:00")} {t.format("yyyy/M/d MM dd MMM MMMM EEE EEEE H HH h hh:mm:ss.SSS a 'at' ''")}")
+    print("{t.startOfDay()} {t.addDays(2).startOfDay("+05:00")} {t.format("yyyy yy/M/d MM dd MMM MMMM EEE EEEE H HH h hh:mm:ss.SSS a 'at' ''")}")
+  }
+  for t in [...times, time.of(2021, 1, 3), time.of(2020, 12, 31, 22), time.of(2024, 12, 30), time.of(2027, 1, 1), time.of(2000, 2, 29, 23, 59, 59).addSeconds(1), time.fromMilliseconds(1769850307123)] {
+    for z in ["utc", "+05:00", "-09:30"] {
+      if t.year == 1 || t.year > 9000 { continue }
+      print([t.year(z), t.month(z), t.day(z), t.weekday(z), t.dayOfYear(z), t.weekOfYear(z), t.daysInMonth(z), t.quarter(z), t.millisecond(z)])
+      print("{t.dayName(z)} {t.shortDay(z)} {t.monthName(z)} {t.shortMonth(z)} {t.date(z)} {t.clock(z)} {t.isLeapYear(z)} {t.isWeekend(z)} {t.isSameDay(t.addHours(6), z)}")
+      print("{t.startOfWeek(z)} {t.startOfMonth(z)} {t.startOfYear(z)} {t.endOfDay(z)} {t.endOfWeek(z)} {t.endOfMonth(z)} {t.endOfYear(z)}")
+      print("{t.addDays(-40, z)} {t.addWeeks(3, z)} {t.addMonths(1, z)} {t.addMonths(-13, z)} {t.addYears(2, z)}")
+      print([t.monthsUntil(times[0], z), t.yearsUntil(times[0], z), times[4].monthsUntil(t, z), t.monthsUntil(t.addMonths(1, z), z)])
+      print("{t with { year: 2023, zone: z }} {t with { month: 2, zone: z }} {t with { day: 1, hour: 0, zone: z }} {t with { minute: 7, second: 8, zone: z }}")
+    }
+  }
+  print("{time.today.isToday} {time.tomorrow.isTomorrow} {time.yesterday.isYesterday} {time.yesterday.isPast} {time.tomorrow.isFuture} {time.today.hour}")
+  for n in [0, 59, 61, 7300, 90000, 5000000, 90000000] {
+    print("{time.now.addSeconds(-n).ago} {time.now.addSeconds(n + 5).ago}")
   }
   print(time.of(2026, 7, 1, 10, zone: "-03:30"))
   print(time.fromMilliseconds(-1))

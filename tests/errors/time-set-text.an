@@ -1,0 +1,4 @@
+// expect: This must be `int`, but it is `float`
+fn main() {
+  print(time.now.day(3.5))
+}

@@ -1,0 +1,4 @@
+// expect: `addDays` is not used correctly
+fn main() {
+  print(time.now.addDays)
+}

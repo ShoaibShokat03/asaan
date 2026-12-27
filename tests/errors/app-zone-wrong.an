@@ -1,0 +1,5 @@
+// expect: "Asia/Karachi" is not a time zone
+app.zone("Asia/Karachi")
+fn main() {
+  print(time.now)
+}

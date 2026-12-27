@@ -867,6 +867,7 @@ static bool an_time_format(int64_t t, int offset, const an_str *pattern, an_str 
     const char *word = NULL;
     int number = -1;
     if (c == 'y' && n == 4) number = d.year;
+    else if (c == 'y' && n == 2) number = d.year % 100;
     else if (c == 'M' && n <= 2) number = d.month;
     else if (c == 'M' && n <= 4) word = months[d.month - 1];
     else if (c == 'd' && n <= 2) number = d.day;

@@ -1,0 +1,4 @@
+// expect: value.day(1)
+fn main() {
+  print(time.now.setDay(1))
+}
