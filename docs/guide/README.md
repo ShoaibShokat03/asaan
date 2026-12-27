@@ -55,6 +55,7 @@ What changed in this version: [What is new](whats-new.md).
 14. [All cores](parallel.md): `parallel`
 15. [TCP and UDP](tcp.md): other kinds of servers and devices
 16. [Windows apps](windows-apps.md): `window`, with real buttons and fields
+17. [Phone apps](phone-apps.md): `screen`, on a phone on your computer. Still being built
 
 ## Websites
 

@@ -42,6 +42,28 @@ for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
     say(`${name} with asaan run`, !quick.code, quick.text)
   })
 }
+// One file with a website and screens: both run, the phone ends alone, and the phone has no code or words of the server.
+if (!only.length || only.includes("sides")) jobs.push(async () => {
+  const file = path.resolve(`${here}/sides.an`), folder = path.join(work, "sides")
+  fs.mkdirSync(folder)
+  const p = execFile(driver, [asaan, "run", file], { cwd: folder, timeout: 60000, env: { ...process.env, PORT: "8193" } })
+  let text = "", web = ""
+  const ended = new Promise(done => p.on("exit", done))
+  p.stdout.on("data", t => text += t)
+  p.stdin.write(fs.readFileSync(`${here}/sides.steps`, "utf8"))
+  await new Promise(done => { p.stdin.write("picture done.bmp\n"); const t = setInterval(() => { if (p.exitCode !== null || fs.existsSync(path.join(folder, "done.bmp"))) clearInterval(t), done() }, 100) })
+  for (let i = 0; i < 50 && !web && p.exitCode === null; i++) web = await fetch("http://localhost:8193/").then(r => r.text()).catch(() => new Promise(done => setTimeout(done, 200)).then(() => ""))
+  p.stdin.end()
+  await ended
+  say("sides: the phone", !/failed/.test(text), text)
+  say("sides: the website still runs", web.includes("HELLO!"), web || text)
+  const files = fs.readdirSync(folder)
+  say("sides: two databases", files.includes("app.db") && files.includes("phone.db"), files.join(" "))
+  const code = side => new Promise(done => execFile(asaan, ["show-c", file], { env: { ...process.env, ...side }, maxBuffer: 1 << 26 }, (e, out) => done(e ? "" : out)))
+  const [server, phone] = [await code({}), await code({ ASAAN_ONLY_SCREENS: "1" })]
+  for (const word of ["SecretOfTheServer", "OnlyOnTheServer", "/posts", "login"]) say(`sides: ${word}`, server.includes(word) && phone && !phone.includes(word), "It must be only in the server")
+  say("sides: the screens", phone.includes("OnlyOnThePhone") && server && !server.includes("OnlyOnThePhone"), "They must be only in the phone")
+})
 for (const file of fs.readdirSync(`${here}/errors`)) {
   if (only.length && !only.includes("errors")) break
   jobs.push(async () => {

@@ -1,0 +1,3 @@
+// expect: `app.color` is only for phone apps
+app.color("#112233")
+window Main() { text("a") }

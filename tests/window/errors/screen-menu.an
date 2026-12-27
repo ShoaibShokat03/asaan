@@ -1,0 +1,4 @@
+// expect: `menu` does not work in a screen yet
+screen Main() {
+  menu("File") { button("a", onClick: () => {}) }
+}

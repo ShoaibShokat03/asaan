@@ -1,0 +1,7 @@
+// expect: `add` runs on the server, and a screen cannot call it yet
+server fn add(a: int): int allow public { return a + 1 }
+fn more(): string { return "a" }
+page "/" () allow public { text("a") }
+screen Main() {
+  button(more(), onClick: async () => print(await add(1)))
+}

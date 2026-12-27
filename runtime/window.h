@@ -6,12 +6,13 @@
 #define AN_WINDOW_H
 #ifdef _WIN32
 #include "style.h"
+#include "window_icon.h"
 
 // ---------- What is on the screen ----------
 
 #define AN_NO_COLOR 0xFFFFFFFFu
 
-typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_IMAGE, AN_UI_LIST, AN_UI_TABLE, AN_UI_TEXTAREA, AN_UI_TABS, AN_UI_MENU, AN_UI_DIVIDER, AN_UI_TIMER } an_pane_kind;
+typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_IMAGE, AN_UI_LIST, AN_UI_TABLE, AN_UI_TEXTAREA, AN_UI_TABS, AN_UI_MENU, AN_UI_DIVIDER, AN_UI_TIMER, AN_UI_ICON } an_pane_kind;
 
 // Of a timer. It stays while its function runs, also when the window is closed.
 typedef struct { int64_t every, next; bool busy, gone; } an_win_tick;
@@ -60,6 +61,11 @@ typedef struct an_pane_node {
   an_head *event;          // the function of onClick
   an_head *object;         // what `place` is in
   void *place;             // an_str * or bool: the state that it shows and changes
+  // only on a phone
+  bool is_switch, is_entry, is_card, danger, at_bottom; // at_bottom: tabs of the whole screen
+  int icon, icons[8];      // the number of the icon and 1. 0: none. icons: of tabs
+  an_head *second, *sign;  // of a list: they give a second text and the icon of an item
+  wchar_t *empty;          // what a list without items says
   int natural;             // how wide it wants to be
   RECT at, label_at;       // from the top of all that is in the window
 } an_pane_node;
@@ -80,11 +86,27 @@ typedef struct an_win {
   HFONT fonts[4];
   int want_dark;                         // darkMode(...): 1 or 0. -1: as Windows
   bool dark;
+  an_pane_node *tabs;                    // at the bottom of a phone, and if there is space for them now
+  bool bar;
   uint64_t painted;                      // the places and colors behind the parts
 } an_win;
 
+#define AN_PHONE_BAR 56 // the height of the bar with the title of a screen
+
+#define AN_PHONE_TABS 64 // the height of the tabs at the bottom
+
+static bool an_phone_key(an_win *w, int key);
+static void an_phone_resize(an_win *w);
+static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw);
+
 static struct {
   an_win *first;
+  // a phone on the computer, see window_phone.h
+  bool phone, large, turned;
+  int phone_look; // what F4 chose. 1: light, 2: dark, 0: as Windows
+  HWND shown;     // the screen that can be seen
+  void *tall, *taller; // they make the rows of lists higher
+  COLORREF color, dark_color; // the main one of the app
   an_task *main;
   int64_t turns, shown_at; // turns: of tasks that were seen
   bool dirty, ending;
@@ -120,7 +142,7 @@ static struct {
   HRESULT(WINAPI *close_theme)(HANDLE);
   HRESULT(WINAPI *draw_theme)(HANDLE, HDC, int, int, const RECT *, const RECT *);
   WNDPROC list_proc, tab_proc;
-} an_wins;
+} an_wins = {.color = RGB(10, 92, 76), .dark_color = RGB(111, 220, 192)};
 
 static an_win *an_pane; // the window whose code runs now
 static an_pane_node *an_pane_in; // the column or row that gets the next part
@@ -165,6 +187,7 @@ typedef struct an_win_job {
 } an_win_job;
 
 static HWND an_win_front(void) {
+  if (an_wins.phone) return an_wins.shown;
   HWND front = GetForegroundWindow();
   for (an_win *w = an_wins.first; w; w = w->next) if (w->window && w->window == front) return front;
   return an_wins.first ? an_wins.first->window : NULL;
@@ -335,6 +358,9 @@ static void an_pane_free(an_pane_node *n) {
   an_pane_forget_row(n);
   an_drop(n->items);
   an_drop(n->row);
+  an_drop(n->second);
+  an_drop(n->sign);
+  free(n->empty);
   if (n->bitmap) an_wins.drop(n->bitmap);
 #ifdef AN_IMAGE_H
   if (n->picture) an_gdip.GdipDisposeImage(n->picture);
@@ -410,7 +436,8 @@ static an_pane_node *an_pane_next(an_pane_kind kind, int site) {
 }
 
 static HFONT an_win_font(an_win *w, int level) {
-  static const int sizes[] = {15, 26, 21, 17};
+  static const int normal[] = {15, 26, 21, 17}, on_phone[] = {16, 28, 20, 17}, *sizes;
+  sizes = an_wins.phone ? on_phone : normal;
   int i = level > 3 ? 3 : level;
   if (!w->fonts[i]) {
     LOGFONTW f = {.lfHeight = -an_px(w, sizes[i]), .lfWeight = i ? 600 : 400, .lfCharSet = DEFAULT_CHARSET, .lfQuality = CLEARTYPE_QUALITY};
@@ -463,18 +490,19 @@ static void an_pane_title(const an_str *title) {
   if (!an_pane_set(&an_pane->title, text)) return;
   an_pane->from_right = an_from_right(an_pane->title);
   SetWindowTextW(an_pane->window, an_pane->title);
+  if (an_wins.phone) SendMessageW(an_pane->window, WM_NCPAINT, 1, 0);
 }
 
 static void an_win_resize(an_win *w) {
   DWORD style = (DWORD)GetWindowLongPtrW(w->window, GWL_STYLE);
   RECT r = {0, 0, an_px(w, w->width), an_px(w, w->height)}, work;
   if (an_wins.frame) an_wins.frame(&r, style, w->menu != NULL, 0, (UINT)w->dpi); else AdjustWindowRectEx(&r, style, w->menu != NULL, 0);
-  int width = r.right - r.left, height = r.bottom - r.top;
+  int width = r.right - r.left, height = r.bottom - r.top + (an_wins.phone ? an_px(w, AN_PHONE_BAR) + (w->bar ? an_px(w, AN_PHONE_TABS) : 0) : 0);
   if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) { // never larger than the screen
     if (width > work.right - work.left) width = work.right - work.left;
     if (height > work.bottom - work.top) height = work.bottom - work.top;
   }
-  SetWindowPos(w->window, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+  SetWindowPos(w->window, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | (an_wins.phone ? SWP_FRAMECHANGED : 0));
 }
 
 static void an_pane_size(int64_t width, int64_t height, int line) {
@@ -529,11 +557,48 @@ static wchar_t *an_pane_plain(const an_str *s) {
   return to;
 }
 
+static const an_str *an_icon_wanted; // for the next button or tab of a phone
+static void an_pane_icon_next(const an_str *name) { an_icon_wanted = name; }
+static int an_icon_taken(void) {
+  int icon = an_icon_find(an_icon_wanted) + 1;
+  an_icon_wanted = NULL;
+  return icon;
+}
+
+static void an_pane_icon_set(an_pane_node *n, int icon) {
+  if (n->icon == icon) return;
+  n->icon = icon;
+  if (n->control) InvalidateRect(n->control, NULL, TRUE);
+}
+
+// app.color("#0a5c4c"). The dark look gets a lighter one of the same kind.
+static void an_app_color(int color) {
+  an_rgb c = {color >> 16 & 255, color >> 8 & 255, color & 255}, d = an_color_dark(c, AN_INK);
+  if (RGB(c.r, c.g, c.b) == an_wins.color) return;
+  an_wins.color = RGB(c.r, c.g, c.b), an_wins.dark_color = RGB(d.r, d.g, d.b);
+}
+
+static void an_pane_icon(int site, const an_str *name, const an_str *label) {
+  (void)label;
+  an_pane_node *n = an_pane_next(AN_UI_ICON, site);
+  n->icon = an_icon_find(name) + 1;
+}
+
+// card("Tea") { }
+static void an_pane_card(int site, const an_str *title, int64_t gap) {
+  an_pane_node *n = an_pane_next(AN_UI_COLUMN, site);
+  n->is_card = true, n->gap = an_pane_steps(gap), n->padding = 4;
+  an_pane_enter(n);
+  if (title) an_pane_text(site, title, 3, 0);
+}
+
 static void an_pane_button(int site, const an_str *text, const an_str *kind, bool disabled, an_head *event, int64_t width, int key, const char *keys) {
   an_pane_node *n = an_pane_next(AN_UI_BUTTON, site);
   n->width = an_pane_steps(width);
   n->main = kind && kind->len == 4 && !memcmp(kind->data, "main", 4); // the one that Enter clicks
   n->key = key, n->keys = keys;
+  n->danger = kind && kind->len == 6;
+  an_pane_icon_set(n, an_icon_taken());
   bool other = an_pane_set(&n->text, an_pane_plain(text));
   if (n->in_menu) an_pane->menu_changed |= other;
   else if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, WS_TABSTOP | (n->main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0);
@@ -595,7 +660,9 @@ static void an_pane_textarea(int site, const an_str *label, int64_t rows, bool d
 // tabs { tab("First") { } }: Windows draws the titles, and only the parts of the open tab are made.
 static void an_pane_tabs(int site) {
   an_pane_node *n = an_pane_next(AN_UI_TABS, site);
-  if (!n->control) n->control = an_pane_control(n, L"SysTabControl32", L"", WS_TABSTOP, an_pane->from_right ? WS_EX_LAYOUTRTL : 0);
+  n->at_bottom = an_wins.phone && an_pane_in == &an_pane->root;
+  if (n->at_bottom) an_pane->tabs = n;
+  else if (!n->control) n->control = an_pane_control(n, L"SysTabControl32", L"", WS_TABSTOP, an_pane->from_right ? WS_EX_LAYOUTRTL : 0);
   n->count = 0;
   an_pane_enter(n);
 }
@@ -610,6 +677,8 @@ static bool an_pane_tab(int site, const an_str *title) {
     all->option_count++;
   }
   all->other_titles |= an_pane_set(&all->options[at], an_pane_plain(title));
+  int icon = an_icon_taken();
+  if (at < 8) all->icons[at] = icon;
   if (at != all->tab) return false;
   an_pane_node *n = an_pane_next(AN_UI_COLUMN, site);
   n->gap = 3;
@@ -622,6 +691,7 @@ static void an_pane_tabs_end(void) {
   an_pane_leave();
   while (n->option_count > n->count) free(n->options[--n->option_count]), n->other_titles = true;
   if (n->tab && n->tab >= n->count) n->tab = n->count ? n->count - 1 : 0, an_wins.dirty = true; // the open one is gone: once more
+  if (!n->control) return;
   if (n->other_titles) {
     SendMessageW(n->control, 0x1309 /* TCM_DELETEALLITEMS */, 0, 0);
     for (int i = 0; i < n->count; i++) {
@@ -646,6 +716,11 @@ static void an_pane_checkbox(int site, const an_str *label, bool disabled, an_he
   an_pane_enable(n, disabled);
   an_pane_hold(&n->object, object);
   n->place = place;
+}
+
+static void an_pane_switch(int site, const an_str *label, bool disabled, an_head *object, bool *place) {
+  an_pane_checkbox(site, label, disabled, object, place, 0, NULL);
+  an_pane_in->last->is_switch = true;
 }
 
 static void an_pane_select(int site, const an_str *label, const an_list *options, bool disabled, an_head *object, an_str **place, int64_t width) {
@@ -729,15 +804,34 @@ static void an_pane_choose(an_pane_node *n, int at) {
 
 #include "window_sort.h"
 
+static an_head *an_list_second, *an_list_sign; // for the next list of a phone
+static const an_str *an_list_empty;
+static void an_pane_list_more(an_head *text, an_head *icon, const an_str *empty) { an_list_second = text, an_list_sign = icon, an_list_empty = empty; }
+
+static an_str *an_pane_more_text(an_head *from, void *item) { // to release
+  an_owner *owner = an_owner_use(&an_wins.main->root->memory);
+  an_str *text = ((an_str *(*)(an_head *, void *))((an_fn *)from)->code)(from, item);
+  an_owner_use(owner);
+  return text;
+}
+
 static void an_pane_list(int site, const an_list *columns, an_list *items, bool of_text, an_head *row, an_head *object, void *place, an_head *event, const an_str *label, int64_t width, int64_t height, bool table, bool sorts) {
   an_pane_node *n = an_pane_next(table ? AN_UI_TABLE : AN_UI_LIST, site);
   n->width = an_pane_steps(width), n->height = an_pane_steps(height);
   an_pane_label(n, label);
   int count = table ? (int)(columns->len > 100 ? 100 : columns->len) : 1;
   if (!n->control) {
-    n->control = an_pane_control(n, L"SysListView32", L"", WS_TABSTOP | 0x100D | (table ? 0 : 0x4000), WS_EX_CLIENTEDGE | (an_pane->from_right ? WS_EX_LAYOUTRTL : 0)); // rows, one can be chosen, the program has the items
+    n->control = an_pane_control(n, L"SysListView32", L"", WS_TABSTOP | 0x104D | (table ? 0 : 0x4000), WS_EX_CLIENTEDGE | (an_pane->from_right ? WS_EX_LAYOUTRTL : 0)); // rows, one can be chosen, the program has the items
     SendMessageW(n->control, 0x1036 /* LVM_SETEXTENDEDLISTVIEWSTYLE */, 0, 0x14020); // whole rows, no flicker, long text in a small window
     if (an_wins.theme) an_wins.theme(n->control, L"Explorer", NULL);
+    if (an_wins.phone && an_wins.tall) SendMessageW(n->control, 0x1003 /* LVM_SETIMAGELIST */, 1, (LPARAM)an_wins.tall);
+  }
+  if (an_wins.phone) {
+    if (an_list_second && !n->second && an_wins.taller) SendMessageW(n->control, 0x1003, 1, (LPARAM)an_wins.taller);
+    an_pane_hold(&n->second, an_list_second), an_pane_hold(&n->sign, an_list_sign);
+    static const an_str nothing = {-1, 16, "Nothing here yet"};
+    if (an_pane_set(&n->empty, an_wide(an_list_empty ? an_list_empty : &nothing))) InvalidateRect(n->control, NULL, TRUE);
+    an_list_second = an_list_sign = NULL, an_list_empty = NULL;
   }
   bool same = n->columns && count == n->column_count;
   wchar_t **now = an_get(((size_t)count + 1) * sizeof *now);
@@ -792,6 +886,13 @@ static void an_pane_list(int site, const an_list *columns, an_list *items, bool 
       const an_str *s = an_pane_cell(n, i, k);
       for (int64_t c = 0; s && c < s->len; c++) look = (look ^ (unsigned char)s->data[c]) * 1099511628211u;
       look = (look ^ 256) * 1099511628211u;
+      an_head *const more[] = {n->second, n->sign};
+      for (int m = 0; m < 2; m++) {
+        if (!more[m]) continue;
+        an_str *text = an_pane_more_text(more[m], ((void **)items->data)[an_pane_item(n, i)]);
+        for (int64_t c = 0; c < text->len; c++) look = (look ^ (unsigned char)text->data[c]) * 1099511628211u;
+        an_release(text);
+      }
     }
   if (look != n->look) n->look = look, InvalidateRect(n->control, NULL, FALSE);
 }
@@ -817,7 +918,8 @@ static LRESULT an_pane_told(an_win *w, NMHDR *told) {
   if (n && (int)told->code == -12 && (n->kind == AN_UI_BUTTON || n->kind == AN_UI_CHECKBOX)) return an_pane_draw_button(w, n, (an_custom_draw *)told);
   if (!n || n->control != told->hwndFrom || (n->kind != AN_UI_LIST && n->kind != AN_UI_TABLE)) return 0;
   switch ((int)told->code) {
-    case -12: return n->dressed ? an_dark_row(n, (an_custom_draw *)told) : 0; // NM_CUSTOMDRAW
+    case -12: if (an_wins.phone) return an_phone_row(w, n, told);
+      return n->dressed ? an_dark_row(n, (an_custom_draw *)told) : 0; // NM_CUSTOMDRAW
     case -177: { // LVN_GETDISPINFOW
       an_lv_item *item = &((an_lv_wants *)told)->item;
       if (!(item->mask & 1) || !item->text || item->text_len < 1) return 0;
@@ -848,7 +950,8 @@ static LRESULT an_pane_told(an_win *w, NMHDR *told) {
       an_wins.dirty = true;
       return 0;
     }
-    case -3: // NM_DBLCLK
+    case -2: case -3: // NM_CLICK, NM_DBLCLK: a phone knows no double click
+      if (((int)told->code == -2) != an_wins.phone) return 0;
       if (((an_lv_event *)told)->item >= 0) an_pane_open(n, ((an_lv_event *)told)->item);
       return 0;
     case -179: { // LVN_ODFINDITEMW: someone types the first letters
@@ -923,30 +1026,35 @@ static unsigned char *an_win_file(const wchar_t *path, int64_t *len) {
   return data;
 }
 
-static void an_pane_image(int site, const an_str *source, const an_str *label, int64_t width) {
-  an_pane_node *n = an_pane_next(AN_UI_IMAGE, site);
+static void an_pane_read(an_pane_node *n, const an_str *source, wchar_t **name) {
   int kept = 0;
   while (kept < an_win_kept.count && (strlen(an_win_kept.names[kept]) != (size_t)source->len || memcmp(an_win_kept.names[kept], source->data, (size_t)source->len))) kept++;
-  bool inside = kept < an_win_kept.count, had = n->picture != NULL;
-  n->width = an_pane_steps(width);
-  bool other = an_pane_set(&n->hint, an_wide(source)); // here: which picture it is
-  if (!inside && *n->hint) { // a file can be written again under the same name
+  bool inside = kept < an_win_kept.count, other = an_pane_set(name, an_wide(source));
+  if (!inside && **name) { // a file can be written again under the same name
     WIN32_FILE_ATTRIBUTE_DATA about = {0};
-    GetFileAttributesExW(n->hint, GetFileExInfoStandard, &about);
+    GetFileAttributesExW(*name, GetFileExInfoStandard, &about);
     if (memcmp(&about.ftLastWriteTime, &n->written, sizeof n->written)) n->written = about.ftLastWriteTime, other = true;
   }
-  if (other) {
-    if (n->picture) an_gdip.GdipDisposeImage(n->picture), n->picture = NULL;
-    n->made_width = 0;
+  if (!other) return;
+  if (n->picture) an_gdip.GdipDisposeImage(n->picture), n->picture = NULL;
+  n->made_width = 0;
+  {
     HRSRC found = inside ? FindResourceW(NULL, MAKEINTRESOURCEW(100 + kept), MAKEINTRESOURCEW(10)) : NULL;
     if (found) an_pane_picture(n, LockResource(LoadResource(NULL, found)), SizeofResource(NULL, found));
-    else if (!inside && *n->hint) {
+    else if (!inside && **name) {
       int64_t len = 0;
-      unsigned char *data = an_win_file(n->hint, &len);
+      unsigned char *data = an_win_file(*name, &len);
       if (data) an_pane_picture(n, data, len);
       free(data);
     }
   }
+}
+
+static void an_pane_image(int site, const an_str *source, const an_str *label, int64_t width) {
+  an_pane_node *n = an_pane_next(AN_UI_IMAGE, site);
+  bool had = n->picture != NULL;
+  n->width = an_pane_steps(width);
+  an_pane_read(n, source, &n->hint); // here: which picture it is
   bool renamed = an_pane_set(&n->text, an_wide(label));
   if (n->control && had != (n->picture != NULL)) DestroyWindow(n->control), n->control = NULL, an_pane->changed = true;
   if (!n->control) {
@@ -979,6 +1087,23 @@ static void an_pane_draw(an_win *w, an_pane_node *n, int width, int height) {
 static void an_pane_draw(an_win *w, an_pane_node *n, int width, int height) { (void)w, (void)n, (void)width, (void)height; }
 #endif
 
+// item("Ali", text: "Lahore", icon: "user", onClick: open), on a phone: a button that is drawn as a row
+static void an_pane_entry(int site, const an_str *title, const an_str *text, const an_str *icon, const an_str *image, an_head *event) {
+  an_pane_node *n = an_pane_next(AN_UI_BUTTON, site);
+  n->is_entry = true;
+  bool other = an_pane_set(&n->text, an_pane_plain(title));
+  other |= an_pane_set(&n->hint, an_wide(text));
+  if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, BS_PUSHBUTTON | (event ? WS_TABSTOP : 0), 0);
+  else if (other) SetWindowTextW(n->control, n->text), InvalidateRect(n->control, NULL, TRUE);
+  an_pane_icon_set(n, an_icon_find(icon) + 1);
+#ifdef AN_IMAGE_H
+  if (image) an_pane_read(n, image, &n->label_text);
+#else
+  (void)image;
+#endif
+  an_pane_hold(&n->event, event);
+}
+
 // ---------- Menus ----------
 
 static void an_pane_menu(int site, const an_str *name) {
@@ -987,7 +1112,10 @@ static void an_pane_menu(int site, const an_str *name) {
   an_pane_enter(n);
 }
 
-static void an_pane_divider(int site) { an_pane_next(AN_UI_DIVIDER, site); }
+static void an_pane_divider(int site) {
+  an_pane_node *n = an_pane_next(AN_UI_DIVIDER, site);
+  if (!n->in_menu && !n->control) n->control = an_pane_control(n, L"STATIC", L"", 0, 0); // only on a screen
+}
 
 static int an_win_menu_add(an_win *w, HMENU menu, an_pane_node *from) {
   int count = 0;
@@ -1069,6 +1197,7 @@ static void an_pane_fit_columns(an_pane_space *s, an_pane_node *n) {
 
 static bool an_pane_grows(const an_pane_node *n) {
   if (n->width) return false;
+  if (n->is_switch || n->is_entry) return true;
   if (n->kind == AN_UI_INPUT || n->kind == AN_UI_TEXTAREA || n->kind == AN_UI_TABS || n->kind == AN_UI_SELECT || n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) return true;
   for (const an_pane_node *c = n->first; c; c = c->next) if (an_pane_grows(c)) return true;
   return false;
@@ -1087,8 +1216,9 @@ static int an_pane_natural(an_pane_space *s, an_pane_node *n) {
     // fall through
     case AN_UI_COLUMN: w += 2 * an_px(s->w, n->padding * 4); break;
     case AN_UI_TEXT: w = an_pane_measure(s, n->text, n->level, 0).cx; break;
-    case AN_UI_BUTTON: w = an_pane_measure(s, n->text, 0, 0).cx + an_px(s->w, 28), least = an_px(s->w, 88); break;
-    case AN_UI_CHECKBOX: w = an_pane_measure(s, n->text, 0, 0).cx + an_px(s->w, 24); break;
+    case AN_UI_ICON: w = an_px(s->w, 24); break;
+    case AN_UI_BUTTON: w = an_pane_measure(s, n->text, 0, 0).cx + an_px(s->w, n->icon ? 66 : 28), least = an_px(s->w, 88); break;
+    case AN_UI_CHECKBOX: w = an_pane_measure(s, n->text, 0, 0).cx + an_px(s->w, n->is_switch ? 66 : an_wins.phone ? 34 : 24); break;
     case AN_UI_INPUT: least = an_px(s->w, 120); break;
     case AN_UI_SELECT:
       for (int i = 0; i < n->option_count; i++) {
@@ -1126,19 +1256,20 @@ static void an_pane_move(an_pane_node *n, int by) {
 
 // Puts `n` at x, y in the width w, and gives its height.
 static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w) {
-  int h = 0, line = an_px(s->w, 30), pad = an_px(s->w, n->padding * 4), gap = an_px(s->w, n->gap * 4), top = y;
+  int h = 0, line = an_px(s->w, !an_wins.phone ? 30 : n->is_entry ? *n->hint ? 60 : 56 : n->kind == AN_UI_BUTTON ? 48 : 32), pad = an_px(s->w, n->padding * 4), gap = an_px(s->w, n->gap * 4), top = y;
   if (n->width && n->natural < w) w = n->natural;
   if (n->label) {
     int size = an_pane_measure(s, n->label_text, 0, w).cy;
     n->label_at = (RECT){x, y, x + w, y + size};
     y += size + an_px(s->w, 4);
   }
-  if (n->kind == AN_UI_TABS) {
+  if (n->kind == AN_UI_TABS && n->at_bottom) h = n->first ? an_pane_layout(s, n->first, x, y, w) : 0;
+  else if (n->kind == AN_UI_TABS) {
     h = an_px(s->w, AN_PANE_STRIP);
     if (n->first) h += an_px(s->w, 12) + an_pane_layout(s, n->first, x, y + h + an_px(s->w, 12), w);
   } else if (n->kind == AN_UI_COLUMN) {
     for (an_pane_node *c = an_pane_seen(n->first); c; c = an_pane_seen(c->next)) {
-      bool natural = (c->kind == AN_UI_BUTTON || c->kind == AN_UI_CHECKBOX || c->kind == AN_UI_IMAGE) && c->natural < w - 2 * pad;
+      bool natural = ((c->kind == AN_UI_BUTTON && !an_wins.phone) || (c->kind == AN_UI_CHECKBOX && !c->is_switch) || c->kind == AN_UI_IMAGE || c->kind == AN_UI_ICON) && c->natural < w - 2 * pad;
       h += an_pane_layout(s, c, x + pad, y + pad + h, natural ? c->natural : w - 2 * pad) + (an_pane_seen(c->next) ? gap : 0);
     }
     h += 2 * pad;
@@ -1173,7 +1304,9 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     }
     h += 2 * pad;
   } else if (n->kind == AN_UI_TEXT) h = an_pane_measure(s, n->text, n->level, w).cy;
-  else if (n->kind == AN_UI_CHECKBOX) h = an_px(s->w, 24);
+  else if (n->kind == AN_UI_CHECKBOX) h = an_px(s->w, n->is_switch ? 44 : an_wins.phone ? 36 : 24);
+  else if (n->kind == AN_UI_ICON) h = an_px(s->w, 24);
+  else if (n->kind == AN_UI_DIVIDER) h = 2;
   else if (n->kind == AN_UI_TEXTAREA) h = (n->height ? n->height : 5) * an_pane_measure(s, L"X", 0, 0).cy + an_px(s->w, 10) + n->more;
   else if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) h = an_px(s->w, n->height ? n->height * 4 : n->kind == AN_UI_LIST ? 150 : 180) + n->more;
   else if (n->kind == AN_UI_IMAGE) h = n->picture ? MulDiv(w, n->picture_height, n->picture_width) : an_pane_measure(s, n->text, 0, w).cy;
@@ -1215,7 +1348,7 @@ static HWND an_pane_put(an_win *w, HWND h, RECT r, HWND after, int width, bool l
 static HWND an_pane_put_all(an_win *w, an_pane_node *n, HWND after, int width) {
   if (n->label) after = an_pane_put(w, n->label, n->label_at, after, width, false);
   RECT at = n->at;
-  if (n->kind == AN_UI_TABS) { // only as large as its titles, because Windows draws grey behind them. The open tab is below it
+  if (n->kind == AN_UI_TABS && n->control) { // only as large as its titles, because Windows draws grey behind them. The open tab is below it
     RECT first = {0}, last = {0};
     at.bottom = at.top + an_px(w, AN_PANE_STRIP);
     if (n->count) SendMessageW(n->control, 0x130A /* TCM_GETITEMRECT */, 0, (LPARAM)&first), SendMessageW(n->control, 0x130A, (WPARAM)(n->count - 1), (LPARAM)&last);
@@ -1229,6 +1362,7 @@ static HWND an_pane_put_all(an_win *w, an_pane_node *n, HWND after, int width) {
 static void an_pane_fit(an_pane_space *s, an_pane_node *n) {
   if (n->kind == AN_UI_LIST || n->kind == AN_UI_TABLE) an_pane_fit_columns(s, n);
   if (n->kind == AN_UI_IMAGE) an_pane_draw(s->w, n, n->at.right - n->at.left, n->at.bottom - n->at.top);
+  if (n->is_entry && n->picture) an_pane_draw(s->w, n, an_px(s->w, 42), an_px(s->w, 42));
   for (an_pane_node *c = n->first; c; c = c->next) an_pane_fit(s, c);
 }
 
@@ -1352,6 +1486,7 @@ static an_pane_node *an_pane_find(an_pane_node *n, int id, int key) {
 static bool an_win_key(an_win *w, const MSG *m) {
   if ((m->message != WM_KEYDOWN && m->message != WM_SYSKEYDOWN) || !IsWindowEnabled(w->window)) return false;
   int key = (int)m->wParam;
+  if (an_wins.phone && an_phone_key(w, key)) return true;
   an_pane_node *at = (an_pane_node *)GetWindowLongPtrW(m->hwnd, GWLP_USERDATA);
   if (at && at->kind == AN_UI_TEXTAREA && at->control == m->hwnd) {
     bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
@@ -1371,9 +1506,13 @@ static bool an_win_key(an_win *w, const MSG *m) {
   return n != NULL;
 }
 
+#include "window_phone.h"
+
 static LRESULT CALLBACK an_win_proc(HWND h, UINT message, WPARAM a, LPARAM b) {
   an_win *w = (an_win *)GetWindowLongPtrW(h, GWLP_USERDATA);
+  LRESULT answer;
   if (!w) return DefWindowProcW(h, message, a, b);
+  if (an_wins.phone && an_phone_proc(w, message, a, b, &answer)) return answer;
   switch (message) {
     case WM_COMMAND:
       if (b) an_pane_used(w, (HWND)b, HIWORD(a));
@@ -1511,13 +1650,13 @@ static void an_win_open_now(an_win *w) {
     else c.hIconSm = LoadImageW(c.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
     class = RegisterClassExW(&c);
   }
-  w->window = CreateWindowExW(WS_EX_CONTROLPARENT, L"AsaanWindow", L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, NULL, NULL, GetModuleHandleW(NULL), NULL);
+  w->window = CreateWindowExW(WS_EX_CONTROLPARENT, L"AsaanWindow", L"", (an_wins.phone ? WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX : WS_OVERLAPPEDWINDOW) | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, NULL, NULL, GetModuleHandleW(NULL), NULL);
   if (!w->window) an_stop(0, "Windows could not open a window");
   w->dpi = an_wins.dpi ? (int)an_wins.dpi(w->window) : 96;
   w->width = 640, w->height = 480;
   w->showing = true;
   SetWindowLongPtrW(w->window, GWLP_USERDATA, (LONG_PTR)w);
-  an_win_resize(w);
+  if (an_wins.phone) an_phone_resize(w); else an_win_resize(w);
 }
 
 // Runs the code of the window, and shows what is different now.
@@ -1527,10 +1666,12 @@ static void an_win_show(an_win *w) {
   w->showing = true;
   an_pane = w;
   w->root.gap = 3, w->root.padding = 4, w->root.back = w->root.ink = AN_NO_COLOR, w->want_dark = -1;
+  w->tabs = NULL;
   an_pane_enter(&w->root);
   w->show(w->state);
   an_pane_leave();
   an_pane = NULL;
+  if (an_wins.phone && (w->tabs != NULL) != w->bar) w->bar = w->tabs != NULL, an_phone_resize(w);
   an_win_menu(w);
   an_win_dress(w);
   w->showing = false;
@@ -1542,6 +1683,7 @@ static void an_win_show(an_win *w) {
     an_pane_node *field = an_pane_first_field(&w->root);
     HWND start = field && field->at.bottom <= r.bottom ? field->control : GetNextDlgTabItem(w->window, NULL, FALSE);
     if (start) SetPropW(w->window, L"asaan_focus", start);
+    if (an_wins.phone) return; // see an_phone_front
     ShowWindow(w->window, SW_SHOWNORMAL);
     SetForegroundWindow(w->window);
     if (start) SetFocus(start);
@@ -1653,7 +1795,9 @@ static bool an_wins_run(void *open_main) {
     an_wins.turns = 1; // this one is not a reason to show them again
     an_wins.dirty = false;
     for (an_win *w = an_wins.first; w; w = w->next) if (w->ready && !w->closing) an_win_show(w);
+    if (an_wins.phone) an_phone_front();
     for (an_win **at = &an_wins.first, *w; (w = *at);) if (w->closing) *at = w->next, an_win_free(w); else at = &w->next;
+    if (an_wins.phone) an_phone_bars();
     for (an_win_job *j; (j = an_wins.done);) an_wins.done = j->next, free(j);
     an_wins.shown_at = an_net_ms();
   }
@@ -1670,11 +1814,15 @@ static bool an_wins_run(void *open_main) {
 }
 
 // Opens the first window, and comes back when all are closed.
-static void an_run_windows(void (*open_main)(void)) {
+static void an_run_windows(void (*open_main)(void), bool phone) {
   HMODULE gdi = LoadLibraryW(L"gdi32.dll"), user = GetModuleHandleW(L"user32.dll"), controls = LoadLibraryW(L"comctl32.dll");
   struct { DWORD size, which; } all = {8, 0x4009 /* ICC_STANDARD_CLASSES, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES */};
   BOOL(WINAPI *start)(void *) = controls ? (void *)GetProcAddress(controls, "InitCommonControlsEx") : NULL;
   if (start) start(&all);
+  an_wins.phone = phone;
+  void *(WINAPI *pictures)(int, int, UINT, int, int) = phone && controls ? (void *)GetProcAddress(controls, "ImageList_Create") : NULL;
+  UINT(WINAPI *dpi)(void) = (void *)GetProcAddress(user, "GetDpiForSystem");
+  if (pictures) an_wins.tall = pictures(1, MulDiv(48, dpi ? (int)dpi() : 96, 96), 0, 1, 1), an_wins.taller = pictures(1, MulDiv(62, dpi ? (int)dpi() : 96, 96), 0, 1, 1);
   an_wins.font = (void *)GetProcAddress(gdi, "CreateFontIndirectW");
   an_wins.use = (void *)GetProcAddress(gdi, "SelectObject");
   an_wins.drop = (void *)GetProcAddress(gdi, "DeleteObject");

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 typedef struct Chunk {
   struct Chunk *next;
@@ -141,6 +142,24 @@ static bool starts_letter(char c) { return ((unsigned char)c & 0xC0) != 0x80; }
 
 const char *error_note;
 
+int program_side = SIDE_SERVER;
+bool has_two_sides, phone_words;
+static int told_before;
+static bool second_look; // the other side is checked now: what both have was already reported
+
+// A screen is a window inside, but nobody wrote that word: "in a window" becomes "in a screen".
+static const char *words_for_phone(const char *text) {
+  static const char *const words[][2] = {{"Windows apps", "phone apps"}, {"Windows app", "phone app"}, {"windows", "screens"}, {"window", "screen"}};
+  if (!text || !phone_words) return text;
+  Buf b = {0};
+  for (const char *c = text; *c;) {
+    size_t i = 0, n = 0;
+    for (; i < 4; i++) if (n = strlen(words[i][0]), !strncmp(c, words[i][0], n) && !isalnum((unsigned char)c[n]) && (c == text || (!isalnum((unsigned char)c[-1]) && c[-1] != '_'))) break;
+    if (i < 4) buf_text(&b, words[i][1]), c += n; else buf_add(&b, c++, 1);
+  }
+  return b.data ? b.data : "";
+}
+
 static void report(Buf *out, const char *word, Loc loc, const char *help, const char *fmt, va_list args) {
   Buf message = {0};
   va_list again;
@@ -148,6 +167,8 @@ static void report(Buf *out, const char *word, Loc loc, const char *help, const 
   buf_vformat(&message, fmt, again);
   va_end(again);
   if (error_note && out != &warning_text) buf_format(&message, " %s", error_note);
+  if (message.data) message.data = (char *)words_for_phone(message.data);
+  help = words_for_phone(help);
   LIST_ADD(problems, problem_count, problem_cap, ((Problem){loc, message.data ? message.data : "", help, out == &warning_text}));
   int line = line_of(loc.pos);
   const SourceFile *f = &files[file_of(loc.pos)];
@@ -157,8 +178,7 @@ static void report(Buf *out, const char *word, Loc loc, const char *help, const 
   for (int i = start; i < loc.pos; i++) column += starts_letter(source.text[i]);
 
   buf_format(out, "%s%s: ", out->len ? "\n" : "", word);
-  buf_vformat(out, fmt, args);
-  if (error_note && out != &warning_text) buf_format(out, " %s", error_note);
+  buf_text(out, message.data ? message.data : "");
   buf_format(out, "\n  in %s, line %d, column %d\n\n", f->path, line, column);
   buf_format(out, "%5d | %.*s\n      | ", line, end - start, source.text + start);
   for (int i = start; i < loc.pos && i < end; i++)
@@ -172,7 +192,7 @@ static void report(Buf *out, const char *word, Loc loc, const char *help, const 
 
 // Each copy of a function with types in < > would give the same message again.
 static bool is_known_problem(Loc loc, bool is_warning) {
-  for (int i = 0; error_note && i < problem_count; i++)
+  for (int i = 0; (error_note || second_look) && i < problem_count; i++)
     if (problems[i].loc.pos == loc.pos && problems[i].loc.len == loc.len && problems[i].is_warning == is_warning) return true;
   return false;
 }
@@ -187,7 +207,10 @@ void warn_at(Loc loc, const char *help, const char *fmt, ...) {
 }
 
 void error_at(Loc loc, const char *help, const char *fmt, ...) {
-  if (is_known_problem(loc, false)) return;
+  if (is_known_problem(loc, false)) {
+    if (second_look) error_count++, told_before++; // so that this side stops too
+    return;
+  }
   va_list args;
   va_start(args, fmt);
   error_count++;
@@ -197,6 +220,10 @@ void error_at(Loc loc, const char *help, const char *fmt, ...) {
 }
 
 void fatal_at(Loc loc, const char *help, const char *fmt, ...) {
+  if (is_known_problem(loc, false)) {
+    if (second_look) error_count++, told_before++;
+    longjmp(stop, 1);
+  }
   va_list args;
   va_start(args, fmt);
   error_count++;
@@ -246,14 +273,11 @@ bool (*library_exists)(const char *name, bool is_system);
 const char *file_tip;
 int program_top;
 
-bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
-  error_text = warning_text = (Buf){0};
-  error_count = warning_count = 0;
+static bool compile_side(const char *path, const char *text, int len, Mode mode, Buf *out) {
+  phone_words = has_two_sides = false;
   uses_web = uses_std = uses_json = uses_library = uses_task = uses_http = uses_login = uses_ask = uses_flash = uses_visit = false;
   uses_window = uses_c = uses_run = uses_parallel = uses_sock = uses_args = uses_cache = uses_email = uses_image = uses_pdf = shrinks_uploads = false;
   if (is_debug) uses_task = uses_std = uses_library = true;
-  problems = NULL;
-  problem_count = problem_cap = 0;
   last_program = NULL;
   files = NULL;
   file_count = file_cap = 0;
@@ -267,6 +291,7 @@ bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
   add_file(path, name, text, len);
   if (mode == MODE_FORMAT) return format(out), true;
   Program *program = last_program = parse();
+  if (error_count) return false;
   check(program, mode);
   if (error_count) return false;
   browser(program);
@@ -274,4 +299,48 @@ bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
   if (uses_web) uses_std = uses_task = true; // settings come from .env, and each visit is a task
   if (mode != MODE_CHECK) generate(program, mode, out);
   return true;
+}
+
+static Program *side_programs[3];
+
+bool compile(const char *path, const char *text, int len, Mode mode, Buf *out) {
+  int side = program_side;
+  error_text = warning_text = (Buf){0};
+  error_count = warning_count = 0;
+  problems = NULL;
+  problem_count = problem_cap = 0;
+  second_look = false;
+  bool ok = compile_side(path, text, len, mode, out);
+  side_programs[SIDE_APP] = side_programs[SIDE_SERVER] = NULL;
+  if (mode == MODE_FORMAT || !has_two_sides || side == SIDE_APP) return ok;
+  // The app of the same file is checked too, so that all mistakes are seen at once.
+  Program *server = last_program;
+  int errors = error_count, warnings = warning_count;
+  Buf none = {0};
+  program_side = SIDE_APP, second_look = true;
+  error_count = told_before = 0;
+  bool app_ok = compile_side(path, text, len, MODE_CHECK, &none);
+  side_programs[SIDE_APP] = last_program;
+  program_side = side;
+  errors += error_count - told_before;
+  if (ok && app_ok && mode != MODE_CHECK) { // the server again, because each time forgets the last one
+    *out = (Buf){0};
+    error_count = 0, warning_count = warnings;
+    ok = compile_side(path, text, len, mode, out);
+    server = last_program;
+  }
+  second_look = false;
+  side_programs[SIDE_SERVER] = last_program = server;
+  error_count = errors, has_two_sides = true, phone_words = false;
+  return ok && app_ok;
+}
+
+Program *program_at(int pos) {
+  const Program *app = side_programs[SIDE_APP];
+  for (int i = 0; app && i < app->window_count; i++) {
+    int start = app->windows[i]->loc.pos;
+    const char *end = start <= pos ? strstr(source.text + start, "\n}") : NULL;
+    if (end && pos <= end - source.text) return side_programs[SIDE_APP];
+  }
+  return last_program;
 }

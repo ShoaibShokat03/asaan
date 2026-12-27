@@ -1,0 +1,39 @@
+window My notes
+see Count: 5
+click Add
+see Count: 6
+type Note=Tea
+click Save
+rows All notes=1
+type Note=Milk
+click Save
+rows All notes=2
+picture main.bmp
+tap All notes=1
+window Note 2
+see Milk
+noWindow My notes
+click Done
+click Deeper
+window A long screen with a title that does not fit in the bar
+see Line 40
+noWindow Note 2
+picture long.bmp
+press Escape
+window Note 2
+see Milk
+click Ready
+window My notes
+see Count: 6
+rows All notes=2
+# the last screen stays
+press Escape
+see Count: 6
+press F4
+pixel 4,4=#101413
+press F2
+press F3
+see Count: 6
+picture dark.bmp
+close
+ends 0

@@ -1,0 +1,11 @@
+// expect: The table of `Post` is on the server
+class Post {
+  id: int
+  title: string
+}
+table posts of Post { id: auto }
+page "/" () allow public { text("a") }
+screen Main() {
+  state all = try await db.all<Post>()
+  text("{all.length}")
+}

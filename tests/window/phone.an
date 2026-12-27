@@ -1,0 +1,46 @@
+// screen: a phone on the computer. Its own database, the way back, one click in a list, and the larger, turned and dark phone.
+class Note {
+  id: int
+  var text: string
+  var done: bool = false
+}
+
+table notes of Note on phone { id: auto }
+
+async fn all(): [Note] fails { return try await db.all<Note>() }
+
+view Counter(count: int, onAdd: fn()) {
+  row {
+    text("Count: {count}")
+    button("Add", onClick: onAdd)
+  }
+}
+
+screen Main() {
+  state word = ""
+  state count = 5
+  state notes = try await all()
+  title("My notes")
+  input(label: "Note", bind: word, placeholder: "Buy milk")
+  button("Save", kind: "main", disabled: word == "", onClick: async () => {
+    try await db.insert<Note>(text: word)
+    word = ""
+    notes = try await all()
+  })
+  divider()
+  list(notes, row: (n) => n.text, label: "All notes", height: 50, onOpen: (n) => Edit(n).open())
+  Counter(count, () => count += 1)
+}
+
+screen Edit(note: Note) {
+  title("Note {note.id}")
+  heading(note.text)
+  checkbox(label: "Done", bind: note.done)
+  button("Deeper", onClick: () => Long().open())
+  button("Ready", onClick: () => close())
+}
+
+screen Long() {
+  title("A long screen with a title that does not fit in the bar")
+  for i in 1..40 { text("Line {i}") }
+}

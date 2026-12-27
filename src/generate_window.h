@@ -51,6 +51,9 @@ static Value window_part(Node *n) {
   const char *width = GIVEN("width", "0"), *disabled = GIVEN("disabled", "false"), *label = GIVEN("label", "NULL");
   const char *ink = GIVEN("color", NULL), *behind = GIVEN("background", NULL);
   if (ink || behind) EMIT("an_pane_look(%s, %s);\n", ink ? ink : "NULL", behind ? behind : "NULL"); // for the next part
+  const char *icon = GIVEN("icon", NULL);
+  if (icon && (!strcmp(name, "button") || !strcmp(name, "tab"))) EMIT("an_pane_icon_next(%s);\n", icon);
+  if (phone_words && !strcmp(name, "list")) EMIT("an_pane_list_more((an_head *)%s, (an_head *)%s, %s);\n", GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("empty", "NULL"));
   if (!strcmp(name, "column") || !strcmp(name, "row")) EMIT("an_pane_place(%s, %d, %s, %s, %s);\n", *name == 'r' ? "true" : "false", site, GIVEN("gap", "3"), GIVEN("padding", behind ? "3" : "0"), width);
   else if (!strcmp(name, "text")) EMIT("an_pane_text(%d, %s, 0, %s);\n", site, GIVEN("text", ""), width);
   else if (!strcmp(name, "heading")) EMIT("an_pane_text(%d, %s, an_pane_level_of(%s), %s);\n", site, GIVEN("text", ""), GIVEN("level", "1"), width);
@@ -63,6 +66,10 @@ static Value window_part(Node *n) {
   else if (!strcmp(name, "select")) EMIT("an_pane_select(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("options", ""), disabled, bound, width);
   else if (!strcmp(name, "image")) EMIT("an_pane_image(%d, %s, %s, %s);\n", site, GIVEN("src", ""), label, width);
   else if (!strcmp(name, "menu")) EMIT("an_pane_menu(%d, %s);\n", site, GIVEN("name", ""));
+  else if (!strcmp(name, "switch")) EMIT("an_pane_switch(%d, %s, %s, %s);\n", site, label, disabled, bound);
+  else if (!strcmp(name, "card")) EMIT("an_pane_card(%d, %s, %s);\n", site, GIVEN("title", "NULL"), GIVEN("gap", "3"));
+  else if (!strcmp(name, "icon")) EMIT("an_pane_icon(%d, %s, %s);\n", site, GIVEN("name", ""), label);
+  else if (!strcmp(name, "item")) EMIT("an_pane_entry(%d, %s, %s, %s, %s, (an_head *)%s);\n", site, GIVEN("title", ""), GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("image", "NULL"), GIVEN("onClick", "NULL"));
   else if (!strcmp(name, "divider")) EMIT("an_pane_divider(%d);\n", site);
   else if (!strcmp(name, "list") || !strcmp(name, "table")) {
     const Type *item = NULL;
@@ -161,6 +168,10 @@ static void window_code(const Fn *fn) {
   start_code(fn, &type_nothing);
   EMIT("\nstatic void win_show%d(an_head *%s) ", id, this);
   block(fn->body);
+}
+
+static void app_color(const Program *p) {
+  if (p->app_color) EMIT("an_app_color(%d);\n", color_number(p->app_color));
 }
 
 // The names of the pictures in the program. Their data has the numbers 100, 101, ..., see add_picture in main.c.

@@ -1,0 +1,3 @@
+// expect: A program has `window` or `screen`, not both
+window Main() { text("a") }
+screen Other() { text("a") }

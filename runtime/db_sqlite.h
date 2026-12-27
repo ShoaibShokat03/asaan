@@ -60,6 +60,19 @@ static struct {
 } an_sqlite;
 static bool an_sqlite_loaded;
 
+#ifdef AN_DB_LITE_ONLY // it is part of the app
+#define X(result, name, inputs) extern result sqlite3_##name inputs;
+AN_SQLITE_FUNCTIONS(X)
+#undef X
+static bool an_sqlite_load(an_db_error *e) {
+  (void)e;
+  if (an_sqlite_loaded) return true;
+#define X(result, name, inputs) an_sqlite.name = sqlite3_##name;
+  AN_SQLITE_FUNCTIONS(X)
+#undef X
+  return an_sqlite_loaded = true;
+}
+#else
 static bool an_sqlite_load(an_db_error *e) {
   static const an_db_symbol symbols[] = {
 #define X(result, name, inputs) {"sqlite3_" #name, offsetof(__typeof__(an_sqlite), name)},
@@ -82,6 +95,7 @@ static bool an_sqlite_load(an_db_error *e) {
   an_db_win_free(lib);
   return false;
 }
+#endif
 
 // Text that is not a decimal comes after all decimals.
 static int an_sqlite_compare(void *unused, int a_len, const void *a, int b_len, const void *b) {

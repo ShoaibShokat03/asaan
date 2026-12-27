@@ -1,0 +1,2 @@
+// expect: `icon` cannot be "teapot"
+screen Main() { button("a", icon: "teapot", onClick: () => {}) }

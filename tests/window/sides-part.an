@@ -1,0 +1,11 @@
+export class Post {
+  id: int
+  title: string
+}
+
+export fn shout(words: string): string { return "{words.upper()}!" }
+
+export screen More(words: string) {
+  title("More")
+  text(words)
+}

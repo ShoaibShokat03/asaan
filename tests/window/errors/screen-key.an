@@ -1,0 +1,2 @@
+// expect: A phone has no keys for a `key`
+screen Main() { button("a", key: "Ctrl+S", onClick: () => {}) }

@@ -85,6 +85,11 @@ static Type *check_window_word(Node *n) {
   if (b <= B_WIN_CLOSE && !window) return NULL;
   n->builtin = b;
   Type *gives = b == B_CONFIRM ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE ? optional_of(&type_string) : &type_nothing;
+  if (program->is_phone && (b == B_WIN_SIZE || b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE)) {
+    error_at(n->loc, b == B_WIN_SIZE ? "Leave it out. Each phone has its own size." : NULL, b == B_WIN_SIZE ? "A screen has no `size`" : "`%s` does not work on a phone yet", n->name);
+    check_args_only(n);
+    return gives;
+  }
   if (!window_word_inputs(n, words[i].count, words[i].usage)) return gives;
   Type *want = b == B_WIN_SIZE ? &type_int : b == B_WIN_DARK ? &type_bool : &type_string;
   for (int k = 0; k < n->arg_count; k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
@@ -121,6 +126,11 @@ static void check_windows(Mode mode) {
     if (strcasecmp(end, ".png") && strcasecmp(end, ".ico") && strcasecmp(end, ".jpg")) error_at(p->app_icon_loc, "Best is a square .png picture of 256 x 256, like: app.icon(\"logo.png\")", "An icon is a png, jpg or ico file");
     else if (strchr(p->app_icon, ':') || *p->app_icon == '/' || *p->app_icon == '\\') error_at(p->app_icon_loc, "Put it beside your program, and write: app.icon(\"logo.png\")", "The name of a picture starts at the folder of your program");
     else if (!file_exists(text_format("%s%s", main_folder ? main_folder : "", p->app_icon))) error_at(p->app_icon_loc, "The name starts at the folder of your main file, like: app.icon(\"pictures/logo.png\")", "There is no picture `%s`", p->app_icon);
+  }
+  if (p->app_color) {
+    here = file_of(p->app_color_loc.pos);
+    if (!p->is_phone) error_at(p->app_color_loc, "Leave it out. A window has a color for each part, like: button(\"Save\", color: \"#2456e6\")", "`app.color` is only for phone apps");
+    else if (color_number(p->app_color) < 0) error_at(p->app_color_loc, "Write it like: app.color(\"#0a5c4c\")", "\"%s\" is not a color", p->app_color);
   }
   for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window && !strcmp(p->views[i]->name, "Main")) first = p->views[i];
   for (int i = 0; i < p->window_count; i++) {

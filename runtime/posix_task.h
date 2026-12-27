@@ -97,6 +97,15 @@ static an_net an_net_new(int family, int type) {
 
 // A socket that sends to itself. Its only use is to end the waiting of the loop.
 static an_net an_net_bell(void) {
+#ifdef __ANDROID__ // one without a network, because an app may only use that after asking for it
+  an_net u = an_net_new(AF_UNIX, SOCK_DGRAM);
+  struct sockaddr_un own = {.sun_family = AF_UNIX};
+  socklen_t len = sizeof own.sun_family; // the system gives it a name
+  if (u == AN_NO_NET) return u;
+  if (!bind(u, (struct sockaddr *)&own, len) && (len = sizeof own, !getsockname(u, (struct sockaddr *)&own, &len)) && !connect(u, (struct sockaddr *)&own, len)) return u;
+  close(u);
+  return AN_NO_NET;
+#endif
   an_net s = an_net_new(AF_INET, SOCK_DGRAM);
   struct sockaddr_in at = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
   socklen_t size = sizeof at;

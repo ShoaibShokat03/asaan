@@ -60,9 +60,20 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   accounts_text samples\12-private-notes.an ^
   package_text templates\package.an ^
   program_text templates\program.an || exit /b 1
+rem The same parts for apps on Android phones, with the files for Linux.
+build\embed.exe --posix build\android_text.c android_runtime_text runtime\runtime.h ^
+  android_library_text runtime\library.h ^
+  android_values_text runtime\values.h ^
+  android_task_text runtime\task.h ^
+  android_std_text runtime\std.h ^
+  android_library_std_text runtime\library_std.h ^
+  android_style_text runtime\style.h ^
+  android_data_text runtime\window_data.h ^
+  android_window_text runtime\window_android.h ^
+  android_java_text runtime\android\Main.java || exit /b 1
 rem The icon. A gcc without windres builds the same program, only without its picture.
 set ICON=
 windres installer\icon\icon.rc -O coff -o build\icon.o 2>nul && set ICON=build\icon.o
-gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c %ICON% -lshell32 -lws2_32 || exit /b 1
+gcc %FLAGS% -s -o build\asaan.exe src\*.c build\runtime_text.c build\android_text.c %ICON% -lshell32 -lws2_32 || exit /b 1
 echo Built build\asaan.exe
 exit /b 0

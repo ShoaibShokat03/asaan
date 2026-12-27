@@ -161,6 +161,35 @@ page "/" () allow public {
 - Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text.
 - `offline "/notes"` outside pages: that page also opens without internet.
 
+## Phone apps
+
+New, not in the setup of 0.9.1, and still being built: a phone in a window on Windows (`asaan run`). `asaan build file.an --android` makes an .apk, also with tables `on phone`. Safe areas, the keyboard, light and dark, loading and "Try again" work by themselves. No iPhone app yet. `screen` can stand beside `page`, `api` and `server fn` in one file. A screen cannot call a `server fn` or read a server table yet.
+
+```js
+class Note {
+  id: int
+  text: string
+}
+table notes of Note on phone { id: auto }
+
+screen Main() {
+  state notes = try await db.all<Note>()
+  title("Notes")
+  list(notes, row: (n) => n.text, label: "All", onOpen: (n) => Show(n).open())
+}
+
+screen Show(note: Note) {
+  title("Note")
+  text(note.text)
+  button("Back", onClick: () => close())
+}
+```
+
+- Only on a phone: `switch(label: "News", bind: news)`, `card("Title") { }`, `icon("star")`, `item("Ali", text: "Lahore", icon: "user", onClick: open)` (or `image:`), `icon:` on `button` and `tab`, and in `list`: `text: (x) => ...`, `icon: (x) => "user"`, `empty: "Nothing yet"`.
+- `tabs` directly in a screen are at the bottom. Look: `app.icon("logo.png")`, `app.color("#0a5c4c")`.
+- Parts: the ones of a Windows app, and `divider()`. No `size`, `menu`, `table` and `key`.
+- A program has `screen` or `window`, not both.
+
 ## Windows apps
 
 Only on Windows, and never together with `page` or `api`. Real windows, no HTML:

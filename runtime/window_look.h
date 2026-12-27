@@ -26,7 +26,11 @@ static COLORREF an_look_dark(COLORREF c, an_color_job job) {
   return RGB(d.r, d.g, d.b);
 }
 
-static COLORREF an_win_back(const an_win *w) { return w->dark ? AN_DARK_BACK : GetSysColor(COLOR_WINDOW); }
+#include "window_soft.h"
+
+static LRESULT an_phone_button(an_win *w, an_pane_node *n, an_custom_draw *d);
+
+static COLORREF an_win_back(const an_win *w) { return an_wins.phone && !an_wins.plain ? an_ph(w, AN_PH_PAGE) : w->dark ? AN_DARK_BACK : GetSysColor(COLOR_WINDOW); }
 
 // The color behind a part: of the column or row that it is in.
 static COLORREF an_pane_behind(const an_win *w, const an_pane_node *n) {
@@ -53,6 +57,7 @@ static LRESULT an_win_colors(an_win *w, UINT message, HDC dc, HWND control) {
   an_pane_node *n = (an_pane_node *)GetWindowLongPtrW(control, GWLP_USERDATA);
   bool label = n && control == n->label, field = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX;
   if (n && !label && (n->kind == AN_UI_INPUT || n->kind == AN_UI_TEXTAREA)) field = true; // one that is disabled asks as if it were text
+  if (n && n->kind == AN_UI_DIVIDER) return an_wins.brush_color(dc, w->dark ? RGB(70, 70, 70) : RGB(214, 220, 218)), (LRESULT)an_wins.stock(18);
   if (field && !w->dark) {
     if (message != WM_CTLCOLORSTATIC) return 0;
     an_wins.back(dc, GetSysColor(COLOR_WINDOW));
@@ -80,6 +85,15 @@ static void an_pane_erase(const an_win *w, const an_pane_node *n, HDC dc) {
     RECT r = an_pane_box(w, n);
     an_look_fill(dc, &r, an_pane_behind(w, n));
   }
+  if (n->is_card || n->kind == AN_UI_ICON) {
+    RECT r = an_pane_box(w, n);
+    an_soft s;
+    if (r.bottom > 0 && an_soft_start(&s, dc, r)) {
+      if (n->is_card) an_soft_box(&s, 0, 0, (float)s.w, (float)s.h, (float)an_px(w, 16), (float)an_px(w, 1), an_ph(w, AN_PH_LINE));
+      else an_soft_icon(&s, n->icon - 1, 0, 0, (float)an_px(w, 24), n->ink == AN_NO_COLOR ? an_ph(w, AN_PH_INK) : an_pane_ink(w, n));
+      an_soft_end(&s);
+    }
+  }
   for (const an_pane_node *c = n->first; c; c = c->next) an_pane_erase(w, c, dc);
 }
 
@@ -95,6 +109,10 @@ static void an_pane_repaint(an_win *w, an_pane_node *n, uint64_t *look) {
   if (n->back != AN_NO_COLOR && (n->kind == AN_UI_COLUMN || n->kind == AN_UI_ROW)) {
     const LONG all[] = {n->at.left, n->at.top, n->at.right, n->at.bottom, (LONG)n->back};
     for (int i = 0; i < 5; i++) *look = (*look ^ (uint32_t)all[i]) * 1099511628211u;
+  }
+  if (n->is_card || n->kind == AN_UI_ICON) {
+    const LONG all[] = {n->at.left, n->at.top, n->at.right, n->at.bottom, n->icon, (LONG)n->ink};
+    for (int i = 0; i < 6; i++) *look = (*look ^ (uint32_t)all[i]) * 1099511628211u;
   }
   if (n->control) {
     COLORREF ink = n->kind == AN_UI_BUTTON ? n->ink : an_pane_ink(w, n), back = an_pane_behind(w, n);
@@ -123,19 +141,22 @@ static void an_look_words(HDC dc, const wchar_t *text, RECT r, UINT how, COLORRE
 
 static LRESULT an_pane_draw_button(an_win *w, an_pane_node *n, an_custom_draw *d) {
   if (d->stage != 1 || an_wins.plain) return 0; // before it draws itself
+  if (an_wins.phone) return an_phone_button(w, n, d);
   bool down = d->state & 1, off = d->state & 4, focus = d->state & 0x10 && !(SendMessageW(n->control, WM_QUERYUISTATE, 0, 0) & 1), over = d->state & 0x40;
   COLORREF back = an_pane_behind(w, n), ink = an_pane_ink(w, n);
   RECT r = d->at;
   if (n->kind == AN_UI_BUTTON) {
     if (n->ink == AN_NO_COLOR || off) return 0;
-    an_rgb c = an_rgb_of(n->ink);
-    COLORREF on = an_look_on(n->ink);
+    COLORREF own = n->ink;
+    an_rgb c = an_rgb_of(own);
+    COLORREF on = an_look_on(own);
+    int round = an_px(w, 6);
     int more = down ? -30 : over ? 18 : 0, *part[] = {&c.r, &c.g, &c.b};
     for (int i = 0; i < 3; i++) *part[i] = *part[i] + more < 0 ? 0 : *part[i] + more > 255 ? 255 : *part[i] + more;
     an_look_fill(d->dc, &r, back);
     an_wins.brush_color(d->dc, RGB(c.r, c.g, c.b)), an_wins.pen_color(d->dc, RGB(c.r, c.g, c.b));
     HGDIOBJ brush = an_wins.use(d->dc, an_wins.stock(18)), pen = an_wins.use(d->dc, an_wins.stock(19 /* DC_PEN */));
-    an_wins.round(d->dc, r.left, r.top, r.right, r.bottom, an_px(w, 6), an_px(w, 6));
+    an_wins.round(d->dc, r.left, r.top, r.right, r.bottom, round, round);
     an_look_words(d->dc, n->text, r, DT_CENTER | DT_HIDEPREFIX, on);
     if (focus) {
       InflateRect(&r, -an_px(w, 3), -an_px(w, 3));
@@ -268,7 +289,7 @@ static void an_win_dark_menus(const an_win *w) {
 
 // Gives the window and its new parts the look that it should have.
 static void an_win_dress(an_win *w) {
-  bool dark = an_wins.can_dark && !an_wins.plain && (w->want_dark < 0 ? an_wins.windows_dark : w->want_dark > 0), other = dark != w->dark;
+  bool dark = an_wins.can_dark && !an_wins.plain && (w->want_dark >= 0 ? w->want_dark > 0 : an_wins.phone_look ? an_wins.phone_look == 2 : an_wins.windows_dark), other = dark != w->dark;
   w->dark = dark;
   if (other) {
     BOOL title = dark;

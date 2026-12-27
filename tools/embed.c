@@ -4,7 +4,7 @@
 #include <string.h>
 
 static char seen[128][64];
-static int seen_count, column;
+static int seen_count, column, posix; // posix: also the files for Linux, for a program that is made for Android
 
 static void put(FILE *out, const char *s) {
   for (; *s; s++)
@@ -15,10 +15,10 @@ static int add(FILE *out, const char *path) {
   const char *name = path;
   for (const char *c = path; *c; c++) if (*c == '\\' || *c == '/') name = c + 1;
 #ifdef _WIN32
-  if (!strncmp(name, "posix", 5)) return 0; // only for Linux and macOS
+  if (!posix && !strncmp(name, "posix", 5)) return 0; // only for Linux and macOS
 #endif
   for (int i = 0; i < seen_count; i++)
-    if (!strcmp(seen[i], name)) return 0;
+    if (!strcmp(seen[i], name) && strcmp(name, "icons.h")) return 0; // websites and phones need the icons: they are in both, and C reads them once
   if (seen_count == 128 || strlen(name) > 63) return 1;
   strcpy(seen[seen_count++], name);
   FILE *in = fopen(path, "rb");
@@ -37,6 +37,7 @@ static int add(FILE *out, const char *path) {
 }
 
 int main(int argc, char **argv) {
+  if (argc > 1 && !strcmp(argv[1], "--posix")) posix = 1, argv++, argc--;
   FILE *out = argc > 3 && argc % 2 == 0 ? fopen(argv[1], "wb") : NULL;
   if (!out) return fputs("usage: embed output name file [name file ...]\n", stderr), 1;
   for (int i = 2; i < argc; i += 2) {

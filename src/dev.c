@@ -223,6 +223,9 @@ static void make_and_start(const Buf *code, int number) {
 
 static uint64_t seen; // the state of the files that the last build has read
 
+HANDLE start_screens(const char *command, const char *path); // in main.c
+static HANDLE screens; // the other `asaan dev`, for a file that also has screens
+
 static void build_again(int number) {
   static const char waiting[] = "page \"/\" () allow public {\n  title(\"There is a mistake\")\n}\n";
   int len;
@@ -240,11 +243,16 @@ static void build_again(int number) {
   read_import = read_and_watch;
   bool ok = compile(path, text, len, MODE_PROGRAM, &code);
   seen = state_of_files(); // before gcc, so that a change while it works is not missed
+  const bool second = program_side == SIDE_APP; // we only show the screens. The first `asaan dev` tells about mistakes
+  if (ok && second && !last_program->is_phone) return;
+  if (ok && !second && has_two_sides && !screens) screens = start_screens("dev", path);
+  else if (ok && !second && !has_two_sides && screens) CloseHandle(screens), screens = NULL;
   if (ok) {
     write_problem("");
     make_and_start(&code, number);
     return;
   }
+  if (second) return;
   fputs(error_text.data, stderr);
   if (error_count > 1) fprintf(stderr, "\n%d errors found\n", error_count);
   fputs(now.process ? "\nThe last good version keeps running. Waiting for a change.\n" : "\nWaiting for a change.\n", stderr);
@@ -267,6 +275,7 @@ int dev(const char *path, bool https) {
   SetConsoleCtrlHandler(NULL, FALSE);
   SetConsoleCtrlHandler(on_stop, TRUE);
   is_dev = true;
+  if (GetEnvironmentVariableW(L"ASAAN_ONLY_SCREENS", NULL, 0)) program_side = SIDE_APP;
   main_path = keep(path);
   with_https = https;
   top = keep(main_folder);
@@ -280,7 +289,7 @@ int dev(const char *path, bool https) {
   while (!stopping) {
     uint64_t files_now = state_of_files();
     if (files_now != seen) {
-      if (seen) printf("\nA file changed. Building again.\n"), fflush(stdout);
+      if (seen && program_side == SIDE_SERVER) printf("\nA file changed. Building again.\n"), fflush(stdout);
       for (uint64_t again; !stopping && (Sleep(30), again = state_of_files()) != files_now;) files_now = again; // it is still being written
       if (stopping) break;
       build_again(++number);
@@ -292,6 +301,7 @@ int dev(const char *path, bool https) {
       ended = true;
       GetExitCodeProcess(now.process, &code);
       if (code) printf("\nThe program stopped with a mistake. Waiting for a change. Press Ctrl+C to stop.\n");
+      else if (program_side == SIDE_APP) printf("\nThe phone is closed. It opens again after a change.\n");
       else printf("\nThe program is finished. Waiting for a change. Press Ctrl+C to stop.\n");
       fflush(stdout);
     }

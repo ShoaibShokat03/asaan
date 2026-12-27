@@ -1,0 +1,35 @@
+window Shop
+see Always here 0
+see Tea of the day
+see Kahwa
+see Only words
+gone News: true
+click Like
+see Always here 1
+click Open
+window Second
+see No tabs here
+click Close
+window Shop
+foot 2/3
+see Teas: 0
+gone Kahwa
+rows Teas: 0=0
+click Add
+see Teas: 1
+click Add
+see Teas: 2
+rows Teas: 2=2
+tap Teas: 2=Tea 2
+see Always here 11
+foot 3/3
+see News: true
+click News
+see News: false
+click News
+see News: true
+foot 1/3
+see Kahwa
+see Always here 11
+close
+ends 0

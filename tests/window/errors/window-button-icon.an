@@ -1,0 +1,2 @@
+// expect: `button` has no `icon` in a window
+window Main() { button("a", icon: "home", onClick: () => {}) }

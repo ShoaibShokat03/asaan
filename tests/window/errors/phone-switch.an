@@ -1,0 +1,2 @@
+// expect: In a screen, `switch` needs `bind`
+screen Main() { switch(label: "News") }

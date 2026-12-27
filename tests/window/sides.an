@@ -1,0 +1,39 @@
+// A website and a phone app in one file. They are two programs: the phone gets nothing of the server.
+import { shout, More, Post } from "./sides-part.an"
+
+const secret = "SecretOfTheServer"
+
+class Draft {
+  id: int
+  text: string
+}
+
+table posts of Post { id: auto }
+table drafts of Draft on phone { id: auto }
+
+fn check(word: string): bool { return word == secret }
+
+server fn login(word: string): bool allow public { return check(word) }
+
+job clean(days: int) { print("Clean {days}") }
+
+every 30 minutes { print("OnlyOnTheServer") }
+
+api GET "/posts" (): [Post] fails allow public { return try await db.all<Post>() }
+
+page "/" () allow public {
+  title("Website")
+  text(shout("hello"))
+}
+
+screen Main() {
+  title("Drafts")
+  state count = try await db.count<Draft>()
+  heading(shout("drafts"))
+  text("OnlyOnThePhone {count}")
+  button("New", onClick: async () => {
+    try await db.insert<Draft>(text: "a")
+    count = try await db.count<Draft>()
+  })
+  button("More", onClick: () => More(shout("x")).open())
+}

@@ -1896,6 +1896,10 @@ static Table *parse_table(void) {
   table->loc = name->loc;
   if (!take_word("of")) fatal_at(peek()->loc, "Write it like: table notes of Note { id: auto }", "Expected `of`, but found %s", describe(peek()));
   table->class_name = parse_class_name("a class name");
+  if (is_word(peek(), "on")) {
+    table->on_phone = next()->loc;
+    if (!take_word("phone")) fatal_at(peek()->loc, "Write it like: table notes of Note on phone { id: auto }", "Expected `phone`, but found %s", describe(peek()));
+  }
   if (is_word(peek(), "in")) {
     next();
     const Token *base = expect_name("the name of a database");
@@ -2108,19 +2112,24 @@ static Route *parse_server_fn(void) {
 #include "server_parse_more.h"
 #include "group_parse.h"
 
-// view Card(title: string) { }, or: window Main() { }
+static bool is_view_word(const Token *t) { return is_word(t, "view") || is_word(t, "window") || is_word(t, "screen"); }
+
+// view Card(title: string) { }, or: window Main() { }, or: screen Main() { }
 static Fn *parse_view(void) {
-  bool window = is_word(next(), "window");
+  const Token *word = next();
+  bool screen = is_word(word, "screen"), window = screen || is_word(word, "window");
+  if (screen) phone_words = true;
   const char *example = window ? "Write it like: window Main() { }" : "Write it like: view Card(title: string) { }";
   Token *name = expect_name(window ? "a name for the window" : "a name for the view");
   Fn *fn = mem(sizeof *fn);
-  *fn = (Fn){.name = name->text, .loc = name->loc, .result = &type_nothing, .is_view = true, .is_window = window};
+  *fn = (Fn){.name = name->text, .loc = name->loc, .result = &type_nothing, .is_view = true, .is_window = window, .is_screen = screen};
   if (!is('(')) expect_token('(', "`(`", example);
   parse_inputs(fn);
+  if (screen && is_word(peek(), "allow")) fatal_at(peek()->loc, "Leave it out for now: screen Main() { }", "`allow` does not work on a screen yet");
   if (!is('{')) fatal_at(peek()->loc, example, "Expected `{`, but found %s", describe(peek()));
   in_screen = true;
   fn->body = parse_block();
-  in_screen = false;
+  in_screen = phone_words = false;
   if (window) {
     uses_window = uses_task = true;
     LIST_ADD(program->windows, program->window_count, program->window_cap, fn);
@@ -2350,7 +2359,7 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker."
+#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color."
 
 // app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
 static void parse_app_text(const Token *name, const char **place, const char *example) {
@@ -2390,6 +2399,7 @@ static void parse_app_setting(const Token *name) {
   }
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
   if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
+  if (!strcmp(name->text, "color")) return program->app_color_loc = peek()->loc, parse_app_text(name, &program->app_color, "#0a5c4c");
   if (!strcmp(name->text, "icon")) return program->app_icon_loc = peek()->loc, parse_app_text(name, &program->app_icon, "logo.png");
   if (!strcmp(name->text, "install")) { // app.install("icon.png"), or app.install(icon: "icon.png")
     if (is_word(peek(), "icon") && peek_after()->kind == ':') next(), next();
@@ -2643,8 +2653,8 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || ((is_word(t, "view") || is_word(t, "window")) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
-      if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
     if (in_package(file)) check_package_part(t);
@@ -2716,7 +2726,7 @@ static void parse_file(void) {
     else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
-    } else if ((is_word(t, "view") || is_word(t, "window")) && after == T_NAME) LIST_ADD(p->views, p->view_count, p->view_cap, parse_view());
+    } else if (is_view_word(t) && after == T_NAME) LIST_ADD(p->views, p->view_count, p->view_cap, parse_view());
     else {
       if (t->kind == T_KEYWORD || after == T_NAME || after == T_KEYWORD || after == T_STRING) check_stage(t);
       if (file) fatal_at(t->loc, "Put it inside a function, and call that from the main file.", "Only the file that is started can have code outside functions");
@@ -2730,7 +2740,7 @@ static void parse_file(void) {
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
       else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
-      else if (is_word(t, "view") || is_word(t, "window")) p->views[p->view_count - 1]->is_exported = true;
+      else if (is_view_word(t)) p->views[p->view_count - 1]->is_exported = true;
       else if (is_word(t, "server") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
     }
     if (!is(T_NEWLINE) && !is(T_EOF)) {
@@ -2775,6 +2785,8 @@ static void add_shared(Fn *fn) {
   fn->body->item_count = count;
 }
 
+#include "sides.h"
+
 Program *parse(void) {
   Program *p = program = mem(sizeof *p);
   types_start();
@@ -2785,6 +2797,7 @@ Program *parse(void) {
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
   for (file = 0; file < file_count; file++) parse_file();
+  choose_side();
   for (int i = 0; i < p->shared_count; i++)
     for (int k = 0; k < i; k++)
       if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);

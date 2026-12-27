@@ -4228,6 +4228,7 @@ static void check_imports(void) {
     for (int k = 0; k < program->table_count; k++)
       if (file_of(program->tables[k]->loc.pos) == import->from && !strcmp(program->tables[k]->name, import->own)) table = program->tables[k];
     if (g && file_of(g->loc.pos) != import->from) g = NULL; // that file has only imported it
+    if (!g && !table && on_other_side(import->from, import->own)) continue;
     bool exported = (g && (g->fn ? g->fn->is_exported : g->class ? g->class->is_exported : g->constant ? g->constant->is_exported : g->alias ? g->alias->is_exported : g->choices->is_exported)) || (table && table->is_exported);
     if (own && strcmp(import->name, import->own)) error_at(import->as_loc, text_format("Write only: %s", import->own), "`%s` is a function of `%s`, and keeps its name", import->own, own->on->name);
     if (own && !exported) continue; // only functions of ready types

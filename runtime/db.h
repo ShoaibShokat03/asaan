@@ -802,9 +802,13 @@ struct an_db {
 };
 
 #include "db_sqlite.h"
+#ifndef AN_DB_LITE_ONLY
 #include "db_wire.h"
 #include "db_mysql.h"
 #include "db_postgres.h"
+#else // on a phone
+static const an_db_driver an_mysql_driver = {0}, an_postgres_driver = {0};
+#endif
 
 static void an_db_close(an_db *db) {
   if (!db) return;
@@ -818,6 +822,9 @@ static an_db *an_db_open_as(const an_str *url, const an_str *password, bool exis
   an_db_address a;
   an_db *db = NULL;
   if (an_db_parse_address(url, password, &a, e)) {
+#ifdef AN_DB_LITE_ONLY
+    a.kind = AN_DB_SQLITE;
+#endif
     a.existing = existing;
     db = an_db_zeroed(1, sizeof *db);
     db->kind = a.kind;

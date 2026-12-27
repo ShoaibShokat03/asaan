@@ -72,4 +72,4 @@ Windows shows a warning when somebody downloads your setup, because it is not si
 | `asaan build shopping.an` | one finished program |
 | `asaan build shopping.an --installer` | a setup for other people |
 
-More is in the guide: [Windows apps](../guide/windows-apps.md#a-setup-for-other-people). This was the last tutorial. The [guide](../guide/README.md) has everything else.
+More is in the guide: [Windows apps](../guide/windows-apps.md#a-setup-for-other-people). Next: [Your first phone screens](18-phone-screens.md).

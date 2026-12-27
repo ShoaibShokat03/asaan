@@ -1,0 +1,8 @@
+// expect: This program has no `screen`, so it has no phone
+class Post {
+  id: int
+  title: string
+}
+table posts of Post on phone { id: auto }
+page "/" () allow public { text("a") }
+

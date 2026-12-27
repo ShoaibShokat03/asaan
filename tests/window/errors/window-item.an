@@ -1,0 +1,2 @@
+// expect: `item` does not work in a window yet
+window Main() { item("a") }

@@ -241,7 +241,7 @@ static BOOL CALLBACK look_for_edit(HWND h, LPARAM data) {
 
 static bool step(const char *word, char *rest) {
   char *value = strchr(rest, '=');
-  if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count") || !strcmp(word, "rows") || !strcmp(word, "row") || !strcmp(word, "choose") || !strcmp(word, "chosen") || !strcmp(word, "double") || !strcmp(word, "sort") || !strcmp(word, "pixel")) { if (value) *value++ = 0; else return false; }
+  if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count") || !strcmp(word, "rows") || !strcmp(word, "row") || !strcmp(word, "choose") || !strcmp(word, "chosen") || !strcmp(word, "double") || !strcmp(word, "tap") || !strcmp(word, "sort") || !strcmp(word, "pixel")) { if (value) *value++ = 0; else return false; }
   bool ok = false;
   for (char *c = value ? value : rest; (c = strstr(c, "\\n")); c += 2) memcpy(c, "\r\n", 2); // a new line in a field
   if (!strcmp(word, "window")) { HWND h = find_window(rest); if (h) window = h; ok = h != NULL; }
@@ -290,6 +290,12 @@ static bool step(const char *word, char *rest) {
       }
       if (!strcmp(word, "titles")) ok = same(all, wide(rest)), snprintf(problem, sizeof problem, "it is: %ls", all);
     }
+  } else if (!strcmp(word, "foot")) { // foot 2/3: a click on the second of three tabs at the bottom of a phone
+    int n = 0, of = 0;
+    RECT r;
+    if (sscanf(rest, "%d/%d", &n, &of) != 2 || !GetWindowRect(window, &r)) return false;
+    PostMessageW(window, WM_NCLBUTTONDOWN, 19 /* HTOBJECT */, MAKELPARAM(r.left + (r.right - r.left) * (2 * n - 1) / (2 * of), r.bottom - 35));
+    ok = true;
   } else if (!strcmp(word, "press")) ok = press(rest);
   else if (!strcmp(word, "file")) { // writes the name into the window for a file, and clicks its main button
     HWND edit = NULL;
@@ -349,13 +355,14 @@ static bool step(const char *word, char *rest) {
       AttachThreadInput(GetCurrentThreadId(), thread, FALSE);
       ok = ask_list(p->h, 0x102B, (WPARAM)atoi(value), &item, NULL);
     }
-    if (!strcmp(word, "double")) {
+    if (!strcmp(word, "double") || !strcmp(word, "tap")) { // tap: one click, on a phone
       HWND head = (HWND)SendMessageW(p->h, 0x101F, 0, 0);
       RECT r = {0};
       if (head && IsWindowVisible(head)) GetClientRect(head, &r);
       int height = (int)HIWORD(SendMessageW(p->h, 0x1040, 1, 0)) - (int)HIWORD(SendMessageW(p->h, 0x1040, 0, 0));
       LPARAM at = MAKELPARAM(20, r.bottom + height * atoi(value) + height / 2);
-      PostMessageW(p->h, WM_LBUTTONDOWN, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at), PostMessageW(p->h, WM_LBUTTONDBLCLK, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at);
+      PostMessageW(p->h, WM_LBUTTONDOWN, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at);
+      if (*word == 'd') PostMessageW(p->h, WM_LBUTTONDBLCLK, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at);
       ok = true;
     }
     if (!strcmp(word, "sort")) {
@@ -382,7 +389,10 @@ int main(int count, char **args) {
   desk = CreateDesktopW(name, NULL, NULL, 0, GENERIC_ALL, NULL);
   if (!desk || !SetThreadDesktop(desk)) return printf("No desktop for the test: %lu\n", GetLastError()), 2;
   SECURITY_ATTRIBUTES both = {sizeof both, NULL, TRUE};
-  HANDLE to;
+  HANDLE to, job = CreateJobObjectW(NULL, NULL); // when we end, everything ends that the app started
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
+  SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
+  AssignProcessToJobObject(job, GetCurrentProcess());
   CreatePipe(&out, &to, &both, 1 << 16);
   SetHandleInformation(out, HANDLE_FLAG_INHERIT, 0);
   STARTUPINFOW start = {.cb = sizeof start, .lpDesktop = name, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = to, .hStdError = to};

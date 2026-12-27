@@ -2304,6 +2304,7 @@ static void start_program(bool is_test) {
     EMIT(", desk, %d, %s);\n", program->database_count + 1, db_page_edits ? "true" : "false");
     return;
   }
+  if (program->is_phone && program->uses_db) EMIT("an_data_code_url = an_from_c(\"sqlite:phone.db\");\n"); // not the file of the server, and no settings
   if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", tables_in(0, false) || program->job_count || program->hook_count ? "tables" : "NULL", tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (db_copy_from) {
     int count = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
@@ -2699,7 +2700,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
     if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
     if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
-    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), EMIT("an_run_windows(open_main);\n");
+    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), app_color(p), EMIT("an_run_windows(open_main, %s);\n", p->is_phone ? "true" : "false");
     if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
     end_program();
     EMIT("return an_finish();\n}\n");

@@ -1,0 +1,7 @@
+// expect: The table `posts` must say that it is on the phone
+class Post {
+  id: int
+  title: string
+}
+table posts of Post { id: auto }
+screen Main() { text("a") }

@@ -1,0 +1,2 @@
+// expect: The program does not know which screen opens first
+screen Other() { text("a") }

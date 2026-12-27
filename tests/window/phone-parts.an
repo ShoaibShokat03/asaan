@@ -1,0 +1,44 @@
+// The parts that only a phone app has. See phone-parts.txt.
+app.name("Shop")
+app.icon("flag.png")
+app.color("#0b57d0")
+
+class Tea {
+  name: string
+  about: string
+}
+
+screen Main() {
+  state teas: [Tea] = []
+  state news = true
+  state liked = 0
+  title("Shop")
+  text("Always here {liked}")
+  tabs {
+    tab("Home", icon: "home") {
+      card("Tea of the day") {
+        text("Kahwa")
+        button("Like", icon: "heart", kind: "main", onClick: () => liked += 1)
+      }
+      icon("star", color: "#b7791f", label: "Best")
+      item("Open", text: "A row", icon: "box", onClick: () => Second().open())
+      item("Only words")
+      item("Picture", image: "green.jpg")
+    }
+    tab("Teas", icon: "cup") {
+      list(teas, row: (t) => t.name, text: (t) => t.about, icon: (t) => t.name == "Tea 1" ? "check" : "clock", label: "Teas: {teas.length}", empty: "No tea yet", onOpen: (t) => liked += 10)
+      button("Add", onClick: () => teas.add(Tea("Tea {teas.length + 1}", "Hot")))
+    }
+    tab("You") {
+      switch(label: "News", bind: news)
+      switch(label: "Off", bind: news, disabled: true)
+      text("News: {news}")
+    }
+  }
+}
+
+screen Second() {
+  title("Second")
+  text("No tabs here")
+  item("Close", icon: "close", onClick: () => close())
+}

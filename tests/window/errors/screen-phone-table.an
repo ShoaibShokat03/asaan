@@ -1,0 +1,10 @@
+// expect: The table of `Post` is on the phone
+class Post {
+  id: int
+  title: string
+}
+table posts of Post on phone { id: auto }
+page "/" () allow public {
+  for p in try await db.all<Post>() { text(p.title) }
+}
+screen Main() { text("a") }

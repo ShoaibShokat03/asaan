@@ -1,0 +1,2 @@
+// expect: `link` does not work in a screen yet
+screen Main() { link("a", href: "/") }

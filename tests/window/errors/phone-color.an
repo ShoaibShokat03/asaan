@@ -1,0 +1,3 @@
+// expect: "blue-ish" is not a color
+app.color("blue-ish")
+screen Main() { text("a") }

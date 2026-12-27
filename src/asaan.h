@@ -465,6 +465,8 @@ struct Fn {
   bool shows_mistakes; // a page that uses `mistake` or `sent`
   bool is_page, is_api, is_view;
   bool is_window;  // window Main() { }. `is_view` is then true too
+  bool is_screen;  // screen Main() { }, for a phone. `is_window` is then true too
+  unsigned char side; // SIDE_APP, SIDE_SERVER or both: who uses it. Only when a program has both, see sides.h
   Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
   bool is_server;  // server fn: the browser can call it
   bool is_local;   // inside a page or view. `captures` are extra inputs
@@ -629,6 +631,7 @@ struct Table {
   int removed_count;
   int id, auto_field;
   bool is_exported;
+  Loc on_phone; // `on phone`. len 0: it is on the server
 };
 
 // ---------- Screens (style.c) ----------
@@ -659,11 +662,12 @@ extern const ScreenPart screen_parts[];
 enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. See check_head.h
 bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
 bool is_window_part(const char *name);
-#define WINDOW_PARTS "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu."
+#define WINDOW_PARTS (phone_words ? "A screen can have: column, row, text, heading, button, input, textarea, checkbox, switch, select, list, item, card, icon, tabs, image and divider." : "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu.")
 extern const char *main_folder;            // with a slash at the end, or empty
 bool file_exists(const char *path); // in main.c
 bool is_only_in_windows(const char *name); // list and divider. No website can use them
 int window_key(const char *keys);          // "Ctrl+S" as a number, or 0
+int color_number(const char *text); // "#0a5c4c" as 0x0a5c4c, or -1
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
@@ -789,6 +793,8 @@ typedef struct {
   const char *app_install; // the picture for a phone, in the folder public. NULL: not given
   Loc app_install_loc;
   int app_install_size[2]; // 0 for .svg
+  const char *app_color; // the main color of a phone app
+  Loc app_color_loc;
   const char *app_title, *app_version, *app_icon, *app_maker; // fixed texts, for apps with windows. NULL: not given
   Loc app_window_loc, app_icon_loc, single_page_loc; // the first: the first line that is only for windows
   Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
@@ -804,6 +810,9 @@ typedef struct {
   int view_count, view_cap;
   Fn **windows; // window Main() { }. They are in `views` too
   int window_count, window_cap;
+  bool is_phone; // they are screens
+  Import *others; // functions and tables of the other side, see sides.h. A table also has the name of its class, as `name`
+  int other_count, other_cap;
   const char **pictures; // of image("logo.png") in windows. They go into the program
   int picture_count, picture_cap;
   Fn **locals; // functions inside pages and views
@@ -924,5 +933,14 @@ extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_upl
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);
+
+// A file with a server and with screens is two programs, see sides.h
+enum { SIDE_APP = 1, SIDE_SERVER = 2 };
+extern int program_side;    // which one `compile` makes
+extern bool has_two_sides;  // of the last `compile`
+extern bool phone_words;    // errors say "screen", not "window"
+bool on_other_side(int from, const char *own);
+bool table_on_other_side(const char *class_name);
+Program *program_at(int pos); // for editors: the one that has this place
 
 #endif

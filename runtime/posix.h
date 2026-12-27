@@ -29,6 +29,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -144,7 +145,7 @@ static void *an_ssl_library(void) {
 // ---------- Random bytes ----------
 
 static bool an_system_random(void *out, size_t len) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
   arc4random_buf(out, len);
 #else
   for (size_t done = 0; done < len;) {

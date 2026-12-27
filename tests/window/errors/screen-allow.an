@@ -1,0 +1,2 @@
+// expect: `allow` does not work on a screen yet
+screen Main() allow user { text("a") }

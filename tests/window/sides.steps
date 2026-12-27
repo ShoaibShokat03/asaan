@@ -1,0 +1,11 @@
+window Drafts
+see DRAFTS!
+see OnlyOnThePhone 0
+click New
+see OnlyOnThePhone 1
+click More
+window More
+see X!
+close
+noWindow Drafts
+noWindow More

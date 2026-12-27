@@ -1,0 +1,2 @@
+// expect: `item` needs `title`
+screen Main() { item(text: "a") }

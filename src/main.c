@@ -18,6 +18,8 @@ _Noreturn void stop(const char *message, const char *detail) {
 // All text inside the compiler is UTF-8. Windows needs its own wide text for names,
 // or files with Urdu, Arabic or Chinese names cannot be opened.
 
+#define ONLY_SCREENS "ASAAN_ONLY_SCREENS" // set for the second one of the two programs of a file
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -116,6 +118,25 @@ static const char *quoted(const char *arg) {
   }
   buf_text(&b, "\"");
   return b.data;
+}
+
+// Shows the screens of a file that also has a server. They are a program of their own, so `asaan` runs once more for them.
+// They end when the handle is closed, or when we end.
+HANDLE start_screens(const char *command, const char *path) {
+  wchar_t own[4000];
+  STARTUPINFOW info = {.cb = sizeof info};
+  PROCESS_INFORMATION made;
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
+  HANDLE job = CreateJobObjectW(NULL, NULL);
+  if (!job || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits) || !GetModuleFileNameW(NULL, own, 4000)) return NULL;
+  SetEnvironmentVariableW(L"" ONLY_SCREENS, L"1");
+  bool started = CreateProcessW(own, wide(text_format("\"%s\" %s \"%s\"", narrow(own), command, path)), NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, NULL, &info, &made);
+  SetEnvironmentVariableW(L"" ONLY_SCREENS, NULL);
+  if (!started) return fputs("Error: The screens could not start\n", stderr), CloseHandle(job), NULL;
+  AssignProcessToJobObject(job, made.hProcess);
+  ResumeThread(made.hThread);
+  CloseHandle(made.hThread), CloseHandle(made.hProcess);
+  return job;
 }
 
 // Runs a program and returns its exit code. `started` is false when it could not start.
@@ -737,6 +758,10 @@ static bool finish_program(const char *exe, const char *exe_name, const char *ab
 }
 #endif
 
+#ifdef _WIN32
+#include "build_android.h"
+#endif
+
 static const char *program_name = "program" EXE; // the last part of the name of the finished program
 static int public_count; // files from the folder `public` in the program
 
@@ -902,6 +927,7 @@ static int usage(void) {
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
        "  " LANG " build file" LANG_EXT " --installer  Also make a setup for a program with windows\n"
+       "  " LANG " build file" LANG_EXT " --android    Make an app for Android phones, from a program with a screen\n"
        "  " LANG " add github.com/user/shop  Get a package. Or a folder: add ../shop. Also: remove, update, packages\n"
        "  " LANG " install                   Get all packages that are written in asaan.json\n"
        "  " LANG " show-c file" LANG_EXT "            Show the C code that is made\n"
@@ -939,7 +965,7 @@ int main(int argc, char **argv) {
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
   int given = is_run && !wait ? argc - 3 : 0;
-  bool with_setup = false, is_web = false, repairs = false;
+  bool with_setup = false, for_android = false, is_web = false, repairs = false;
   while (is_check && !is_routes && argc > 3) {
     if (!strcmp(argv[argc - 1], "--web")) is_web = true;
     else if (!strcmp(argv[argc - 1], "--fix")) repairs = true;
@@ -948,13 +974,15 @@ int main(int argc, char **argv) {
   }
   if (repairs && !is_web) stop("Write it like: " LANG " check site.an --web --fix", "");
   for (int i = 3; is_build && i < argc; i++)
-    if (!strcmp(argv[i], "--installer")) {
-      with_setup = true;
-      for (argc--; i < argc; i++) argv[i] = argv[i + 1];
+    if (!strcmp(argv[i], "--installer") || !strcmp(argv[i], "--android")) {
+      *(argv[i][2] == 'i' ? &with_setup : &for_android) = true;
+      argc--;
+      for (int k = i--; k < argc; k++) argv[k] = argv[k + 1];
     }
   if (is_build && argc == 5 && !strcmp(argv[3], "-o")) output = argv[4];
   else if (argc != 3 && !wait && !given) return usage();
 
+  if (setting(ONLY_SCREENS) || for_android) program_side = SIDE_APP;
   int len;
   const char *text = read_main_file(path, &len);
   Buf code = {0};
@@ -979,8 +1007,20 @@ int main(int argc, char **argv) {
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (is_show) return fputs(code.data, stdout), 0;
 
+  if (for_android) {
+    if (!last_program->is_phone) stop("--android is for a program with a screen, like: screen Main() { text(\"Hello\") }", "");
+    if (with_setup) stop("Use --android or --installer, not both", "");
+#ifdef _WIN32
+    if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
+    size_t n = strlen(output);
+    build_android(code.data, n > 4 && !strcmp(output + n - 4, ".apk") ? output : text_format("%s.apk", output));
+    return 0;
+#else
+    stop("Android apps can only be made on Windows for now", "");
+#endif
+  }
 #ifndef _WIN32
-  if (uses_window) stop("A program with `window` can only be made on Windows for now. `asaan check` works here", "");
+  if (uses_window) stop(last_program->is_phone ? "Screens can only be shown on Windows for now. `asaan check` works here" : "A program with `window` can only be made on Windows for now. `asaan check` works here", "");
 #endif
   if (with_setup && !uses_window) stop("An installer is only for programs with `window`. Leave out --installer, and give people the finished program", "");
   if (is_build) {
@@ -993,6 +1033,9 @@ int main(int argc, char **argv) {
     for (int i = 0; with_setup && i < last_program->library_count; i++)
       if (!last_program->libraries[i]->is_system && !last_program->libraries[i]->is_archive) stop("The setup cannot take this file with it yet: ", last_program->libraries[i]->name);
   }
+  if (is_build && last_program->is_phone) puts("This shows the phone on a computer. For a real phone, add --android");
+  if (is_build && has_two_sides && program_side == SIDE_SERVER) puts("This is the server. The screens are shown with: " LANG " run");
+  const bool both = is_run && has_two_sides && program_side == SIDE_SERVER;
   const char *compiler = plain_name(find_c_compiler());
   const char *folder = new_temp_folder(), *exe = text_format("%s/program" EXE, folder);
   build(compiler, code.data, folder, is_build);
@@ -1021,7 +1064,15 @@ int main(int argc, char **argv) {
     args[0] = exe;
     for (int i = 0; i < given; i++) args[i + 1] = argv[i + 3];
     bool started;
+#ifdef _WIN32
+    HANDLE screens = both && !is_db_page ? start_screens("run", path) : NULL;
+#else
+    (void)both;
+#endif
     result = run(args, &started);
+#ifdef _WIN32
+    if (screens) CloseHandle(screens); // ends them too
+#endif
     if (!started) fprintf(stderr, "Error: The program could not start\n");
   }
   remove_file(exe);

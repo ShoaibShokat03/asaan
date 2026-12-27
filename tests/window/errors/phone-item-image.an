@@ -1,0 +1,2 @@
+// expect: There is no picture `none.png`
+screen Main() { item("a", image: "none.png") }

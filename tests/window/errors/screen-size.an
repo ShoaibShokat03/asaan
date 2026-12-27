@@ -1,0 +1,2 @@
+// expect: A screen has no `size`
+screen Main() { size(200, 300) }

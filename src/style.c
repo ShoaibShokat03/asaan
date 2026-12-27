@@ -72,6 +72,8 @@ const ScreenPart screen_parts[] = {
   {"language", "language(\"ur\")", 0, 1, NULL, {NEEDED("code", PART_TEXT)}},
   // Only in Windows apps, see window_parts.h
   {"list", "list(names), or: list(notes, row: (note) => note.title)", 0, 1, NULL, {{0}}},
+  {"item", "item(\"Ali\", text: \"Lahore\", icon: \"user\", onClick: open)", 0, 1, NULL, // only on phones
+   {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL}, TEXT("image"), {"onClick", PART_EVENT, false, NULL, NULL}}},
   {"divider", "menu(\"File\") { divider() }", 0, 0, "menu", {{0}}},
   {0},
 };
@@ -84,7 +86,7 @@ bool is_html_tag(const char *name) {
   return false;
 }
 
-bool is_only_in_windows(const char *name) { return !strcmp(name, "list") || !strcmp(name, "divider"); }
+bool is_only_in_windows(const char *name) { return !strcmp(name, "list") || !strcmp(name, "divider") || !strcmp(name, "item"); }
 
 int find_screen_part(const char *name) {
   for (int i = 0; i < PART_COUNT; i++)
@@ -383,6 +385,11 @@ static Type *input_type(PartKind kind) {
   }
 }
 
+int color_number(const char *text) {
+  an_rgb c;
+  return an_color_read(text, (long long)strlen(text), &c) ? c.r << 16 | c.g << 8 | c.b : -1;
+}
+
 const char *icon_name(int i) { return i < AN_ICON_COUNT ? an_icons[i].name : NULL; }
 
 const char *icon_path(const char *name) {
@@ -518,7 +525,7 @@ static void check_place(const Node *n, const ScreenPart *part) {
   const char *parent = around_count ? around[around_count - 1]->name : "", *usage = text_format("Use it like: %s", part->usage);
   if (part->block == 2 && !n->b) error_at(n->loc, usage, "`%s` needs { } with what is inside", part->name);
   if (!part->block && n->b) error_at(n->b->loc, usage, "`%s` cannot have { } after it", part->name);
-  if (part->inside && strcmp(parent, part->inside)) error_at(n->loc, text_format("Use it like: %s", screen_parts[find_screen_part(part->inside)].usage), "`%s` can only be used directly inside `%s`", part->name, part->inside);
+  if (part->inside && strcmp(parent, part->inside) && !(program->is_phone && !strcmp(part->name, "divider"))) error_at(n->loc, text_format("Use it like: %s", screen_parts[find_screen_part(part->inside)].usage), "`%s` can only be used directly inside `%s`", part->name, part->inside);
   if (!strcmp(parent, "tabs") && strcmp(part->name, "tab")) error_at(n->loc, "Put it inside a tab, like: tab(\"First\") { }", "Only `tab` can be used directly inside `tabs`");
   if (!strcmp(part->name, "form") && screen_part_inside("form")) error_at(n->loc, "Close the first form before this one.", "A `form` cannot be inside another `form`");
 }

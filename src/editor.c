@@ -409,7 +409,7 @@ static const char *notes_above(int pos) {
 }
 
 About editor_about(int pos) {
-  Program *p = last_program;
+  Program *p = program_at(pos);
   if (!p || pos < files[0].start || pos > files[0].end) return (About){0};
   marker = NULL;
   int start = pos, end = pos;
@@ -519,7 +519,7 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "page 404", "layout", "sitemap", "view", "window", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
+                                      "page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Database"};
   const char *as;
@@ -597,7 +597,7 @@ Suggestion *editor_suggest(const char *path, const char *text, int len, int pos,
     Buf none = {0};
     compile(path, changed, new_len, MODE_CHECK, &none);
     if (!last_program) continue;
-    p = last_program;
+    p = program_at(start);
     walk_all(p, start);
     if (!member) break;
     if (marked) suggest_members(p, marked);
