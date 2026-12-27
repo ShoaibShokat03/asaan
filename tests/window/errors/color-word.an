@@ -1,2 +1,2 @@
-// expect: `text` has no `color` in a window
+// expect: "danger" is not a color
 window Main() { text("a", color: "danger") }

@@ -1,10 +1,10 @@
 // The parts that a window can have. Part of style.c. They are written as in a page, but Windows draws them, so there are fewer.
 
 static const struct { const char *part, *inputs; } window_parts[] = {
-  {"column", " gap padding width "}, {"row", " gap padding width "}, {"text", " text width "}, {"heading", " text level width "},
-  {"button", " text kind disabled onClick width key "}, {"input", " label type placeholder disabled bind width "},
+  {"column", " gap padding width background "}, {"row", " gap padding width background "}, {"text", " text color width "}, {"heading", " text level color width "},
+  {"button", " text kind color disabled onClick width key "}, {"input", " label type placeholder disabled bind width "},
   {"checkbox", " label disabled bind key "}, {"select", " label options disabled bind width "},
-  {"list", " items row label bind onOpen width height "}, {"table", " columns rows row label bind onOpen width height "},
+  {"list", " items row label bind onOpen width height "}, {"table", " columns rows row label bind onOpen sort width height "},
   {"textarea", " label rows disabled bind width "}, {"tabs", " "}, {"tab", " title "},
   {"image", " src label width "}, {"menu", " name "}, {"divider", " "},
 };
@@ -31,6 +31,17 @@ int window_key(const char *keys) {
   return one && with & (512 | 1024) ? with | *keys : 0;
 }
 
+// color: "#b42318", or with a state: color: late ? "#b42318" : "#1a7f37"
+static void check_window_color(const char *name, Arg *a) {
+  Node *v = a->value;
+  const char *text = fixed_text(v), *help = text_format("Write it like: %s: \"#2456e6\"", name);
+  an_rgb color;
+  if (v->kind == N_FIELD && v->a->kind == N_NAME && !strcmp(v->a->name, "theme")) error_at(v->loc, help, "A Windows app has no `theme`");
+  else if (text && !an_color_read(text, (long long)strlen(text), &color)) error_at(v->loc, help, "\"%s\" is not a color", text);
+  else if (v->kind == N_INT || v->kind == N_FLOAT) error_at(v->loc, help, "`%s` needs a color", name);
+  else check_as(v, &type_string);
+}
+
 static void check_window_key(Arg *a) {
   check_as(a->value, &type_string);
   const char *keys = fixed_text(a->value);
@@ -42,8 +53,8 @@ static void check_window_key(Arg *a) {
 // list(notes, row: (note) => note.title, bind: chosen) and table(["Name"], notes, row: (note) => [note.title]).
 // `row` gives the text of one item, and runs only for the rows that can be seen.
 static void check_window_list(Node *n, const ScreenPart *part, const char *allowed) {
-  static const char *const names[] = {"columns", "rows", "items", "row", "label", "bind", "onOpen", "width", "height"};
-  enum { COLUMNS, ROWS, ITEMS, ROW, LABEL, BIND_TO, OPEN, WIDTH, HEIGHT, COUNT };
+  static const char *const names[] = {"columns", "rows", "items", "row", "label", "bind", "onOpen", "width", "height", "sort"};
+  enum { COLUMNS, ROWS, ITEMS, ROW, LABEL, BIND_TO, OPEN, WIDTH, HEIGHT, SORT, COUNT };
   Arg *given[COUNT] = {0};
   bool table = !strcmp(part->name, "table");
   const char *usage = table ? "Write it like: table([\"Name\", \"Price\"], items, row: (item) => [item.name, \"{item.price}\"])" : "Write it like: list(names), or: list(notes, row: (note) => note.title)";
@@ -60,13 +71,14 @@ static void check_window_list(Node *n, const ScreenPart *part, const char *allow
     check_as(a->value, NULL);
     if (at < COUNT) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name);
     else if (!*a->name) error_at(a->value->loc, usage, "`%s` is not used correctly", part->name);
-    else error_at(a->loc, text_format("In a window, `%s` can have: %srow, label, bind, onOpen, width and height.", part->name, table ? "columns, rows, " : "items, "), "`%s` has no `%s` in a window", part->name, a->name);
+    else error_at(a->loc, text_format("In a window, `%s` can have: %srow, label, bind, onOpen, %swidth and height.", part->name, table ? "columns, rows, " : "items, ", table ? "sort, " : ""), "`%s` has no `%s` in a window", part->name, a->name);
   }
   Arg *items = given[table ? ROWS : ITEMS];
   if (given[COLUMNS]) check_as(given[COLUMNS]->value, list_of(&type_string));
   if (given[LABEL]) check_as(given[LABEL]->value, &type_string);
   if (given[WIDTH]) check_as(given[WIDTH]->value, &type_int);
   if (given[HEIGHT]) check_as(given[HEIGHT]->value, &type_int);
+  if (given[SORT]) check_as(given[SORT]->value, &type_bool);
   Type *line = table ? list_of(&type_string) : &type_string, *item = NULL;
   if (!items || (table && !given[COLUMNS])) error_at(n->loc, usage, "`%s` needs %s", part->name, table ? "the names of its columns, and its rows" : "its items");
   if (items) {
@@ -175,8 +187,9 @@ static void check_window_part(Node *n) {
       a->input = LOOK_LATER;
       continue;
     }
-    if (at < 0) { // gap, padding or width
-      check_as(a->value, &type_int);
+    if (at < 0) { // gap, padding, width, color or background
+      if (!strcmp(name, "color") || !strcmp(name, "background")) check_window_color(name, a);
+      else check_as(a->value, &type_int);
       a->input = LOOK_LATER;
       continue;
     }

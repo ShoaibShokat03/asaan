@@ -16,6 +16,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   std_text runtime/std.h \
   library_std_text runtime/library_std.h \
   gzip_text runtime/gzip.h \
+  style_text runtime/style.h \
   http_text runtime/http.h \
   web_text runtime/web.h \
   style_css runtime/style.css \

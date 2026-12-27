@@ -1,0 +1,5 @@
+// expect: `darkMode` is not used correctly
+window Main() {
+  darkMode()
+  text("a")
+}

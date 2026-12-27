@@ -1,0 +1,2 @@
+// expect: `text` has no `background` in a window
+window Main() { text("a", background: "#fff") }

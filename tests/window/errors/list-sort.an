@@ -1,0 +1,2 @@
+// expect: `list` has no `sort` in a window
+window Main() { list(["a"], sort: false) }

@@ -1,0 +1,43 @@
+// The dark look, and colors.
+window Main() {
+  state dark = true
+  state late = true
+  state name = "Sara"
+  state done = true
+  state size = "Small"
+  state chosen: string? = "Tea"
+
+  title("Look")
+  size(640, 620)
+  darkMode(dark)
+  menu("File") { button("Close", onClick: () => close()) }
+  menu("View") { checkbox(label: "Dark", bind: dark) }
+  column(background: "#fdecea") {
+    text("This is late", color: "#b42318")
+    checkbox(label: "Inside", bind: done)
+  }
+  row(background: late ? "#1a7f37" : "#ffffff", padding: 2) { text("Under it") }
+  heading("Notes", color: late ? "#2456e6" : "#1a7f37")
+  row {
+    input(label: "Name", bind: name, placeholder: "Your name")
+    input(label: "Off", bind: name, disabled: true)
+    select(label: "Size", options: ["Small", "Big"], bind: size)
+  }
+  checkbox(label: "Done", bind: done)
+  checkbox(label: "Not now", bind: done, disabled: true)
+  row {
+    button("Delete", color: "#b42318", onClick: () => late = !late)
+    button("Main", kind: "main", onClick: () => name = "main")
+    button("Off button", disabled: true, onClick: () => close())
+    button("Colored, off", color: "#1a7f37", disabled: true, onClick: () => close())
+  }
+  tabs {
+    tab("First") { textarea(label: "Words", bind: name, rows: 2) }
+    tab("Second") { text("second") }
+  }
+  row {
+    list(["Tea", "Milk"], label: "List", bind: chosen, height: 30)
+    table(["Name", "Price"], [["Tea", "50"], ["Milk", "200"]], label: "Table", height: 30)
+  }
+  image("flag.png", label: "Flag", width: 10)
+}

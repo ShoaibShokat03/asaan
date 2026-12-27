@@ -1,0 +1,2 @@
+// expect: `color` needs a color
+window Main() { text("a", color: 5) }

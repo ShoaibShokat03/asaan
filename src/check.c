@@ -3921,7 +3921,8 @@ static void check_statement(Node *n) {
   switch (n->kind) {
     case N_LOCAL_FN: check_local_fn(n->fn); break;
     case N_WATCH: {
-      if (program->window_count) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch");
+      if (program->window_count && (n->op || !n->flag)) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : "watch");
+      else if (program->window_count && !current->is_window) error_at(n->loc, "Put it in the window. It can change what the window gives to the view.", "In a Windows app, a `view` cannot have its own `timer` yet");
       Type *run = fn_type(NULL, 0, &type_nothing, false);
       if (n->op) {
         check_event(n->b, run);

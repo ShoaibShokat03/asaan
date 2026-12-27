@@ -1,0 +1,25 @@
+window Look
+# behind all, a pale box, a dark box, a button with a color
+pixel 4,300=#202020
+pixel 300,30=#332f2f
+pixel 300,115=#1a7f37
+pixel 30,357=#b42318
+itemChecked View>Dark
+sort Table=1
+tab Second
+see second
+item View>Dark
+pixel 4,300=#ffffff
+pixel 300,30=#fdecea
+click Delete
+pixel 300,115=#ffffff
+item View>Dark
+pixel 4,300=#202020
+type Name=Ali
+value Off=Ali
+click Main
+value Name=main
+check Done
+unchecked Inside
+close
+ends 0

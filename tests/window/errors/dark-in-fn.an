@@ -1,0 +1,2 @@
+// expect: `darkMode` cannot be used in a function
+window Main() { button("Dark", onClick: () => darkMode(true)) }

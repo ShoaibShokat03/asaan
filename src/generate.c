@@ -1877,6 +1877,7 @@ static void statement(Node *n) {
       break;
     }
     case N_LET_GROUP: let_group(n); break;
+    case N_WATCH: if (program->window_count) window_timer(n); break;
     case N_SET: set(n); break;
     case N_EXPR:
       if (n->a->kind == N_IF) {

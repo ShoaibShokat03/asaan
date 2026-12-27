@@ -49,7 +49,9 @@ static Value window_part(Node *n) {
     if (n->args[i].name && !strcmp(n->args[i].name, "key")) keys = n->args[i].value->items[0]->name, key = window_key(keys);
   const char *shortcut = text_format("%d, %s%s%s", key, keys ? "\"" : "", keys ? keys : "NULL", keys ? "\"" : "");
   const char *width = GIVEN("width", "0"), *disabled = GIVEN("disabled", "false"), *label = GIVEN("label", "NULL");
-  if (!strcmp(name, "column") || !strcmp(name, "row")) EMIT("an_pane_place(%s, %d, %s, %s, %s);\n", *name == 'r' ? "true" : "false", site, GIVEN("gap", "3"), GIVEN("padding", "0"), width);
+  const char *ink = GIVEN("color", NULL), *behind = GIVEN("background", NULL);
+  if (ink || behind) EMIT("an_pane_look(%s, %s);\n", ink ? ink : "NULL", behind ? behind : "NULL"); // for the next part
+  if (!strcmp(name, "column") || !strcmp(name, "row")) EMIT("an_pane_place(%s, %d, %s, %s, %s);\n", *name == 'r' ? "true" : "false", site, GIVEN("gap", "3"), GIVEN("padding", behind ? "3" : "0"), width);
   else if (!strcmp(name, "text")) EMIT("an_pane_text(%d, %s, 0, %s);\n", site, GIVEN("text", ""), width);
   else if (!strcmp(name, "heading")) EMIT("an_pane_text(%d, %s, an_pane_level_of(%s), %s);\n", site, GIVEN("text", ""), GIVEN("level", "1"), width);
   else if (!strcmp(name, "button")) EMIT("an_pane_button(%d, %s, %s, %s, (an_head *)%s, %s, %s);\n", site, GIVEN("text", ""), GIVEN("kind", "NULL"), disabled, GIVEN("onClick", "NULL"), width, shortcut);
@@ -65,8 +67,8 @@ static Value window_part(Node *n) {
   else if (!strcmp(name, "list") || !strcmp(name, "table")) {
     const Type *item = NULL;
     for (int i = 0; i < n->arg_count; i++) if (!strcmp(n->args[i].name, "rows") || !strcmp(n->args[i].name, "items")) item = n->args[i].value->type->item;
-    EMIT("an_pane_list(%d, %s, %s, %s, (an_head *)%s, %s, (an_head *)%s, %s, %s, %s, %s);\n", site, GIVEN("columns", "NULL"), GIVEN(*name == 't' ? "rows" : "items", ""), is_text(item) ? "true" : "false",
-         GIVEN("row", "NULL"), bound ? bound : "NULL, NULL", GIVEN("onOpen", "NULL"), label, width, GIVEN("height", "0"), *name == 't' ? "true" : "false");
+    EMIT("an_pane_list(%d, %s, %s, %s, (an_head *)%s, %s, (an_head *)%s, %s, %s, %s, %s, %s);\n", site, GIVEN("columns", "NULL"), GIVEN(*name == 't' ? "rows" : "items", ""), is_text(item) ? "true" : "false",
+         GIVEN("row", "NULL"), bound ? bound : "NULL, NULL", GIVEN("onOpen", "NULL"), label, width, GIVEN("height", "0"), *name == 't' ? "true" : "false", GIVEN("sort", "true"));
   }
 #undef GIVEN
   if (owner) done_with(object, owner->type);
@@ -76,6 +78,14 @@ static Value window_part(Node *n) {
   if (n->b) block(n->b), EMIT(!strcmp(name, "tabs") ? "an_pane_tabs_end();\n" : "an_pane_leave();\n");
   if (tab) EMIT("}\n");
   return (Value){"", PLAIN};
+}
+
+// timer 1000 { seconds += 1 }
+static void window_timer(Node *n) {
+  Value every = value(n->a), run = value(n->b);
+  EMIT("an_pane_timer(%d, %s, (an_head *)%s);\n", next_id++, every.c, run.c);
+  done_with(run, n->b->type);
+  done_with(every, n->a->type);
 }
 
 static Value window_word(Node *n) {
@@ -94,6 +104,7 @@ static Value window_word(Node *n) {
   switch (n->builtin) {
     case B_WIN_TITLE: EMIT("an_pane_title(%s);\n", a.c); break;
     case B_WIN_SIZE: EMIT("an_pane_size(%s, %s, %d);\n", a.c, b.c, place_of(n->loc.pos)); break;
+    case B_WIN_DARK: EMIT("an_pane->want_dark = %s;\n", a.c); break;
     case B_WIN_CLOSE: EMIT("an_win_close(%s);\n", var_name(n->var)); break;
     case B_MESSAGE: EMIT("an_message(%s);\n", a.c); break;
     default:

@@ -32,7 +32,7 @@ When `count` changes, the window changes by itself, as in a [page](live-screens.
 | `checkbox(label: "Done", bind: done)` | a box to check, for a `bool` |
 | `select(label: "Size", options: ["Small", "Big"], bind: size)` | one of several |
 | `list(names, bind: chosen)` | a list to choose from. See [Lists and tables](#lists-and-tables) |
-| `table(["Name", "Price"], items, ...)` | the same, with columns |
+| `table(["Name", "Price"], items, ...)` | the same, with columns. A click on a title sorts it |
 | `tabs { tab("First") { } }` | pages behind each other, with their titles above. See [Tabs](#tabs) |
 | `image("logo.png", label: "Our logo")` | a picture. See [Pictures](#pictures) |
 | `menu("File") { }` | a menu at the top. See [Menus and shortcuts](#menus-and-shortcuts) |
@@ -116,8 +116,54 @@ window Edit(item: Item) {
 - `bind` is the item that the person chose. Its type has a `?`, because at first nothing is chosen.
 - `onOpen` runs after a double click, or the Enter key.
 - When you remove the chosen item from your list, write `chosen = null` too.
+- **A click on the title of a column sorts the table.** A second click turns it around, and a third shows your own order again. Numbers such as `"1,200"`, `"$20"` and `"12%"` are sorted as numbers. Only the rows on the screen move: your list stays as it is. `sort: false` turns it off.
 - A list takes the space that is left in the window. `height: 50` makes it 200 pixels high.
 - `row` runs only for the rows that can be seen. So 100,000 items are no problem.
+
+## Colors and the dark look
+
+```js check
+window Main() {
+  state dark = false
+  state late = true
+
+  title("Bills")
+  darkMode(dark)
+  menu("View") { checkbox(label: "Dark", bind: dark) }
+  column(background: "#fdecea") {
+    heading("Water", level: 2)
+    text(late ? "Late" : "Paid", color: late ? "#b42318" : "#1a7f37")
+  }
+  button("Pay", color: "#1a7f37", onClick: () => late = false)
+}
+```
+
+- `color` is for the letters of a `text` or `heading`, and for a whole `button`. `background` is what is behind a `row` or `column`.
+- Letters on a `background` or on a `button` become black or white by themselves, so that people can read them.
+- **An app is dark when Windows is dark.** Write your colors only for the light look. Asaan makes the dark ones from them.
+- `darkMode(dark)` lets your app decide, with `true` or `false`. `darkMode(false)` keeps it always light.
+- Windows before version 1903 always shows the light look. When a person chose strong contrast in Windows, Windows chooses all colors.
+- Messages and the window to choose a file stay light.
+
+## Every second: `timer`
+
+```js check
+window Main() {
+  state seconds = 0
+  state runs = false
+
+  timer 1000 { if runs { seconds += 1 } }
+
+  title("Clock")
+  heading("{seconds} seconds")
+  button(runs ? "Stop" : "Start", onClick: () => runs = !runs)
+}
+```
+
+- The number is in milliseconds. 1000 is one second, and 50 is the smallest.
+- It runs while the window is open. The first time is after one second, not at once.
+- It can wait for files, the database or the internet with `await`. It does not start again before it is ready.
+- When something fails in it, the person sees the message. Use [`catch`](errors.md), so that a problem with the internet does not show a message each time.
 
 ## Tabs
 
@@ -286,6 +332,5 @@ This makes `shop.exe` and `shop-setup.exe`. Give people only the setup. It puts 
 ## Good to know
 
 - **The code of a window runs again after each change.** Only what is different changes on the screen. So keep things in `state`, because a `let` is made again each time.
-- **Not possible yet:** sorting a table with a click, colors, a dark look, and timers.
 - **A program is a website or a Windows app, not both.** What both need can be in files that they [import](imports.md).
 - Windows shows a warning when people download a program or a setup that is not signed. A certificate for that costs money.

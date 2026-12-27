@@ -59,4 +59,4 @@ page "/" () allow public {
 - It runs while the page is open.
 - It needs a `state` to change.
 
-For work on the server at fixed times, use [`every`](jobs.md#at-fixed-times-every).
+A [Windows app](windows-apps.md#every-second-timer) has the same `timer`. For work on the server at fixed times, use [`every`](jobs.md#at-fixed-times-every).

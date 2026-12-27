@@ -178,11 +178,12 @@ window About(name: string) {
 }
 ```
 
-- Parts: `column`, `row`, `text`, `heading`, `button`, `input`, `textarea`, `checkbox`, `select`, `list`, `table`, `tabs { tab("A") { } }`, `image`, `menu`, and own `view`s without `state`. Fields need `bind`. Looks: only `gap`, `padding`, `width`.
-- `state chosen: Item? = null` and `table(["Name", "Price"], items, row: (i) => [i.name, "{i.price}"], bind: chosen, onOpen: (i) => Edit(i).open())`. `list(items, row: (i) => i.name, bind: chosen)`; a list of text needs no `row`.
+- Parts: `column`, `row`, `text`, `heading`, `button`, `input`, `textarea`, `checkbox`, `select`, `list`, `table`, `tabs { tab("A") { } }`, `image`, `menu`, and own `view`s without `state`. Fields need `bind`. Looks: only `gap`, `padding`, `width`, `color: "#b42318"` of a text, heading or button, and `background` of a row or column.
+- `state chosen: Item? = null` and `table(["Name", "Price"], items, row: (i) => [i.name, "{i.price}"], bind: chosen, onOpen: (i) => Edit(i).open())`. `list(items, row: (i) => i.name, bind: chosen)`; a list of text needs no `row`. A click on a column title sorts a table; `sort: false` turns it off.
 - `image("logo.png", label: "Our logo", width: 50)`: png or jpg, beside the main file.
 - `menu("File") { button("Save", key: "Ctrl+S", onClick: save)  divider() }`, one part a line. Also `checkbox` and `menu` inside.
 - `let path = await chooseFile("txt")` and `await chooseSaveFile("notes.txt")` give a path, or null.
+- `timer 1000 { seconds += 1 }` runs every second. The app is dark when Windows is; `darkMode(dark)` with a `state` decides it.
 - Clicks use files, `db` and `http` directly. A failing `try` shows its message. `if await confirm("Sure?") { }` asks.
 - The code runs again after each change, so keep objects in `state`, not in `let`. `state`, `computed`, `load` and `fn` come first.
 - Share values between windows with an object that has `var` fields.

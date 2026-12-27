@@ -1,0 +1,6 @@
+// expect: In a Windows app, a `view` cannot have its own `timer` yet
+view Clock() {
+  timer 1000 { print("a") }
+  text("a")
+}
+window Main() { Clock() }

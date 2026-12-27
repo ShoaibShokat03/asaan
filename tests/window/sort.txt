@@ -1,0 +1,78 @@
+window Sort
+rows Items=5
+row Items=0:Room 10|1200|$5
+choose Items=3
+see chosen apple
+# up: a number as a number, and the chosen one stays chosen
+sort Items=1
+row Items=0:room 9|-3.5|
+row Items=1:apple|3|x
+row Items=2:Zoo|3|-7%
+row Items=4:Room 10|1200|$5
+chosen Items=1
+see chosen apple
+see first Room 10
+# down
+sort Items=1
+row Items=0:Room 10|1200|$5
+row Items=4:room 9|-3.5|
+chosen Items=2
+# as in the program
+sort Items=1
+row Items=0:Room 10|1200|$5
+row Items=1:room 9|-3.5|
+chosen Items=3
+# letters: big and small together, 9 before 10
+sort Items=0
+row Items=0:Äpfel|20|1,200
+row Items=1:apple|3|x
+row Items=2:room 9|-3.5|
+row Items=3:Room 10|1200|$5
+# numbers with signs, then words, empty at the end in both ways
+sort Items=2
+row Items=0:Zoo|3|-7%
+row Items=1:Room 10|1200|$5
+row Items=2:Äpfel|20|1,200
+row Items=3:apple|3|x
+row Items=4:room 9|-3.5|
+sort Items=2
+row Items=0:apple|3|x
+row Items=4:room 9|-3.5|
+# a double click opens the right one
+double Items=3
+see opened Zoo
+see chosen Zoo
+# a change moves the row
+sort Items=1
+click Cheap
+row Items=0:Äpfel|-10|1,200
+click Add
+rows Items=6
+row Items=4:Bus|4|
+click Fewer
+rows Items=2
+row Items=0:apple|3|x
+see first apple
+# without bind, the same row stays chosen
+choose Plain=1
+sort Plain=0
+row Plain=0:a
+chosen Plain=2
+sort Plain=0
+chosen Plain=0
+# timers
+click Start
+see opened five
+# many
+click Many
+rows Items=100000
+row Items=0:Item 1000|0|
+sort Items=1
+row Items=0:Item 999|999|
+click No sort
+row Items=0:Item 1|1|
+sort Items=0
+wait 100
+row Items=0:Item 1|1|
+close
+ends 0

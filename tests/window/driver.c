@@ -8,7 +8,8 @@
 //   item File>Open, itemOn, itemOff, itemChecked, itemGone, press Ctrl+S, file name.txt (in the window for a file)
 //   tab Title (opens a tab; without a title it is the Tab key), titles One|Two, type Label=one\ntwo (two lines)
 //   rows List=3, row List=0:Tea|50, choose List=1, chosen List=1, double List=1 (a double click)
-//   size 420x380, wait 200, close, noWindow Title, ends 0, output Text, look (writes all parts), memory
+//   sort List=1 (a click on the title of the second column), pixel 10,20=#202020 (a color inside the window)
+//   size 420x380, wait 200, close, noWindow Title, ends 0, output Text, look (writes all parts), cpu
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <stdbool.h>
@@ -105,7 +106,7 @@ static void read_output(void) {
   output[output_len] = 0;
 }
 
-static void picture(const char *path) {
+static void picture(const char *path, int x, int y, char color[8]) { // or, without a path, the color of one place in the window
   RECT r;
   GetWindowRect(window, &r);
   int w = r.right - r.left, h = r.bottom - r.top;
@@ -118,8 +119,17 @@ static void picture(const char *path) {
   DWORD bytes = (DWORD)(w * h * 4);
   char *data = malloc(bytes);
   GetDIBits(dc, map, 0, (UINT)h, data, (BITMAPINFO *)&info, DIB_RGB_COLORS);
+  if (!path) {
+    POINT p = {x, y};
+    ClientToScreen(window, &p);
+    p.x -= r.left, p.y -= r.top;
+    if (p.x >= 0 && p.y >= 0 && p.x < w && p.y < h) {
+      const unsigned char *dot = (unsigned char *)data + ((h - 1 - p.y) * w + p.x) * 4;
+      snprintf(color, 8, "#%02x%02x%02x", dot[2], dot[1], dot[0]);
+    }
+  }
   BITMAPFILEHEADER head = {.bfType = 0x4D42, .bfOffBits = sizeof head + sizeof info, .bfSize = bytes + sizeof head + sizeof info};
-  FILE *f = fopen(path, "wb");
+  FILE *f = path ? fopen(path, "wb") : NULL;
   if (f) fwrite(&head, sizeof head, 1, f), fwrite(&info, sizeof info, 1, f), fwrite(data, bytes, 1, f), fclose(f);
   free(data);
   DeleteObject(map), DeleteDC(dc), ReleaseDC(NULL, screen);
@@ -157,12 +167,12 @@ static void ask_tab(HWND h, int at, wchar_t *text) {
   CloseHandle(process);
 }
 
-static void tab_place(HWND h, int at, RECT *r) {
+static void ask_place(HWND h, UINT message, int at, RECT *r) {
   DWORD id = 0;
   GetWindowThreadProcessId(h, &id);
   HANDLE process = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, FALSE, id);
   char *there = VirtualAllocEx(process, NULL, 4096, MEM_COMMIT, PAGE_READWRITE);
-  SendMessageW(h, 0x130A, (WPARAM)at, (LPARAM)there);
+  SendMessageW(h, message, (WPARAM)at, (LPARAM)there);
   ReadProcessMemory(process, there, r, sizeof *r, NULL);
   VirtualFreeEx(process, there, 0, MEM_RELEASE);
   CloseHandle(process);
@@ -231,7 +241,7 @@ static BOOL CALLBACK look_for_edit(HWND h, LPARAM data) {
 
 static bool step(const char *word, char *rest) {
   char *value = strchr(rest, '=');
-  if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count") || !strcmp(word, "rows") || !strcmp(word, "row") || !strcmp(word, "choose") || !strcmp(word, "chosen") || !strcmp(word, "double")) { if (value) *value++ = 0; else return false; }
+  if (!strcmp(word, "type") || !strcmp(word, "pick") || !strcmp(word, "value") || !strcmp(word, "count") || !strcmp(word, "rows") || !strcmp(word, "row") || !strcmp(word, "choose") || !strcmp(word, "chosen") || !strcmp(word, "double") || !strcmp(word, "sort") || !strcmp(word, "pixel")) { if (value) *value++ = 0; else return false; }
   bool ok = false;
   for (char *c = value ? value : rest; (c = strstr(c, "\\n")); c += 2) memcpy(c, "\r\n", 2); // a new line in a field
   if (!strcmp(word, "window")) { HWND h = find_window(rest); if (h) window = h; ok = h != NULL; }
@@ -272,7 +282,7 @@ static bool step(const char *word, char *rest) {
         wcscat(all, text);
         if (!strcmp(word, "tab") && same(text, wide(rest))) { // clicks on the title
           RECT r;
-          tab_place(parts[i].h, k, &r);
+          ask_place(parts[i].h, 0x130A, k, &r);
           PostMessageW(parts[i].h, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2));
           PostMessageW(parts[i].h, WM_LBUTTONUP, 0, MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2));
           ok = true;
@@ -293,6 +303,11 @@ static bool step(const char *word, char *rest) {
     Sleep(100);
     PostMessageW(window, WM_COMMAND, IDOK, 0);
     ok = true;
+  } else if (!strcmp(word, "pixel")) {
+    char color[8] = "";
+    picture(NULL, atoi(rest), atoi(strchr(rest, ',') + 1), color);
+    ok = !strcmp(color, value);
+    snprintf(problem, sizeof problem, "it is: %s", color);
   } else if (!strcmp(word, "size")) {
     RECT r;
     GetClientRect(window, &r);
@@ -343,6 +358,15 @@ static bool step(const char *word, char *rest) {
       PostMessageW(p->h, WM_LBUTTONDOWN, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at), PostMessageW(p->h, WM_LBUTTONDBLCLK, MK_LBUTTON, at), PostMessageW(p->h, WM_LBUTTONUP, 0, at);
       ok = true;
     }
+    if (!strcmp(word, "sort")) {
+      HWND head = (HWND)SendMessageW(p->h, 0x101F, 0, 0);
+      RECT r = {0};
+      if (!head) return false;
+      ask_place(head, 0x1207, atoi(value), &r);
+      LPARAM at = MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      PostMessageW(head, WM_LBUTTONDOWN, MK_LBUTTON, at), PostMessageW(head, WM_LBUTTONUP, 0, at);
+      ok = true;
+    }
     if (!strcmp(word, "pick")) {
       LRESULT i = SendMessageW(p->h, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)wide(value));
       if ((ok = i >= 0)) SendMessageW(p->h, CB_SETCURSEL, (WPARAM)i, 0), SendMessageW(window, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(p->h), CBN_SELCHANGE), (LPARAM)p->h);
@@ -387,6 +411,12 @@ int main(int count, char **args) {
       if (!(info.flags & GUI_INMENUMODE)) printf("no menu opened\n"), mistakes++;
       continue;
     }
+    if (!strcmp(line, "cpu")) { // writes how long the app has worked, in milliseconds
+      FILETIME a, b, system, own;
+      GetProcessTimes(app.hProcess, &a, &b, &system, &own);
+      printf("cpu %lu\n", (own.dwLowDateTime + system.dwLowDateTime) / 10000);
+      continue;
+    }
     if (!strcmp(line, "noMenu")) { // again and again, because a menu that only just opens does not hear it
       GUITHREADINFO info = {.cbSize = sizeof info, .flags = GUI_INMENUMODE};
       for (int i = 0; i < 100 && (info.flags & GUI_INMENUMODE); i++) PostMessageW(window, WM_CANCELMODE, 0, 0), Sleep(10), GetGUIThreadInfo(GetWindowThreadProcessId(window, NULL), &info);
@@ -398,7 +428,7 @@ int main(int count, char **args) {
       Sleep(60);
       continue;
     }
-    if (!strcmp(line, "picture")) { picture(rest); continue; }
+    if (!strcmp(line, "picture")) { picture(rest, 0, 0, NULL); continue; }
     if (!strcmp(line, "look")) {
       read_parts();
       for (int i = 0; i < part_count; i++) {

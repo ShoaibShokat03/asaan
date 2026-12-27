@@ -1,0 +1,2 @@
+// expect: A Windows app has no `theme`
+window Main() { text("a", color: theme.primary) }

@@ -71,7 +71,7 @@ static bool window_word_inputs(Node *n, int count, const char *usage) {
 // title("My notes"), size(400, 300), close(), await message("Saved"), await confirm("Delete it?")
 static Type *check_window_word(Node *n) {
   static const struct { const char *name; Builtin builtin; int count; const char *usage; } words[] = {
-    {"title", B_WIN_TITLE, 1, "title(\"My notes\")"}, {"size", B_WIN_SIZE, 2, "size(400, 300)"}, {"close", B_WIN_CLOSE, 0, "close()"},
+    {"title", B_WIN_TITLE, 1, "title(\"My notes\")"}, {"size", B_WIN_SIZE, 2, "size(400, 300)"}, {"darkMode", B_WIN_DARK, 1, "darkMode(true), or with a state: darkMode(dark)"}, {"close", B_WIN_CLOSE, 0, "close()"},
     {"message", B_MESSAGE, 1, "await message(\"Saved\")"}, {"confirm", B_CONFIRM, 1, "if await confirm(\"Delete it?\") { }"},
     {"chooseFile", B_CHOOSE_FILE, -1, "let path = await chooseFile(\"txt\", \"md\")"}, {"chooseSaveFile", B_CHOOSE_SAVE_FILE, 1, "let path = await chooseSaveFile(\"notes.txt\")"},
   };
@@ -86,10 +86,10 @@ static Type *check_window_word(Node *n) {
   n->builtin = b;
   Type *gives = b == B_CONFIRM ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE ? optional_of(&type_string) : &type_nothing;
   if (!window_word_inputs(n, words[i].count, words[i].usage)) return gives;
-  Type *want = b == B_WIN_SIZE ? &type_int : &type_string;
+  Type *want = b == B_WIN_SIZE ? &type_int : b == B_WIN_DARK ? &type_bool : &type_string;
   for (int k = 0; k < n->arg_count; k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
-  if (b == B_WIN_TITLE || b == B_WIN_SIZE) {
-    if (current != window) error_at(n->loc, "Write it directly in the window. It can use a `state`, like: title(\"Notes: {count}\")", "`%s` cannot be used in a function", n->name);
+  if (b == B_WIN_TITLE || b == B_WIN_SIZE || b == B_WIN_DARK) {
+    if (current != window) error_at(n->loc, b == B_WIN_DARK ? "Write it directly in the window, with a `state`: darkMode(dark). Then change the `state` in the function." : "Write it directly in the window. It can use a `state`, like: title(\"Notes: {count}\")", "`%s` cannot be used in a function", n->name);
   } else if (b == B_WIN_CLOSE) {
     if (!runs_later(current) && !(current && current->is_local)) error_at(n->loc, "Use it in an event, like: button(\"Close\", onClick: () => close())", "The window would close at once");
     n->var = window->this_var;

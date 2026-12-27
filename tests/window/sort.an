@@ -1,0 +1,49 @@
+// A click on the title of a column sorts, a timer counts, and the list of the program stays as it is.
+class Item {
+  var name: string
+  var price: float
+  var note: string = ""
+}
+
+window Main() {
+  state items = [Item("Room 10", 1200.0, "$5"), Item("room 9", -3.5), Item("Äpfel", 20.0, "1,200"), Item("apple", 3.0, "x"), Item("Zoo", 3.0, "-7%")]
+  state chosen: Item? = null
+  state ticks = 0
+  state quick = false
+  state every = 100
+  state opened = "none"
+  state canSort = true
+
+  timer every {
+    if quick { ticks += 1 }
+  }
+  timer 60 {
+    if ticks >= 5 && quick {
+      quick = false
+      await sleep(10)
+      opened = "five"
+    }
+  }
+
+  title("Sort")
+  size(600, 640)
+  table(["Name", "Price", "Note"], items, row: (i) => [i.name, "{i.price}", i.note], label: "Items", bind: chosen, onOpen: (i) => { opened = i.name }, height: 40, sort: canSort)
+  table(["A"], [["b"], ["c"], ["a"]], label: "Plain", height: 25)
+  text("chosen {chosen?.name ?? "nothing"}")
+  text("opened {opened}")
+  text("first {items[0].name}")
+  row {
+    button("Cheap", onClick: () => items[2].price = -10.0)
+    button("Add", onClick: () => items.add(Item("Bus", 4.0)))
+    button("Fewer", onClick: () => { items = [items[3], items[0]] })
+    button("Start", onClick: () => {
+      ticks = 0
+      quick = true
+    })
+    button("No sort", onClick: () => canSort = false)
+    button("Many", onClick: () => {
+      items = []
+      for n in 1..100000 { items.add(Item("Item {n}", float(n % 1000))) }
+    })
+  }
+}
