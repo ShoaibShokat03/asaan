@@ -11,6 +11,7 @@
 #endif
 #include "gzip.h"
 #include "tls.h"
+#include <ctype.h>
 #include <time.h>
 #ifdef _WIN32
 __declspec(dllimport) int __cdecl rand_s(unsigned *); // only declared by Windows' own headers on request
