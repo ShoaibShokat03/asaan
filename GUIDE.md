@@ -140,6 +140,8 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 | compare with PHP or JavaScript | [words side by side](docs/guide/words.md) |
 | compare with HTML, CSS and JavaScript | [HTML](docs/guide/from-html.md), [CSS](docs/guide/from-css.md), [JavaScript](docs/guide/from-javascript.md) |
 | make a website with accounts | [the tutorial about logins](docs/tutorials/9-logins.md) |
+| make an app for Windows | [your first Windows app](docs/tutorials/16-windows-app.md) |
+| make an app for Android phones | [your first phone screens](docs/tutorials/18-phone-screens.md) |
 | get help while you write | [Asaan in your editor](docs/guide/editor.md) |
 | understand an error message | [error messages](docs/guide/mistakes.md) |
 | know all commands | [commands](docs/guide/commands.md) |
@@ -162,7 +164,9 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 | Jobs, webhooks, sockets, tokens, email, cache | Ready to learn and try |
 | [Running other programs](docs/guide/run-programs.md), [C libraries](docs/guide/c-libraries.md), bits, `do { } while` | New, and the first two only on Windows |
 | Two-step login, pictures, PDF files, `defer`, smaller pages with gzip | New in this version |
+| [Windows apps](docs/guide/windows-apps.md) | Ready to learn and try |
+| [Phone apps](docs/guide/phone-apps.md) | New. They work on Android phones, and not on the iPhone yet |
 | MySQL, MariaDB and PostgreSQL | Built in. Tried with real servers: MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 |
-| Linux and macOS | Not possible |
+| [Linux and macOS](docs/linux.md) | You build Asaan from the code. Tested less often than Windows |
 
 Do not use Asaan for a real business yet: nobody outside has checked its security. The rules of the language are in [RULES.md](RULES.md).

@@ -63,7 +63,7 @@ page "/start" () allow public {
 
 page "/guide" () allow public {
   title("The guide")
-  description("The complete guide to Asaan, the easy programming language: one page for each subject, from names and loops to databases, logins and live screens.")
+  description("The complete guide to Asaan, the easy programming language: one page for each subject, from names and loops to databases, logins, live screens and phone apps.")
   raw(html"<main class='plain'><h1>The guide</h1><p>One page for each subject. If you are new to programming, do the <a href='/tutorials'>tutorials</a> first. If you know PHP or JavaScript, see the <a href='/guide/words'>words side by side</a>.</p><div class='all'>{cards(try await guideList())}</div></main>")
 }
 // ---------- The tutorials, with what the visitor has done ----------
@@ -93,7 +93,7 @@ page "/tutorials" () allow public {
   computed count = steps.filter((s) => done.contains(s.address)).length
 
   title("Tutorials")
-  description("Learn Asaan by making real things, step by step: a first program, a website with a database, logins, a shop, a chat and a Windows app.")
+  description("Learn Asaan by making real things, step by step: a first program, a website with a database, logins, a shop, a chat, a Windows app and a phone app.")
   box(class: "plain") {
     heading("Tutorials")
     text("Each one makes a real thing, step by step. Do them in this order when you are new.")

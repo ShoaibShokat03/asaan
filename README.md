@@ -1,6 +1,6 @@
 # Asaan
 
-**An easy language for websites.** It looks like PHP and JavaScript, checks your types, and becomes one
+**An easy language for websites, Windows apps and phone apps.** It looks like PHP and JavaScript, checks your types, and becomes one
 fast program. "Asaan" means "easy" in Urdu. Files end in `.an`.
 
 ```js
