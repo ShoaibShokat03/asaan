@@ -1,0 +1,52 @@
+app.name("Level and compass")
+app.color("#2b4c9b")
+
+fn direction(degrees: int): string {
+  let names = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"]
+  return names[div(degrees + 22, 45) % 8]
+}
+
+fn advice(turn: int): string {
+  if turn > 1 { return "The right side is too low" }
+  if turn < -1 { return "The left side is too low" }
+  return "Left and right are good"
+}
+
+screen Main() {
+  state tilt = 0
+  state turn = 0
+  state way = 0
+  state was = false
+  state buzz = true
+  sensor("tilt", bind: tilt)
+  sensor("turn", bind: turn)
+  sensor("compass", bind: way)
+  computed flat = math.abs(tilt) <= 1 && math.abs(turn) <= 1
+
+  timer 300 {
+    if flat && !was && buzz { phone.buzz() }
+    was = flat
+  }
+
+  title("Level and compass")
+  tabs {
+    tab("Level", icon: "check") {
+      if flat { done("It is level") } else { heading("Not level yet") }
+      text(advice(turn))
+      row {
+        stat("Up and down", "{tilt}°")
+        stat("Left and right", "{turn}°")
+      }
+      switch(label: "Shake the phone when it is level", bind: buzz)
+    }
+    tab("Compass", icon: "pin") {
+      if way < 0 {
+        alert("This phone has no compass", kind: "warning")
+      } else {
+        heading(direction(way))
+        ring(float(way), label: "{way} degrees", max: 360)
+        text("Hold the phone flat, and away from metal.")
+      }
+    }
+  }
+}

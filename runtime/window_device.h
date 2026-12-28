@@ -213,6 +213,6 @@ static bool an_device_place(double *latitude, double *longitude, int64_t *within
 
 static bool an_device_unlock(const an_str *why) {
   char words[400];
-  snprintf(words, sizeof words, "%.300s\n\nA phone asks for the finger, the face or the PIN. Yes: it was right.", why->data);
+  snprintf(words, sizeof words, "%.*s\n\nA phone asks for the finger, the face or the PIN. Yes: it was right.", (int)(why->len < 300 ? why->len : 300), why->data);
   return an_device_yes(words);
 }

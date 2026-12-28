@@ -1,0 +1,72 @@
+class Item {
+  name: string
+  var done: bool = false
+}
+
+async fn readList(path: string): [Item] fails {
+  if !(await file.exists(path)) { return [] }
+  return try json.parse<[Item]>(try await file.read(path))
+}
+
+async fn writeList(path: string, items: [Item]) fails {
+  try await file.write(path, json.text(items))
+}
+
+// The text of one line in the list.
+fn line(item: Item): string {
+  return if item.done { "{item.name} (done)" } else { item.name }
+}
+
+window Main() {
+  load items = readList("shopping.json")
+  state word = ""
+  state chosen: Item? = null
+  computed open = items.filter((item) => !item.done).length
+
+  async fn add() fails {
+    items.add(Item(word.trim()))
+    word = ""
+    try await writeList("shopping.json", items)
+  }
+  async fn mark() fails {
+    if chosen == null { return }
+    chosen.done = !chosen.done
+    try await writeList("shopping.json", items)
+  }
+  async fn remove() fails {
+    items = items.filter((item) => item != chosen)
+    chosen = null
+    try await writeList("shopping.json", items)
+  }
+  async fn openCopy() fails {
+    let path = await chooseFile("json")
+    if path == null { return }
+    items = try await readList(path)
+    chosen = null
+    try await writeList("shopping.json", items)
+  }
+  async fn saveCopy() fails {
+    let path = await chooseSaveFile("my-shopping.json")
+    if path == null { return }
+    try await writeList(path, items)
+  }
+
+  title("Shopping list")
+  size(420, 400)
+  menu("File") {
+    button("Open a list", key: "Ctrl+O", onClick: openCopy)
+    button("Save a copy", key: "Ctrl+S", onClick: saveCopy)
+    divider()
+    button("Close", onClick: () => close())
+  }
+  row {
+    input(label: "What do you need?", bind: word)
+    button("Add", kind: "main", disabled: word.trim() == "", onClick: add)
+  }
+  list(items, row: line, bind: chosen)
+  row {
+    button("Done", disabled: chosen == null, onClick: mark)
+    button("Remove", disabled: chosen == null, onClick: remove)
+  }
+  text("{open} to buy")
+}

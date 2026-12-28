@@ -1,0 +1,70 @@
+// Works out one step: 12 + 3
+fn work(a: float, sign: string, b: float): float fails {
+  return match sign {
+    "+" => a + b
+    "-" => a - b
+    "x" => a * b
+    "/" => {
+      if b == 0.0 { fail "Nothing can be divided by 0" }
+      a / b
+    }
+    else => b
+  }
+}
+
+// 12.0 is shown as 12
+fn show(number: float): string {
+  return if number == float(math.round(number)) { "{math.round(number)}" } else { "{math.round(number, 6)}" }
+}
+
+test "work" {
+  expect(try work(2.0, "+", 3.0) == 5.0)
+  expect(try work(2.0, "x", 3.0) == 6.0)
+  expect(show(12.0) == "12")
+}
+
+window Main() {
+  state shown = "0"
+  state first = 0.0 // the number before the sign
+  state sign = ""
+  state fresh = true // the next digit begins a new number
+
+  fn digit(key: string) {
+    if fresh {
+      shown = if key == "." { "0." } else { key }
+      fresh = false
+      return
+    }
+    if key == "." && shown.contains(".") { return }
+    if shown.length < 12 { shown = "{shown}{key}" }
+  }
+
+  fn press(next: string) fails {
+    let second = try float.parse(shown)
+    if sign != "" && !fresh { first = try work(first, sign, second) } else if sign == "" { first = second }
+    shown = show(first)
+    sign = if next == "=" { "" } else { next }
+    fresh = true
+  }
+
+  fn clear() {
+    shown = "0"
+    first = 0.0
+    sign = ""
+    fresh = true
+  }
+
+  title("Calculator")
+  size(300, 330)
+  heading(shown)
+  text(if sign == "" { " " } else { "{show(first)} {sign}" })
+  for line in [["7", "8", "9", "/"], ["4", "5", "6", "x"], ["1", "2", "3", "-"], ["0", ".", "=", "+"]] {
+    row {
+      for key in line {
+        if "0123456789.".contains(key) { button(key, width: 14, onClick: () => digit(key)) }
+        else { button(key, width: 14, kind: if key == "=" { "main" } else { "plain" }, onClick: () => { try press(key) }) }
+      }
+    }
+  }
+  button("Clear", key: "Ctrl+D", onClick: clear)
+}

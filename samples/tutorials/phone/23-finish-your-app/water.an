@@ -1,0 +1,19 @@
+app.id("com.myname.water")
+app.name("Water")
+app.icon("logo.png")
+app.color("#0a5c4c")
+app.version("1.0.0")
+
+screen Main() {
+  state cups = 0
+
+  title("Water")
+  card("Today") {
+    heading("{cups} of 8 cups")
+    progress(float(cups), label: "Your goal", max: 8)
+    button("Drink a cup", kind: "main", icon: "cup", onClick: () => {
+      cups += 1
+      if cups == 8 { celebrate() }
+    })
+  }
+}

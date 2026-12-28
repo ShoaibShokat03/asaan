@@ -1,0 +1,2 @@
+// expect: `drawer` needs `title`
+screen Main() { drawer { tab("C") { } } }

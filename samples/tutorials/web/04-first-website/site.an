@@ -1,0 +1,22 @@
+class Fruit {
+  name: string
+  price: decimal
+}
+
+fn allFruits(): [Fruit] {
+  return [Fruit("Mango", 250), Fruit("Apple", 180), Fruit("Banana", 90.50)]
+}
+
+page "/" () allow public {
+  heading("Ali's fruit shop")
+  for fruit in allFruits() { link(fruit.name, to: "/fruits/{fruit.name.lower()}") }
+}
+
+page "/fruits/{name}" (name: string, kilos: int = 1) allow public {
+  let found = allFruits().filter((fruit) => fruit.name.lower() == name)
+  if found.length == 0 { fail PublicError("We do not sell {name}") }
+  let fruit = found[0]
+  heading(fruit.name)
+  text("{kilos} kg costs Rs {fruit.price * decimal(kilos)}")
+  link("Back", to: "/")
+}

@@ -1,0 +1,34 @@
+export class Product {
+  id: int
+  name: string
+  price: decimal
+}
+
+export table products of Product {
+  id: auto
+  name: unique, max 100
+}
+
+export class Order {
+  id: int
+  productId: int
+  customer: string
+  count: int
+  total: decimal
+  sent: bool = false
+}
+
+export table orders of Order {
+  id: auto
+  productId: references products
+  customer: max 100
+}
+
+// Puts some products in the shop when it is empty.
+export async fn fillShop() fails {
+  let first = try await db.all<Product>(take: 1)
+  if first.length > 0 { return }
+  try await db.insert<Product>(name: "Pen", price: 25)
+  try await db.insert<Product>(name: "Book", price: 450)
+  try await db.insert<Product>(name: "Bag", price: 1999.50)
+}

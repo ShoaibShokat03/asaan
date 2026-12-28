@@ -1,0 +1,85 @@
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+  text: max 500
+}
+
+// ---------- Accounts ----------
+
+page "/login" () allow public {
+  heading("Sign in")
+  form(to: "/login") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    button("Sign in")
+  }
+  heading("New here?", level: 2)
+  form(to: "/signup") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    button("Make an account")
+  }
+}
+
+api POST "/signup" (email: string email, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let hash = try await auth.hash(password)
+  let old = try await db.one<User>((user) => user.email == clean)
+  if old != null { fail PublicError("This email already has an account") }
+  let user = try await db.insert<User>(email: clean, passwordHash: hash)
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/login" (email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>((user) => user.email == clean)
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/logout" () fails allow public {
+  try await auth.signOut()
+  goTo("/login")
+}
+
+// ---------- Notes ----------
+
+page "/" () allow user {
+  heading("Notes of {user.email}")
+  form(to: "/notes") {
+    input(label: "New note", name: "text", required: true)
+    button("Add")
+  }
+  for note in try await db.all<Note>() {
+    card(note.text) {
+      form(to: "/notes/{note.id}/delete") { button("Delete", kind: "danger") }
+    }
+  }
+  form(to: "/logout") { button("Sign out", kind: "plain") }
+}
+
+api POST "/notes" (text: string min 1 max 500) fails allow user {
+  try await db.insert<Note>(text: text)
+  goTo("/")
+}
+
+api POST "/notes/{id}/delete" (id: int) fails allow user {
+  try await db.delete<Note>(id)
+  goTo("/")
+}

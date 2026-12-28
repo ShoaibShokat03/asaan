@@ -1,0 +1,52 @@
+app.name("Remind me")
+
+class Task {
+  id: int
+  text: string
+  at: time
+}
+
+table tasks of Task on phone { id: auto }
+
+screen Main() {
+  state word = ""
+  state day = time.today.format("yyyy-MM-dd")
+  state hour = "09:00"
+  state tasks = try await db.all<Task>(sort: "at")
+
+  title("Remind me")
+  input(label: "What?", bind: word)
+  row {
+    input(label: "Day", type: "date", bind: day)
+    input(label: "Time", type: "time", bind: hour)
+  }
+  button("Remind me", kind: "main", icon: "clock", disabled: word.trim() == "", onClick: async () => {
+    let at = try time.parse("{day} {hour}", "yyyy-MM-dd HH:mm")
+    if at <= time.now {
+      toast("This time is over. Choose a later one.")
+      return
+    }
+    let task = try await db.insert<Task>(text: word.trim(), at: at)
+    remind(task.text, at: at, name: "task-{task.id}")
+    word = ""
+    tasks = try await db.all<Task>(sort: "at")
+  })
+
+  row {
+    button("Water every day", icon: "cup", onClick: () => {
+      remind("Drink water", at: time.today.clock(10), every: "day", name: "water")
+      toast("Every day at 10")
+    })
+    button("No water", onClick: () => {
+      cancelReminder("water")
+      toast("No more reminders for water")
+    })
+  }
+  list(tasks, row: (t) => t.text, text: (t) => t.at.format("d MMM, HH:mm"), icon: (t) => "clock",
+    label: "Tap a task when it is done", empty: "Nothing to do", onOpen: async (t) => {
+      try await db.delete<Task>(t.id)
+      cancelReminder("task-{t.id}")
+      tasks = try await db.all<Task>(sort: "at")
+      toast("Done")
+    })
+}

@@ -1,0 +1,62 @@
+class User {
+  id: int
+  name: string
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  name: max 50
+  email: unique, max 255
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+  text: max 500
+}
+
+// ---------- Accounts ----------
+
+api POST "/api/signup" (name: string min 1 max 50, email: string email, password: string): User fails allow public limit 10 per hour {
+  let clean = email.trim().lower()
+  let hash = try await auth.hash(password)
+  let old = try await db.one<User>((user) => user.email == clean)
+  if old != null { fail PublicError("This email already has an account", field: "email") }
+  return try await db.insert<User>(name: name.trim(), email: clean, passwordHash: hash)
+}
+
+api POST "/api/token" (email: string, password: string): string fails allow public {
+  return try await auth.token(email.trim().lower(), password, days: 30)
+}
+
+api DELETE "/api/token" () fails allow token {
+  try await auth.endToken()
+}
+
+api GET "/api/me" (): User allow token {
+  return user
+}
+
+// ---------- Notes ----------
+
+api GET "/api/notes" (): [Note] fails allow token {
+  return try await db.all<Note>()
+}
+
+api POST "/api/notes" (text: string min 1 max 500): Note fails allow token {
+  return try await db.insert<Note>(text: text)
+}
+
+api DELETE "/api/notes/{id}" (id: int) fails allow token {
+  let deleted = try await db.delete<Note>(id)
+  if deleted == 0 {
+    status(404)
+    fail PublicError("There is no note {id}")
+  }
+}

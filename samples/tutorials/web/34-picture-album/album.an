@@ -1,0 +1,54 @@
+class Photo {
+  id: int
+  title: string
+  file: string
+  small: string
+}
+
+table photos of Photo {
+  id: auto
+  title: max 100
+}
+
+page "/" () allow public {
+  heading("Our album")
+  raw(html"""
+    <form method="post" action="/photos" enctype="multipart/form-data">
+      <label>Title <input name="title" value="{sent("title") ?? ""}" maxlength="100" required></label>
+      <label>Photo <input type="file" name="photo" accept=".jpg,.png" required></label>
+      <p>{mistake("title") ?? mistake("photo") ?? mistake() ?? ""}</p>
+      <button>Send</button>
+    </form>
+    """)
+  let photos = try await db.all<Photo>(sort: "-id", take: 30)
+  grid(columns: 3) {
+    for photo in photos {
+      card(photo.title, image: "/photos/{photo.small}", label: photo.title) {
+        link("Large", to: "/photos/{photo.file}")
+        form(to: "/delete/{photo.id}") { button("Delete", kind: "danger") }
+      }
+    }
+  }
+}
+
+api GET "/photos/{file}" (file: string) allow public {
+  sendFile("uploads", file)
+}
+
+api POST "/photos" (title: string min 1 max 100, photo: Upload max 8 mb only ".jpg .png") fails allow public limit 10 per minute {
+  let picture = try await image.from(photo.bytes)
+  let name = try await photo.save("uploads", type: "jpg", maxWidth: 1600, maxHeight: 1600)
+  let small = "small-{name}"
+  try await picture.crop(400, 300).save("uploads/{small}", quality: 75)
+  try await db.insert<Photo>(title: title, file: name, small: small)
+  goTo("/", flash: "Your photo is here")
+}
+
+api POST "/delete/{id}" (id: int) fails allow public {
+  let photo = try await db.one<Photo>(id)
+  if photo == null { fail PublicError("This photo is gone") }
+  try await db.delete<Photo>(id)
+  try await file.remove("uploads/{photo.file}")
+  try await file.remove("uploads/{photo.small}")
+  goTo("/", flash: "Deleted")
+}

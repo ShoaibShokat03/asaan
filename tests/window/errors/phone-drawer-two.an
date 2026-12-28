@@ -1,0 +1,3 @@
+// expect: A screen can have only one `drawer`
+screen Main() { drawer("A") { tab("C") { } }
+  drawer("B") { tab("C") { } } }

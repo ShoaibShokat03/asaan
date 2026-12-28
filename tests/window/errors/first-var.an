@@ -1,0 +1,8 @@
+// expect: `b` cannot read a `var` of the screen, because it gets its value before the other lines run
+screen Main() {
+  var a = 1
+  a += 1
+  let c = a
+  state b = c
+  text("{b}")
+}

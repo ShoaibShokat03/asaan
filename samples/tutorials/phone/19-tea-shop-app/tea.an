@@ -1,0 +1,76 @@
+app.name("Tea House")
+app.color("#a63e14")
+
+class Tea {
+  name: string
+  about: string
+  price: int
+}
+
+class Order {
+  tea: string
+  cups: int
+  price: int
+}
+
+screen Main() {
+  state teas = [Tea("Kahwa", "With almonds", 120), Tea("Green tea", "Fresh, from Hunza", 80), Tea("Doodh patti", "Strong, with milk", 90)]
+  state orders: [Order] = []
+  state chosen = teas[0]
+  state cups = 1
+  state open = false
+  state news = true
+
+  title("Tea House")
+  tabs {
+    tab("Menu", icon: "cup") {
+      card("Tea of the day") {
+        text("Kahwa with almonds and honey")
+        badge("Only today", kind: "good")
+      }
+      for tea in teas {
+        item(tea.name, text: "{tea.about}, {tea.price} rupees", icon: "cup", onClick: () => {
+          chosen = tea
+          cups = 1
+          open = true
+        })
+      }
+      if orders.length > 0 {
+        button("The same again", icon: "plus", floating: true, onClick: () => {
+          orders.add(orders[orders.length - 1])
+          toast("Ordered again")
+        })
+      }
+    }
+    tab("Orders", icon: "cart") {
+      if orders.length == 0 {
+        text("No orders yet. Choose a tea in the menu.")
+      } else {
+        grid(columns: 2) {
+          stat("Orders", "{orders.length}")
+          stat("Rupees", "{orders.map((o) => o.price).sum()}")
+        }
+        for order in orders {
+          item("{order.cups} x {order.tea}", text: "{order.price} rupees", icon: "clock")
+        }
+      }
+    }
+    tab("Shop", icon: "home") {
+      heading("Tea House", level: 2)
+      text("Mall Road, Lahore. Open every day from 9 to 11.")
+      switch(label: "Tell me about new teas", bind: news)
+    }
+  }
+
+  sheet("Your order", bind: open) {
+    heading(chosen.name, level: 2)
+    stepper(label: "Cups", min: 1, max: 9, bind: cups)
+    text("Together: {cups * chosen.price} rupees")
+    button("Order now", kind: "main", icon: "cart", onClick: () => {
+      orders.add(Order(chosen.name, cups, cups * chosen.price))
+      open = false
+      toast("Your order is sent")
+      celebrate()
+    })
+  }
+}

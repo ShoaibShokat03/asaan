@@ -1,0 +1,12 @@
+window First
+see Green: 720
+see last 721
+see size large small
+see 28: 1
+see 29: 2
+see Goal: 50%
+click More
+see Green: 2160
+see last 721
+close
+ends 0

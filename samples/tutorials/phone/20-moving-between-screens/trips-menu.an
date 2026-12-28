@@ -1,0 +1,57 @@
+app.name("My trips")
+
+class Trip {
+  name: string
+  days: int
+  var places: [string] = []
+}
+
+screen Main() {
+  state trips = [Trip("Hunza", 7), Trip("Swat", 4)]
+  state passport = false
+  state shoes = false
+  state dark = false
+
+  title("My trips")
+  darkMode(dark)
+  drawer("My trips", text: "{trips.length} trips") {
+    tab("Trips", icon: "pin") {
+      for trip in trips {
+        item(trip.name, text: "{trip.places.length} places", icon: "pin", onClick: () => Show(trip).open())
+      }
+    }
+    tab("To pack", icon: "box") {
+      checkbox(label: "Passport", bind: passport)
+      checkbox(label: "Good shoes", bind: shoes)
+    }
+    tab("Ideas", icon: "star") {
+      for name in ["Skardu", "Chitral", "Gwadar"] {
+        item(name, text: "Tap to plan it", icon: "plus", onClick: () => {
+          trips.add(Trip(name, 5))
+          toast("{name} is in your trips")
+        })
+      }
+    }
+    divider()
+    switch(label: "Dark look", bind: dark)
+    item("Remove all trips", icon: "trash", onClick: () => trips = [])
+  }
+}
+
+screen Show(trip: Trip) {
+  title(trip.name)
+  if trip.places.length == 0 { text("No places yet") }
+  for place in trip.places { item(place, icon: "star") }
+  button("Add a place", kind: "main", icon: "plus", onClick: () => AddPlace(trip).open())
+}
+
+screen AddPlace(trip: Trip) {
+  state name = ""
+
+  title("New place")
+  input(label: "Name", bind: name)
+  button("Save", kind: "main", disabled: name.trim() == "", onClick: () => {
+    trip.places.add(name.trim())
+    close()
+  })
+}

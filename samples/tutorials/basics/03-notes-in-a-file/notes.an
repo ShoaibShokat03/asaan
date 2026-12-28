@@ -1,0 +1,67 @@
+class Note {
+  text: string
+  var done: bool = false
+}
+
+async fn load(): [Note] fails {
+  if !(await file.exists("my-notes.json")) { return [] }
+  return try json.parse<[Note]>(try await file.read("my-notes.json"))
+}
+
+async fn save(notes: [Note]) fails {
+  try await file.write("my-notes.json", json.text(notes))
+}
+
+fn show(notes: [Note]) {
+  for i, note in notes {
+    let mark = if note.done { "x" } else { " " }
+    print("{i + 1}. [{mark}] {note.text}")
+  }
+}
+
+// Gives the list after this command.
+fn follow(notes: [Note], line: string): [Note] fails {
+  var result = notes
+  if line.startsWith("add ") {
+    result.add(Note(line.replace("add ", "").trim()))
+    return result
+  }
+  if line.startsWith("done ") {
+    let number = try int.parse(line.replace("done ", "").trim())
+    let note = result.get(number - 1)
+    if note == null { fail "There is no note {number}" }
+    note.done = true
+    return result
+  }
+  fail "I do not know this: {line}"
+}
+
+fn main() {
+  var notes = await load() catch err {
+    print("The notes could not be read: {err.message}")
+    return
+  }
+  let text = await file.read("todo.txt") catch ""
+  for line in text.replace("\r", "").split("\n") {
+    if line == "" { continue }
+    notes = follow(notes, line) catch err {
+      print(err.message)
+      continue
+    }
+  }
+  await save(notes) catch err { print("The notes could not be saved: {err.message}") }
+  show(notes)
+}
+
+test "add and done" {
+  var notes = try follow([], "add Buy milk")
+  expect(notes.length == 1)
+  notes = try follow(notes, "done 1")
+  expect(notes[0].done)
+}
+
+test "a wrong number" {
+  var message = ""
+  follow([], "done 1") catch err { message = err.message }
+  expect(message == "There is no note 1")
+}

@@ -1,0 +1,99 @@
+app.name("Weather")
+app.color("#1f6f8b")
+app.server("https://myserver.com")
+
+class City {
+  name: string
+  latitude: float
+  longitude: float
+}
+
+fn cities(): [City] {
+  return [City("Lahore", 31.52, 74.36), City("Karachi", 24.86, 67.01), City("Hunza", 36.32, 74.65)]
+}
+
+// What the weather service sends
+class Now {
+  temperature_2m: float
+  wind_speed_10m: float
+}
+class Answer { current: Now }
+
+// What our app needs
+class Weather {
+  city: string
+  degrees: float
+  wind: float
+  at: time
+}
+
+// The last weather, kept on the phone
+class Last {
+  id: int
+  city: string
+  degrees: float
+  wind: float
+  at: time
+}
+table lasts of Last on phone {
+  id: auto
+  city: unique, max 50
+}
+
+async fn askService(city: City): Weather fails {
+  let reply = try await http.get("https://api.open-meteo.com/v1/forecast", query: {
+    "latitude": "{city.latitude}",
+    "longitude": "{city.longitude}",
+    "current": "temperature_2m,wind_speed_10m",
+  }, timeoutMs: 8000)
+  if reply.status != 200 { fail "The weather service said {reply.status}" }
+  let now = (try reply.json<Answer>()).current
+  return Weather(city.name, now.temperature_2m, now.wind_speed_10m, time.now)
+}
+
+server fn getWeather(name: string): Weather fails allow public {
+  let city = cities().find((c) => c.name == name)
+  if city == null { fail PublicError("We do not know this city") }
+  return await cache.get("weather {name}", minutes: 10, () => askService(city)) catch err {
+    log.info("weather: {err.message}")
+    fail PublicError("The weather service does not answer. Try again later")
+  }
+}
+
+page "/" () allow public {
+  title("Weather")
+  for city in cities() {
+    let weather = await getWeather(city.name) catch null
+    if weather != null { text("{weather.city}: {weather.degrees} degrees") }
+  }
+}
+
+screen Main() {
+  state city = "Lahore"
+  state last = try await db.one<Last>((last) => last.city == "Lahore")
+  state problem = ""
+
+  async fn look() fails {
+    problem = ""
+    last = try await db.one<Last>((one) => one.city == city)
+    let fresh = await getWeather(city) catch err {
+      problem = if err.kind == "network" { "No internet. This is the last weather we know." } else { err.message }
+      return
+    }
+    try await db.save<Last>(by: "city", city: fresh.city, degrees: fresh.degrees, wind: fresh.wind, at: fresh.at)
+    last = try await db.one<Last>((one) => one.city == city)
+  }
+
+  title("Weather")
+  refresh(async () => { try await look() })
+  choice(label: "City", options: cities().map((c) => c.name), bind: city)
+  button("Show the weather", kind: "main", icon: "sun", onClick: async () => { try await look() })
+  if problem != "" { alert(problem, kind: "warning") }
+  if last != null {
+    card(last.city) {
+      heading("{last.degrees} °C")
+      text("Wind: {last.wind} km/h")
+      text("From {last.at.format("HH:mm, d MMMM")}")
+    }
+  }
+}

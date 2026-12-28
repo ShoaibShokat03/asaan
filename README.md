@@ -50,21 +50,12 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 
 **Tutorials, step by step**
 
-1. [Your first program in 10 minutes](docs/tutorials/1-first-program.md)
-2. [A calculator](docs/tutorials/2-calculator.md)
-3. [A program that saves notes in a file](docs/tutorials/3-notes-in-a-file.md)
-4. [Your first website](docs/tutorials/4-first-website.md)
-5. [A notes website with a database](docs/tutorials/5-notes-website.md)
-6. [A JSON api, and testing it](docs/tutorials/6-json-api.md)
-7. [A small shop with several files](docs/tutorials/7-shop.md)
-8. [A finished program, and going online](docs/tutorials/8-online.md)
-9. [Logins, and private notes](docs/tutorials/9-logins.md)
-10. [Live screens: a shopping list](docs/tutorials/10-live-screens.md)
-11. [A page with your own design](docs/tutorials/11-design.md)
-12. [A chat](docs/tutorials/12-chat.md)
-13. [An api for a phone app](docs/tutorials/13-mobile-api.md)
-14. [Jobs and webhooks](docs/tutorials/14-jobs-and-webhooks.md)
-15. [Your own package](docs/tutorials/15-package.md)
+- **The basics:** [your first program in 10 minutes](docs/tutorials/1-first-program.md), a calculator, notes in a file
+- **Websites:** [your first website](docs/tutorials/4-first-website.md), [logins](docs/tutorials/9-logins.md), [a shop](docs/tutorials/7-shop.md), [a blog](docs/tutorials/32-blog.md), a chat, pictures from visitors
+- **Windows apps:** [a window with fields and buttons](docs/tutorials/50-window-with-fields.md), a calculator, [a to-do list that stays](docs/tutorials/54-to-do-list.md), a setup for other people
+- **Phone apps:** [your first phone screens](docs/tutorials/18-phone-screens.md), a quiz, a photo diary, [a whole business](docs/tutorials/30-tea-house.md) with a website, a server and an app
+
+All of them are in [the list of tutorials](docs/tutorials/README.md).
 
 **Common guide pages**
 

@@ -1,0 +1,92 @@
+class Post {
+  id: int
+  slug: string
+  title: string
+  body: string
+  at: time
+  shown: bool = false
+}
+
+table posts of Post {
+  id: auto
+  slug: unique, max 80
+  title: max 120
+  body: max 20000
+  at: now
+}
+
+// "My first post!" becomes "my-first-post"
+fn slugOf(title: string): string {
+  return title.lower().replacePattern("[^a-z0-9]+", "-").replacePattern("^-|-$", "")
+}
+
+// An empty line begins a new paragraph.
+fn paragraphs(body: string): html {
+  let parts = body.replace("\r", "").split("\n\n").filter((part) => part.trim() != "")
+  return html"{parts.map((part) => html"<p>{part}</p>")}"
+}
+
+layout (content: html, title: string) {
+  title("{title} - Sara writes")
+  menu("Sara writes") { link("All posts", to: "/") }
+  section { raw(content) }
+}
+
+page "/" () allow public {
+  heading("Posts")
+  let posts = try await db.all<Post>((post) => post.shown, sort: "-id", take: 20)
+  if posts.length == 0 { text("Nothing here yet.") }
+  for post in posts {
+    card(post.title) {
+      text(post.at.format("d MMMM yyyy"))
+      link("Read it", to: "/posts/{post.slug}")
+    }
+  }
+}
+
+page "/posts/{slug}" (slug: string) allow public {
+  let post = try await db.one<Post>((post) => post.slug == slug && post.shown)
+  if post == null {
+    status(404)
+    heading("This post does not exist")
+    return
+  }
+  heading(post.title)
+  text(post.at.format("d MMMM yyyy"))
+  raw(paragraphs(post.body))
+  description(post.body.slice(0, 150))
+}
+
+// Only on your own computer: see "Before you put it online".
+page "/write" () allow public {
+  heading("A new post")
+  form(to: "/write") {
+    input(label: "Title", name: "title", required: true)
+    textarea(label: "Text", name: "body", rows: 12)
+    checkbox(label: "Show it to everybody", name: "shown")
+    button("Save")
+  }
+  heading("All posts", level: 2)
+  for post in try await db.all<Post>(sort: "-id") {
+    row {
+      text(post.title)
+      badge(if post.shown { "Shown" } else { "Draft" }, kind: if post.shown { "good" } else { "info" })
+      form(to: "/turn/{post.id}") { button(if post.shown { "Hide" } else { "Show" }, kind: "plain") }
+    }
+  }
+}
+
+api POST "/write" (title: string min 3 max 120, body: string min 1 max 20000, shown: bool = false) fails allow public {
+  let slug = slugOf(title)
+  if slug == "" { fail PublicError("Use some letters from a to z", field: "title") }
+  if try await db.exists<Post>((post) => post.slug == slug) { fail PublicError("There is a post with this title", field: "title") }
+  try await db.insert<Post>(slug: slug, title: title, body: body, shown: shown)
+  goTo("/write", flash: "Saved")
+}
+
+api POST "/turn/{id}" (id: int) fails allow public {
+  let post = try await db.one<Post>(id)
+  if post == null { fail PublicError("This post is gone") }
+  try await db.update<Post>(id, shown: !post.shown)
+  goTo("/write")
+}

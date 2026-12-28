@@ -1,0 +1,42 @@
+class Person {
+  name: string
+  var paid: bool = false
+}
+
+fn money(value: decimal): string { return value.money("Rs ") }
+
+window Main() {
+  state typed = ""
+  state tip = "10"
+  state friends: [Person] = []
+  state name = ""
+  computed bill = decimal.parse(typed.trim()) catch null
+  computed extra = (bill ?? 0) * (decimal.parse(tip) catch 0) / 100
+  computed total = (bill ?? 0) + extra
+  computed count = math.max(friends.length, 1)
+  computed each = math.round(total / decimal(count), 2)
+  computed open = friends.filter((one) => !one.paid)
+
+  fn add() {
+    friends.add(Person(name.trim()))
+    name = ""
+  }
+
+  title("Who pays what?")
+  size(440, 520)
+  row {
+    input(label: "The bill", placeholder: "2400", bind: typed)
+    select(label: "Tip in percent", options: ["0", "5", "10", "15"], bind: tip)
+  }
+  row {
+    input(label: "Who was there?", bind: name)
+    button("Add", kind: "main", disabled: name.trim() == "", onClick: add)
+  }
+  for friend in friends { checkbox(label: "{friend.name} has paid", bind: friend.paid) }
+  if bill == null { text(if typed == "" { "Write the bill first" } else { "This is not a number" }) }
+  else {
+    text("Tip: {money(extra)}. Together: {money(total)}")
+    heading("Each: {money(each)}", level: 2)
+    if friends.length > 0 { text(if open.length == 0 { "All have paid" } else { "Still open: {money(each * decimal(open.length))}, from {open.map((one) => one.name).join(", ")}" }) }
+  }
+}

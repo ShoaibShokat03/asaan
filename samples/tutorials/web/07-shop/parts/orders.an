@@ -1,0 +1,69 @@
+import { Product, Order, orders } from "./data.an"
+import { menu, money } from "./look.an"
+
+export fn orderForm(product: Product): html {
+  return html"""
+    <form method="post" action="/order">
+      <input type="hidden" name="productId" value="{product.id}">
+      <label>Your name <input name="customer" maxlength="100" required></label>
+      <label>How many? <input name="count" type="number" min="1" max="50" value="1"></label>
+      <button>Order {product.name}</button>
+    </form>
+    """
+}
+
+fn checkOrder(customer: string, count: int): string fails {
+  let clean = customer.trim()
+  if clean == "" || clean.length > 100 { fail PublicError("Please write your name") }
+  if count < 1 || count > 50 { fail PublicError("You can order 1 to 50 pieces") }
+  return clean
+}
+
+api POST "/order" (productId: int, customer: string, count: int) fails allow public {
+  let name = try checkOrder(customer, count)
+  let product = try await db.one<Product>(productId)
+  if product == null { fail PublicError("We do not have this product") }
+  let order = try await db.insert<Order>(productId: product.id, customer: name, count: count, total: product.price * decimal(count))
+  goTo("/thanks/{order.id}")
+}
+
+page "/thanks/{id}" (id: int) allow public {
+  let order = try await db.one<Order>(id)
+  if order == null { fail PublicError("There is no such order") }
+  raw(menu())
+  heading("Thank you!")
+  text("Your order number is {order.id}. Please pay {money(order.total)}.")
+}
+
+// An order together with its product.
+class OrderLine extends Order {
+  product: Product
+}
+
+page "/orders" () allow public {
+  raw(menu())
+  heading("Orders")
+  let lines = try await db.all<OrderLine>(sort: "-id", take: 100)
+  if lines.length == 0 { text("No orders yet.") }
+  var sum: decimal = 0
+  var rows: [html] = []
+  for line in lines {
+    sum += line.total
+    let state = if line.sent { html"sent" } else { html"<form method='post' action='/sent/{line.id}'><button>Send</button></form>" }
+    rows.add(html"<tr><td>{line.customer}</td><td>{line.count} x {line.product.name}</td><td>{money(line.total)}</td><td>{state}</td></tr>")
+  }
+  raw(html"<table>{rows}</table>")
+  text("Together: {money(sum)}")
+}
+
+api POST "/sent/{id}" (id: int) fails allow public {
+  try await db.update<Order>(id, sent: true)
+  goTo("/orders")
+}
+
+test "an order is checked" {
+  expect((try checkOrder(" Ali ", 2)) == "Ali")
+  var message = ""
+  checkOrder("Ali", 51) catch err { message = err.message }
+  expect(message == "You can order 1 to 50 pieces")
+}

@@ -22,7 +22,10 @@ static bool an_call_starts(const char *text, const char *word) {
   return !*word;
 }
 
-static void an_call_keep_cookie(const char *text) { // name=value; Path=/; Max-Age=100
+static void an_call_keep_cookie(const an_str *given) { // name=value; Path=/; Max-Age=100
+  if (given->len > 8000) return;
+  char text[8001]; // a text does not end with a 0
+  memcpy(text, given->data, (size_t)given->len), text[given->len] = 0;
   size_t len = strcspn(text, ";"), name = strcspn(text, "=");
   if (!name || name >= len) return;
   bool gone = name + 1 == len;
@@ -77,7 +80,7 @@ static int an_call_send(const char *name, const an_str *body, an_str **answer) {
   if (!ok) return 0;
   int status = got.status;
   for (int i = 0; i < got.headers.count; i++)
-    if (an_view_is(an_str_view(got.headers.items[i].name), "set-cookie")) an_call_keep_cookie(got.headers.items[i].value->data);
+    if (an_view_is(an_str_view(got.headers.items[i].name), "set-cookie")) an_call_keep_cookie(got.headers.items[i].value);
   if (an_utf8_ok(got.body.data, got.body.len)) {
     *answer = an_new_text(got.body.len);
     if (got.body.len) memcpy((*answer)->data, got.body.data, (size_t)got.body.len);

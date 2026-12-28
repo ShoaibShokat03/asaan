@@ -1,6 +1,7 @@
 window Hardware
 see Sensor: steps
 click +
+see Said: Nothing, steps 1
 click +
 see Said: Nothing, steps 2
 click Unlock
@@ -23,3 +24,5 @@ click Share
 output Shared: Hello
 click Print
 output Printed: Bill 12
+close
+ends 0

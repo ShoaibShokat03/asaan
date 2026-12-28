@@ -1,0 +1,3 @@
+// expect: A screen cannot have both `drawer` and `tabs`
+screen Main() { tabs { tab("A") { } }
+  drawer("B") { tab("C") { } } }

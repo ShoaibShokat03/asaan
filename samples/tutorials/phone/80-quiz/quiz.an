@@ -1,0 +1,63 @@
+class Question {
+  text: string
+  answers: [string]
+  right: int
+}
+
+fn questions(): [Question] {
+  return [
+    Question("Which city is the largest?", ["Lahore", "Karachi", "Multan"], 1),
+    Question("How many days has a leap year?", ["364", "365", "366"], 2),
+    Question("Which planet is nearest to the sun?", ["Mercury", "Venus", "Mars"], 0)
+  ]
+}
+
+class Result {
+  id: int
+  points: int
+  at: time
+}
+
+table results of Result on phone {
+  id: auto
+  at: now
+}
+
+screen Main() {
+  state all = questions()
+  state now = 0
+  state points = 0
+  state picked = -1
+  state best = (try await db.all<Result>(sort: "-points", take: 1)).first()?.points
+  computed over = now >= all.length
+
+  async fn next() fails {
+    if picked == all[now].right { points += 1 }
+    picked = -1
+    now += 1
+    if now == all.length && points == all.length { celebrate() }
+    if now == all.length {
+      try await db.insert<Result>(points: points)
+      best = math.max(best ?? 0, points)
+    }
+  }
+
+  title("Quiz")
+  if over {
+    done("{points} of {all.length} right")
+    if best != null { text("Your best: {best}") }
+    button("Again", kind: "main", onClick: () => {
+      now = 0
+      points = 0
+    })
+  } else {
+    progress(float(now), max: float(all.length), label: "Question {now + 1} of {all.length}")
+    heading(all[now].text)
+    for i, one in all[now].answers {
+      if picked < 0 { button(one, onClick: () => picked = i) }
+      else if i == all[now].right { alert("{one} is right", kind: "good") }
+      else if i == picked { alert("{one} is wrong", kind: "bad") }
+    }
+    if picked >= 0 { button("Next", kind: "main", onClick: next) }
+  }
+}

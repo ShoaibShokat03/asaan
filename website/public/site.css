@@ -281,3 +281,4 @@ h1, h2, h3 { font-weight: 650; letter-spacing: -.022em; }
 .found { margin-top: 24px; } .hit { padding: 18px 0; } .hit p { max-width: 68ch; } .words :is(button, a) { min-height: 42px; padding: 0 18px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: 15px; font-weight: 500; text-decoration: none; } .words :is(button, a):hover { border-color: var(--ink); }
 /* The small cross that empties a search field, in our own look */
 .seek input::-webkit-search-cancel-button, .look input::-webkit-search-cancel-button { appearance: none; width: 18px; height: 18px; margin: 0; background: var(--soft); mask: url(cross.svg) center / contain no-repeat; cursor: pointer; }
+.count + h2, .steps + h2 { margin-top: 44px; font-size: 24px; }

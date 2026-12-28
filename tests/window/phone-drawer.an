@@ -1,0 +1,37 @@
+// drawer("Tea House") { }: the menu at the side of a screen. See phone-drawer.txt.
+app.name("Drawer")
+
+screen Main() {
+  state orders = 0
+  state news = true
+  state word = ""
+  title("Tea House")
+  text("Orders: {orders}")
+  drawer("Our tea house", text: "Lahore") {
+    tab("Menu", icon: "cup") {
+      card("Kahwa") {
+        button("Order", kind: "main", onClick: () => orders += 1)
+      }
+      input(label: "Name", bind: word)
+      button("Open more", onClick: () => More().open())
+    }
+    tab("Orders", icon: "cart") {
+      heading("You have {orders}")
+      tabs {
+        tab("New") { text("The new ones") }
+        tab("Old") { text("The old ones") }
+      }
+    }
+    if orders > 1 {
+      tab("Gifts", icon: "gift") { text("A free cup") }
+    }
+    divider()
+    switch(label: "News", bind: news)
+    item("Start again", icon: "logout", onClick: () => orders = 0)
+  }
+}
+
+screen More() {
+  title("More")
+  text("The second screen")
+}

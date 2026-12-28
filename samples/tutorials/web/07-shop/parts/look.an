@@ -1,0 +1,15 @@
+export fn menu(): html {
+  return html"<nav><a href='/'>Shop</a> | <a href='/orders'>Orders</a></nav>"
+}
+
+export fn money(amount: decimal): string {
+  let cents = int(amount * 100 + 0.5)
+  let rest = cents % 100
+  return "Rs {div(cents, 100)}.{if rest < 10 { "0" } else { "" }}{rest}"
+}
+
+test "money has two digits" {
+  expect(money(25) == "Rs 25.00")
+  expect(money(1999.5) == "Rs 1999.50")
+  expect(money(0.05) == "Rs 0.05")
+}

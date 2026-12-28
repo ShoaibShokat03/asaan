@@ -1,0 +1,62 @@
+class Day {
+  id: int
+  day: string
+  count: int
+}
+
+table days of Day on phone {
+  id: auto
+  day: unique, max 10
+}
+
+fn nameOf(day: time): string { return day.format("yyyy-MM-dd") }
+
+// How many days in a row until today. A day that is not over yet does not break the row.
+fn inARow(days: {string: int}, today: time): int {
+  var at = if (days[nameOf(today)] ?? 0) > 0 { today } else { today.addDays(-1) }
+  var found = 0
+  while (days[nameOf(at)] ?? 0) > 0 {
+    found += 1
+    at = at.addDays(-1)
+  }
+  return found
+}
+
+test "inARow" {
+  let today = try time.parse("2026-03-10")
+  expect(inARow({ "2026-03-09": 1, "2026-03-08": 2 }, today) == 2)
+  expect(inARow({ "2026-03-08": 2 }, today) == 0)
+}
+
+async fn allDays(): {string: int} fails {
+  var all: {string: int} = {}
+  for one in try await db.all<Day>(sort: "-day", take: 400) { all[one.day] = one.count }
+  return all
+}
+
+screen Main() {
+  state days = try await allDays()
+  computed today = days[nameOf(time.today)] ?? 0
+
+  async fn add() fails {
+    try await db.save<Day>(by: "day", day: nameOf(time.today), count: today + 1)
+    days = try await allDays()
+    phone.buzz()
+  }
+
+  title("Beads")
+  counter(today, label: "Today")
+  button("Count", kind: "main", onClick: add)
+  ring(float(math.min(today, 33)), max: 33, label: "Goal: 33")
+  let row = inARow(days, time.today)
+  if row > 0 { badge(if row == 1 { "1 day" } else { "{row} days in a row" }, kind: "good") }
+  heading("The last weeks", level: 2)
+  heat(lastDays(days, time.today), label: "Darker is more")
+}
+
+// The counts of the last 84 days, the oldest first.
+fn lastDays(days: {string: int}, today: time): [float] {
+  var list: [float] = []
+  for i in 0..83 { list.add(float(days[nameOf(today.addDays(i - 83))] ?? 0)) }
+  return list
+}

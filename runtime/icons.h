@@ -29,6 +29,7 @@ static const struct { const char *name, *path; } an_icons[] = {
     {"info", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 11v5M12 8h.01"},
     {"leaf", "M5 19C4 9 10 5 20 5c0 10-4 15-13 13M5 19c2-5 5-8 9-9"},
     {"lock", "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"},
+    {"logout", "M10 4H5v16h5M9 12h11M16 8l4 4-4 4"},
     {"mail", "M4 6h16v12H4zM4 7l8 6 8-6"},
     {"menu", "M4 7h16M4 12h16M4 17h16"},
     {"minus", "M5 12h14"},

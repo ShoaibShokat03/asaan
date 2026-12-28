@@ -1,0 +1,48 @@
+class Count {
+  id: int
+  name: string
+  value: int
+}
+
+table counts of Count on phone {
+  id: auto
+  name: unique, max 40
+}
+
+async fn saved(): int fails {
+  return (try await db.one<Count>((one) => one.name == "main"))?.value ?? 0
+}
+
+app.name("Counter")
+app.color("#0f766e")
+
+screen Main() {
+  state count = try await saved()
+
+  async fn keep() fails {
+    try await db.save<Count>(by: "name", name: "main", value: count)
+  }
+  state sure = false
+
+  title("Counter")
+  counter(count, label: "Counted")
+  if count > 0 && count % 10 == 0 { badge("{count}! Well done", kind: "good") }
+  button("Add one", kind: "main", onClick: async () => {
+    count += 1
+    phone.buzz()
+    if count % 10 == 0 { celebrate() }
+    try await keep()
+  })
+  button("One back", disabled: count == 0, onClick: async () => {
+    count -= 1
+    try await keep()
+  })
+  button("Start again", kind: "danger", disabled: count == 0, onClick: () => sure = true)
+  sheet("Really go back to 0?", bind: sure) {
+    button("Yes, start again", kind: "danger", onClick: async () => {
+      count = 0
+      sure = false
+      try await keep()
+    })
+  }
+}

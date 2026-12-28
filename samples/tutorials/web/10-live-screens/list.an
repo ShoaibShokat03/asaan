@@ -1,0 +1,91 @@
+class Item {
+  id: int
+  name: string
+  done: bool = false
+}
+
+table items of Item {
+  id: auto
+  name: max 100
+}
+
+server fn getItems(): [Item] fails allow public {
+  return try await db.all<Item>(sort: "done")
+}
+
+server fn addItem(name: string) fails allow public {
+  let clean = name.trim()
+  if clean == "" { fail PublicError("Write something first") }
+  if clean.length > 100 { fail PublicError("Use at most 100 letters") }
+  try await db.insert<Item>(name: clean)
+}
+
+server fn setDone(id: int, done: bool) fails allow public {
+  try await db.update<Item>(id, done: done)
+}
+
+server fn removeItem(id: int) fails allow public {
+  try await db.delete<Item>(id)
+}
+
+view ItemRow(item: Item, onDone: fn(), onRemove: fn()) {
+  row(justify: "between") {
+    text(item.name)
+    if item.done { badge("Done", kind: "good") }
+    row {
+      button(if item.done { "Not done" } else { "Done" }, onClick: onDone)
+      button("Remove", kind: "plain", onClick: onRemove)
+    }
+  }
+}
+
+page "/" () allow public {
+  load items = getItems()
+  state draft = ""
+  state problem = ""
+  computed left = items.filter((i) => !i.done).length
+
+  async fn refresh() {
+    items = await getItems() catch err {
+      problem = err.message
+      return
+    }
+  }
+
+  async fn add() {
+    await addItem(draft) catch err {
+      problem = err.message
+      return
+    }
+    draft = ""
+    problem = ""
+    await refresh()
+  }
+
+  async fn mark(id: int, done: bool) {
+    await setDone(id, done) catch err {
+      problem = err.message
+      return
+    }
+    await refresh()
+  }
+
+  async fn remove(id: int) {
+    await removeItem(id) catch err {
+      problem = err.message
+      return
+    }
+    await refresh()
+  }
+
+  heading("{left} to buy")
+  form(onSubmit: add) {
+    input(label: "What do you need?", bind: draft)
+    button("Add")
+  }
+  if problem != "" { alert(problem, kind: "bad") }
+  if items.length == 0 { text("Nothing yet.") }
+  for item in items by item.id {
+    ItemRow(item, onDone: () => mark(item.id, !item.done), onRemove: () => remove(item.id))
+  }
+}

@@ -69,12 +69,14 @@ page "/guide" () allow public {
 // ---------- The tutorials, with what the visitor has done ----------
 
 class Step {
+  section: string
+  number: string // of the file, as in "31-contact-page"
   title: string
   note: string
   address: string
 }
 server fn getSteps(): [Step] fails allow public {
-  return (try await tutorialList()).map((e) => Step(plain(e.title), plain(e.note), addressOf(e.path) ?? "/"))
+  return (try await tutorialList()).map((e) => Step(section: e.section, number: e.path.replacePattern("^.*/|-.*$", ""), title: plain(e.title), note: plain(e.note), address: addressOf(e.path) ?? "/"))
 }
 
 // Only the browser of the visitor keeps this. The server never gets it.
@@ -96,16 +98,19 @@ page "/tutorials" () allow public {
   description("Learn Asaan by making real things, step by step: a first program, a website with a database, logins, a shop, a chat, a Windows app and a phone app.")
   box(class: "plain") {
     heading("Tutorials")
-    text("Each one makes a real thing, step by step. Do them in this order when you are new.")
+    text("Each one makes a real thing, step by step. New here? Begin with the basics, and then choose: websites, Windows apps or phone apps.")
     box(class: "count") {
       text(if count == 0 { "Nothing done yet. Start with the first one." } else if count == steps.length { "All {count} done. Well done!" } else { "{count} of {steps.length} done" })
       progress(float(count), max: float(steps.length), label: "Tutorials done")
     }
-    box(class: "steps") {
-      for i, step in steps {
-        box(class: "step") {
-          raw(html"<div><a href='{step.address}'>{i + 1}. {step.title}</a><span>{step.note}</span></div>")
-          Tick(step)
+    for section in steps.map((step) => step.section).unique() {
+      heading(section, level: 2)
+      box(class: "steps") {
+        for step in steps.filter((step) => step.section == section) {
+          box(class: "step") {
+            raw(html"<div><a href='{step.address}'>{step.number}. {step.title}</a><span>{step.note}</span></div>")
+            Tick(step)
+          }
         }
       }
     }

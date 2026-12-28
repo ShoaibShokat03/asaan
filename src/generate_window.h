@@ -83,6 +83,7 @@ static Value window_part(Node *n) {
   else if (!strcmp(name, "input")) EMIT("an_pane_input(%d, %s, %s, %s, %s, %s, %s);\n", site, label, GIVEN("type", "NULL"), GIVEN("placeholder", "NULL"), disabled, bound, width);
   else if (!strcmp(name, "textarea")) EMIT("an_pane_textarea(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("rows", "0"), disabled, bound, width);
   else if (!strcmp(name, "tabs")) EMIT("an_pane_tabs(%d);\n", site);
+  else if (!strcmp(name, "drawer")) EMIT("an_pane_drawer(%d, %s, %s);\n", site, GIVEN("title", ""), GIVEN("text", "NULL"));
   else if (!strcmp(name, "tab")) EMIT("bool tab%d = an_pane_tab(%d, %s);\n", site, site, GIVEN("title", ""));
   else if (!strcmp(name, "checkbox")) EMIT("an_pane_checkbox(%d, %s, %s, %s, %s);\n", site, label, disabled, bound, shortcut);
   else if (!strcmp(name, "select")) EMIT("an_pane_select(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("options", ""), disabled, bound, width);
@@ -111,7 +112,7 @@ static Value window_part(Node *n) {
   for (int i = n->arg_count - 1; i >= 0; i--) if (all[i].c) done_with(all[i], n->args[i].value->type);
   bool tab = !strcmp(name, "tab") || !strcmp(name, "sheet") || !strcmp(name, "accordion");
   if (tab) EMIT("if (tab%d) {\n", site); // the others are not made
-  if (n->b) block(n->b), EMIT(!strcmp(name, "tabs") ? "an_pane_tabs_end();\n" : "an_pane_leave();\n");
+  if (n->b) block(n->b), EMIT(!strcmp(name, "tabs") || !strcmp(name, "drawer") ? "an_pane_tabs_end();\n" : "an_pane_leave();\n");
   if (tab) EMIT("}\n");
   return (Value){"", PLAIN};
 }
@@ -208,6 +209,32 @@ static void window_names(const Fn *fn) {
   }
 }
 
+// The first value of a `state` can read a `let` or a `computed` above it. So these are made there too, and only these.
+static void need(const Var *var, bool computed) {
+  for (int i = 0; i < var->need_count; i++) {
+    Var *v = var->needs[i];
+    if (v->needed || v->kind == VAR_STATE || (v->kind == VAR_COMPUTED && !computed)) continue;
+    v->needed = true;
+    need(v, computed);
+  }
+}
+
+static void forget_needed(const Fn *fn) {
+  for (int i = 0; i < fn->body->item_count; i++) {
+    const Node *n = fn->body->items[i];
+    if (n->kind == N_LET) n->var->needed = false;
+    if (n->kind == N_LET_GROUP) for (int k = 0; k < n->item_count; k++) if (n->items[k]->var) n->items[k]->var->needed = false;
+  }
+}
+
+static void needed_line(Node *n) {
+  bool needed = n->kind == N_LET && n->var->needed && n->op != LET_STATE && n->op != LET_LOAD;
+  if (n->kind == N_LET_GROUP) for (int k = 0; k < n->item_count; k++) needed |= n->items[k]->var && n->items[k]->var->needed;
+  if (!needed) return;
+  if (n->kind == N_LET && n->op == LET_COMPUTED) window_computed(n->var);
+  else statement(n);
+}
+
 // Three kinds of functions: the first values of `state` and `load`, each `computed`, and all that is shown.
 static void window_code(const Fn *fn) {
   int id = fn->hidden->id;
@@ -217,16 +244,32 @@ static void window_code(const Fn *fn) {
     if (n->kind != N_LET || n->op != LET_COMPUTED) continue;
     start_code(fn, &type_nothing);
     EMIT("\nstatic void win_count%d(an_head *%s) {\n", n->var->id, this);
+    forget_needed(fn);
+    need(n->var, false);
+    for (int k = 0; k < i; k++) needed_line(fn->body->items[k]);
     set_window_field(n->var, n->a);
     release_down_to(0);
     EMIT("}\n");
   }
   start_code(fn, &type_bool);
   EMIT("\nstatic bool win_make%d(an_head *%s) {\n", id, this);
+  forget_needed(fn);
   for (int i = 0; i < fn->body->item_count; i++) {
     const Node *n = fn->body->items[i];
-    if (n->kind == N_LET && (n->op == LET_STATE || n->op == LET_LOAD)) EMIT("{\n"), set_window_field(n->var, n->a), release_down_to(0), held_count = 0, EMIT("}\n");
+    if (n->kind == N_LET && (n->op == LET_STATE || n->op == LET_LOAD)) need(n->var, true);
   }
+  for (int i = 0; i < fn->body->item_count; i++) {
+    Node *n = fn->body->items[i];
+    needed_line(n);
+    if (n->kind != N_LET || (n->op != LET_STATE && n->op != LET_LOAD)) continue;
+    int before = held_count;
+    EMIT("{\n");
+    set_window_field(n->var, n->a);
+    release_down_to(before);
+    held_count = before;
+    EMIT("}\n");
+  }
+  release_down_to(0);
   EMIT("return true;\n}\n");
   start_code(fn, &type_nothing);
   EMIT("\nstatic void win_show%d(an_head *%s) ", id, this);

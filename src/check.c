@@ -1456,6 +1456,7 @@ static const Fn *in_transaction; // the function with the `db.transaction` that 
 
 static const Fn *in_defer; // the function with the `defer` that is being checked
 
+static Var *made_from; // collects the names that the first value of a `let`, `state` or `computed` of a window reads
 static const Node *starting; // the `state` or `load` of a window that gets its first value now
 static void forget_window_state(void);
 
@@ -3369,6 +3370,10 @@ static Type *check_name(Node *n, Type *want) {
     if (var->line) error_at(n->loc, text_format("Write: %s.send(\"Hello\"), %s.isConnected or %s.close()", var->name, var->name, var->name), "`%s` is a connection, not a value", var->name);
     use_var(var);
     var->used = true;
+    if (made_from) {
+      LIST_ADD(made_from->needs, made_from->need_count, made_from->need_cap, var);
+      made_from->is_loose |= var->is_loose;
+    }
     return known_type(var);
   }
   const Constant *constant = find_constant(n->name);
@@ -3823,6 +3828,8 @@ static void check_live_name(Node *n) {
   }
   static const char *const kinds[] = {"let", "state", "computed", "load"};
   Type *t;
+  Var from = {0};
+  if (current->is_window) made_from = &from;
   if (program->window_count && !current->is_window) error_at(n->loc, "Put it in the window, and give it to the view.", "In a Windows app, a `view` cannot have its own `%s` yet", kinds[n->op]);
   if (current->is_window && n->op != LET_COMPUTED) starting = n;
   if (n->op == LET_LOAD) {
@@ -3838,6 +3845,8 @@ static void check_live_name(Node *n) {
     fail_seen = seen;
   } else t = check_needed(n->a, n->declared);
   starting = NULL;
+  made_from = NULL;
+  if (from.is_loose) error_at(n->a->loc, "Make the value with `let`, or in a function.", "`%s` cannot read a `var` of the window, because it gets its value before the other lines run", n->name);
   if (n->declared) require(n->a, n->declared), t = n->declared;
   if (t->kind == TY_NULL) {
     error_at(n->a->loc, text_format("Write the type, like: %s %s: string? = null", kinds[n->op], n->name), "`null` alone does not say what `%s` can hold", n->name);
@@ -3846,6 +3855,7 @@ static void check_live_name(Node *n) {
   if (plain(t)->kind == TY_FN) error_at(n->a->loc, NULL, "`%s` cannot hold a function", kinds[n->op]);
   n->var = declare(n->name, n->loc, t, n->op == LET_COMPUTED ? VAR_COMPUTED : VAR_STATE);
   n->var->follows = true;
+  n->var->needs = from.needs, n->var->need_count = from.need_count;
   if (current->is_window) keep_in_window(n->var);
   if (n->shared) n->var->used = true; // it can be only for another page
 }
@@ -4006,8 +4016,11 @@ static void check_statement(Node *n) {
         break;
       }
       const char *outer_made = being_made;
+      Var from = {0}, *outer_from = made_from;
       being_made = n->name;
+      if (current && current->is_window) made_from = &from;
       Type *t = check_needed(n->a, n->declared);
+      made_from = outer_from;
       being_made = outer_made;
       bool safe = t->kind != TY_OPTIONAL && t->kind != TY_NULL && !has_error(t);
       if (n->declared) require(n->a, n->declared), t = n->declared;
@@ -4020,11 +4033,21 @@ static void check_statement(Node *n) {
         error_at(n->loc, text_format("Write: state %s = ... It is then made once, when the window opens.", n->name), "This line runs again after each change, so `%s` would be a new object each time", n->name);
       n->var = declare(n->name, n->loc, t, n->flag ? VAR_VAR : VAR_LET);
       if (n->a->kind == N_LAMBDA && n->a->fn->inner_name) n->var->made = n->a->fn;
+      n->var->needs = from.needs, n->var->need_count = from.need_count;
+      n->var->is_loose = current && current->is_window && (n->flag || from.is_loose);
       n->var->inserted = table_of_new_row(n->a);
       if (safe) make_safe(n->var);
       break;
     }
-    case N_LET_GROUP: check_let_group(n); break;
+    case N_LET_GROUP: {
+      Var from = {0}, *outer_from = made_from;
+      if (current && current->is_window) made_from = &from;
+      check_let_group(n);
+      made_from = outer_from;
+      for (int i = 0; i < n->item_count; i++)
+        if (n->items[i]->var) n->items[i]->var->needs = from.needs, n->items[i]->var->need_count = from.need_count, n->items[i]->var->is_loose = from.is_loose;
+      break;
+    }
     case N_SET: check_set(n); break;
     case N_BLOCK: check_block(n); break; // of for (let i = 0; i < 3; i++) { }
     case N_EXPR:

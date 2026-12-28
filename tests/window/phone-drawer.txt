@@ -1,0 +1,54 @@
+window Tea House
+see Orders: 0
+see Order
+gone Our tea house
+click Order
+see Orders: 1
+type Name=Sara
+burger
+see Our tea house
+see Lahore
+see Menu
+see News
+gone Order
+gone Orders: 1
+gone Gifts
+beside
+gone Our tea house
+see Orders: 1
+value Name=Sara
+burger
+see Our tea house
+press Escape
+gone Our tea house
+see Order
+click Order
+burger
+see Gifts
+check News
+see Our tea house
+click Gifts
+see A free cup
+gone Our tea house
+gone Order
+burger
+click Start again
+gone Our tea house
+see Orders: 0
+see You have 0
+see The new ones
+tab Old
+see The old ones
+burger
+burger
+see The old ones
+burger
+click Menu
+click Open more
+window More
+see The second screen
+burger
+window Tea House
+value Name=Sara
+close
+ends 0

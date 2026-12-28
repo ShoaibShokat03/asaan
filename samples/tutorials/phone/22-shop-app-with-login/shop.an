@@ -1,0 +1,120 @@
+app.name("Fresh Shop")
+app.color("#2f6f3e")
+app.server("https://myshop.com")
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+
+class Product {
+  id: int
+  name: string
+  price: int
+}
+
+class Order {
+  id: int
+  userId: int
+  product: string
+  price: int
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+table products of Product { id: auto }
+table orders of Order {
+  id: auto
+  userId: owner
+}
+
+// ---------- The server ----------
+
+server fn getProducts(): [Product] fails allow public {
+  if try await db.count<Product>() == 0 {
+    try await db.insert<Product>(name: "Bread", price: 150)
+    try await db.insert<Product>(name: "Honey", price: 900)
+  }
+  return try await db.all<Product>(sort: "name")
+}
+
+server fn buy(productId: int) fails allow user {
+  let product = try await db.one<Product>(productId)
+  if product == null { fail PublicError("We do not have this any more") }
+  try await db.insert<Order>(userId: user.id, product: product.name, price: product.price)
+}
+
+server fn myOrders(): [Order] fails allow user {
+  return try await db.all<Order>((order) => order.userId == user.id, sort: "-id")
+}
+
+server fn signUp(email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  if !clean.contains("@") { fail PublicError("Write your email") }
+  let hash = try await auth.hash(password)
+  let old = try await db.one<User>((user) => user.email == clean)
+  if old != null { fail PublicError("This email already has an account") }
+  let user = try await db.insert<User>(email: clean, passwordHash: hash)
+  try await auth.signIn(user)
+}
+
+server fn signIn(email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>((user) => user.email == clean)
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user)
+}
+
+server fn signOut() fails allow user { try await auth.signOut() }
+
+page "/" () allow public {
+  title("Fresh Shop")
+  heading("Fresh Shop")
+  for product in try await getProducts() { text("{product.name}: {product.price} rupees") }
+}
+
+// ---------- The app ----------
+
+screen Main() {
+  load products = try await getProducts()
+
+  title("Fresh Shop")
+  for product in products {
+    item(product.name, text: "{product.price} rupees. Tap to order", icon: "cart", onClick: async () => {
+      try await buy(product.id)
+      toast("{product.name} is ordered")
+    })
+  }
+  button("My orders", icon: "user", onClick: () => Orders().open())
+}
+
+screen Orders() {
+  load orders = try await myOrders()
+
+  title("My orders")
+  if orders.length == 0 { text("No orders yet") }
+  for one in orders { item(one.product, text: "{one.price} rupees", icon: "clock") }
+  button("Sign out", onClick: async () => {
+    try await signOut()
+    close()
+  })
+}
+
+screen Login() {
+  state email = ""
+  state password = ""
+  state fresh = false
+
+  title(if fresh { "New account" } else { "Sign in" })
+  input(label: "Email", type: "email", bind: email)
+  input(label: "Password", type: "password", bind: password)
+  button(if fresh { "Make my account" } else { "Sign in" }, kind: "main", onClick: async () => {
+    if fresh { try await signUp(email, password) } else { try await signIn(email, password) }
+    close()
+  })
+  switch(label: "I am new here", bind: fresh)
+}

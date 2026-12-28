@@ -55,7 +55,19 @@ What changed in this version: [What is new](whats-new.md).
 14. [All cores](parallel.md): `parallel`
 15. [TCP and UDP](tcp.md): other kinds of servers and devices
 16. [Windows apps](windows-apps.md): `window`, with real buttons and fields
-17. [Phone apps](phone-apps.md): `screen`, for Android phones, with a phone on your computer to try it
+
+## Phone apps
+
+1. [Phone apps](phone-apps.md): the first screen, and which page shows what
+2. [Parts of a phone screen](phone-parts.md): buttons, fields, lists, charts
+3. [Moving between screens](phone-screens.md): open, close, tabs
+4. [The look of an app](phone-look.md): color, icon, dark, Urdu
+5. [Saving on the phone](phone-saving.md): tables without internet
+6. [Notifications and reminders](phone-reminders.md)
+7. [Camera, photos and sound](phone-camera.md)
+8. [Sensors and the phone](phone-sensors.md): steps, compass, place, sharing
+9. [A server for your app](phone-backend.md): accounts, and data for every phone
+10. [On a phone, and in the store](phone-store.md): .apk, the Play Store
 
 ## Websites
 

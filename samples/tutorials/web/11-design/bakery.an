@@ -1,0 +1,60 @@
+theme { primary: "#b4451f", background: "#fbf7f2", radius: 3 }
+
+style soft {
+  background: "#f3e4d6"
+  padding: 8
+  radius: 5
+  hover { shadow: 2 }
+  when width < 600 { padding: 5 }
+}
+
+page "/" () allow public {
+  title("Noor Bakery")
+
+  menu("Noor Bakery") {
+    link("Our bread", to: "/#bread")
+    link("Questions", to: "/#questions")
+    link("Call us", to: "tel:03001234567", kind: "main")
+    darkMode()
+  }
+
+  hero("Fresh bread, every morning", text: "We bake at 5 o'clock, so your breakfast is still warm.") {
+    link("Call us", to: "tel:03001234567", kind: "main")
+    link("See our bread", to: "/#bread", kind: "button")
+  }
+
+  grid(columns: 3) {
+    card("Baked at 5") {
+      icon("clock", color: theme.primary)
+      text("Never from yesterday.", color: theme.muted)
+    }
+    card("Only real flour") {
+      icon("leaf", color: theme.primary)
+      text("Flour, water, salt and time.", color: theme.muted)
+    }
+    card("At your door") {
+      icon("truck", color: theme.primary)
+      text("Free from 1,000 rupees.", color: theme.muted)
+    }
+  }
+
+  section("Our bread", text: "All prices are in rupees.", id: "bread") {
+    table(["Bread", "Weight", "Price"], [["Naan", "120 g", "40"], ["Sourdough", "700 g", "650"], ["Milk rusk", "300 g", "280"]])
+  }
+
+  box(style: soft) {
+    heading("A box for the whole family", level: 2)
+    text("Ten naan, one bread and a bag of rusk, every Friday.")
+    link("Order the box", to: "tel:03001234567", kind: "main")
+  }
+
+  section("Questions", id: "questions") {
+    accordion("When do you bring the bread?") { text("Between 6 and 8 in the morning, every day but Sunday.") }
+    accordion("How do I pay?") { text("In cash at the door.") }
+  }
+
+  footer {
+    text("Noor Bakery, Lahore")
+    link("0300 1234567", to: "tel:03001234567")
+  }
+}

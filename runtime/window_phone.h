@@ -12,7 +12,8 @@ static bool an_phone_can_go_back(const an_win *w) {
 }
 
 static void an_phone_go_back(an_win *w) {
-  if (an_phone_can_go_back(w) && IsWindowEnabled(w->window)) w->closing = an_wins.dirty = true;
+  if (w->drawer_open) an_phone_drawer(w, false);
+  else if (an_phone_can_go_back(w) && IsWindowEnabled(w->window)) w->closing = an_wins.dirty = true;
 }
 
 // The place of the bar, from the left top corner of the whole window.
@@ -77,16 +78,24 @@ static int an_phone_on_tab(const an_win *w, LPARAM at) { // -1: on none
 static void an_phone_draw_bar(an_win *w) {
   if (!w->window || IsIconic(w->window)) return;
   RECT r = an_phone_strip(w), words = r, arrow = r;
-  bool back = an_phone_can_go_back(w), right = w->from_right;
+  bool back = an_phone_can_go_back(w), menu = !back && w->drawer, right = w->from_right;
   HDC dc = GetWindowDC(w->window);
   COLORREF behind = an_win_back(w), ink = w->dark ? AN_DARK_TEXT : GetSysColor(COLOR_WINDOWTEXT);
   an_look_fill(dc, &r, behind);
   if (w->bar && w->tabs) an_phone_draw_tabs(w, dc);
-  int start = an_px(w, back ? AN_PHONE_BACK_WIDTH : 16);
+  int start = an_px(w, back || menu ? AN_PHONE_BACK_WIDTH : 16);
   if (right) words.right -= start, words.left += an_px(w, 16), arrow.left = arrow.right - an_px(w, AN_PHONE_BACK_WIDTH);
   else words.left += start, words.right -= an_px(w, 16), arrow.right = arrow.left + an_px(w, AN_PHONE_BACK_WIDTH);
   HGDIOBJ old = an_wins.use(dc, an_win_font(w, 2));
   if (!w->large || w->scroll > an_px(w, 40)) an_look_words(dc, w->title ? w->title : L"", words, DT_NOPREFIX | 0x8000 /* DT_END_ELLIPSIS */ | (right ? DT_RIGHT | DT_RTLREADING : DT_LEFT), ink);
+  if (menu) {
+    an_soft s;
+    int size = an_px(w, 24);
+    RECT sign = {(arrow.left + arrow.right - size) / 2, (arrow.top + arrow.bottom - size) / 2, 0, 0};
+    sign.right = sign.left + size, sign.bottom = sign.top + size;
+    static const an_str name = {-1, 4, "menu"};
+    if (an_soft_start(&s, dc, sign)) an_soft_icon(&s, an_icon_find(&name), 0, 0, (float)size, ink), an_soft_end(&s);
+  }
   if (back) {
     LOGFONTW f = {.lfHeight = -an_px(w, 18), .lfCharSet = DEFAULT_CHARSET, .lfQuality = CLEARTYPE_QUALITY};
     wcscpy(f.lfFaceName, L"Segoe MDL2 Assets"); // the arrows of Windows 10 and 11
@@ -104,7 +113,7 @@ static bool an_phone_on_arrow(const an_win *w, LPARAM at) {
   RECT all, r = an_phone_strip(w);
   GetWindowRect(w->window, &all);
   int x = (short)LOWORD(at) - all.left, y = (short)HIWORD(at) - all.top, wide = an_px(w, AN_PHONE_BACK_WIDTH);
-  return an_phone_can_go_back(w) && y >= r.top && y < r.bottom && (w->from_right ? x >= r.right - wide && x < r.right : x >= r.left && x < r.left + wide);
+  return (an_phone_can_go_back(w) || w->drawer) && y >= r.top && y < r.bottom && (w->from_right ? x >= r.right - wide && x < r.right : x >= r.left && x < r.left + wide);
 }
 
 // What is different from a normal window. True when `answer` is the answer to Windows.
@@ -126,9 +135,19 @@ static bool an_phone_proc(an_win *w, UINT message, WPARAM a, LPARAM b, LRESULT *
     case WM_NCLBUTTONDOWN: case WM_NCLBUTTONDBLCLK:
       if (a != HTOBJECT) return false;
       if (an_phone_on_tab(w, b) >= 0) w->tabs->tab = an_phone_on_tab(w, b), w->scroll = 0, an_wins.dirty = true;
-      else an_phone_go_back(w);
+      else if (an_phone_can_go_back(w)) an_phone_go_back(w);
+      else an_phone_drawer(w, !w->drawer_open);
       *answer = 0;
       return true;
+    case WM_LBUTTONDOWN: { // beside the open menu
+      RECT r;
+      GetClientRect(w->window, &r);
+      int x = (short)LOWORD(b);
+      if (!w->drawer_open || (w->from_right ? r.right - x : x) < an_phone_drawer_wide(w, r.right)) return false;
+      an_phone_drawer(w, false);
+      *answer = 0;
+      return true;
+    }
     case WM_CLOSE: // the whole phone
       for (an_win *o = an_wins.first; o; o = o->next) o->closing = true;
       an_wins.dirty = true;
@@ -171,6 +190,21 @@ static LRESULT an_phone_button(an_win *w, an_pane_node *n, an_custom_draw *d) {
     }
     if (at_end) words.right = box.left - an_px(w, 10); else words.left = box.right + an_px(w, 10);
     an_look_words(d->dc, n->text, words, DT_HIDEPREFIX | 0x8000 | (right ? DT_RIGHT | DT_RTLREADING : DT_LEFT), off ? an_rgb_mix(ink, page, 50) : ink);
+    if (focus) an_wins.back(d->dc, page), DrawFocusRect(d->dc, &r);
+    return 4;
+  }
+  if (n->set == 't') { // a row of a drawer
+    COLORREF main = an_ph(w, AN_PH_MAIN), face = n->picked ? an_rgb_mix(main, page, 14) : page, on = n->picked ? main : ink;
+    if (down || over) face = an_rgb_mix(ink, face, down ? 12 : 5);
+    int side = an_px(w, 14), size = an_px(w, 22);
+    if (an_soft_start(&s, d->dc, r)) {
+      an_soft_box(&s, 0, 0, (float)wide, (float)high, (float)an_px(w, 12), 0, face);
+      if (n->icon) an_soft_icon(&s, n->icon - 1, (float)(right ? wide - side - size : side), (float)(high - size) / 2, (float)size, on);
+      an_soft_end(&s);
+    }
+    int start = side + (n->icon ? size + side : 0);
+    if (right) words.right -= start, words.left += side; else words.left += start, words.right -= side;
+    an_look_words(d->dc, n->text, words, DT_HIDEPREFIX | 0x8000 | (right ? DT_RIGHT | DT_RTLREADING : DT_LEFT), on);
     if (focus) an_wins.back(d->dc, page), DrawFocusRect(d->dc, &r);
     return 4;
   }

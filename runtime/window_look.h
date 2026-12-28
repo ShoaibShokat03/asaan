@@ -111,6 +111,7 @@ static void an_win_erase(const an_win *w, HDC dc) {
   GetClientRect(w->window, &r);
   an_look_fill(dc, &r, an_win_back(w));
   an_pane_erase(w, &w->root, dc);
+  an_phone_beside(w, dc);
 }
 
 // Draws again what has other colors than before.
@@ -135,7 +136,7 @@ static void an_pane_repaint(an_win *w, an_pane_node *n, uint64_t *look) {
 }
 
 static void an_win_repaint(an_win *w) {
-  uint64_t look = 0;
+  uint64_t look = w->drawer_open;
   an_pane_repaint(w, &w->root, &look);
   if (look != w->painted) w->painted = look, InvalidateRect(w->window, NULL, TRUE);
 }

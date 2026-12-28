@@ -1,0 +1,35 @@
+fn calculate(a: decimal, sign: string, b: decimal): decimal fails {
+  if sign == "+" { return a + b }
+  if sign == "-" { return a - b }
+  if sign == "*" { return a * b }
+  if sign == "/" {
+    if b == 0 { fail "Cannot divide by zero" }
+    return a / b
+  }
+  fail "I do not know the sign {sign}"
+}
+
+fn answer(line: string): decimal fails {
+  let parts = line.split(" ")
+  if parts.length != 3 { fail "Write it like: 12 * 3" }
+  let a = try decimal.parse(parts[0])
+  let b = try decimal.parse(parts[2])
+  return try calculate(a, parts[1], b)
+}
+
+while true {
+  let line = input("Calculate: ").trim()
+  if line == "" { break }
+  let result = answer(line) catch err {
+    print(err.message)
+    continue
+  }
+  print("= {result}")
+}
+
+test "the four signs" {
+  expect((try answer("2 + 3")) == 5)
+  expect((try answer("2 - 3")) == -1)
+  expect((try answer("2 * 3")) == 6)
+  expect((try answer("3 / 2")) == 1.5)
+}

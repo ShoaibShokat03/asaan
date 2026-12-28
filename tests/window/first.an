@@ -1,0 +1,35 @@
+// The first value of a `state` can read a `let` and a `computed` above it, and a `computed` can read a `let`.
+class Tea {
+  name: string
+  price: int
+}
+
+fn both(): (string, string) { return ("small", "large") }
+
+screen Main() {
+  let factor = 3
+  let teas = [Tea("Kahwa {factor}", 120), Tea("Green", 80 * factor)]
+  let names = teas.map((tea) => tea.name)
+  state chosen = teas[0]
+  state cups = teas.length
+  computed total = cups * chosen.price * factor
+  computed line = "{names[1]}: {total}"
+  state start = line
+  state last = "{total + 1}"
+  let (low, high) = both()
+  state size = high
+
+  title("First")
+  text(start)
+  text("last {last}")
+  text(line)
+  text("size {size} {low}")
+  let days = ["2026-12-28", "2026-12-29"].map((day) => day.slice(8)) // parts of longer texts
+  chart(days, [1, 2], label: "Days")
+  steps(days, at: 0)
+  ring(5, label: "Goal-xyz".slice(0, 4), max: 10)
+  button("More", onClick: () => {
+    cups += 1
+    chosen = teas[1]
+  })
+}

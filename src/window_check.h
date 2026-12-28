@@ -26,6 +26,7 @@ static void keep_in_window(Var *var) {
 }
 
 static void enter_window(Fn *fn) {
+  window_places();
   Class *c = fn->hidden = mem(sizeof *c);
   Type *t = mem(sizeof *t);
   *c = (Class){.name = text_format("window %s", fn->name), .loc = fn->loc, .type = t, .order = 2};

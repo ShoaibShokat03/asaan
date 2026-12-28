@@ -238,6 +238,10 @@ struct Var {
   Var *next;    // with the same place in the table of names
   int place;
   Fn *window;     // its value is in the object of this window
+  Var **needs;    // in a window: the names that its first value reads
+  int need_count, need_cap;
+  bool needed;    // used for a moment by the generator
+  bool is_loose;  // in a window: it is a `var`, or made from one, so only the lines below it know its value
   bool is_answer; // computed price = await getPrice(size)
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
@@ -664,9 +668,10 @@ enum { HEAD_LINK_INPUTS = 7 }; // rel, to, type, language, sizes, title, media. 
 bool is_html_tag(const char *name); // div, p, ... that can be written as div({class: "a"}, p("Hello"))
 bool is_window_part(const char *name);
 void keep_sound(Node *n); // sound.play("done.mp3"): the file goes into the program
-#define WINDOW_PARTS (phone_words ? "A screen can have: column, row, text, heading, button, input, textarea, checkbox, switch, select, list, item, card, stat, icon, tabs, image, avatar, badge, alert, choice, chips, radio, slider, stepper, rating, tags, like, slideTo, progress, ring, counter, chart, spark, heat, steps, qr, bubble, grid, shelf, sheet, accordion, refresh, loading, done, ticker, shimmer, tour and divider." : "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu.")
+#define WINDOW_PARTS (phone_words ? "A screen can have: column, row, text, heading, button, input, textarea, checkbox, switch, select, list, item, card, stat, icon, tabs, image, avatar, badge, alert, choice, chips, radio, slider, stepper, rating, tags, like, slideTo, progress, ring, counter, chart, spark, heat, steps, qr, bubble, grid, shelf, sheet, drawer, accordion, refresh, loading, done, ticker, shimmer, tour and divider." : "A window can have: column, row, text, heading, button, input, textarea, checkbox, select, list, table, tabs, image and menu.")
 extern const char *main_folder;            // with a slash at the end, or empty
 bool file_exists(const char *path); // in main.c
+void window_places(void); // before the parts of a window or screen are checked
 bool is_only_in_windows(const char *name); // list and divider. No website can use them
 int window_key(const char *keys);          // "Ctrl+S" as a number, or 0
 int color_number(const char *text); // "#0a5c4c" as 0x0a5c4c, or -1

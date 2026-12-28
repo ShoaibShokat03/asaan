@@ -1,0 +1,71 @@
+screen Main() {
+  title("All parts")
+  item("Texts and signs", icon: "book", onClick: () => Texts().open())
+  item("Fields", icon: "edit", onClick: () => Fields().open())
+  item("Numbers and charts", icon: "cart", onClick: () => Numbers().open())
+  item("Lists and groups", icon: "menu", onClick: () => Lists().open())
+}
+
+screen Texts() {
+  title("Texts and signs")
+  heading("A heading")
+  text("Normal text. A long one goes on in the next line by itself.")
+  row {
+    icon("star")
+    badge("New", kind: "good")
+    avatar("Sara Khan")
+  }
+  alert("Something to know", kind: "info")
+  alert("Something is wrong", kind: "bad")
+  accordion("Do you deliver?") { text("Yes, in the whole city.") }
+  button("A small message", onClick: () => toast("Saved"))
+}
+
+screen Fields() {
+  state name = ""
+  state news = true
+  state size = "Small"
+  state stars = 4
+  state people = 2
+  state extras: [string] = []
+
+  title("Fields")
+  input(label: "Name", bind: name)
+  switch(label: "Send me news", bind: news)
+  choice(label: "Size", options: ["Small", "Big"], bind: size)
+  chips(label: "With", options: ["Milk", "Sugar", "Lemon"], bind: extras)
+  stepper(label: "People", bind: people, min: 1, max: 12)
+  rating(label: "How was it?", bind: stars)
+  card("What you chose") {
+    text("{name}, {size}, for {people}, {stars} stars")
+    text(if extras.length == 0 { "Nothing extra" } else { extras.join(", ") })
+  }
+}
+
+screen Numbers() {
+  state goal = 6
+  title("Numbers and charts")
+  stat("Sales today", "Rs 12,400", change: 12)
+  ring(float(goal), max: 8, label: "Glasses of water")
+  slider(label: "Glasses", bind: goal, min: 0, max: 8)
+  progress(float(goal), max: 8, label: "The same as a line")
+  chart(["Mo", "Tu", "We", "Th"], [4, 7, 5, 8], label: "Cups")
+}
+
+screen Lists() {
+  state open = false
+  title("Lists and groups")
+  grid(columns: 2) {
+    card("Mint") { text("Rs 95") }
+    card("Black") { text("Rs 80") }
+  }
+  shelf {
+    for name in ["Lahore", "Karachi", "Multan", "Quetta"] { card(name) { text("Shop") } }
+  }
+  item("With a text below", text: "And a sign", icon: "clock")
+  button("From below", onClick: () => open = true)
+  sheet("Hello", bind: open) {
+    text("Tap beside it, and it goes away")
+    button("Ready", kind: "main", onClick: () => open = false)
+  }
+}

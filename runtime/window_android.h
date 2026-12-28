@@ -33,7 +33,7 @@ typedef struct an_pane_node {
   int chosen;
   int tab, count;      // of tabs: the open one, and how many. tab of an accordion: 1 when it is open
   char set;            // of the parts of an_pane_more: what `place` holds
-  bool started;
+  bool started, is_drawer;
   an_head *swiped;     // of a list: onSwipe
 } an_pane_node;
 
@@ -156,7 +156,9 @@ static void an_win_failed(void) {
   const char *file = an_file_at(&line);
   an_str *text = an_take_failure();
   __android_log_print(ANDROID_LOG_ERROR, "asaan", "%.*s, in %s, line %d", (int)text->len, text->data, file, line);
-  an_java_tell_away('M', text->data);
+  char all[1100]; // a text does not end with a 0
+  snprintf(all, sizeof all, "%.*s", (int)text->len, text->data);
+  an_java_tell_away('M', all);
   an_release(text);
 }
 
@@ -494,9 +496,30 @@ static void an_pane_tabs(int site) {
   an_pane_enter(n);
 }
 
+// drawer("My shop", text: "Lahore") { tab("Home") { } }: a menu at the side. Java opens and closes it. The parts between
+// 'x' and its 'E' are those of the open tab, the others are in the menu.
+static void an_pane_drawer(int site, const an_str *title, const an_str *text) {
+  an_pane_node *n = an_pane_next(AN_UI_TABS, site).node;
+  n->count = 0, n->is_drawer = true;
+  AN_NOTE('y', title, n->id);
+  an_note_text(text);
+  an_pane_enter(n);
+}
+
 static bool an_pane_tab(int site, const an_str *title) {
   an_pane_node *all = an_pane_in;
   int at = all->count++;
+  if (all->is_drawer) {
+    an_pane_node *row = an_pane_next(AN_UI_ENTRY, site).node;
+    row->set = 't', row->place = all, row->chosen = at;
+    AN_NOTE('j', title, row->id, at == all->tab);
+    an_note_text(an_icon_taken());
+    if (at != all->tab) return false;
+    an_pane_node *page = an_pane_next(AN_UI_COLUMN, site).node;
+    AN_NOTE('x', NULL, page->id);
+    an_pane_enter(page);
+    return true;
+  }
   AN_NOTE('J', title, all->id, at);
   an_note_text(an_icon_taken());
   if (at != all->tab) return false;
@@ -754,7 +777,8 @@ static void an_pane_tap(an_win *top, const an_tap *t) {
   }
   if (!n || n->disabled) return;
   const an_list *all = (const an_list *)n->items;
-  if (t->what == 'T' && (n->kind == AN_UI_BUTTON || n->kind == AN_UI_ENTRY) && n->event) an_pane_press(n);
+  if (t->what == 'T' && n->kind == AN_UI_ENTRY && n->set == 't') ((an_pane_node *)n->place)->tab = n->chosen;
+  else if (t->what == 'T' && (n->kind == AN_UI_BUTTON || n->kind == AN_UI_ENTRY) && n->event) an_pane_press(n);
   else if (t->what == 'T' && n->kind == AN_UI_MORE && n->event) an_pane_press(n);
   else if (t->what == 'T' && n->kind == AN_UI_OPENS) n->tab = !n->tab;
   else if (t->what == 'V' && n->set && (n->kind == AN_UI_MORE || n->kind == AN_UI_SHEET)) {
@@ -987,7 +1011,9 @@ static void an_device_buzz(void) { an_news_add('G', "buzz", NULL, 0); }
 static bool an_device_place(double *latitude, double *longitude, int64_t *within) {
   an_str *text = an_device_ask("\x1f" "4");
   int meters = 0;
-  bool found = text && sscanf(text->data, "%lf %lf %d", latitude, longitude, &meters) == 3;
+  char all[100] = ""; // a text does not end with a 0
+  if (text) snprintf(all, sizeof all, "%.*s", (int)text->len, text->data);
+  bool found = text && sscanf(all, "%lf %lf %d", latitude, longitude, &meters) == 3;
   if (text) an_release(text);
   *within = meters;
   return found;

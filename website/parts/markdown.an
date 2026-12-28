@@ -282,13 +282,16 @@ fn codeBox(info: string, code: string, runs: bool): html {
   return html"<figure class='box code'>{name}{if runs && tryIsOn() { html"<a class='test' href='/try'>Try it</a>" } else { html"" }}<button class='copy' type='button'>Copy</button><pre>{colours(code)}</pre></figure>"
 }
 
+// The page about phone apps was cut into ten. Old links to its parts now come to the table that shows the way.
+const movedParts = ["the-parts", "icon-first-picture-and-color", "tabs-at-the-bottom", "groups-suggestions-and-a-tour", "choose-rate-and-write", "numbers-charts-and-messages", "places-for-parts", "loading-and-movement", "notifications-and-reminders", "camera-photos-and-sound", "copy-share-print-place-and-unlock", "sensors", "more-than-one-screen", "data-on-the-phone", "a-website-and-an-app-in-one-file", "ask-your-server", "with-a-login", "on-a-real-phone", "in-the-play-store"]
+
 fn headingOf(level: int, title: string, from: string): html {
   let id = anchorOf(plain(title))
   let inside = words(title, from: from)
   let mark = html"<a class='anchor' href='#{id}' aria-label='Link to this part'>#</a>"
   return match level {
     1 => html"<h1 id='{id}'>{inside}</h1>"
-    2 => html"<h2 id='{id}'>{inside}{mark}</h2>"
+    2 => html"<h2 id='{id}'>{if from == "docs/guide/phone-apps.md" && title.startsWith("I want to") { movedParts.map((old) => html"<span id='{old}'></span>") } else { [] }}{inside}{mark}</h2>"
     3 => html"<h3 id='{id}'>{inside}{mark}</h3>"
     else => html"<h4 id='{id}'>{inside}{mark}</h4>"
   }

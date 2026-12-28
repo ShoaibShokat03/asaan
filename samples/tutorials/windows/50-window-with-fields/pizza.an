@@ -1,0 +1,30 @@
+const prices = { "Small": 600, "Middle": 900, "Large": 1300 }
+
+window Main() {
+  state name = ""
+  state size = "Small"
+  state cheese = false
+  state count = 1
+  computed total = ((prices[size] ?? 0) + (if cheese { 150 } else { 0 })) * count
+
+  async fn order() {
+    if !(await confirm("Order {count} for Rs {total}?")) { return }
+    await message("Thank you, {name}! Your pizza is in the oven.")
+    name = ""
+    count = 1
+  }
+
+  title("Pizza")
+  size(420, 380)
+  heading("Order a pizza")
+  input(label: "Your name", bind: name)
+  select(label: "Size", options: prices.keys(), bind: size)
+  checkbox(label: "With more cheese, Rs 150", bind: cheese)
+  row {
+    button("Less", disabled: count <= 1, onClick: () => count -= 1)
+    button("More", disabled: count >= 10, onClick: () => count += 1)
+    text("{count} pizzas")
+  }
+  heading("Rs {total}", level: 2)
+  button("Order", kind: "main", disabled: name.trim() == "", onClick: order)
+}

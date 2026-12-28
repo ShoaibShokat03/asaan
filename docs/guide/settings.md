@@ -59,7 +59,7 @@ app.start(
 page "/" () allow public { heading("Home") }
 ```
 
-A [Windows app](windows-apps.md#your-own-icon-name-and-version) has only `app.name`, `app.version`, `app.icon` and `app.maker`. A [phone app](phone-apps.md#ask-your-server) has also `app.color`, `app.id` and `app.server`.
+A [Windows app](windows-apps.md#your-own-icon-name-and-version) has only `app.name`, `app.version`, `app.icon` and `app.maker`. A [phone app](phone-backend.md#ask-your-server) has also `app.color`, `app.id` and `app.server`.
 
 You do not need `app.start()`. The website starts by itself. It is only the place for the settings. One setting can also stand alone: `app.port(3000)` is the same as
 `app.start(port: 3000)`.

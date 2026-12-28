@@ -63,10 +63,11 @@ typedef struct an_pane_node {
   void *place;             // an_str * or bool: the state that it shows and changes
   // only on a phone
   bool is_switch, is_entry, is_card, danger, at_bottom; // at_bottom: tabs of the whole screen
+  bool is_drawer, is_page, picked; // a drawer, the parts of its open tab, and the row of that tab
   bool ghost, works, typed; // ghost: in shimmer { }, only its shape is seen. works: the function of a button waits. typed: a person wrote in it
   int mood;                // of a text in stat(): 1 quiet, 2 good, 3 bad
   int icon, icons[8];      // the number of the icon and 1. 0: none. icons: of tabs
-  char set;                // of a button of slider(...) and others: what it changes, see an_more_put. o: opens or closes its column
+  char set;                // of a button of slider(...) and others: what it changes, see an_more_put. o: opens or closes its column. t: opens a tab of a drawer
   int64_t set_number;
   an_str *set_text;
   bool started;
@@ -93,6 +94,9 @@ typedef struct an_win {
   int want_dark;                         // darkMode(...): 1 or 0. -1: as Windows
   bool dark;
   an_pane_node *tabs;                    // at the bottom of a phone, and if there is space for them now
+  an_pane_node *drawer;                  // the menu at the side of a phone
+  bool drawer_open, drawer_seen;         // seen: as it was shown last
+  int drawer_scroll;                     // of the screen, while the menu is open
   bool bar, large;                       // large: the title is also above the parts
   uint64_t painted;                      // the places and colors behind the parts
   bool waits;                            // for the Login screen, see an_win_sign_in
@@ -106,6 +110,10 @@ static bool an_phone_key(an_win *w, int key);
 static void an_phone_resize(an_win *w);
 static void an_phone_draw_bar(an_win *w);
 static void an_popups_forget(const an_win *w);
+static void an_phone_drawer(an_win *w, bool open);
+static bool an_phone_in_drawer(const an_pane_node *n);
+static void an_phone_beside(const an_win *w, HDC dc);
+static int an_phone_drawer_wide(const an_win *w, int all);
 static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw);
 
 static struct {
@@ -724,9 +732,35 @@ static void an_pane_tabs(int site) {
   an_pane_enter(n);
 }
 
+// drawer("My shop", text: "Lahore") { tab("Home") { } }: a menu at the side. Its parts are the rows of the menu, and the
+// open tab has the parts of the screen.
+static void an_pane_drawer(int site, const an_str *title, const an_str *text) {
+  an_pane_node *n = an_pane_next(AN_UI_TABS, site);
+  n->is_drawer = true, n->count = 0;
+  an_pane->drawer = n;
+  an_pane_enter(n);
+  an_pane_text(site, title, 2, 0);
+  if (text) an_pane_text(site, text, 7, 0);
+}
+
 static bool an_pane_tab(int site, const an_str *title) {
   an_pane_node *all = an_pane_in;
   int at = all->count++;
+  if (all->is_drawer) {
+    an_pane_node *row = an_pane_next(AN_UI_BUTTON, site);
+    row->is_entry = true, row->set = 't', row->set_number = at;
+    an_pane_set(&row->hint, an_wide(NULL));
+    bool other = an_pane_set(&row->text, an_pane_plain(title)), picked = at == all->tab;
+    if (!row->control) row->control = an_pane_control(row, L"BUTTON", row->text, BS_PUSHBUTTON | WS_TABSTOP, 0);
+    else if (other) SetWindowTextW(row->control, row->text);
+    if (row->picked != picked) row->picked = picked, InvalidateRect(row->control, NULL, TRUE);
+    an_pane_icon_set(row, an_icon_taken());
+    if (!picked) return false;
+    an_pane_node *page = an_pane_next(AN_UI_COLUMN, site);
+    page->gap = 3, page->is_page = true;
+    an_pane_enter(page);
+    return true;
+  }
   if (at == all->option_count) {
     all->options = realloc(all->options, ((size_t)at + 1) * sizeof *all->options);
     if (!all->options) an_no_memory();
@@ -1348,7 +1382,9 @@ static int an_pane_layout(an_pane_space *s, an_pane_node *n, int x, int y, int w
     n->label_at = (RECT){x, y, x + w, y + size};
     y += size + an_px(s->w, 4);
   }
-  if (n->kind == AN_UI_TABS && n->at_bottom) h = n->first ? an_pane_layout(s, n->first, x, y, w) : 0;
+  if (n->is_drawer) { // here is only the open tab. For the menu itself see an_phone_menu
+    for (an_pane_node *c = n->first; c; c = c->next) if (c->is_page) h = an_pane_layout(s, c, x, y, w);
+  } else if (n->kind == AN_UI_TABS && n->at_bottom) h = n->first ? an_pane_layout(s, n->first, x, y, w) : 0;
   else if (n->kind == AN_UI_TABS) {
     h = an_px(s->w, AN_PANE_STRIP);
     if (n->first) h += an_px(s->w, 12) + an_pane_layout(s, n->first, x, y + h + an_px(s->w, 12), w);
@@ -1454,6 +1490,8 @@ static void an_pane_fit(an_pane_space *s, an_pane_node *n) {
   for (an_pane_node *c = n->first; c; c = c->next) an_pane_fit(s, c);
 }
 
+#include "window_drawer.h"
+
 static void an_win_layout(an_win *w) {
   if (!w->window || w->showing || IsIconic(w->window)) return;
   w->showing = true; // the scroll bar changes the size, which comes here again
@@ -1464,15 +1502,15 @@ static void an_win_layout(an_win *w) {
   an_pane_natural(&s, &w->root);
   GetClientRect(w->window, &r);
   int full = r.right + (GetWindowLongPtrW(w->window, GWL_STYLE) & WS_VSCROLL ? GetSystemMetrics(SM_CXVSCROLL) : 0);
-  w->content = an_pane_layout(&s, &w->root, 0, 0, full);
-  if (tall && w->content < r.bottom) {
+  w->content = an_win_lay(&s, full);
+  if (tall && w->content < r.bottom && !w->drawer_open) {
     an_pane_spread(w, &w->root, r.bottom - w->content);
-    w->content = an_pane_layout(&s, &w->root, 0, 0, full);
+    w->content = an_win_lay(&s, full);
   }
   ShowScrollBar(w->window, SB_VERT, w->content > r.bottom);
   if (w->content > r.bottom) {
     GetClientRect(w->window, &r);
-    w->content = an_pane_layout(&s, &w->root, 0, 0, r.right);
+    w->content = an_win_lay(&s, r.right);
     SCROLLINFO bar = {sizeof bar, SIF_PAGE | SIF_RANGE, 0, w->content - 1, (UINT)r.bottom, 0, 0};
     SetScrollInfo(w->window, SB_VERT, &bar, TRUE);
   }
@@ -1480,6 +1518,7 @@ static void an_win_layout(an_win *w) {
   if (w->scroll > most) w->scroll = most;
   SetScrollPos(w->window, SB_VERT, w->scroll, TRUE);
   an_pane_put_all(w, &w->root, HWND_TOP, r.right);
+  an_phone_hide(w);
   an_pane_fit(&s, &w->root);
   an_wins.use(s.dc, old);
   ReleaseDC(w->window, s.dc);
@@ -1531,9 +1570,12 @@ static void an_pane_used(an_win *w, HWND control, int what) {
   an_owner *owner = an_owner_use(&an_wins.main->root->memory);
   if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && n->event) { if (an_wins.phone) an_pane_press(n), an_wins.dirty = true; else an_win_start(NULL, n->event, NULL, false); }
   if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && n->set) {
-    if (n->set == 'o') n->parent->tab = !n->parent->tab; else an_more_put(n->set, n->place, n->set_number, n->set_text);
+    if (n->set == 'o') n->parent->tab = !n->parent->tab;
+    else if (n->set == 't') w->drawer_scroll = n->parent->tab == n->set_number ? w->drawer_scroll : 0, n->parent->tab = (int)n->set_number;
+    else an_more_put(n->set, n->place, n->set_number, n->set_text);
     an_wins.dirty = true;
   }
+  if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && (n->event || n->set == 't') && w->drawer_open && an_phone_in_drawer(n)) an_phone_drawer(w, false);
   if (n->kind == AN_UI_CHECKBOX && what == BN_CLICKED) *(bool *)n->place = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED, an_wins.dirty = true;
   an_str *text = NULL;
   if (n->kind == AN_UI_INPUT && what == EN_CHANGE) n->typed = true;
@@ -1771,12 +1813,13 @@ static void an_win_show(an_win *w) {
   w->showing = true;
   an_pane = w;
   w->root.gap = 3, w->root.padding = 4, w->root.back = w->root.ink = AN_NO_COLOR, w->want_dark = -1;
-  w->tabs = NULL, w->large = false;
+  w->tabs = w->drawer = NULL, w->large = false;
   an_popups_forget(w);
   an_pane_enter(&w->root);
   w->show(w->state);
   an_pane_leave();
   an_pane = NULL;
+  if (!w->drawer && w->drawer_open) an_phone_drawer(w, false); // it is gone
   if (an_wins.phone && (w->tabs != NULL) != w->bar) w->bar = w->tabs != NULL, an_phone_resize(w);
   an_win_menu(w);
   an_win_dress(w);

@@ -1,0 +1,36 @@
+class Note {
+  id: int
+  text: string
+}
+
+table notes of Note on phone { id: auto }
+
+class Book {
+  var notes: [Note]
+
+  async fn read() fails { this.notes = try await db.all<Note>() }
+}
+
+screen Main() {
+  state word = ""
+  state book = Book(try await db.all<Note>())
+
+  title("My notes")
+  input(label: "New note", bind: word)
+  button("Save", kind: "main", disabled: word == "", onClick: async () => {
+    try await db.insert<Note>(text: word)
+    word = ""
+    try await book.read()
+  })
+  list(book.notes, row: (n) => n.text, label: "All notes", onOpen: (n) => Show(n, book).open())
+}
+
+screen Show(note: Note, book: Book) {
+  title("Note {note.id}")
+  heading(note.text)
+  button("Delete", onClick: async () => {
+    try await db.delete<Note>(note.id)
+    try await book.read()
+    close()
+  })
+}

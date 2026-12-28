@@ -140,8 +140,8 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 | compare with PHP or JavaScript | [words side by side](docs/guide/words.md) |
 | compare with HTML, CSS and JavaScript | [HTML](docs/guide/from-html.md), [CSS](docs/guide/from-css.md), [JavaScript](docs/guide/from-javascript.md) |
 | make a website with accounts | [the tutorial about logins](docs/tutorials/9-logins.md) |
-| make an app for Windows | [your first Windows app](docs/tutorials/16-windows-app.md) |
-| make an app for Android phones | [your first phone screens](docs/tutorials/18-phone-screens.md) |
+| make an app for Windows | [a window with fields and buttons](docs/tutorials/50-window-with-fields.md) |
+| make an app for Android phones | [your first phone screens](docs/tutorials/18-phone-screens.md), and twelve more tutorials after it |
 | get help while you write | [Asaan in your editor](docs/guide/editor.md) |
 | understand an error message | [error messages](docs/guide/mistakes.md) |
 | know all commands | [commands](docs/guide/commands.md) |

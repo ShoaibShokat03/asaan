@@ -2,6 +2,8 @@
 // can be tried: a slider has the buttons - and +, a chart is a line of text. Part of window.h.
 
 static an_str *an_more_text(const char *format, ...) __attribute__((format(printf, 1, 2)));
+// For "%.*s": a text does not end with a 0, because it can be a part of another one.
+#define AN_FIRST(s, most) (int)((s)->len < (most) ? (s)->len : (most)), (s)->data
 static an_str *an_more_text(const char *format, ...) { // to release
   char text[500];
   va_list all;
@@ -38,7 +40,7 @@ static an_str *an_more_words(const an_list *all, const char *between) { // to re
 static void an_more_numbers(int site, const an_more *m) {
   const double *all = (const double *)m->numbers->data;
   for (int64_t i = 0; i < m->numbers->len && i < 12; i++) {
-    if (m->texts && i < m->texts->len) an_more_say(site, an_more_text("%.200s: %.10g", ((an_str **)m->texts->data)[i]->data, all[i]), 0);
+    if (m->texts && i < m->texts->len) an_more_say(site, an_more_text("%.*s: %.10g", AN_FIRST(((an_str **)m->texts->data)[i], 200), all[i]), 0);
   }
   if (m->texts) return;
   char line[400] = "";
@@ -100,18 +102,18 @@ static void an_pane_more(int site, const an_more *m) {
     an_str *text = IS("refresh") ? an_from_c("Load again") : an_keep((an_str *)m->text), *kind = an_from_c(IS("refresh") ? "plain" : "main");
     an_pane_button(site, text, kind, m->disabled, m->event, 0, 0, NULL);
     an_release(text), an_release(kind);
-  } else if (IS("ring") || IS("progress")) an_more_say(site, an_more_text("%.300s: %.0f%%", label ? label->data : "", m->max > 0 ? 100 * m->value / m->max : 0), 0);
+  } else if (IS("ring") || IS("progress")) an_more_say(site, an_more_text("%.*s: %.0f%%", label ? (int)(label->len < 300 ? label->len : 300) : 0, label ? label->data : "", m->max > 0 ? 100 * m->value / m->max : 0), 0);
   else if (IS("counter")) {
     if (label) an_pane_text(site, label, 7, 0);
     an_more_say(site, an_more_text("%.0f", m->value), 1);
-  } else if (IS("done")) an_more_say(site, an_more_text("\u2713 %.400s", m->text->data), 2);
+  } else if (IS("done")) an_more_say(site, an_more_text("\u2713 %.*s", AN_FIRST(m->text, 400)), 2);
   else if (IS("spark") || IS("heat") || IS("chart")) {
     if (label) an_pane_text(site, label, 7, 0);
     an_more_numbers(site, m);
   } else if (IS("avatars")) an_more_say(site, an_more_words(m->texts, ", "), 0);
   else if (IS("steps")) {
     int64_t at = (int64_t)m->value;
-    for (int64_t i = 0; i < m->texts->len; i++) an_more_say(site, an_more_text("%s %.400s", i < at ? "\u2713" : i == at ? "\u2022" : "  ", ((an_str **)m->texts->data)[i]->data), i > at ? 7 : 0);
+    for (int64_t i = 0; i < m->texts->len; i++) an_more_say(site, an_more_text("%s %.*s", i < at ? "\u2713" : i == at ? "\u2022" : "  ", AN_FIRST(((an_str **)m->texts->data)[i], 400)), i > at ? 7 : 0);
   } else if (IS("avatar")) {
     an_str *icon = an_from_c("user");
     an_pane_entry(site, m->text, NULL, icon, m->image, NULL);

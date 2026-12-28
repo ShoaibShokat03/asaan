@@ -1,0 +1,46 @@
+class Message {
+  id: int
+  name: string
+  email: string
+  text: string
+  at: time
+}
+
+table messages of Message {
+  id: auto
+  name: max 60
+  email: max 255
+  text: max 2000
+  at: now
+}
+
+job tellOwner(id: int) retry 3 {
+  let message = try await db.one<Message>(id)
+  if message == null { return }
+  let to = env("OWNER") ?? "owner@example.com"
+  try await email.send(to: to, subject: "A message from {message.name}", text: "{message.text}\n\nAnswer to: {message.email}")
+}
+
+page "/" () allow public {
+  menu("Noor Bakery") { darkMode() }
+  section("Write to us", text: "We answer on the same day.") {
+    form(to: "/send") {
+      input(label: "Your name", name: "name", required: true)
+      input(label: "Your email", name: "email", type: "email", required: true)
+      textarea(label: "Your message", name: "text", rows: 5)
+      button("Send")
+    }
+  }
+}
+
+api POST "/send" (name: string min 2 max 60, email: string email, text: string min 10 max 2000) fails allow public limit 5 per minute {
+  if text.contains("http") { fail PublicError("Please write without links", field: "text") }
+  let message = try await db.insert<Message>(name: name, email: email, text: text)
+  tellOwner.add(message.id)
+  goTo("/thanks", flash: "Your message is on its way")
+}
+
+page "/thanks" () allow public {
+  heading("Thank you!")
+  link("Back", to: "/")
+}

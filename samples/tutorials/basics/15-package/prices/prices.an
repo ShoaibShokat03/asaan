@@ -1,0 +1,30 @@
+// Prices in rupees, with tax.
+
+export class Item {
+  name: string
+  price: decimal
+  count: int = 1
+
+  fn total(): decimal { return this.price * decimal(this.count) }
+}
+
+// Adds as many prices as you give: total(10, 20, 30)
+export fn total(...prices: decimal): decimal { return prices.sum() }
+
+// 1200.5 gives "Rs 1,200.50"
+export fn decimal.rupees(): string { return "Rs {this.format(2)}" }
+
+// Only for this file, because there is no `export`.
+fn rate(): decimal { return 0.18 }
+
+export fn withTax(price: decimal): decimal { return math.round(price * (1 + rate()), 2) }
+
+test "a total of many prices" {
+  expect(total(10, 20.5) == 30.5)
+  expect(total() == 0)
+}
+
+test "tax" {
+  expect(withTax(100) == 118)
+  expect(withTax(100).rupees() == "Rs 118.00")
+}

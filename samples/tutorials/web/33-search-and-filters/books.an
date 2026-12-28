@@ -1,0 +1,48 @@
+class Book {
+  id: int
+  title: string
+  writer: string
+  kind: string
+  price: int
+}
+
+table books of Book {
+  id: auto
+  title: max 120
+  writer: max 80
+  kind: index, max 30
+}
+
+const kinds = ["Story", "Science", "Cooking"]
+const orders = { "New": "-id", "Cheap": "price", "Name": "title" }
+
+// Makes 60 books when the table is empty, so that there is something to find.
+async fn fill() fails {
+  if (try await db.count<Book>()) > 0 { return }
+  let names = ["Rain in Lahore", "The small cook", "Stars for beginners", "A house of tea", "Why birds sing"]
+  let writers = ["Sara Khan", "Ali Raza", "Hina Aslam"]
+  let all = ["Story", "Cooking", "Science"]
+  for i in 0..59 {
+    try await db.insert<Book>(title: "{names[i % 5]} {div(i, 5) + 1}", writer: writers[i % 3], kind: all[i % 3], price: 300 + i % 7 * 150)
+  }
+}
+
+page "/" (word: string = "", kind: [string] = [], order: string = "New", page: int = 1) allow public {
+  try await fill()
+  heading("Books")
+  raw(html"""
+    <form method="get" action="/">
+      <label>Title or writer <input name="word" type="search" value="{word}"></label>
+      <p>{kinds.map((one) => html"<label><input type='checkbox' name='kind' value='{one}' checked={kind.contains(one)}> {one}</label> ")}</p>
+      <label>Order <select name="order">{orders.keys().map((one) => html"<option selected={one == order}>{one}</option>")}</select></label>
+      <button>Search</button>
+    </form>
+    """)
+  let sort = orders[order] ?? "-id"
+  let count = try await db.count<Book>(search: word, in: ["title", "writer"], filter: { kind: kind })
+  let books = try await db.all<Book>(search: word, in: ["title", "writer"], filter: { kind: kind }, sort: sort, sortable: ["id", "price", "title"], page: page, size: 10)
+  text(if count == 1 { "1 book" } else { "{count} books" })
+  if books.length == 0 { text("Nothing found. Try another word.") }
+  table(["Title", "Writer", "Kind", "Price"], books.map((book) => [book.title, book.writer, book.kind, "Rs {book.price}"]))
+  pager(page: page, size: 10, count: count)
+}

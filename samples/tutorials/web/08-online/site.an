@@ -1,0 +1,8 @@
+page "/" () allow public {
+  heading(env("SITE_NAME") ?? "My site")
+  text("This site runs from one file.")
+}
+
+test "calculating still works" {
+  expect(1 + 1 == 2)
+}

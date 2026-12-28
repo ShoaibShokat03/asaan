@@ -1,0 +1,2 @@
+// expect: A `drawer` cannot be inside `card`
+screen Main() { card("A") { drawer("B") { tab("C") { } } } }

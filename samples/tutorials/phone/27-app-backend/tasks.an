@@ -1,0 +1,144 @@
+app.name("Tasks")
+app.server("https://myserver.com")
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+
+class Task {
+  id: int
+  userId: int
+  text: string
+  done: bool
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+table tasks of Task {
+  id: auto
+  userId: owner
+  text: max 200
+}
+
+// ---------- Accounts ----------
+
+server fn signUp(email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  if !clean.contains("@") { fail PublicError("Write your email") }
+  let hash = try await auth.hash(password)
+  let old = try await db.one<User>((user) => user.email == clean)
+  if old != null { fail PublicError("This email already has an account") }
+  let user = try await db.insert<User>(email: clean, passwordHash: hash)
+  try await auth.signIn(user)
+}
+
+server fn signIn(email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>((user) => user.email == clean)
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user)
+}
+
+server fn signOut() fails allow user { try await auth.signOut() }
+
+// ---------- Tasks: everybody has only their own ----------
+
+server fn getTasks(before: int? = null): [Task] fails allow user {
+  let last = before ?? 1000000000
+  return try await db.all<Task>((task) => task.userId == user.id && task.id < last, sort: "-id", take: 20)
+}
+
+server fn addTask(text: string) fails allow user {
+  let clean = text.trim()
+  if clean == "" { fail PublicError("Write something first") }
+  if clean.length > 200 { fail PublicError("This is too long") }
+  try await db.insert<Task>(userId: user.id, text: clean, done: false)
+}
+
+server fn setDone(id: int, done: bool) fails allow user {
+  let changed = try await db.update<Task>((task) => task.id == id && task.userId == user.id, done: done)
+  if changed == 0 { fail PublicError("This task is gone") }
+}
+
+server fn deleteTask(id: int) fails allow user {
+  try await db.delete<Task>((task) => task.id == id && task.userId == user.id)
+}
+
+// ---------- For other programs ----------
+
+api POST "/api/token" (email: string, password: string): string fails allow public {
+  return try await auth.token(email.trim().lower(), password, days: 30)
+}
+
+api GET "/api/tasks" (): [Task] fails allow token {
+  return try await db.all<Task>((task) => task.userId == user.id, sort: "-id", take: 50)
+}
+
+page "/" () allow public {
+  title("Tasks")
+  heading("Tasks")
+  text("Get the app to use it.")
+}
+
+// ---------- The app ----------
+
+screen Main() {
+  load first = try await getTasks()
+  state tasks = first
+  state word = ""
+  state more = first.length == 20
+
+  title("My tasks")
+  refresh(async () => {
+    tasks = try await getTasks()
+    more = tasks.length == 20
+  })
+  input(label: "New task", bind: word)
+  button("Add", kind: "main", icon: "plus", disabled: word.trim() == "", onClick: async () => {
+    try await addTask(word)
+    word = ""
+    tasks = try await getTasks()
+  })
+  for task in tasks {
+    item(task.text, text: if task.done { "Done. Tap to open it again" } else { "Tap when it is done" }, icon: if task.done { "check" } else { "clock" }, onClick: async () => {
+      try await setDone(task.id, !task.done)
+      tasks = try await getTasks()
+    })
+  }
+  if more {
+    button("Show more", onClick: async () => {
+      let next = try await getTasks(tasks[tasks.length - 1].id)
+      more = next.length == 20
+      tasks = [...tasks, ...next]
+    })
+  }
+  button("Delete what is done", icon: "trash", onClick: async () => {
+    for task in tasks { if task.done { try await deleteTask(task.id) } }
+    tasks = try await getTasks()
+  })
+  button("Sign out", onClick: async () => {
+    try await signOut()
+    Main().open()
+    close()
+  })
+}
+
+screen Login() {
+  state email = ""
+  state password = ""
+  state fresh = false
+
+  title(if fresh { "New account" } else { "Sign in" })
+  input(label: "Email", type: "email", bind: email)
+  input(label: "Password", type: "password", bind: password)
+  button(if fresh { "Make my account" } else { "Sign in" }, kind: "main", onClick: async () => {
+    if fresh { try await signUp(email, password) } else { try await signIn(email, password) }
+    close()
+  })
+  switch(label: "I am new here", bind: fresh)
+}

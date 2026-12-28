@@ -122,6 +122,6 @@ All files of one form together can be 50 at most.
 
 ## Good to know
 
-- `only ".jpg"` looks at the file name. It does not prove that the file is really a picture.
+- `only ".jpg"` also looks into the file: a text with the name `photo.jpg` is refused. It does not look for bad pictures.
 - Set a [`limit`](server.md#not-too-many-requests-limit), so that nobody fills your disk.
 - To make a picture smaller, or to cut it, see [Making pictures smaller](images.md).

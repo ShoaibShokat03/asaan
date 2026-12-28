@@ -100,6 +100,7 @@ const ScreenPart screen_parts[] = {
   {"refresh", "refresh(reload)", 0, 1, NULL, {{"onClick", PART_EVENT, true, NULL, NULL}}},
   {"sensor", "sensor(\"steps\", bind: steps)", 0, 1, NULL, {{"kind", PART_CHOICE, true, NULL, "steps;shake;light;near;tilt;turn;compass;"}, BIND}},
   {"shelf", "shelf { card(\"Tea\") { } }", 2, 0, NULL, {{0}}},
+  {"drawer", "drawer(\"My shop\") { tab(\"Home\") { } }", 2, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text")}},
   {"sheet", "sheet(\"Filter\", bind: open) { }", 2, 1, NULL, {TEXT("title"), BIND}},
   {0},
 };
@@ -112,7 +113,7 @@ bool is_html_tag(const char *name) {
   return false;
 }
 
-bool is_only_in_windows(const char *name) { return strstr(" list divider item stat shimmer tour slider stepper rating choice chips tags like slideTo ring counter done ticker spark heat qr avatars bubble steps refresh sensor shelf sheet ", text_format(" %s ", name)); }
+bool is_only_in_windows(const char *name) { return strstr(" list divider item stat shimmer tour slider stepper rating choice chips tags like slideTo ring counter done ticker spark heat qr avatars bubble steps refresh sensor shelf sheet drawer ", text_format(" %s ", name)); }
 
 int find_screen_part(const char *name) {
   for (int i = 0; i < PART_COUNT; i++)
@@ -551,7 +552,7 @@ static void check_place(const Node *n, const ScreenPart *part) {
   const char *parent = around_count ? around[around_count - 1]->name : "", *usage = text_format("Use it like: %s", part->usage);
   if (part->block == 2 && !n->b) error_at(n->loc, usage, "`%s` needs { } with what is inside", part->name);
   if (!part->block && n->b) error_at(n->b->loc, usage, "`%s` cannot have { } after it", part->name);
-  if (part->inside && strcmp(parent, part->inside) && !(program->is_phone && !strcmp(part->name, "divider"))) error_at(n->loc, text_format("Use it like: %s", screen_parts[find_screen_part(part->inside)].usage), "`%s` can only be used directly inside `%s`", part->name, part->inside);
+  if (part->inside && strcmp(parent, part->inside) && !(program->is_phone && (!strcmp(part->name, "divider") || (!strcmp(part->name, "tab") && !strcmp(parent, "drawer"))))) error_at(n->loc, text_format("Use it like: %s", screen_parts[find_screen_part(part->inside)].usage), "`%s` can only be used directly inside `%s`", part->name, part->inside);
   if (!strcmp(parent, "tabs") && strcmp(part->name, "tab")) error_at(n->loc, "Put it inside a tab, like: tab(\"First\") { }", "Only `tab` can be used directly inside `tabs`");
   if (!strcmp(part->name, "form") && screen_part_inside("form")) error_at(n->loc, "Close the first form before this one.", "A `form` cannot be inside another `form`");
 }

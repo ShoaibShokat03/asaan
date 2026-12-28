@@ -7,8 +7,8 @@ One setup gives you the language, the web server, the database, the design and t
 ### New in this version
 
 - [Phone apps](phone-apps.md): write a `screen`, and see it in a phone on your computer. It has real buttons, lists, charts, tabs and more than 40 other parts.
-- [`asaan build apk`](phone-apps.md#on-a-real-phone) makes an app for Android phones. `asaan install android` gets the tools with one command. [`asaan build aab`](phone-apps.md#in-the-play-store) makes the file for the Play Store.
-- Phone apps can use [data on the phone](phone-apps.md#data-on-the-phone), [your server with a login](phone-apps.md#ask-your-server), [the camera and sound](phone-apps.md#camera-photos-and-sound), [reminders](phone-apps.md#notifications-and-reminders) and [sensors](phone-apps.md#sensors).
+- [`asaan build apk`](phone-store.md#on-a-real-phone) makes an app for Android phones. `asaan install android` gets the tools with one command. [`asaan build aab`](phone-store.md#in-the-play-store) makes the file for the Play Store.
+- Phone apps can use [data on the phone](phone-saving.md#data-on-the-phone), [your server with a login](phone-backend.md#ask-your-server), [the camera and sound](phone-camera.md), [reminders](phone-reminders.md) and [sensors](phone-sensors.md#sensors).
 - [`static page`](pages.md#a-page-that-is-made-once-static-page): a page that is made once, and again when its data changes.
 - [Time and dates](time.md) are easier to read and write: `time.today`, `start.year`, and `app.zone` for your country.
 - Shorter commands: `asaan build windows`, `asaan build setup` and `asaan build apk`. Without a file they take `main.an`.
@@ -50,7 +50,9 @@ One setup gives you the language, the web server, the database, the design and t
 ### Phone apps
 
 - [Screens](phone-apps.md) for Android phones, with the same code for the phone on your computer.
-- A website, its server and the app [in one file](phone-apps.md#a-website-and-an-app-in-one-file).
+- [A menu at the side](phone-screens.md#a-menu-at-the-side) with `drawer`, for apps with many places. It comes with the next version.
+- New [tutorials](../tutorials/README.md) for websites, Windows apps and phone apps. The ones for phones go from the first screen to a complete business. The guide has ten pages about [phone apps](phone-apps.md).
+- A website, its server and the app [in one file](phone-backend.md#a-website-and-an-app-in-one-file).
 
 ### Tools
 

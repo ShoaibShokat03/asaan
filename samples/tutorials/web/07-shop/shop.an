@@ -1,0 +1,13 @@
+import { Product, products, fillShop } from "./parts/data.an"
+import { menu, money } from "./parts/look.an"
+import { orderForm } from "./parts/orders.an"
+
+page "/" () allow public {
+  try await fillShop()
+  raw(menu())
+  heading("Our shop")
+  let all = try await db.all<Product>(sort: "name")
+  for product in all {
+    raw(html"<h2>{product.name}</h2><p>{money(product.price)}</p>{orderForm(product)}")
+  }
+}

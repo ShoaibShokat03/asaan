@@ -296,6 +296,17 @@ static bool step(const char *word, char *rest) {
     if (sscanf(rest, "%d/%d", &n, &of) != 2 || !GetWindowRect(window, &r)) return false;
     PostMessageW(window, WM_NCLBUTTONDOWN, 19 /* HTOBJECT */, MAKELPARAM(r.left + (r.right - r.left) * (2 * n - 1) / (2 * of), r.bottom - 35));
     ok = true;
+  } else if (!strcmp(word, "burger")) { // the sign at the left of the title of a phone: its menu, or the way back
+    RECT r, in;
+    POINT at = {0, 0};
+    GetWindowRect(window, &r), GetClientRect(window, &in), ClientToScreen(window, &at);
+    PostMessageW(window, WM_NCLBUTTONDOWN, 19 /* HTOBJECT */, MAKELPARAM(at.x + (*rest == 'r' ? in.right - 20 : 20), at.y - 20)); // burger right: in Urdu
+    ok = true;
+  } else if (!strcmp(word, "beside")) { // beside the open menu
+    RECT in;
+    GetClientRect(window, &in);
+    PostMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(*rest == 'l' ? 10 : in.right - 10, 200));
+    ok = true;
   } else if (!strcmp(word, "clickAt")) PostMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(20, atoi(rest))), ok = true; // a click on a small window of a phone, this far from its top
   else if (!strcmp(word, "press")) ok = press(rest);
   else if (!strcmp(word, "file")) { // writes the name into the window for a file, and clicks its main button

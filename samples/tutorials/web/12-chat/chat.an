@@ -1,0 +1,93 @@
+class User {
+  id: int
+  name: string
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  name: max 50
+  email: unique, max 255
+}
+
+class Line {
+  id: int
+  text: string
+}
+table lines of Line {
+  id: auto
+  text: max 600
+}
+
+// ---------- Accounts ----------
+
+page "/login" () allow public {
+  heading("Sign in")
+  form(to: "/login") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    button("Sign in")
+  }
+  heading("New here?", level: 2)
+  form(to: "/signup") {
+    input(label: "Your name", name: "name", required: true)
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    button("Make an account")
+  }
+}
+
+api POST "/signup" (name: string min 1 max 50, email: string email, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let hash = try await auth.hash(password)
+  let old = try await db.one<User>((user) => user.email == clean)
+  if old != null { fail PublicError("This email already has an account") }
+  let user = try await db.insert<User>(name: name.trim(), email: clean, passwordHash: hash)
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/login" (email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>((user) => user.email == clean)
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/logout" () fails allow public {
+  try await auth.signOut()
+  goTo("/login")
+}
+
+// ---------- The chat ----------
+
+socket "/chat" (message: string) allow user {
+  open { send("Welcome {user.name}") }
+  message {
+    if message.trim() != "" && message.length <= 500 {
+      let line = "{user.name}: {message}"
+      await db.insert<Line>(text: line) catch err { log.error(err.message) }
+      sendAll(line)
+    }
+  }
+  close { log.info("Left") }
+}
+
+page "/" () allow user {
+  let last = try await db.all<Line>(sort: "-id", take: 20)
+  state all: [string] = []
+  state message = ""
+  let chat = connect("/chat", onMessage: (line) => all.add(line))
+
+  heading("Chat")
+  for line in last.reverse() { text(line.text) }
+  for line in all { text(line) }
+  form(onSubmit: () => {
+    chat.send(message)
+    message = ""
+  }) {
+    input("Message", bind: message)
+    button("Send")
+  }
+  form(to: "/logout") { button("Sign out", kind: "plain") }
+}

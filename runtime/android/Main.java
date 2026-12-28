@@ -90,7 +90,10 @@ import java.util.concurrent.Executors;
 public class Main extends Activity {
   static native void start(String folder);
   static native void act(int id, char what, int a, int b, byte[] text); // see an_pane_tap
-  static void tap(int id) { act(id, 'T', 0, 0, null); } // 0: back
+  static void tap(int id) { // 0: back
+    act(id, 'T', 0, 0, null);
+    if (now != null && now.menu != null) now.menu.tapped(id);
+  }
   static byte[] bytes(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 
   static final Handler screen = new Handler(Looper.getMainLooper());
@@ -376,12 +379,17 @@ public class Main extends Activity {
 
   @Override public void onConfigurationChanged(Configuration c) {
     super.onConfigurationChanged(c);
+    if (menu != null) menu.close(); // the screen has another size now
     if (last != null) show(last);
   }
 
   @Override public void onBackPressed() {
     if (tour != null) {
       tour.end();
+      return;
+    }
+    if (menu != null && menu.over != null) {
+      menu.close();
       return;
     }
     View at = getCurrentFocus();
@@ -392,12 +400,24 @@ public class Main extends Activity {
 
   void arrow() { back.setImageDrawable(icon(getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? "arrow" : "back", 24, ink())); }
 
+  More.Drawer menu, menuNow; // drawer(...) of the screen that can be seen
+
+  // At the left of the title is the way back. The first screen has none, and shows its menu there.
+  void sign() {
+    boolean opens = !canGoBack && menu != null;
+    title.setPadding(dp(canGoBack || opens ? 0 : 16), 0, dp(16), 0);
+    back.setVisibility(canGoBack || opens ? View.VISIBLE : View.GONE);
+    if (opens) back.setImageDrawable(icon("menu", 24, ink())); else arrow();
+    back.setContentDescription(opens ? "Menu" : "Back");
+  }
+
   // The bar with the title and the way back, and below it the place for the screens.
   void build() {
     screens.clear();
     views.clear();
     for (More.Sheet s : sheets) s.close();
     sheets.clear();
+    menu = null;
     refresh = null;
     tour = null; // it comes again for the new parts
     all = new LinearLayout(this);
@@ -409,8 +429,7 @@ public class Main extends Activity {
     back.setScaleType(ImageView.ScaleType.CENTER);
     arrow();
     back.setBackground(new RippleDrawable(ColorStateList.valueOf(touch()), null, null));
-    back.setContentDescription("Back");
-    back.setOnClickListener(v -> tap(0));
+    back.setOnClickListener(v -> { if (canGoBack || menu == null) tap(0); else menu.open(); });
     bar.addView(back, dp(56), dp(56));
     title = new TextView(this);
     title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
@@ -560,9 +579,6 @@ public class Main extends Activity {
       build();
     }
     title.setText(name);
-    title.setPadding(dp(canGoBack ? 0 : 16), 0, dp(16), 0);
-    back.setVisibility(canGoBack ? View.VISIBLE : View.GONE);
-    if (back.getDrawable() == null) arrow(); // the icons came after the bar was made
     ScrollView view = screens.get(id);
     if (view == null) {
       view = new More.Pull(this);
@@ -587,10 +603,14 @@ public class Main extends Activity {
     top = view;
     barTabs = null;
     refresh = null;
+    menuNow = null;
     sheetsNow.clear();
     floatsNow = new ArrayList<>();
     fill((LinearLayout)view.getChildAt(0), 3, false);
     showBar();
+    if (menu != null && (menu != menuNow || canGoBack)) menu.close();
+    menu = menuNow;
+    sign();
     old.keySet().retainAll(used);
     for (More.Sheet s : sheets) if (!sheetsNow.contains(s)) s.close();
     sheets.clear();
@@ -644,6 +664,10 @@ public class Main extends Activity {
         tabs.add(f);
         continue;
       }
+      if (kind == 'x') { // the open tab of a drawer: the screen itself
+        fill(menuNow, 3, false);
+        continue;
+      }
       int id = number(f, 1), width = 0;
       View v = old.get(id);
       boolean fresh = v == null;
@@ -684,6 +708,16 @@ public class Main extends Activity {
         v = s;
         fill(s.inside, 3, false);
         s.show(f[2]);
+      } else if (kind == 'y') {
+        More.Drawer d = fresh ? new More.Drawer(this) : (More.Drawer)v;
+        menuNow = d;
+        v = d;
+        d.head(f[2], f[3]);
+        fill(d.inside, 1, false);
+      } else if (kind == 'j') {
+        TextView t = fresh ? More.Drawer.row(this) : (TextView)v;
+        More.Drawer.show(t, f[3], f[4], f[2].equals("1"));
+        v = t;
       } else if (kind == 'a') {
         More.Opens o = fresh ? new More.Opens(this) : (More.Opens)v;
         o.show(f[3], f[2].equals("1"));

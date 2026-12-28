@@ -1089,6 +1089,128 @@ class More extends LinearLayout {
     }
   }
 
+  // drawer("My shop") { }: this view has the parts of the open tab. The menu is over the whole screen while it is open.
+  static class Drawer extends LinearLayout {
+    final Main app;
+    final LinearLayout inside, all;
+    final TextView title, text;
+    FrameLayout over; // null: it is closed
+    ScrollView side;
+    View dark;
+
+    Drawer(Main app) {
+      super(app);
+      this.app = app;
+      setOrientation(VERTICAL);
+      all = app.box(false);
+      title = app.plain("", 20, app.ink(), true);
+      title.setAccessibilityHeading(true);
+      text = app.plain("", 14, app.soft(), false);
+      for (TextView t : new TextView[]{title, text}) {
+        t.setGravity(Gravity.START);
+        t.setPadding(app.dp(14), 0, app.dp(14), app.dp(2));
+        all.addView(t, new LayoutParams(FULL, WRAP));
+      }
+      inside = app.box(false);
+      LayoutParams p = new LayoutParams(FULL, WRAP);
+      p.topMargin = app.dp(14);
+      all.addView(inside, p);
+    }
+
+    void head(String name, String second) {
+      Main.words(title, name);
+      Main.words(text, second);
+      text.setVisibility(second.isEmpty() ? GONE : VISIBLE);
+    }
+
+    static TextView row(Main app) {
+      TextView t = new Button(app, null, 0);
+      t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+      t.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+      t.setMinHeight(app.dp(52));
+      t.setPadding(app.dp(14), app.dp(8), app.dp(14), app.dp(8));
+      t.setCompoundDrawablePadding(app.dp(14));
+      t.setClickable(true);
+      t.setFocusable(true);
+      t.setOnClickListener(v -> {
+        if (!v.isSelected()) app.top.scrollTo(0, 0);
+        Main.tap(v.getId());
+      });
+      return t;
+    }
+
+    static void show(TextView t, String name, String icon, boolean open) {
+      Main app = (Main)t.getContext();
+      Main.words(t, name);
+      int color = open ? app.main() : app.ink();
+      t.setTextColor(color);
+      t.setTypeface(open ? Main.medium() : null);
+      t.setCompoundDrawablesRelativeWithIntrinsicBounds(app.icon(icon, 22, color), null, null, null);
+      if (t.getBackground() == null || t.isSelected() != open) t.setBackground(new RippleDrawable(ColorStateList.valueOf(app.touch()), open ? app.round(app.tint(), 12) : null, app.round(-1, 12)));
+      t.setSelected(open);
+    }
+
+    float away() { return side.getLayoutParams().width * (app.getResources().getConfiguration().getLayoutDirection() == LAYOUT_DIRECTION_RTL ? 1 : -1); }
+
+    void open() {
+      if (over != null) return;
+      app.hideKeyboard();
+      LinearLayout page = app.all;
+      over = new FrameLayout(app);
+      dark = new View(app);
+      dark.setBackgroundColor(0x80000000);
+      dark.setContentDescription("Close the menu");
+      dark.setOnClickListener(v -> close());
+      over.addView(dark, new FrameLayout.LayoutParams(FULL, FULL));
+      side = new ScrollView(app);
+      side.setFillViewport(true);
+      side.setClickable(true); // a tap between the rows does not close it
+      side.setBackgroundColor(app.paper());
+      side.setDefaultFocusHighlightEnabled(false);
+      boolean right = app.getResources().getConfiguration().getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+      int edge = right ? page.getPaddingRight() : page.getPaddingLeft(), gap = app.dp(12); // the camera can be at this side
+      all.setPadding(gap + (right ? 0 : edge), page.getPaddingTop() + app.dp(16), gap + (right ? edge : 0), page.getPaddingBottom() + app.under + gap);
+      if (all.getParent() != null) ((ViewGroup)all.getParent()).removeView(all);
+      side.addView(all);
+      over.addView(side, new FrameLayout.LayoutParams(Math.min(app.dp(300) + edge, page.getWidth() - app.dp(56)), FULL, Gravity.START));
+      app.addContentView(over, new ViewGroup.LayoutParams(FULL, FULL));
+      page.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS); // nothing behind it can be chosen
+      page.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+      if (Build.VERSION.SDK_INT >= 28) side.setAccessibilityPaneTitle(title.getText());
+      if (Main.moving()) {
+        side.setTranslationX(away());
+        side.animate().translationX(0).setDuration(200);
+        dark.setAlpha(0);
+        dark.animate().alpha(1).setDuration(200);
+      }
+      if (!side.isInTouchMode()) inside.requestFocus();
+    }
+
+    void close() {
+      if (over == null) return;
+      FrameLayout gone = over;
+      over = null;
+      app.all.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+      app.all.setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
+      Runnable end = () -> { if (gone.getParent() != null) ((ViewGroup)gone.getParent()).removeView(gone); };
+      if (!Main.moving()) {
+        end.run();
+        return;
+      }
+      dark.setOnClickListener(null);
+      dark.setClickable(false);
+      dark.animate().alpha(0).setDuration(160);
+      side.animate().translationX(away()).setDuration(160).withEndAction(end);
+    }
+
+    // A button or row in the menu: the person has chosen.
+    void tapped(int id) {
+      if (over == null) return;
+      View v = inside.findViewById(id);
+      if (v instanceof Main.Pill || v instanceof Main.Entry || v != null && v.getParent() == inside && v instanceof Button && !(v instanceof android.widget.CompoundButton)) close();
+    }
+  }
+
   // accordion("More") { }
   static class Opens extends LinearLayout {
     final Main app;

@@ -1,6 +1,6 @@
 # 18. Your first phone screens
 
-You make a small notes app with two screens. It opens in a phone on your computer. You see the phone only on Windows. You can also put the app on a [real Android phone](../guide/phone-apps.md#on-a-real-phone).
+You make a small notes app with two screens. It opens in a phone on your computer. You see the phone only on Windows. You can also put the app on a [real Android phone](../guide/phone-store.md#on-a-real-phone).
 
 It helps when you know the database. It is in the tutorial about the [notes website](5-notes-website.md).
 
@@ -111,4 +111,4 @@ screen Show(note: Note, book: Book) {
 | `table notes of Note on phone { }` | data on the phone |
 | `Show(n, book).open()` | another screen |
 
-More is in the guide: [Phone apps](../guide/phone-apps.md). This was the last tutorial. The [guide](../guide/README.md) has everything else.
+More is in the guide: [Phone apps](../guide/phone-apps.md). Next: [A tea shop app](19-tea-shop-app.md).

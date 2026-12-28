@@ -1,0 +1,62 @@
+class Task {
+  id: int
+  text: string
+  done: bool = false
+  at: time
+}
+
+table tasks of Task {
+  id: auto
+  text: max 200
+  at: now
+}
+
+async fn allTasks(): [Task] fails {
+  return try await db.all<Task>(sort: "done")
+}
+
+window Main() {
+  load tasks = allTasks()
+  state typed = ""
+  state chosen: Task? = null
+  state hide = false
+  state word = ""
+  computed shown = tasks.filter((task) => (!hide || !task.done) && task.text.lower().contains(word.lower()))
+  computed open = tasks.filter((task) => !task.done).length
+
+  async fn add() fails {
+    try await db.insert<Task>(text: typed.trim())
+    typed = ""
+    tasks = try await allTasks()
+  }
+  async fn turn() fails {
+    if chosen == null { return }
+    try await db.update<Task>(chosen.id, done: !chosen.done)
+    tasks = try await allTasks()
+    chosen = null
+  }
+  async fn remove() fails {
+    let task = chosen
+    if task == null { return }
+    if !(await confirm("Delete \"{task.text}\"?")) { return }
+    try await db.delete<Task>(task.id)
+    tasks = try await allTasks()
+    chosen = null
+  }
+
+  title("To do: {open} open")
+  size(460, 480)
+  row {
+    input(label: "What is to do?", bind: typed)
+    button("Add", kind: "main", disabled: typed.trim() == "", onClick: add)
+  }
+  row {
+    input(label: "Search", bind: word)
+    checkbox(label: "Hide what is done", bind: hide)
+  }
+  table(["Task", "Done", "Since"], shown, row: (task) => [task.text, if task.done { "yes" } else { "" }, task.at.format("d MMM")], bind: chosen, onOpen: async (task) => { try await turn() }, label: "Tasks")
+  row {
+    button(if chosen?.done ?? false { "Not done" } else { "Done" }, disabled: chosen == null, onClick: turn)
+    button("Delete", key: "Ctrl+D", disabled: chosen == null, onClick: remove)
+  }
+}

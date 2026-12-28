@@ -1,0 +1,63 @@
+class Book {
+  id: int
+  name: string
+  price: decimal
+}
+
+table books of Book {
+  id: auto
+  name: max 100
+}
+
+fn checkName(name: string): string fails {
+  let clean = name.trim()
+  if clean == "" || clean.length > 100 { fail PublicError("The name must have 1 to 100 letters") }
+  return clean
+}
+
+fn checkPrice(price: decimal): decimal fails {
+  if price < 0 { fail PublicError("The price cannot be less than 0") }
+  return price
+}
+
+async fn find(id: int): Book fails {
+  let book = try await db.one<Book>(id)
+  if book == null { fail PublicError("There is no book {id}") }
+  return book
+}
+
+api GET "/api/books" (search: string = "", limit: int = 20): [Book] fails allow public {
+  if limit < 1 || limit > 100 { fail PublicError("The limit must be from 1 to 100") }
+  return try await db.all<Book>(search: search, in: ["name"], take: limit)
+}
+
+api GET "/api/books/{id}" (id: int): Book fails allow public {
+  return try await find(id)
+}
+
+api POST "/api/books" (name: string, price: decimal): Book fails allow public {
+  return try await db.insert<Book>(name: try checkName(name), price: try checkPrice(price))
+}
+
+api PUT "/api/books/{id}" (id: int, name: string, price: decimal): Book fails allow public {
+  try await find(id)
+  try await db.update<Book>(id, name: try checkName(name), price: try checkPrice(price))
+  return try await find(id)
+}
+
+api DELETE "/api/books/{id}" (id: int) fails allow public {
+  try await find(id)
+  try await db.delete<Book>(id)
+}
+
+test "a name is checked" {
+  expect((try checkName("  Pen ")) == "Pen")
+  var message = ""
+  checkName(" ") catch err { message = err.message }
+  expect(message == "The name must have 1 to 100 letters")
+}
+
+test "a book is found" {
+  let book = try await db.insert<Book>(name: "Test", price: 5)
+  expect((try await find(book.id)).name == "Test")
+}

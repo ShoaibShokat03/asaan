@@ -1,0 +1,6 @@
+app.name("Shopping list")
+app.version("1.1.0")
+app.icon("logo.png")
+app.maker("Sara Khan")
+
+window Main() { heading("Here is your own window") }

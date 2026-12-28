@@ -21,7 +21,7 @@ static const struct { const char *part, *inputs; } phone_parts[] = {
   {"like", " label disabled bind "}, {"slideTo", " text disabled onClick "}, {"refresh", " onClick "}, {"sensor", " kind bind "}, {"ring", " value label max "}, {"progress", " value label max "},
   {"counter", " value label "}, {"done", " text "}, {"ticker", " text "}, {"loading", " text "}, {"badge", " text kind "}, {"alert", " text kind "},
   {"spark", " values label "}, {"heat", " values label "}, {"chart", " names values label kind "}, {"qr", " text label "}, {"avatar", " name image "}, {"avatars", " names "},
-  {"bubble", " text mine "}, {"steps", " names at "}, {"grid", " columns "}, {"shelf", " "}, {"sheet", " title bind "}, {"accordion", " title open "},
+  {"bubble", " text mine "}, {"steps", " names at "}, {"grid", " columns "}, {"shelf", " "}, {"sheet", " title bind "}, {"drawer", " title text "}, {"accordion", " title open "},
 };
 
 static const char *window_inputs(const char *name) { // NULL: there is no such part here
@@ -181,6 +181,19 @@ static void check_menu_place(const Node *n, const ScreenPart *part) {
   if (menu && *parent && strcmp(parent, "menu")) error_at(n->loc, "Write it directly in the window. It is always shown at the top.", "A `menu` cannot be inside `%s`", parent);
 }
 
+// drawer("My shop") { }: the menu of a whole screen. A screen has this or tabs at the bottom, not both.
+static bool has_drawer, has_tabs;
+void window_places(void) { has_drawer = has_tabs = false; }
+static void check_drawer_place(const Node *n, const ScreenPart *part) {
+  bool drawer = !strcmp(part->name, "drawer"), tabs = !around_count && !strcmp(part->name, "tabs");
+  if (drawer && around_count) error_at(n->loc, "Write it directly in the screen.", "A `drawer` cannot be inside `%s`", around[around_count - 1]->name);
+  else if (drawer && has_drawer) error_at(n->loc, "Put all its parts into one `drawer`.", "A screen can have only one `drawer`");
+  else if ((drawer && has_tabs) || (tabs && has_drawer))
+    error_at(n->loc, "For 3 to 5 places take `tabs`, for more take `drawer`. Inside a `tab` of the drawer, `tabs` can be used.", "A screen cannot have both `drawer` and `tabs`");
+  if (drawer && !around_count) has_drawer = true;
+  if (tabs) has_tabs = true;
+}
+
 bool uses_steps;
 
 // What the `state` of a part holds.
@@ -193,7 +206,7 @@ static void check_window_part(Node *n) {
   const ScreenPart *part = &screen_parts[n->op];
   const char *allowed = window_inputs(part->name);
   if (program->is_phone && (!strcmp(part->name, "table") || !strcmp(part->name, "menu"))) allowed = NULL;
-  if (allowed) check_menu_place(n, part);
+  if (allowed) check_menu_place(n, part), check_drawer_place(n, part);
   if (allowed && (!strcmp(part->name, "list") || !strcmp(part->name, "table"))) {
     check_window_list(n, part, allowed);
     return;
