@@ -1,0 +1,9 @@
+// expect: Put everything for it in one { }.
+view Panel(content: parts, buttons: parts?) { content() }
+page "/" () allow public {
+  Panel {
+    text("a")
+    buttons { button("One") }
+    buttons { button("Two") }
+  }
+}

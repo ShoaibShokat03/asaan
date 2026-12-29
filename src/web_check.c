@@ -206,12 +206,34 @@ static void look_part(const Node *n) {
   }
 }
 
-static void look_fn(const Fn *fn) {
-  if (!fn || !fn->body || inside_count == 16) return;
-  for (int i = 0; i < inside_count; i++) if (inside[i] == fn) return;
+static bool look_fn(const Fn *fn) {
+  if (!fn || !fn->body || inside_count == 16) return false;
+  for (int i = 0; i < inside_count; i++) if (inside[i] == fn) return false;
   inside[inside_count++] = fn;
   look(fn->body);
   inside_count--;
+  return true;
+}
+
+// What is in the { } of a view is looked at where the view shows it: content().
+static struct { const Var *var; const Fn *fn; } places[32];
+static int place_count;
+static const Fn *place_of_arg(const Arg *arg) {
+  const Node *v = arg->value && arg->value->kind == N_CONVERT ? arg->value->a : arg->value;
+  return v && v->kind == N_LAMBDA && v->fn->is_place ? v->fn : NULL;
+}
+static void look_view(const Node *n) {
+  int before = place_count;
+  for (int i = 0; i < n->arg_count; i++) {
+    const Fn *fn = place_of_arg(&n->args[i]);
+    if (fn && place_count < 32) places[place_count].var = n->fn->inputs[n->args[i].input].var, places[place_count++].fn = fn;
+  }
+  bool looked = look_fn(n->fn);
+  for (int i = 0; i < n->arg_count && !looked; i++) look_fn(place_of_arg(&n->args[i])); // a view in itself
+  place_count = before;
+}
+static void look_place(const Var *var) {
+  for (int i = place_count; i--;) if (places[i].var == var) { look_fn(places[i].fn); return; }
 }
 
 static void look(const Node *n) {
@@ -232,8 +254,10 @@ static void look(const Node *n) {
   }
   look(n->a);
   for (int i = 0; i < n->item_count; i++) look(n->items[i]);
-  for (int i = 0; i < n->arg_count; i++) look(n->args[i].value);
+  for (int i = 0; i < n->arg_count; i++) if (!place_of_arg(&n->args[i])) look(n->args[i].value);
   look(n->b), look(n->c);
+  if (n->kind == N_CALL && n->builtin == B_CONTENT) look_place(n->var);
+  if (n->kind == N_CALL && n->fn && n->fn->is_view) { look_view(n); return; }
   if (n->fn && (n->kind == N_LAMBDA || ((n->kind == N_CALL || n->kind == N_METHOD) && (n->fn->is_view || (n->fn->result && n->fn->result->kind == TY_HTML))))) look_fn(n->fn);
 }
 

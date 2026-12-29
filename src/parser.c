@@ -1635,6 +1635,29 @@ static Group *group;
 
 static bool allow_rest; // only a `fn` can have ...numbers: int
 
+// content: parts, or buttons: parts? for a place that can stay empty. A type of the program with this name goes first.
+static Type *parse_places(const Fn *fn) {
+  int after = peek_after()->kind;
+  if (!fn->is_view || fn->is_window || !is_word(peek(), "parts") || (after != ',' && after != ')' && after != '?' && after != '=')) return NULL;
+  for (int i = 1; i < token_count; i++)
+    if (is_word(&tokens[i], "parts") && (is_word(&tokens[i - 1], "type") || is_word(&tokens[i - 1], "class") || is_word(&tokens[i - 1], "enum") || is_word(&tokens[i - 1], "interface"))) return NULL;
+  next();
+  Type *t = take('?') ? optional_of(&type_parts) : &type_parts;
+  if (is('=')) fatal_at(peek()->loc, "A place that can stay empty is written with `?`, like: buttons: parts?", "A place for parts has no default value");
+  return t;
+}
+
+static bool is_places(const Type *t) { return t->is_parts || (t->kind == TY_OPTIONAL && t->item->is_parts); }
+
+// They come from { }, and not from ( ). So they are kept after the others.
+static void places_last(Fn *fn) {
+  int count = 0;
+  Input *all = mem(sizeof *all * (size_t)(fn->input_count + 1));
+  for (int last = 0; last < 2; last++)
+    for (int i = 0; i < fn->input_count; i++) if (is_places(fn->inputs[i].type) == last) all[count++] = fn->inputs[i];
+  if (fn->is_view) fn->inputs = all;
+}
+
 static void parse_inputs(Fn *fn) {
   int cap = 0;
   bool can_rest = allow_rest;
@@ -1652,7 +1675,8 @@ static void parse_inputs(Fn *fn) {
     for (size_t i = 0; is(T_NAME) && i < sizeof basic / sizeof *basic; i++)
       if (is_word(t, basic[i])) fatal_at(t->loc, text_format("Write it like: %s: %s", peek()->text, t->text), "The name of an input comes before its type");
     if (!take(':')) fatal_at(t->loc, text_format("Write it like: %s%s: int", dots ? "..." : "", t->text), "The input `%s` needs a type", t->text);
-    input.type = parse_type();
+    Type *places = parse_places(fn);
+    input.type = places ? places : parse_type();
     if (dots) {
       input.type = list_of(input.type);
       if (is('=')) fatal_at(peek()->loc, "Remove it. When nothing is given, it is an empty list.", "`...%s` cannot have a default value", t->text);
@@ -1662,12 +1686,13 @@ static void parse_inputs(Fn *fn) {
     }
     if (fn->is_api || fn->is_page) input.rules = parse_rules();
     if (take('=')) input.fallback = parse_default(t, input.type);
-    else if (!fn->is_api && !fn->is_page && fn->input_count && fn->inputs[fn->input_count - 1].fallback)
+    else if (!fn->is_api && !fn->is_page && !places && fn->input_count && fn->inputs[fn->input_count - 1].fallback)
       fatal_at(t->loc, "Put inputs with default values at the end.", "An input without a default value cannot come after one with a default");
     LIST_ADD(fn->inputs, fn->input_count, cap, input);
     if (!take(',')) break;
   }
   expect_token(')', "`,` or `)`", NULL);
+  places_last(fn);
 }
 
 static bool in_server_fn;

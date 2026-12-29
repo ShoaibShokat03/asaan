@@ -858,7 +858,7 @@ static Value default_of(const Default *d) {
 }
 
 // A function that is given to a view is for the browser.
-static bool is_view_event(const Fn *fn, int input) { return !program->window_count && fn->is_view && fn->inputs[input].type->kind == TY_FN; }
+static bool is_view_event(const Fn *fn, int input) { return !program->window_count && fn->is_view && fn->inputs[input].type->kind == TY_FN && !fn->inputs[input].type->is_parts; }
 
 // Works out the inputs, in the order they are written.
 static Value *inputs_of(Node *n, const Fn *fn) {
@@ -1139,6 +1139,11 @@ static Value call_builtin(Node *n) {
   int line = place_of(n->loc.pos);
   Node *first = n->arg_count ? n->args[0].value : NULL; // noIndex() has none
   if (n->builtin == B_PART) return program->window_count ? window_part(n) : screen_part(n);
+  if (n->builtin == B_CONTENT) {
+    const char *f = var_name(n->var);
+    EMIT("if (%s) ((void (*)(an_head *))((an_fn *)%s)->code)(%s);\n", f, f, f);
+    return (Value){"", PLAIN};
+  }
   if (n->builtin >= B_WIN_TITLE && n->builtin < B_WIN_OPEN) return window_word(n);
   if (n->builtin >= B_TITLE) return page_part(n);
   const char *name = new_name();

@@ -226,6 +226,9 @@ static bool is_new_mistake(const char *name) {
   return true;
 }
 
+static bool is_places(const Type *t);
+static bool is_asking;      // in `buttons != null`
+static Node *in_place_loop; // the loop around the { } of a view, for its `continue`
 static Fn **locals; // the functions inside the page or view that is checked now
 static int local_count, local_cap;
 
@@ -861,7 +864,10 @@ static Type *check_binary(Node *n, Type *want) {
   if (n->op != '+') whole = NULL;
   else if (!whole) whole = n;
   Node *shown = whole;
+  bool asking = is_asking;
+  is_asking = equality && (n->a->kind == N_NULL || n->b->kind == N_NULL);
   check_pair(n, compares ? NULL : want);
+  is_asking = asking;
   whole = outer;
   if (equality) {
     check_equality(n);
@@ -1541,7 +1547,7 @@ static Type *check_await(Node *n, Type *want) {
   if (current && current == in_defer) error_at(n->loc, "Do that work before the function ends.", "`await` cannot be used inside `defer`");
   else if (current && current->is_getter) error_at(n->loc, text_format("Make it a function: async fn %s(): %s { }", current->name, current->result->name), "A `get` cannot wait, so `await` cannot be used in it");
   else if (!can_await())
-    error_at(n->loc, current && current->is_window ? "Load it at the top of the window, like: load notes = getNotes()" : !current || current->is_view ? NULL : current->is_short && !current->inner_name ? "Write `async` before it, like: async () => ..." : text_format("Write: async fn %s(...)", current->inner_name ? current->inner_name : current->name),
+    error_at(n->loc, current && current->is_place ? "Do it in the page, before this part, like: let notes = await getNotes()" : current && current->is_window ? "Load it at the top of the window, like: load notes = getNotes()" : !current || current->is_view ? NULL : current->is_short && !current->inner_name ? "Write `async` before it, like: async () => ..." : text_format("Write: async fn %s(...)", current->inner_name ? current->inner_name : current->name),
              current && current->is_short && !current->inner_name ? "`await` can only be used in a short function that is `async`" : "`await` can only be used in an `async fn`, `api`, `page` or `test`");
   if (inside->kind == N_TRY) error_at(n->loc, "Write: try await ...", "Write `try` first, and then `await`");
   awaited = inside->kind == N_TRY ? inside->a : inside;
@@ -1856,6 +1862,9 @@ static void use_default(Default *d) {
 }
 
 // Matches what is given with the inputs of a function, class or choice.
+static Type *check_lambda(Node *n, Type *want);
+static void empty_places(Node *n, const Fn *fn, const bool *given);
+static void check_place_block(Node *n, const Node *view, Type *want);
 static void check_inputs(Node *n, Fn *fn) {
   pack_rest(n, fn);
   bool *given = mem((size_t)fn->input_count + 1);
@@ -1865,7 +1874,7 @@ static void check_inputs(Node *n, Fn *fn) {
     arg->input = -1;
     if (arg->is_packed) arg->input = fn->input_count - 1;
     else if (!arg->name) {
-      if (i < fn->input_count) arg->input = i; else too_many = true; // the first one can be `this`
+      if (i < fn->input_count && !is_places(fn->inputs[i].type)) arg->input = i; else too_many = true; // the first one can be `this`
     } else {
       for (int k = 0; k < fn->input_count; k++)
         if (!strcmp(fn->inputs[k].name, arg->name)) arg->input = k;
@@ -1877,14 +1886,18 @@ static void check_inputs(Node *n, Fn *fn) {
     }
     if (given[arg->input]) error_at(arg->loc, NULL, "The input `%s` is given twice", fn->inputs[arg->input].name);
     given[arg->input] = true;
-    if (fn->is_view && fn->inputs[arg->input].type->kind == TY_FN) check_event(arg->value, fn->inputs[arg->input].type);
+    if (is_places(fn->inputs[arg->input].type)) check_place_block(arg->value, n, fn->inputs[arg->input].type);
+    else if (fn->is_view && fn->inputs[arg->input].type->kind == TY_FN) check_event(arg->value, fn->inputs[arg->input].type);
     else if (!arg->checked) check_needed(arg->value, fn->inputs[arg->input].type);
     require(arg->value, fn->inputs[arg->input].type);
   }
-  int self = fn->of_enum || fn->on, own = fn->input_count - self;
-  if (too_many) error_at(n->loc, NULL, "`%s` takes %d input%s, but %d were given", fn->name, own, own == 1 ? "" : "s", n->arg_count - self);
+  int self = fn->of_enum || fn->on, own = fn->input_count - self, places = 0;
+  for (int k = 0; k < fn->input_count; k++) if (is_places(fn->inputs[k].type)) own--, places += given[k];
+  if (too_many) error_at(n->loc, NULL, "`%s` takes %d input%s, but %d were given", fn->name, own, own == 1 ? "" : "s", n->arg_count - self - places);
+  if (fn->is_view) empty_places(n, fn, given);
   for (int k = 0; k < fn->input_count; k++)
-    if (!given[k] && fn->inputs[k].fallback) use_default(fn->inputs[k].fallback);
+    if (is_places(fn->inputs[k].type)) continue;
+    else if (!given[k] && fn->inputs[k].fallback) use_default(fn->inputs[k].fallback);
     else if (!given[k])
       error_at(n->loc, NULL, "`%s` needs the input `%s` (%s)", fn->name, fn->inputs[k].name, fn->inputs[k].type->name);
 }
@@ -1957,6 +1970,7 @@ static Type *check_answer_word(Node *n, Builtin word) {
 }
 
 static Type *check_html(Node *n);
+#include "check_view.h"
 
 // div({class: "card"}, p("Hello")): is this call a tag, and not something of the program?
 static const char *only_text(const Node *n);
@@ -2089,6 +2103,8 @@ static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->a
 
 static Type *check_call(Node *n) {
   if (!check_unsafe(n)) return &type_error;
+  Var *place = find_var(n->name);
+  if (place && is_places(place->type)) return check_content(n, place);
   Type *divided = may_divide(n) ? check_divide(n) : NULL;
   if (divided) return divided;
   if (program->window_count) {
@@ -2110,6 +2126,8 @@ static Type *check_call(Node *n) {
     n->op = screen_part;
     return check_part(n);
   }
+  const Fn *view = screen_part < 0 ? find_fn(n->name) : NULL;
+  if (view && view->is_view && !view->is_window) take_places(n, view);
   if (n->b && screen_part < 0) {
     const char *help = !strcmp(n->name, "switch") ? "Use `match` for an enum, or `if` and `else if`." : find_fn(n->name) || find_var(n->name) ? "Remove the { }, or put the code on its own line." : did_you_mean(n->name, true);
     error_at(n->loc, help, "`%s` cannot have { } after it", n->name);
@@ -3352,6 +3370,7 @@ static Type *check_lambda(Node *n, Type *want) {
   Fn *outer = current;
   Node *outer_loop = current_loop;
   Handler outer_handler = handler;
+  Node *place_loop = in_place_loop;
   bool seen = fail_seen, outer_try = in_try;
   int start = name_count;
   Safe *before = safe_names;
@@ -3363,7 +3382,8 @@ static Type *check_lambda(Node *n, Type *want) {
     fn->fails = w && w->fails;
   }
   current = fn;
-  current_loop = NULL;
+  current_loop = fn->is_place ? place_loop : NULL;
+  in_place_loop = NULL;
   handler = NOT_HANDLED;
   in_try = false;
   LIST_ADD(program->lambdas, program->lambda_count, program->lambda_cap, fn);
@@ -3410,6 +3430,7 @@ static Type *check_name(Node *n, Type *want) {
   Var *var = n->var = find_var(n->name);
   if (var) {
     if (var->line) error_at(n->loc, text_format("Write: %s.send(\"Hello\"), %s.isConnected or %s.close()", var->name, var->name, var->name), "`%s` is a connection, not a value", var->name);
+    if (is_places(var->type) && !is_asking) error_at(n->loc, text_format("To show it, write: %s()%s", var->name, var->type->is_parts ? "" : text_format(". To ask if it is there: if %s != null { }", var->name)), "`%s` holds parts, so it is not a value", var->name);
     use_var(var);
     var->used = true;
     if (made_from) {
@@ -3791,6 +3812,7 @@ static void check_return(Node *n) {
     if (n->a) check_value(n->a, NULL);
     return;
   }
+  if (current->is_place) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in the { } of your own part");
   if (current == in_defer) error_at(n->loc, "Put `return` in the function itself.", "`return` cannot be used inside `defer`, because the function is already ending");
   if (current == in_transaction) error_at(n->loc, "Put `return` after the block. The block can give a value: let note = try await db.transaction { ... }", "`return` cannot be used inside `db.transaction`");
   if (current->is_api && n->a && n->a->kind == N_CALL && !strcmp(n->a->name, "json") && !n->a->types && !find_var("json") && !find_fn("json")) { // it would become text with JSON in it
@@ -4133,7 +4155,7 @@ static void check_statement(Node *n) {
 static void check_block(Node *block) {
   int start = name_count;
   const Fn *outer = top_level;
-  top_level = current && block == current->body ? current : NULL;
+  top_level = current && block == current->body && !current->is_place ? current : NULL;
   for (int i = 0; i < block->item_count; i++) check_statement(block->items[i]);
   top_level = outer;
   warn_never_runs(block);
@@ -4160,7 +4182,7 @@ static void check_fn(Fn *fn) {
   for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var = declare(fn->inputs[i].name, fn->inputs[i].loc, fn->inputs[i].type, VAR_INPUT);
   if (fn->is_window) for (int i = 0; i < fn->input_count; i++) keep_in_window(fn->inputs[i].var);
   if (fn->is_page || fn->is_view) find_locals(fn);
-  if (fn->is_view) for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->follows = true;
+  if (fn->is_view) for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->follows = !is_places(fn->inputs[i].type);
   check_block(fn->body);
   if (fn->result->kind == TY_EACH) needs_yield(fn);
   else if (fn->result->kind != TY_NOTHING && !has_error(fn->result) && !leaves(fn->body))
@@ -4546,7 +4568,7 @@ static void check_view(Fn *fn) {
   check_input_names(fn);
   for (int i = 0; i < fn->input_count; i++) {
     const Type *t = fn->inputs[i].type;
-    if (plain(fn->inputs[i].type)->kind != TY_FN) continue;
+    if (plain(fn->inputs[i].type)->kind != TY_FN || is_places(t)) continue;
     if (t->kind == TY_OPTIONAL || t->result->kind != TY_NOTHING || fn->inputs[i].fallback) error_at(fn->inputs[i].loc, "Write it like: onRemove: fn()", "A function that is given to a `view` is for events, so it is always needed and gives nothing back");
   }
 }

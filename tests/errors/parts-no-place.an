@@ -1,0 +1,3 @@
+// expect: Give the view a place for them: view Panel(content: parts) { box { content() } }
+view Panel(title: string) { text(title) }
+page "/" () allow public { Panel("Orders") { text("a") } }

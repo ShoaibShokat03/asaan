@@ -1,0 +1,3 @@
+// expect: `content` holds parts, so it is not a value
+view Panel(content: parts) { text("{content}") }
+page "/" () allow public { Panel { text("a") } }

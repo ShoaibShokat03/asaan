@@ -1,0 +1,2 @@
+// expect: A place that can stay empty is written with `?`, like: buttons: parts?
+view Panel(buttons: parts = "none") { text("a") }

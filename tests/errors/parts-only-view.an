@@ -1,0 +1,2 @@
+// expect: It is only for an input of a `view`
+fn show(content: parts) { }

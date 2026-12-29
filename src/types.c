@@ -7,7 +7,8 @@ Type type_error = {.kind = TY_ERROR, .name = "?"}, type_nothing = {.kind = TY_NO
      type_bool = {.kind = TY_BOOL, .name = "bool"}, type_int = {.kind = TY_INT, .name = "int"},
      type_float = {.kind = TY_FLOAT, .name = "float"}, type_decimal = {.kind = TY_DECIMAL, .name = "decimal"},
      type_time = {.kind = TY_TIME, .name = "time"},
-     type_string = {.kind = TY_STRING, .name = "string"}, type_html = {.kind = TY_HTML, .name = "html"}, type_bytes = {.kind = TY_BYTES, .name = "bytes"};
+     type_string = {.kind = TY_STRING, .name = "string"}, type_html = {.kind = TY_HTML, .name = "html"}, type_bytes = {.kind = TY_BYTES, .name = "bytes"},
+     type_parts = {.kind = TY_FN, .name = "parts", .result = &type_nothing, .is_parts = true};
 
 static Type **types;
 static int type_count, type_cap;
@@ -58,7 +59,7 @@ Type *each_of(Type *item) { return find_or_add((Type){.kind = TY_EACH, .name = t
 
 Type *optional_of(Type *item) {
   if (item->kind == TY_OPTIONAL || item->kind == TY_ERROR || item->kind == TY_NULL) return item;
-  return find_or_add((Type){.kind = TY_OPTIONAL, .name = text_format(item->kind == TY_FN ? "(%s)?" : is_union(item) ? "%s | null" : "%s?", item->name), .item = item});
+  return find_or_add((Type){.kind = TY_OPTIONAL, .name = text_format(item->kind == TY_FN && !item->is_parts ? "(%s)?" : is_union(item) ? "%s | null" : "%s?", item->name), .item = item});
 }
 
 #include "union.h"
