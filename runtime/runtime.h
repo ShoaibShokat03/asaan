@@ -450,6 +450,22 @@ static an_str *an_join(int n, an_str **parts) {
   return s;
 }
 
+// A joined text that is only looked at, and then forgotten. Up to 48 bytes need no memory of their own.
+typedef struct { int64_t head[(sizeof(an_str) + 7) / 8]; char room[48]; } an_short_join;
+static an_str *an_look_join(an_short_join *room, int n, an_str **parts) {
+  int64_t len = 0;
+  for (int i = 0; i < n; i++) {
+    if (parts[i]->len > 48 - len) return an_join(n, parts);
+    len += parts[i]->len;
+  }
+  an_str *s = (an_str *)room;
+  s->count = -1;
+  s->len = len;
+  char *p = s->data;
+  for (int i = 0; i < n; i++) an_copy(p, parts[i]->data, (size_t)parts[i]->len), p += parts[i]->len;
+  return s;
+}
+
 static bool an_print_at_once; // a website runs for days, so what it prints must not wait for more
 
 static void an_print(const an_str *s) {

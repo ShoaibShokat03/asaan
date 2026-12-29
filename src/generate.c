@@ -339,7 +339,10 @@ static Value to_text(Value v, Type *t) {
   return hold(name, &type_string);
 }
 
+static bool only_looked_at; // the text that comes next is not kept by anyone
 static Value text(Node *n) {
+  bool looks = only_looked_at && n->item_count > 1;
+  only_looked_at = false;
   if (n->item_count == 1 && n->items[0]->kind == N_TEXT) return constant_text(n->items[0]->name);
   Value *parts = mem(sizeof *parts * (size_t)n->item_count);
   for (int i = 0; i < n->item_count; i++)
@@ -355,12 +358,23 @@ static Value text(Node *n) {
     } else parts[i] = to_text(value(n->items[i]), n->items[i]->type);
   if (n->item_count == 1) return parts[0];
   const char *name = new_name();
-  if (n->item_count == 2 || n->item_count == 3) EMIT("an_str *%s = an_join%d(", name, n->item_count);
+  if (looks) {
+    const char *room = new_name();
+    EMIT("an_short_join %s;\nan_str *%s = an_look_join(&%s, %d, (an_str *[]){", room, name, room, n->item_count);
+  } else if (n->item_count == 2 || n->item_count == 3) EMIT("an_str *%s = an_join%d(", name, n->item_count);
   else EMIT("an_str *%s = an_join(%d, (an_str *[]){", name, n->item_count);
   for (int i = 0; i < n->item_count; i++) EMIT("%s%s", i ? ", " : "", parts[i].c);
-  EMIT(n->item_count == 2 || n->item_count == 3 ? ");\n" : "});\n");
+  EMIT(!looks && (n->item_count == 2 || n->item_count == 3) ? ");\n" : "});\n");
   for (int i = n->item_count - 1; i >= 0; i--) done_with(parts[i], &type_string);
   return hold(name, &type_string);
+}
+
+// The value of something that is forgotten right after it was looked at
+static Value glance(Node *n) {
+  only_looked_at = n->kind == N_STRING;
+  Value v = value(n);
+  only_looked_at = false;
+  return v;
 }
 
 // ---------- Calculating and comparing ----------
@@ -426,9 +440,10 @@ static Value binary(Node *n) {
     return (Value){name, PLAIN};
   }
   float_part = is_long && is_float_part(n->a, n) && is_quiet(n->b);
-  Value a = value(n->a);
+  bool looks = is_comparison(n);
+  Value a = looks ? glance(n->a) : value(n->a);
   float_part = is_long && n->op != '/' && is_float_part(n->b, n); // 1 / too big would be 0
-  Value b = value(n->b);
+  Value b = looks ? glance(n->b) : value(n->b);
   const char *zero = float_zero;
   if (!is_part) float_zero = zero_before;
   const char *name = new_name();
@@ -803,7 +818,7 @@ static Value read_field(Node *n, bool loose) {
 }
 
 static Value map_get(Value map, Type *map_type, Node *key_node, const Type *result) {
-  Value key = value(key_node);
+  Value key = glance(key_node);
   const char *place = new_name(), *name = new_name();
   Type *item = map_type->item;
   EMIT("%s *%s = an_map_get(%s, %s);\n", c_type(item), place, map.c, key_of(key.c, key_node->type));
@@ -1176,7 +1191,7 @@ static Value call_builtin(Node *n) {
   const char *name = new_name();
   switch (n->builtin) {
     case B_PRINT: {
-      Value v = to_text(value(first), first->type);
+      Value v = to_text(glance(first), first->type);
       EMIT("an_print(%s);\n", v.c);
       done_with(v, &type_string);
       return (Value){"", PLAIN};
