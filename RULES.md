@@ -572,6 +572,8 @@ table users of User {
   same field in the table of `User`. SQL of your own needs `company_id = {user.companyId}`, and `anyCompany: true` is the
   only way around it. Inside `allow user`, names in `cache` and `messages` must have the company in them.
   A table has `owner` or `company`, not both.
+- `app.companyDatabases()` gives each company its own database. `User` and `Company` stay in `db`. One command is then about one
+  company, and `anyCompany: true` needs `company_id = {company.id}` in the SQL.
 - `where id in {ids}` takes a list, so related rows need one command and not one for each row.
 - `db.transaction { ... }` runs several changes together: all of them happen, or none. It is undone
   when something in it fails or stops. A transaction inside another one joins it: when the inner one

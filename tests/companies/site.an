@@ -1,0 +1,86 @@
+app.companyDatabases()
+
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+  price: int
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company
+  history: true
+  trash: "30 days"
+}
+
+class Line {
+  id: int
+  companyId: int
+  invoiceId: int
+  name: string
+}
+table lines of Line {
+  id: auto
+  companyId: company
+  invoiceId: references invoices, delete together
+}
+
+page "/login" () allow public { }
+
+page "/" () allow user {
+  for invoice in try await db.all<Invoice>() { text(invoice.text) }
+}
+
+api POST "/add" (text: string) fails allow user {
+  try await db.transaction {
+    let invoice = try await db.insert<Invoice>(text: text, price: 1)
+    try await db.insert<Line>(invoiceId: invoice.id, name: "one")
+    if text == "bad" { fail "no" }
+  }
+}
+
+api POST "/join" (company: string, email: string, password: string) fails allow public {
+  let c = try await db.insert<Company>(name: company)
+  try await db.insert<User>(companyId: c.id, email: email, passwordHash: try await auth.hash(password))
+}
+api POST "/in" (email: string, password: string): bool fails allow public {
+  let u = try await db.one<User>(sql"select * from users where email = {email}", anyCompany: true)
+  if u == null || !(try await auth.check(password, u.passwordHash, login: email)) { return false }
+  try await auth.signIn(u)
+  return true
+}
+api GET "/all" (): string fails allow user {
+  let list = try await db.all<Invoice>()
+  return list.map((i) => "{i.id}:{i.text}").join(",")
+}
+api GET "/lines" (): int fails allow user { return try await db.count<Line>() }
+api GET "/one" (id: int): string fails allow user { return (try await db.one<Invoice>(id))?.text ?? "none" }
+api POST "/change" (id: int, text: string) fails allow user { try await db.update<Invoice>(id, text: text) }
+api POST "/remove" (id: int) fails allow user { try await db.delete<Invoice>(id) }
+api POST "/back" (id: int) fails allow user { try await db.restore<Invoice>(id) }
+api GET "/trash" (): int fails allow user { return (try await db.trash<Invoice>()).length }
+api GET "/history" (id: int): int fails allow user { return (try await db.history<Invoice>(id)).length }
+
+api GET "/steal" (id: int): int fails allow user { return (try await db.all<Invoice>((one) => one.companyId == id)).length }
+api GET "/both" (): int fails allow user {
+  var sum = 0
+  for c in try await db.all<Company>(anyCompany: true) { sum += try await db.count<Invoice>(sql"company_id = {c.id}", anyCompany: true) }
+  return sum
+}

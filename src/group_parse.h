@@ -123,11 +123,11 @@ static void sort_steps(void) {
   Program *p = program;
   for (int i = 1; i < p->step_count; i++) {
     Step *s = p->steps[i];
-    int k = i, parts = path_parts(s), depth = s->group ? s->group->depth : 0;
+    int k = i, parts = path_parts(s), depth_of = s->group ? s->group->depth : 0;
     for (; k; k--) {
       const Step *other = p->steps[k - 1];
       int others = path_parts(other), deep = other->group ? other->group->depth : 0;
-      if (others < parts || (others == parts && deep <= depth)) break;
+      if (others < parts || (others == parts && deep <= depth_of)) break;
       p->steps[k] = p->steps[k - 1];
     }
     p->steps[k] = s;

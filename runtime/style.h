@@ -198,7 +198,7 @@ static bool an_style_text(char out[AN_STYLE_ROOM], const an_style_word *w, const
       const char *is = strchr(p, '=');
       if (is - p != len || memcmp(p, s, (size_t)len)) continue;
       snprintf(out, AN_STYLE_ROOM, "%s:%.*s", w->css, (int)(strchr(is, ';') - is - 1), is + 1);
-      for (char *c = out; *c; c++) if (*c == '|') *c = ';';
+      for (char *q = out; *q; q++) if (*q == '|') *q = ';';
       return true;
     }
     return false;

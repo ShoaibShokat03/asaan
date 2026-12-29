@@ -1,0 +1,7 @@
+// expect: needs tables with `company`
+app.companyDatabases()
+class Note {
+  id: int
+}
+table notes of Note { id: auto }
+page "/" () allow public { }

@@ -44,12 +44,12 @@ static Type *wrong_excel(Node *n, const char *help, Type *result) {
 static Type *check_excel_read(Node *n) {
   bool from = !strcmp(n->name, "from");
   const char *help = from ? EXCEL_FROM_HELP : EXCEL_READ_HELP;
-  static const char *const names[] = {NULL, "sheet", "max"};
+  static const char *const words[] = {NULL, "sheet", "max"};
   Arg *given = mem(sizeof *given * 3);
   bool right = n->kind == N_METHOD && !n->flag && n->declared && n->arg_count;
   for (int i = 0; right && i < n->arg_count; i++) {
     int at = 0;
-    if (n->args[i].name) for (at = 1; at < 3 && strcmp(names[at], n->args[i].name);) at++;
+    if (n->args[i].name) for (at = 1; at < 3 && strcmp(words[at], n->args[i].name);) at++;
     right = at < 3 && !given[at].value;
     if (right) given[at] = n->args[i];
   }

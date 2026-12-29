@@ -173,6 +173,20 @@ static void check_command(const Node *n, Node *sql, const Table *condition) {
       return;
     }
   }
+  if (!condition && n->table && (n->op == DB_ALL || n->op == DB_ONE)) { // only a condition, such as sql"price > 5"
+    const char *first = sql->item_count && sql->items[0]->kind == N_TEXT ? sql->items[0]->name : "";
+    first += strspn(first, " \n\t\r(");
+    size_t len = strcspn(first, " \n\t\r=<>!.,()");
+    bool part = len == 5 && !strncasecmp(first, "where", 5);
+    for (int k = 0; k < n->table->field_count; k++) {
+      const char *column = column_name(n->table->fields[k].name);
+      part |= strlen(column) == len && !strncasecmp(first, column, len);
+    }
+    if (part) {
+      error_at(sql->loc, text_format("Write a condition in normal code, like: (row) => row.id > 5. Or the whole command: sql\"select * from %s where ...\"", n->table->name), "`db.%s` needs a whole SQL command, and this is only a condition", n->name);
+      return;
+    }
+  }
   if (!n->flag) check_owner(n, sql, condition);
   if (!(current && current->is_change)) check_sql_names(program, sql, condition, base_of_command(n, sql)); // a change is about old tables
 }

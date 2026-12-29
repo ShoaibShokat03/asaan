@@ -1,0 +1,7 @@
+// expect: needs a whole SQL command
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+async fn a(): [Note] fails { return try await db.all<Note>(sql"text = {"x"}") }

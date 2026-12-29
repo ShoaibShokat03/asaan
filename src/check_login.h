@@ -314,13 +314,23 @@ static int base_of_command(const Node *n, const Node *sql) {
   return 0;
 }
 
-// The value after `company_id =` in SQL, or NULL.
-static Node *company_in_sql(const Node *sql) {
+// c.id and c.id, or user.companyId two times
+static bool same_id(const Node *a, const Node *b) {
+  while (a && a->kind == N_CONVERT) a = a->a;
+  while (b && b->kind == N_CONVERT) b = b->a;
+  if (!a || !b || a->kind != b->kind) return false;
+  if (a->kind == N_NAME) return !strcmp(a->name, b->name);
+  return a->kind == N_FIELD && !strcmp(a->name, b->name) && same_id(a->a, b->a);
+}
+
+// The value after `company_id =` in SQL, or NULL. `other`: a second one that may be another company.
+static Node *company_in_sql(const Node *sql, Node **other) {
+  Node *found = NULL;
   int state = 0; // 1 after the column, 2 after its =
   for (int i = 0; i < sql->item_count; i++) {
     Node *part = sql->items[i];
     if (part->kind != N_TEXT) {
-      if (state == 2) return part;
+      if (state == 2 && !found) found = part; else if (state == 2 && !same_id(found, part)) *other = part;
       state = 0;
       continue;
     }
@@ -339,23 +349,24 @@ static Node *company_in_sql(const Node *sql) {
       p += len;
     }
   }
-  return NULL;
+  return found;
 }
 
 // Finds out of which company the rows are. The id was checked before: `user` can only reach the own company.
 static void find_company_database(Node *n) {
-  Node *sql = NULL;
+  Node *sql = NULL, *other = NULL;
   for (int i = 0; i < n->arg_count && !sql; i++) if (n->args[i].value->kind == N_SQL) sql = n->args[i].value;
   if (!program->company_bases || base_of_command(n, sql) != COMPANY_BASE) return;
   const Fn *fn = outer_fn();
   if (fn && fn->is_change) { error_at(n->loc, "Asaan adds and renames columns there by itself, see `was` in a table.", "A `change` is only for the tables in `db`, not for the databases of companies"); return; }
-  if (n->flag) { error_at(n->loc, "Ask one company after the other: for company in try await db.all<Company>(anyCompany: true) { ... sql\"... company_id = {company.id}\" }", "Each company has its own database, so `anyCompany` cannot see all of them at once"); return; }
+  if (n->flag && !(sql && company_in_sql(sql, &other))) { error_at(n->loc, "Ask one company after the other: for company in try await db.all<Company>(anyCompany: true) { ... sql\"... company_id = {company.id}\", anyCompany: true }", "Each company has its own database, so `anyCompany` cannot see all of them at once"); return; }
   if (n->b) n->company = n->b;
   for (int i = 0; !n->company && n->table && n->table->class && i < n->arg_count; i++) {
     const int k = n->args[i].name ? n->args[i].input : -1;
     if (k >= 0 && k < n->table->field_count && n->table->fields[k].is_company) n->company = n->args[i].value;
   }
-  if (!n->company && sql) n->company = company_in_sql(sql);
+  if (!n->company && sql) n->company = company_in_sql(sql, &other);
+  if (other) { error_at(other->loc, "Ask one company after the other.", "Each company has its own database, so one command can only be about one company"); return; }
   const Node *id = n->company;
   while (id && id->kind == N_CONVERT) id = id->a;
   if (id && (id->kind == N_FIELD || id->kind == N_NAME || id->kind == N_INT || id->kind == N_TEMP || has_error(id->type))) return;

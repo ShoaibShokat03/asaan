@@ -1,0 +1,30 @@
+// expect: one command can only be about one company
+app.companyDatabases()
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company
+}
+page "/login" () allow public { }
+async fn a(c: Company, d: Company): [Invoice] fails {
+  return try await db.all<Invoice>(sql"select * from invoices where company_id = {c.id} and text in (select text from invoices where company_id = {d.id})")
+}

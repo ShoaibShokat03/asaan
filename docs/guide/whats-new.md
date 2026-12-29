@@ -17,7 +17,7 @@
 - [`app.memory`](parallel.md#how-much-memory-appmemory) says how much memory a program may use.
 - [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
 - [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
-- [`company`](companies.md): rows of one company can never be seen by another.
+- [`company`](companies.md): rows of one company can never be seen by another. With [`app.companyDatabases()`](companies.md#a-database-for-each-company), each company has its own database.
 - [`notify`](notify.md): a message in the page and by email.
 - [`Storage`](storage.md), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md).
 - [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen.
