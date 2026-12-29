@@ -1,0 +1,20 @@
+let text = "{"Hello hello hello. ".repeat(50)}سلام ✓"
+let small = text.compress()
+print("{small.length < 80} {(try small.expand().toText()) == text}")
+print((try "".compress().expand(max: "1 kb")).length)
+print((try Bytes(100000).compress().expand()).length)
+fn try_it(data: bytes, max: string): string {
+  let back = data.expand(max: max) catch err { return err.message }
+  return "{back.length} bytes"
+}
+print(try_it("a".repeat(5000).compress(), "4 kb"))
+print(try_it("a".repeat(5000).compress(), "5KB"))
+print(try_it("hello".toBytes(), "1 mb"))
+print(try_it(small[0..small.length - 5], "1 mb"))
+var broken = small
+broken[small.length - 6] = 0
+print(try_it(broken, "1 mb"))
+// Two compressed parts, one after the other
+var two = "one ".compress()
+two.addBytes("two".compress())
+print(try two.expand().toText())

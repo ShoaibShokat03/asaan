@@ -1,0 +1,3 @@
+// expect: let products = try await excel.read<Product>("products.xlsx")
+let rows = try await excel.read("a.xlsx")
+print(rows.length)

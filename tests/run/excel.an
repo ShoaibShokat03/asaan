@@ -1,0 +1,63 @@
+enum Kind {
+  tool
+  food
+}
+class Order {
+  id: int
+  customerName: string
+  price: decimal
+  weight: float
+  paid: bool
+  day: time
+  kind: Kind
+  note: string? = null
+  count: int = 1
+  private secretCode: string = "x"
+}
+const file1 = "build/test-excel.xlsx"
+let orders = [
+  Order(1, "Ali & <Sara> سلام", 12.50, 1.5, true, try time.parse("2026-01-02"), Kind.tool),
+  Order(9007199254740993, "=1+1", 0.1, 0.1, false, try time.parse("2026-01-02T13:45:00Z"), Kind.food, note: "two\nlines  ", count: 3),
+]
+try await excel.write(file1, orders: orders, rows: [["Name", "Price"], ["Pen", "2"]])
+print(try await excel.sheets(file1))
+for o in try await excel.read<Order>(file1, sheet: "orders") { print(json.text(o)) }
+print(try await excel.rows(file1, sheet: "Rows"))
+print((try await excel.rows(file1))[1])
+
+class Short {
+  name: string
+  price: float
+}
+print((try await excel.from<Short>(try excel.toBytes([Short("Pen", 2.5)])))[0].name)
+let none: [Short] = []
+print((try await excel.from<Short>(try excel.toBytes(none))).length)
+
+class Pay { price: int }
+class Colour { colour: string }
+async fn show(rows: [[string]]) {
+  let data = excel.toBytes(rows) catch err {
+    print(err.message)
+    return
+  }
+  let list = await excel.from<Pay>(data) catch err {
+    print(err.message)
+    return
+  }
+  print(list.map((p) => p.price))
+}
+await show([["PRICE"], ["5"], [" 6 "]])
+await show([["price"], ["abc"]])
+await show([["price", "b"], ["", "x"]])
+await show([["price", "Price"], ["1", "2"]])
+await show([["cost"], ["1"]])
+await show([["a".repeat(40000)]])
+async fn sheet(name: string) {
+  let list = await excel.read<Colour>(file1, sheet: name) catch err {
+    print(err.message)
+    return
+  }
+  print(list.length)
+}
+await sheet("rows")
+await sheet("nothing")

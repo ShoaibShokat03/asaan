@@ -1,0 +1,22 @@
+const top = "build/test-zip"
+try await file.makeFolder("{top}/in/deep")
+try await file.write("{top}/in/سلام ✓.txt", "Unicode name")
+try await file.write("{top}/in/deep/b.txt", "b ".repeat(1000))
+try await file.write("{top}/one.txt", "")
+try await zip.make("{top}/all.zip", ["{top}/in", "{top}/one.txt"])
+for name in try await zip.list("{top}/all.zip") { print(name) }
+let part = try await zip.read("{top}/all.zip", "build/test-zip/in/deep/b.txt")
+print(part.length)
+try await zip.open("{top}/all.zip", to: "{top}/out")
+print(try await file.read("{top}/out/{top}/in/سلام ✓.txt"))
+print((try await file.read("{top}/out/{top}/one.txt")).length)
+async fn wrong(name: string, max: string) {
+  let data = await zip.read("{top}/all.zip", name, max: max) catch err {
+    print(err.message)
+    return
+  }
+  print(data.length)
+}
+await wrong("no.txt", "1 mb")
+await wrong("build/test-zip/in/deep/b.txt", "1 kb")
+await zip.make("{top}/no.zip", ["{top}/nothing.txt"]) catch err { print(err.message) }

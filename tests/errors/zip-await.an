@@ -1,0 +1,2 @@
+// expect: takes time, so it needs `await`
+try zip.make("a.zip", ["b.txt"])

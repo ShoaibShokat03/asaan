@@ -1,0 +1,21 @@
+// Word often cuts one word into more pieces: here `{na` and `me}`
+const letter = "build/test-letter.docx"
+const made = "build/test-letter-made.docx"
+try await file.writeBytes(letter, try base64.toBytes("UEsDBBQAAAAIAAAAIQCzJ7aAlQAAADoBAAARAAAAd29yZC9kb2N1bWVudC54bWxtkD0OwjAMha9idWBCNawQ2oWFYyRthkrNj4JbiKLcHUJTqUCWZ1v252eZtU81wizdfTD6Uh3rQ9U27HHqTTcpqSnlwvQ+RZvEJaHmKrmDoDnDVCV1m66ScQ/lljcTWO4hkCE+xhoCBxFhx5U9Q4hfEGZPEuMnLCu631tuJFWBw3X2nwjDGyl5ZQYXM8zWuP4AN495AVBLAwQUAAAACAAAACEAdiX97SkAAAA6AAAAEAAAAHdvcmQvaGVhZGVyMS54bWyzKbfKSCmysym3KgARYFaJnVt+kUJ1XmJuaq2NPogPIovAZAGYBGkBAFBLAQIUABQAAAAIAAAAIQCzJ7aAlQAAADoBAAARAAAAAAAAAAAAAACAAQAAAAB3b3JkL2RvY3VtZW50LnhtbFBLAQIUABQAAAAIAAAAIQB2Jf3tKQAAADoAAAAQAAAAAAAAAAAAAACAAcQAAAB3b3JkL2hlYWRlcjEueG1sUEsFBgAAAAACAAIAfQAAABsBAAAAAA=="))
+print(try await word.read(letter))
+try await word.fill(letter, {"name": "Ali & <Sara>", "total": "Rs 500\nnow", "item": "\{name}"}, to: made)
+print(try await word.read(made))
+let header = try await zip.read(made, "word/header1.xml")
+print(try header.toText())
+async fn wrong(data: string) fails {
+  try await file.writeBytes(letter, try base64.toBytes(data))
+  await word.fill(letter, {"name": "Ali"}, to: "build/test-no.docx") catch err {
+    print(err.message)
+    return
+  }
+  print("filled")
+}
+try await wrong("UEsDBBQAAAAIAAAAIQCzJ7aAlQAAADoBAAARAAAAd29yZC9kb2N1bWVudC54bWxtkD0OwjAMha9idWBCNawQ2oWFYyRthkrNj4JbiKLcHUJTqUCWZ1v252eZtU81wizdfTD6Uh3rQ9U27HHqTTcpqSnlwvQ+RZvEJaHmKrmDoDnDVCV1m66ScQ/lljcTWO4hkCE+xhoCBxFhx5U9Q4hfEGZPEuMnLCu631tuJFWBw3X2nwjDGyl5ZQYXM8zWuP4AN495AVBLAwQUAAAACAAAACEAdiX97SkAAAA6AAAAEAAAAHdvcmQvaGVhZGVyMS54bWyzKbfKSCmysym3KgARYFaJnVt+kUJ1XmJuaq2NPogPIovAZAGYBGkBAFBLAQIUABQAAAAIAAAAIQCzJ7aAlQAAADoBAAARAAAAAAAAAAAAAACAAQAAAAB3b3JkL2RvY3VtZW50LnhtbFBLAQIUABQAAAAIAAAAIQB2Jf3tKQAAADoAAAAQAAAAAAAAAAAAAACAAcQAAAB3b3JkL2hlYWRlcjEueG1sUEsFBgAAAAACAAIAfQAAABsBAAAAAA==")
+try await wrong("UEsDBBQAAAAIAAAAIQD5BdNKPgAAAFUAAAARAAAAd29yZC9kb2N1bWVudC54bWyzsa/IzVEoSy0qzszPs1Uy1DNQsrezKbdKyU8uzU3NKwGxk/JTKkF0AYgosavOS8xNrbXRBwvow6T1kfQAAFBLAQIUABQAAAAIAAAAIQD5BdNKPgAAAFUAAAARAAAAAAAAAAAAAACAAQAAAAB3b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAQABAD8AAABtAAAAAAA=")
+try await wrong("aGVsbG8=")
+print(await file.exists("build/test-no.docx"))

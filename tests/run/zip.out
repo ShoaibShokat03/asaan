@@ -1,0 +1,9 @@
+build/test-zip/in/deep/b.txt
+build/test-zip/in/سلام ✓.txt
+build/test-zip/one.txt
+2000
+Unicode name
+0
+The ZIP file has no file called `no.txt`. zip.list gives all names
+The file `build/test-zip/in/deep/b.txt` in this ZIP file is bigger than `max` allows
+The file `build/test-zip/nothing.txt` was not found

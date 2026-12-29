@@ -1,0 +1,2 @@
+// expect: This must be a list, but it is `int`
+try await excel.write("a.xlsx", 5)

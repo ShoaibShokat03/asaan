@@ -1,0 +1,4 @@
+// expect: Write the size like: max: "50 mb"
+let size = "50"
+let data = try "a".compress().expand(max: size)
+print(data.length)

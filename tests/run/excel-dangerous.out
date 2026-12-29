@@ -1,0 +1,10 @@
+good: [["5", "", "a&b"]]
+entity from a file: This Excel file is broken or not complete
+unknown entity: This Excel file is broken or not complete
+too deep: This Excel file is broken or not complete
+column far away: This Excel file is broken or not complete
+text that is not there: This Excel file is broken or not complete
+rows go back: This Excel file is broken or not complete
+cut: This Excel file is broken or not complete
+sheet outside: This Excel file is broken or not complete
+only a ZIP file: This is not an Excel file (.xlsx)
