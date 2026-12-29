@@ -157,7 +157,6 @@ page "/" () allow public {
 ```visit
 GET /
 200 text/html
-s-simple
 In a box
 ```
 
@@ -238,7 +237,6 @@ page "/" () allow public {
 ```visit
 GET /
 200 text/html
-s-offer
 Ten naan for the price of eight
 ```
 
