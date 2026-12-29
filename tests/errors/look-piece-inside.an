@@ -1,0 +1,2 @@
+// expect: Move it out, so that it is directly in the style.
+style shopCard { hover { title { fontSize: 6 } } }

@@ -129,6 +129,7 @@ static const Node *around[250]; // the parts around the one that is checked now
 static int around_count;
 static const char **looks; // the CSS of the classes c1, c2, ...
 static int look_count, look_cap;
+static bool words_used[sizeof an_style_words / sizeof *an_style_words]; // of the look
 static Buf style_rules;
 
 static const char *const color_names[] = {"background", "surface", "text", "muted", "primary", "danger", "border"};
@@ -210,22 +211,50 @@ static bool theme_color(const char *name, an_rgb *out) {
   return false;
 }
 
-typedef struct { bool has_ink, has_behind; an_rgb ink, behind; } Colors; // of one group of look values
+typedef struct { bool has_ink, has_behind, has_to, has_color, exact; an_rgb ink, behind, to; } Colors; // of one group of look values. exact: in dark { }, where a color stays as it is written
 
 #define COLOR_HELP "Write it like \"#2456e6\", or use one of the theme, like theme.primary."
 
 static void add_css(Buf *css, const char *value) { buf_format(css, "%s%s", css->len ? ";" : "", value); }
 
+static bool is_flag(const an_style_word *w) { return w->choices && !strncmp(w->choices, "true=", 5); } // underline: true
+
+// What a number can be. NULL: a size
+static const char *number_help(const an_style_word *w) {
+  switch (w->kind) {
+    case AN_STYLE_SHADOW: return "`%s` must be 0, 1, 2 or 3";
+    case AN_STYLE_LINE: return "`%s` must be from 0.5 to 10, such as 1.5";
+    case AN_STYLE_SPACING: return "`%s` must be from -10 to 100. It is a part of the size of the letters";
+    case AN_STYLE_LINES: return "`%s` must be a whole number from 1 to 100";
+    case AN_STYLE_PART: return "`%s` must be from 0 to 100";
+    case AN_STYLE_TIME: return "`%s` must be a whole number from 0 to 10000. It is in milliseconds, so 1000 is one second";
+    default: return NULL;
+  }
+}
+
+static const char *font_file(const Node *n, const char *file);
+
+// var(--an-d,#a) var(--an-l,#b) becomes #a
+static void only_day(char *css) {
+  char *from = strstr(css, "var(--an-d,"), *night = from ? strstr(from, ") var(--an-l,") : NULL;
+  if (!night) return;
+  char *after = strchr(night + 1 + strlen(" var(--an-l,"), ')') + 1;
+  size_t len = (size_t)(night - from) - strlen("var(--an-d,");
+  memmove(from, from + strlen("var(--an-d,"), len);
+  memmove(from + len, after, strlen(after) + 1);
+}
+
 // Adds the CSS of one value to `css`. Gives LOOK_LATER when it is only known when the program runs.
 static int look_value(Buf *css, const char *name, Node *n, bool on_button, bool may_wait, Colors *all) {
   char out[AN_STYLE_ROOM];
   const an_style_word *word = an_style_find(on_button && !strcmp(name, "color") ? "fill" : name);
-  const char *text = fixed_text(n);
+  const char *text = n->kind == N_BOOL ? n->flag ? "true" : "false" : fixed_text(n);
   double number = 0;
+  words_used[word - an_style_words] = true;
   an_rgb color = {0};
-  bool is_color = word->kind >= AN_STYLE_COLOR && word->kind <= AN_STYLE_FILL, is_number = !is_color && word->kind != AN_STYLE_CHOICE, known = false;
+  bool is_color = word->kind >= AN_STYLE_COLOR && word->kind <= AN_STYLE_FILL, is_number = !is_color && word->kind != AN_STYLE_CHOICE, known = false, flag = is_flag(word);
   if (n->kind == N_FIELD && n->a->kind == N_NAME && !strcmp(n->a->name, "theme")) {
-    if (!is_color) error_at(n->loc, NULL, "`%s` needs %s, but `theme.%s` is a color", name, is_number ? "a number" : "one of its choices", n->name);
+    if (!is_color) error_at(n->loc, NULL, "`%s` needs %s, but `theme.%s` is a color", name, is_number ? "a number" : flag ? "true or false" : "one of its choices", n->name);
     else if ((known = theme_color(n->name, &color)) && an_style_theme(out, word, n->name)) add_css(css, out);
     else {
       const char *best = NULL;
@@ -237,47 +266,61 @@ static int look_value(Buf *css, const char *name, Node *n, bool on_button, bool 
   } else if (is_number) {
     bool negative = n->kind == N_NEGATE && fixed_number(n->a, &number);
     if (negative || fixed_number(n, &number)) {
-      if (!negative && an_style_number(out, word, number)) add_css(css, out);
-      else if (word->kind == AN_STYLE_SHADOW) error_at(n->loc, NULL, "`%s` must be 0, 1, 2 or 3", name);
+      if (an_style_number(out, word, negative ? -number : number)) add_css(css, out);
+      else if (number_help(word)) error_at(n->loc, NULL, number_help(word), name);
       else error_at(n->loc, NULL, "`%s` must be from 0 to 10000", name);
-    } else if (text) {
+    } else if (text && an_style_text(out, word, text, (long long)strlen(text))) add_css(css, out); // "50%"
+    else if (text) {
       size_t digits = strspn(text, "0123456789");
       bool pixels = digits && digits < 6 && !strcmp(text + digits, "px");
-      error_at(n->loc, pixels ? text_format("Write it like: %s: %g", name, strtod(text, NULL) / 4) : text_format("Write only the number, like: %s: 2", name), "`%s` needs a number%s", name, word->kind == AN_STYLE_SHADOW ? "" : ". One step is 4 pixels");
+      error_at(n->loc, pixels ? text_format("Write it like: %s: %g", name, strtod(text, NULL) / 4) : text_format("Write only the number, like: %s: 2", name), "`%s` needs a number%s", name, number_help(word) ? "" : ". One step is 4 pixels");
     } else if (may_wait) {
       check_as(n, NULL);
-      if (n->type->kind != TY_INT && n->type->kind != TY_FLOAT && !has_error(n->type)) error_at(n->loc, NULL, "`%s` needs a number, but this is `%s`", name, n->type->name);
+      bool share = n->type->kind == TY_STRING && an_style_text(out, word, "50%", 3); // if wide { "50%" } else { "100%" }
+      if (n->type->kind != TY_INT && n->type->kind != TY_FLOAT && !share && !has_error(n->type)) error_at(n->loc, NULL, "`%s` needs a number, but this is `%s`", name, n->type->name);
       return LOOK_LATER;
     } else error_at(n->loc, text_format("Write it like: %s: 2", name), "`%s` needs a number that is written here", name);
   } else if (text) {
     if (an_style_text(out, word, text, (long long)strlen(text))) {
+      if (all->exact) only_day(out);
       add_css(css, out);
       known = is_color && read_color(n, &color);
     } else if (is_color) error_at(n->loc, COLOR_HELP, "\"%s\" is not a color", text);
+    else if (flag) error_at(n->loc, text_format("Write it like: %s: true", name), "`%s` needs true or false", name);
+    else if (!strcmp(name, "font") && *text == '/') {
+      const char *file = font_file(n, text);
+      if (file) add_css(css, text_format("font-family:%s", file));
+    }
     else error_at(n->loc, choice_help(word->choices, text), "`%s` cannot be \"%s\"", name, text);
-  } else if (n->kind == N_INT || n->kind == N_FLOAT || !may_wait) {
-    error_at(n->loc, is_color ? COLOR_HELP : choices_text(word->choices), "`%s` needs %s", name, is_color ? "a color" : "one of its choices");
+  } else if (n->kind == N_INT || n->kind == N_FLOAT || !may_wait || !strcmp(name, "font")) {
+    error_at(n->loc, is_color ? COLOR_HELP : flag ? text_format("Write it like: %s: true", name) : choices_text(word->choices), "`%s` needs %s", name, is_color ? "a color" : flag ? "true or false" : "one of its choices");
   } else {
-    check_as(n, &type_string);
+    check_as(n, flag ? &type_bool : &type_string);
     return LOOK_LATER;
   }
   if (known && word->kind == AN_STYLE_COLOR) all->has_ink = true, all->ink = color;
   if (known && word->kind == AN_STYLE_BEHIND) all->has_behind = true, all->behind = color;
+  if (known && word->kind == AN_STYLE_FADE) all->has_to = true, all->to = color;
   return LOOK_FIXED;
 }
 
 // Letters must stay easy to read. Without a `color`, a background gets letters that fit it.
-static void finish_colors(Buf *css, const Colors *all, bool has_color, Loc loc) {
+static void finish_colors(Buf *css, const Colors *all, Loc loc) {
   if (!all->has_behind) return;
-  if (!has_color) add_css(css, an_color_light(all->behind) > 0.179 ? "color:var(--t-text)" : "color:#fff;--t-primary:currentColor;--t-muted:currentColor");
-  else if (all->has_ink && contrast(all->ink, all->behind) < 3)
-    error_at(loc, "Make one lighter or the other darker. Without `color`, you get letters that fit the background.", "The letters are hard to read: `color` and `background` are too much alike");
+  bool dark = an_color_light(all->behind) > 0.179;
+  an_rgb ink = all->has_ink ? all->ink : dark ? (an_rgb){23, 26, 33} : (an_rgb){255, 255, 255};
+  if (!all->has_color) add_css(css, !dark ? "color:#fff;--t-primary:currentColor;--t-muted:currentColor" : all->exact ? "color:#171a21" : "color:var(--t-text)");
+  if (!all->has_color || all->has_ink) {
+    if (all->has_color && contrast(ink, all->behind) < 3) error_at(loc, "Make one lighter or the other darker. Without `color`, you get letters that fit the background.", "The letters are hard to read: `color` and `background` are too much alike");
+    else if (all->has_to && contrast(ink, all->to) < 3) error_at(loc, "Take two colors that are both light or both dark, or choose another `color`.", "The letters are hard to read on `backgroundTo`");
+  }
 }
 
 static const char *look_help(const char *name) {
   static const char *const others[][2] = {
     {"backgroundColor", "background"}, {"bg", "background"}, {"borderRadius", "radius"}, {"rounded", "radius"}, {"textColor", "color"}, {"size", "fontSize"}, {"fontWeight", "weight"},
-    {"boxShadow", "shadow"}, {"alignItems", "align"}, {"justifyContent", "justify"}, {"aspectRatio", "ratio"}, {"space", "gap"}, {"spacing", "gap"},
+    {"boxShadow", "shadow"}, {"alignItems", "align"}, {"justifyContent", "justify"}, {"aspectRatio", "ratio"}, {"space", "gap"}, {"spacing", "gap"}, {"flex", "grow"}, {"fontFamily", "font"}, {"fontStyle", "italic"}, {"textDecoration", "underline"}, {"position", "sticky"}, {"gradient", "backgroundTo"},
+    {"borderLeft", "borderStart"}, {"borderRight", "borderEnd"}, {"animation", "animate"}, {"transition", "soft"}, {"duration", "time"},
   };
   const char *best = NULL;
   int limit = strlen(name) <= 3 ? 2 : 3;
@@ -285,45 +328,18 @@ static const char *look_help(const char *name) {
     if (!strcmp(others[i][0], name)) return text_format("Here it is called `%s`.", others[i][1]);
   for (size_t i = 0; i < sizeof an_style_words / sizeof *an_style_words; i++)
     if (strcmp(an_style_words[i].name, "fill")) closer(name, an_style_words[i].name, &best, &limit);
-  return best ? text_format("Did you mean `%s`?", best) : "The words for the look are: padding, paddingX, paddingY, margin, gap, radius, width, minWidth, maxWidth, height, minHeight, maxHeight, fontSize, color, background, border, shadow, align, justify, textAlign, weight, ratio.";
+  if (best) return text_format("Did you mean `%s`?", best);
+  Buf all = {0};
+  for (size_t i = 0; i < sizeof an_style_words / sizeof *an_style_words; i++)
+    if (strcmp(an_style_words[i].name, "fill")) buf_format(&all, "%s%s", all.len ? ", " : "", an_style_words[i].name);
+  return text_format("The words for the look are: %s.", all.data);
 }
 
 static bool is_look(const char *name) { return an_style_find(name) && strcmp(name, "fill"); }
 
 // ---------- style and theme ----------
 
-static void check_style(Style *s) {
-  for (int i = 0; i < program->style_count && program->styles[i] != s; i++)
-    if (!strcmp(program->styles[i]->name, s->name)) error_at(s->loc, "Choose another name. All files of a program share their styles.", "The style `%s` already exists", s->name);
-  for (int i = 0; i < s->part_count; i++) {
-    StylePart *part = &s->parts[i];
-    char when[AN_STYLE_ROOM];
-    Buf css = {0};
-    Colors all = {0};
-    bool has_color = false;
-    for (int k = 0; k < part->arg_count; k++) {
-      Arg *a = &part->args[k];
-      for (int j = 0; j < k; j++)
-        if (!strcmp(part->args[j].name, a->name)) error_at(a->loc, "Remove one of them.", "`%s` is given twice", a->name);
-      has_color |= !strcmp(a->name, "color");
-      if (!is_look(a->name)) error_at(a->loc, look_help(a->name), "A style has no value called `%s`", a->name);
-      else look_value(&css, a->name, a->value, false, false, &all);
-    }
-    finish_colors(&css, &all, has_color, s->loc);
-    if (!css.len) continue;
-    if (part->op == T_NAME) buf_format(&style_rules, "@media (hover:hover){.s-%s:hover{%s}}\n", s->name, css.data);
-    else if (!part->op) buf_format(&style_rules, ".s-%s{%s}\n", s->name, css.data);
-    else {
-      an_style_when(when, part->op == '<' ? "<" : part->op == '>' ? ">" : part->op == T_LE ? "<=" : ">=", part->pixels);
-      buf_format(&style_rules, "@media %s{.s-%s{%s}}\n", when, s->name, css.data);
-    }
-  }
-}
-
-static const char fonts[] = "system=system-ui,-apple-system,\"Segoe UI\",Roboto,\"Noto Sans\",Arial,sans-serif;"
-                            "serif=ui-serif,Georgia,Cambria,\"Noto Serif\",\"Times New Roman\",serif;"
-                            "rounded=ui-rounded,Nunito,\"Arial Rounded MT Bold\",\"Segoe UI\",system-ui,sans-serif;"
-                            "mono=ui-monospace,Consolas,Menlo,\"DejaVu Sans Mono\",monospace;";
+#include "style_rules.h"
 
 // A light main color, such as yellow, is fine for buttons. As letters it must be darker, or
 // lighter on a dark page.
@@ -361,11 +377,11 @@ static void check_theme(void) {
       if (!fixed_number(a->value, &number) || number > 8) error_at(a->value->loc, "Write it like: radius: 3. One step is 4 pixels.", "`radius` of a theme must be a number from 0 to 8");
       else buf_format(&css, "--an-radius:%gpx;", number * 4);
     } else if (!strcmp(a->name, "font")) {
-      if (!text || !in_choices(fonts, text, &best)) error_at(a->value->loc, text ? choice_help(fonts, text) : choices_text(fonts), "This is not a font of the theme");
-      else {
-        const char *from = strstr(fonts, text_format("%s=", text)) + strlen(text) + 1;
-        buf_format(&css, "--an-font:%.*s;", (int)strcspn(from, ";"), from);
-      }
+      const char *file = text && *text == '/' ? font_file(a->value, text) : NULL;
+      if (file) buf_format(&css, "--an-font:%s;", file);
+      else if (text && *text == '/') continue;
+      else if (!text || !in_choices(AN_FONTS, text, &best)) error_at(a->value->loc, text ? choice_help(AN_FONTS, text) : choices_text(AN_FONTS), "This is not a font of the theme");
+      else if (an_style_text(out, an_style_find("font"), text, (long long)strlen(text))) buf_format(&css, "--an-font:%s;", strchr(out, ':') + 1);
     } else if (!read_color(a->value, &color)) {
       if (text) error_at(a->value->loc, "Write it like \"#2456e6\".", "\"%s\" is not a color", text);
       else error_at(a->value->loc, "Write it like \"#2456e6\".", "`%s` needs a color that is written here", a->name);
@@ -391,6 +407,8 @@ static void check_theme(void) {
 void screen_start(Program *p) {
   program = p;
   memset(used, 0, sizeof used);
+  memset(words_used, 0, sizeof words_used);
+  font_count = font_cap = mixed_count = mixed_cap = 0, fonts = NULL, mixed = NULL;
   around_count = look_count = look_cap = 0;
   looks = NULL;
   style_rules = (Buf){0};
@@ -442,23 +460,6 @@ static void check_choice(const Node *n, const char *name, const char *choices) {
   }
 }
 
-static void check_style_name(Buf *classes, Node *n) {
-  const char *text = fixed_text(n), *name = n->kind == N_NAME ? n->name : text, *best = NULL;
-  int limit = 3;
-  if (!name) {
-    error_at(n->loc, "Write it like: style: card", "`style` needs the name of a style");
-    return;
-  }
-  for (int i = 0; i < program->style_count; i++) {
-    closer(name, program->styles[i]->name, &best, &limit);
-    if (strcmp(program->styles[i]->name, name)) continue;
-    if (text) error_at(n->loc, text_format("Write it without quotes: style: %s", name), "`style` needs a name, not text");
-    buf_format(classes, "s-%s", name);
-    return;
-  }
-  error_at(n->loc, best ? text_format("Did you mean `%s`?", best) : "Make it at the top level of the file, like: style card { padding: 4 }", "There is no style called `%s`", name);
-}
-
 // The names for `attributes:`. screen.h and browser.js have the same list.
 static bool attribute_ok(const char *name) {
   static const char *const list = " title role lang dir tabindex translate hidden inputmode autocomplete enterkeyhint spellcheck ";
@@ -466,28 +467,7 @@ static bool attribute_ok(const char *name) {
   return *name && !strchr(name, ' ') && strstr(list, text_format(" %s ", name));
 }
 
-// style: done ? finished : open. The names become the classes that the CSS file has for them.
-static void style_choice(Node *n) {
-  for (int i = 0; i < 2; i++) {
-    Node *block = i ? n->c : n->b, *last = block && block->item_count ? block->items[block->item_count - 1] : NULL;
-    if (!last || last->kind != N_EXPR) {
-      error_at(n->loc, "Write it like: style: done ? finished : open", "`style` needs the name of a style on both sides");
-      return;
-    }
-    Node *name = last->a;
-    if (name->kind == N_IF) {
-      style_choice(name);
-      continue;
-    }
-    Buf class = {0};
-    check_style_name(&class, name);
-    Node *text = mem(sizeof *text), *string = mem(sizeof *string), **items = mem(sizeof *items);
-    *text = (Node){.kind = N_TEXT, .loc = name->loc, .name = class.len ? class.data : ""};
-    *items = text;
-    *string = (Node){.kind = N_STRING, .loc = name->loc, .items = items, .item_count = 1};
-    last->a = string;
-  }
-}
+#include "style_names.h"
 
 static int find_input(const ScreenPart *part, const char *name) {
   for (int i = 0; part->inputs[i].name; i++)
@@ -566,7 +546,7 @@ void check_screen_part(Node *n) {
   }
   const ScreenPart *part = &screen_parts[n->op];
   const char *usage = text_format("Use it like: %s", part->usage);
-  bool given[12] = {0}, has_color = false;
+  bool given[12] = {0};
   Buf classes = {0}, css = {0};
   Colors all = {0};
   int errors_before = error_count;
@@ -588,8 +568,8 @@ void check_screen_part(Node *n) {
       a->input = at;
       given[at] = true;
       check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 ? list_of(&type_string) : &type_string);
-    } else if (!strcmp(a->name, "style") && a->value->kind == N_IF) {
-      style_choice(a->value);
+    } else if (!strcmp(a->name, "style") && (a->value = split_styles(a->value))->kind == N_IF) {
+      style_choice(a->value, n->op, false);
       check_as(a->value, &type_string);
       a->input = LOOK_CLASS;
     } else if (!strcmp(a->name, "class")) {
@@ -604,9 +584,9 @@ void check_screen_part(Node *n) {
       }
       a->input = LOOK_ATTRIBUTES;
     } else if (!strcmp(a->name, "style")) {
-      check_style_name(&classes, a->value);
+      check_style_name(&classes, a->value, n->op, false);
     } else if (is_look(a->name)) {
-      has_color |= !strcmp(a->name, "color");
+      all.has_color |= !strcmp(a->name, "color");
       a->input = look_value(&css, a->name, a->value, !strcmp(part->name, "button"), true, &all);
     } else {
       const char *best = NULL;
@@ -633,7 +613,8 @@ void check_screen_part(Node *n) {
   }
   check_place(n, part);
 
-  finish_colors(&css, &all, has_color, n->loc);
+  needs_background(n->args, n->arg_count);
+  finish_colors(&css, &all, n->loc);
   if (css.len) {
     int i = 0;
     while (i < look_count && strcmp(looks[i], css.data)) i++;
@@ -652,8 +633,9 @@ static bool is_wanted(const char *names) {
     names += strspn(names, " ");
     size_t len = strcspn(names, " *\n");
     if (!len) return !any;
-    int i = find_screen_part(text_copy(names, len));
-    if (i >= 0 && used[i]) return true;
+    const an_style_word *word = *names == '+' ? an_style_find(text_copy(names + 1, len - 1)) : NULL; // +over: a word of the look
+    int i = word ? -1 : find_screen_part(text_copy(names, len));
+    if (word ? words_used[word - an_style_words] : i >= 0 && used[i]) return true;
     any = true;
     names += len;
   }
@@ -669,6 +651,8 @@ void screen_css(Buf *style, Buf *app) {
     else if (wanted) buf_add(style, line, len);
     line += len;
   }
+  for (int i = 0; i < font_count; i++) buf_format(app, "@font-face{font-family:an-f%d;src:url(\"%s\");font-display:swap}\n", i + 1, fonts[i]);
   if (style_rules.len) buf_add(app, style_rules.data, style_rules.len);
   for (int i = 0; i < look_count; i++) buf_format(app, ".c%d{%s}\n", i + 1, looks[i]);
+  put_pieces(app);
 }

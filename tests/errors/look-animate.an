@@ -1,0 +1,2 @@
+// expect: Did you mean "fade"?
+page "/" () allow public { text("a", animate: "fades") }

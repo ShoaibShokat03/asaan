@@ -2184,22 +2184,34 @@ static void end_look(void) {
   if (!take(',') && !is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each one on its own line, or write a comma between them.", "Unexpected %s", describe(peek()));
 }
 
-static void parse_style_part(Style *s, int *cap, int op, int pixels, bool inside) {
+static bool is_moment(const Token *t) {
+  static const char *const all[] = {"hover", "press", "focus", "disabled", "first", "last", "even", "dark"};
+  for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (is_word(t, all[i])) return true;
+  return false;
+}
+
+// `where`: the style, a piece of it such as title { }, or a moment, which cannot have others in it.
+static void parse_style_part(Style *s, int *cap, StylePart where) {
   static const char *const help = "Write it like: style card { padding: 4 }";
   int at = s->part_count, arg_cap = 0;
+  bool inside = where.moment || where.op;
   Loc open = peek()->loc;
   expect_token('{', "`{`", help);
-  LIST_ADD(s->parts, s->part_count, *cap, ((StylePart){.op = op, .pixels = pixels}));
+  LIST_ADD(s->parts, s->part_count, *cap, where);
   for (skip_newlines(); !is('}'); skip_newlines()) {
     if (is(T_EOF)) fatal_at(open, "Add } where this part ends.", "This `{` has no matching `}`");
     Token *t = peek();
-    if (is_word(t, "hover") && peek_after()->kind == '{') {
-      if (inside) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`hover` cannot be inside `hover` or `when`");
+    if (is_moment(t) && peek_after()->kind == '{') {
+      if (inside) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`%s` cannot be inside `%s`", t->text, where.moment ? where.moment : "when");
       next();
-      parse_style_part(s, cap, T_NAME, 0, true);
+      parse_style_part(s, cap, (StylePart){.op = T_NAME, .moment = t->text, .piece = where.piece, .loc = t->loc});
+    } else if (t->kind == T_NAME && !is_word(t, "when") && peek_after()->kind == '{') {
+      if (inside || where.piece) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`%s { }` cannot be inside `%s`", t->text, where.moment ? where.moment : inside ? "when" : where.piece);
+      next();
+      parse_style_part(s, cap, (StylePart){.piece = t->text, .loc = t->loc});
     } else if (is_word(t, "when") && peek_after()->kind != ':') {
       static const char *const example = "Write it like: when width < 600 { padding: 2 }";
-      if (inside) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`when` cannot be inside `hover` or `when`");
+      if (inside) fatal_at(t->loc, "Move it out, so that it is directly in the style.", "`when` cannot be inside `%s`", where.moment ? where.moment : "when");
       next();
       if (!take_word("width")) fatal_at(peek()->loc, example, "Expected `width`, but found %s", describe(peek()));
       Token *compare = next(), *size = peek();
@@ -2208,7 +2220,7 @@ static void parse_style_part(Style *s, int *cap, int op, int pixels, bool inside
       int n = 0;
       for (const char *c = size->text; *c && n <= 100000; c++) n = n * 10 + (*c - '0');
       if (n < 1 || n > 100000) fatal_at(size->loc, example, "The width must be from 1 to 100000 pixels");
-      parse_style_part(s, cap, compare->kind, n, true);
+      parse_style_part(s, cap, (StylePart){.op = compare->kind, .pixels = n, .piece = where.piece, .loc = t->loc});
     } else {
       Arg arg = parse_look(help);
       StylePart *part = &s->parts[at]; // the list can have moved
@@ -2226,7 +2238,11 @@ static Style *parse_style(void) {
   int cap = 0;
   s->name = name->text;
   s->loc = name->loc;
-  parse_style_part(s, &cap, 0, 0, false);
+  if (take_word("from")) {
+    Token *from = expect_name("the name of the other style");
+    s->from = from->text, s->from_loc = from->loc;
+  }
+  parse_style_part(s, &cap, (StylePart){.loc = name->loc});
   return s;
 }
 

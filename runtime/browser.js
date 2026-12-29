@@ -643,13 +643,18 @@ const bothColors = (c, job) => {
   return day === night ? day : `var(--an-d,${day}) var(--an-l,${night})`
 }
 
+const digits = (n, by = 1000) => String(Math.trunc(n * by + (n < 0 ? -0.5 : 0.5)) / 1000)
 const pixels = (name) => (n) => {
+  if (typeof n === "string") return /width|height/.test(name) && /^\d{1,3}%$/.test(n) && parseInt(n) <= 100 ? [[name, parseInt(n) + "%"]] : []
   if (typeof n !== "number" || !(n >= 0 && n <= 10000)) return []
   const letters = name === "font-size"
   return [[name, Math.trunc(n * (letters ? 250 : 4000) + 0.5) / 1000 + (letters ? "rem" : "px")]]
 }
 const colored = (name, job, before = "") => (s) => { const c = readColor(s); return c ? [[name, before + bothColors(c, job)]] : [] }
-const oneOf = (name, from) => (s) => (Object.hasOwn(from, s) ? [[name, from[s]]] : [])
+const oneOf = (name, from) => (s) => (Object.hasOwn(from, s) ? `${name}:${from[s]}`.split("|").map((one) => [one.slice(0, one.indexOf(":")), one.slice(one.indexOf(":") + 1)]) : [])
+const between = (from, to, css, whole) => (n) => (typeof n === "number" && n >= from && n <= to && !(whole && n % 1) ? css(digits(n), n) : [])
+const moves = (after) => Object.fromEntries(["fade", "up", "down", "start", "end", "grow"].map((name) => [name, `an-${name} ${after}`]))
+const corner = (block, inline) => `absolute|z-index:1|inset-block:${block}|inset-inline:${inline}`
 const ends = { start: "flex-start", center: "center", end: "flex-end" }
 const styleWords = {
   padding: pixels("padding"), paddingX: pixels("padding-inline"), paddingY: pixels("padding-block"), margin: pixels("margin"), gap: pixels("gap"),
@@ -660,6 +665,20 @@ const styleWords = {
   shadow: (n) => ([0, 1, 2, 3].includes(n) ? [["box-shadow", `var(--an-shadow-${n})`]] : []),
   align: oneOf("align-items", { ...ends, stretch: "stretch" }), justify: oneOf("justify-content", { ...ends, between: "space-between" }),
   textAlign: oneOf("text-align", { start: "start", center: "center", end: "end" }), weight: oneOf("font-weight", { normal: "400", medium: "500", bold: "700" }),
+  lineHeight: between(0.5, 10, (n) => [["line-height", n]]), letterSpacing: between(-10, 100, (_, n) => [["letter-spacing", `calc(var(--an-spacing,1)*${digits(n, 10)}em)`]]),
+  lines: between(1, 100, (n) => [["-webkit-line-clamp", n], ["display", "-webkit-box"], ["-webkit-box-orient", "vertical"], ["overflow", "hidden"]], true),
+  opacity: between(0, 100, (_, n) => [["opacity", digits(n, 10)]]), time: between(0, 10000, (n) => [["--an-time", n + "ms"]], true),
+  backgroundTo: (s) => { const c = readColor(s); return c ? [["background-image", `linear-gradient(transparent,${bothColors(c, "behind")})`]] : [] },
+  borderTop: colored("border-top", "edge", "1px solid "), borderBottom: colored("border-bottom", "edge", "1px solid "),
+  borderStart: colored("border-inline-start", "edge", "1px solid "), borderEnd: colored("border-inline-end", "edge", "1px solid "),
+  radiusTopStart: pixels("border-start-start-radius"), radiusTopEnd: pixels("border-start-end-radius"), radiusBottomStart: pixels("border-end-start-radius"), radiusBottomEnd: pixels("border-end-end-radius"),
+  underline: oneOf("text-decoration", { true: "underline", false: "none" }), italic: oneOf("font-style", { true: "italic", false: "normal" }),
+  grow: oneOf("flex", { true: "1 1 0|min-width:0", false: "none" }), sticky: oneOf("position", { true: "sticky|top:0|z-index:10", false: "static" }),
+  over: oneOf("position", { topStart: corner("8px auto", "8px auto"), topEnd: corner("8px auto", "auto 8px"), bottomStart: corner("auto 8px", "8px auto"), bottomEnd: corner("auto 8px", "auto 8px"),
+    center: "absolute|z-index:1|inset:0|margin:auto|width:fit-content|height:fit-content", all: "absolute|z-index:1|inset:0" }),
+  animate: oneOf("animation", { ...moves("var(--an-time,.35s) ease-out backwards"), shake: "an-shake var(--an-time,.35s) ease-in-out" }),
+  appear: oneOf("animation", moves("linear backwards|animation-timeline:view()|animation-range:entry 0% entry 70%")),
+  soft: oneOf("transition", { true: "all var(--an-time,.2s) ease", false: "none" }),
   ratio: (s) => (/^(1:1|4:3|3:2|16:9|21:9|3:4|2:3|9:16)$/.test(s) ? [["aspect-ratio", s.replace(":", "/")]] : []),
 }
 

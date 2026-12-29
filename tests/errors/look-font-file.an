@@ -1,0 +1,2 @@
+// expect: There is no file public/brand.woff2
+style title { font: "/brand.woff2" }

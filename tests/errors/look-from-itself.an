@@ -1,0 +1,3 @@
+// expect: is made from itself
+style a from b { gap: 1 }
+style b from a { gap: 2 }

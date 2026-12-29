@@ -714,8 +714,12 @@ enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4 }
 typedef struct {
   int op;     // 0: always, T_NAME: hover, or how the width is compared
   int pixels;
+  const char *moment; // hover { }, or NULL
+  const char *piece;  // title { }: a piece of a ready part. NULL: the part itself
+  Loc loc;
   Arg *args;
   int arg_count;
+  const char *css;    // after check
 } StylePart;
 
 typedef struct {
@@ -723,6 +727,11 @@ typedef struct {
   Loc loc;
   StylePart *parts;
   int part_count;
+  const char *from; // style sale from card { }, or NULL
+  Loc from_loc;
+  int state;        // 1: it is checked now, 2: it was checked
+  bool *on;         // the ready parts that it is used on, for its pieces
+  bool *passed;     // the same, for a style that is given to an own part
 } Style;
 
 // An `api`, a `page`, or a `server fn` that the browser can call.

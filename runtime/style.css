@@ -1,5 +1,6 @@
 /* The normal look of the built-in screen parts. The CSS of the program (app.css) comes after this file.
    Lines such as "= card grid" in a comment start a piece that is only sent when a page uses one of them.
+   "= +over" is for a word of `style`.
    Rules are in :where( ) when a `style` of the program must be able to change them. */
 
 /* The switch between light and dark, see an_color_both in style.h.
@@ -194,6 +195,28 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
   .an-card, .an-table tr, .an-image, .an-chart { break-inside: avoid; }
   .an-heading { break-after: avoid; }
 }
+
+/*= +letterSpacing */
+:where(:lang(ur), :lang(ar), :lang(fa)) { --an-spacing: 0; } /* these letters are joined */
+
+/*= +over */
+:where(.an-box, .an-card, .an-column, .an-row, .an-grid, .an-section, .an-hero) { position: relative; }
+
+/*= +animate +appear */
+@keyframes an-fade { from { opacity: 0; } }
+@keyframes an-up { from { opacity: 0; translate: 0 18px; } }
+@keyframes an-down { from { opacity: 0; translate: 0 -18px; } }
+@keyframes an-start { from { opacity: 0; translate: calc(var(--an-side, 1) * 24px) 0; } }
+@keyframes an-end { from { opacity: 0; translate: calc(var(--an-side, 1) * -24px) 0; } }
+@keyframes an-grow { from { opacity: 0; scale: .92; } }
+[dir="rtl"] { --an-side: -1; }
+@media print { * { animation: none !important; } }
+
+/*= +animate */
+@keyframes an-shake { 20%, 60% { translate: -6px 0; } 40%, 80% { translate: 6px 0; } }
+
+/*= +appear */
+@media (prefers-reduced-motion: reduce) { * { animation-timeline: auto !important; } }
 
 /*= icon alert menu dialog darkMode accordion */
 .an-icon { flex: none; width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

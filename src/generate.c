@@ -1069,7 +1069,7 @@ static Value screen_part(Node *n) {
     const Arg *a = &n->args[i];
     if (a->input != LOOK_LATER) continue;
     const char *word = !strcmp(a->name, "color") && !strcmp(n->name, "button") ? "fill" : a->name;
-    EMIT("an_ui_%s(an_ui, \"%s\", %s);\n", a->value->type->kind == TY_STRING ? "word" : "number", word, all[i].c);
+    EMIT("an_ui_%s(an_ui, \"%s\", %s);\n", a->value->type->kind == TY_STRING ? "word" : a->value->type->kind == TY_BOOL ? "flag" : "number", word, all[i].c);
   }
   const char *look = n->look ? text_format("\"%s\"", n->look) : "NULL";
   for (int i = 0; i < n->arg_count; i++) {
