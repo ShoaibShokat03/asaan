@@ -118,7 +118,7 @@ static void check_socket(const Route *r) {
   else if ((bad && t->kind != TY_BYTES) || (!has_error(t) && t->kind != TY_CLASS && t->kind != TY_LIST && t->kind != TY_MAP && t->kind != TY_ENUM && t->kind != TY_STRING && t->kind != TY_BYTES))
     error_at(in->loc, is_union(bad) ? union_json_help(bad) : "Use `string`, or a class with the fields that you need.", "A socket cannot get `%s`", t->name);
   else if (!has_error(t)) {
-    if (t->kind != TY_STRING && t->kind != TY_BYTES) can_come_from_json(t, in->loc);
+    if (t->kind != TY_STRING && t->kind != TY_BYTES && can_come_from_json(t, in->loc)) not_sent_company(t, in->loc);
     check_rules(in);
   }
 }

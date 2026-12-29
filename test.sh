@@ -40,7 +40,8 @@ one() {
       [ $kind = checks ] && grep -q FAIL "$base.want" && right=1
       [ $code = $right ] || problem="exit code $code and not $right"
       cmp -s "$base.want" "$base.stdout" || problem="$problem, other output"
-      [ -s "$base.stderr" ] && problem="$problem, there are errors" ;;
+      said=$(head -n 1 "$file" | tr -d '\r' | sed -n 's|^// errors: ||p')
+      if [ -n "$said" ]; then grep -qF -- "$said" "$base.stderr" || problem="$problem, the error was not said"; elif [ -s "$base.stderr" ]; then problem="$problem, there are errors"; fi ;;
     *)
       right=1
       [ $kind = warnings ] && right=0

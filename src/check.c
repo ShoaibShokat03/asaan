@@ -101,6 +101,10 @@ static bool is_in(bool page_only);
 static Type *check_data_table(Node *n); // see table_check.h
 static bool in_cell; // in a cell of a `dataTable`: this code runs for each row
 static void check_company_name(const Node *n, const char *what); // see check_login.h
+static void not_made_company(Loc loc, const Class *c);
+static void not_sent_company(Type *t, Loc loc);
+static void not_set_company(const Node *place);
+static void not_with_company(const Arg *arg, const Class *c);
 static Node *secret_ok; // the value that may be a `secret` field, because it goes to a safe place
 static Type *check_pdf_new(Node *n);
 static Type *check_env(Node *n);
@@ -2227,6 +2231,7 @@ static Type *check_call(Node *n) {
       return c->type;
     }
     check_inputs(n, &c->make);
+    not_made_company(n->loc, c);
     for (int i = 0; i < c->field_count; i++)
       if (c->fields[i]->is_private && c->fields[i]->fallback) use_default(c->fields[i]->fallback);
     return c->type;
@@ -2539,7 +2544,7 @@ static Type *check_json(Node *n) {
   const Type *bad = has_error(t) ? NULL : not_for_json(t);
   if (bad) error_at(n->loc, json_help(bad, "JSON can have values, lists, maps, classes and enums."), parse ? "`%s` cannot be made from JSON" : "`%s` cannot become JSON", bad->name);
   else if (t->kind == TY_NULL || t->kind == TY_NOTHING) error_at(n->loc, NULL, "There is no value here to change to JSON");
-  else if (parse && !has_error(t)) can_come_from_json(t, n->loc);
+  else if (parse && !has_error(t)) { if (can_come_from_json(t, n->loc)) not_sent_company(t, n->loc); }
   if (!parse) return &type_string;
   can_fail(n, "`json.parse`");
   return t;
@@ -3691,6 +3696,7 @@ static void check_set(Node *n) {
     if (place->kind == N_FIELD && place->flag) error_at(place->loc, "Check it first: if user != null { ... }", "`?.` cannot be used on the left of `=`");
     type = check_value(place, NULL);
     if (place->kind == N_FIELD || place->kind == N_INDEX) require_change(place);
+    if (place->kind == N_FIELD) not_set_company(place);
     else if (!has_error(type)) error_at(place->loc, place->kind == N_METHOD && place->fn && place->fn->is_getter ? "Change the fields that it is worked out from." : place->kind == N_WITH ? "Write: user = user with { ... }" : place->kind == N_LIBRARY && !strcmp(place->lib->on, "time") && place->a ? "Write it with brackets, and save it: start = start.day(1)" : NULL, "This cannot be set");
     if (place->kind == N_INDEX && place->a->type->kind == TY_MAP) {
       type = place->a->type->item;
@@ -4484,7 +4490,7 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || is_many(t) || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class->core || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
+  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || is_many(t) || (t->kind == TY_CLASS && (t->class->is_interface || t->class == &reply_class || t->class->is_handle || t->class->core || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
   if (is_union(t) && !apart_in_json(t)) return t;
   t->visiting = true;
@@ -4579,7 +4585,7 @@ static void check_hook(const Fn *fn) {
   if (in->fallback || t->kind == TY_OPTIONAL) error_at(in->loc, "Remove the `?` or the default value.", "There is always a message, so it cannot be left out");
   else if (bad || (!has_error(t) && t->kind != TY_CLASS && t->kind != TY_LIST && t->kind != TY_MAP && t->kind != TY_ENUM && t->kind != TY_STRING))
     error_at(in->loc, is_union(bad) ? union_json_help(bad) : "Use a class with the fields that you need, or `string` for the text of the message.", "A webhook cannot get `%s`", t->name);
-  else if (!has_error(t)) can_come_from_json(t, in->loc);
+  else if (!has_error(t) && can_come_from_json(t, in->loc)) not_sent_company(t, in->loc);
 }
 
 // A `server fn` that a screen calls: its inputs go to the server, and its result comes back.
@@ -4602,7 +4608,7 @@ static void check_route(Route *r) {
       Type *t = i == fn->input_count ? fn->result : fn->inputs[i].type;
       const Type *bad = has_error(t) ? NULL : not_for_json(t);
       if (bad) error_at(i == fn->input_count ? r->loc : fn->inputs[i].loc, json_help(bad, "A `server fn` can use values, lists, maps, classes and enums."), "`%s` cannot be sent between the browser and the server", bad->name);
-      else if (i < fn->input_count && !has_error(t)) can_come_from_json(t, fn->inputs[i].loc);
+      else if (i < fn->input_count && !has_error(t) && can_come_from_json(t, fn->inputs[i].loc)) not_sent_company(t, fn->inputs[i].loc);
     }
     return;
   }

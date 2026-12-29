@@ -33,7 +33,8 @@ $worker = {
       $r = Invoke-Asaan "run `"$f`""
       $out = $f -replace '\.an$', '.out' -replace '\\samples\\', '\tests\samples\'
       $want = [IO.File]::ReadAllText($out).Replace("`r", '')
-      $ok = $r.Code -eq 0 -and $r.Out -ceq $want -and $r.Err -eq ''
+      $said = if ([IO.File]::ReadAllLines($f)[0] -match '^// errors: (.+)$') { $r.Err.Contains($Matches[1]) } else { $r.Err -eq '' }
+      $ok = $r.Code -eq 0 -and $r.Out -ceq $want -and $said
     } elseif ($kind -eq 'checks') {
       $r = Invoke-Asaan "test `"$f`""
       $r.Out = $r.Out.Replace("$root\", '')

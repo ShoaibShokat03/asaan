@@ -323,7 +323,7 @@ static void check_route_input(const Route *r, const Input *in, bool in_path) {
   else if (in_path) error_at(in->loc, "Use bool, int, float, decimal, string, or an enum without data.", "`%s` is in the path, so it cannot be `%s`", in->name, t->name);
   else if (many && is_text_input(many)) return;
   else if ((r->is_socket || !strcmp(r->method, "GET"))) error_at(in->loc, r->is_socket ? "Send it in a message, or use a simple value such as its id." : "Use an `api POST` that gets JSON.", "`%s` cannot be written in an address", t->name);
-  else can_come_from_json(t, in->loc);
+  else if (can_come_from_json(t, in->loc)) not_sent_company(t, in->loc);
 }
 
 // ---------- An api that gives `json` ----------

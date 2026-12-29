@@ -1,0 +1,44 @@
+// expect: A `Company` cannot be made here
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+  price: int
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+class Person {
+  id: int
+  companyId: int
+}
+page "/login" () allow public { }
+api POST "/x" (id: int): int fails allow user {
+  let company = Company(id, "x")
+  return (try await db.all<Invoice>(sql"select * from invoices where company_id = {company.id}")).length
+}

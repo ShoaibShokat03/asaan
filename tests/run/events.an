@@ -1,3 +1,4 @@
+// errors: Error in `on Paid`: two
 event Paid(id: int, name: string = "tea")
 on Paid now { print("one {name}") }
 on Paid now { fail "two" }

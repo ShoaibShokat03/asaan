@@ -86,6 +86,7 @@ static Type *check_with(Node *n) {
     check_args_only(n);
     return &type_error;
   }
+  for (int i = 0; i < n->arg_count; i++) if (n->args[i].name) not_with_company(&n->args[i], c); // user with { companyId: 5 }
   n->class = c;
   for (int i = 0; i < n->arg_count; i++) {
     Arg *arg = &n->args[i];

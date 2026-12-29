@@ -67,11 +67,18 @@ static void give_user(Node *n, const Fn *fn) {
 
 #define OWNER_HELP "Only the id of a `User` can say whose it is, such as user.id."
 
+// Did the visitor send this object? Then its id can be any number.
+static bool is_sent(const Node *n) {
+  while (n && (n->kind == N_FIELD || n->kind == N_INDEX || n->kind == N_CONVERT || n->kind == N_SAFE)) n = n->kind == N_SAFE ? n->b : n->a;
+  const Var *v = n && n->kind == N_NAME ? n->var : NULL;
+  return v && v->kind == VAR_INPUT && v->owner && (v->owner->is_page || v->owner->is_api || v->owner->is_server) && v != v->owner->user_var;
+}
+
 // Is this the id of an account, such as user.id?
 static bool is_user_id(const Node *n) {
   while (n->kind == N_CONVERT) n = n->a;
   const Table *t = program->users;
-  return t && n->kind == N_FIELD && n->a && n->a->type && n->a->type->kind == TY_CLASS && n->a->type->class == t->class && t->auto_field >= 0 && !strcmp(n->name, t->class->fields[t->auto_field]->name);
+  return t && n->kind == N_FIELD && n->a && n->a->type && n->a->type->kind == TY_CLASS && n->a->type->class == t->class && t->auto_field >= 0 && !strcmp(n->name, t->class->fields[t->auto_field]->name) && !is_sent(n->a);
 }
 
 // ---------- Rows that belong to a company: companyId: company ----------
@@ -105,7 +112,7 @@ static bool in_company(const Table *t) {
 static bool is_company_id(const Node *n) {
   while (n->kind == N_CONVERT) n = n->a;
   const char *field = company_field();
-  if (!field || !program->users || n->kind != N_FIELD || !n->a || !n->a->type || n->a->type->kind != TY_CLASS) return false;
+  if (!field || !program->users || n->kind != N_FIELD || !n->a || !n->a->type || n->a->type->kind != TY_CLASS || is_sent(n->a)) return false;
   const Class *c = n->a->type->class;
   if (c == program->users->class) return !strcmp(n->name, field);
   if (strcmp(c->name, "Company")) return false;
@@ -125,6 +132,36 @@ static void check_company_name(const Node *n, const char *what) {
 static bool is_free_code(void) {
   const Fn *fn = outer_fn();
   return !fn || fn->is_test || fn->is_change || fn->is_loose || fn->is_test_data || (!fn->class && !fn->is_page && !fn->is_api && !strcmp(fn->name, "main"));
+}
+
+// The id of a Company opens its rows, so a Company comes only from the database: not from a visitor, and not from a number.
+static bool is_company_class(const Class *c) {
+  return company_field() && c && !strcmp(c->name, "Company") && find_table_of(c);
+}
+static void not_made_company(Loc loc, const Class *c) {
+  if (is_company_class(c) && !is_free_code()) error_at(loc, "Read it: try await db.one<Company>(id). For a new one: try await db.insert<Company>(name: name)", "A `Company` cannot be made here, because its id opens all rows of that company");
+}
+static bool has_company(Type *t) {
+  if (!t || t->visiting) return false;
+  t->visiting = true;
+  bool found = t->kind == TY_CLASS && is_company_class(t->class);
+  if (!found && t->item) found = has_company(t->item);
+  for (int i = 0; !found && t->kind == TY_CLASS && i < t->class->field_count; i++) found = has_company(t->class->fields[i]->type);
+  t->visiting = false;
+  return found;
+}
+static void not_sent_company(Type *t, Loc loc) {
+  if (company_field() && has_company(t)) error_at(loc, "Get its id, and read it: try await db.one<Company>(id)", "A visitor cannot send a `Company`, because its id opens all rows of that company");
+}
+static void not_set_company(const Node *place) { // user.companyId = 5
+  if (!is_free_code() && is_company_id(place)) error_at(place->loc, "Change it in the database: db.update<User>(id, ...). There it is checked too.", "`%s` opens all rows of that company, so it cannot be changed here", place->name);
+}
+
+static void not_with_company(const Arg *arg, const Class *c) {
+  if (is_free_code() || !company_field()) return;
+  const Table *t = find_table_of(c);
+  bool opens = c == (program->users ? program->users->class : NULL) ? !strcmp(arg->name, company_field()) : is_company_class(c) && t->auto_field >= 0 && !strcmp(arg->name, c->fields[t->auto_field]->name);
+  if (opens) error_at(arg->loc, "Change it in the database: db.update<User>(id, ...). There it is checked too.", "`%s` opens all rows of that company, so it cannot be changed here", arg->name);
 }
 
 // Inside `allow user`, a new row belongs to that user, without writing it.
@@ -175,81 +212,169 @@ static void check_any(const Node *n, bool company, Loc loc) {
   for (int k = 0; company && t && !in_company(t) && k < t->field_count; k++) if (t->fields[k].is_owner) error_at(loc, "Write: anyUser: true", "The rows of `%s` belong to one user, not to a company", t->name);
 }
 
-// Owned rows can only be used with `owner = {user.id}` after `where`, and an `or` may not go around it.
-// `condition`: the SQL is only the part after `where`, about this table.
-static void check_owner_kind(const Node *n, const Node *sql, const Table *condition, bool company) {
-  const Table *owned = NULL;
-  const char *column = NULL;
-  bool ok = false, after_where = condition != NULL;
-  int needed = 0, seen = 0; // of a company: each table in the SQL needs its own condition
-  int state = 0, depth = 0, found_at = 0, or_at = 1000; // state: 1 after the column, 2 after its =
-  char in = 0;
-  if (is_free_code()) return;
-  for (int f = 0; condition && f < condition->field_count; f++) if (condition->fields[f].is_owner && condition->fields[f].is_company == company) needed++, owned = condition, column = column_name(condition->fields[f].name);
-  // First the table, as it can come after the column.
-  for (int round = 0; round < 2; round++) {
-    state = depth = 0, in = 0;
-    for (int i = 0; i < sql->item_count; i++) {
-      Node *part = sql->items[i];
-      if (part->kind != N_TEXT) {
-        if (state == 2 && after_where && company && is_company_id(part)) found_at = seen++ && found_at > depth ? found_at : depth;
-        else if (state == 2 && after_where && !ok && !company && is_user_id(part)) ok = true, found_at = depth;
-        state = 0;
-        continue;
-      }
-      for (const char *p = part->name; *p;) {
-        if (in) {
-          if (in == '-' ? *p == '\n' : in == '*' ? *p == '*' && p[1] == '/' : *p == in) p += in == '*', in = 0;
-          p++;
-          continue;
-        }
-        if (*p == '\'' || (*p == '-' && p[1] == '-') || (*p == '/' && p[1] == '*')) {
-          in = *p == '/' ? '*' : *p;
-          p += in == '\'' ? 1 : 2;
-          continue;
-        }
-        size_t len = 0;
-        while ((p[len] | 32) >= 'a' && (p[len] | 32) <= 'z' ? true : (p[len] >= '0' && p[len] <= '9') || p[len] == '_' || (unsigned char)p[len] >= 0x80) len++;
-        if (!len) {
-          if (*p == '(') depth++;
-          if (*p == ')') depth--;
-          if (*p == '=' && state == 1) state = 2;
-          else if (*p != ' ' && *p != '\n' && *p != '\t' && *p != '\r' && *p != '"' && *p != '`') state = 0;
-          p++;
-          continue;
-        }
-        char *word = text_copy(p, len);
-        for (char *c = word; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
-        p += len;
-        state = 0;
-        if (!round) {
-          for (int k = 0; k < program->table_count; k++) {
-            const Table *t = program->tables[k];
-            if (t->class && !strcasecmp(t->name, word))
-              for (int f = 0; f < t->field_count; f++) if (t->fields[f].is_owner && t->fields[f].is_company == company) needed += !company || *p != '.', owned = t, column = column_name(t->fields[f].name);
-          }
-          continue;
-        }
-        if (!strcmp(word, "where")) after_where = true;
-        if (after_where && (!strcmp(word, "or") || !strcmp(word, "not") || !strcmp(word, "union") || !strcmp(word, "except")) && depth < or_at) or_at = depth;
-        if (company) {
-          for (int k = 0; k < program->table_count; k++)
-            for (int f = 0; f < program->tables[k]->field_count; f++) if (program->tables[k]->fields[f].is_company && !strcasecmp(word, column_name(program->tables[k]->fields[f].name))) state = 1;
-        } else if (column && !strcasecmp(word, column)) state = 1;
-      }
-    }
-    if (!owned) return;
+// ---------- Owned rows in SQL ----------
+// Owned rows can only be used with `owner = {user.id}` after `where`. Each `select` is a part of its own, with its own tables
+// and its own `where`. Inside a part, an `or` may not go around the condition.
+
+typedef struct { const Table *table; const char *column, *name; int part, depth; bool done; } OwnedTable; // name: how the SQL calls it
+typedef struct { int depth, or_at; } SqlPart;
+typedef struct {
+  OwnedTable tables[32];
+  SqlPart parts[64];
+  int table_count, part_count, depth;
+  int part_at[64];                  // the part of each depth of ( )
+  bool where_at[64], in_set, is_full; // is_full: too much to check, so it is refused
+  char in;                          // in a text or a comment
+  int state;                        // 1 after the column, 2 after its =, 3 after the right value
+  const char *before;               // a, in: a.user_id
+  OwnedTable *last;
+  Node *moved;                      // set company_id = {this}
+} SqlScan;
+
+static bool sql_word_in(const char *word, const char *list) { return strstr(list, text_format(" %s ", word)) != NULL; }
+
+static size_t sql_word_length(const char *p) {
+  size_t len = 0;
+  while (isalnum((unsigned char)p[len]) || p[len] == '_' || (unsigned char)p[len] >= 0x80) len++;
+  return len;
+}
+
+static const char *sql_word_at(const char *p) { // the next word in small letters, or ""
+  p += strspn(p, " \n\t\r\"`");
+  char *word = text_copy(p, sql_word_length(p));
+  for (char *c = word; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+  return word;
+}
+
+static void sql_new_part(SqlScan *s) {
+  if (s->part_count == 64) { s->is_full = true; return; }
+  s->parts[s->part_count] = (SqlPart){s->depth, 1000};
+  s->part_at[s->depth] = s->part_count++;
+  s->where_at[s->depth] = false;
+}
+
+static const char *owner_column(const Table *t, bool company) {
+  for (int f = 0; f < t->field_count; f++) if (t->fields[f].is_owner && t->fields[f].is_company == company) return column_name(t->fields[f].name);
+  return NULL;
+}
+
+static void sql_table(SqlScan *s, const Table *t, bool company, const char *name) {
+  const char *column = t->class ? owner_column(t, company) : NULL;
+  if (!column) return;
+  if (s->table_count == 32) { s->is_full = true; return; }
+  s->tables[s->table_count++] = (OwnedTable){t, column, name, s->part_at[s->depth], 0, false};
+}
+
+// One word of the SQL. `next` is the text after it. In the first round the tables are found, in the second their conditions.
+static void sql_word(SqlScan *s, const char *word, const char *next, bool company, bool tables) {
+  int d = s->depth;
+  const char *before = s->before;
+  s->before = *next == '.' || (strchr("\"`", *next) && *next && next[1] == '.') ? word : NULL;
+  if (s->state == 3 && sql_word_in(word, " is in like between ") && s->last) s->last->done = false; // (user_id = {user.id}) is false
+  s->state = 0;
+  if (!before && sql_word_in(word, " union except intersect ")) { sql_new_part(s); return; }
+  if (!before && sql_word_in(word, " select order group having limit returning set ")) s->where_at[d] = false, s->in_set = !strcmp(word, "set");
+  if (!before && !strcmp(word, "where")) s->where_at[d] = true, s->in_set = false;
+  if (!before && s->where_at[d] && sql_word_in(word, " or xor not case ") && d < s->parts[s->part_at[d]].or_at) s->parts[s->part_at[d]].or_at = d;
+  if (tables && !s->before) for (int k = 0; k < program->table_count; k++) if (!strcasecmp(program->tables[k]->name, word)) {
+    const char *name = sql_word_at(next + (*next == '"' || *next == '`'));
+    const char *gap = next + strspn(next, " \n\t\r\"`");
+    if (!strcmp(name, "as")) name = sql_word_at(gap + 2);
+    if (!*name || sql_word_in(name, " where join on inner left right full cross natural outer order group having limit offset set values select union except intersect using default returning window indexed not for ")) name = word;
+    sql_table(s, program->tables[k], company, name);
   }
-  if (company) {
-    ok = seen >= needed;
-    if (ok && or_at > found_at) return;
-    error_at(n->loc, ok ? text_format("Put the other part in ( ), like: where %s = {user.%s} and (a = 1 or b = 2)", column, company_field()) : text_format("Add after `where`, for each table with companies: %s = {user.%s}. Only for your own staff, write: sql\"...\", anyCompany: true", column, company_field()),
-             ok ? "Because of the `or`, `not` or `union`, this can also use rows of `%s` of other companies" : "Every row of `%s` belongs to one company, but this uses the rows of all companies", owned->name);
+  if (tables || !(s->where_at[d] || s->in_set)) return;
+  for (int i = 0; i < s->table_count; i++) {
+    OwnedTable *t = &s->tables[i];
+    if (t->part != s->part_at[d] || (t->done && !s->in_set) || strcasecmp(t->column, word) || (before && strcmp(before, t->name))) continue;
+    s->last = t;
+    s->state = 1;
     return;
   }
-  if (ok && or_at > found_at) return;
-  error_at(n->loc, ok ? text_format("Put the other part in ( ), like: where %s = {user.id} and (a = 1 or b = 2)", column) : text_format(condition ? "Add to the condition: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true" : "Add after `where`: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true", column),
-           ok ? "Because of the `or`, `not` or `union`, this can also use rows of `%s` that belong to others" : "Every row of `%s` belongs to one user, but this uses the rows of everyone", owned->name);
+}
+
+static void sql_scan(SqlScan *s, const Node *sql, bool company, bool tables) {
+  for (int i = 0; i < sql->item_count && !s->is_full; i++) {
+    Node *part = sql->items[i];
+    if (part->kind != N_TEXT) {
+      bool right = s->state == 2 && !s->in && (company ? is_company_id(part) : is_user_id(part));
+      if (right && !s->in_set) s->last->done = true, s->last->depth = s->depth;
+      if (s->state == 2 && s->in_set && !right) s->moved = part;
+      s->state = right && !s->in_set ? 3 : 0;
+      continue;
+    }
+    for (const char *p = part->name; *p && !s->is_full;) {
+      if (s->in) {
+        if (s->in == '-' ? *p == '\n' : s->in == '*' ? *p == '*' && p[1] == '/' : *p == s->in) p += s->in == '*', s->in = 0;
+        p++;
+        continue;
+      }
+      if (*p == '\'' || (*p == '-' && p[1] == '-') || (*p == '/' && p[1] == '*')) {
+        s->in = *p == '/' ? '*' : *p;
+        p += s->in == '\'' ? 1 : 2;
+        continue;
+      }
+      size_t len = sql_word_length(p);
+      if (len) {
+        const char *word = sql_word_at(p);
+        p += len;
+        sql_word(s, word, p, company, tables);
+        continue;
+      }
+      if (*p == '(') {
+        if (s->depth == 63) { s->is_full = true; return; }
+        s->depth++;
+        s->part_at[s->depth] = s->part_at[s->depth - 1];
+        s->where_at[s->depth] = s->where_at[s->depth - 1];
+        const char *first = sql_word_at(p + 1);
+        if (!strcmp(first, "select") || !strcmp(first, "with")) sql_new_part(s);
+        if (!strcmp(first, "where")) p += 1 + strspn(p + 1, " \n\t\r") + 4; // count(*) filter (where ...) says nothing about the rows
+      } else if (*p == ')') s->depth -= s->depth > 0;
+      else if (*p == ';') sql_new_part(s);
+      if (*p == '=' && s->state == 1) s->state = 2;
+      else if (s->state == 3 && strchr("=<>+-*/|%&!", *p)) s->last->done = false, s->state = 0; // (user_id = {user.id}) = false
+      else if (s->state != 3 && !strchr(" \n\t\r\"`", *p)) s->state = 0;
+      if (!strchr(".\"`", *p)) s->before = NULL;
+      p++;
+    }
+  }
+}
+
+// `condition`: the SQL is only the part after `where`, about this table.
+static void check_owner_kind(const Node *n, const Node *sql, const Table *condition, bool company) {
+  if (is_free_code()) return;
+  SqlScan *s = mem(sizeof *s);
+  for (int round = 0; round < 2; round++) {
+    s->part_count = s->depth = s->state = 0;
+    s->in = 0, s->in_set = false, s->before = NULL;
+    sql_new_part(s);
+    s->where_at[0] = condition != NULL;
+    if (!round && condition) sql_table(s, condition, company, condition->name);
+    sql_scan(s, sql, company, !round);
+    if (!s->table_count && !s->is_full) return;
+  }
+  if (s->is_full) { error_at(n->loc, "Make two commands of it.", "This SQL is too long to check whose rows it uses"); return; }
+  if (company && s->moved) {
+    error_at(s->moved->loc, "Give the id of a `Company`, such as company.id. Only for your own staff, write: sql\"...\", anyCompany: true", "This moves the row to another company, so it cannot be any number");
+    return;
+  }
+  // Of a company, each table needs its condition. Of a user, one of them is enough, but in the outermost `select` that has any.
+  int outermost = 1000;
+  for (int i = 0; i < s->table_count; i++) if (s->parts[s->tables[i].part].depth < outermost) outermost = s->parts[s->tables[i].part].depth;
+  for (int i = 0; i < s->table_count; i++) {
+    const OwnedTable *t = &s->tables[i];
+    bool ok = t->done, wide = ok && s->parts[t->part].or_at <= t->depth;
+    if (!company) {
+      if (s->parts[t->part].depth != outermost) continue;
+      for (int k = 0; k < s->table_count && !(ok && !wide); k++) if (s->tables[k].part == t->part && s->tables[k].done) ok = true, wide = s->parts[t->part].or_at <= s->tables[k].depth;
+    }
+    if (ok && !wide) continue;
+    const char *id = company ? text_format("user.%s", company_field()) : "user.id";
+    if (ok) error_at(n->loc, text_format("Put the other part in ( ), like: where %s = {%s} and (a = 1 or b = 2)", t->column, id), company ? "Because of the `or`, `not` or `union`, this can also use rows of `%s` of other companies" : "Because of the `or`, `not` or `union`, this can also use rows of `%s` that belong to others", t->table->name);
+    else if (company) error_at(n->loc, text_format("Add after `where`, for each table with companies: %s = {%s}. Only for your own staff, write: sql\"...\", anyCompany: true", t->column, id), "Every row of `%s` belongs to one company, but this uses the rows of all companies", t->table->name);
+    else error_at(n->loc, text_format(condition ? "Add to the condition: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true" : "Add after `where`, in each `select` with such rows: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true", t->column), "Every row of `%s` belongs to one user, but this uses the rows of everyone", t->table->name);
+    return;
+  }
 }
 
 static void check_owner(const Node *n, const Node *sql, const Table *condition) {

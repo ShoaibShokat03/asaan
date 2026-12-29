@@ -1,0 +1,51 @@
+// SQL that is allowed: each `select` with owned rows has its own condition. Run by test.mjs with: asaan check
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+  price: int
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+class Person {
+  id: int
+  companyId: int
+}
+page "/login" () allow public { }
+api GET "/x" (id: int): int fails allow user {
+  let a = try await db.all<Invoice>(sql"select b.* from invoices a join invoices as b on b.id = a.id where a.company_id = {user.companyId} and b.company_id = {user.companyId} and (a.price = 1 or b.price = 2) order by a.price desc limit 5")
+  let b = try await db.all<Note>(sql"select * from (select * from notes where user_id = {user.id}) x where id = 1 or id = 2")
+  let c = try await db.all<Note>(sql"select * from notes where user_id = {user.id} union select * from notes n where n.user_id = {user.id} and id > 5")
+  let d = try await db.all<Note>(sql"with mine as (select * from notes where user_id = {user.id}) select * from mine order by id")
+  let e = try await db.all<Invoice>(sql"select * from \"invoices\" where \"company_id\" = {user.companyId} and id in (select id from invoices where company_id = {user.companyId} and (id = 1 or id = 2)) -- or")
+  try await db.run(sql"update invoices set price = 2, text = 'or union' where company_id = {user.companyId} and id = {id}")
+  try await db.run(sql"delete from notes where id = {id} and user_id = {user.id}")
+  let f = try await db.all<Note>(sql"select * from notes where user_id = {user.id} and id = 5 or user_id = {user.id}", anyUser: true)
+  return a.length + b.length + c.length + d.length + e.length + f.length
+}

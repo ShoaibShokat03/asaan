@@ -32,6 +32,8 @@ check('history', history.code === 0 && history.text.includes('5 passed, 0 failed
 const testdata = run('test', 'tests/features/testdata.an')
 check('testData', testdata.code === 0 && testdata.text.includes('2 passed, 0 failed'), testdata.text)
 
+const owned = run('check', 'tests/features/owner-sql.an')
+check('SQL with owned rows', owned.code === 0, owned.text)
 const table = run('test', 'tests/features/table.an')
 check('dataTable', table.code === 0 && table.text.includes('9 passed, 0 failed'), table.text)
 

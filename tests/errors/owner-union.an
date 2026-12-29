@@ -1,4 +1,4 @@
-// expect: can also use rows of `notes` that belong to others
+// expect: Every row of `notes` belongs to one user, but this uses the rows of everyone
 class User {
   id: int
   email: string
