@@ -1406,7 +1406,7 @@ static inline void an_check_position(const an_list *l, int64_t i, int line) {
   if (__builtin_expect(i < 0 || i >= l->len, 0)) an_bad_position(l, i, line);
 }
 
-static void an_list_add(an_list **place, const void *item) {
+static __attribute__((noinline)) void an_list_add_slow(an_list **place, const void *item) {
   an_own_list(place);
   an_list *l = *place;
   size_t size = l->head.type->item->size;
@@ -1416,6 +1416,13 @@ static void an_list_add(an_list **place, const void *item) {
   }
   if (size == 8) memcpy(l->data + (size_t)l->len++ * 8, item, 8);
   else memcpy(l->data + (size_t)l->len++ * size, item, size);
+}
+
+// Almost always there is room, and nobody else has the list.
+static inline void an_list_add(an_list **place, const void *item) {
+  an_list *l = *place;
+  if (__builtin_expect(l->head.count == 1 && l->len < l->cap && l->head.type->item->size == 8, 1)) memcpy(l->data + (size_t)l->len++ * 8, item, 8);
+  else an_list_add_slow(place, item);
 }
 
 static void an_list_remove(an_list **place, int64_t i, int line) {
@@ -1716,7 +1723,17 @@ static an_str *an_trim(const an_str *s) { return an_trim_sides(s, true, true); }
 // Where `part` starts in `s`, at or after `from`. -1 when it is not there.
 static int64_t an_find(const an_str *s, const an_str *part, int64_t from) {
   if (!part->len) return from;
-  // Often it is only a few letters away. Then this is quicker than a call.
+  if (part->len == 1) { // often it is only a few letters away. Then 8 bytes at a time are quicker than a call
+    const uint64_t ones = 0x0101010101010101u, letter = ones * (unsigned char)part->data[0];
+    for (int64_t near = from + 32; from + 8 <= s->len && from < near; from += 8) {
+      uint64_t x = an_word(s->data + from) ^ letter, zero = (x - ones) & ~x & ones << 7; // its lowest bit is in the first byte that is the letter
+      if (zero) return from + (__builtin_ctzll(zero) >> 3);
+    }
+    if (from >= s->len) return -1;
+    const char *p = memchr(s->data + from, part->data[0], (size_t)(s->len - from));
+    return p ? p - s->data : -1;
+  }
+  // The same for longer parts.
   for (int64_t most = s->len - part->len, near = from + 16; from <= most && from < near; from++)
     if (s->data[from] == part->data[0] && (part->len == 1 || !memcmp(s->data + from, part->data, (size_t)part->len))) return from;
   while (from <= s->len - part->len) {
@@ -1764,10 +1781,11 @@ static bool an_split_next(an_split_walk *w, an_str **part) {
   if (!*part || (*part)->count != 1 || len > w->room) { // else nobody kept the last part, so its memory is used again
     an_release(*part);
     *part = NULL;
-    *part = an_new_text(w->room = len < 15 ? 15 : len);
+    *part = an_new_text(w->room = len < 16 ? 16 : len);
   }
   (*part)->len = len;
-  an_copy((*part)->data, w->s->data + start, (size_t)len);
+  if (len <= 16 && start + 16 <= w->s->len) memcpy((*part)->data, w->s->data + start, 16); // there is room for 16, and so there is no choice to make
+  else an_copy((*part)->data, w->s->data + start, (size_t)len);
   return true;
 }
 

@@ -27,8 +27,19 @@ page "/speed" () allow public {
   var titles: [string] = []
   var notes: [html] = []
   var web = false
+  var intro: [html] = []
+  var top = true
   for line in text.split("\n") {
-    if line.startsWith("## Websites") { web = true }
+    if line.startsWith("## ") {
+      top = false
+      web = !line.startsWith("## Programs")
+      if line != "## How to read this" { charts.add(html"<h2>{line.slice(3)}</h2>") }
+      continue
+    }
+    if !line.startsWith("|") && !line.startsWith("- ") && !line.startsWith("# ") && line != "" {
+      let sentence = html"<p>{words(line, from: "docs/speed.md")}</p>"
+      if top { intro.add(sentence) } else { charts.add(sentence) }
+    }
     if line.startsWith("- ") { notes.add(html"<li>{words(line.slice(2), from: "docs/speed.md")}</li>") }
     if !line.startsWith("|") {
       titles = []
@@ -36,16 +47,15 @@ page "/speed" () allow public {
     }
     if titles.length == 0 {
       titles = cells(line)
-      charts.add(if web { html"<h2>Websites: answers in one second</h2>" } else { html"<h2>Programs: milliseconds</h2>" })
     } else if !line.startsWith("|--") {
       let row = cells(line)
       charts.add(bars(titles, row: row, more: web && !row[0].contains("memory") && !row[0].contains("99%")))
     }
   }
   raw(html"""
-    <main class="plain speed"><h1>Asaan next to eight other languages</h1>
-    <p>Every program gives the same answer, on the same old laptop with 2 cores. Measured on 29 December 2026; C# and Python on 26 December. Differences below 15% mean nothing. Asaan stops when a number does not fit; C, C++, Rust, Go and C# did not check that here.</p>
+    <main class="plain speed"><h1>Asaan and eight other languages</h1>
+    {intro}
     <div class="charts">{charts}</div>
-    <h2>Read this too</h2><ul>{notes}<li>Everything is measured with <a href="{programs}">these programs</a>.</li></ul></main>
+    <h2>How to read this</h2><ul>{notes}<li>You can read <a href="{programs}">all test programs</a>, and run them yourself.</li></ul></main>
     """)
 }
