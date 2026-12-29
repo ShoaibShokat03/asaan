@@ -1,0 +1,15 @@
+// expect: Use `allow user`: then it shows only the rows of the visitor
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, email: unique, max 255 }
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note { id: auto, userId: owner }
+page "/login" () allow public { }
+page "/" () allow public { dataTable<Note>(columns: ["text"]) }

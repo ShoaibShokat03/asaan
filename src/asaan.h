@@ -444,7 +444,36 @@ struct Node {
   const LibFn *lib;
   const char *look; // a screen part: its CSS classes, or NULL
   char shared;      // N_LET with LET_STATE, written outside the pages: SHARED_...
+  struct DataTable *data; // the part `dataTable`, and the calls of the database that it makes
 };
+
+// dataTable<Product>(columns: ["name"], ...), see table_check.h
+typedef struct {
+  const char *name;
+  int field;      // of the class, or -1 when it only has an own cell
+  Node *title, *cell;
+  bool is_value;  // the cell is a value and not parts
+  bool is_plain;  // the database can sort by it, and a cell can show it by itself
+  bool sortable, hideable, is_bad;
+  Var *row;       // the name of the row in the cell
+} TableColumn;
+typedef struct { const char *field, *in_address; int place; Type *type; } TableFilter;
+typedef struct { Node *label; const char *path; } TableChoice;
+typedef struct DataTable {
+  int id, size;
+  Class *class;
+  Table *table;
+  const char *name; // before the names in the address, such as "orders_"
+  const char *sort; // the order when nobody chose one
+  TableColumn *columns;
+  TableFilter *filters;
+  TableChoice *choose;
+  int column_count, filter_count, choose_count;
+  const char *choose_name; // of the input that gets the ids
+  bool csv, can_search, can_hide, needs_options;
+  Node *count, *rows, *options, *label, *empty;
+} DataTable;
+const char *title_of_field(const char *field); // createdAt: "Created at"
 
 // What an input of an api or page must be: title: string min 3 max 100
 typedef struct {
@@ -709,7 +738,7 @@ typedef struct {
   char block;         // what comes in { }: 0 nothing, 1 it can be left out, 2 needed
   int in_order;       // how many inputs can be given without their name
   const char *inside; // the part that it belongs in, or NULL
-  PartInput inputs[12];
+  PartInput inputs[20];
 } ScreenPart;
 
 extern const ScreenPart screen_parts[];
@@ -990,7 +1019,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
@@ -1045,7 +1074,7 @@ extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
-extern bool uses_sock, uses_disk, uses_markdown; // asaan/net, large files of asaan/storage, and markdown.read
+extern bool uses_sock, uses_disk, uses_table, uses_markdown; // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name

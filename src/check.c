@@ -98,6 +98,8 @@ static const struct { const char *name; Builtin builtin; const char *usage; } pa
 
 static Type *check_value(Node *n, Type *want);
 static bool is_in(bool page_only);
+static Type *check_data_table(Node *n); // see table_check.h
+static bool in_cell; // in a cell of a `dataTable`: this code runs for each row
 static void check_company_name(const Node *n, const char *what); // see check_login.h
 static Node *secret_ok; // the value that may be a `secret` field, because it goes to a safe place
 static Type *check_pdf_new(Node *n);
@@ -1567,6 +1569,7 @@ static bool can_await(void) { return current && (starting || current->is_event |
 static Type *check_await(Node *n, Type *want) {
   Node *outer = awaited, *inside = n->a;
   int errors = mistakes();
+  if (in_cell) error_at(n->loc, "Use a class with the data of both tables, like: class OrderView extends Order { customer: User }. Then all rows come at once.", "`await` cannot be used in a cell of a table, because each row would ask again");
   if (current && current == in_defer) error_at(n->loc, "Do that work before the function ends.", "`await` cannot be used inside `defer`");
   else if (current && current->is_getter) error_at(n->loc, text_format("Make it a function: async fn %s(): %s { }", current->name, current->result->name), "A `get` cannot wait, so `await` cannot be used in it");
   else if (!can_await())
@@ -2160,11 +2163,12 @@ static Type *check_call(Node *n) {
   }
   if (is_tag(n) && (starts_with_attributes(n) || find_screen_part(n->name) < 0)) return make_tag(n), check_html(n);
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
-  if (screen_part >= 0 && strstr(" checkboxes dropdown tooltip empty dateRange ", text_format(" %s ", n->name)) && find_var(n->name)) screen_part = -1; // a name in a program from before this part
+  if (screen_part >= 0 && strstr(" checkboxes dropdown tooltip empty dateRange dataTable ", text_format(" %s ", n->name)) && find_var(n->name)) screen_part = -1; // a name in a program from before this part
   if (screen_part >= 0 && is_in(true)) {
     not_in_try(n);
     n->builtin = B_PART;
     n->op = screen_part;
+    if (!program->window_count && !strcmp(n->name, "dataTable")) return check_data_table(n);
     return check_part(n);
   }
   const Fn *view = screen_part < 0 ? find_fn(n->name) : NULL;
@@ -2443,6 +2447,7 @@ static const Type *not_for_json(Type *t);
 static void check_arg(Node *n, int i, Type *want);
 static bool can_come_from_json(Type *t, Loc loc);
 #include "store-check.h"
+#include "table_check.h"
 
 // ---------- Files and JSON ----------
 
@@ -3874,6 +3879,7 @@ static void check_return(Node *n) {
     if (n->a) check_value(n->a, NULL);
     return;
   }
+  if (in_cell && current->is_page) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in a cell of a table");
   if (current->is_place) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in the { } of your own part");
   if (current == in_defer) error_at(n->loc, "Put `return` in the function itself.", "`return` cannot be used inside `defer`, because the function is already ending");
   if (current == in_transaction) error_at(n->loc, "Put `return` after the block. The block can give a value: let note = try await db.transaction { ... }", "`return` cannot be used inside `db.transaction`");

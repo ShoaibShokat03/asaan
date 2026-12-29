@@ -32,6 +32,10 @@ try {
   await v[0].call('/back', { id: 1 }); r = [await v[0].call('/one?id=1'), await v[0].call('/lines'), await v[0].call('/trash')]; ok('restore', r.map(x => x[1]).join() === '"new",4,0', r)
   r = [await v[0].call('/history?id=1'), await v[1].call('/history?id=1')]; ok('history', +r[0][1] >= 4 && r[1][1] === '1', r)
   r = [await v[0].call('/steal?id=1'), await v[0].call('/steal?id=2'), await v[0].call('/both')]; ok('the number of another company gives nothing', r.map(x => x[1]).join() === '4,0,24', r)
+  r = await v[3].call('/table'); ok('a data table', r[0] === 200 && r[1].includes('>4 ') && r[1].includes('3-0') && !/[012456789]-[0-3]</.test(r[1]), r)
+  r = await v[3].call('/table?search=3-2'); ok('its search', r[1].includes('>1 ') && r[1].includes('<bdi>3-2</bdi>') && !r[1].includes('<bdi>3-1</bdi>'), r)
+  r = await v[3].call('/table?text=4-1'); ok('its filter', r[1].includes('>0 ') && !r[1].includes('<bdi>4-1</bdi>'), r)
+  r = await v[4].call('/table?save=csv'); ok('its file', r[1].trim().split('\n').length === 5 && r[1].includes('4-3') && !r[1].includes('3-3'), r)
   const gone = new Promise(r => p.on('exit', r)); p.kill(); await gone; await start(); r = await v[2].call('/all'); ok('after a restart', r[1].split(':').length === 5, r)
   r = await Promise.all([...Array(120).keys()].map(k => v[k % 6].call('/all'))); ok('many visits', r.every(x => x[0] === 200), r.find(x => x[0] !== 200))
 } finally { p.kill() }

@@ -1552,6 +1552,10 @@ static void use_icons(const Node *n, const ScreenPart *part) {
 
 static void screen_part(Node *n) {
   const ScreenPart *part = part_of(n);
+  if (n->data) {
+    error_at(n->loc, "Put it on a page without `state`, `timer` and events such as `onClick`. It already changes without loading the page again.", "`dataTable` is made on the server, but this page has code for the browser");
+    return;
+  }
   use_icons(n, part);
   bool on_button = !strcmp(part->name, "button");
   Buf props = {0}, css = {0}, classes = {0};

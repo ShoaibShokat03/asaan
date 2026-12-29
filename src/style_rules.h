@@ -18,6 +18,7 @@ static const struct { const char *part, *name, *to; } pieces[] = {
   {"checkbox", "label", "%>span"}, {"switch", "label", "%>span"},
   {"alert", "icon", "%>.an-icon"}, {"alert", "text", "%>span"}, {"progress", "label", "%>.an-label"},
   {"table", "label", "%>table>caption"}, {"table", "head", "%>table>thead th"}, {"table", "rows", "%>table>tbody>tr"}, {"table", "cells", "%>table>tbody td"},
+  {"dataTable", "tools", "%>.an-data-tools"}, {"dataTable", "head", "%>.an-data-box thead th"}, {"dataTable", "rows", "%>.an-data-box tbody tr"}, {"dataTable", "cells", "%>.an-data-box tbody td"},
   {"chart", "label", "%>figcaption"}, {"pager", "buttons", "%>.an-button"}, {"pager", "text", "%>span:not(.an-button)"},
 };
 #define PIECE_COUNT (sizeof pieces / sizeof *pieces)

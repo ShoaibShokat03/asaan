@@ -1110,23 +1110,8 @@ static Value page_part(Node *n) {
   return (Value){"", PLAIN};
 }
 
-// row(gap: 2) { ... } and others: a function of parts.h for the start, and one for the end.
-static Value screen_part(Node *n) {
-  const ScreenPart *part = &screen_parts[n->op];
-  const char *inputs[12] = {0}, *bound = NULL;
-  Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
-  for (int i = 0; i < n->arg_count; i++) {
-    const Arg *a = &n->args[i];
-    if (a->input == LOOK_FIXED) continue;
-    PartKind kind = a->input >= 0 ? part->inputs[a->input].kind : PART_TEXT;
-    if (kind == PART_EVENT || kind >= PART_KEY) {
-      inputs[a->input] = "";
-      continue;
-    }
-    all[i] = value(a->value);
-    if (kind == PART_BIND) bound = all[i].c;
-    else if (a->input >= 0) inputs[a->input] = all[i].c;
-  }
+// The classes of a part. `all`: its values, for a look that is only known when the program runs.
+static const char *later_look(Node *n, const Value *all) {
   for (int i = 0; i < n->arg_count; i++) {
     const Arg *a = &n->args[i];
     if (a->input != LOOK_LATER) continue;
@@ -1141,6 +1126,29 @@ static Value screen_part(Node *n) {
     EMIT("const char *%s = an_ui_look(an_ui, %s, %s);\n", classes, look, all[i].c);
     look = classes;
   }
+  return look;
+}
+
+static Value data_table(Node *n); // see table_generate.h
+
+// row(gap: 2) { ... } and others: a function of parts.h for the start, and one for the end.
+static Value screen_part(Node *n) {
+  const ScreenPart *part = &screen_parts[n->op];
+  const char *inputs[20] = {0}, *bound = NULL;
+  Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
+  for (int i = 0; i < n->arg_count; i++) {
+    const Arg *a = &n->args[i];
+    if (a->input == LOOK_FIXED) continue;
+    PartKind kind = a->input >= 0 ? part->inputs[a->input].kind : PART_TEXT;
+    if (kind == PART_EVENT || kind >= PART_KEY) {
+      inputs[a->input] = "";
+      continue;
+    }
+    all[i] = value(a->value);
+    if (kind == PART_BIND) bound = all[i].c;
+    else if (a->input >= 0) inputs[a->input] = all[i].c;
+  }
+  const char *look = later_look(n, all);
   bool own_size = false; // with only a height, a width from the file would press the picture together
   for (int i = 0; !strcmp(part->name, "image") && i < n->arg_count; i++)
     own_size |= n->args[i].input == LOOK_CLASS || (n->args[i].name && strstr(n->args[i].name, "eight"));
@@ -1174,14 +1182,15 @@ static void short_js(Buf *b, const char *s) {
 }
 
 static void screen_files(void) {
-  Buf all[7] = {0};
-  const char *names[7] = {"style.css", "app.css"};
+  Buf all[8] = {0};
+  const char *names[8] = {"style.css", "app.css"};
   int count = 2;
   bool can_switch = screen_uses("darkMode");
   uint64_t hash = 14695981039346656037u;
   screen_css(&all[0], &all[1]);
   if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
+  if (uses_table) names[count] = "table.js", short_js(&all[count++], table_js_text);
   if (uses_browser) {
     names[count] = "browser.js", short_js(&all[count], browser_js_text);
     if (screen_uses_word("animate")) short_js(&all[count], move_js_text);
@@ -1194,7 +1203,7 @@ static void screen_files(void) {
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false");
 }
 
 #include "generate_window.h"
@@ -1202,6 +1211,7 @@ static void screen_files(void) {
 static Value call_builtin(Node *n) {
   int line = place_of(n->loc.pos);
   Node *first = n->arg_count ? n->args[0].value : NULL; // noIndex() has none
+  if (n->data) return data_table(n);
   if (n->builtin == B_PART) return program->window_count ? window_part(n) : screen_part(n);
   if (n->builtin == B_CONTENT) {
     const char *f = var_name(n->var);
@@ -1481,6 +1491,7 @@ static Value call_json(Node *n) {
 
 #include "store_where_generate.h"
 #include "store-generate.h"
+#include "table_generate.h"
 
 #include "server_generate.h"
 #include "generate_login.h"

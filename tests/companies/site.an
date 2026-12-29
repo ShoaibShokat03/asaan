@@ -84,3 +84,7 @@ api GET "/both" (): int fails allow user {
   for c in try await db.all<Company>(anyCompany: true) { sum += try await db.count<Invoice>(sql"company_id = {c.id}", anyCompany: true) }
   return sum
 }
+
+page "/table" () allow user {
+  dataTable<Invoice>(columns: ["text", "price"], search: ["text"], filter: ["text"], csv: true, label: "Invoices")
+}

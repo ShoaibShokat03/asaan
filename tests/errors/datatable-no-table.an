@@ -1,0 +1,5 @@
+// expect: `Thing` has no table
+class Thing {
+  id: int
+}
+page "/" () allow public { dataTable<Thing>(columns: ["id"]) }

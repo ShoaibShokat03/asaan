@@ -21,6 +21,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   web_text runtime/web.h \
   style_css runtime/style.css \
   look_js runtime/look.js \
+  table_js runtime/table.js \
   docs_js runtime/docs.js \
   docs_css runtime/docs.css \
   browser_js runtime/browser.js \
@@ -42,6 +43,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   notify_an runtime/notify.an \
   markdown_an runtime/markdown.an \
   markdown_text runtime/markdown.h \
+  table_text runtime/table.h \
   samples_text runtime/samples.h \
   debug_text runtime/debug.h \
   profile_text runtime/profile.h \

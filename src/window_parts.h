@@ -211,7 +211,7 @@ static void check_window_part(Node *n) {
     check_window_list(n, part, allowed);
     return;
   }
-  bool given[12] = {0}, binds = find_input(part, "bind") >= 0;
+  bool given[20] = {0}, binds = find_input(part, "bind") >= 0;
   if (!strcmp(part->name, "sensor") && n->arg_count) {
     const char *kind = fixed_text(n->args[0].value);
     uses_steps |= !kind || !strcmp(kind, "steps");

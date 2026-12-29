@@ -84,6 +84,7 @@ The first steps:
    - [Undo a delete](trash.md): `trash`
    - [Who changed what](history.md): `history`
    - [Test data](test-data.md): `testData`
+   - [A table with search, filters and pages](data-table.md): `dataTable`
    - [The database page](database-page.md): see and change the rows in your browser
 6. [Api](api.md), and [what each return type sends](api.md#what-each-return-type-sends)
 7. [Logins](logins.md)

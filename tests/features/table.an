@@ -1,0 +1,196 @@
+// `dataTable`. Run by test.mjs with: asaan test
+enum State {
+  draft
+  open
+}
+class Company {
+  id: int
+  name: string
+}
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+class Product {
+  id: int
+  name: string
+  brand: string
+  price: decimal
+  stock: int
+  state: State
+  hot: bool
+  note: string?
+  made: time
+  secret cost: string
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+  color: string
+}
+class Bill {
+  id: int
+  companyId: int
+  text: string
+  kind: string
+}
+table companies of Company { id: auto }
+table users of User { id: auto, companyId: company, email: unique, max 255 }
+table products of Product { id: auto }
+table notes of Note { id: auto, userId: owner }
+table bills of Bill { id: auto, companyId: company }
+
+page "/login" () allow public { heading("Sign in") }
+page "/products" () allow public {
+  dataTable<Product>(
+    columns: ["name", "brand", "price", "stock", "state", "hot", "made", "change"],
+    titles: { price: "Price in rupees" },
+    cells: {
+      price: (p) => "{p.price} Rs",
+      state: (p) => badge("{p.state}"),
+      change: (p) => link("Change", to: "/edit/{p.id}")
+    },
+    search: ["name", "note"],
+    filter: ["brand", "state", "hot"],
+    sortable: ["name", "price", "stock"],
+    hideable: ["stock", "made"],
+    sort: "-price",
+    size: 10,
+    choose: { "Delete": "/products/delete" },
+    csv: true,
+    empty: "No products yet"
+  )
+}
+page "/two/{least}" (least: int) allow public {
+  dataTable<Product>((p) => p.stock >= least, columns: ["name", "stock"], filter: ["stock"], size: 5)
+  dataTable<Product>(columns: ["name"], search: ["name"], size: 5, name: "other", label: "Others")
+}
+page "/notes" () allow user { dataTable<Note>(columns: ["text"], search: ["text"], filter: ["color"], csv: true) }
+page "/all-notes" () allow user { dataTable<Note>(columns: ["text"], anyUser: true) }
+page "/bills" () allow user { dataTable<Bill>(columns: ["text"], filter: ["kind"], csv: true) }
+page "/all-bills" () allow user { dataTable<Bill>(columns: ["text"], anyCompany: true) }
+api POST "/products/delete" (ids: [int]) fails allow public {
+  for id in ids { try await db.delete<Product>(id) }
+  goTo("/products")
+}
+api POST "/login" (email: string, password: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email, anyCompany: true)
+  if user == null { fail PublicError("Unknown") }
+  if !try await auth.check(password, user.passwordHash, login: email) { fail PublicError("Wrong password") }
+  try await auth.signIn(user, goTo: "/notes")
+}
+
+async fn clear() fails { for p in try await db.all<Product>() { try await db.delete<Product>(p.id) } }
+async fn fill() fails {
+  try await clear()
+  for i in 1..25 {
+    try await db.insert<Product>(name: if i == 7 { "=1+1" } else { "Tea {i} <b>" }, brand: if i > 15 { "Lipton" } else { "Tapal & Co" }, price: decimal(i) * 10.50, stock: i, state: if i > 20 { State.draft } else { State.open }, hot: i > 24, made: time.now(), cost: "hidden", note: if i == 3 { "green" } else { null })
+  }
+}
+fn rows(page: string): int { return page.split("<tr role=\"row\"><td").length - 1 }
+
+test "order, pages and own cells" {
+  try await fill()
+  let page = try await visit("/products")
+  expect(page.status == 200)
+  expect(page.text.contains("25 rows"))
+  expect(page.text.contains("1 / 3"))
+  expect(rows(page.html) == 10)
+  expect(page.html.contains("Tea 25 &lt;b&gt;"))
+  expect(!page.html.contains("<b>"))
+  expect(page.text.contains("262.5 Rs"))
+  expect(page.html.contains("aria-sort=\"descending\""))
+  expect(page.html.contains("href=\"/edit/"))
+  let last = try await visit("/products?sort=price&page=99")
+  expect(rows(last.html) == 5)
+  expect(last.text.contains("3 / 3"))
+  expect(last.html.contains("Tea 25"))
+}
+test "search and filters" {
+  try await fill()
+  expect((try await visit("/products?search=TEA%201")).text.contains("11 rows"))
+  expect((try await visit("/products?search=green")).text.contains("1 row "))
+  expect((try await visit("/products?brand=Lipton")).text.contains("10 rows"))
+  expect((try await visit("/products?brand=Lipton&state=draft&hot=false")).text.contains("4 rows"))
+  let none = try await visit("/products?search=%25")
+  expect(none.text.contains("0 rows"))
+  expect(none.text.contains("Nothing found"))
+  let words = try await visit("/products?search=%22%3E%3Cscript%3E")
+  expect(!words.html.contains("<script>"))
+  expect(words.html.contains("value=\"&quot;&gt;&lt;script&gt;\""))
+}
+test "only the named fields" {
+  try await fill()
+  for wrong in ["sort=cost", "sort=-brand", "sort=id", "state=nothing", "hot=5", "page=x", "page=-1", "hide=name", "cost=hidden", "sort=name%3Bdrop"] {
+    let page = try await visit("/products?{wrong}")
+    expect(page.status == 200)
+    expect(page.text.contains("25 rows"))
+    expect(page.html.contains("Tea 25"))
+    expect(rows(page.html) == 10)
+  }
+}
+test "hidden columns" {
+  try await fill()
+  expect((try await visit("/products")).html.contains("data-label=\"Stock\""))
+  let page = try await visit("/products?hide=stock")
+  expect(!page.html.contains("data-label=\"Stock\""))
+  expect(page.html.contains("data-label=\"Made\""))
+}
+test "a CSV file" {
+  try await fill()
+  let file = try await visit("/products?save=csv&sort=stock&hide=made&page=2")
+  let lines = file.text.split("\r\n")
+  expect(lines[0].endsWith("Name,Brand,Price in rupees,Stock,State,Hot"))
+  expect(lines[1] == "Tea 1 <b>,Tapal & Co,10.5 Rs,1,open,false")
+  expect(lines[7] == "'=1+1,Tapal & Co,73.5 Rs,7,open,false")
+  expect(lines.length == 27)
+  expect((try await visit("/products?save=csv&brand=Lipton")).text.split("\r\n").length == 12)
+  expect((try await visit("/two/1?save=csv")).html.contains("<table"))
+}
+test "the chosen rows" {
+  try await fill()
+  let page = try await visit("/products")
+  let id = (try await db.all<Product>((p) => p.stock == 25))[0].id
+  expect(page.html.contains("name=\"ids\" value=\"{id}\""))
+  expect(page.html.contains("formaction=\"/products/delete\""))
+  try await visit("/products/delete", send: { "ids": "{id}" })
+  expect((try await visit("/products")).text.contains("24 rows"))
+}
+test "two tables and a condition" {
+  try await fill()
+  let page = try await visit("/two/21?other_search=tea%202&other_x=1")
+  expect(page.text.contains("5 rows"))
+  expect(page.text.contains("7 rows"))
+  expect(!page.html.contains("<option value=\"20\""))
+  expect(page.html.contains("<option value=\"21\""))
+}
+test "nothing here yet" {
+  try await clear()
+  expect((try await visit("/products")).text.contains("No products yet"))
+}
+test "each visitor sees only the own rows" {
+  let hash = try await auth.hash("secret 123")
+  for c in ["One", "Two"] {
+    let company = try await db.insert<Company>(name: c)
+    let user = try await db.insert<User>(companyId: company.id, email: "{c}@x.pk", passwordHash: hash)
+    try await db.insert<Note>(userId: user.id, text: "note of {c}", color: "color{c}")
+    try await db.insert<Bill>(companyId: company.id, text: "bill of {c}", kind: "kind{c}")
+  }
+  expect((try await visit("/notes")).path == "/login")
+  try await visit("/login", send: { "email": "One@x.pk", "password": "secret 123" })
+  for place in ["notes", "bills"] {
+    let page = try await visit("/{place}")
+    expect(page.text.contains("1 row "))
+    expect(page.html.contains("of One"))
+    expect(page.html.contains("One</option>"))
+    expect(!page.html.contains("Two"))
+    expect(!(try await visit("/{place}?color=colorTwo&kind=kindTwo")).html.contains("of Two"))
+    let file = try await visit("/{place}?save=csv")
+    expect(file.text.contains("of One"))
+    expect(!file.text.contains("Two"))
+    expect((try await visit("/all-{place}")).text.contains("2 rows"))
+  }
+}
