@@ -298,6 +298,112 @@ static bool an_site_send_small(an_http_response *out, const char *path, const ch
   return false;
 }
 
+// ---------- Small copies of large pictures: /photo.jpg?w=640 ----------
+// Only these widths, so a stranger cannot ask for thousands of copies. Each is made once, one after the other, and kept while the
+// program runs. When there is no more room, visitors get the whole picture.
+
+#define AN_SITE_WIDTHS 5
+static const int an_site_widths[AN_SITE_WIDTHS] = {320, 640, 960, 1280, 1920};
+static an_str *(*an_web_shrink)(const an_str *data, const char *ending, int64_t width, int64_t height, int64_t quality, int line); // set when the program uses pictures
+
+// Its name must be plain, because it stands in a list of addresses.
+static bool an_site_shrinks(const an_str *src) {
+#ifdef _WIN32
+  if (!an_web_shrink || src->len < 6 || src->len > 250 || src->data[0] != '/') return false;
+  for (int64_t i = 0; i < src->len; i++) {
+    char c = src->data[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr("/._-", c)))) return false;
+  }
+  const char *end = src->data + src->len - 4;
+  return !strcasecmp(end, ".jpg") || !strcasecmp(end, ".png") || !strcasecmp(end - 1, ".jpeg");
+#else
+  return (void)src, false;
+#endif
+}
+
+typedef struct { HANDLE file; char *data; int64_t len; bool ok; } an_site_load;
+static bool an_site_shrinking;
+static void an_site_load_end(void *data) {
+  an_site_load *l = data;
+  if (l->file != INVALID_HANDLE_VALUE) CloseHandle(l->file);
+  HeapFree(GetProcessHeap(), 0, l->data);
+  free(l);
+  an_site_shrinking = false;
+}
+static void an_site_load_all(void *data) {
+  an_site_load *l = data;
+  DWORD n = 0;
+  l->ok = ReadFile(l->file, l->data, (DWORD)l->len, &n, NULL) && n == l->len;
+}
+
+// False: send the whole picture. The file is then as it was, or f is opened again.
+static bool an_site_send_width(const an_http_request *r, an_http_response *out, const char *path, an_site_file *f, const char *type) {
+  const char *query = memchr(r->target.data, '?', (size_t)r->target.len);
+  int64_t rest = query ? r->target.data + r->target.len - query : 0;
+  int width = 0, i = 0;
+  if (rest < 5 || rest > 7 || strncmp(query, "?w=", 3) || !an_web_shrink || !an_view_is(r->method, "GET")) return false;
+  for (int64_t k = 3; k < rest; k++) width = query[k] >= '0' && query[k] <= '9' ? width * 10 + query[k] - '0' : -100000;
+  while (i < AN_SITE_WIDTHS && an_site_widths[i] != width) i++;
+  bool png = !strcmp(type, "image/png");
+  if (i == AN_SITE_WIDTHS || (!png && strcmp(type, "image/jpeg")) || f->size > 12 << 20 || f->size < 1000) return false;
+  char name[1101], tag[sizeof f->tag + 8];
+  snprintf(tag, sizeof tag, "%.*s-%d\"", (int)strlen(f->tag) - 1, f->tag, width);
+  if (snprintf(name, sizeof name, "%s?%d", path, width) >= (int)sizeof name) return false;
+  HANDLE heap = GetProcessHeap();
+  for (int turn = 0; turn < 2; turn++) {
+    for (int64_t until = an_net_ms() + 10000; !turn && an_site_shrinking && an_net_ms() < until;) an_park(an_net_ms() + 20, true);
+    for (an_site_small *s = an_site_all_small; s; s = s->next) {
+      if (strcmp(s->path, name) || strcmp(s->tag, f->tag)) continue;
+      if (!s->data) return false; // it does not get smaller
+      if (an_site_known(r, out, tag)) return true;
+      an_http_set_header(out, an_view_of("Content-Type"), an_view_of(type));
+      return an_http_write(out, (an_view){s->data, s->len});
+    }
+    if (turn || an_site_shrinking || an_site_small_size > AN_SITE_SMALL_MOST - (2 << 20)) return false;
+    an_site_load *l = malloc(sizeof *l);
+    if (!l) return false;
+    *l = (an_site_load){.file = f->handle, .len = f->size, .data = f->data ? NULL : HeapAlloc(heap, 0, (size_t)f->size)};
+    an_end *end = an_on_end(an_site_load_end, l);
+    if (!end) return HeapFree(heap, 0, l->data), free(l), false;
+    an_site_shrinking = true;
+    f->handle = INVALID_HANDLE_VALUE;
+    if (!f->data && l->data) an_off_thread(an_site_load_all, l);
+    an_str *made = NULL;
+    if (f->data || l->ok) {
+      an_str *all = an_new_text(f->size);
+      memcpy(all->data, f->data ? f->data : l->data, (size_t)f->size);
+      made = an_web_shrink(all, png ? "png" : "jpg", width, 0, 80, 0);
+      an_release(all);
+      if (!made && an_failure) an_release(an_take_failure());
+    }
+    for (an_site_small **link = &an_site_all_small, *s; (s = *link);) { // the old version of this file
+      if (strcmp(s->path, name)) { link = &s->next; continue; }
+      *link = s->next;
+      an_site_small_size -= s->len + (int64_t)sizeof *s;
+      if (s->data) HeapFree(heap, 0, s->data);
+      HeapFree(heap, 0, s);
+    }
+    an_site_small *s = HeapAlloc(heap, 0, sizeof *s);
+    if (s) {
+      bool less = made && made->len < f->size;
+      *s = (an_site_small){.next = an_site_all_small, .data = less ? HeapAlloc(heap, 0, (size_t)made->len) : NULL};
+      if (s->data) memcpy(s->data, made->data, (size_t)made->len), s->len = made->len;
+      snprintf(s->path, sizeof s->path, "%s", name);
+      snprintf(s->tag, sizeof s->tag, "%s", f->tag);
+      an_site_all_small = s;
+      an_site_small_size += s->len + (int64_t)sizeof *s;
+    }
+    if (made) an_release(made);
+    f->handle = l->file, l->file = INVALID_HANDLE_VALUE;
+    if (f->handle != INVALID_HANDLE_VALUE) {
+      LARGE_INTEGER start = {.QuadPart = 0};
+      SetFilePointerEx(f->handle, start, NULL, FILE_BEGIN);
+    }
+    an_end_done(end, true);
+  }
+  return false;
+}
+
 // Answers with a file of the folder public. False when there is none; then the answer is not changed.
 static bool an_site_send_public(const an_http_request *r, an_http_response *out) {
   char path[1100];
@@ -339,6 +445,7 @@ static bool an_site_send_public(const an_http_request *r, an_http_response *out)
       return true;
     }
   }
+  if (an_site_send_width(r, out, path, &f, type)) return an_site_close(&f), true;
   if (an_site_known(r, out, f.tag)) return an_site_close(&f), true;
   an_http_set_header(out, an_view_of("Content-Type"), an_view_of(type));
   an_http_set_header(out, an_view_of("Accept-Ranges"), an_view_of("bytes"));

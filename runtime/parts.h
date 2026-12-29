@@ -91,6 +91,12 @@ static void an_part_group(an_page *p, const char *tag, const char *kind, const c
 static void an_part_image_tag(an_page *p, const char *kind, const char *look, const an_str *src, const an_str *label, bool first) {
   an_ui_start(p, "img", kind, look);
   an_part_address(p, "src", src);
+  int wide, high;
+  if (!an_web_now->live && an_site_shrinks(src) && an_site_picture(an_str_view(src), &wide, &high) && wide > an_site_widths[0]) { // the browser chooses the size that fits
+    an_part_put(p, " srcset=\"");
+    for (int i = 0; i < AN_SITE_WIDTHS && an_site_widths[i] < wide; i++) an_part_put(p, src->data), an_part_format(p, "?w=%d %dw, ", an_site_widths[i], an_site_widths[i]);
+    an_part_put(p, src->data), an_part_format(p, " %dw\" sizes=\"%s100vw\"", wide, first || !an_web_now->has_picture ? "" : "auto, ");
+  }
   an_ui_attribute(p, "alt", label);
   an_part_put(p, first || !an_web_now->has_picture ? " fetchpriority=\"high\" decoding=\"async\">" : " loading=\"lazy\" decoding=\"async\">");
   an_web_now->has_picture = true;

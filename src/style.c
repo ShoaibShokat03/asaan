@@ -641,6 +641,7 @@ void check_screen_part(Node *n) {
     if (n->args[i].input >= 0 && part->inputs[n->args[i].input].kind == PART_DROP) check_drop(n->args[i].value, dragged);
   for (int i = 0; part->inputs[i].name && errors_before == error_count; i++)
     if (part->inputs[i].needed && !given[i]) error_at(n->loc, usage, "`%s` needs `%s`", part->name, part->inputs[i].name);
+  if (!uses_window && (!strcmp(part->name, "image") || has_input(part, given, "image")) && strcmp(part->name, "avatar")) uses_image = shrinks_uploads = uses_task = uses_std = true; // for the small copies, see runtime/pages.h
   if (errors_before == error_count) {
     if (has_input(part, given, "image") && find_input(part, "label") >= 0 && !has_input(part, given, "label"))
       error_at(n->loc, "Say what is on it, for people who cannot see it: label: \"A cup of tea\". Write label: \"\" when it is only decoration.", "The image needs a `label`");
