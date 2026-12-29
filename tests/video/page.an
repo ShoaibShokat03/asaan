@@ -1,0 +1,4 @@
+// The part `video` of a page and the work `video` in one file
+page "/" () allow public { video("/film.mp4", label: "How we bake") }
+
+api GET "/size" (): int fails allow public { return (try await video.read("film.mov")).width }

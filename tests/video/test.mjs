@@ -45,6 +45,7 @@ FFmpeg could not do this: Error: Invalid data found
 The file \`none.mp4\` was not found
 false
 `)
+is('a page with a film', run(['check', path.join(here, 'page.an')]).status, 0)
 const words = fs.readFileSync(path.join(work, 'words.txt'), 'utf8').split('\n')
 const line = name => words.find(w => w.endsWith('file:' + name) && !w.includes('-show_streams')) ?? ''
 is('looking', words[0], '-v error -f mov -protocol_whitelist file -show_streams -show_format -of json file:film.mov')

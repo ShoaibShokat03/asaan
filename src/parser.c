@@ -2813,7 +2813,10 @@ static void find_own_class(int k) {
   Loc loc = {0, len};
   own_classes[k].here = false;
   if (is_own_file(file) || makes_type(tokens, token_count, class)) return;
-  for (int i = 0; i < token_count; i++) if (is_word(&tokens[i], word) && tokens[i + 1].kind != '.' && (!i || tokens[i - 1].kind != '.')) return;
+  for (int i = 0; i < token_count; i++) { // its own `markdown`? But video("/film.mp4") is the part of a page
+    bool part = tokens[i + 1].kind == '(' && !(i && (is_word(&tokens[i - 1], "fn") || is_word(&tokens[i - 1], "view")));
+    if (is_word(&tokens[i], word) && tokens[i + 1].kind != '.' && !part && (!i || tokens[i - 1].kind != '.')) return;
+  }
   bool here = false;
   for (int i = files[file].start; i + len < files[file].end && !here; i++) { // also inside "{ }"
     const char *at = source.text + i;

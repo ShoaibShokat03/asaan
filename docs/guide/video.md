@@ -51,6 +51,13 @@ try await video.convert("film.mov", to: "film.mp4", onProgress: (percent) => pri
 A film can need many minutes, so do it in a [job](jobs.md). Then the visitor does not wait:
 
 ```js check
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+
 class Film {
   id: int
   file: string
@@ -65,11 +72,13 @@ job makeSmall(id: int, name: string) {
 
 api POST "/films" (film: Upload only ".mp4 .mov .webm" max 200 mb) fails allow user {
   let name = try await film.save("films")
-  let id = try await db.insert<Film>(file: name)
-  makeSmall.add(id, name)
-  goTo("/films/{id}")
+  let saved = try await db.insert<Film>(file: name)
+  makeSmall.add(saved.id, name)
+  goTo("/films/{saved.id}")
 }
 ```
+
+To show the film, write `video("/film.mp4", label: "How we bake")` in the [page](design.md).
 
 ## Good to know
 
