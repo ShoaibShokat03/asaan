@@ -44,7 +44,7 @@ page "/speed" () allow public {
   }
   raw(html"""
     <main class="plain speed"><h1>Asaan next to eight other languages</h1>
-    <p>Every program gives the same answer, on the same old laptop with 2 cores. Differences below 15% mean nothing. Asaan stops when a number does not fit; C, C++, Rust, Go and C# did not check that here.</p>
+    <p>Every program gives the same answer, on the same old laptop with 2 cores. Measured on 29 December 2026; C# and Python on 26 December. Differences below 15% mean nothing. Asaan stops when a number does not fit; C, C++, Rust, Go and C# did not check that here.</p>
     <div class="charts">{charts}</div>
     <h2>Read this too</h2><ul>{notes}<li>Everything is measured with <a href="{programs}">these programs</a>.</li></ul></main>
     """)
