@@ -1,0 +1,6 @@
+// expect: This opens what the group around it closes
+group "/admin" allow user {
+  group "/all" allow token {
+    api GET "/" (): int { return 1 }
+  }
+}

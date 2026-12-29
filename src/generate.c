@@ -118,6 +118,7 @@ static const char *own_name(const Fn *fn) {
 static const char *fn_name(const Fn *fn) {
   if (fn->is_short) return text_format("l%d", fn->id);
   if (fn->is_socket) return text_format("route%d_%s", fn->id, fn->socket_part);
+  if (fn->step) return text_format("step%d", fn->id);
   if (fn->is_page || fn->is_api) return text_format("route%d", fn->id);
   if (fn->is_local) return text_format("s%d_%s", fn->id, fn->name);
   if (fn->class) return text_format("m%d_%s", fn->class->id, code_name(fn->name));
@@ -2288,6 +2289,18 @@ static void route_list(void) {
   EMIT("\n};\n");
 }
 
+static void step_list(void) {
+  if (!program->step_count) return;
+  EMIT("\nstatic const an_web_step steps[] = {");
+  for (int i = 0; i < program->step_count; i++) {
+    const Step *s = program->steps[i];
+    EMIT("\n  {");
+    if (s->path) c_string(out, s->path); else EMIT("NULL");
+    EMIT(", step%d, %s},", i, s->fn->step == STEP_AFTER ? "true" : "false");
+  }
+  EMIT("\n};\n");
+}
+
 static void connect_values(Default *const *connect) {
   for (int i = 0; i < 7; i++) {
     const Default *d = connect[i];
@@ -2335,6 +2348,7 @@ static void start_program(bool is_test) {
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
   if (program->route_count && fail_texts.len) EMIT("an_web_fail_texts = fails;\n");
   if (uses_flash) EMIT("an_flash_used = true;\n");
+  if (program->step_count) EMIT("an_web_steps = steps;\nan_web_step_count = %d;\n", program->step_count);
   for (int i = 0; i < program->app_count && !is_test && !program->window_count; i++) { // app.port(3000)
     const Default *d = program->app[i].value;
     EMIT("an_app_set(\"%s\", ", program->app[i].name);
@@ -2709,6 +2723,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->routes[i]->open) fn_start(p->routes[i]->open), EMIT(";\n");
     if (p->routes[i]->close) fn_start(p->routes[i]->close), EMIT(";\n");
   }
+  for (int i = 0; i < p->step_count; i++) fn_start(p->steps[i]->fn), EMIT(";\n");
   for (int i = 0; i < p->default_count; i++) EMIT("static %s d%d(void);\n", c_type(p->defaults[i]->type), p->defaults[i]->id);
   if (p->job_count) EMIT("static const an_queue_job queue[%d];\n", p->job_count);
   c_library_names(&values);
@@ -2732,7 +2747,8 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->routes[i]->close) function(p->routes[i]->close);
     if (p->routes[i]->is_socket) visit_socket(p->routes[i], i); else visit(p->routes[i], i);
   }
-  if (p->route_count) route_list(), screen_files();
+  for (int i = 0; i < p->step_count; i++) function(p->steps[i]->fn);
+  if (p->route_count) route_list(), step_list(), screen_files();
   for (int i = 0; i < p->class_count; i++) if (p->classes[i]->from_json) missing_fields(p->classes[i]);
   for (int i = 0; i < p->default_count; i++) {
     Default *d = p->defaults[i];

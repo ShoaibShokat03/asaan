@@ -3819,6 +3819,7 @@ static void check_return(Node *n) {
   } else if (n->a) {
     Type *t = check_needed(n->a, current->result);
     if (current->is_page && !has_error(t)) error_at(n->a->loc, "Write only `return` to end the page.", "A page does not give a value back");
+    else if (current->step) error_at(n->loc, current->step == STEP_BEFORE ? "Write only `return` to go on. To stop the visit, use goTo(\"/\") or: fail PublicError(\"Closed\"). To give a value to the page: request.give(\"shop\", \"12\")" : "Write only `return`.", "`%s` does not give a value back", current->name);
     else if (current->is_socket) error_at(n->loc, "Write only `return`, and answer with: send(...)", "A socket does not give a value back");
     else if (current->gives_stream) error_at(n->loc, "Send it with: await send(...)", "An `api` with the result `stream` does not give a value back");
     else if (current->is_api && !strncmp(current->name, "webhook ", 8)) error_at(n->loc, "Write only `return`. The sender only needs to know that the message has arrived.", "A webhook does not give a value back");
@@ -4628,6 +4629,7 @@ static void check_type_names(void) {
 }
 
 #include "static_check.h"
+#include "step_check.h"
 
 void check(Program *p, Mode mode) {
   program = program_now = p;
@@ -4700,11 +4702,13 @@ void check(Program *p, Mode mode) {
   for (int i = 0; i < p->test_count; i++) check_fn(p->tests[i]);
   for (int i = 0; i < p->change_count; i++) check_fn(p->changes[i]);
   for (int i = 0; i < p->timed_count; i++) check_fn(p->timed[i]);
+  for (int i = 0; i < p->step_count; i++) check_fn(p->steps[i]->fn);
   check_copies();
   if (p->timed_count && !p->route_count) error_at(p->timed[0]->loc, "Add a page, like: page \"/\" () allow public { }", "`every` needs a website, because other programs end after their last line");
   share_captures();
   check_core_captures();
   check_static_pages();
+  check_steps();
   warn_translations();
 
   finish_styles();

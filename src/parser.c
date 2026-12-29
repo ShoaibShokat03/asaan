@@ -1628,7 +1628,6 @@ static void parse_params(void) {
 }
 
 // The group around the part that is read now, or NULL.
-typedef struct { const char *path; Fn allow; } Group;
 static Group *group;
 
 #include "server_parse.h"
@@ -2088,6 +2087,7 @@ static Route *parse_route(void) {
   fn->fails = take_word("fails") || fn->is_page;
   if (fn->is_api && is(':')) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes after the result type");
   parse_allow(fn);
+  if (!r->special) r->group = group;
   if (r->is_fixed && fn->needs_user) fatal_at(fn->allow_loc, "Write: allow public. Or remove `static`.", "Everybody gets the same static page, so it cannot be only for some people");
   parse_route_options(r);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes before `allow`");
@@ -2781,7 +2781,8 @@ static void parse_file(void) {
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
-    else if (is_word(t, "group") && after == T_STRING) parse_group();
+    else if (starts_group()) parse_group();
+    else if (starts_step()) parse_step();
     else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
@@ -2871,8 +2872,10 @@ Program *parse(void) {
     if (!p->app_title) fatal_at(p->app[i].loc, "Write it like: app.name(\"My shop\")", "In an app with windows, `app.name` needs a fixed text");
   }
   stream_is_class(p);
+  sort_steps();
   for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
   for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;
+  for (int i = 0; i < p->step_count; i++) p->steps[i]->fn->id = i;
   for (int i = 0; i < p->route_count; i++) {
     if (p->routes[i]->open) p->routes[i]->open->id = i;
     if (p->routes[i]->close) p->routes[i]->close->id = i;

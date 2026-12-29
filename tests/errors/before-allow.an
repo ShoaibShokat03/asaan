@@ -1,0 +1,3 @@
+// expect: `before` has no `allow`
+before "/admin/*" (request) allow public { }
+page "/" () allow public { heading("Hello") }

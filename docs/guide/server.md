@@ -116,6 +116,7 @@ These work in every `page` and `api`:
 | `request.body()` | the whole form or JSON, as it was sent |
 | `try request.file("photo")`, `try request.files("photos")` | [files](uploads.md#files-without-an-input) |
 | `request.method()`, `request.path()`, `request.query()`, `request.url()` | `GET`, `/shop`, `page=2`, and the full address |
+| `request.given("shop")` | a text from [`before`](before.md#give-something-to-the-page), or `null` |
 | `request.header("Accept")`, `request.headers()` | one header or `null`, or all as a list. Cookies and logins are left out of the list |
 
 ```js website check

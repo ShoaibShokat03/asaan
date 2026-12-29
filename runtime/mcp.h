@@ -139,6 +139,7 @@ static void an_mcp_problem(an_json_out *o, int code, const char *message) {
 static bool an_mcp_handle(const an_http_request *r, an_http_response *out, const an_web_site *site) {
   if (!an_view_is(an_str_view(r->path), "/mcp") || !an_view_is(r->method, "POST")) return false;
   bool any = false;
+  an_web_call c = {0};
   for (int i = 0; i < site->count; i++) {
     any |= site->routes[i].tool != NULL;
     if (!strcmp(site->routes[i].path, "/mcp") && !strcmp(site->routes[i].method, "POST")) return false; // the program has its own
@@ -155,6 +156,15 @@ static bool an_mcp_handle(const an_http_request *r, an_http_response *out, const
     out->status = 202;
     an_json_free(&ask);
     return true;
+  }
+  if (an_web_steps && !(method && method->kind == AN_JSON_TEXT && an_is_name(method->text, "tools/call"))) { // a call goes through its own address
+    c = (an_web_call){.request = r, .response = out, .site = site};
+    an_web_find_address(&c);
+    if (!an_web_before(&c, out, true)) {
+      an_web_done(&c, out, an_net_ms());
+      if (ok) an_json_free(&ask);
+      return true;
+    }
   }
   out->status = 200;
   an_json_open(&o, '{');
@@ -204,5 +214,6 @@ static bool an_mcp_handle(const an_http_request *r, an_http_response *out, const
   if (text) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(text)), an_release(text);
   else out->status = 500;
   if (status == 401) an_http_set_header(out, an_view_of("WWW-Authenticate"), an_view_of("Bearer"));
+  if (c.request) an_web_done(&c, out, an_net_ms());
   return true;
 }

@@ -1,0 +1,3 @@
+// expect: `before` has one input, and it is always called `request`
+before "/admin/*" (id: int) { }
+page "/" () allow public { heading("Hello") }

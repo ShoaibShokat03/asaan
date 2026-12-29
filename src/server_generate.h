@@ -46,6 +46,19 @@ static void route_options(const Route *r) {
   if (r->fn->shows_mistakes) EMIT(", .shows_mistakes = true");
   if (r->is_fixed) EMIT(", .fixed = true, .renew = %d", r->renew);
   if (r->limit) EMIT(", .limit = %d, .limit_seconds = %d", r->limit, r->limit_seconds);
+  bool shared = false, steps = false;
+  for (const Group *g = r->group; g; g = g->outer) {
+    if (!g->limit) continue;
+    EMIT("%s{%d, %d, %d}, ", shared ? "" : ", .shared = (const an_web_limit[]){", g->limit_number, g->limit, g->limit_seconds);
+    shared = true;
+  }
+  if (shared) EMIT("{0}}");
+  for (int i = 0; i < program->step_count; i++) { // of a group without an address
+    if (program->steps[i]->path || !step_covers(program->steps[i], r)) continue;
+    EMIT("%s%d, ", steps ? "" : ", .steps = (const int[]){", i);
+    steps = true;
+  }
+  if (steps) EMIT("-1}");
   if (r->from) EMIT(", .from = "), c_string(out, r->from);
   if (r->fn->needs_token) EMIT(", .by_token = true");
   if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);

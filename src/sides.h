@@ -130,6 +130,7 @@ static void choose_side(void) {
       for (int k = 0; k < 3; k++) if (parts[k]) parts[k]->side |= SIDE_SERVER, add_names(&of_server, parts[k]->body);
     }
     for (int i = 0; i < p->timed_count; i++) add_names(&of_server, p->timed[i]->body);
+    for (int i = 0; i < p->step_count; i++) add_names(&of_server, p->steps[i]->fn->body);
     for (int i = 0; i < p->change_count; i++) add_names(&of_server, p->changes[i]->body);
     for (int i = 0; i < p->test_count; i++) add_names(&of_server, p->tests[i]->body);
     for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->queue || p->fns[i]->is_loose || !strcmp(p->fns[i]->name, "main")) p->fns[i]->side |= SIDE_SERVER, add_names(&of_server, p->fns[i]->body);
@@ -173,7 +174,7 @@ static void choose_side(void) {
     fn->needs_user = false, fn->role = NULL; // the server looks at that
     fn->body->item_count = 0;
   }
-  p->route_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
+  p->route_count = p->step_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
   p->connect_loc.len = p->theme_loc.len = p->single_page_loc.len = 0;
   p->has_app = p->single_page = false, p->app_install = NULL;
   kept = 0;

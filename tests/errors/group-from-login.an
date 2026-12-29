@@ -1,0 +1,6 @@
+// expect: A group with `from` cannot have a part with a login
+group "/admin" allow public from any {
+  group allow user {
+    api GET "/" (): int { return 1 }
+  }
+}

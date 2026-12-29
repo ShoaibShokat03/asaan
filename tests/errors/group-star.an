@@ -1,0 +1,4 @@
+// expect: The path of a group cannot have a `*`
+group "/admin/*" allow public {
+  page "/" () { heading("Hello") }
+}

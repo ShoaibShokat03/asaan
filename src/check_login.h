@@ -265,6 +265,7 @@ static Type *check_auth(Node *n) {
   const Fn *fn = outer_fn();
   if ((call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT) && !(fn && (fn->is_server || (fn->is_api && strncmp(fn->name, "GET ", 4)))))
     error_at(n->loc, "Send a form with method=\"post\" to it. Other websites can make a browser open a page or a GET address.", "`auth.%s` can only be used in an `api` that is not GET, or in a `server fn`", n->name);
+  if (fn && fn->step && (call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT || call == AUTH_TOKEN || call == AUTH_END_TOKEN)) return error_at(n->loc, "Do it in an `api`.", "`auth.%s` cannot be used in `%s`", n->name, fn->name), &type_error;
   if (call == AUTH_USER && !(fn && (fn->is_api || fn->is_page || fn->is_server))) error_at(n->loc, NULL, "`auth.user` can only be used inside an `api`, a `page` or a `server fn`");
 
   if (fn && (fn->needs_token || fn->is_socket) && (call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT))

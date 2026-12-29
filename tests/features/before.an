@@ -1,0 +1,103 @@
+// before, after, and groups with shared rules. Run it with: asaan test tests/features/before.an
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+class Line {
+  id: int
+  text: string
+}
+table lines of Line {
+  id: auto
+}
+
+before (request) {
+  if request.path() == "/count" { return }
+  try await db.insert<Line>(text: "all")
+}
+before "/admin/*" (request) {
+  try await db.insert<Line>(text: "admin")
+  if cookie.get("office") != "yes" { goTo("/") }
+  request.give("shop", "old")
+  request.give("shop", "Shop 12")
+}
+after "/admin/*" (request) { try await db.insert<Line>(text: "after {request.status()}") }
+before "/friday" (request) { fail PublicError("Closed on Friday") }
+before "/no/*" (request) { status(403) }
+before "/robots.txt" (request) { status(404) }
+before "/secret" (request) { sendText("not the page") }
+
+page "/" () allow public { heading("Home") }
+page "/login" () allow public { heading("Sign in") }
+page "/office" () allow public {
+  cookie.set("office", "yes")
+  heading("Office")
+}
+page "/friday" () allow public { heading("Open") }
+page "/secret" () allow public { heading("The page") }
+page "/no/{id}" (id: int) allow public { heading("Never") }
+page "/admin/shop" () allow public { heading(request.given("shop") ?? "none") }
+static page "/admin/about" () allow public { heading("About") }
+page "/admin/mine" () allow role("admin") { heading("Only for {user.email}") }
+api GET "/count" (): [string] fails allow public {
+  let all = try await db.all<Line>()
+  try await db.run(sql"delete from lines where 1 = 1")
+  return all.map((l) => l.text)
+}
+
+group "/api" allow user limit 3 per minute {
+  before (request) { try await db.insert<Line>(text: "outer") }
+  after (request) { try await db.insert<Line>(text: "outer after") }
+  api GET "/a" (): int { return 1 }
+  group allow role("admin") {
+    after (request) { try await db.insert<Line>(text: "inner after") }
+    before (request) { try await db.insert<Line>(text: "inner") }
+    api GET "/b" (): int { return 2 }
+  }
+  group "/deep" { api GET "/c" (): int { return 3 } }
+}
+group allow public {
+  before (request) { try await db.insert<Line>(text: "own") }
+  page "/own" () { heading("Own") }
+}
+
+async fn person(role: string): User fails { return try await db.insert<User>(email: "{role}@example.com", passwordHash: "", role: role) }
+
+test "a page behind a check" {
+  expect((try await visit("/admin/shop")).path == "/")
+  expect((try await visit("/admin/about")).path == "/")
+  expect((try await visit("/count")).text == "[\"all\",\"admin\",\"after 303\",\"all\",\"all\",\"admin\",\"after 303\",\"all\"]")
+  let office = try await visit("/office")
+  expect((try await visit("/admin/shop")).text.contains("Shop 12"))
+  expect((try await visit("/admin/about")).text.contains("About"))
+  expect((try await visit("/admin/nothing")).status == 404)
+  expect((try await visit("/admin/mine")).path == "/login")
+}
+
+test "a step can answer" {
+  let friday = try await visit("/friday")
+  expect(friday.status == 400 && friday.text.contains("Closed on Friday"))
+  expect((try await visit("/no/1")).status == 403)
+  expect((try await visit("/robots.txt")).status == 404)
+  expect((try await visit("/secret")).text == "not the page")
+}
+
+test "outer and inner groups" {
+  let admin = try await person("admin")
+  let ali = try await person("user")
+  let none = (try await visit("/count")).text
+  expect((try await visit("/api/a", user: ali)).text == "1")
+  expect((try await visit("/count")).text == "[\"all\",\"outer\",\"outer after\"]")
+  expect((try await visit("/api/b", user: admin)).text == "2")
+  expect((try await visit("/count")).text == "[\"all\",\"outer\",\"inner\",\"inner after\",\"outer after\"]")
+  expect((try await visit("/api/b", user: ali)).status == 403)
+  expect((try await visit("/api/deep/c", user: ali)).status == 429)
+  let own = try await visit("/own")
+  expect(((try await visit("/count")).text).contains("\"own\""))
+}

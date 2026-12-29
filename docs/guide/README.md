@@ -92,6 +92,7 @@ When you need more:
 3. [Uploads](uploads.md), and [making pictures smaller](images.md)
 4. [Other answers, cookies and limits](server.md)
 5. [Groups](groups.md): many pages with the same rule
+   - [Before and after each page](before.md): `before`, `after`
 6. [Keys, dragging and timers](keys-and-timers.md)
 7. [More than one language](languages.md)
 8. [On a phone, and without internet](offline.md)

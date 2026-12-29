@@ -1,0 +1,4 @@
+// expect: The group already says which websites can use this
+group "/admin" allow public from "https://a.example.com" {
+  api GET "/" (): int from any { return 1 }
+}

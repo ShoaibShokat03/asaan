@@ -14,6 +14,9 @@ fs.rmSync(folder, { recursive: true, force: true }); fs.mkdirSync(folder, { recu
 const visits = run('test', 'tests/features/visit.an')
 check('visit in tests', visits.code === 0 && visits.text.includes('6 passed, 0 failed'), visits.text)
 
+const steps = run('test', 'tests/features/before.an')
+check('before, after and rules of groups', steps.code === 0 && steps.text.includes('3 passed, 0 failed'), steps.text)
+
 const routes = run('routes', 'tests/features/site.an')
 check('asaan routes', routes.code === 0 && /^GET +\/admin\/all +api +role "admin" /m.test(routes.text) && /^DELETE +\/items\/\{id\} +api +signed-in users /m.test(routes.text) && /^GET +\/mine +api +a token /m.test(routes.text) && /^GET +\/ +page +everybody +.*site\.an, line \d+$/m.test(routes.text), routes.text)
 

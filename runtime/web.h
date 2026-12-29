@@ -110,6 +110,7 @@ typedef struct {
   const char *secret; // the name of the setting
 } an_webhook;
 
+typedef struct { int number, limit, seconds; } an_web_limit;
 typedef struct {
   const char *method, *path; // the path can have parts such as {id}
   bool is_page;
@@ -134,6 +135,8 @@ typedef struct {
   const an_type *result;
   bool fixed; // static page, see static_page.h
   int renew;  // the seconds of `every`, or 0
+  const an_web_limit *shared; // those of its groups, or NULL. The last one has number 0
+  const int *steps; // of its groups without an address, see steps.h. The last one is -1
 } an_web_route;
 typedef struct { const an_web_route *routes; int count; } an_web_site;
 static an_web_site an_web_all;
@@ -191,6 +194,11 @@ struct an_web_call {
   bool hook_taken, hook_repeated;
   struct an_kept_visit *keeping; // see static_page.h
   struct an_socket *socket; // see socket.h
+  // For steps.h:
+  an_http_pairs given;   // request.give
+  bool loose;            // it is not for a page or api
+  bool guarded;          // a `before` ran
+  bool ending;           // `after` runs
 };
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
@@ -873,6 +881,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   an_release(m);
 }
 
+#include "steps.h"
 #include "mcp.h"
 #include "docs.h"
 #include "static_page.h"
@@ -900,29 +909,22 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   if (an_dev_answer(r, out)) return;
 #endif
   if (an_check_memory && an_view_is(an_str_view(r->path), "/-stop")) an_http_stop(an_web_server); // only for our own tests
-  bool get = an_view_is(r->method, "GET") || an_view_is(r->method, "HEAD");
+  bool get = an_view_is(r->method, "GET") || an_view_is(r->method, "HEAD"), exact = c.route && !strchr(c.route->path, '{');
+  bool health = !c.route && !*allowed && an_view_is(r->method, "GET") && an_view_is(an_str_view(r->path), "/-health");
   if (get && (an_site_send_code(r, out) || an_offline_answer(r, out))) return;
-  if (get && *an_docs_path && (!c.route || strchr(c.route->path, '{')) && an_docs_rest(r)) {
+  // An answer without a page or api. For those, the steps run later, after `limit` and the form.
+  if (an_web_steps && !question && !health && (!c.route || (get && !exact && (an_docs_rest(r) || (an_install_icon && an_view_is(an_str_view(r->path), AN_INSTALL_ADDRESS)) || an_site_is_public(r)))) && !an_web_before(&c, out, true)) return an_web_done(&c, out, started);
+  if (get && *an_docs_path && !exact && an_docs_rest(r)) {
     an_web_run(&c, &an_docs_route);
     if (an_failure) an_web_answer_failure(&c, out);
-    an_web_log(&c, out->status, started);
-    an_web_free(&c);
-    return;
+    return an_web_done(&c, out, started);
   }
-  if (get && an_install_icon && (!c.route || strchr(c.route->path, '{')) && an_install_answer(r, out)) return an_web_free(&c);
+  if (get && an_install_icon && !exact && an_install_answer(r, out)) return an_web_done(&c, out, started);
   // A file is chosen before a page such as /{name}, but after a page with exactly this address.
-  if (get && !(c.route && !strchr(c.route->path, '{')) && an_site_send_public(r, out)) {
-    an_web_log(&c, out->status, started);
-    an_web_free(&c);
-    return;
-  }
-  if (get && !c.route && !*allowed && an_web_send_extra(&c, out)) {
-    an_web_log(&c, out->status, started);
-    an_web_free(&c);
-    return;
-  }
+  if (get && !exact && an_site_send_public(r, out, c.guarded)) return an_web_done(&c, out, started);
+  if (get && !c.route && !*allowed && an_web_send_extra(&c, out)) return an_web_done(&c, out, started);
   if (!c.route) {
-    if (!*allowed && an_view_is(r->method, "GET") && an_view_is(an_str_view(r->path), "/-health")) {
+    if (health) {
       an_http_send(out, 200, "text/plain; charset=utf-8", an_view_of("ok"));
       return;
     }
@@ -930,9 +932,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     bool only_socket = !*allowed && an_socket_is_at(site, r);
     const char *m = *allowed ? "This address cannot be used in this way" : only_socket ? "This address is only for a WebSocket" : "This page does not exist";
     an_web_send_problem(&c, out, *allowed ? 405 : only_socket ? 400 : 404, m, (int64_t)strlen(m));
-    an_web_log(&c, out->status, started);
-    an_web_free(&c);
-    return;
+    return an_web_done(&c, out, started);
   }
   c.from_other = an_web_allow_other(&c, c.route->from, out);
   if (question) {
@@ -949,17 +949,17 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     an_web_refuse(&c, 429, "Too many requests. Try again in %d second%s", wait, wait == 1 ? "" : "s");
   }
   if (!c.route->hook && !c.route->by_token && (c.route->socket || an_web_reads_body(&c)) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
-  if (!c.status && c.route->hook) an_webhook_open(&c);
-  else if (!c.status) an_web_read_body(&c);
+  if (!c.status && !c.route->hook) an_web_read_body(&c);
   if (c.route->is_call) an_web_check_call(&c);
+  if (an_web_steps && !c.status && !an_web_before(&c, out, false)) return an_web_done(&c, out, started);
+  if (!c.status && c.route->hook) an_webhook_open(&c);
   if (c.route->is_stream && !c.status) an_web_hold(&c);
   an_browser_line = 0;
 
   struct an_kept_visit kept;
   kept.on = false;
   if (c.route->fixed && !c.status && an_kept_start(&c, out, &kept)) {
-    an_web_log(&c, out->status, started);
-    an_web_free(&c);
+    an_web_done(&c, out, started);
     if (!an_web_testing) an_check_owner(2 * out->headers.count);
     return;
   }
@@ -984,18 +984,13 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     else an_web_send_problem(&c, out, 500, "Something went wrong", 20);
   }
   else if (c.room) an_web_answer_live(&c);
-  else if (c.file) an_web_answer_file(&c);
-  else if (c.sent) {
-    an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of("default-src 'none'; sandbox"));
-    an_http_send(out, status, c.sent_type, an_str_view(c.sent));
-  } else if (c.answer) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(c.answer));
+  else if (an_web_answer_own(&c, out, status)) {}
+  else if (c.answer) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(c.answer));
   else out->status = c.answer_status ? c.answer_status : 204;
   if (kept.on) an_kept_end(&c, out, &kept, sent);
   if (c.route->hook) an_webhook_close(&c, worked && out->status < 300);
-  an_web_log(&c, out->status, started);
-
   bool is_tool = c.route->tool;
-  an_web_free(&c);
+  an_web_done(&c, out, started);
   if (!is_tool && !an_web_testing) an_check_owner(2 * out->headers.count); // the message around a tool still has its own values
 }
 

@@ -509,6 +509,7 @@ struct Fn {
   bool gives_stream; // an api with the result `stream`
   bool is_socket;   // a part of a socket: open, message or close
   const char *socket_part;
+  char step;        // STEP_BEFORE or STEP_AFTER: before "/admin/*" (request) { }. `is_api` is then true too
   Loc allow_loc;
   Var *user_var;
   // Functions of a class
@@ -722,6 +723,25 @@ typedef struct {
   int part_count;
 } Style;
 
+// group "/admin" allow user limit 100 per minute { }
+typedef struct Group {
+  struct Group *outer;
+  const char *path; // with that of the groups around it
+  bool has_path;    // else it is only for shared rules
+  int depth;        // 1: not in another group
+  Fn allow;
+  const char *from;
+  int limit, limit_seconds, limit_number; // all visits to the group count together. limit_number: from 1
+} Group;
+
+// Code before or after each visit of some addresses.
+enum { STEP_BEFORE = 1, STEP_AFTER };
+typedef struct {
+  Fn *fn;
+  const char *path;   // "/admin/*", which is /admin too. NULL: only for what is inside `group`
+  const Group *group; // or NULL
+} Step;
+
 // An `api`, a `page`, or a `server fn` that the browser can call.
 typedef struct {
   bool is_call;
@@ -739,7 +759,9 @@ typedef struct {
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
   Fn *open, *close; // the other parts, or NULL
+  const Group *group; // that it is in, or NULL
 } Route;
+bool step_covers(const Step *step, const Route *route);
 
 // One name of: import { total as shopTotal } from "./shop.an"
 typedef struct {
@@ -845,6 +867,8 @@ typedef struct {
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
   int hook_count;
+  Step **steps; // before and after, in the order in which they run
+  int step_count, step_cap, group_limits;
   int job_count; // job name() { }. They are in `fns`
   Fn **views;
   int view_count, view_cap;

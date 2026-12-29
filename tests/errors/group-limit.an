@@ -1,4 +1,0 @@
-// expect: `limit` cannot be used for a whole group
-group "/admin" allow public limit 5 per minute {
-  page "/" () { heading("Hello") }
-}

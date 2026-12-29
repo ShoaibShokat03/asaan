@@ -336,7 +336,9 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - Mobile apps and other programs use a token. `try await auth.token(email, password, days: 30)` checks the password and gives one,
   and the program sends it as `Authorization: Bearer ...` to an `api` with `allow token`.
 - `group "/admin" allow role("admin") { ... }` gives one rule to every page and api inside it. Their addresses start with `/admin`,
-  and they leave out `allow`.
+  and they leave out `allow`. An inner group can have its own `allow`, but only a stricter one. `limit` and `from` can stand on a group.
+- `before "/admin/*" (request) { ... }` runs before a page, and `after` when the answer is ready. The shorter address and the outer
+  group come first. `before` can only stop a visit. It never opens a page: `allow` always counts too. A mistake in it closes the page.
 
 ## 14. Web: server and browser
 

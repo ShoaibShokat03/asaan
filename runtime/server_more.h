@@ -177,6 +177,14 @@ static an_str *an_server_request_body(int line) { // as it was sent
   return s ? s : an_from_c("");
 }
 
+// What `before` gave with request.give. The last one counts.
+static an_str *an_server_request_given(const an_str *name, int line) {
+  (void)line;
+  const an_http_pairs *p = &an_web_now->given;
+  for (int i = p->count - 1; i >= 0; i--) if (an_same(p->items[i].name, name)) return an_keep(p->items[i].value);
+  return NULL;
+}
+
 static bool an_web_name_is(const an_str *a, const an_str *b) { return a && an_same(a, b); }
 
 // The next file with this name. False after an error, and `found` is NULL when there is no other file.

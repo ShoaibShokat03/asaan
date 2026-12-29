@@ -1,0 +1,3 @@
+// expect: `goTo` cannot be used in `after`, because the answer is ready
+after (request) { goTo("/") }
+page "/" () allow public { heading("Hello") }
