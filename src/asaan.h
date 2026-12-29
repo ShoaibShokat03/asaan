@@ -144,7 +144,27 @@ typedef struct LibFn LibFn; // a ready function. See library.h
 typedef struct Constant Constant;
 
 // The types of C code, in: unsafe library "./lib/shapes.dll" { }
-typedef enum { C_NONE, C_INT8, C_INT16, C_INT32, C_INT64, C_UINT8, C_UINT16, C_UINT32, C_UINT64, C_FLOAT32, C_FLOAT64, C_BOOL, C_STRING, C_BYTES, C_HANDLE } CType;
+// C_TEXT16: text in UTF-16, for Windows. C_CALL: a function of the program that C calls. runtime/c_library.h uses the numbers 1 to 10 too
+typedef enum { C_NONE, C_INT8, C_INT16, C_INT32, C_INT64, C_UINT8, C_UINT16, C_UINT32, C_UINT64, C_FLOAT32, C_FLOAT64, C_BOOL, C_STRING, C_TEXT16, C_BYTES, C_HANDLE, C_STRUCT, C_CALL } CType;
+typedef enum { C_COPY, C_IN, C_OUT, C_VAR } CWay; // width: int32, in point: Point, out width: int32, var width: int32
+
+// One input, field or result, as the C code has it.
+typedef struct CShape CShape;
+struct CShape {
+  const char *name;
+  Loc loc;
+  CType kind;
+  CWay way;
+  bool is_list;          // [float32]: `kind` is that of the items
+  Type *type;            // in Asaan
+  int64_t size;          // string(32), bytes(32), [float32](4). 0: none, or `size_name`
+  const char *size_name; // bytes(length)
+  Loc size_loc;
+  int size_from;         // which input is that, from 1
+  int place;             // which input of the function it is in Asaan. C_OUT: which of its results
+  CShape *inputs, *result; // C_CALL
+  int input_count;
+};
 typedef struct {
   const char *name; // its path from the folder of the main file, or the name of a library of Windows
   Loc loc;
@@ -437,7 +457,6 @@ typedef struct {
   Rules *rules;
   bool is_flash; // page "/thanks" (flash order: Order?)
   bool is_rest; // ...numbers: int. `type` is then [int]
-  CType c_type; // of a C function
 } Input;
 
 // The T of: fn first<T: Shape>(items: [T]): T
@@ -515,7 +534,8 @@ struct Fn {
   int given_count;
   Fn *next_copy;  // of the function itself: its copies
   const CLibrary *library; // of a C function, which has no body. NULL for all others
-  CType c_result;
+  CShape *shapes, *gives; // of a C function: all its inputs as in C, and its result. NULL: it gives nothing back
+  int shape_count;
 };
 
 typedef struct {
@@ -525,6 +545,7 @@ typedef struct {
   Default *fallback;
   bool is_var, is_private, is_secret;
   Class *class;
+  CShape *shape; // in a struct of C
 } Field;
 
 typedef struct { const char *name; Loc loc; } Name;
@@ -551,6 +572,10 @@ struct Class {
   bool in_browser, js_type; // JavaScript needs the class, or also how to read it from JSON
   bool is_error;  // error OutOfStock { }
   bool is_handle; // handle Shape: a pointer that only C code can open
+  bool is_struct; // struct Point { x: int32 }: a struct of C. In Asaan it is a class with `var` fields
+  const char *close_name; // handle Shape closed by shape_close
+  Loc close_loc;
+  Fn *close;
   bool is_many;   // the hidden class of (int, int), see many.c
   Param *params;  // class Page<T> { }. Like those of a function
   int param_count, copy;

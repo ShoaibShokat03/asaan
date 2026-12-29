@@ -75,7 +75,7 @@ Error: This must be `int`, but it is `string`
     2 | age = "twenty"
       |       ^^^^^^^^
 
-  Help: Read the number from the text: int.parse("twenty")
+  Help: Read the number from the text: int("twenty")
 ```
 
 ## Changing a value to another type

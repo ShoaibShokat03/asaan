@@ -2137,6 +2137,7 @@ static Type *check_call(Node *n) {
     if (fn->is_local) use_local(n, fn), forget_window_state();
     if (fn->is_async) takes_time(n, fn->name);
     check_inputs(n, fn);
+    if (fn->library) check_c_places(n, fn);
     if (fn->needs_user && !in_event()) give_user(n, fn);
     if (fn->is_remote || (fn->is_server && in_event())) can_fail(n, text_format("`%s` asks the server, so it", fn->name));
     else if (fn->fails) can_fail(n, text_format("`%s`", fn->name));
@@ -3783,6 +3784,11 @@ static void check_return(Node *n) {
   }
   if (current == in_defer) error_at(n->loc, "Put `return` in the function itself.", "`return` cannot be used inside `defer`, because the function is already ending");
   if (current == in_transaction) error_at(n->loc, "Put `return` after the block. The block can give a value: let note = try await db.transaction { ... }", "`return` cannot be used inside `db.transaction`");
+  if (current->is_api && n->a && n->a->kind == N_CALL && !strcmp(n->a->name, "json") && !n->a->types && !find_var("json") && !find_fn("json")) { // it would become text with JSON in it
+    error_at(n->a->loc, "Write only the object, with the result type `json`: api GET \"/test\" (): json allow public { return { \"text\": \"hello\" } }", "`json(...)` is not needed. Write `return { ... }`");
+    n->a->type = &type_error;
+    return;
+  }
   if (current->gives_json) {
     if (n->a) check_answer(n);
     else error_at(n->loc, "Write it like: return { \"done\": true }", "This `return` needs a value for the JSON");

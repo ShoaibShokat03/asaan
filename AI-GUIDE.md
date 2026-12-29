@@ -56,7 +56,11 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.2.
   that is not 0 is no error. Refuse a word of a visitor that starts with `-`.
 - C libraries (server only, only when the user asks for one): `unsafe library "./lib/shapes.dll" { handle Shape  fn area(width: int32, height: int32): int32 }`,
   each `fn` and `handle` on its own line, then `unsafe area(3, 4)`. Types: `int8` to `int64`, `uint8` to `uint64`, `float32`, `float64`, `bool`, `string`, `string?`,
-  `bytes` (input only) and a `handle`. No pointers, structs or `unsafe { }`. Export a normal function around it, and keep a handle in a `private` field.
+  `bytes` and a `handle`. No pointers and no `unsafe { }`. Export a normal function around it, and keep a handle in a `private` field.
+  After 0.9.2 also: `string16` (UTF-16 text of Windows), `[float32]` (an array of numbers), `struct Point { x: int32 }` (used as a class with `var` fields; a field left out is 0),
+  `in p: Point` (`const Point *`), `out p: Point` (C fills it in; it is not an input of the call, but comes back: `let (ok, p) = unsafe GetCursorPos()`), `var data: bytes` (C changes your `var`),
+  sizes for `out`, fields and results: `string(32)`, `bytes(length)`, `[float32](16)`, a function that C calls: `each: fn(window: Window, extra: int64): bool`, and `handle Shape closed by shape_close`.
+  `asaan c-header shapes.h` writes these lines from a header file.
 - Raw data: type `bytes`, `try await file.readBytes(path)`, `try await file.writeBytes(path, data)`, `data.length`, `"text".toBytes()`,
   `try data.toText()`. Not in JSON, the database or the browser.
 - Bytes work like a list of 0 to 255 (after 0.9.2): `var d = Bytes()`, `Bytes(100)`, `Bytes([1, 2])`, `d[0]`, `d[0] = 5`, `d[0..3]`, `for b in d { }`, `d.slice(0, 4)`, `d.indexOf(part)`, `d.startsWith(part)`, `d.toHex()`, `d.toList()`, `d.addBytes(part)`, `d.addText("x")`.

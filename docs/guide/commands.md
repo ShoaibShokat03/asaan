@@ -23,6 +23,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan build aab shop.an` | Makes the file for [the Play Store](phone-store.md#in-the-play-store), `shop.aab` |
 | `asaan install android` | Gets [the tools for phone apps](phone-store.md#on-a-real-phone). Only once |
 | `asaan key` | Makes your key for the Play Store. Only once |
+| `asaan c-header shapes.h` | Shows how to use a [C library](c-libraries.md#from-a-header-file-c-header), from its header file |
 | `asaan show-c hello.an` | Shows the C code that Asaan makes. Only for people who are curious |
 | `asaan add github.com/user/shop` | Gets a [package](packages.md). Also: `asaan remove`, `install`, `update` and `packages` |
 | `asaan format hello.an` | Writes the code in one style |

@@ -620,6 +620,7 @@ struct an_type {
   const an_choice *choices;
   bool (*missing)(void *object, int field); // gives a field its default value. False when it has none
   bool (*equal)(struct an_head *a, struct an_head *b); // a class with its own ==. NULL: only the same object is equal
+  void (*end)(struct an_head *h); // a handle with `closed by`: closes it, when nothing uses it any more
 };
 
 typedef struct { bool has; bool v; } an_maybe_bool;
@@ -736,6 +737,7 @@ static void an_free_parts(an_head *h) {
     free(m->values);
     free(m->places);
   }
+  if (__builtin_expect(h->type->end != NULL, 0)) h->type->end(h);
 }
 
 // ---------- Freeing ----------
@@ -930,7 +932,9 @@ static void an_owner_start(an_owner *o, int64_t most) {
 }
 
 // Frees everything that is left.
+static void (*an_on_owner_end)(an_owner *o); // closes the handles of C code that are still open
 static void an_owner_free(an_owner *o) {
+  if (an_on_owner_end) an_on_owner_end(o);
   for (an_block *b = o->blocks.next, *next; b != &o->blocks; b = next) next = b->next, b->owner = NULL, an_free(b + 1);
   an_live_texts -= o->texts;
   for (int i = 0; i < AN_KINDS; i++) an_live[i] -= o->live[i];

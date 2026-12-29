@@ -48,6 +48,27 @@ static void check_handles(void) {
   }
 }
 
+// var data: bytes. C changes the value itself, so the call needs a `var` that C can get the place of.
+static void check_c_places(Node *n, const Fn *fn) {
+  for (int i = 0; i < fn->shape_count; i++) {
+    const CShape *s = &fn->shapes[i];
+    if (s->way != C_VAR || s->kind == C_STRUCT) continue; // a struct is an object, and those are never copied
+    for (int k = 0; k < n->arg_count; k++) {
+      if (n->args[k].input != s->place) continue;
+      Node *v = n->args[k].value;
+      if (!v->type || has_error(v->type)) break;
+      const Type *is = v->kind == N_NAME && v->var ? v->var->type : NULL;
+      if (v->kind == N_FIELD && v->a->type && v->a->type->kind == TY_CLASS) {
+        const Field *f = find_field(v->a->type->class, v->name);
+        if (f) is = f->type;
+      }
+      if (v->kind == N_INDEX && v->a->type->kind == TY_LIST) is = v->a->type->item;
+      if (is != s->type) error_at(v->loc, text_format("Keep it in a `var` first: var %s: %s = ...", s->name, s->type->name), "C changes `%s`, so this must be a `var` with the type `%s`", s->name, s->type->name);
+      else require_change(v);
+    }
+  }
+}
+
 // Is `unsafe` there exactly when a C function is called?
 static bool check_unsafe(Node *n) {
   const Fn *fn = find_fn(n->name);

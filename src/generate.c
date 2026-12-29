@@ -875,7 +875,33 @@ static Value after_call(Node *n, const char *name, const Type *result, Value *in
   return result->kind == TY_NOTHING || result->kind == TY_EACH ? (Value){"", PLAIN} : hold(name, result);
 }
 
+// var width: int32, of a C function: the call gives the place of the variable.
+static bool is_c_place(const Fn *fn, int input) {
+  for (int i = 0; i < fn->shape_count; i++) if (fn->shapes[i].way == C_VAR && fn->shapes[i].place == input) return fn->shapes[i].kind != C_STRUCT;
+  return false;
+}
+
+static Value call_c(Node *n, const char *function, const Fn *fn) {
+  Value *inputs = mem(sizeof *inputs * (size_t)(fn->input_count + 1));
+  Place **places = mem(sizeof *places * (size_t)(fn->input_count + 1));
+  for (int i = 0; i < n->arg_count; i++) {
+    int at = n->args[i].input;
+    if (is_c_place(fn, at)) places[at] = find_place(n->args[i].value);
+    else inputs[at] = value(n->args[i].value);
+  }
+  // The places come last, because working out another input can change them.
+  for (int i = 0; i < fn->input_count; i++) if (places[i]) inputs[i] = (Value){text_format("&%s", use_place(places[i])), PLAIN};
+  const char *name = new_name();
+  if (!gives_nothing(fn)) EMIT("%s %s = ", c_type(fn->result), name);
+  EMIT("%s(", function);
+  for (int i = 0; i < fn->input_count; i++) EMIT("%s, ", inputs[i].c);
+  EMIT("%d);\n", place_of(n->loc.pos));
+  for (int i = fn->input_count - 1; i >= 0; i--) if (places[i]) end_place(places[i]); else done_with(inputs[i], fn->inputs[i].type);
+  return gives_nothing(fn) ? (Value){"", PLAIN} : hold(name, fn->result);
+}
+
 static Value call_fn(Node *n, const char *function, const Fn *fn, Value self, const Type *self_type) {
+  if (fn->library) return call_c(n, function, fn);
   Value *inputs = inputs_of(n, fn);
   const char *name = new_name();
   if (!gives_nothing(fn)) EMIT("%s %s = ", c_type(fn->result), name);
@@ -884,7 +910,6 @@ static Value call_fn(Node *n, const char *function, const Fn *fn, Value self, co
   for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) EMIT("%s%s", comma, inputs[i].c), comma = ", ";
   for (int i = 0; fn->is_local && i < fn->capture_count; i++) EMIT("%s%s", comma, var_name(fn->captures[i])), comma = ", ";
   if (fn->result->kind == TY_EACH) EMIT("%seach%d, &at%d", comma, each_call, each_call);
-  if (fn->library) EMIT("%s%d", comma, place_of(n->loc.pos));
   EMIT(");\n");
   return after_call(n, name, fn->result, inputs, fn, self, self_type);
 }
@@ -2143,7 +2168,7 @@ static void fn_start(const Fn *fn) {
   if (!first) EMIT("an_head *%s", fn->is_short ? "self" : var_name(fn->user_var ? fn->user_var : fn->this_var));
   for (int i = 0; i < fn->input_count; i++) {
     if (is_view_event(fn, i)) continue;
-    EMIT("%s%s %s", first ? "" : ", ", c_type(fn->inputs[i].type), var_name(fn->inputs[i].var));
+    EMIT("%s%s %s%s", first ? "" : ", ", c_type(fn->inputs[i].type), is_c_place(fn, i) ? "*" : "", var_name(fn->inputs[i].var));
     first = false;
   }
   for (int i = 0; fn->is_local && i < fn->capture_count; i++) {
@@ -2503,6 +2528,11 @@ static void describe_type(Type *t, Buf *structs) {
     field_list(text_format("ty%d_fields", id), NULL, c, NULL, c->field_count);
     buf_format(&b, ", .id = %d", c->id);
     if (c->field_count) buf_format(&b, ", .field_count = %d, .fields = ty%d_fields", c->field_count, id);
+    if (c->close) {
+      buf_format(&b, ", .end = end%d", c->id);
+      if (t == in) buf_format(structs, "static void end%d(an_head *h);\n", c->id);
+      else type_ref(in);
+    }
     if (c->is_many) buf_text(&b, ", .equal = an_same_parts");
     else if (!c->is_interface && has_own_equal(program, c->type) && find_method(c, "==")) {
       buf_format(&b, ", .equal = eq%d", c->id);
@@ -2673,6 +2703,7 @@ void generate(Program *p, Mode mode, Buf *result) {
 
   out = &body;
   quick_functions(p);
+  c_structs();
   for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->library) c_function(p->fns[i], i); else function(p->fns[i]);
   for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window) window_code(p->views[i]); else function(p->views[i]);
   for (int i = 0; i < p->local_count; i++) function(p->locals[i]);

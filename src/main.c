@@ -910,6 +910,7 @@ const char *ready_website(const char *home) {
 }
 
 #include "routes.h"
+#include "c_header.h"
 
 // asaan build apk shop.an, asaan build windows, asaan build setup: easier to remember than --android and --installer.
 // Without a file it is main.an, the name that `asaan new` gives.
@@ -953,6 +954,7 @@ static int usage(void) {
        "  " LANG " install android           Get the tools for phone apps. Only once\n"
        "  " LANG " install                   Get all packages that are written in asaan.json\n"
        "  " LANG " show-c file" LANG_EXT "            Show the C code that is made\n"
+       "  " LANG " c-header shapes.h         Show how to use a C library, from its header file\n"
        "  " LANG " lsp                       The language server, for editors\n"
        "  " LANG " version                   Show the version");
   return 2;
@@ -970,6 +972,7 @@ int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "dev")) hot_js_text = hot_js;
   int code_of_tool;
   if (argc >= 2 && run_tool(argc, argv, &code_of_tool)) return code_of_tool;
+  if (argc == 3 && !strcmp(argv[1], "c-header")) return c_header(argv[2]);
   if (!strcmp(argv[1], "logs") && argc < 4) return show_logs(argc == 3 ? argv[2] : NULL);
   if (argc == 2 && !strcmp(argv[1], "key")) {
 #ifdef _WIN32

@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'; import fs from 'node:fs'
+import { cLibraries } from './c_libraries.mjs'
 const { Debugger } = createRequire(import.meta.url)('../../editor/vscode/debug.js')
 const root = path.resolve(import.meta.dirname, '../..'), windows = process.platform === 'win32', asaan = path.join(root, 'build', windows ? 'asaan.exe' : 'asaan'), work = path.join(root, 'build', 'more-test')
 fs.rmSync(work, { recursive: true, force: true }); fs.cpSync(import.meta.dirname, work, { recursive: true })
@@ -88,6 +89,8 @@ function others() {
   same('C library', run('library.an'), '12\nred box\ntrue\n6\n')
   const built = spawnSync(asaan, ['build', 'library.an'], { cwd: work, encoding: 'utf8' }), done = spawnSync(path.join(work, windows ? 'library.exe' : 'library'), { cwd: root, encoding: 'utf8', env })
   same('C library, a finished program', [built.status, done.stdout?.replaceAll('\r', ''), done.stderr], [0, '12\nred box\ntrue\n6\n', ''])
+  const compile = name => spawnSync(cc, ['-shared', ...(windows ? [] : ['-fPIC']), '-o', lib.replace('shapes', name), name + '.c'], { cwd: work, encoding: 'utf8' }).status
+  cLibraries({ asaan, work, env, windows, compile, run, same, has, spawnSync })
 }
 
 const late = setTimeout(() => { console.log('FAIL it took too long'); process.exit(1) }, 100000)

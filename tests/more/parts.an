@@ -1,0 +1,120 @@
+unsafe library "./lib/parts.dll" {
+  handle Doc closed by doc_close
+  struct Point {
+    x: int32
+    y: int32
+  }
+  struct Item {
+    kind: int8
+    at: [float32](3)
+    weight: float64
+    place: Point
+    name: string(8)
+    wide: string16(4)
+    id: bytes(4)
+    on: bool
+    small: uint8
+    big: int64
+    note: string?
+  }
+  fn point_add(a: Point, b: Point): Point
+  fn point_size(in p: Point?): int32
+  fn point_move(var p: Point, by: int32)
+  fn item_make(out item: Item, number: int32): bool
+  fn item_weight(in item: Item): float64
+  fn item_note(in item: Item): int32
+  fn layout(): int32
+  fn divide(a: int32, b: int32, out rest: int32): int32
+  fn name_of(number: int32, out name: string(room), room: int32): int32
+  fn count_up(var value: int32): int32
+  fn flip(var data: bytes, length: int64)
+  fn sum_floats(numbers: [float32], count: int32): float32
+  fn doubled(var numbers: [int32], count: int32)
+  fn squares(out numbers: [int64](count), count: int32)
+  fn each_number(count: int32, each: fn(number: int32, name: string?, user: int64): bool, user: int64): int32
+  fn sum_points(count: int32, of: fn(in p: Point): int32): int32
+  fn wide_length(text: string16): int32
+  fn wide_text(): string16
+  fn raw_data(out length: int32): bytes(length)
+  fn doc_open(name: string): Doc?
+  fn doc_make(name: string, out doc: Doc?): int32
+  fn doc_same(doc: Doc): Doc
+  fn doc_name(doc: Doc): string
+  fn doc_close(doc: Doc)
+  fn docs_open(): int32
+}
+
+class Counter { var value: int }
+
+fn names() {
+  let first = unsafe doc_open("first")
+  let (_, second) = unsafe doc_make("second")
+  if first != null && second != null {
+    let same = unsafe doc_same(first)
+    print("{unsafe doc_name(same)} {unsafe doc_name(second)} {unsafe docs_open()}")
+    unsafe doc_close(second)
+    print(unsafe docs_open())
+  }
+  print(unsafe doc_open("") == null)
+}
+
+fn main() {
+  let sum = unsafe point_add(Point(1, 2), Point(y: 20))
+  print("{sum.x} {sum.y}")
+  print("{unsafe point_size(sum)} {unsafe point_size(null)}")
+  unsafe point_move(sum, 5)
+  print("{sum.x} {sum.y}")
+
+  let (made, item) = unsafe item_make(10)
+  print("{made} {item.kind} {item.at} {item.weight} {item.place.y} {item.name} {item.wide} {item.id.toHex()} {item.on} {item.small} {item.big} {item.note ?? "none"}")
+  print(unsafe item_weight(item))
+  item.note = "four"
+  print("{unsafe item_note(item)} {unsafe item_note(Item())}")
+  let (no, empty) = unsafe item_make(-1)
+  print("{no} {empty.name.isEmpty()} {empty.at} {empty.note == null}")
+  print(unsafe layout() > 0)
+
+  let (whole, rest) = unsafe divide(17, 5)
+  print("{whole} {rest}")
+  let (length, name) = unsafe name_of(7, 20)
+  print("{length} {name}")
+  let (_, cut) = unsafe name_of(7, 4)
+  print(cut)
+
+  var value = 4
+  let old = unsafe count_up(value)
+  print("{old} {value}")
+  let counter = Counter(8)
+  unsafe count_up(counter.value)
+  var list = [1, 2]
+  unsafe count_up(list[1])
+  print("{counter.value} {list}")
+
+  var data = Bytes([0, 1, 255])
+  let copy = data
+  unsafe flip(data, data.length)
+  print("{data.toHex()} {copy.toHex()}")
+
+  print(unsafe sum_floats([1.5, 2.0, 3.0], 3))
+  var numbers = [1, 2, 3]
+  let before = numbers
+  unsafe doubled(numbers, numbers.length)
+  print("{numbers} {before}")
+  print(unsafe squares(5))
+
+  let total = Counter(0)
+  let done = unsafe each_number(6, (number, word, user) => {
+    total.value += number + user
+    print("{number} {word ?? "none"}")
+    return number < 4
+  }, 100)
+  print("{done} {total.value}")
+  print(unsafe sum_points(3, (p) => p.x * p.y))
+
+  print("{unsafe wide_length("aé€😀")} {unsafe wide_text()}")
+  let (raw, size) = unsafe raw_data()
+  print("{raw.toHex()} {size}")
+
+  names()
+  print(unsafe docs_open())
+}
