@@ -30,7 +30,7 @@ typedef struct {
   volatile LONG stopping;
   int count, port;
   unsigned char key[32];
-  int64_t visits, began;
+  int64_t visits, began, server; // server: see servers.h
   int bells[AN_CORES_MOST];  // the port where each copy hears that there is a message
   int64_t open[AN_CORES_MOST];
   uint64_t written;          // bytes that were ever put into the ring
@@ -208,7 +208,7 @@ static an_net an_cores_door(void) { return an_cores_given; }
 
 // ---------- Messages for all copies ----------
 
-enum { AN_CORES_ROOM = 1, AN_CORES_SOCKET, AN_CORES_CACHE };
+enum { AN_CORES_ROOM = 1, AN_CORES_SOCKET, AN_CORES_CACHE, AN_CORES_MISSED };
 
 static void an_cores_copy(uint64_t at, void *data, size_t len, bool in) { // the ring ends somewhere, and goes on at its start
   size_t from = at % AN_CORES_RING, one = AN_CORES_RING - from < len ? AN_CORES_RING - from : len;
@@ -216,10 +216,10 @@ static void an_cores_copy(uint64_t at, void *data, size_t len, bool in) { // the
   else memcpy(data, an_cores->ring + from, one), memcpy((char *)data + one, an_cores->ring, len - one);
 }
 
-// The other copies get this soon. `one` is a name or a number, `two` the text.
-static void an_cores_tell(int kind, an_view one, an_view two) {
+// The other copies get this soon. `one` is a name or a number, `two` the text. from: -1 is another server.
+static void an_cores_put(int kind, an_view one, an_view two, int from) {
   if (!an_cores || an_cores->count < 2) return;
-  an_cores_head h = {.len = one.len + two.len, .from = an_core, .kind = kind, .first = (int)one.len};
+  an_cores_head h = {.len = one.len + two.len, .from = from, .kind = kind, .first = (int)one.len};
   if (h.len > AN_CORES_RING / 2) return;
   an_cores_lock();
   uint64_t at = an_cores->written;
@@ -231,6 +231,14 @@ static void an_cores_tell(int kind, an_view one, an_view two) {
   struct sockaddr_in to = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
   for (int k = 0; k < an_cores->count; k++)
     if (k != an_core && an_cores->bells[k]) to.sin_port = htons((unsigned short)an_cores->bells[k]), sendto(an_cores_own.bell, "", 1, 0, (struct sockaddr *)&to, sizeof to);
+}
+
+static void an_servers_tell(int kind, an_view one, an_view two); // see servers.h
+
+// The same, and also for the other servers.
+static void an_cores_tell(int kind, an_view one, an_view two) {
+  an_servers_tell(kind, one, two);
+  an_cores_put(kind, one, two, an_core);
 }
 
 static void an_cores_heard(int kind, an_view one, an_view two); // see the end of web.h
@@ -341,6 +349,7 @@ static bool an_cores_begin(void) {
   if (!an_cores_make() || !an_random(an_cores->logins, 32)) an_stop(0, "The website could not start on more than one core. Leave out app.cores(), or try CORES=1");
   an_cores->count = n;
   an_cores->began = (int64_t)time(NULL) << 20 ^ an_net_ms();
+  if (!an_random(&an_cores->server, sizeof an_cores->server)) an_stop(0, AN_SYSTEM " gives no random numbers, so the website cannot be safe");
   return false;
 }
 

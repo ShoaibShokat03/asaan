@@ -292,7 +292,9 @@ static void an_server_remake(const an_str *path, int line) {
   bool found = false;
   for (int i = 0; i < an_web_all.count && !found; i++) found = an_web_all.routes[i].fixed && an_web_matches(&an_web_all.routes[i], an_str_view(path));
   if (!found) an_stop(line, "`remake` found no `static page` with this address. Write only the path, such as \"/prices\"");
-  __atomic_add_fetch(&an_kept_remade()[an_kept_remake(an_str_view(path))], 1, __ATOMIC_SEQ_CST);
+  int place = an_kept_remake(an_str_view(path));
+  __atomic_add_fetch(&an_kept_remade()[place], 1, __ATOMIC_SEQ_CST);
+  an_servers_changed(&an_servers.remade[place]);
 }
 
 __attribute__((constructor)) static void an_kept_listen(void) { an_data_seen = an_kept_seen; }

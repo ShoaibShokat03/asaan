@@ -119,7 +119,7 @@ Work with others, and in the background:
    - [PDF files](pdf.md)
    - [Messages for your users](notify.md): `notify`
 4. [Cache](cache.md)
-   - [Redis](redis.md), for more than one server
+   - [Several servers](many-servers.md) for one website, and [Redis](redis.md) for your own values
 5. [Tokens](tokens.md): logins for phone apps
    - [Two-step login](two-step.md): a code from the phone, after the password
 6. [Sockets](sockets.md): a chat

@@ -363,6 +363,12 @@ static int an_web_over_one(const an_web_call *c, int route, int limit, int secon
   if (best->count >= limit) wait = (int)((best->until - now + 999) / 1000);
   else best->count++;
   if (an_cores) an_cores_unlock();
+  if (!wait && an_servers.up) { // on all servers together
+    char name[96];
+    unsigned char id[AN_HASH + 8];
+    memcpy(id, hash, AN_HASH), memcpy(id + AN_HASH, &an_servers.routes, 8);
+    wait = (int)((an_servers_count(an_servers_name(name, "limit", id, sizeof id), limit, (int64_t)seconds * 1000) + 999) / 1000);
+  }
   return wait;
 }
 
@@ -543,11 +549,7 @@ static bool an_web_form_page(const an_web_call *c, an_view *path) {
 }
 
 // With more copies of the website, the next visit can come to another one. So the note goes into the memory of all.
-static void an_web_note_share(const an_web_form_note *n) {
-  an_cores_lock();
-  int64_t now = an_net_ms();
-  an_cores_note *to = &an_cores->notes[0];
-  for (int i = 0; i < AN_CORES_NOTES && to->until > now; i++) if (an_cores->notes[i].until < to->until) to = &an_cores->notes[i];
+static void an_web_note_pack(an_cores_note *to, const an_web_form_note *n) {
   to->len = 0;
   for (int part = 0; part < 2; part++) {
     const an_http_pairs *p = part ? &n->sent : &n->mistakes;
@@ -562,14 +564,54 @@ static void an_web_note_share(const an_web_form_note *n) {
   }
   memcpy(to->id, n->id, sizeof to->id);
   to->until = n->until;
+}
+
+static void an_web_note_share(const an_web_form_note *n) {
+  an_cores_lock();
+  int64_t now = an_net_ms();
+  an_cores_note *to = &an_cores->notes[0];
+  for (int i = 0; i < AN_CORES_NOTES && to->until > now; i++) if (an_cores->notes[i].until < to->until) to = &an_cores->notes[i];
+  an_web_note_pack(to, n);
   an_cores_unlock();
+}
+
+// The next visit can also come to another server.
+static void an_web_note_to_servers(const an_web_form_note *n) {
+  if (!an_servers.up) return;
+  an_cores_note *b = malloc(sizeof *b + AN_HASH);
+  char name[96], ms[24];
+  if (!b) return;
+  an_web_note_pack(b, n);
+  size_t len = offsetof(an_cores_note, data) + (size_t)b->len;
+  an_view words[] = {an_view_of("SET"), an_servers_name(name, "form", n->id, 32), {(char *)b, (int64_t)len + AN_HASH}, an_view_of("PX"), an_servers_digits(ms, n->until - an_net_ms())};
+  if (an_hmac(an_servers.key, AN_HASH, b, len, (unsigned char *)b + len)) an_servers_ask(5, words, NULL, NULL); // it must be there before the browser comes back
+  an_wipe(b, len);
+  free(b);
+}
+
+// Takes it away there. `to` is NULL when it was found here.
+static bool an_web_note_from_servers(const char *id, an_cores_note *to) {
+  static const char script[] = "local v=redis.call('GET',KEYS[1]) redis.call('DEL',KEYS[1]) return v";
+  char name[96];
+  if (!an_servers.up) return false;
+  an_view words[] = {an_view_of("EVAL"), an_view_of(script), an_view_of("1"), an_servers_name(name, "form", id, 32)};
+  if (!to) return an_servers_send(4, words), false;
+  an_str *found;
+  unsigned char mark[AN_HASH];
+  if (!an_servers_ask(4, words, NULL, &found) || !found) return false;
+  int64_t len = found->len - AN_HASH;
+  bool ok = len >= (int64_t)offsetof(an_cores_note, data) && len <= (int64_t)sizeof *to && an_hmac(an_servers.key, AN_HASH, found->data, (size_t)len, mark) &&
+            an_same_secret((const char *)mark, found->data + len, AN_HASH);
+  if (ok) memcpy(to, found->data, (size_t)len);
+  an_release(found);
+  return ok && !memcmp(to->id, id, 32);
 }
 
 static an_web_form_note *an_web_note_take(const char *id) {
   an_web_form_note *mine = calloc(1, sizeof *mine);
   an_cores_note *copy = malloc(sizeof *copy); // texts are made without the lock, because that can stop this visit
   bool found = false;
-  if (mine && copy) {
+  if (mine && copy && an_cores) {
     an_cores_lock();
     for (int i = 0; i < AN_CORES_NOTES && !found; i++) {
       an_cores_note *n = &an_cores->notes[i];
@@ -581,6 +623,8 @@ static an_web_form_note *an_web_note_take(const char *id) {
     }
     an_cores_unlock();
   }
+  if (mine && copy && found) an_web_note_from_servers(id, NULL);
+  else if (mine && copy) found = an_web_note_from_servers(id, copy);
   for (int at = 0; found && at < copy->len;) {
     int64_t head[3];
     memcpy(head, copy->data + at, sizeof head), at += (int)sizeof head;
@@ -610,6 +654,7 @@ static an_web_form_note *an_web_note_new(const unsigned char random[16]) {
 
 // The note is complete. The browser gets its number.
 static void an_web_note_done(an_web_call *c, an_web_form_note *n, const char *cookie) {
+  an_web_note_to_servers(n);
   if (an_cores) an_web_note_share(n);
   void *before = an_now->visit;
   an_now->visit = c;
@@ -630,9 +675,10 @@ static an_web_form_note *an_web_note_find(const an_str *id) {
     for (int k = 0; k < n->mistakes.count; k++) an_http_pairs_add(&mine->mistakes, an_copy_text(n->mistakes.items[k].name), an_copy_text(n->mistakes.items[k].value));
     for (int k = 0; k < n->sent.count; k++) an_http_pairs_add(&mine->sent, an_copy_text(n->sent.items[k].name), an_copy_text(n->sent.items[k].value));
     an_web_note_free(n);
+    an_web_note_from_servers(id->data, NULL);
     return mine;
   }
-  return NULL;
+  return an_servers.up ? an_web_note_take(id->data) : NULL;
 }
 
 // True when the visitor goes back to the form.

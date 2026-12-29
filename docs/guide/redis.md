@@ -29,4 +29,4 @@ The address looks like `localhost:6379`, or `redis://name:password@host:6379/0`.
 
 - Asaan connects at the first use, and again when the connection broke.
 - The connection has no encryption. So keep Redis in the same private network as your program, and never open it to the internet.
-- `cache`, the limits and live messages of Asaan do not use Redis by themselves yet.
+- To let several servers of one website work together, you do not need this library. See [Several servers](many-servers.md).

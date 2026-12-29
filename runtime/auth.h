@@ -118,7 +118,7 @@ static bool an_auth_make_tables(an_db *db, an_auth_error *e) {
 // ---------- Limits on tries ----------
 
 // Each key has a bucket with room for `most` tries, and one try drains away every `every` ms.
-// The buckets are in memory: a restart empties them, and two servers count apart. The copies of app.cores() count together.
+// The buckets are in memory, and a restart empties them. The copies of app.cores() count together, and with SHARED_REDIS all servers.
 typedef enum { AN_LIMIT_WORK, AN_LIMIT_ADDRESS, AN_LIMIT_PAIR, AN_LIMIT_STRANGERS, AN_LIMIT_DEVICE, AN_LIMIT_CODE, AN_LIMIT_CODE_ADDRESS } an_limit_kind;
 static const struct { int64_t most, every; } an_try_limits[] = {
     [AN_LIMIT_WORK] = {100, 1000},       // all password work for one address, right or wrong
@@ -179,12 +179,24 @@ static int64_t an_limit_take(an_limiter *l, const an_limit_key *k, int64_t now) 
   an_limit_lock(true);
   int64_t wait = an_limit_take_one(an_limit_all(l), k, now);
   an_limit_lock(false);
+#ifdef AN_SERVERS_H
+  if (!wait && an_servers.up) {
+    char name[96];
+    int64_t every = an_try_limits[k->kind].every;
+    wait = an_servers_bucket(an_servers_name(name, "try", k->key, AN_HASH), every, every * an_try_limits[k->kind].most);
+    if (wait) an_limit_lock(true), an_limit_give_back_one(an_limit_all(l), k), an_limit_lock(false);
+  }
+#endif
   return wait;
 }
 static void an_limit_give_back(an_limiter *l, const an_limit_key *k) {
   an_limit_lock(true);
   an_limit_give_back_one(an_limit_all(l), k);
   an_limit_lock(false);
+#ifdef AN_SERVERS_H
+  char name[96];
+  if (an_servers.up) an_servers_bucket_back(an_servers_name(name, "try", k->key, AN_HASH), an_try_limits[k->kind].every);
+#endif
 }
 
 // ---------- Settings, and one visit ----------
@@ -562,6 +574,9 @@ static bool an_limit_make(const an_auth *a, an_limit_key *k, an_limit_kind kind,
   if (one_len + two_len > 2 * AN_HASH) return false;
   memcpy(b + 2, one, one_len);
   if (two_len) memcpy(b + 2 + one_len, two, two_len);
+#ifdef AN_SERVERS_H
+  if (an_servers.on) return an_hmac(an_servers.key, AN_HASH, b, 2 + one_len + two_len, k->key); // the same name on all servers
+#endif
   return an_hmac(an_limit_all(a->limiter)->secret, AN_HASH, b, 2 + one_len + two_len, k->key);
 }
 

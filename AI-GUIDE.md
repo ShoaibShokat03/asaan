@@ -129,6 +129,7 @@ api POST "/add" (title: string) fails allow public {
 - `try await email.send(to: a, subject: b, text: c)`, `try await http.put(url, value)`, `try await http.delete(url)`,
   `try await cache.get("top", minutes: 10, () => loadTop())`.
 - Ready libraries: `import { LoginWith } from "asaan/login"` (Google, GitHub, Microsoft, Facebook), `{ Storage } from "asaan/storage"` (S3), `{ Redis } from "asaan/redis"`, `{ Supabase, Rows } from "asaan/supabase"`, `{ Firebase, Collection } from "asaan/firebase"`, `{ notify, messagesFor, Bell } from "asaan/notify"`. Read the page of each in `docs/guide` first.
+- Several servers for one website: the same `DATABASE_URL` (PostgreSQL or MySQL), `SECRET_KEY` and `SHARED_REDIS=redis://host:6379` in `.env` of each. No code changes, see `docs/guide/many-servers.md`.
 - Page parts: `title`, `heading`, `text`, `link("Text", to: "/path")`, `raw(html"...")`.
 - In `<head>`: `description(text)`, `canonical(path)`, `shareImage(path)`, `jsonLd(object)`, `meta("og:type", "article")`,
   `headLink("alternate", to: "/ur", language: "ur")`. No `<head>`, no `http-equiv`.

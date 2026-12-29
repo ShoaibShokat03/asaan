@@ -151,7 +151,7 @@ static void an_rooms_clean(void) {
 
 // ---------- Who is there ----------
 
-static int an_rooms_copies(void) { return an_cores ? an_cores->count : 1; }
+static int an_rooms_copies(void) { return (an_cores ? an_cores->count : 1) + (an_servers.on ? AN_SERVERS_COPIES : 0); } // those of other servers come last
 
 static an_room_person *an_room_person_of(an_room *r, an_view who, bool make) {
   uint64_t hash = an_room_hash(0, who.data, who.len);
@@ -208,7 +208,7 @@ static void an_rooms_tell(an_rooms_head h, an_view name, an_view key, an_view te
   an_cores_tell(AN_CORES_SOCKET, (an_view){b, (int64_t)sizeof h + name.len + key.len}, text.data ? text : an_view_of(""));
 }
 
-static bool an_rooms_shared(void) { return an_cores && an_cores->count > 1; }
+static bool an_rooms_shared(void) { return an_servers.on || (an_cores && an_cores->count > 1); }
 
 static void an_room_here(an_room *r, an_room_person *p) {
   if (an_rooms_shared()) an_rooms_tell((an_rooms_head){.route = r->route - an_web_all.routes, .what = AN_ROOMS_HERE, .lines = p->lines[an_core]}, (an_view){r->name, r->len}, (an_view){p->who, p->len}, (an_view){0});
@@ -251,9 +251,10 @@ static void an_room_send_here(const an_web_route *route, an_view name, an_view t
 
 static void an_room_send(const an_web_route *route, an_view name, an_view text, bool bytes, an_view key, uint64_t except) {
   an_rooms_clean();
-  if (!an_rooms_shared()) return an_room_send_here(route, name, text, bytes, key, except, ++an_socket_number);
-  an_rooms_tell((an_rooms_head){.route = route - an_web_all.routes, .except = except, .what = AN_ROOMS_SEND, .bytes = bytes}, name, key, text);
-  an_cores_read(false); // this copy takes it from there too. So everybody gets the messages in the same order
+  bool copies = an_cores && an_cores->count > 1;
+  if (!copies) an_room_send_here(route, name, text, bytes, key, except, ++an_socket_number);
+  if (an_rooms_shared()) an_rooms_tell((an_rooms_head){.route = route - an_web_all.routes, .except = except, .what = AN_ROOMS_SEND, .bytes = bytes}, name, key, text);
+  if (copies) an_cores_read(false); // this copy takes it from there too. So everybody gets the messages in the same order
 }
 
 static void an_room_close_here(const an_web_route *route, an_view name) {
@@ -292,6 +293,7 @@ static void an_rooms_missed(uint64_t number) {
   for (an_socket *s = an_sockets; s; s = s->next) if (s->open) an_socket_say(s, "x");
   an_rooms_gone(-1);
   an_rooms_ask();
+  if (an_servers.on) an_rooms_all_here(); // another server may have asked while nobody could hear it
 }
 
 // ---------- In and out ----------

@@ -293,6 +293,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 }
 
 #include "cores.h"
+#include "servers.h"
 #include "server.h"
 #include "https.h"
 #include "flash.h"
@@ -1050,6 +1051,9 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_web_setup_start();
   an_numbers_start();
   if (an_cores && !is_copy) memcpy(an_cores->key, an_web_setup.key, sizeof an_cores->key);
+  uint64_t shape = 1; // of this version of the program
+  for (int i = 0; i < count; i++) shape = an_site_hash(routes[i].path, (int64_t)strlen(routes[i].path)) ^ shape * 1099511628211u;
+  an_servers_start(an_web_setup.key, shape);
   an_https_start();
   long port = (long)an_web_setting_number("PORT", an_https.keys ? 443 : 8080, 1, 65535);
   an_str *host_text = an_web_setting("HOST");
@@ -1094,6 +1098,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_webhook_look(&an_web_all);
   an_queue_start();
   an_cores_go(an_web_server);
+  an_servers_go();
   char shown[20] = "";
   if (!https || port != 443) snprintf(shown, sizeof shown, ":%ld", port);
 #ifdef _WIN32
@@ -1137,6 +1142,7 @@ static void an_cores_heard(int kind, an_view one, an_view two) {
   if (kind == AN_CORES_ROOM) an_web_message_here(one, two);
   if (kind == AN_CORES_SOCKET) an_rooms_heard(one, two, an_cores_at);
   if (kind == AN_CORES_CACHE && an_cores_cache) an_cores_cache(one);
+  if (kind == AN_CORES_MISSED) an_cores_missed();
 }
 
 // Too many messages came at once. These visitors connect again, and nothing old stays in the cache.
@@ -1149,6 +1155,65 @@ static void an_cores_missed(void) {
 // Another copy ended by mistake, so nobody is connected to it any more.
 static void an_cores_lost(int copy) { an_rooms_tell((an_rooms_head){.what = AN_ROOMS_GONE, .lines = copy}, (an_view){0}, (an_view){0}, (an_view){0}); }
 static void an_cores_new(void) { an_rooms_ask(); }
+
+// ---------- What other servers said ----------
+
+static void an_servers_give(int kind, an_view one, an_view two) { // to all copies here
+  if (an_cores) an_cores_put(kind, one, two, -1), an_cores_read(false);
+  else an_cores_at = ++an_socket_number, an_cores_heard(kind, one, two);
+}
+
+// Every copy of another server gets a number after those of this server. -1: unknown, or there are too many.
+static int an_servers_copy(uint64_t server, int core, bool make) {
+  int free = -1;
+  for (int i = 0; i < AN_SERVERS_COPIES; i++) {
+    if (an_servers.copies[i].server == server && an_servers.copies[i].core == core) return (an_cores ? an_cores->count : 1) + i;
+    if (!an_servers.copies[i].server && free < 0) free = i;
+  }
+  static bool said;
+  if (make && free < 0 && !said) said = true, fprintf(stderr, "Warning: the other servers have more than %d copies together, so `online` does not count all visitors\n", AN_SERVERS_COPIES);
+  if (!make || free < 0) return -1;
+  an_servers.copies[free].server = server, an_servers.copies[free].core = core, an_servers.copies[free].heard = an_net_ms();
+  return (an_cores ? an_cores->count : 1) + free;
+}
+
+static void an_servers_look(bool all) {
+  for (int i = 0; i < AN_SERVERS_COPIES; i++) {
+    if (!an_servers.copies[i].server || (!all && an_net_ms() - an_servers.copies[i].heard < AN_SERVERS_GONE_MS)) continue;
+    an_servers.copies[i].server = 0;
+    an_rooms_head gone = {.what = AN_ROOMS_GONE, .core = -1, .lines = (an_cores ? an_cores->count : 1) + i};
+    an_servers_give(AN_CORES_SOCKET, (an_view){(char *)&gone, sizeof gone}, an_view_of(""));
+  }
+}
+
+// The connection is there. `again`: nobody knows what was said in the meantime.
+static void an_servers_joined(bool again) {
+  if (!again) { an_rooms_ask(); return; }
+  for (int i = 0; i <= AN_DATA_TABLES; i++) __atomic_add_fetch(&an_data_versions[i], 1, __ATOMIC_SEQ_CST);
+  for (int i = 0; i < AN_REMAKES; i++) __atomic_add_fetch(&an_kept_remade()[i], 1, __ATOMIC_SEQ_CST);
+  an_servers_look(true);
+  an_servers_give(AN_CORES_MISSED, an_view_of(""), an_view_of(""));
+}
+
+static void an_servers_news(const an_servers_head *h, an_view one, an_view two) {
+  for (int i = 0; i < AN_SERVERS_COPIES; i++) if (an_servers.copies[i].server == h->server) an_servers.copies[i].heard = an_net_ms();
+  if (h->kind == AN_CORES_ROOM || h->kind == AN_CORES_CACHE) an_servers_give(h->kind, one, two);
+  if (h->kind == AN_SERVERS_MISSED) an_servers_joined(true);
+  if (h->kind == AN_SERVERS_CHANGED && one.len == AN_DATA_TABLES + 1 && two.len == AN_REMAKES) {
+    for (int i = 0; i <= AN_DATA_TABLES; i++) if (one.data[i]) __atomic_add_fetch(&an_data_versions[i], 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < AN_REMAKES && h->routes == an_servers.routes; i++) if (two.data[i]) __atomic_add_fetch(&an_kept_remade()[i], 1, __ATOMIC_SEQ_CST);
+  }
+  an_rooms_head in;
+  if (h->kind != AN_CORES_SOCKET || h->routes != an_servers.routes || one.len < (int64_t)sizeof in || one.len > (int64_t)sizeof in + 2 * AN_ROOM_NAME + 2) return;
+  char b[sizeof in + 2 * AN_ROOM_NAME + 2];
+  memcpy(b, one.data, (size_t)one.len), memcpy(&in, b, sizeof in);
+  in.except = 0; // the numbers of connections count on each server from the start
+  if (in.what == AN_ROOMS_GONE && (in.lines = an_servers_copy(h->server, in.lines, false)) < 0) return;
+  in.core = an_servers_copy(h->server, in.core, in.what == AN_ROOMS_HERE);
+  if (in.what == AN_ROOMS_HERE && in.core < 0) return;
+  memcpy(b, &in, sizeof in);
+  an_servers_give(AN_CORES_SOCKET, (an_view){b, one.len}, two);
+}
 
 #include "parts.h"
 

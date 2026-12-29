@@ -25,6 +25,7 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 | `SAVE_LOGS` | `off` writes no `app.log` | on |
 | `API_DOCS` | `off` switches the [page of your apis](api.md#a-page-that-explains-your-apis-apidocs) off | what `app.start` says |
 | `CORES` | how many [cores](#all-cores) your website uses, 1 to 64, or `all` | 1 |
+| `SHARED_REDIS` | the Redis that [several servers](many-servers.md) share, like `redis://localhost:6379` | |
 | `TRUSTED_PROXY` | the address of the program in front of yours, such as `127.0.0.1` | nobody is trusted |
 | `HTTPS_CERT`, `HTTPS_KEY` | the files of the certificate. They turn [`https`](https.md) on | no `https` |
 | `HTTPS_PASSWORD` | the password of a `.pfx` file | none |
