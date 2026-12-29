@@ -195,7 +195,7 @@ static void timed_jobs(void) {
     EMIT("\nstatic void timed%d(void) ", i);
     block(program->timed[i]->body);
   }
-  bool cleans = program->uses_trash && program->route_count;
+  bool cleans = (program->uses_trash || program->uses_history) && program->route_count;
   if (!program->timed_count && !cleans) return;
   EMIT("\nstatic const an_web_job jobs[] = {");
   for (int i = 0; i < program->timed_count; i++) EMIT("{timed%d, %d, %d}, ", i, program->timed[i]->seconds, place_of(program->timed[i]->loc.pos));

@@ -172,6 +172,8 @@ struct an_web_call {
   int64_t message_len;
   an_http_response *response; // for cookies
   void *login;                // see login.h
+  bool who_known;
+  int64_t who;                // the signed-in user, for the history of a table
   // For server.h:
   const an_web_site *site;
   char address[46];
@@ -1116,6 +1118,16 @@ static void an_web_serve(const an_web_route *routes, int count) {
 }
 
 #include "visit.h"
+
+// Who changes something, and where: for the history of a table.
+static int64_t (*an_web_who)(void); // set by login.h
+static int64_t an_web_who_changes(char *place, size_t room) {
+  an_web_call *c = an_web_now;
+  if (!c) return an_now && an_now->work ? snprintf(place, room, "job %s", an_now->work) : 0, 0;
+  if (c->route) snprintf(place, room, "%s %s", c->route->method, c->route->path);
+  if (!c->who_known && an_web_who) c->who = an_web_who(), c->who_known = c->who != 0;
+  return c->who;
+}
 
 // What another copy of this website said.
 static void an_cores_heard(int kind, an_view one, an_view two) {

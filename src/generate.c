@@ -2322,7 +2322,7 @@ bool is_db_page, db_page_edits; // set by main.c
 const char *db_copy_from;       // asaan db site.an --copy-from old.db
 
 // The tables of `db`, with those of Asaan itself.
-static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0) + program->uses_trash; }
+static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0) + program->uses_trash + program->uses_history; }
 
 static void start_program(bool is_test) {
   if (file_count > 1) {
@@ -2387,6 +2387,8 @@ static void start_program(bool is_test) {
     }
   }
   if (program->uses_trash) EMIT("an_trash_used = true;\n");
+  if (program->uses_history) EMIT("an_history_used = true;\n");
+  if (program->uses_history && program->route_count) EMIT("an_past_who = an_web_who_changes;\n");
   if (is_db_page && !db_copy_from) {
     EMIT("an_desk_main();\nan_desk_run(");
     c_string(out, source.path);
@@ -2657,8 +2659,8 @@ static void number_classes(void) {
   place_class.id = p->class_count + 108;
   place_class.family = place_class.next_member = NULL;
   place_class.members = &place_class;
-  Class *const ready[] = {&database_class, &status_class};
-  for (int i = 0; i < 2; i++) ready[i]->id = p->class_count + 105 + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
+  Class *const ready[] = {&database_class, &status_class, &change_class};
+  for (int i = 0; i < 3; i++) ready[i]->id = p->class_count + (i < 2 ? 105 : 107) + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
   for (int i = 0; i < core_class_count; i++) {
     Class *c = core_classes[i];
     c->id = p->class_count + 120 + i, c->family = c->next_member = NULL, c->members = c;
@@ -2803,7 +2805,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     }
     start_program(false);
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
-    if (p->timed_count || (p->uses_trash && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + (p->uses_trash && p->route_count));
+    if (p->timed_count || ((p->uses_trash || p->uses_history) && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + ((p->uses_trash || p->uses_history) && p->route_count));
     if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
     if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
@@ -2849,6 +2851,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->job_count) EMIT("&an_queue_table, ");
     if (p->hook_count) EMIT("&an_webhook_table, ");
     if (p->uses_trash) EMIT("&an_trash_table, ");
+    if (p->uses_history) EMIT("&an_history_table, ");
     EMIT("};\n");
   }
   for (int i = 0; i < p->database_count; i++) {
@@ -2878,6 +2881,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (place_class.type->id) class_struct(&structs, &place_class);
   if (database_class.type->id) class_struct(&structs, &database_class);
   if (status_class.type->id) class_struct(&structs, &status_class);
+  if (change_class.type->id) class_struct(&structs, &change_class);
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);

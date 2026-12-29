@@ -52,6 +52,7 @@ typedef struct an_owner {
   int64_t bytes, most, texts, live[12];
   an_cleaner cleaner;
   void *visit;               // the web request that this is for, or NULL
+  const char *work;          // the name of the job that this is for, or NULL
   int browser_line;          // see values.h
   bool untidy;               // a task was broken off, so not everything was given back
   void (*stop)(int line, const char *message); // never returns. NULL: a mistake ends the program

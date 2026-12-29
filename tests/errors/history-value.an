@@ -1,0 +1,6 @@
+// expect: `db.history` takes the id of one row
+class Note {
+  id: int
+}
+table notes of Note { id: auto, history: true }
+print((try await db.history<Note>()).length)

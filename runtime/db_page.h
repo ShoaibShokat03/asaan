@@ -356,8 +356,12 @@ static void an_desk_explain_delete(const an_desk_base *d, const an_db_table *t, 
 }
 
 static bool an_desk_update(an_database *b, const an_db_table *t, int64_t id, int count, const int *fields, const an_db_value *values, an_db_error *e) {
+  const an_data_which which = {.by_id = true, .id = id};
   an_data_sql s = {.base = b};
+  an_db_rows old = {0};
+  int64_t changed = 0;
   if (!count) return true;
+  if (t->history && !an_past_before(b, t, &which, &old, e)) return false;
   an_data_put(&s, "update ");
   an_data_put_name(&s, t->name);
   for (int i = 0; i < count; i++) {
@@ -366,8 +370,10 @@ static bool an_desk_update(an_database *b, const an_db_table *t, int64_t id, int
     an_data_put(&s, " = ");
     an_data_put_value(&s, values[i]);
   }
-  an_data_put_where(&s, t, &(an_data_which){.by_id = true, .id = id});
-  return an_data_go(&s, NULL, 0, NULL, e);
+  an_data_put_where(&s, t, &which);
+  bool ok = an_data_go(&s, NULL, 0, &changed, e) && (!t->history || an_past_after(b, t, &old, changed, e));
+  an_db_rows_free(&old);
+  return ok;
 }
 
 // The rows that the search box and a link to another row ask for.
@@ -685,7 +691,7 @@ static void an_desk_save(const an_desk_base *d, const an_db_table *t, const an_d
     an_db_rows rows = {0};
     bool ok = false, answered = false;
     if (is_new) {
-      ok = an_data_add(d->base, t, count, fields, values, &rows, &e);
+      ok = an_past_add(d->base, t, count, fields, values, &rows, &e);
       if (ok) id = rows.cells[id_field].i, an_db_rows_free(&rows);
     } else if (an_desk_begin(d->base, &e)) {
       if (!an_desk_same(d, t, f, id, b, &e)) answered = true;
@@ -710,7 +716,7 @@ static void an_desk_delete(const an_desk_base *d, const an_db_table *t, const an
   const an_data_which which = {.by_id = true, .id = id};
   int64_t gone;
   bool ok;
-  if (t->trash) ok = an_data_remove(d->base, t, &which, false, &gone, &e);
+  if (t->trash || t->history) ok = an_data_remove(d->base, t, &which, false, &gone, &e);
   else {
     an_data_sql s = {.base = d->base};
     an_data_put(&s, "delete from ");

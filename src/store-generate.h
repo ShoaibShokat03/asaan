@@ -312,6 +312,7 @@ static Value call_db(Node *n) {
       break;
     }
     case DB_TRASH: EMIT("an_list *%s = an_data_trash(%s, %s, %s, %s, %d);\n", name, base, type_ref(n->type), table, which, line); break;
+    case DB_HISTORY: EMIT("an_list *%s = an_data_history(%s, %s, %s, %s, %s, %d);\n", name, base, type_ref(n->type), type_ref(n->declared), table, which, line); break;
     case DB_RESTORE: EMIT("int64_t %s = an_data_restore(%s, %s, %s, %d);\n", name, base, table, which, line); break;
     case DB_DELETE_FOREVER: EMIT("int64_t %s = an_data_delete_forever(%s, %s, %s, %d);\n", name, base, table, which, line); break;
     case DB_DELETE: EMIT("int64_t %s = an_data_delete(%s, %s, %s, %d);\n", name, base, table, which, line); break;
@@ -353,7 +354,7 @@ static void describe_table(const Table *t) {
     if (f->is_index) EMIT(", .index = true");
     if (f->was) EMIT(", .was = \"%s\"", column_name(f->was));
     if (t->class->fields[i]->fallback) EMIT(", .fallback = fill%d_%d", t->id, i);
-    if (is_db_page) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
+    if (is_db_page || t->history) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
     if (f->references) {
       const Table *other = NULL;
       for (int k = 0; k < program->table_count; k++)
@@ -384,6 +385,7 @@ static void describe_table(const Table *t) {
     for (int i = 0; i < t->removed_count; i++) EMIT("%s\"%s\"", i ? ", " : "", t->removed[i]);
     EMIT("}");
   }
+  if (t->history) EMIT(", .history = %lldLL", t->history < 0 ? -1LL : t->history * 1000LL);
   if (t->trash) EMIT(", .trash = %lldLL", t->trash * 1000LL);
   for (int i = 0; i < t->field_count; i++) if (t->fields[i].is_owner) EMIT(", .owner = %d", i + 1);
   EMIT("};\n");

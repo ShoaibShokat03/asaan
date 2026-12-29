@@ -2432,7 +2432,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class || t->class->core)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &change_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class || t->class->core)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2784,7 +2784,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &place_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &place_class || f->class == &status_class || f->class == &change_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -3723,7 +3723,7 @@ static bool does_something(const Node *n) {
     case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
     case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
-    case N_DB: return n->op != DB_ALL && n->op != DB_TRASH && n->op != DB_ONE && (n->op < DB_COUNT || n->op > DB_MAX) && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
+    case N_DB: return n->op != DB_ALL && n->op != DB_TRASH && n->op != DB_HISTORY && n->op != DB_ONE && (n->op < DB_COUNT || n->op > DB_MAX) && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
     case N_SERVER: return n->type->kind == TY_NOTHING;
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;

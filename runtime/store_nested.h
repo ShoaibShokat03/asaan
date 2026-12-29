@@ -210,11 +210,11 @@ static bool an_data_delete_ids(an_database *b, const an_db_table *t, const char 
     free(found);
     if (!ok) return false;
   }
-  for (int64_t i = 0; an_trash_used && !way && t->child_count && i < count; i++) if (!an_trash_follow(t, ids[i], 0, e)) return false;
+  for (int64_t i = 0; an_trash_used && !(way && way->ends) && t->child_count && i < count; i++) if (!an_trash_follow(t, ids[i], way != NULL, 0, e)) return false;
   for (int64_t at = 0; at < count; at += AN_DATA_PART) {
     an_data_sql s = {.base = b};
     int64_t gone = 0;
-    if (depth && !an_past_keep(b, t, column, ids + at, (int)(count - at < AN_DATA_PART ? count - at : AN_DATA_PART), way, e)) return false;
+    if ((depth || !way || !way->ends) && !an_past_keep(b, t, column, ids + at, (int)(count - at < AN_DATA_PART ? count - at : AN_DATA_PART), way, e)) return false;
     an_data_put(&s, "delete from ");
     an_data_put_name(&s, t->name);
     an_data_put(&s, " where ");

@@ -546,6 +546,8 @@ table users of User {
 - `db.one<User>(sql"...")` gives one row or `null`. More than one row is an error. `db.all` gives a list. `db.run` gives nothing back.
 - `trash: "30 days"` in a table: `db.delete` puts the row in the table `asaan_trash`, with the rows of `delete together`. `db.restore`,
   `db.trash` and `db.deleteForever` use it.
+- `history: true` in a table, or a time such as `"365 days"`: each change is a row in `asaan_history`, saved together with the change.
+  `db.history<Product>(id)` reads it. Secret fields are never in it.
 - `db.one<User>(id)` finds a row by its id. `db.update<User>(id, name: name)` and `db.delete<User>(id)`
   give the number of rows. Instead of the id, a condition is possible: `sql"done = {true}"`. One of
   them is always needed, so nobody changes every row by mistake. `db.run` refuses `update` and

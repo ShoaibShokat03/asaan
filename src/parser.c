@@ -1932,10 +1932,11 @@ static Table *parse_table(void) {
     }
     TableField f = {.name = t->text, .loc = t->loc};
     expect_token(':', "`:`", "Write it like: id: auto");
-    if (is_word(t, "trash") && is(T_STRING)) {
-      if (table->trash) fatal_at(t->loc, NULL, "`trash` is written twice");
-      table->trash_loc = t->loc;
-      table->trash = parse_seconds("Write it like: trash: \"30 days\"");
+    bool trash = is_word(t, "trash") && is(T_STRING), history = is_word(t, "history") && (is(T_STRING) || is_word(peek(), "true"));
+    if (trash || history) {
+      if (trash ? table->trash : table->history) fatal_at(t->loc, NULL, "`%s` is written twice", t->text);
+      if (trash) table->trash_loc = t->loc, table->trash = parse_seconds("Write it like: trash: \"30 days\"");
+      else table->history_loc = t->loc, table->history = take_word("true") ? -1 : parse_seconds("Write it like: history: true, or: history: \"365 days\"");
       if (!take(',') && !is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each line of the table on its own line.", "Unexpected %s", describe(peek()));
       continue;
     }
@@ -2900,7 +2901,7 @@ Program *parse(void) {
   for (file = 0; file < file_count; file++) parse_file();
   join_events();
   choose_side();
-  for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0;
+  for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0, p->uses_history |= p->tables[i]->history != 0;
   for (int i = 0; i < p->shared_count; i++)
     for (int k = 0; k < i; k++)
       if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);

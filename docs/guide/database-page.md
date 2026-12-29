@@ -33,7 +33,7 @@ The rules of your class are checked, and a mistake is shown next to its field.
 
 **Write SQL** runs one command, with **Ctrl+Enter** or the button. `select` shows the rows, at most the first 500.
 
-`insert`, `update` and `delete` are tried first and taken back. You see how many rows would change, and nothing is saved until you
+They are not possible here for a table with a [trash](trash.md) or a [history](history.md): change its rows in the table itself. `insert`, `update` and `delete` are tried first and taken back. You see how many rows would change, and nothing is saved until you
 press **Save the change**. Commands that change tables, such as `drop table`, are not possible here.
 
 ## CSV files, for Excel

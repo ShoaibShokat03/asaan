@@ -204,7 +204,7 @@ static void an_desk_import(const an_desk_base *d, const an_db_table *t, const an
       else fields[n] = k, values[n++] = v;
     }
     if (wrong.count) goto next; // the other lines are only looked at
-    if (is_new) ok = an_data_add(d->base, t, n, fields, values, NULL, &e), added += ok;
+    if (is_new) ok = an_past_add(d->base, t, n, fields, values, NULL, &e), added += ok;
     else {
       an_db_rows rows;
       ok = an_desk_read_row(d->base, t, id, &rows, &e);

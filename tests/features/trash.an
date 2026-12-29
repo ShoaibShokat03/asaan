@@ -47,7 +47,7 @@ table notes of Note {
 }
 
 async fn newOrder(code: string, user: User): Order fails {
-  let order = try await db.insert<Order>(userId: user.id, code: code, price: 12.50, weight: 0.1, paid: true, size: Size.big, tags: ["a \"b\"", "ü"], made: time.now())
+  let order = try await db.insert<Order>(userId: user.id, code: code, price: 12.50, weight: if code == "A" { 0.1 } else { null }, paid: true, size: Size.big, tags: ["a \"b\"", "ü"], made: time.now())
   for name in ["tea", "rice"] {
     let item = try await db.insert<Item>(orderId: order.id, name: name)
     try await db.insert<Note>(itemId: item.id, text: "note of {name}")

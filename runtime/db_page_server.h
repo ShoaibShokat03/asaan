@@ -135,7 +135,10 @@ static bool an_desk_ready(an_desk_visitor *v) {
 }
 
 // The settings of the program say where `db` is. Here nothing is made or changed, so a missing file is not made.
+static int64_t an_desk_who(char *place, size_t room) { return snprintf(place, room, "asaan db"), 0; }
+
 static void an_desk_main(void) {
+  an_past_who = an_desk_who;
   an_db_error e = {0};
   an_str *url = an_data_code_url ? an_data_code_url : an_web_setting("DATABASE_URL");
   if (!url) url = an_from_c("sqlite:app.db");

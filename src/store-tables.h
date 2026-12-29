@@ -46,6 +46,7 @@ static void check_table(Table *t) {
   }
   if (strlen(t->name) > 63 || !strncmp(t->name, "sqlite_", 7) || !strncmp(t->name, "asaan_", 6)) error_at(t->loc, "Choose another name.", "A table name can have at most 63 letters, and cannot start with `sqlite_` or `asaan_`");
   if (t->trash && t->base) error_at(t->trash_loc, "Leave it out, or delete the rows yourself.", "`trash` is only for tables in `db`");
+  if (t->history && t->base) error_at(t->history_loc, "Leave it out.", "`history` is only for tables in `db`");
   if (!fits_database(c, t->class_name.loc)) return;
   t->class = c;
   t->auto_field = -1;

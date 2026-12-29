@@ -162,6 +162,7 @@ static bool an_queue_run(void *data) {
       fits = list.items[i].kind == AN_JSON_TEXT;
       if (fits) inputs[i] = list.items[i].text;
     }
+    an_now->work = w->job->name;
     if (fits) w->job->run(inputs);
     else an_fail(an_from_c("The job has other inputs than when it was put in the queue"), false, w->job->line);
     an_json_free(&list);

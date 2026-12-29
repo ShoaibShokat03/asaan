@@ -440,10 +440,14 @@ static void check_save(Node *n, Class *c) {
   n->by = by;
 }
 
-// db.trash<Product>(), db.restore<Product>(id) and db.deleteForever<Product>(id)
+// db.trash<Product>(), db.restore<Product>(id), db.deleteForever<Product>(id) and db.history<Product>(id)
 static void check_trash(Node *n, Class *c) {
   if (!needs_table(n, c)) return check_args_only(n);
-  if (!n->table->trash) {
+  if (n->op == DB_HISTORY && !n->table->history) {
+    error_at(n->loc, text_format("Add to the table `%s` a line: history: true", n->table->name), "The table `%s` has no history", n->table->name);
+    return check_args_only(n);
+  }
+  if (!n->table->trash && n->op != DB_HISTORY && !(n->op == DB_DELETE_FOREVER && n->table->history)) {
     error_at(n->loc, n->op == DB_DELETE_FOREVER ? text_format("`db.delete<%s>(id)` already deletes the row forever.", c->name) : text_format("Add to the table `%s` a line like: trash: \"30 days\"", n->table->name), "The table `%s` has no trash", n->table->name);
     return check_args_only(n);
   }
@@ -457,7 +461,7 @@ static void check_trash(Node *n, Class *c) {
 
 // `base`: the database before the point, or NULL for `db`.
 static Type *check_db(Node *n, Type *want, Node *base) {
-  static const char *const calls[] = {NULL, "all", "one", "run", "insert", "update", "delete", "count", "sum", "exists", "average", "min", "max", "save", "add", "insertAll", "trash", "restore", "deleteForever", "backup", "version", "status", "kind"};
+  static const char *const calls[] = {NULL, "all", "one", "run", "insert", "update", "delete", "count", "sum", "exists", "average", "min", "max", "save", "add", "insertAll", "trash", "restore", "deleteForever", "history", "backup", "version", "status", "kind"};
   if (!base && n->kind == N_METHOD && !strcmp(n->name, "kind") && !n->declared) return program->uses_db = uses_web = true, check_server(n, "db");
   int call = n->kind == N_METHOD && !n->flag ? DB_KIND : DB_NONE;
   if (call && !strcmp(n->name, "transaction") && !n->declared) return check_transaction(n, want, base);
@@ -471,7 +475,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
   if (!call) {
     check_args_only(n);
     bool wrong = n->kind == N_FIELD && (!strcmp(n->name, "kind") || !strcmp(n->name, "status") || !strcmp(n->name, "version"));
-    error_at(n->loc2, wrong ? text_format("Write it with ( ): %s.%s()", base ? source_of(base) : "db", n->name) : text_format("It has: %sall, one, run, insert, insertAll, save, update, add, delete, restore, trash, deleteForever, count, sum, exists, average, min, max, transaction, backup, status, kind and version.", base ? "" : "connect, "), wrong ? "`%s%s` is not used correctly" : "`%s` has nothing called `%s`", wrong ? "" : base ? source_of(base) : "db", n->name);
+    error_at(n->loc2, wrong ? text_format("Write it with ( ): %s.%s()", base ? source_of(base) : "db", n->name) : text_format("It has: %sall, one, run, insert, insertAll, save, update, add, delete, restore, trash, deleteForever, history, count, sum, exists, average, min, max, transaction, backup, status, kind and version.", base ? "" : "connect, "), wrong ? "`%s%s` is not used correctly" : "`%s` has nothing called `%s`", wrong ? "" : base ? source_of(base) : "db", n->name);
     return &type_error;
   }
   program->uses_db = uses_web = true;
@@ -518,7 +522,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
     for (int i = 0; i < n->arg_count; i++) if (n->args[i].value->kind != N_LAMBDA && n->args[i].value->kind != N_MAP && n->args[i].value->kind != N_SQL) check_value(n->args[i].value, NULL);
     return &type_error;
   }
-  Type *result = call == DB_ALL || call == DB_TRASH ? list_of(t) : call == DB_ONE ? optional_of(t) : call == DB_INSERT || call == DB_SAVE ? t : call == DB_INSERT_ALL ? &type_nothing : call == DB_EXISTS ? &type_bool : typed ? &type_int : call == DB_VERSION || call == DB_KIND ? &type_string : call == DB_STATUS ? status_class.type : &type_nothing;
+  Type *result = call == DB_ALL || call == DB_TRASH ? list_of(t) : call == DB_HISTORY ? list_of(change_class.type) : call == DB_ONE ? optional_of(t) : call == DB_INSERT || call == DB_SAVE ? t : call == DB_INSERT_ALL ? &type_nothing : call == DB_EXISTS ? &type_bool : typed ? &type_int : call == DB_VERSION || call == DB_KIND ? &type_string : call == DB_STATUS ? status_class.type : &type_nothing;
   switch (call) {
     case DB_ALL: check_all_rows(n, t->class); break;
     case DB_ONE:
@@ -567,7 +571,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
         }
       } else if (n->arg_count > 1) check_value(n->args[1].value, NULL), error_at(n->args[1].loc, NULL, "`db.delete` takes only an id or a condition");
       break;
-    case DB_TRASH: case DB_RESTORE: case DB_DELETE_FOREVER: check_trash(n, t->class); break;
+    case DB_TRASH: case DB_RESTORE: case DB_DELETE_FOREVER: case DB_HISTORY: check_trash(n, t->class); break;
     case DB_COUNT: case DB_SUM: case DB_AVERAGE: case DB_MIN: case DB_MAX:
       check_total(n, t->class);
       if (call != DB_COUNT) result = n->declared == t ? &type_error : n->declared;
@@ -592,6 +596,10 @@ static Type *check_db(Node *n, Type *want, Node *base) {
         break;
       }
       check_command(n, sql, NULL);
+      for (int i = 0; !base && i < program->table_count; i++) {
+        const Table *kept = program->tables[i];
+        if (kept->history && sql_has(sql, kept->name) && (sql_has(sql, "update") || sql_has(sql, "insert") || sql_has(sql, "delete"))) warn_at(sql->loc, "Use db.update, db.insert or db.delete.", "This change of `%s` will not be in its history", kept->name);
+      }
       bool deletes = sql_has(sql, "delete") && sql_has(sql, "from");
       if ((deletes || (sql_has(sql, "update") && sql_has(sql, "set") && !sql_has(sql, "insert") && !sql_has(sql, "alter"))) && !sql_has(sql, "where"))
         error_at(sql->loc, "Add the rows, like: where id = {id}. If you really want all rows, write: where 1 = 1", "This would %s every row of the table", deletes ? "delete" : "change");

@@ -85,7 +85,7 @@ page "/login" () allow public { heading("Sign in") }
 - A `unique` value is free again after the delete. If another row uses it now, `db.restore` fails with the kind `duplicate`. If the row belonged to a row that is gone, the kind is `reference`.
 - Inside `allow user`, a table with an [`owner`](logins.md) gives, restores and deletes only the rows of the visitor, also in the trash.
 - The time is fixed when the row is deleted. A new time in the code counts for the next ones.
-- `db.run(sql"delete ...")` does not use the trash. The [database page](database-page.md) does, but not its box for SQL.
+- `db.run(sql"delete ...")` does not use the trash. The [database page](database-page.md) does.
 - `trash` is only for tables in `db`, not for [other databases](databases.md).
 
 ## When somebody asks you to delete their data
