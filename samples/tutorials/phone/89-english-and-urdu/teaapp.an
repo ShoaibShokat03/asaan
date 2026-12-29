@@ -1,0 +1,66 @@
+class Setting {
+  id: int
+  name: string
+  value: string
+}
+
+table settings of Setting on phone {
+  id: auto
+  name: unique, max 50
+}
+
+async fn setting(name: string, normal: string): string fails {
+  return (try await db.one<Setting>((one) => one.name == name))?.value ?? normal
+}
+
+// English on the left, Urdu on the right.
+fn words(): {string: string} {
+  return {
+    "Tea House": "چائے گھر",
+    "Our tea": "ہماری چائے",
+    "Order": "آرڈر کریں",
+    "Cups": "پیالیاں",
+    "Settings": "ترتیبات",
+    "Language": "زبان",
+    "\{n} cups are on the way": "\{n} پیالیاں راستے میں ہیں"
+  }
+}
+
+// The text in the chosen language. Without a translation, the English one.
+fn say(text: string, urdu: bool): string {
+  return if urdu { words()[text] ?? text } else { text }
+}
+
+test "say" {
+  expect(say("Order", true) == "آرڈر کریں")
+  expect(say("Order", false) == "Order")
+  expect(say("Something new", true) == "Something new")
+}
+
+// Both screens look at this object.
+class Look { var urdu: bool }
+
+screen Main() {
+  load language = setting("language", normal: "en")
+  state look = Look(language == "ur")
+  let urdu = look.urdu
+  state cups = 1
+
+  title(say("Tea House", urdu))
+  heading(say("Our tea", urdu))
+  stepper(label: say("Cups", urdu), min: 1, max: 9, bind: cups)
+  button(say("Order", urdu), kind: "main", onClick: () => toast(say("\{n} cups are on the way", urdu).replace("\{n}", "{cups}")))
+  button(say("Settings", urdu), icon: "settings", onClick: () => Settings(look).open())
+}
+
+screen Settings(look: Look) {
+  state chosen = if look.urdu { "اردو" } else { "English" }
+
+  title(say("Settings", look.urdu))
+  choice(label: say("Language", look.urdu), options: ["English", "اردو"], bind: chosen)
+  button("OK", kind: "main", onClick: async () => {
+    look.urdu = chosen == "اردو"
+    try await db.save<Setting>(by: "name", name: "language", value: if look.urdu { "ur" } else { "en" })
+    close()
+  })
+}

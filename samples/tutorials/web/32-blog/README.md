@@ -105,6 +105,8 @@ There is a post with this title
 ## Step 3: one page for each post
 
 ```js website file blog.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Post {
   id: int
   slug: string
@@ -197,6 +199,7 @@ This post does not exist
 - `page "/posts/{slug}"` is one page for all posts. The part in `{ }` becomes the input `slug`.
 - `status(404)` tells browsers and Google that there is nothing. A page that says "not found" with status 200 lands in the search results.
 - `paragraphs` gives `html`. Text inside `{ }` is made safe, so a post cannot put a program on your page.
+- `app.zone("+05:00")` is the clock of your country. Without it, a website uses the world time, and a post from two in the morning has the date of yesterday.
 - `layout` puts the same menu on all pages.
 
 ## Step 4: drafts
@@ -204,6 +207,8 @@ This post does not exist
 A post needs time. So it begins as a draft, and only you see it:
 
 ```js website file blog.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Post {
   id: int
   slug: string

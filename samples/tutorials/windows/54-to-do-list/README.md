@@ -54,6 +54,8 @@ Add two tasks, close the window, and start the program again. They are still the
 ## Step 2: done, and delete
 
 ```js file todo.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Task {
   id: int
   text: string
@@ -112,6 +114,7 @@ window Main() {
 
 - `table` shows columns. `row` gives the texts of one row.
 - `chosen` is the row that the person clicked. At first there is none, so the type is `Task?`, and the buttons are gray.
+- `app.zone("+05:00")` is the clock of your country. Without it, a Windows app uses the world time, and the date can be wrong at night.
 - `onOpen` runs after a double click.
 - `let task = chosen` in `remove`: while the window asks "Delete?", the program waits. In this time, `chosen` could change. The `let` keeps the right one.
 - Set `chosen = null` after each change. The old row is not in the new list any more.
@@ -119,6 +122,8 @@ window Main() {
 ## Step 3: search, and hide
 
 ```js file todo.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Task {
   id: int
   text: string
@@ -208,4 +213,4 @@ When you install a program with a setup, it has its own folder, and `app.db` is 
 
 A database in a Windows app, `load`, `table` with a chosen row, questions before deleting, and a search in memory.
 
-Next: [all tutorials](https://asaan.devatstack.com/tutorials).
+Next: [An address book](https://asaan.devatstack.com/tutorials/55-address-book).

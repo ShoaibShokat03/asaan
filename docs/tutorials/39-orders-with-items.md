@@ -95,6 +95,8 @@ $31.00
 ## Step 2: filters, and a page for each order
 
 ```js website file orders.an
+app.zone("+05:00") // the clock of Pakistan
+
 enum Status {
   open
   packed
@@ -211,11 +213,14 @@ There is no order 99
 
 - `Status` is an `enum`. It has only these three values. An address with `status=lost` is refused, before your code runs.
 - The condition looks into the customer too: `order.customer.city == city`. The database does the work.
+- `app.zone("+05:00")` is the clock of your country, for the date of the order.
 - `itemsCount` counts the items without reading them.
 
 ## Step 3: the way of an order
 
 ```js website file orders.an
+app.zone("+05:00") // the clock of Pakistan
+
 enum Status {
   open
   packed

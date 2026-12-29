@@ -1,0 +1,103 @@
+app.zone("+05:00") // the clock of Pakistan
+
+class Product {
+  id: int
+  code: string
+  name: string
+  count: int
+  least: int // order more when there are fewer
+}
+
+table products of Product {
+  id: auto
+  code: unique, max 20
+  name: max 100
+}
+
+class Move {
+  id: int
+  productId: int
+  change: int
+  why: string
+  at: time
+}
+
+table moves of Move {
+  id: auto
+  productId: references products, delete together
+  why: max 100
+  at: now
+}
+
+// Puts things in or takes them out, and writes it down. Both, or nothing.
+async fn change(id: int, by: int, why: string) fails {
+  try await db.transaction {
+    let product = try await db.one<Product>(id)
+    if product == null { fail "This product is gone" }
+    if product.count + by < 0 { fail "There are only {product.count} of {product.name}" }
+    try await db.update<Product>(id, count: product.count + by)
+    try await db.insert<Move>(productId: id, change: by, why: why)
+  }
+}
+
+async fn allProducts(): [Product] fails { return try await db.all<Product>(sort: "name") }
+
+window Main() {
+  load products = allProducts()
+  state code = ""
+  state name = ""
+  state chosen: Product? = null
+  state many = "1"
+  computed number = int.parse(many.trim()) catch 0
+  computed low = products.filter((one) => one.count < one.least)
+  state onlyLow = false
+
+  async fn add() fails {
+    await db.insert<Product>(code: code.trim().upper(), name: name.trim(), count: 0, least: 5) catch err {
+      if err.kind == "duplicate" { fail "There is a product with the code {code.trim().upper()}" }
+      fail err.message
+    }
+    code = ""
+    name = ""
+    products = try await allProducts()
+  }
+  async fn move(by: int, why: string) fails {
+    if chosen == null { return }
+    let id = chosen.id
+    try await change(id, by: by, why: why)
+    products = try await allProducts()
+    chosen = products.find((one) => one.id == id)
+  }
+
+  title("Stock")
+  size(620, 520)
+  row {
+    input(label: "Code", bind: code)
+    input(label: "Name", bind: name)
+    button("Add", kind: "main", disabled: code.trim() == "" || name.trim() == "", onClick: add)
+  }
+  if low.length > 0 {
+    row {
+      text("Order more of {low.length}: {low.map((one) => one.name).join(", ")}", color: "#b42318")
+      checkbox(label: "Show only these", bind: onlyLow)
+    }
+  }
+  table(["Code", "Name", "There are", "At least"], if onlyLow { low } else { products },
+    row: (one) => [one.code, one.name, "{one.count}", "{one.least}"],
+    bind: chosen, label: "Products")
+  row {
+    input(label: "How many?", bind: many)
+    button("Came in", disabled: chosen == null || number < 1, onClick: async () => { try await move(number, "came in") })
+    button("Sold", disabled: chosen == null || number < 1, onClick: async () => { try await move(-number, "sold") })
+    button("History", disabled: chosen == null, onClick: () => { if chosen != null { History(chosen).open() } })
+  }
+}
+
+window History(product: Product) {
+  load moves = db.all<Move>((one) => one.productId == product.id, sort: "-id", take: 200)
+
+  title("History of {product.name}")
+  size(420, 360)
+  if moves.length == 0 { text("Nothing happened yet") }
+  table(["When", "What", "How many"], moves, row: (one) => [one.at.format("d MMM, HH:mm"), one.why, "{one.change}"], label: "Moves")
+}

@@ -1,0 +1,64 @@
+window Main() {
+  state path: string? = null
+  state words = ""
+  state saved = "" // what is in the file
+  computed changed = words != saved
+  load draft = readDraft()
+
+  timer 5000 {
+    if changed { try await file.write("draft.txt", words) }
+  }
+
+  // True when nothing would be lost.
+  async fn sure(): bool {
+    return !changed || await confirm("The text is not saved. Go on, and lose it?")
+  }
+  async fn open() fails {
+    if !(await sure()) { return }
+    let chosen = await chooseFile("txt", "md")
+    if chosen == null { return }
+    words = try await file.read(chosen)
+    saved = words
+    path = chosen
+  }
+  async fn save() fails {
+    let chosen = path ?? await chooseSaveFile("notes.txt")
+    if chosen == null { return }
+    try await file.write(chosen, words)
+    saved = words
+    path = chosen
+    if await file.exists("draft.txt") { try await file.remove("draft.txt") }
+  }
+  async fn fresh() {
+    if !(await sure()) { return }
+    words = ""
+    saved = ""
+    path = null
+  }
+  async fn leave() {
+    if await sure() { close() }
+  }
+
+  title("{if changed { "* " } else { "" }}{path ?? "New text"}")
+  size(640, 480)
+  menu("File") {
+    button("New", key: "Ctrl+N", onClick: fresh)
+    button("Open", key: "Ctrl+O", onClick: open)
+    button("Save", key: "Ctrl+S", onClick: save)
+    divider()
+    button("Close", key: "Ctrl+W", onClick: leave)
+  }
+  if draft != "" && words == "" {
+    row {
+      text("There is a text that was never saved")
+      button("Bring it back", onClick: () => words = draft)
+    }
+  }
+  textarea(label: "Text", bind: words)
+  text("{words.split("\n").length} lines, {words.replace("\n", " ").split(" ").count((word) => word != "")} words, {words.length} letters")
+}
+
+async fn readDraft(): string fails {
+  if !(await file.exists("draft.txt")) { return "" }
+  return try await file.read("draft.txt")
+}

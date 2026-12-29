@@ -1,0 +1,46 @@
+import { Product, NewProduct, problem } from "./rules.an"
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+table products of Product {
+  id: auto
+  name: unique, max 100
+}
+
+// The first start makes the owner, from the file .env
+async fn owner() fails {
+  let email = env("OWNER_EMAIL") ?? ""
+  let password = env("OWNER_PASSWORD") ?? ""
+  if email == "" || try await db.exists<User>((user) => user.email == email) { return }
+  try await db.insert<User>(email: email, passwordHash: try await auth.hash(password))
+}
+try await owner()
+
+page "/" () allow public {
+  title("Our shop")
+  heading("Our shop")
+  for product in try await db.all<Product>(sort: "name") {
+    text("{product.name}: {product.price.money("Rs ")}{if product.count == 0 { ", sold out" } else { "" }}")
+  }
+}
+
+api POST "/token" (email: string, password: string): string fails allow public {
+  return try await auth.token(email, password, days: 30)
+}
+
+api GET "/api/products" (): [Product] fails allow token { return try await db.all<Product>(sort: "name") }
+
+api POST "/api/products" (name: string, price: decimal, count: int): Product fails allow token {
+  let wrong = problem(NewProduct(name, price, count))
+  if wrong != null { fail PublicError(wrong) }
+  return try await db.save<Product>(by: "name", name: name.trim(), price: price, count: count)
+}

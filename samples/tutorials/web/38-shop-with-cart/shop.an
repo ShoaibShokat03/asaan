@@ -1,0 +1,138 @@
+class Product {
+  id: int
+  name: string
+  price: int
+  stock: int
+}
+
+table products of Product { id: auto }
+
+class Order {
+  id: int
+  name: string
+  address: string
+  total: int
+  at: time
+}
+
+class Item {
+  id: int
+  orderId: int
+  name: string
+  price: int
+  count: int
+}
+
+table orders of Order {
+  id: auto
+  name: max 80
+  address: max 300
+  at: now
+}
+
+table items of Item {
+  id: auto
+  orderId: references orders, delete together
+}
+
+async fn fill() fails {
+  if (try await db.count<Product>()) > 0 { return }
+  try await db.insert<Product>(name: "Green tea", price: 450, stock: 10)
+  try await db.insert<Product>(name: "Black tea", price: 380, stock: 3)
+  try await db.insert<Product>(name: "Tea pot", price: 2200, stock: 1)
+}
+
+// The cart is a cookie: the id of a product, and how many.
+fn cartOf(text: string?): {string: int} {
+  let all = json.parse<{string: int}>(text ?? "\{\}") catch null
+  return all ?? {}
+}
+
+class Line {
+  product: Product
+  count: int
+}
+
+// Names and prices always come from the table, never from the cookie.
+async fn lines(cart: {string: int}): [Line] fails {
+  let ids = cart.keys().map((key) => int.parse(key) catch 0)
+  let products = try await db.all<Product>((product) => ids.contains(product.id))
+  return products.map((product) => Line(product, cart["{product.id}"] ?? 1))
+}
+
+page "/" () allow public {
+  try await fill()
+  heading("Tea shop")
+  link("Cart ({cartOf(cookie.get("cart")).values().sum()})", to: "/cart")
+  grid(columns: 3) {
+    for product in try await db.all<Product>() {
+      card(product.name) {
+        text("Rs {product.price}")
+        if product.stock == 0 { badge("Sold out", kind: "bad") } else {
+          form(to: "/cart/add/{product.id}") { button("Put into the cart") }
+        }
+      }
+    }
+  }
+}
+
+api POST "/cart/add/{id}" (id: int) fails allow public {
+  let product = try await db.one<Product>(id)
+  if product == null { fail PublicError("We do not have this") }
+  var now = cartOf(cookie.get("cart"))
+  let count = (now["{id}"] ?? 0) + 1
+  if count > product.stock { fail PublicError("We have only {product.stock} of {product.name}") }
+  now["{id}"] = count
+  cookie.set("cart", json.text(now), days: 30)
+  goTo("/cart")
+}
+
+api POST "/cart/remove/{id}" (id: int) allow public {
+  var now = cartOf(cookie.get("cart"))
+  now.remove("{id}")
+  cookie.set("cart", json.text(now), days: 30)
+  goTo("/cart")
+}
+
+page "/cart" () allow public {
+  heading("Your cart")
+  let all = try await lines(cartOf(cookie.get("cart")))
+  if all.length == 0 { text("It is empty.") }
+  for line in all {
+    row {
+      text("{line.count} x {line.product.name}: Rs {line.count * line.product.price}")
+      form(to: "/cart/remove/{line.product.id}") { button("Remove", kind: "plain") }
+    }
+  }
+  if all.length > 0 {
+    heading("Rs {all.sum((line) => line.count * line.product.price)}", level: 2)
+    form(to: "/order") {
+      input(label: "Your name", name: "name", required: true)
+      textarea(label: "Your address", name: "address", rows: 3)
+      button("Order now")
+    }
+  }
+  link("Look for more", to: "/")
+}
+
+api POST "/order" (name: string min 2 max 80, address: string min 10 max 300) fails allow public limit 10 per hour {
+  let all = try await lines(cartOf(cookie.get("cart")))
+  if all.length == 0 { fail PublicError("Your cart is empty") }
+  let order = try await db.transaction {
+    let order = try await db.insert<Order>(name: name, address: address, total: all.sum((line) => line.count * line.product.price))
+    for line in all {
+      let product = line.product
+      let taken = try await db.update<Product>((p) => p.id == product.id && p.stock == product.stock, stock: product.stock - line.count)
+      if taken == 0 || line.count > product.stock { fail PublicError("{product.name} was sold a moment ago. Look at your cart again") }
+      try await db.insert<Item>(orderId: order.id, name: product.name, price: product.price, count: line.count)
+    }
+    order
+  }
+  cookie.remove("cart")
+  goTo("/thanks", flash: "Order {order.id}: Rs {order.total}")
+}
+
+page "/thanks" () allow public {
+  heading("Thank you!")
+  link("Back to the shop", to: "/")
+}

@@ -192,6 +192,14 @@ EMAIL_FROM=shop@example.com
 - `auth.userOfCode(code)` gives the user back, or `null` when the code is wrong or too old.
 - `checked` is `false` at the beginning. Your own rules decide what a person can do before the check. A shop can wait with orders, for example.
 
+**No mail server yet?** Then write this line in `sendCheck`, before `email.send`, only on your own computer:
+
+```text
+print("{site()}/check?code={code}")
+```
+
+The address is in your terminal, and you can open it. The email itself still fails, and that is fine while you try. In step 3, do the same in `sendReset`, with `/new-password`. **Take these lines away before the website goes online.**
+
 ## Step 3: a forgotten password
 
 ```js website file account.an

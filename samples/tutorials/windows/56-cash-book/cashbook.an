@@ -1,0 +1,93 @@
+app.zone("+05:00") // the clock of Pakistan
+
+class Entry {
+  id: int
+  day: string
+  kind: string
+  note: string
+  amount: decimal // more than 0: money came in. Less than 0: it went out
+}
+
+table entries of Entry {
+  id: auto
+  day: index, max 10
+  kind: max 30
+  note: max 200
+}
+
+const kinds = ["Food", "Home", "Travel", "Health", "Other"]
+
+fn money(value: decimal): string { return value.money("Rs ") }
+
+class Total {
+  kind: string
+  sum: decimal
+}
+
+fn totals(entries: [Entry]): [Total] {
+  var all: {string: decimal} = {}
+  for one in entries { if one.amount < 0 { all[one.kind] = (all[one.kind] ?? 0) - one.amount } }
+  return all.keys().map((kind) => Total(kind, all[kind] ?? 0)).sort((total) => -total.sum)
+}
+
+test "totals" {
+  let day = "2026-03-01"
+  let list = totals([Entry(1, day, "Food", "", -50), Entry(2, day, "Home", "", -80), Entry(3, day, "Food", "", -20), Entry(4, day, "Other", "", 500)])
+  expect(list.length == 2)
+  expect(list[1].sum == 70)
+}
+
+// All entries of a month such as "2026-03", the newest first.
+async fn entriesOf(month: string): [Entry] fails {
+  return try await db.all<Entry>((one) => one.day.startsWith(month), sort: "-day")
+}
+
+window Main() {
+  load entries = entriesOf(time.today.format("yyyy-MM"))
+  state month = time.today
+  state note = ""
+  state typed = ""
+  state kind = "Food"
+  state income = false
+  computed amount = decimal.parse(typed.trim().replace(",", "")) catch null
+  computed left = entries.sum((one) => one.amount)
+  computed parts = totals(entries)
+
+  async fn add() fails {
+    if amount == null || amount <= 0 { return }
+    try await db.insert<Entry>(day: time.today.format("yyyy-MM-dd"), kind: if income { "Income" } else { kind }, note: note.trim(), amount: if income { amount } else { -amount })
+    note = ""
+    typed = ""
+    try await show(time.today)
+  }
+  async fn show(day: time) fails {
+    entries = try await entriesOf(day.format("yyyy-MM"))
+    month = day
+  }
+
+  title("Cash book")
+  size(560, 540)
+  row {
+    button("Earlier", onClick: async () => { try await show(month.addMonths(-1)) })
+    heading(month.format("MMMM yyyy"), level: 2)
+    button("Later", disabled: month.addMonths(1) > time.today, onClick: async () => { try await show(month.addMonths(1)) })
+  }
+  heading("Left: {money(left)}", level: 2)
+  tabs {
+    tab("Entries") {
+      row {
+        input(label: "What?", bind: note)
+        input(label: "Rupees", bind: typed)
+        select(label: "Kind", options: kinds, bind: kind)
+      }
+      checkbox(label: "This money came in", bind: income)
+      if typed != "" && amount == null { text("This is not a number", color: "#b42318") }
+      button("Add", kind: "main", disabled: amount == null || amount <= 0, onClick: add)
+      table(["Day", "Kind", "What", "Rupees"], entries, row: (one) => [one.day, one.kind, one.note, money(one.amount)], label: "Entries")
+    }
+    tab("Where it went") {
+      if parts.length == 0 { text("Nothing went out in this month") }
+      else { table(["Kind", "Rupees"], parts, row: (one) => [one.kind, money(one.sum)], label: "Sums") }
+    }
+  }
+}

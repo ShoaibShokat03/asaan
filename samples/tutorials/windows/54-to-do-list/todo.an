@@ -1,3 +1,5 @@
+app.zone("+05:00") // the clock of Pakistan
+
 class Task {
   id: int
   text: string

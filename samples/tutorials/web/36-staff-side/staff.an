@@ -1,0 +1,106 @@
+app.zone("+05:00") // the clock of Pakistan
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+class Action {
+  id: int
+  who: string
+  what: string
+  at: time
+}
+
+table actions of Action {
+  id: auto
+  at: now
+}
+
+layout (content: html, title: string) {
+  title("{title} - Noor Bakery")
+  menu("Noor Bakery") { link("Home", to: "/") }
+  section { raw(content) }
+}
+
+page "/login" () allow public {
+  heading("Sign in")
+  form(to: "/login") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    button("Sign in")
+  }
+  heading("New here?", level: 2)
+  form(to: "/signup") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password, at least 8 letters", name: "password", type: "password", required: true)
+    button("Make an account", kind: "plain")
+  }
+}
+
+api POST "/signup" (email: string email, password: string min 8) fails allow public limit 10 per hour {
+  let address = email.lower()
+  let role = if address == env("ADMIN") { "admin" } else { "user" }
+  let hash = try await auth.hash(password)
+  let user = try await db.insert<User>(email: address, passwordHash: hash, role: role)
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/login" (email: string, password: string) fails allow public {
+  let address = email.lower()
+  let user = try await db.one<User>((user) => user.email == address)
+  let right = try await auth.check(password, user?.passwordHash, login: address)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/logout" () fails allow public {
+  try await auth.signOut()
+  goTo("/login")
+}
+
+page "/" () allow user {
+  heading("Hello {user.email}")
+  if user.role == "admin" { link("People", to: "/staff/people", kind: "main") }
+  form(to: "/logout") { button("Sign out", kind: "plain") }
+}
+
+group "/staff" allow role("admin") {
+  page "/people" () {
+    heading("People")
+    for person in try await db.all<User>(sort: "email", take: 200) {
+      row {
+        text(person.email)
+        badge(person.role, kind: if person.role == "admin" { "good" } else { "info" })
+        if person.id != user.id {
+          form(to: "/staff/role/{person.id}") {
+            button(if person.role == "admin" { "Make a normal user" } else { "Make an admin" }, kind: "plain")
+          }
+        }
+      }
+    }
+    heading("What happened", level: 2)
+    for action in try await db.all<Action>(sort: "-id", take: 50) {
+      text("{action.at.format("d MMM, HH:mm")}: {action.who} {action.what}")
+    }
+  }
+
+  api POST "/role/{id}" (id: int) fails {
+    if id == user.id { fail PublicError("You cannot change your own role") }
+    let person = try await db.one<User>(id)
+    if person == null { fail PublicError("This person is gone") }
+    let role = if person.role == "admin" { "user" } else { "admin" }
+    try await db.transaction {
+      try await db.update<User>(id, role: role)
+      try await db.insert<Action>(who: user.email, what: "made {person.email} {role}")
+    }
+    goTo("/staff/people")
+  }
+}

@@ -192,4 +192,4 @@ async fn usual(): [string] fails {
 
 `onOpen`, `onSwipe`, taking a mistake back, `suggest`, and a button for everything that is hidden.
 
-Next: [all tutorials](https://asaan.devatstack.com/tutorials).
+Next: [A workout timer](https://asaan.devatstack.com/tutorials/83-workout-timer).

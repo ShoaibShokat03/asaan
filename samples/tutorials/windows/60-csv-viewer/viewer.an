@@ -1,0 +1,76 @@
+// Excel uses `;` in some countries. Take the sign that is more often in the first line.
+fn signOf(text: string): string {
+  let first = text.split("\n").get(0) ?? ""
+  return if first.split(";").length > first.split(",").length { ";" } else { "," }
+}
+
+test "signOf" {
+  expect(signOf("name;age\nAli, junior;30") == ";")
+  expect(signOf("name,age") == ",")
+}
+
+// The sum of a column, or null when one of its values is no number.
+fn sumOf(rows: [[string]], column: int): decimal? {
+  var sum: decimal = 0
+  for row in rows {
+    let text = (row.get(column) ?? "").trim().replace(",", "")
+    if text == "" { continue }
+    let value = decimal.parse(text) catch null
+    if value == null { return null }
+    sum += value
+  }
+  return sum
+}
+
+test "sumOf" {
+  expect(sumOf([["Tea", "1,200.50"], ["Rice", ""], ["Milk", "99.50"]], 1) == 1300)
+  expect(sumOf([["Tea", "many"]], 1) == null)
+}
+
+window Main() {
+  state name = ""
+  state titles: [string] = []
+  state rows: [[string]] = []
+  state word = ""
+  computed found = rows.filter((row) => word.trim() == "" || row.join(" ").lower().contains(word.trim().lower()))
+  state column = ""
+  computed sum = sumOf(found, titles.indexOf(column) ?? -1)
+
+  async fn open() fails {
+    let path = await chooseFile("csv", "txt")
+    if path == null { return }
+    let text = try await file.read(path)
+    let all = try csv.read(text, separator: signOf(text))
+    if all.length == 0 { fail "This file is empty" }
+    titles = all[0]
+    rows = all.slice(1)
+    name = path
+    word = ""
+    column = titles[0]
+  }
+  async fn save() fails {
+    let path = await chooseSaveFile("found.csv")
+    if path == null { return }
+    try await file.write(path, csv.write([titles, ...found]))
+    await message("{found.length} rows are saved")
+  }
+
+  title(if name == "" { "CSV viewer" } else { name })
+  size(720, 480)
+  menu("File") {
+    button("Open", key: "Ctrl+O", onClick: open)
+    button("Save what is found", key: "Ctrl+S", disabled: rows.length == 0, onClick: save)
+  }
+  if name == "" {
+    text("Open a CSV file from Excel, a bank or a shop")
+    button("Open", kind: "main", onClick: open)
+  } else {
+    input(label: "Search", bind: word)
+    table(titles, found, row: (row) => row, label: "Rows")
+    text("{found.length} of {rows.length} rows")
+    row {
+      select(label: "Add up", options: titles, bind: column)
+      text(if sum == null { "These are not only numbers" } else { "Sum: {sum.money("")}" })
+    }
+  }
+}

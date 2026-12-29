@@ -1,0 +1,54 @@
+app.zone("+05:00") // the clock of Pakistan
+
+class Guest {
+  id: int
+  name: string
+  at: time
+}
+
+table guests of Guest {
+  id: auto
+  name: max 80
+  at: now
+}
+
+page "/" () allow public {
+  title("Guest book")
+  description("Write your name")
+  heading("Guest book")
+  form(to: "/guest") {
+    input(label: "Your name", name: "name", required: true)
+    button("I was here")
+  }
+  for guest in try await db.all<Guest>(sort: "-id", take: 50) { text("{guest.name}, {guest.at.format("d MMMM")}") }
+}
+
+api POST "/guest" (name: string min 2 max 80) fails allow public limit 10 per hour {
+  try await db.insert<Guest>(name: name.trim())
+  goTo("/")
+}
+
+// A whole copy of the database, while the website runs. The seven newest copies stay.
+async fn backup(): string fails {
+  try await file.makeFolder("backup")
+  let name = "backup/{time.now.format("yyyy-MM-dd-HHmmss")}.db"
+  try await db.run(sql"vacuum into {name}")
+  let all = (try await file.list("backup")).filter((one) => one.endsWith(".db"))
+  for old in all.slice(0, math.max(all.length - 7, 0)) { try await file.remove("backup/{old}") }
+  return name
+}
+
+job everyNight() every "1 day" {
+  let name = try await backup()
+  log.info("Saved {name}")
+}
+
+// Other programs can ask here if the website is well.
+api GET "/health" () fails allow public {
+  let status = await db.status()
+  if !status.isConnected {
+    status(503)
+    fail PublicError("The database does not answer")
+  }
+  sendText("ok")
+}

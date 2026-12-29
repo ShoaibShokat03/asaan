@@ -1,0 +1,57 @@
+class Dish {
+  id: int
+  name: string
+  nameUrdu: string
+  price: int
+}
+
+table dishes of Dish { id: auto }
+
+translate "ur" {
+  "en" => "ur" // so t"en" tells which language it is now
+  "Tea House" => "چائے گھر"
+  "Our dishes" => "ہمارے کھانے"
+  "Open every day" => "ہر روز کھلا ہے"
+  "Your name" => "آپ کا نام"
+  "Reserve a table" => "میز بک کریں"
+  "Thank you, {name}" => "شکریہ، {name}"
+  "Please write your name" => "براہ کرم اپنا نام لکھیں"
+}
+
+async fn first() fails {
+  if try await db.exists<Dish>((dish) => dish.id > 0) { return }
+  try await db.insert<Dish>(name: "Rice with chicken", nameUrdu: "چکن بریانی", price: 450)
+  try await db.insert<Dish>(name: "Lentils", nameUrdu: "دال", price: 200)
+}
+try await first()
+
+layout (content: html) {
+  row {
+    link(t"Tea House", to: "/")
+    form(to: "/language/en") { button("English", kind: "plain") }
+    form(to: "/language/ur") { button("اردو", kind: "plain") }
+  }
+  raw(content)
+}
+
+api POST "/language/{code}" (code: string) allow public {
+  if code == "ur" || code == "en" { setLanguage(code) }
+  goTo("/")
+}
+
+page "/" () allow public {
+  let dishes = try await db.all<Dish>()
+  heading(t"Our dishes")
+  text(t"Open every day")
+  for dish in dishes { text("{if t"en" == "ur" { dish.nameUrdu } else { dish.name }}: {dish.price} Rs") }
+  heading(t"Reserve a table", level: 2)
+  form(to: "/reserve") {
+    input(label: t"Your name", name: "name")
+    button(t"Reserve a table")
+  }
+}
+
+api POST "/reserve" (name: string max 80) fails allow public {
+  if name.trim() == "" { fail PublicError(t"Please write your name") }
+  goTo("/", flash: t"Thank you, {name}")
+}

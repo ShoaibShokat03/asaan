@@ -1,0 +1,101 @@
+class Contact {
+  id: int
+  var name: string
+  var phone: string
+  var email: string
+  var city: string
+}
+
+table contacts of Contact {
+  id: auto
+  name: max 80
+  phone: max 30
+  email: max 255
+  city: max 60
+}
+
+async fn allContacts(): [Contact] fails { return try await db.all<Contact>(sort: "name") }
+
+// What is wrong with this contact, or null.
+fn problem(contact: Contact): string? {
+  if contact.name.trim().length < 2 { return "Please write a name" }
+  if contact.phone.trim() == "" && contact.email.trim() == "" { return "Write a phone number or an email" }
+  if contact.email.trim() != "" && !contact.email.contains("@") { return "This is not an email address" }
+  return null
+}
+
+test "problem" {
+  expect(problem(Contact(0, "Ali", "0300", "", "")) == null)
+  expect(problem(Contact(0, "Ali", "", "ali", "")) == "This is not an email address")
+}
+
+// All windows look at this one object.
+class Book {
+  var contacts: [Contact]
+  async fn read() fails { this.contacts = try await allContacts() }
+}
+
+window Main() {
+  load first = allContacts()
+  state book = Book(first)
+  state chosen: Contact? = null
+  state word = ""
+  computed found = book.contacts.filter((one) => "{one.name} {one.phone} {one.email} {one.city}".lower().contains(word.trim().lower()))
+
+  async fn save() fails {
+    let path = await chooseSaveFile("contacts.csv")
+    if path == null { return }
+    let rows = book.contacts.map((one) => [one.name, one.phone, one.email, one.city])
+    try await file.write(path, csv.write([["Name", "Phone", "Email", "City"], ...rows]))
+    await message("{rows.length} contacts are saved")
+  }
+
+  title("Address book")
+  size(620, 460)
+  input(label: "Search", placeholder: "A name, a number or a city", bind: word)
+  table(["Name", "Phone", "Email", "City"], found,
+    row: (one) => [one.name, one.phone, one.email, one.city],
+    bind: chosen,
+    onOpen: (one) => Edit(book, one).open(),
+    label: "Contacts")
+  row {
+    button("New", key: "Ctrl+N", onClick: () => Edit(book, Contact(0, "", "", "", "")).open())
+    button("Change", disabled: chosen == null, onClick: () => { if chosen != null { Edit(book, chosen).open() } })
+    button("Save as CSV", disabled: book.contacts.length == 0, onClick: save)
+  }
+}
+
+window Edit(book: Book, contact: Contact) {
+  // A copy: "Cancel" must leave the contact as it was.
+  state now = Contact(contact.id, contact.name, contact.phone, contact.email, contact.city)
+  state tried = false
+  computed wrong = problem(now)
+
+  async fn save() fails {
+    tried = true
+    if wrong != null { return }
+    if now.id == 0 { try await db.insert<Contact>(name: now.name.trim(), phone: now.phone.trim(), email: now.email.trim(), city: now.city.trim()) }
+    else { try await db.update<Contact>(now.id, name: now.name.trim(), phone: now.phone.trim(), email: now.email.trim(), city: now.city.trim()) }
+    try await book.read()
+    close()
+  }
+  async fn remove() fails {
+    if !(await confirm("Delete {contact.name}?")) { return }
+    try await db.delete<Contact>(contact.id)
+    try await book.read()
+    close()
+  }
+
+  title(if contact.id == 0 { "New contact" } else { contact.name })
+  size(420, 400)
+  input(label: "Name", bind: now.name)
+  input(label: "Phone", bind: now.phone)
+  input(label: "Email", bind: now.email)
+  input(label: "City", bind: now.city)
+  if tried && wrong != null { text(wrong, color: "#b42318") }
+  row {
+    button("Save", kind: "main", onClick: save)
+    button("Cancel", onClick: () => close())
+    if contact.id != 0 { button("Delete", onClick: remove) }
+  }
+}

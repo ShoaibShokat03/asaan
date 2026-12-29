@@ -24,12 +24,14 @@ static void an_web_row_wrong(an_web_call *c, an_buf *all, const char *field, con
   an_http_pairs_add(&c->row_mistakes, an_from_c(input ? input : ""), an_from_c(b));
 }
 
-static void an_web_row_fail(an_web_call *c, an_buf *all, int line) {
+// The visitor hears the message. The program sees the kind, as with any other table: `err.kind == "duplicate"`.
+static void an_web_row_fail(an_web_call *c, an_buf *all, const char *kind, int line) {
   c->row_message = an_new_text(all->len);
   memcpy(c->row_message->data, all->data, (size_t)all->len);
   c->row_line = line;
   free(all->data);
   an_fail(c->row_message, true, line);
+  an_failure_about = kind;
 }
 
 static an_web_call *an_web_row_visit(void) {
@@ -53,7 +55,7 @@ static bool an_web_row_fits(const an_db_table *t, int count, const int *fields, 
     an_web_row_wrong(c, &all, f->name, b);
   }
   if (!all.len) return true;
-  an_web_row_fail(c, &all, line);
+  an_web_row_fail(c, &all, "refused", line);
   return false;
 }
 
@@ -80,7 +82,7 @@ static bool an_web_row_used(const an_db_table *t, int count, const int *fields, 
     memcpy(text->data, all.data, (size_t)all.len);
     an_http_pairs_add(&c->row_mistakes, an_from_c(""), text);
   }
-  an_web_row_fail(c, &all, line);
+  an_web_row_fail(c, &all, "duplicate", line);
   return true;
 }
 #endif

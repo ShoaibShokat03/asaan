@@ -226,6 +226,8 @@ POST /staff/role/2 x=1
 With more than one admin, somebody asks one day: "Who changed that?"
 
 ```js website file staff.an
+app.zone("+05:00") // the clock of Pakistan
+
 class User {
   id: int
   email: string
@@ -352,6 +354,7 @@ owner@example.com made ali@example.com admin
 
 - `db.transaction` keeps the two changes together. Either both are saved, or none. So there is never a new role without a line about it.
 - The line has the email as a text, not only the `id`. So it can be read also when the person is deleted later.
+- `app.zone` sets the clock. Without it, the hours would be in world time.
 - No page changes or deletes these lines. That is the point of them.
 
 ## Common mistakes

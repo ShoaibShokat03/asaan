@@ -1,0 +1,122 @@
+class User {
+  id: int
+  name: string
+  secret passwordHash: string
+}
+
+table users of User {
+  id: auto
+  name: unique, max 40
+}
+
+class Line {
+  id: int
+  room: string
+  name: string
+  text: string
+  at: time
+}
+
+table lines of Line {
+  id: auto
+  room: index, max 40
+  name: max 40
+  text: max 500
+  at: now
+}
+
+const rooms = ["general", "football", "cooking"]
+
+page "/login" () allow public {
+  heading("Come in")
+  text("A new name makes a new account")
+  form(to: "/login") {
+    input(label: "Name", name: "name", required: true)
+    input(label: "Password, at least 8 letters", name: "password", type: "password", required: true)
+    button("Come in")
+  }
+}
+
+api POST "/login" (name: string min 2 max 40, password: string min 8) fails allow public limit 20 per hour {
+  let clean = name.trim()
+  var user = try await db.one<User>((user) => user.name == clean)
+  if user == null {
+    let hash = try await auth.hash(password)
+    user = try await db.insert<User>(name: clean, passwordHash: hash)
+  } else {
+    let right = try await auth.check(password, user.passwordHash, login: clean)
+    if !right { fail PublicError("This name is taken, or the password is wrong") }
+  }
+  if user != null { try await auth.signIn(user, goTo: "/") }
+}
+
+// The room of two people: the smaller number is always first, such as "two-3-7".
+fn roomOfTwo(a: int, b: int): string {
+  return "two-{math.min(a, b)}-{math.max(a, b)}"
+}
+
+// May this person be in this room?
+fn mayEnter(room: string, id: int): bool {
+  if rooms.contains(room) { return true }
+  let parts = room.split("-")
+  if parts.length != 3 || parts[0] != "two" { return false }
+  let a = int.parse(parts[1]) catch 0
+  let b = int.parse(parts[2]) catch 0
+  return a != b && (a == id || b == id) && room == roomOfTwo(a, b)
+}
+
+test "mayEnter" {
+  expect(mayEnter("general", 3))
+  expect(mayEnter("two-3-7", 3))
+  expect(!mayEnter("two-3-7", 5))
+  expect(!mayEnter("two-7-3", 3))
+}
+
+socket "/chat" (message: string, room: string max 40) allow user {
+  open {
+    if !mayEnter(room, user.id) { fail PublicError("This room is not for you") }
+    join(room)
+  }
+  message {
+    let words = message.trim()
+    if words == "" || words.length > 500 { return }
+    try await db.insert<Line>(room: room, name: user.name, text: words)
+    sendTo(room, "{user.name}: {words}")
+  }
+}
+
+server fn whoIsHere(): [int] allow user { return online() }
+
+page "/" () allow user {
+  load here = whoIsHere()
+  heading("Hello {user.name}")
+  for room in rooms { link(room, to: "/room/{room}") }
+  let others = try await db.all<User>((one) => one.id != user.id, sort: "name", take: 100)
+  if others.length > 0 { heading("Write to one person", level: 2) }
+  for one in others {
+    row {
+      link(one.name, to: "/room/{roomOfTwo(user.id, one.id)}")
+      if here.contains(one.id) { badge("here now", kind: "good") }
+    }
+  }
+}
+
+page "/room/{room}" (room: string max 40) allow user {
+  if !mayEnter(room, user.id) { fail PublicError("This room is not for you") }
+  let old = try await db.all<Line>((line) => line.room == room, sort: "-id", take: 50)
+  state all = old.reverse().map((line) => "{line.name}: {line.text}")
+  state words = ""
+  let chat = connect("/chat", room: room, onMessage: (line) => all.add(line))
+
+  link("All rooms", to: "/")
+  heading(if rooms.contains(room) { room } else { "Only you two" })
+  if !chat.isConnected { text("Connecting...") }
+  for line in all { text(line) }
+  form(onSubmit: () => {
+    chat.send(words)
+    words = ""
+  }) {
+    input(label: "Message", bind: words)
+    button("Send")
+  }
+}

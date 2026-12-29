@@ -1,0 +1,83 @@
+app.name("Notebook")
+app.version("1.2.0")
+
+const version = "1.2.0" // the same number as above
+
+// What the website says about the newest version
+class Newest {
+  version: string
+  address: string
+  news: string
+}
+
+// "1.10.0" is newer than "1.9.3". As text it would be the other way around.
+fn isNewer(a: string, b: string): bool {
+  let one = a.split(".").map((part) => int.parse(part) catch 0)
+  let two = b.split(".").map((part) => int.parse(part) catch 0)
+  for i in 0..2 {
+    let x = one.get(i) ?? 0
+    let y = two.get(i) ?? 0
+    if x != y { return x > y }
+  }
+  return false
+}
+
+test "isNewer" {
+  expect(isNewer("1.10.0", "1.9.3"))
+  expect(!isNewer("1.2.0", "1.2.0"))
+  expect(!isNewer("1.2", "1.2.1"))
+  expect(!isNewer("nonsense", "1.0.0"))
+}
+
+// Without internet: null. A hint must never disturb the work.
+async fn newest(): Newest? {
+  let address = env("UPDATE_ADDRESS") ?? "https://example.com/notebook/version.json"
+  let reply = await http.get(address, timeoutMs: 5000) catch null
+  if reply == null || reply.status != 200 { return null }
+  return reply.json<Newest>() catch null
+}
+
+window Main() {
+  state words = ""
+  state hint: Newest? = null
+  state asked = false
+
+  timer 1000 {
+    if asked { return }
+    asked = true
+    let found = await newest()
+    if found != null && isNewer(found.version, version) && !(await isSkipped(found.version)) { hint = found }
+  }
+
+  title("Notebook {version}")
+  size(520, 400)
+  let new = hint
+  if new != null {
+    column(background: "#eaf6ee", padding: 2) {
+      text("Version {new.version} is there: {new.news}")
+      row {
+        button("How do I get it?", onClick: () => About(new).open())
+        button("Not this one", onClick: async () => {
+          try await file.write("skipped.txt", new.version)
+          hint = null
+        })
+      }
+    }
+  }
+  textarea(label: "Notes", bind: words)
+}
+
+async fn isSkipped(number: string): bool {
+  return (await file.read("skipped.txt") catch "") == number
+}
+
+window About(new: Newest) {
+  state address = new.address
+
+  title("Version {new.version}")
+  size(440, 230)
+  text(new.news)
+  text("1. Close this program. 2. Open this address in your browser. 3. Start the setup. Your notes stay.")
+  input(label: "Address", bind: address)
+  button("Good", kind: "main", onClick: () => close())
+}

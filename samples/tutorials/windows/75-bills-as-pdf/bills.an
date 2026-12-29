@@ -1,0 +1,116 @@
+app.zone("+05:00") // the clock of Pakistan
+
+class Item {
+  var name: string
+  var count: int
+  var price: decimal
+}
+
+fn total(items: [Item]): decimal { return items.sum((one) => one.price * decimal(one.count)) }
+
+test "total" { expect(total([Item("Tea", 2, 95.50), Item("Bread", 1, 60)]) == 251) }
+
+class Bill {
+  id: int
+  customer: string
+  at: time
+}
+
+class Line {
+  id: int
+  billId: int
+  name: string
+  count: int
+  price: decimal
+}
+
+class BillView extends Bill {
+  lines: [Line]
+}
+
+table bills of Bill {
+  id: auto
+  customer: max 100
+  at: now
+}
+
+table lines of Line {
+  id: auto
+  billId: references bills, delete together
+  name: max 100
+}
+
+async fn lastBills(): [BillView] fails { return try await db.all<BillView>(sort: "-id", take: 200) }
+
+fn itemsOf(bill: BillView): [Item] { return bill.lines.map((one) => Item(one.name, one.count, one.price)) }
+
+fn pdfOf(number: string, customer: string, day: time, items: [Item]): Pdf {
+  let doc = Pdf("Bill {number}")
+  doc.heading("Sara's Shop")
+  doc.text("Mall Road 5, Lahore")
+  doc.text("Bill {number}, {day.format("d MMMM yyyy")}", align: "right")
+  doc.text("For {customer}")
+  doc.space(10)
+  doc.table(["What", "How many", "Price", "Together"], items.map((one) => [one.name, "{one.count}", one.price.money("Rs "), (one.price * decimal(one.count)).money("Rs ")]))
+  doc.line()
+  doc.text("Total: {total(items).money("Rs ")}", size: 14, bold: true, align: "right")
+  return doc
+}
+
+window Main() {
+  state customer = ""
+  state items: [Item] = []
+  state name = ""
+  state many = "1"
+  state price = ""
+  computed amount = decimal.parse(price.trim().replace(",", "")) catch null
+  computed count = int.parse(many.trim()) catch 0
+  load bills = lastBills()
+  state chosen: BillView? = null
+
+  fn add() {
+    if amount == null { return }
+    items = [...items, Item(name.trim(), count, amount)]
+    name = ""
+    many = "1"
+    price = ""
+  }
+  async fn write() fails {
+    try await db.transaction {
+      let bill = try await db.insert<Bill>(customer: customer.trim())
+      for one in items { try await db.insert<Line>(billId: bill.id, name: one.name, count: one.count, price: one.price) }
+    }
+    customer = ""
+    items = []
+    bills = try await lastBills()
+  }
+  async fn save() fails {
+    let bill = chosen
+    if bill == null { return }
+    let path = await chooseSaveFile("bill-{bill.id}.pdf")
+    if path == null { return }
+    try await pdfOf("{bill.id}", bill.customer, bill.at, itemsOf(bill)).save(path)
+    await message("Bill {bill.id} is saved")
+  }
+
+  title("Bills")
+  size(560, 520)
+  tabs {
+    tab("New bill") {
+      input(label: "Customer", bind: customer)
+      row {
+        input(label: "What", bind: name)
+        input(label: "How many", bind: many)
+        input(label: "Price", bind: price)
+        button("Add", disabled: name.trim() == "" || count < 1 || amount == null, onClick: add)
+      }
+      table(["What", "How many", "Price"], items, row: (one) => [one.name, "{one.count}", one.price.money("Rs ")], label: "Items")
+      heading(total(items).money("Rs "), level: 2)
+      button("Write the bill", kind: "main", disabled: items.length == 0 || customer.trim() == "", onClick: write)
+    }
+    tab("All bills") {
+      table(["Number", "Customer", "Day", "Total"], bills, row: (one) => ["{one.id}", one.customer, one.at.format("d MMM yyyy"), total(itemsOf(one)).money("Rs ")], bind: chosen, label: "Bills")
+      button("Save as PDF", kind: "main", disabled: chosen == null, onClick: save)
+    }
+  }
+}

@@ -1,0 +1,61 @@
+class Article {
+  id: int
+  title: string
+  text: string
+  views: int = 0
+}
+
+table articles of Article {
+  id: auto
+  title: max 200
+  text: max 20000
+}
+
+const words = 300
+
+// Something to try with: 2000 articles.
+async fn fill() fails {
+  if try await db.exists<Article>((one) => one.id > 0) { return }
+  var list: [Article] = []
+  for i in 1..2000 { list.add(Article(0, "Article {i}", "word ".repeat(words), i * 7919 % 1000)) }
+  try await db.insertAll<Article>(list)
+}
+try await fill()
+
+class Short {
+  id: int
+  title: string
+}
+
+// Adds up something in all articles. It takes a while, and nobody needs it to the second.
+async fn allWords(): int fails {
+  let all = try await db.all<Article>()
+  return all.sum((one) => one.text.split(" ").length)
+}
+
+static page "/" () fails allow public {
+  load best = try await db.all<Short>(sql"select id, title from articles order by views desc limit 10")
+  title("Our articles")
+  description("Good things to read, new each week")
+  heading("Our articles")
+  for one in best { link(one.title, to: "/article/{one.id}") }
+}
+
+page "/article/{id}" (id: int) allow public {
+  let article = try await db.one<Article>(id)
+  if article == null {
+    status(404)
+    fail PublicError("There is no such article")
+  }
+  title(article.title)
+  description(article.title)
+  heading(article.title)
+  text(article.text)
+}
+
+page "/numbers" () allow public {
+  let count = try await cache.get("words", minutes: 10, () => allWords())
+  title("Numbers")
+  description("How much we have written")
+  heading("We have written {count} words")
+}

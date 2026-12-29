@@ -1,0 +1,37 @@
+app.start(name: "First aid", install: "icon.png")
+offline "/"
+offline "/burn"
+offline "/note"
+
+layout (content: html) {
+  row {
+    link("Start", to: "/")
+    link("Burns", to: "/burn")
+    link("My note", to: "/note")
+  }
+  raw(content)
+}
+
+page "/" () allow public {
+  title("First aid")
+  heading("First aid")
+  text("Ambulance: 1122")
+  text("Stay calm. Look if the place is safe for you.")
+}
+
+page "/burn" () allow public {
+  title("Burns")
+  heading("Burns")
+  text("Hold it under cool water for 20 minutes. No ice, no oil.")
+  text("For a large burn, call 1122.")
+}
+
+// This list lives in the browser, and not on the server.
+saved state blood = ""
+
+page "/note" () allow public {
+  title("My note")
+  heading("My note")
+  input(label: "My blood group", bind: blood)
+  text("It stays in this browser. Nothing is sent.")
+}

@@ -1,0 +1,53 @@
+// How many primes are there from `start` on, in a piece of 20,000 numbers?
+fn primesIn(start: int): int {
+  var found = 0
+  for n in start..(start + 19999) {
+    if n < 2 { continue }
+    var good = true
+    var i = 2
+    while i * i <= n && good {
+      if n % i == 0 { good = false }
+      i += 1
+    }
+    if good { found += 1 }
+  }
+  return found
+}
+
+test "primesIn" { expect(primesIn(0) == 2262) }
+
+window Main() {
+  state found = 0
+  state busy = false
+  state done = 0
+  state stop = false
+  state started = time.now
+  let pieces = 500 // 10 million numbers
+
+  async fn count() fails {
+    busy = true
+    found = 0
+    done = 0
+    stop = false
+    started = time.now
+    while done < pieces && !stop {
+      var part: [int] = []
+      for i in done..math.min(done + 9, pieces - 1) { part.add(i * 20000) }
+      let results = await parallel(part, primesIn)
+      found += results.sum()
+      done += part.length
+    }
+    busy = false
+  }
+
+  title("Primes")
+  size(400, 260)
+  heading("{found} primes")
+  button(if busy { "Counting..." } else { "Count up to 10 million" }, kind: "main", disabled: busy, onClick: count)
+  if busy {
+    let seconds = started.secondsUntil(time.now)
+    text("{"#".repeat(div(done * 30, pieces))}{".".repeat(30 - div(done * 30, pieces))}  {div(done * 100, pieces)} of 100")
+    if done > 0 { text("Seconds left: about {div(seconds * (pieces - done), done)}") }
+    button("Stop", onClick: () => stop = true)
+  }
+}

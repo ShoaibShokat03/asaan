@@ -1,0 +1,71 @@
+// In the text for Wi-Fi, these signs need a \ before them.
+fn safe(text: string): string {
+  return text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace(":", "\\:")
+}
+
+fn codeOf(kind: string, first: string, second: string): string {
+  let a = first.trim()
+  if a == "" { return "" }
+  return match kind {
+    "Website" => if a.startsWith("http") { a } else { "https://{a}" }
+    "Phone" => "tel:{a.replace(" ", "")}"
+    "Wi-Fi" => "WIFI:T:WPA;S:{safe(a)};P:{safe(second)};;"
+    else => a
+  }
+}
+
+test "codeOf" {
+  expect(codeOf("Website", "example.com", "") == "https://example.com")
+  expect(codeOf("Wi-Fi", "Home", "a;b") == "WIFI:T:WPA;S:Home;P:a\\;b;;")
+}
+
+class Code {
+  id: int
+  text: string
+}
+
+table codes of Code on phone {
+  id: auto
+  text: unique, max 700
+}
+
+screen Main() {
+  state kind = "Website"
+  state first = ""
+  state second = ""
+  computed code = codeOf(kind, first, second)
+  state old = try await db.all<Code>(sort: "-id", take: 20)
+
+  title("QR maker")
+  choice(label: "What is it?", options: ["Website", "Phone", "Wi-Fi", "Text"], bind: kind)
+  input(label: match kind {
+    "Website" => "Address"
+    "Phone" => "Number"
+    "Wi-Fi" => "Name of the Wi-Fi"
+    else => "Text"
+  }, bind: first)
+  if kind == "Wi-Fi" { input(label: "Password of the Wi-Fi", bind: second) }
+  if code == "" { text("Write something, and the code is here") }
+  else {
+    qr(code, label: "Your code")
+    row {
+      button("Copy", onClick: () => {
+        copy(code)
+        toast("Copied")
+      })
+      button("Keep it", kind: "main", onClick: async () => {
+        await db.insert<Code>(text: code) catch err { if err.kind != "duplicate" { fail err.message } }
+        old = try await db.all<Code>(sort: "-id", take: 20)
+        toast("It is in your list")
+      })
+    }
+  }
+  if old.length > 0 { heading("My codes", level: 2) }
+  for one in old { item(one.text, onClick: () => Show(one).open()) }
+}
+
+screen Show(code: Code) {
+  title("Code")
+  qr(code.text, label: code.text)
+  button("Share the text", onClick: () => share(code.text))
+}

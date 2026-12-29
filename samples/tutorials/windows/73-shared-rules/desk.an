@@ -1,0 +1,74 @@
+import { Product, NewProduct, problem } from "./rules.an"
+
+class SignIn {
+  email: string
+  password: string
+}
+class Wrong { error: string }
+
+fn site(): string { return env("SITE") ?? "http://localhost:8080" }
+
+async fn signIn(email: string, password: string): string fails {
+  let reply = try await http.post("{site()}/token", SignIn(email, password), timeoutMs: 8000)
+  if reply.status != 200 { fail (try reply.json<Wrong>()).error }
+  return try reply.json<string>()
+}
+
+async fn products(token: string): [Product] fails {
+  let reply = try await http.get("{site()}/api/products", headers: { "Authorization": "Bearer {token}" }, timeoutMs: 8000)
+  if reply.status != 200 { fail (try reply.json<Wrong>()).error }
+  return try reply.json<[Product]>()
+}
+
+async fn save(token: string, product: NewProduct) fails {
+  let reply = try await http.post("{site()}/api/products", product, headers: { "Authorization": "Bearer {token}" }, timeoutMs: 8000)
+  if reply.status != 200 { fail (try reply.json<Wrong>()).error }
+}
+
+window Main() {
+  state email = ""
+  state password = ""
+
+  title("Shop desk")
+  size(340, 220)
+  input(label: "Email", bind: email)
+  input(label: "Password", type: "password", bind: password)
+  button("Sign in", kind: "main", disabled: email == "" || password == "", onClick: async () => {
+    let token = try await signIn(email.trim(), password)
+    Desk(token, try await products(token)).open()
+    close()
+  })
+}
+
+window Desk(token: string, first: [Product]) {
+  state all = first
+  state chosen: Product? = null
+  state name = ""
+  state price = ""
+  state count = "0"
+  computed draft = NewProduct(name.trim(), decimal.parse(price.trim()) catch 0, int.parse(count.trim()) catch -1)
+  computed wrong = problem(draft)
+
+  title("Products on the website")
+  size(520, 440)
+  table(["Name", "Price", "There are"], all, row: (one) => [one.name, one.price.money("Rs "), "{one.count}"], bind: chosen, label: "Products",
+    onOpen: (one) => {
+      name = one.name
+      price = "{one.price}"
+      count = "{one.count}"
+    })
+  text("Double click a product to change it")
+  row {
+    input(label: "Name", bind: name)
+    input(label: "Price", bind: price)
+    input(label: "There are", bind: count)
+  }
+  if name != "" && wrong != null { text(wrong, color: "#b42318") }
+  button("Put it on the website", kind: "main", disabled: wrong != null, onClick: async () => {
+    try await save(token, draft)
+    all = try await products(token)
+    name = ""
+    price = ""
+    count = "0"
+  })
+}

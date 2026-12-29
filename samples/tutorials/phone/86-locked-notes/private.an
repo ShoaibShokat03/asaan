@@ -1,0 +1,52 @@
+class Note {
+  id: int
+  text: string
+  at: time
+}
+
+table notes of Note on phone {
+  id: auto
+  text: max 5000
+  at: now
+}
+
+screen Main() {
+  state open = false
+  state notes: [Note] = []
+  state words = ""
+  state wrong = false
+  state touched = time.now
+
+  async fn unlock() fails {
+    open = await phone.unlock("Open your notes")
+    wrong = !open
+    if open { notes = try await db.all<Note>(sort: "-id") }
+    touched = time.now
+  }
+  fn lock() {
+    open = false
+    notes = []
+    words = ""
+  }
+
+  // Locks by itself after one minute.
+  timer 2000 { if open && touched.minutesUntil(time.now) >= 1 { lock() } }
+
+  title("My notes")
+  if !open {
+    icon("lock")
+    text("Only you can read them")
+    button("Open", kind: "main", onClick: unlock)
+    if wrong { alert("That did not work. The phone needs a screen lock: a PIN, a finger or a face.", kind: "warning") }
+  } else {
+    button("Lock", icon: "lock", onClick: lock)
+    textarea(label: "New note", bind: words, rows: 3)
+    button("Save", kind: "main", disabled: words.trim() == "", onClick: async () => {
+      try await db.insert<Note>(text: words.trim())
+      words = ""
+      touched = time.now
+      notes = try await db.all<Note>(sort: "-id")
+    })
+    for note in notes { card(note.at.format("d MMMM")) { text(note.text) } }
+  }
+}

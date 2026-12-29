@@ -1,0 +1,88 @@
+// The thousandths of a second from `a` to `b`, which comes later.
+fn between(a: time, b: time): int {
+  return a.secondsUntil(b) * 1000 + (b.millisecond - a.millisecond + 1000) % 1000
+}
+
+test "between" {
+  let a = try time.parse("2026-03-09 10:00:00.900", "yyyy-MM-dd HH:mm:ss.SSS")
+  let b = try time.parse("2026-03-09 10:00:02.100", "yyyy-MM-dd HH:mm:ss.SSS")
+  expect(between(a, b) == 1200)
+  expect(between(a, a) == 0)
+}
+
+// 83000 thousandths of a second become "01:23.0"
+fn clock(ms: int): string {
+  let tenths = div(ms, 100)
+  let seconds = div(tenths, 10)
+  return "{"{div(seconds, 60)}".padStart(2, "0")}:{"{seconds % 60}".padStart(2, "0")}.{tenths % 10}"
+}
+
+test "clock" {
+  expect(clock(83000) == "01:23.0")
+  expect(clock(999) == "00:00.9")
+}
+
+window Main() {
+  state start: time? = null // null: it stands still
+  state before = 0 // what was counted until the last stop
+  state now = time.now
+  computed passed = before + (if start == null { 0 } else { between(start, now) })
+  state laps: [int] = []
+  state minutes = "5"
+  state end: time? = null
+  computed left = if end == null || now >= end { 0 } else { between(now, end) }
+
+  timer 50 {
+    if start == null && end == null { return }
+    now = time.now
+    if end != null && now >= end {
+      end = null
+      Done().open()
+    }
+  }
+
+  fn go() {
+    now = time.now
+    start = now
+  }
+  fn stop() {
+    if start == null { return }
+    now = time.now
+    before += between(start, now)
+    start = null
+  }
+
+  title("Stopwatch")
+  size(360, 420)
+  tabs {
+    tab("Stopwatch") {
+      heading(clock(passed))
+      row {
+        if start == null { button("Start", kind: "main", onClick: go) } else { button("Stop", kind: "main", onClick: stop) }
+        button("Lap", disabled: start == null, onClick: () => laps.add(passed))
+        button("Zero", disabled: start != null || before == 0, onClick: () => {
+          before = 0
+          laps = []
+        })
+      }
+      list(laps.map((lap) => clock(lap)), label: "Laps")
+    }
+    tab("Timer") {
+      heading(clock(left))
+      input(label: "Minutes", bind: minutes)
+      if end == null {
+        button("Begin", kind: "main", onClick: () => {
+          let count = float.parse(minutes.trim()) catch 0.0
+          if count > 0.0 && count <= 600.0 { end = time.now.addSeconds(int(math.round(count * 60.0))) }
+        })
+      } else { button("Stop the timer", onClick: () => end = null) }
+    }
+  }
+}
+
+window Done() {
+  title("The time is over")
+  size(320, 140)
+  heading("The time is over")
+  button("Good", kind: "main", onClick: () => close())
+}

@@ -242,8 +242,8 @@ if (-not $server.HasExited) {
   Json 'two unique ones' '/member' '{"email":"a@b.co","nickName":"b","town":"abc"}' '400[\s\S]*"error":"One of these is already used: `email`, `nickName`"'
   Json 'new tag' '/tag' '{"name":"one"}' '204'
   Json 'used tag' '/tag' '{"name":"one"}' '400[\s\S]*"error":"`name` is already used","fields":\{"name":"This is already used"\}'
-  Json 'caught' '/tag/caught' '{"name":"one"}' '200[\s\S]*public: `name` is already used'
-  Json 'caught, too long' '/tag/caught' '{"name":"longer"}' '200[\s\S]*public: `name` must have at most 5 letters'
+  Json 'caught' '/tag/caught' '{"name":"one"}' '200[\s\S]*duplicate: `name` is already used'
+  Json 'caught, too long' '/tag/caught' '{"name":"longer"}' '200[\s\S]*refused: `name` must have at most 5 letters'
   Json 'zero letter' '/tag' '{"name":"a\u0000"}' '400[\s\S]*`name` has a character that cannot be saved'
   Visit 'a mistake of the program' @("$site/tag/own") '500' 'at most'
   $tags = "$dir\tags.txt"

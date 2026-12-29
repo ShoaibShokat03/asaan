@@ -1,0 +1,65 @@
+// A value that a small window can change.
+class Choice { var value: string }
+
+class Guest {
+  name: string
+  meal: Choice
+  place: Choice
+}
+
+class Party {
+  var guests: [Guest] = []
+  fn add(name: string) { this.guests = [...this.guests, Guest(name, Choice("?"), Choice("?"))] }
+}
+
+window Main() {
+  state party = Party()
+  state chosen: Guest? = null
+
+  title("Guests")
+  size(460, 380)
+  table(["Name", "Meal", "Table"], party.guests, row: (one) => [one.name, one.meal.value, one.place.value], bind: chosen, label: "Guests")
+  row {
+    button("New guest", onClick: () => NewGuest(party).open())
+    button("Meal", disabled: chosen == null, onClick: () => { if chosen != null { Pick("Which meal?", ["Rice", "Fish", "Salad", "Soup"], chosen.meal).open() } })
+    button("Table", disabled: chosen == null, onClick: () => { if chosen != null { Pick("Which table?", ["At the window", "In the middle", "Outside"], chosen.place).open() } })
+  }
+}
+
+// Asks for one of several. Good for each program.
+window Pick(question: string, options: [string], choice: Choice) {
+  state chosen: string? = null
+
+  fn ready() {
+    if chosen == null { return }
+    choice.value = chosen
+    close()
+  }
+
+  title(question)
+  size(300, 320)
+  text("Now: {choice.value}")
+  list(options, bind: chosen, onOpen: (one) => ready(), label: "Choose")
+  row {
+    button("Take it", kind: "main", disabled: chosen == null, onClick: ready)
+    button("Cancel", key: "Ctrl+W", onClick: () => close())
+  }
+}
+
+window NewGuest(party: Party) {
+  state name = ""
+  computed clean = name.trim()
+  computed double = party.guests.any((one) => one.name.lower() == clean.lower())
+
+  title("New guest")
+  size(360, 190)
+  input(label: "Name", bind: name)
+  if double { text("{clean} is in the list already", color: "#b42318") }
+  row {
+    button("Add", kind: "main", disabled: clean == "" || double, onClick: () => {
+      party.add(clean)
+      name = ""
+    })
+    button("Ready", onClick: () => close())
+  }
+}

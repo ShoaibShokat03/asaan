@@ -1,0 +1,67 @@
+app.zone("+05:00") // the clock of Pakistan
+
+class Sale {
+  id: int
+  item: string
+  price: int
+  at: time
+}
+
+table sales of Sale {
+  id: auto
+  item: max 60
+  at: index, now
+}
+
+class Numbers {
+  count: int
+  total: int
+  names: [string]
+  values: [float]
+  newest: [string]
+}
+
+class Part {
+  item: string
+  total: int
+}
+
+server fn getNumbers(): Numbers fails allow public {
+  let start = time.today
+  let parts = try await db.all<Part>(sql"select item, sum(price) as total from sales where at >= {start} group by item order by total desc limit 6")
+  let last = try await db.all<Sale>((sale) => sale.at >= start, sort: "-id", take: 5)
+  return Numbers(
+    count: try await db.count<Sale>((sale) => sale.at >= start),
+    total: parts.sum((part) => part.total),
+    names: parts.map((part) => part.item),
+    values: parts.map((part) => float(part.total)),
+    newest: last.map((sale) => "{sale.at.format("HH:mm:ss")} {sale.item}, Rs {sale.price}"),
+  )
+}
+
+page "/" () allow public {
+  load now = getNumbers()
+  state problem = false
+
+  timer 3000 {
+    let fresh = await getNumbers() catch null
+    problem = fresh == null
+    if fresh != null { now = fresh }
+  }
+
+  heading("Today")
+  if problem { alert("No connection. The numbers are old.", kind: "warning") }
+  row {
+    card("Sales") { heading("{now.count}", level: 2) }
+    card("Money") { heading("Rs {now.total.format()}", level: 2) }
+  }
+  if now.names.length == 0 { text("No sales yet") }
+  else { chart(now.names, now.values, label: "Rupees for each thing") }
+  heading("Just now", level: 2)
+  for line in now.newest { text(line) }
+}
+
+// A cash desk, another website or a phone app sends the sales here.
+api POST "/sales" (item: string min 1 max 60, price: int min 1 max 100000) fails allow public {
+  try await db.insert<Sale>(item: item, price: price)
+}

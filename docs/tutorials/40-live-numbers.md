@@ -7,6 +7,8 @@ Do [A shopping list that changes at once](10-live-screens.md) first. It explains
 ## Step 1: ask again and again
 
 ```js website file numbers.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Sale {
   id: int
   item: string
@@ -56,7 +58,7 @@ api POST "/sales" (item: string min 1 max 60, price: int min 1 max 100000) fails
 
 ```visit
 POST /sales item=Tea&price=95
-200 application/json
+204
 
 GET /
 200 text/html
@@ -71,12 +73,15 @@ Invoke-RestMethod http://localhost:8080/sales -Method Post -Body @{ item = "Tea"
 
 - `load now` gets the first numbers on the server. So the page is right from its first moment, also for Google.
 - `timer 3000` runs every 3000 thousandths of a second in the browser. When the page is closed, it ends by itself.
+- `app.zone("+05:00")` says which clock counts. Without it, a website uses the world time, and "today" would begin at five in the morning in Pakistan.
 - `db.sum` adds up in the database. The 10,000 sales of the day do not travel to your program.
 - The internet can be away for a minute. `catch null` keeps the old numbers, and a line says that they are old. **An old number that looks new is worse than no number.**
 
 ## Step 2: a chart
 
 ```js website file numbers.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Sale {
   id: int
   item: string
@@ -141,13 +146,13 @@ api POST "/sales" (item: string min 1 max 60, price: int min 1 max 100000) fails
 
 ```visit
 POST /sales item=Tea&price=95
-200 application/json
+204
 
 POST /sales item=Bread&price=300
-200 application/json
+204
 
 POST /sales item=Tea&price=95
-200 application/json
+204
 
 GET /
 200 text/html
@@ -162,6 +167,8 @@ Bread
 ## Step 3: what happened just now
 
 ```js website file numbers.an
+app.zone("+05:00") // the clock of Pakistan
+
 class Sale {
   id: int
   item: string
@@ -247,7 +254,7 @@ When each change must be there at once, as in a chat, a [socket](12-chat.md) is 
 | What you see | Why |
 |---|---|
 | the numbers stand still, without a message | `catch null` hides the reason. Say it on the page, as here |
-| the day begins at a strange hour | the server is in another country. `time.today` follows its clock. See [Time](../guide/time.md) |
+| the day begins at a strange hour | `app.zone` is missing, or not the one of your country. See [Which clock?](../guide/time.md#which-clock) |
 
 ## Try it yourself
 
@@ -258,4 +265,4 @@ When each change must be there at once, as in a chat, a [socket](12-chat.md) is 
 
 `load` with a `timer`, `server fn`, sums in the database, `group by`, a chart, and saying when numbers are old.
 
-Next: [all tutorials](README.md).
+Next: [Rooms, and messages for one person](41-rooms.md).

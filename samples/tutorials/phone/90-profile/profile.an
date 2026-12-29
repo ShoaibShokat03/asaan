@@ -1,0 +1,138 @@
+app.server("https://myserver.com")
+app.start(maxBodyMb: 5)
+
+// ---------- The server ----------
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  name: string
+  photo: string = "" // the name of a file
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+  name: max 60
+}
+
+// What the app may know about this person.
+class Profile {
+  email: string
+  name: string
+  hasPhoto: bool
+}
+
+server fn signUp(name: string, email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  if name.trim() == "" || name.length > 60 { fail PublicError("Write your name") }
+  if !clean.contains("@") { fail PublicError("Write your email") }
+  if password.length < 8 { fail PublicError("The password needs 8 letters or more") }
+  if try await db.exists<User>((user) => user.email == clean) { fail PublicError("This email has an account already") }
+  let hash = try await auth.hash(password)
+  let user = try await db.insert<User>(email: clean, passwordHash: hash, name: name.trim())
+  try await auth.signIn(user)
+}
+
+server fn signIn(email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>((user) => user.email == clean)
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user)
+}
+
+server fn signOut() fails allow user { try await auth.signOut() }
+
+server fn myProfile(): Profile allow user {
+  return Profile(user.email, user.name, user.photo != "")
+}
+
+server fn changeName(name: string) fails allow user {
+  if name.trim() == "" || name.length > 60 { fail PublicError("Write your name") }
+  try await db.update<User>(user.id, name: name.trim())
+}
+
+server fn changePhoto(photo: string) fails allow user {
+  let bytes = base64.toBytes(photo) catch err { fail PublicError("This is not a photo") }
+  let picture = await image.from(bytes) catch err { fail PublicError("This is not a photo") }
+  try await file.makeFolder("photos")
+  let name = "photos/{user.id}-{random.text(12)}.jpg"
+  try await picture.crop(300, 300).save(name)
+  try await db.update<User>(user.id, photo: name)
+  if user.photo != "" { await file.remove(user.photo) catch err { log.error(err.message) } }
+}
+
+server fn myPhoto(): string fails allow user {
+  if user.photo == "" { return "" }
+  return (try await file.readBytes(user.photo)).toBase64()
+}
+
+// ---------- The app ----------
+
+// Gets the photo from the server, and puts it into a file on the phone.
+async fn getPhoto(profile: Profile): string? fails {
+  if !profile.hasPhoto { return null }
+  let data = try base64.toBytes(try await myPhoto())
+  let name = "me-{random.text(8)}.jpg"
+  try await file.writeBytes(name, data)
+  return name
+}
+
+screen Main() {
+  load profile = try await myProfile()
+  state photo: string? = try await getPhoto(profile)
+  state busy = false
+
+  async fn change(chosen: string?) fails {
+    if chosen == null { return }
+    let bytes = try await file.readBytes(chosen)
+    busy = true
+    await changePhoto(bytes.toBase64()) catch err {
+      busy = false
+      fail err.message
+    }
+    photo = chosen
+    busy = false
+    toast("Your photo is new")
+  }
+  state name = profile.name
+
+  title("My profile")
+  let now = photo
+  if now == null { icon("user") }
+  else { image(now, label: "My photo", width: 40) }
+  row {
+    button("Take a photo", disabled: busy, onClick: async () => { try await change(await camera()) })
+    button("Choose one", disabled: busy, onClick: async () => { try await change(await choosePhoto()) })
+  }
+  text(profile.email)
+  input(label: "Name", bind: name)
+  button("Save the name", kind: "main", disabled: name.trim() == "", onClick: async () => {
+    try await changeName(name)
+    toast("Saved")
+  })
+  button("Sign out", onClick: async () => {
+    try await signOut()
+    Main().open()
+    close()
+  })
+}
+
+screen Login() {
+  state fresh = false
+  state name = ""
+  state email = ""
+  state password = ""
+
+  title(if fresh { "New account" } else { "Sign in" })
+  if fresh { input(label: "Name", bind: name) }
+  input(label: "Email", type: "email", bind: email)
+  input(label: "Password", type: "password", bind: password)
+  button(if fresh { "Make my account" } else { "Come in" }, kind: "main", onClick: async () => {
+    if fresh { try await signUp(name, email, password) } else { try await signIn(email, password) }
+    close()
+  })
+  button(if fresh { "I have an account" } else { "I am new" }, onClick: () => fresh = !fresh)
+}

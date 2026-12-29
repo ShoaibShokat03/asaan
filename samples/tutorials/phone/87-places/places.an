@@ -1,0 +1,78 @@
+class Spot {
+  id: int
+  name: string
+  latitude: float
+  longitude: float
+  within: int
+  at: time
+}
+
+table spots of Spot on phone {
+  id: auto
+  name: max 80
+  at: now
+}
+
+// The cosine of an angle in degrees. Right to four digits, up to 90 degrees.
+fn cosine(degrees: float): float {
+  let x = degrees * 3.14159265 / 180.0
+  let y = x * x
+  return 1.0 - y / 2.0 + y * y / 24.0 - y * y * y / 720.0 + y * y * y * y / 40320.0
+}
+
+// Meters between two places. Good for short ways: up to some hundred kilometers.
+fn meters(latitude: float, longitude: float, spot: Spot): int {
+  let up = (spot.latitude - latitude) * 111320.0
+  let side = (spot.longitude - longitude) * 111320.0 * cosine(latitude)
+  return int(math.round(math.sqrt(up * up + side * side)))
+}
+
+test "meters" {
+  let lahore = Spot(1, "Lahore", 31.5497, 74.3436, 10, time.now)
+  expect(meters(31.5497, 74.3436, lahore) == 0)
+  expect(math.abs(meters(31.4180, 73.0790, lahore) - 121000) < 1500) // Faisalabad
+}
+
+fn far(way: int): string {
+  return if way < 1000 { "{way} m" } else { "{math.round(float(way) / 1000.0, 1)} km" }
+}
+
+screen Main() {
+  state spots = try await db.all<Spot>(sort: "-id")
+  state name = ""
+  state problem = ""
+  state here: Spot? = null
+
+  title("Where I was")
+  input(label: "Name of this place", placeholder: "The good bakery", bind: name)
+  button("Save where I am", kind: "main", icon: "pin", disabled: name.trim() == "", onClick: async () => {
+    problem = ""
+    let place = await phone.place()
+    if place == null {
+      problem = "I cannot find you. Is the location of the phone on? Outside it works better"
+      return
+    }
+    let spot = try await db.insert<Spot>(name: name.trim(), latitude: place.latitude, longitude: place.longitude, within: place.within)
+    here = spot
+    name = ""
+    spots = try await db.all<Spot>(sort: "-id")
+  })
+  if problem != "" { alert(problem, kind: "warning") }
+  for spot in spots {
+    let way = if here == null { "" } else { "{far(meters(here.latitude, here.longitude, spot))} from here, " }
+    item(spot.name, text: "{way}{spot.at.format("d MMMM")}", icon: "pin", onClick: () => Show(spot).open())
+  }
+}
+
+screen Show(spot: Spot) {
+  computed address = "https://www.openstreetmap.org/?mlat={spot.latitude}&mlon={spot.longitude}#map=17/{spot.latitude}/{spot.longitude}"
+
+  title(spot.name)
+  text("Saved on {spot.at.format("d MMMM yyyy, HH:mm")}")
+  qr(address, label: "Open the map")
+  button("Send it to a friend", kind: "main", icon: "share", onClick: () => share("{spot.name}: {address}"))
+  button("Copy", onClick: () => {
+    copy(address)
+    toast("Copied")
+  })
+}

@@ -1,0 +1,28 @@
+// The website and the Windows app both use this file.
+
+export class Product {
+  id: int
+  name: string
+  price: decimal
+  count: int
+}
+
+// What the app sends for a new product.
+export class NewProduct {
+  name: string
+  price: decimal
+  count: int
+}
+
+// What is wrong, or null.
+export fn problem(product: NewProduct): string? {
+  if product.name.trim().length < 2 { return "Please write a name" }
+  if product.price <= 0 { return "The price must be more than 0" }
+  if product.count < 0 { return "There cannot be less than nothing" }
+  return null
+}
+
+test "problem" {
+  expect(problem(NewProduct("Tea", 95, 3)) == null)
+  expect(problem(NewProduct("Tea", 0, 3)) == "The price must be more than 0")
+}

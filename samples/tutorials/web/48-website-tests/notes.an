@@ -1,0 +1,113 @@
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+
+table notes of Note {
+  id: auto
+  userId: owner
+  text: max 200
+}
+
+page "/login" () allow public {
+  heading("Sign in")
+  form(to: "/login") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    button("Sign in")
+  }
+}
+
+api POST "/login" (email: string, password: string) fails allow public {
+  let clean = email.trim().lower()
+  let user = try await db.one<User>((user) => user.email == clean)
+  let right = try await auth.check(password, user?.passwordHash, login: clean)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  try await auth.signIn(user, goTo: "/")
+}
+
+page "/" () allow user {
+  heading("My notes")
+  for note in try await db.all<Note>((note) => note.userId == user.id) { link(note.text, to: "/note/{note.id}") }
+  form(to: "/note") {
+    input(label: "New note", name: "text")
+    button("Save")
+  }
+}
+
+page "/note/{id}" (id: int) allow user {
+  let note = try await db.one<Note>((note) => note.id == id && note.userId == user.id)
+  if note == null {
+    status(404)
+    fail PublicError("There is no such note")
+  }
+  heading(note.text)
+}
+
+api POST "/note" (text: string min 1 max 200) fails allow user {
+  try await db.insert<Note>(userId: user.id, text: text)
+  goTo("/")
+}
+
+// ---------- Tests ----------
+
+test "a stranger comes to the login" {
+  expect((try await visit("/")).path == "/login")
+}
+
+test "the login page has its fields" {
+  let page = try await visit("/login")
+  expect(page.status == 200)
+  expect(page.text.contains("Password"))
+}
+
+async fn person(email: string): User fails {
+  let hash = try await auth.hash("seven green cups")
+  return try await db.insert<User>(email: email, passwordHash: hash)
+}
+
+test "a note is saved" {
+  let sara = try await person("sara@example.com")
+  let page = try await visit("/note", send: { "text": "Buy milk" }, user: sara)
+  expect(page.path == "/")
+  expect(page.text.contains("Buy milk"))
+}
+
+test "an empty note is refused" {
+  let omar = try await person("omar@example.com")
+  expect((try await visit("/note", send: { "text": "" }, user: omar)).status == 400)
+  expect(try await db.count<Note>((note) => note.userId == omar.id) == 0)
+}
+
+test "code in a note stays text" {
+  let ali = try await person("ali@example.com")
+  let page = try await visit("/note", send: { "text": "<b>hello</b>" }, user: ali)
+  expect(page.html.contains("&lt;b&gt;hello"))
+}
+
+test "nobody can read the note of somebody else" {
+  let zoya = try await person("zoya@example.com")
+  let bilal = try await person("bilal@example.com")
+  let note = try await db.insert<Note>(userId: zoya.id, text: "A secret")
+  expect((try await visit("/note/{note.id}", user: zoya)).status == 200)
+  expect((try await visit("/note/{note.id}", user: bilal)).status == 404)
+}
+
+test "a wrong password" {
+  let hina = try await person("hina@example.com")
+  let page = try await visit("/login", send: { "email": "hina@example.com", "password": "wrong" })
+  expect(page.status == 400)
+  expect((try await visit("/login", send: { "email": hina.email.upper(), "password": "seven green cups" })).path == "/")
+}

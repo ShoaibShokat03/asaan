@@ -1,0 +1,65 @@
+class Word {
+  id: int
+  english: string
+  note: string
+}
+
+table words of Word on phone {
+  id: auto
+  english: max 60
+  note: max 200
+}
+
+// Makes 5000 rows, so that we have something to try.
+async fn fill() fails {
+  if try await db.count<Word>() > 0 { return }
+  try await db.transaction {
+    for i in 1..5000 { try await db.insert<Word>(english: "{random.pick(["apple", "bread", "city", "door", "earth", "friend", "green"]) ?? "word"} {i}", note: "Word number {i}") }
+  }
+}
+
+async fn allWords(): [Word] fails {
+  try await fill()
+  return try await db.all<Word>(sort: "-id")
+}
+
+const piece = 50
+
+// The next 50 words after this one. null: from the beginning.
+async fn some(word: string, last: int?): [Word] fails {
+  return try await db.all<Word>(search: word.trim(), in: ["english", "note"], sort: "-id", after: last, take: piece)
+}
+
+async fn firstWords(): [Word] fails {
+  try await fill()
+  return try await some("", null)
+}
+
+screen Main() {
+  load first = firstWords()
+  state words = first
+  state more = first.length == piece
+  state search = ""
+
+  async fn look() fails {
+    words = try await some(search, null)
+    more = words.length == piece
+  }
+  async fn next() fails {
+    let new = try await some(search, words.get(words.length - 1)?.id)
+    more = new.length == piece
+    words = [...words, ...new]
+  }
+  state asked = "" // what the list shows now
+  timer 300 {
+    if asked == search { return }
+    asked = search
+    try await look()
+  }
+
+  title("Words")
+  input(label: "Search", type: "search", bind: search)
+  if words.length == 0 { text("Nothing found") }
+  list(words, row: (one) => one.english, text: (one) => one.note, label: "Words", onOpen: (one) => toast(one.note))
+  if more { button("Show more", onClick: next) }
+}

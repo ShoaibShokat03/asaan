@@ -1,0 +1,92 @@
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  secret codeSecret: string? = null
+  codeOn: bool = false
+}
+
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+page "/login" () allow public {
+  heading("Sign in")
+  form(to: "/login") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password", name: "password", type: "password", required: true)
+    input(label: "Code from your phone, if you have one", name: "code")
+    button("Sign in")
+  }
+  heading("New here?", level: 2)
+  form(to: "/signup") {
+    input(label: "Email", name: "email", type: "email", required: true)
+    input(label: "Password, at least 8 letters", name: "password", type: "password", required: true)
+    button("Make an account", kind: "plain")
+  }
+}
+
+api POST "/signup" (email: string email, password: string min 8) fails allow public limit 10 per hour {
+  let hash = try await auth.hash(password)
+  let user = try await db.insert<User>(email: email.lower(), passwordHash: hash)
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/login" (email: string, password: string, code: string = "") fails allow public {
+  let address = email.lower()
+  let user = try await db.one<User>((user) => user.email == address)
+  let right = try await auth.check(password, user?.passwordHash, login: address)
+  if !right || user == null { fail PublicError("Wrong email or password") }
+  if user.codeOn {
+    let good = try await auth.checkCode(code, user.codeSecret, login: address)
+    if !good { fail PublicError("Type the code from your phone", field: "code") }
+  }
+  try await auth.signIn(user, goTo: "/")
+}
+
+api POST "/logout" () fails allow public {
+  try await auth.signOut()
+  goTo("/login")
+}
+
+page "/" () allow user {
+  heading("Hello {user.email}")
+  if user.codeOn { badge("Two steps are on", kind: "good") } else {
+    text("A password can be stolen. Add your phone as a second step.")
+    form(to: "/two-step/start") { button("Add my phone") }
+  }
+  form(to: "/logout") { button("Sign out", kind: "plain") }
+}
+
+page "/two-step" () allow user {
+  if user.codeOn { goTo("/") }
+  heading("Add your phone")
+  text("Scan this picture with an app such as Google Authenticator. Then type the six digits that it shows.")
+  raw(auth.codeImage(user.codeSecret, name: user.email))
+  form(to: "/two-step/on") {
+    input(label: "The six digits", name: "code", required: true)
+    button("Turn it on")
+  }
+}
+
+group "/two-step" allow user {
+  api POST "/start" () fails {
+    if user.codeOn { fail PublicError("Two steps are on already") }
+    let secret = auth.newCode()
+    try await db.update<User>(user.id, codeSecret: secret)
+    try await auth.signIn(user, goTo: "/two-step") // a new secret ends all logins, so sign in again
+  }
+  api POST "/on" (code: string) fails {
+    let good = try await auth.checkCode(code, user.codeSecret, login: user.email)
+    if !good { fail PublicError("This code is wrong. Wait for the next one", field: "code") }
+    try await db.update<User>(user.id, codeOn: true)
+    goTo("/", flash: "Two steps are on")
+  }
+  api POST "/off" (password: string) fails {
+    let right = try await auth.check(password, user.passwordHash, login: user.email)
+    if !right { fail PublicError("Wrong password") }
+    try await db.update<User>(user.id, codeOn: false)
+    goTo("/", flash: "Two steps are off")
+  }
+}

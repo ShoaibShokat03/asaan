@@ -93,6 +93,16 @@ static BOOL CALLBACK look_at(HWND h, LPARAM data) {
   w->found = h;
   return h == window; // another one with the same title is better: a message has the title of its window
 }
+// A mouse wakes the window that it clicks. BM_CLICK does not, and it is lost when no window of the app is awake.
+static void wake_window(void) {
+  DWORD thread = GetWindowThreadProcessId(window, NULL), own = GetCurrentThreadId();
+  GUITHREADINFO info = {.cbSize = sizeof info};
+  if (GetGUIThreadInfo(thread, &info) && info.hwndActive == window) return;
+  AttachThreadInput(own, thread, TRUE);
+  SetActiveWindow(window);
+  AttachThreadInput(own, thread, FALSE);
+}
+
 static HWND find_window(const char *title) {
   Wanted w = {title ? wide(title) : NULL, NULL};
   EnumDesktopWindows(desk, look_at, (LPARAM)&w);
@@ -347,7 +357,7 @@ static bool step(const char *word, char *rest) {
       GUITHREADINFO info = {.cbSize = sizeof info};
       ok = GetGUIThreadInfo(GetWindowThreadProcessId(window, NULL), &info) && info.hwndFocus == p->h;
     }
-    if (!strcmp(word, "click") || !strcmp(word, "check")) { if ((ok = IsWindowEnabled(p->h))) PostMessageW(p->h, BM_CLICK, 0, 0); }
+    if (!strcmp(word, "click") || !strcmp(word, "check")) { if ((ok = IsWindowEnabled(p->h))) wake_window(), PostMessageW(p->h, BM_CLICK, 0, 0); }
     if (!strcmp(word, "type") && GetWindowLongPtrW(p->h, GWL_STYLE) & ES_MULTILINE && !_wcsicmp(p->class, L"Edit")) SendMessageW(p->h, EM_SETSEL, 0, -1), SendMessageW(p->h, EM_REPLACESEL, TRUE, (LPARAM)wide(value)), ok = true; // it does not tell about WM_SETTEXT
     else if (!strcmp(word, "type")) SendMessageW(p->h, WM_SETTEXT, 0, (LPARAM)wide(value)), ok = true;
     if (!strcmp(word, "enter")) PostMessageW(p->h, WM_KEYDOWN, VK_RETURN, 0x1C0001), ok = true;

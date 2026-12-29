@@ -1,0 +1,76 @@
+class Work {
+  var minutes: int = 25
+  var rest: int = 5
+  var done: int = 0
+  var next: time? = null // when the next break begins. null: nothing runs
+}
+
+fn left(end: time, now: time): string {
+  let seconds = math.max(now.secondsUntil(end), 0)
+  return "{"{div(seconds, 60)}".padStart(2, "0")}:{"{seconds % 60}".padStart(2, "0")}"
+}
+
+test "left" {
+  let now = time.of(2026, 3, 9, 10, 0)
+  expect(left(now.addSeconds(65), now) == "01:05")
+  expect(left(now, now.addSeconds(5)) == "00:00")
+}
+
+fn tips(): [string] {
+  return ["Look out of the window", "Drink a glass of water", "Walk to the door and back", "Turn your shoulders", "Close your eyes for a moment"]
+}
+
+window Main() {
+  state work = Work()
+  state now = time.now
+  state minutes = "25"
+  state rest = "5"
+
+  timer 500 {
+    now = time.now
+    let next = work.next
+    if next == null || now < next { return }
+    work.next = null
+    work.done += 1
+    Break(work).open()
+  }
+
+  title("Breaks")
+  size(340, 300)
+  let next = work.next
+  if next == null {
+    heading("Ready?")
+    input(label: "Minutes of work", bind: minutes)
+    input(label: "Minutes of rest", bind: rest)
+    button("Begin to work", kind: "main", onClick: () => {
+      work.minutes = math.max(int.parse(minutes.trim()) catch 25, 1)
+      work.rest = math.max(int.parse(rest.trim()) catch 5, 1)
+      work.next = time.now.addMinutes(work.minutes)
+    })
+  } else {
+    heading(left(next, now))
+    text("until the next break")
+    button("Stop", onClick: () => work.next = null)
+  }
+  text("{work.done} rounds today")
+}
+
+window Break(work: Work) {
+  state end = time.now.addMinutes(work.rest)
+  state now = time.now
+  state tip = random.pick(tips()) ?? ""
+  computed over = now >= end
+
+  timer 500 { now = time.now }
+
+  title("Time for a break")
+  size(420, 220)
+  column(background: if over { "#1d4ed8" } else { "#0b5d4e" }, padding: 6) {
+    heading(if over { "Back to work" } else { left(end, now) })
+    text(tip)
+  }
+  button(if over { "Go on with the work" } else { "Go on now" }, kind: "main", onClick: () => {
+    work.next = time.now.addMinutes(work.minutes)
+    close()
+  })
+}

@@ -31,6 +31,20 @@ Each folder has the text of one tutorial (`README.md`) and its finished code. Op
 | [web/33-search-and-filters](web/33-search-and-filters/README.md) | Search, filters and pages of a list | `books.an` |
 | [web/34-picture-album](web/34-picture-album/README.md) | An album: pictures from visitors | `album.an` |
 | [web/35-complete-accounts](web/35-complete-accounts/README.md) | Accounts that are complete | `account.an`, `.env` |
+| [web/36-staff-side](web/36-staff-side/README.md) | A staff side: who may do what | `.env`, `staff.an` |
+| [web/37-two-step-login](web/37-two-step-login/README.md) | Two steps to sign in | `safe.an` |
+| [web/38-shop-with-cart](web/38-shop-with-cart/README.md) | A shop with a cart | `shop.an` |
+| [web/39-orders-with-items](web/39-orders-with-items/README.md) | Orders with their items | `orders.an` |
+| [web/40-live-numbers](web/40-live-numbers/README.md) | Numbers that move by themselves | `numbers.an` |
+| [web/41-rooms](web/41-rooms/README.md) | Rooms, and messages for only one person | `rooms.an` |
+| [web/42-live-quiz](web/42-live-quiz/README.md) | A live quiz for a whole room | `.env`, `quiz.an` |
+| [web/43-bill-by-email](web/43-bill-by-email/README.md) | A bill as PDF, and an email | `bills.an` |
+| [web/44-two-languages](web/44-two-languages/README.md) | A website in two languages | `tea.an` |
+| [web/45-appointments](web/45-appointments/README.md) | Appointments | `visits.an`, `.env` |
+| [web/46-fast-pages](web/46-fast-pages/README.md) | Fast pages | `articles.an` |
+| [web/47-without-internet](web/47-without-internet/README.md) | A website that opens without internet | `firstaid.an` |
+| [web/48-website-tests](web/48-website-tests/README.md) | Tests for a website | `notes.an` |
+| [web/49-runs-for-years](web/49-runs-for-years/README.md) | A website that runs for years | `guests.an` |
 
 ## Windows apps
 
@@ -43,6 +57,29 @@ Each folder has the text of one tutorial (`README.md`) and its finished code. Op
 | [windows/52-unit-changer](windows/52-unit-changer/README.md) | Change units: meters, miles, pounds | `units.an` |
 | [windows/53-tip-and-bill](windows/53-tip-and-bill/README.md) | Tip and bill: who pays what? | `bill.an` |
 | [windows/54-to-do-list](windows/54-to-do-list/README.md) | A to-do list that stays | `todo.an` |
+| [windows/55-address-book](windows/55-address-book/README.md) | An address book with a second window | `contacts.an` |
+| [windows/56-cash-book](windows/56-cash-book/README.md) | A cash book, month by month | `cashbook.an` |
+| [windows/57-stock](windows/57-stock/README.md) | The stock of a shop | `stock.an` |
+| [windows/58-students-and-marks](windows/58-students-and-marks/README.md) | Students and marks | `marks.an` |
+| [windows/59-text-editor](windows/59-text-editor/README.md) | A text editor | `editor.an` |
+| [windows/60-csv-viewer](windows/60-csv-viewer/README.md) | A viewer for CSV files | `viewer.an` |
+| [windows/61-rename-files](windows/61-rename-files/README.md) | Rename many files at once | `rename.an` |
+| [windows/62-pictures](windows/62-pictures/README.md) | Look at the pictures of a folder | `pictures.an` |
+| [windows/63-notes-as-files](windows/63-notes-as-files/README.md) | Notes, each in its own file | `notebook.an` |
+| [windows/64-menus-and-shortcuts](windows/64-menus-and-shortcuts/README.md) | Menus, shortcuts and undo | `tools.an` |
+| [windows/65-windows-that-answer](windows/65-windows-that-answer/README.md) | Windows that give a value back | `guests.an` |
+| [windows/66-colors-and-dark](windows/66-colors-and-dark/README.md) | Colors and the dark look | `bills.an` |
+| [windows/67-large-form](windows/67-large-form/README.md) | A large form | `customer.an` |
+| [windows/68-stopwatch](windows/68-stopwatch/README.md) | A stopwatch and a timer | `stopwatch.an` |
+| [windows/69-alarm-clock](windows/69-alarm-clock/README.md) | A clock with alarms | `clock.an` |
+| [windows/70-break-reminder](windows/70-break-reminder/README.md) | Time for a break | `breaks.an` |
+| [windows/71-weather-window](windows/71-weather-window/README.md) | The weather in a window | `weather.an` |
+| [windows/72-office-chat](windows/72-office-chat/README.md) | A chat for the office | `server.an`, `.env`, `chat.an` |
+| [windows/73-shared-rules](windows/73-shared-rules/README.md) | One set of rules for app and website | `rules.an`, `site.an`, `.env`, `desk.an` |
+| [windows/74-new-version](windows/74-new-version/README.md) | There is a new version | `notebook.an` |
+| [windows/75-bills-as-pdf](windows/75-bills-as-pdf/README.md) | Bills as PDF | `bills.an` |
+| [windows/76-heavy-work](windows/76-heavy-work/README.md) | Heavy work | `primes.an` |
+| [windows/77-shop-desk](windows/77-shop-desk/README.md) | A whole shop desk | `shop.an` |
 
 ## Phone apps
 
@@ -66,3 +103,15 @@ Each folder has the text of one tutorial (`README.md`) and its finished code. Op
 | [phone/80-quiz](phone/80-quiz/README.md) | A quiz | `quiz.an` |
 | [phone/81-habit-counter](phone/81-habit-counter/README.md) | Beads, and days in a row | `beads.an` |
 | [phone/82-shopping-list](phone/82-shopping-list/README.md) | A shopping list with swiping | `shopping.an` |
+| [phone/83-workout-timer](phone/83-workout-timer/README.md) | A workout timer | `workout.an` |
+| [phone/84-voice-notes](phone/84-voice-notes/README.md) | Voice notes | `voice.an` |
+| [phone/85-qr-maker](phone/85-qr-maker/README.md) | A QR maker | `qr.an` |
+| [phone/86-locked-notes](phone/86-locked-notes/README.md) | Notes behind a lock | `private.an` |
+| [phone/87-places](phone/87-places/README.md) | Where I was | `places.an` |
+| [phone/88-many-places](phone/88-many-places/README.md) | An app with many places | `day.an` |
+| [phone/89-english-and-urdu](phone/89-english-and-urdu/README.md) | An app in English and Urdu | `teaapp.an` |
+| [phone/90-profile](phone/90-profile/README.md) | Your profile, with a photo | `profile.an` |
+| [phone/91-follow-an-order](phone/91-follow-an-order/README.md) | Order food, and follow it | `food.an`, `.env` |
+| [phone/92-thousands-of-rows](phone/92-thousands-of-rows/README.md) | Thousands of rows, and still fast | `words.an` |
+| [phone/93-no-internet](phone/93-no-internet/README.md) | No internet: save now, send later | `reports.an` |
+| [phone/94-tests-and-messages](phone/94-tests-and-messages/README.md) | Tests, mistakes, and messages from your users | `worktime.an`, `.env` |

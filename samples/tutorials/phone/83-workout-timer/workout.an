@@ -1,0 +1,65 @@
+class Part {
+  name: string
+  seconds: int
+}
+
+fn plan(): [Part] {
+  return [Part("Jump", 30), Part("Rest", 10), Part("Push-ups", 30), Part("Rest", 10), Part("Plank", 30)]
+}
+
+// How many seconds are left until `end`. A second that has begun still counts.
+fn secondsLeft(end: time, now: time): int {
+  return if now >= end { 0 } else { now.secondsUntil(end) + 1 }
+}
+
+screen Main() {
+  state parts = plan()
+  state now = 0
+  state left = plan()[0].seconds
+  state runs = false
+  state end = time.now
+  computed over = now >= parts.length
+
+  fn start() {
+    runs = true
+    end = time.now.addSeconds(left)
+  }
+  fn go(to: int) {
+    now = to
+    if now < parts.length {
+      left = parts[now].seconds
+      end = time.now.addSeconds(left)
+    } else { runs = false }
+  }
+
+  timer 200 {
+    if !runs || over { return }
+    let before = left
+    left = secondsLeft(end, time.now)
+    if left < before && left > 0 && left <= 3 { phone.buzz() }
+    if left > 0 { return }
+    phone.buzz()
+    go(now + 1)
+    if over { celebrate() }
+  }
+
+  title("Workout")
+  if over {
+    done("Well done!")
+    button("Once more", kind: "main", onClick: () => {
+      now = 0
+      left = parts[0].seconds
+    })
+  } else {
+    heading(parts[now].name)
+    counter(left, label: "Seconds")
+    progress(float(now), max: float(parts.length), label: "Part {now + 1} of {parts.length}")
+    if now + 1 < parts.length { text("Next: {parts[now + 1].name}") }
+    if runs { button("Stop", onClick: () => runs = false) }
+    else { button("Start", kind: "main", onClick: start) }
+    row {
+      button("Back", disabled: now == 0, onClick: () => go(now - 1))
+      button("Skip", onClick: () => go(now + 1))
+    }
+  }
+}
