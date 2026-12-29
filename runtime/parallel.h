@@ -11,6 +11,10 @@
 #include "task.h"
 #include "pack.h"
 #include "shared.h"
+#ifdef __ANDROID__
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 
@@ -284,6 +288,14 @@ static bool an_parallel_live(void *data) {
 static bool an_parallel_serve(const an_parallel_fn *list, int count) {
   static an_parallel_life life;
   const char *how = getenv("ASAAN_PARALLEL");
+#ifdef __ANDROID__
+  if (!how) { // the phone can stop an app at any time, so files of the last time may still be there
+    mkdir(AN_REGIONS, 0700);
+    DIR *all = opendir(AN_REGIONS);
+    for (struct dirent *one; all && (one = readdir(all));) if (!strncmp(one->d_name, "asaan-", 6)) unlinkat(dirfd(all), one->d_name, 0);
+    if (all) closedir(all);
+  }
+#endif
   if (!how) return false;
   bool ok = sscanf(how, "%d,%d,%d,%23[0-9a-f],%64s", &life.port, &life.bell, &life.number, an_region_key, life.key) == 5;
   life.list = list, life.count = count;

@@ -79,10 +79,16 @@ static bool an_region_open(an_region *r, int64_t id, size_t size, bool writes) {
 
 static bool an_region_use(char *from, size_t size) { return VirtualAlloc(from, size, MEM_COMMIT, PAGE_READWRITE) != NULL; }
 #else
+#ifdef __ANDROID__ // an app has no /dev/shm, so these files are in its own folder. See an_app_main_first
+#define AN_REGIONS ".cores"
+#else
+#define AN_REGIONS "/dev/shm"
+#endif
+
 static int an_region_file(const char *name, int how) {
 #ifdef __linux__
   char path[80];
-  snprintf(path, sizeof path, "/dev/shm/%s", name);
+  snprintf(path, sizeof path, AN_REGIONS "/%s", name);
   return open(path, how | O_CLOEXEC | O_NOFOLLOW, 0600);
 #else
   char path[80];
@@ -96,7 +102,7 @@ static void an_region_close(an_region *r) {
   if (*r->name) {
     char path[80];
 #ifdef __linux__
-    snprintf(path, sizeof path, "/dev/shm/%s", r->name);
+    snprintf(path, sizeof path, AN_REGIONS "/%s", r->name);
     unlink(path);
 #else
     snprintf(path, sizeof path, "/%.29s", r->name + 6);

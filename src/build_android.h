@@ -2,7 +2,7 @@
 // The program becomes libapp.so, made by clang of the NDK. The Java part is the same for all apps, so it is kept after the first time.
 // `asaan install android` gets the tools: ndk, jdk, bt (build tools), pf (platforms) and sqlite. With the setting ASAAN_ANDROID they can be in another folder.
 
-extern const char android_runtime_text[], android_library_text[], android_values_text[], android_task_text[], android_std_text[], android_library_std_text[], android_style_text[], android_window_text[], android_data_text[], android_java_text[], android_more_text[], android_server_text[], android_phone_text[], android_calls_text[];
+extern const char android_runtime_text[], android_parallel_text[], android_library_text[], android_values_text[], android_task_text[], android_std_text[], android_library_std_text[], android_style_text[], android_window_text[], android_data_text[], android_java_text[], android_more_text[], android_server_text[], android_phone_text[], android_calls_text[];
 
 typedef struct { const char *clang, *java, *javac, *jar, *keytool, *aapt, *align, *signer, *d8, *platform, *stubs, *sqlite; } AndroidTools;
 
@@ -50,7 +50,7 @@ static void check_android(const char *code) {
   for (size_t i = 0; i < sizeof missing / sizeof *missing; i++)
     if (strstr(code, missing[i].call)) stop(missing[i].name, text_format(" does not work on a real phone yet. It works with: " LANG " run. For now a real phone has: text, heading, button, input, textarea, checkbox, switch, select, list, item, card, icon, image, tabs, divider, row, column, timer and more screens"));
   if (uses_calls && !last_program->app_server) stop("This app calls a `server fn`, so it must know the address of your server. Write it at the top of your file, like: app.server(\"https://myshop.com\")", "");
-  if ((uses_web && !last_program->uses_db) || uses_http || uses_sock || uses_ask || uses_args || uses_cache || uses_email || uses_pdf || uses_run || uses_parallel || uses_c || uses_login)
+  if ((uses_web && !last_program->uses_db) || uses_http || uses_sock || uses_ask || uses_args || uses_cache || uses_email || uses_pdf || uses_run || uses_c || uses_login)
     stop("This app uses something that does not work on a real phone yet, such as the internet or other programs", "");
 }
 
@@ -180,7 +180,9 @@ static void make_bundle(const AndroidTools *t, const char *folder, const char *o
   bundle_move(folder, "lib", "base/lib");
   if (last_program->picture_count) bundle_move(folder, "assets", "base/assets");
   // BundleConfig: written for bundletool 1.18.3; the program stays unpacked in the app, at steps of 16 KB
-  static const unsigned char config[] = {0x0A, 8, 0x12, 6, '1', '.', '1', '8', '.', '3', 0x12, 6, 0x12, 4, 0x08, 1, 0x10, 2};
+  // The program for the other cores must be a real file on the phone, so then the 1 before 0x10 is 0: do not leave them inside the app
+  unsigned char config[] = {0x0A, 8, 0x12, 6, '1', '.', '1', '8', '.', '3', 0x12, 6, 0x12, 4, 0x08, 1, 0x10, 2};
+  if (uses_parallel) config[15] = 0;
   // NativeLibraries: the folder lib/arm64-v8a is for phones with a 64-bit ARM processor
   static const unsigned char native[] = {0x0A, 21, 0x0A, 13, 'l', 'i', 'b', '/', 'a', 'r', 'm', '6', '4', '-', 'v', '8', 'a', 0x12, 4, 0x0A, 2, 0x08, 3};
   bundle_write(text_format("%s/BundleConfig.pb", folder), config, sizeof config);
@@ -210,17 +212,23 @@ static void build_android(const char *code, const char *output, bool for_store) 
   const char *folder = plain_name(new_temp_folder()), *name = output;
   for (const char *c = output; *c; c++) if (*c == '/' || *c == '\\' || *c == ':') name = c + 1;
   const char *title = text_copy(name, strlen(name) - 4), *package = last_program->app_id ? last_program->app_id : android_package(title);
-  const char *parts[] = {uses_task ? "" : "#define AN_NO_OWNERS\n", android_runtime_text, android_library_text, android_values_text, android_task_text, android_std_text, android_library_std_text, android_style_text, android_data_text, android_window_text, android_calls_text,
+  const char *parts[] = {uses_task ? "" : "#define AN_NO_OWNERS\n", android_runtime_text, android_library_text, android_values_text, android_task_text, android_std_text, android_library_std_text, android_parallel_text, android_style_text, android_data_text, android_window_text, android_calls_text,
                          "\n#define main an_app_main\n", code};
   int count = 0;
   for (int i = 0; i < (int)(sizeof parts / sizeof *parts); i++) {
-    if ((parts[i] == android_library_text && !uses_library) || (parts[i] == android_std_text && !uses_std) || (parts[i] == android_library_std_text && !(uses_library && uses_std)) || (parts[i] == android_data_text && !last_program->uses_db) || (parts[i] == android_calls_text && !uses_calls)) continue;
+    if ((parts[i] == android_library_text && !uses_library) || (parts[i] == android_std_text && !uses_std) || (parts[i] == android_library_std_text && !(uses_library && uses_std)) || (parts[i] == android_data_text && !last_program->uses_db) || (parts[i] == android_calls_text && !uses_calls) || (parts[i] == android_parallel_text && !uses_parallel)) continue;
     parts[count++] = parts[i];
   }
   if (!write_texts(text_format("%s/program.c", folder), parts, count)) stop("Cannot write into the folder ", folder);
   make_folder(text_format("%s/lib", folder)), make_folder(text_format("%s/lib/arm64-v8a", folder));
   ANDROID("making the program", t->clang, "--target=aarch64-linux-android26", "-std=gnu11", "-O2", "-w", "-fsigned-char", "-fbracket-depth=100000", "-fPIC", "-shared", "-s",
           "-Wl,-z,max-page-size=16384", "-Wl,--no-undefined", "-o", "lib/arm64-v8a/libapp.so", "program.c", "-llog", "-lm", "-ldl", last_program->uses_db ? android_sqlite(t, folder) : NULL);
+  if (uses_parallel) { // the other cores: a program that only opens the app's own code, and does the work it is given
+    static const char *copy = "#include <dlfcn.h>\n#include <string.h>\n#include <unistd.h>\nint main(void) {\n  char path[4096];\n  ssize_t n = readlink(\"/proc/self/exe\", path, 4000);\n  char *end;\n  if (n <= 0) return 127;\n"
+      "  path[n] = 0;\n  if (!(end = strrchr(path, '/'))) return 127;\n  strcpy(end, \"/libapp.so\");\n  void *app = dlopen(path, RTLD_NOW);\n  int (*work)(void) = app ? (int (*)(void))dlsym(app, \"an_app_main\") : 0;\n  return work ? work() : 127;\n}\n";
+    if (!write_texts(text_format("%s/copy.c", folder), &copy, 1)) stop("Cannot write into the folder ", folder);
+    ANDROID("making the program for the other cores", t->clang, "--target=aarch64-linux-android26", "-std=gnu11", "-O2", "-w", "-fPIE", "-pie", "-s", "-Wl,-z,max-page-size=16384", "-o", "lib/arm64-v8a/libcopy.so", "copy.c", "-ldl");
+  }
   android_java(t, folder);
   // USE_EXACT_ALARM: reminders come at the minute, and nobody is asked. The Play Store allows it only for alarm clocks and calendars. There the person
   // can allow exact times in the settings of the phone, and until then a reminder can come some minutes later.
@@ -231,7 +239,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
     strstr(code, "an_device_unlock(") ? "<uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n" : "",
     strstr(code, "an_device_place(") ? "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>\n<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>\n<uses-feature android:name=\"android.hardware.location\" android:required=\"false\"/>\n<uses-feature android:name=\"android.hardware.location.gps\" android:required=\"false\"/>\n" : "",
     uses_steps ? "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\"/>\n" : "");
-  const char *may = text_format("%s%s%s%s%s", hardware, strstr(code, "an_record(") ? "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\"/>\n" : "", uses_calls ? "<uses-permission android:name=\"android.permission.INTERNET\"/>\n" : "", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
+  const char *may = text_format("%s%s%s%s%s", hardware, strstr(code, "an_record(") ? "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\"/>\n" : "", uses_calls || uses_parallel ? "<uses-permission android:name=\"android.permission.INTERNET\"/>\n" : "", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
     reminds && for_store ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/>\n" : reminds ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\"/>\n<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\"/>\n" : "");
   // Starts again after the phone was off, after an update of the app, and when its owner allows exact times.
   const char *later = reminds ? "<receiver android:name=\"asaan.app.Main$Later\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/>"
@@ -239,10 +247,10 @@ static void build_android(const char *code, const char *output, bool for_store) 
   const char *manifest = text_format(
     "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"%s\" android:versionCode=\"%d\" android:versionName=\"%s\">\n"
     "<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"36\"/>\n%s"
-    "<application android:label=\"%s\" android:icon=\"@mipmap/icon\" android:theme=\"@style/App\" android:allowBackup=\"false\" android:supportsRtl=\"true\" android:enableOnBackInvokedCallback=\"false\"%s>\n"
+    "<application android:label=\"%s\" android:icon=\"@mipmap/icon\" android:theme=\"@style/App\" android:allowBackup=\"false\" android:supportsRtl=\"true\" android:enableOnBackInvokedCallback=\"false\"%s%s>\n"
     "<activity android:name=\"asaan.app.Main\" android:exported=\"true\" android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\" android:configChanges=\"orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation\">\n"
     "<intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity>%s%s</application></manifest>\n",
-    package, android_number(), xml_text(app_number()), may, xml_text(last_program->app_title ? last_program->app_title : title), uses_calls && !strncmp(last_program->app_server, "http:", 5) ? " android:usesCleartextTraffic=\"true\"" : "", later, camera);
+    package, android_number(), xml_text(app_number()), may, xml_text(last_program->app_title ? last_program->app_title : title), uses_calls && !strncmp(last_program->app_server, "http:", 5) ? " android:usesCleartextTraffic=\"true\"" : "", uses_parallel ? " android:extractNativeLibs=\"true\"" : "", later, camera);
   if (!write_texts(text_format("%s/AndroidManifest.xml", folder), &manifest, 1)) stop("Cannot write into the folder ", folder);
   write_android_look(folder, last_program->app_title ? last_program->app_title : title);
   ANDROID("reading the icon", t->aapt, "compile", "--dir", "res", "-o", "res.zip");
@@ -250,7 +258,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
   else {
     ANDROID("reading the manifest", t->aapt, "link", "-o", "first.apk", "-I", t->platform, "--manifest", "AndroidManifest.xml", "res.zip");
     if (last_program->picture_count) ANDROID("packing the pictures and sounds", t->jar, "uf", "first.apk", "assets");
-    ANDROID("packing the app", t->jar, "uf", "first.apk", "classes.dex", "lib/arm64-v8a/libapp.so");
+    ANDROID("packing the app", t->jar, "uf", "first.apk", "classes.dex", "lib/arm64-v8a/libapp.so", uses_parallel ? "lib/arm64-v8a/libcopy.so" : NULL);
     ANDROID("packing the app", t->align, "-f", "4", "first.apk", "app.apk");
     // The same key each time, or the phone refuses the next version of the app. It is only for trying apps, not for a shop.
     const char *home = setting("USERPROFILE"), *own = text_format("%s/.asaan", home ? home : folder), *key = text_format("%s/android-test.keystore", own);
@@ -260,7 +268,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
     ANDROID("signing the app", t->java, "-jar", t->signer, "sign", "--ks", key, "--ks-pass", "pass:android", "--ks-key-alias", "asaan", "app.apk");
     if (!copy_program(text_format("%s/app.apk", folder), output)) stop("Cannot write the file ", output);
   }
-  static const char *const made[] = {"program.c", "sqlite.o", "Main.java", "More.java", "Server.java", "Phone.java", "java.jar", "classes.dex", "AndroidManifest.xml", "first.apk", "app.apk", "app.apk.idsig", "lib/arm64-v8a/libapp.so"};
+  static const char *const made[] = {"program.c", "sqlite.o", "Main.java", "More.java", "Server.java", "Phone.java", "java.jar", "classes.dex", "AndroidManifest.xml", "first.apk", "app.apk", "app.apk.idsig", "lib/arm64-v8a/libapp.so", "lib/arm64-v8a/libcopy.so", "copy.c"};
   for (size_t i = 0; i < sizeof made / sizeof *made; i++) remove_file(text_format("%s/%s", folder, made[i]));
   remove_android_look(folder);
   remove_folder(text_format("%s/lib/arm64-v8a", folder)), remove_folder(text_format("%s/lib", folder));

@@ -73,6 +73,7 @@ build\embed.exe --posix build\android_text.c android_runtime_text runtime\runtim
   android_data_text runtime\window_data.h ^
   android_window_text runtime\window_android.h ^
   android_calls_text runtime\calls.h ^
+  android_parallel_text runtime\parallel.h ^
   android_java_text runtime\android\Main.java ^
   android_more_text runtime\android\More.java ^
   android_server_text runtime\android\Server.java ^

@@ -195,7 +195,16 @@ static void an_start_stack(void) {
 
 // The words that this program was started with, and its own file.
 static char **an_own_words(char path[4096]) {
-#ifdef __APPLE__
+#ifdef __ANDROID__
+  // An app is started by the phone, so a copy of it needs a small program of its own: libcopy.so, beside the app. See build_android.h
+  static char *words[2];
+  Dl_info own;
+  char *end = dladdr((void *)an_own_words, &own) && own.dli_fname && strlen(own.dli_fname) < 4000 ? strrchr(strcpy(path, own.dli_fname), '/') : NULL;
+  if (!end) return NULL;
+  strcpy(end, "/libcopy.so");
+  words[0] = path;
+  return words;
+#elif defined(__APPLE__)
   uint32_t size = 4096;
   return _NSGetExecutablePath(path, &size) ? NULL : *_NSGetArgv();
 #else
