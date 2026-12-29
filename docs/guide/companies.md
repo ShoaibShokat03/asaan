@@ -56,6 +56,8 @@ Then, inside `allow user`:
 
 When you write SQL yourself, `company_id = {user.companyId}` must be in it. If you forget it, the program does not compile. The names in `cache` and `messages` must have the company in them too, such as `cache.get("prices {user.companyId}")`.
 
+The [trash](trash.md) and the [history](history.md) of a table show only the rows of this company too.
+
 Should your own staff see all companies? Then say so: `db.all<Invoice>(anyCompany: true)`.
 
 A table can have only one of `company` and [`owner`](logins.md#rows-that-belong-to-someone).
