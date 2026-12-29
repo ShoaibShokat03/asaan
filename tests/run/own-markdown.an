@@ -1,0 +1,4 @@
+// A program can have its own `markdown`
+class Notes { text: string }
+let markdown = Notes("mine")
+print(markdown.text)

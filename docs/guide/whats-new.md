@@ -21,6 +21,13 @@
 - [`Storage`](storage.md), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md).
 - [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen.
 - `parallel`, `background` and `shared` for phone apps.
+- [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.
+- [`asaan pause site.an "Back at 9"`](pause.md): visitors see one page, and you go on looking. `asaan resume` opens the website again, without a restart.
+- [`trash`](trash.md): deleted rows can come back.
+- [`testData { add 50 User }`](test-data.md) and `asaan testdata site.an`: rows to try your website with.
+- [`history`](history.md): who changed what in a table, and when.
+- [`event` and `on`](events.md): one thing happens, and several jobs follow.
+- [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
 
 ## Asaan 0.9.2
 

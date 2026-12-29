@@ -1,0 +1,5 @@
+// expect: This is not a time
+class Note {
+  id: int
+}
+table notes of Note { id: auto, trash: "long" }

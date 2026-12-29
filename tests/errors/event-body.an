@@ -1,0 +1,2 @@
+// expect: An event has no { }
+event Paid(id: int) { print("Paid") }

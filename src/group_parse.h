@@ -62,24 +62,138 @@ static void stream_is_class(Program *p) {
   }
 }
 
-// Puts its path in front of everything inside, and its `allow` on it.
+static bool starts_group(void) {
+  const Token *after = peek_after();
+  return is_word(peek(), "group") && (after->kind == T_STRING || is_word(after, "allow") || (group && (after->kind == '{' || is_word(after, "limit") || is_word(after, "from"))));
+}
+
+// `before (x)` alone can also call a function of the program.
+static bool starts_step(void) {
+  const Token *t = peek();
+  if (!is_word(t, "before") && !is_word(t, "after")) return false;
+  int after = peek_after()->kind;
+  if (after == T_STRING || after == '{') return true;
+  if (after != '(') return false;
+  int end = now + 2;
+  while (tokens[end].kind != ')' && tokens[end].kind != T_NEWLINE && tokens[end].kind != T_EOF) end++;
+  return tokens[end].kind == ')' && tokens[end + 1].kind == '{';
+}
+
+// before "/admin/*" (request) { }, or in a group: before (request) { }
+static void parse_step(void) {
+  Token *word = next();
+  const char *example = text_format(group ? "Write it like: %s (request) { }" : "Write it like: %s \"/admin/*\" (request) { }, or for all addresses: %s (request) { }", word->text, word->text);
+  Step *s = mem(sizeof *s);
+  Fn *fn = s->fn = mem(sizeof *fn);
+  s->group = group;
+  fn->loc = word->loc;
+  fn->name = word->text;
+  fn->result = &type_nothing;
+  fn->is_api = fn->fails = true;
+  fn->step = is_word(word, "before") ? STEP_BEFORE : STEP_AFTER;
+  s->path = !group ? "/*" : *group->path && group->has_path ? text_format("%s/*", group->path) : NULL;
+  if (is(T_STRING)) {
+    Loc loc = peek()->loc;
+    if (group) fatal_at(loc, "Remove the address.", "In a group, `%s` is for everything in the group", word->text);
+    s->path = parse_path();
+    const char *star = strchr(s->path, '*');
+    if (star && (star[1] || star[-1] != '/')) fatal_at(loc, "Write it like: \"/admin/*\". That is /admin, and every address that starts with /admin/", "`*` can only be the last part of the address");
+  }
+  if (!is('(')) expect_token('(', "`(`", example);
+  next();
+  if (!is_word(peek(), "request") || peek_after()->kind != ')') fatal_at(peek()->loc, example, "`%s` has one input, and it is always called `request`", word->text);
+  next(), next();
+  if (is_word(peek(), "allow")) fatal_at(peek()->loc, "Remove it. Each page and api has its own `allow`, and it always counts.", "`%s` has no `allow`", word->text);
+  if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Remove `fails`.", "`%s` can always fail", word->text);
+  if (!is('{')) expect_token('{', "`{`", example);
+  fn->body = parse_block();
+  uses_web = program->uses_env = true;
+  LIST_ADD(program->steps, program->step_count, program->step_cap, s);
+}
+
+static int path_parts(const Step *s) {
+  int count = 0;
+  for (const char *p = s->path; p && *p; p++) count += *p == '/' && p[1] && p[1] != '*';
+  for (const char *p = s->path ? "" : s->group->path; *p; p++) count += *p == '/' && p[1];
+  return count;
+}
+
+// The one with the shortest address runs first, so the outer one before the inner one. Else as they are written.
+static void sort_steps(void) {
+  Program *p = program;
+  for (int i = 1; i < p->step_count; i++) {
+    Step *s = p->steps[i];
+    int k = i, parts = path_parts(s), depth = s->group ? s->group->depth : 0;
+    for (; k; k--) {
+      const Step *other = p->steps[k - 1];
+      int others = path_parts(other), deep = other->group ? other->group->depth : 0;
+      if (others < parts || (others == parts && deep <= depth)) break;
+      p->steps[k] = p->steps[k - 1];
+    }
+    p->steps[k] = s;
+  }
+}
+
+// Can this step run for a visit of this route? The running program looks at the real address.
+bool step_covers(const Step *s, const Route *r) {
+  if (r->special) return false;
+  if (!s->path) {
+    const Group *g = r->group;
+    while (g && g != s->group) g = g->outer;
+    return g != NULL;
+  }
+  const char *a = s->path, *b = r->is_call ? "/_an/call" : r->path;
+  for (;; a += strcspn(a, "/"), b += strcspn(b, "/")) {
+    if (!strcmp(a, "/*")) return true;
+    if (!*a || !*b) return *a == *b;
+    a++, b++;
+    size_t x = strcspn(a, "/"), y = strcspn(b, "/");
+    if (*a != '{' && *b != '{' && (x != y || memcmp(a, b, x))) return false;
+  }
+}
+
+// Who can use an inner group: the same people, or fewer of them.
+static void parse_inner_allow(Group *g) {
+  const Fn *outer = &g->outer->allow;
+  Fn *own = &g->allow;
+  if (!is_word(peek(), "allow")) { *own = *outer; return; }
+  Loc loc = peek()->loc;
+  Group *around = group;
+  group = NULL; // else parse_allow takes the one of the group
+  parse_allow(own);
+  group = around;
+  bool same = own->needs_token == outer->needs_token && (!outer->role || (own->role && !strcmp(own->role, outer->role)));
+  if (outer->needs_user && !(own->needs_user && same)) fatal_at(loc, "An inner group can only be for fewer people: `allow user` inside `allow public`, or `allow role(\"admin\")` inside `allow user`. Else put it outside this group.", "This opens what the group around it closes");
+}
+
+// Puts its path in front of everything inside, and its `allow`, `limit` and `from` on it.
 static void parse_group(void) {
   Program *p = program;
-  Group *outer = group, here = {0};
-  Fn allow = {0};
-  next();
-  Loc path_loc = peek()->loc;
-  const char *path = parse_path();
-  size_t len = strlen(path);
-  if (len > 1 && path[len - 1] == '/') fatal_at(path_loc, "Remove the last `/`. The paths inside start with one.", "The path of a group cannot end with `/`");
-  parse_allow(&allow);
-  if (is_word(peek(), "limit") || is_word(peek(), "from")) fatal_at(peek()->loc, "Write it after the ( ) of each `page` or `api` that needs it.", "`%s` cannot be used for a whole group", peek()->text);
-  here = (Group){.path = text_format("%s%s", outer ? outer->path : "", len > 1 ? path : ""), .allow = allow};
+  Group *outer = group, *here = mem(sizeof *here);
+  here->outer = outer;
+  here->depth = outer ? outer->depth + 1 : 1;
+  here->path = outer ? outer->path : "";
+  Loc word = next()->loc;
+  if (is(T_STRING)) {
+    Loc path_loc = peek()->loc;
+    const char *path = parse_path();
+    size_t len = strlen(path);
+    if (len > 1 && path[len - 1] == '/') fatal_at(path_loc, "Remove the last `/`. The paths inside start with one.", "The path of a group cannot end with `/`");
+    if (strchr(path, '*')) fatal_at(path_loc, "Write it like: group \"/admin\" allow role(\"admin\") { page \"/\" () { } }", "The path of a group cannot have a `*`");
+    if (len > 1) here->path = text_format("%s%s", here->path, path), here->has_path = true;
+  }
+  if (outer) parse_inner_allow(here); else parse_allow(&here->allow);
+  here->allow.loc = word;
+  Route rules = {.fn = &here->allow};
+  parse_route_options(&rules);
+  here->from = rules.from;
+  here->limit = rules.limit, here->limit_seconds = rules.limit_seconds;
+  if (here->limit) here->limit_number = ++p->group_limits;
   Loc start = peek()->loc;
   if (!is('{')) expect_token('{', "`{`", "Write it like: group \"/admin\" allow role(\"admin\") { page \"/\" () { } }");
   next();
   go_deeper();
-  group = &here;
+  group = here;
   for (skip_newlines(); !is('}'); skip_newlines()) {
     Token *t = peek();
     int after = peek_after()->kind;
@@ -87,8 +201,9 @@ static void parse_group(void) {
     if (is_word(t, "page") && after == T_INT) fatal_at(t->loc, "Put it outside the group.", "`page %s` is for the whole website", tokens[now + 1].text);
     if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING))) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
-    else if (is_word(t, "group") && after == T_STRING) parse_group();
-    else fatal_at(t->loc, "Put it outside the group.", "A group can only have `page`, `api`, `socket` and other groups in it");
+    else if (starts_group()) parse_group();
+    else if (starts_step()) parse_step();
+    else fatal_at(t->loc, "Put it outside the group.", "A group can only have `page`, `api`, `socket`, `before`, `after` and other groups in it");
     if (!is(T_NEWLINE) && !is('}') && !is(T_EOF)) fatal_at(peek()->loc, "Put the next part on a new line.", "Unexpected %s", describe(peek()));
   }
   next();

@@ -1,0 +1,6 @@
+// expect: The table `notes` has no history
+class Note {
+  id: int
+}
+table notes of Note { id: auto }
+print((try await db.history<Note>(1)).length)

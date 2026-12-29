@@ -1,0 +1,2 @@
+// expect: `markdown` has nothing called `load`
+page "/" () allow public { let post = try await markdown.load("posts/a.md") }

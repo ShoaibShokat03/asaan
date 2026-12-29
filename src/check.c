@@ -1556,6 +1556,12 @@ static bool in_event(void) {
   return false;
 }
 
+static bool is_testing(void) {
+  const Fn *fn = current;
+  while (fn && fn->outer) fn = fn->outer;
+  return fn && fn->is_test;
+}
+
 static bool can_await(void) { return current && (starting || current->is_event || current->is_async || current->is_job || current->is_test || current->is_change || current->is_loose || current->is_api || current->is_page || (!current->class && !strcmp(current->name, "main"))); }
 
 static Type *check_await(Node *n, Type *want) {
@@ -2132,6 +2138,11 @@ static Type *check_toast(Node *n) {
 }
 
 static Type *check_call(Node *n) {
+  if (n->fn && n->fn->on_event) { // in the body of an event
+    if (n->fn->queue) n->kind = N_QUEUE;
+    check_inputs(n, n->fn);
+    return &type_nothing;
+  }
   if (!check_unsafe(n)) return &type_error;
   Var *place = find_var(n->name);
   if (place && is_places(place->type)) return check_content(n, place);
@@ -2188,6 +2199,7 @@ static Type *check_call(Node *n) {
       check_inputs(n, fn);
       return &type_nothing;
     }
+    if (fn->is_test_data && !is_testing()) error_at(n->loc, "To fill the database, run: asaan testdata, with the name of your file.", "`testData` can only be used in a `test`");
     if (fn->is_local) use_local(n, fn), forget_window_state();
     if (fn->is_async) takes_time(n, fn->name);
     check_inputs(n, fn);
@@ -2476,7 +2488,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class || t->class->core)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &change_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class || t->class->core)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -2828,7 +2840,7 @@ static void require_change(Node *n) {
         return;
       }
       Field *f = n->a->type->kind == TY_CLASS ? find_field(n->a->type->class, n->name) : NULL;
-      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &place_class || f->class == &status_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
+      if (f && !f->is_var) error_at(n->loc2, f->class == &error_class || f->class == &reply_class || f->class == &run_class || f->class == &visit_class || f->class == &place_class || f->class == &status_class || f->class == &change_class || f->class == &upload_class || f->class == &picture_class ? NULL : text_format("Write `var %s` on %s.", f->name, line_text(f->loc.pos)), "The field `%s` cannot change", f->name);
       else if (!f && !has_error(n->a->type)) error_at(n->loc, NULL, "`%s` cannot be set", n->name);
       return;
     }
@@ -2980,6 +2992,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!self) n->a = NULL;
   uses_library = true;
   if (f->flags & L_STD) uses_std = true;
+  if (!strcmp(f->on, "mark")) uses_web = uses_std = uses_markdown = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (!strcmp(f->c, "an_compress") || !strcmp(f->c, "an_expand_bytes")) uses_expand = true;
   if (!strcmp(f->on, "zip")) uses_task = uses_zip = true;
@@ -3042,7 +3055,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && (strcmp(name, "sock") || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "mark")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 // A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
 static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {
@@ -3297,6 +3310,7 @@ static Type *check_named_member(Node *n, Type *want) {
   check_args_only(n);
   int stage = planned_stage(name);
   if (stage) error_at(n->a->loc, help_for_planned(name), "`%s` does not exist yet", name);
+  else if (c && c->static_count && is_own_file(file_of(c->loc.pos)) && !strcmp(name, "Markdown")) error_at(n->loc2, "Use markdown.read(\"posts/a.md\"), markdown.all(\"posts\") or markdown.toHtml(text).", "`markdown` has nothing called `%s`", n->name);
   else if (c && c->static_count) error_at(n->loc2, text_format("Its `static fn` is: %s(...). For other things, make an object first.", c->statics[0]->name), "`%s` has no `static fn` called `%s`", name, n->name);
   else error_at(n->a->loc, text_format("Make an object first, like: let item = %s(...)", name), "`%s` is a class, not an object", name);
   return &type_error;
@@ -3784,7 +3798,7 @@ static bool does_something(const Node *n) {
     case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
     case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
-    case N_DB: return n->op != DB_ALL && n->op != DB_ONE && (n->op < DB_COUNT || n->op > DB_MAX) && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
+    case N_DB: return n->op != DB_ALL && n->op != DB_TRASH && n->op != DB_HISTORY && n->op != DB_ONE && (n->op < DB_COUNT || n->op > DB_MAX) && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
     case N_SERVER: return n->type->kind == TY_NOTHING;
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
@@ -3888,6 +3902,7 @@ static void check_return(Node *n) {
   } else if (n->a) {
     Type *t = check_needed(n->a, current->result);
     if (current->is_page && !has_error(t)) error_at(n->a->loc, "Write only `return` to end the page.", "A page does not give a value back");
+    else if (current->step) error_at(n->loc, current->step == STEP_BEFORE ? "Write only `return` to go on. To stop the visit, use goTo(\"/\") or: fail PublicError(\"Closed\"). To give a value to the page: request.give(\"shop\", \"12\")" : "Write only `return`.", "`%s` does not give a value back", current->name);
     else if (current->is_socket) error_at(n->loc, "Write only `return`, and answer with: send(...)", "A socket does not give a value back");
     else if (current->gives_stream) error_at(n->loc, "Send it with: await send(...)", "An `api` with the result `stream` does not give a value back");
     else if (current->is_api && !strncmp(current->name, "webhook ", 8)) error_at(n->loc, "Write only `return`. The sender only needs to know that the message has arrived.", "A webhook does not give a value back");
@@ -4505,12 +4520,14 @@ static void check_jobs(void) {
     if (!fn->queue) continue;
     here = file_of(fn->loc.pos);
     if (strlen(fn->name) > 200) error_at(fn->loc, "Choose a shorter name.", "The name of this job is too long");
-    if (!program->route_count) error_at(fn->loc, "Add a page, like: page \"/\" () allow public { }", "A job needs a website, because other programs end after their last line");
+    if (!program->route_count && fn->on_event) error_at(fn->loc, text_format("Write: on %s now { }. Or add a page, like: page \"/\" () allow public { }", fn->on_event), "`on` runs in the background, and that needs a website");
+    else if (!program->route_count) error_at(fn->loc, "Add a page, like: page \"/\" () allow public { }", "A job needs a website, because other programs end after their last line");
     for (int k = 0; k < fn->input_count; k++) {
       const Input *input = &fn->inputs[k];
       const Type *bad = not_for_json(input->type);
       if (bad) error_at(input->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "Save the file first, and give the job its path." : "A job can get values, lists, maps, classes and enums. For a file, save it first and give its path.", "`%s` cannot wait in the queue", bad->name);
       const Field *hidden = bad ? NULL : left_out_of_json(input->type);
+      if (hidden && fn->on_event) { error_at(input->loc, text_format("Give the event the id, and read the object from the database in `on`. Or write: on %s now { }", fn->on_event), "The field `%s` of `%s` is %s, so it cannot wait in the queue", hidden->name, hidden->class->name, hidden->is_secret ? "secret" : "private"); return; }
       if (hidden) error_at(input->loc, "Give the job the id, and read the object from the database there.", "The field `%s` of `%s` is %s, so it cannot wait in the queue", hidden->name, hidden->class->name, hidden->is_secret ? "secret" : "private");
       else if (!bad) can_come_from_json(input->type, input->loc);
     }
@@ -4665,7 +4682,7 @@ static void check_type_names(void) {
   start_place_class();
   start_database_classes();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
-  for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
+  for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && !p->fns[i]->on_event) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
   for (int i = 0; i < p->view_count; i++) add_global((Global){.name = p->views[i]->name, .loc = p->views[i]->loc, .fn = p->views[i]});
   for (int i = 0; i < p->class_count; i++) {
     add_global((Global){.name = p->classes[i]->name, .loc = p->classes[i]->loc, .class = p->classes[i]});
@@ -4712,6 +4729,8 @@ static void check_type_names(void) {
 }
 
 #include "static_check.h"
+#include "step_check.h"
+#include "event_check.h"
 
 void check(Program *p, Mode mode) {
   program = program_now = p;
@@ -4785,11 +4804,14 @@ void check(Program *p, Mode mode) {
   for (int i = 0; i < p->test_count; i++) check_fn(p->tests[i]);
   for (int i = 0; i < p->change_count; i++) check_fn(p->changes[i]);
   for (int i = 0; i < p->timed_count; i++) check_fn(p->timed[i]);
+  for (int i = 0; i < p->step_count; i++) check_fn(p->steps[i]->fn);
   check_copies();
   if (p->timed_count && !p->route_count) error_at(p->timed[0]->loc, "Add a page, like: page \"/\" () allow public { }", "`every` needs a website, because other programs end after their last line");
   share_captures();
   check_core_captures();
   check_static_pages();
+  check_steps();
+  check_events();
   warn_translations();
 
   finish_styles();
@@ -4798,6 +4820,6 @@ void check(Program *p, Mode mode) {
   Fn *start = find_fn("main");
   if (start && (start->input_count || start->result->kind != TY_NOTHING))
     error_at(start->loc, "Write it like: fn main() { }", "`main` takes no inputs and gives nothing back");
-  if (!start && !p->route_count && !p->window_count && mode == MODE_PROGRAM && !error_count)
+  if (!start && !p->route_count && !p->window_count && mode == MODE_PROGRAM && !fills_tables && !error_count)
     error_at((Loc){0, 1}, "Add some code, like: print(\"Hello\")", "This program has nothing to run");
 }

@@ -162,6 +162,7 @@ static bool an_queue_run(void *data) {
       fits = list.items[i].kind == AN_JSON_TEXT;
       if (fits) inputs[i] = list.items[i].text;
     }
+    an_now->work = w->job->name;
     if (fits) w->job->run(inputs);
     else an_fail(an_from_c("The job has other inputs than when it was put in the queue"), false, w->job->line);
     an_json_free(&list);
@@ -254,7 +255,7 @@ static bool an_queue_look(void *unused) {
   an_queue_sleeper = NULL;
   an_queue_wait = AN_QUEUE_LOOK;
   int room = AN_QUEUE_MOST - an_queue_running;
-  if (an_web_jobs_end || room < 1) return true;
+  if (an_web_jobs_end || room < 1 || an_paused()) return true;
   an_db_error e = {0};
   an_db_rows rows;
   an_data_sql s = {0};

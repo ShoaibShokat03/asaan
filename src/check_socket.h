@@ -66,10 +66,26 @@ static Type *check_send(Node *n) {
 }
 
 // status, cookie.set and others change the one answer of an `api`. A socket has none, and a stream has it already.
+// What `before` and `after` cannot do, and what only they can do.
+static bool step_cannot(const Node *n, const Fn *fn, const char *what, const char *code) {
+  static const char *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "go_to", "status", "set_language"};
+  int step = fn ? fn->step : 0;
+  bool found = false;
+  for (size_t i = 0; i < sizeof answers / sizeof *answers; i++) found |= !strcmp(answers[i], code);
+  if (step != STEP_BEFORE && !strcmp(code, "request_give")) error_at(n->loc, "Write it like: before \"/shop/*\" (request) { request.give(\"shop\", \"12\") }. The page reads it with: request.given(\"shop\")", "`request.give` can only be used in `before`");
+  else if (step != STEP_AFTER && !strcmp(code, "request_status")) error_at(n->loc, "Write it like: after (request) { log.info(\"Answer\", status: request.status()) }", "`request.status` can only be used in `after`");
+  else if (step == STEP_AFTER && found) error_at(n->loc, "Do it in `before`, or in the page.", "`%s` cannot be used in `after`, because the answer is ready", what);
+  else if (step && !strcmp(code, "listen")) error_at(n->loc, "Use it in an `api`.", "`%s` cannot be used in `%s`", what, fn->name);
+  else if (step && !strncmp(code, "request_file", 12)) error_at(n->loc, "Read the file in the `api` that gets it.", "`%s` cannot be used in `%s`", what, fn->name);
+  else return false;
+  return true;
+}
+
 static bool has_no_answer(const Node *n, const char *what, const char *code) {
   static const char *const reads[] = {"cookie_get", "visitor_address", "visitor_header", "visitor_is_ai", "visitor_is_secure", "visitor_is_phone", "visitor_browser", "visitor_system", "visitor_came_from", "visitor_method", "visitor_path", "visitor_query", "visitor_url", "visitor_host", "visitor_language", "visitor_headers", "send_message"}, *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "listen", "go_to"};
   const Fn *fn = outer_fn();
   bool found = false;
+  if (step_cannot(n, fn, what, code)) return true;
   if (!fn || (!fn->is_socket && !fn->gives_stream)) return false;
   for (size_t i = 0; i < sizeof reads / sizeof *reads && fn->is_socket; i++) found |= !strcmp(reads[i], code) || !strncmp(code, "request_", 8);
   for (size_t i = 0; i < sizeof answers / sizeof *answers && fn->gives_stream; i++) found |= !strcmp(answers[i], code);

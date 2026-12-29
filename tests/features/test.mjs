@@ -14,6 +14,24 @@ fs.rmSync(folder, { recursive: true, force: true }); fs.mkdirSync(folder, { recu
 const visits = run('test', 'tests/features/visit.an')
 check('visit in tests', visits.code === 0 && visits.text.includes('6 passed, 0 failed'), visits.text)
 
+const steps = run('test', 'tests/features/before.an')
+check('before, after and rules of groups', steps.code === 0 && steps.text.includes('3 passed, 0 failed'), steps.text)
+
+const texts = run('test', 'tests/features/markdown.an')
+check('markdown', texts.code === 0 && texts.text.includes('4 passed, 0 failed'), texts.text)
+
+const events = run('test', 'tests/features/events.an')
+check('events', events.code === 0 && events.text.includes('3 passed, 0 failed'), events.text)
+
+const trash = run('test', 'tests/features/trash.an')
+check('trash', trash.code === 0 && trash.text.includes('5 passed, 0 failed'), trash.text)
+
+const history = run('test', 'tests/features/history.an')
+check('history', history.code === 0 && history.text.includes('5 passed, 0 failed'), history.text)
+
+const testdata = run('test', 'tests/features/testdata.an')
+check('testData', testdata.code === 0 && testdata.text.includes('2 passed, 0 failed'), testdata.text)
+
 const routes = run('routes', 'tests/features/site.an')
 check('asaan routes', routes.code === 0 && /^GET +\/admin\/all +api +role "admin" /m.test(routes.text) && /^DELETE +\/items\/\{id\} +api +signed-in users /m.test(routes.text) && /^GET +\/mine +api +a token /m.test(routes.text) && /^GET +\/ +page +everybody +.*site\.an, line \d+$/m.test(routes.text), routes.text)
 

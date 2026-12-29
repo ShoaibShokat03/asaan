@@ -1,0 +1,74 @@
+// Text with simple signs, such as **bold**, from a file: let post = try await markdown.read("posts/first.md")
+export class Markdown {
+  // The name of the file, without the folder and .md
+  name: string
+  title: string
+  date: time?
+  // All values at the top of the file, such as author: Sara
+  values: {string: string}
+  // As it was written, without the values and the title
+  text: string
+  html: html
+
+  // One file. A path such as "posts/{name}.md" can never leave the folder of the program
+  static async fn read(path: string): Markdown fails {
+    if !isSafe(path) || !path.endsWith(".md") || !await file.exists(path) { try mark.missing() }
+    let parts = path.split("/")
+    return try make(parts[parts.length - 1].slice(0, -3), try await file.read(path))
+  }
+
+  // All .md files of a folder. The newest date is first, and files without a date are last
+  static async fn all(folder: string): [Markdown] fails {
+    if !isSafe(folder) { fail "The folder `{folder}` must be in the folder of the program, such as: posts" }
+    var found: [Markdown] = []
+    for name in try await file.list(folder) {
+      if name.endsWith(".md") && !name.startsWith(".") { found.add(try make(name.slice(0, -3), try await file.read("{folder}/{name}"))) }
+    }
+    return found.sort((post) => post.date?.toMilliseconds() ?? -100000000000000, descending: true)
+  }
+
+  // For text that is not in a file, such as a comment of a visitor
+  static fn toHtml(text: string): html { return mark.html(text) }
+}
+
+fn isSafe(path: string): bool {
+  for part in path.split("/") {
+    if part == "" || part.startsWith(".") || part.endsWith(".") || part.endsWith(" ") { return false }
+    let start = part.split(".")[0].lower()
+    if ["con", "prn", "aux", "nul"].contains(start) || start.matches("^(com|lpt)[0-9]$") { return false } // Windows
+  }
+  return !path.contains("\\") && !path.contains(":")
+}
+
+fn make(name: string, all: string): Markdown fails {
+  var lines = all.replace("\r\n", "\n").split("\n")
+  var values: {string: string} = {}
+  if lines[0].trim() == "---" {
+    var end = 1
+    while end < lines.length && lines[end].trim() != "---" { end += 1 }
+    if end < lines.length {
+      for line in lines.slice(1, end) {
+        let at = line.indexOf(":")
+        if at != null { values[line.slice(0, at).trim()] = withoutQuotes(line.slice(at + 1).trim()) }
+      }
+      lines = lines.slice(end + 1)
+    }
+  }
+  var first = 0
+  while first < lines.length && lines[first].trim() == "" { first += 1 }
+  var title = values["title"]
+  if title == null && first < lines.length && lines[first].startsWith("# ") {
+    title = lines[first].slice(2).replace("**", "").replace("`", "").trim()
+    first += 1
+  }
+  var date: time? = null
+  let day = values["date"]
+  if day != null { date = time.parse(day) catch err { fail "The date in `{name}.md` must look like: date: 2026-05-31" } }
+  let text = lines.slice(first).join("\n")
+  return Markdown(name, title ?? name, date, values, text, mark.html(text))
+}
+
+fn withoutQuotes(value: string): string {
+  let quoted = value.length > 1 && (value.startsWith("\"") && value.endsWith("\"") || value.startsWith("'") && value.endsWith("'"))
+  return if quoted { value.slice(1, -1) } else { value }
+}

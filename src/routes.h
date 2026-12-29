@@ -25,6 +25,8 @@ static int show_routes(const Program *p) {
     row[KIND] = r->is_call ? "server fn" : r->is_socket ? "socket" : r->is_hook ? "webhook" : r->tool ? "tool" : r->is_fixed ? "static page" : fn->is_page ? "page" : "api";
     row[WHO] = r->is_hook ? "only with its secret" : fn->role ? text_format("role \"%s\"", fn->role) : fn->needs_token ? "a token" : fn->needs_user ? "signed-in users" : "everybody";
     row[PLACE] = r->limit ? text_format("%s, limit %d in %d s", line_text(r->loc.pos), r->limit, r->limit_seconds) : line_text(r->loc.pos);
+    for (int k = 0; k < p->step_count; k++) if (step_covers(p->steps[k], r)) row[PLACE] = text_format("%s, %s in %s", row[PLACE], p->steps[k]->fn->name, line_text(p->steps[k]->fn->loc.pos));
+    for (const Group *g = r->group; g; g = g->outer) if (g->limit) row[PLACE] = text_format("%s, limit %d in %d s for the group", row[PLACE], g->limit, g->limit_seconds);
     open += !r->is_hook && !fn->needs_user;
     for (int k = 0; k < COLUMNS; k++) if (strlen(row[k]) > widths[k]) widths[k] = strlen(row[k]);
   }
@@ -35,6 +37,19 @@ static int show_routes(const Program *p) {
   }
   printf("\n%d address%s. Everybody can use %d of them.\n", count, count == 1 ? "" : "es", open);
   return 0;
+}
+
+// For `asaan check`: what happens at each event.
+static void show_events(const Program *p) {
+  for (int i = 0; i < p->event_count; i++) {
+    const Event *e = p->events[i];
+    if (e->count) printf("%s%s:\n", i ? "" : "\n", e->fn->name);
+    for (int k = 0; k < e->count; k++) {
+      const char *does = strstr(e->on[k]->name, ": ");
+      if (does) does += 2;
+      printf("  %s%s%.*s%s\n", line_text(e->on[k]->loc.pos), does ? ", " : "", does ? (int)strcspn(does, "#") : 0, does ? does : "", e->on[k]->queue ? "" : ", now");
+    }
+  }
 }
 
 // ---------- asaan logs ----------

@@ -111,6 +111,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\features\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\features\pause.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\more\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\memory\test.mjs

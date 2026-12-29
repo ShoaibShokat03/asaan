@@ -234,6 +234,24 @@ static Value db_all(Node *n, int line, const char *base) {
   return hold(name, n->type);
 }
 
+// testData { add 50 User (city: "Lahore") }: one row at a time, so each has its own values.
+static Value add_samples(Node *n, const char *base, const char *table, int line) {
+  DbValues given;
+  Value number = value(n->by->a);
+  int row = next_id++, start = held_count;
+  EMIT("an_samples_start(%s, %s, %s, %d);\n", table, type_ref(n->declared), number.c, n->by->op);
+  EMIT("for (int row%d = 0; row%d < %s; row%d++) {\n", row, row, n->by->name, row);
+  const char *fields = put_fields(n, 0, true, &given);
+  EMIT("an_samples_add(%s, %d);\n", fields, line);
+  end_values(&given);
+  check_failure();
+  release_down_to(start);
+  held_count = start;
+  EMIT("}\nan_samples_same = false;\n");
+  (void)base;
+  return (Value){"", PLAIN};
+}
+
 static Value call_db(Node *n) {
   int line = place_of(n->loc.pos);
   if (n->op == DB_TRANSACTION) return db_transaction(n);
@@ -266,6 +284,7 @@ static Value call_db(Node *n) {
     check_failure();
     return (Value){"", PLAIN};
   }
+  if (n->op == DB_INSERT && n->by) return add_samples(n, base, table, line);
   int at = n->op == DB_SUM || n->op == DB_AVERAGE || n->op == DB_MIN || n->op == DB_MAX;
   bool adds = n->op == DB_INSERT || n->op == DB_SAVE || n->op == DB_INSERT_ALL;
   if (!adds && n->arg_count > at && !(n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->args[at].input >= EXTRA_SEARCH)) {
@@ -274,7 +293,7 @@ static Value call_db(Node *n) {
   }
   bool complete = n->op == DB_RUN || (n->op == DB_ONE && !id && !n->args[0].value->var); // a whole command, not a condition
   if (adds && n->op != DB_INSERT) which = put_which(n, "NULL", NULL, "", &own);
-  else if (!adds && (!complete || (n->op == DB_ONE && n->declared->class->related_count))) which = put_which(n, complete ? "NULL" : query, id, n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->op != DB_RUN ? put_extras(n, &more, line) : "", &own);
+  else if (!adds && (!complete || (n->op == DB_ONE && n->declared->class->related_count))) which = put_which(n, complete ? "NULL" : query, id, n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->op != DB_RUN && n->op < DB_TRASH ? put_extras(n, &more, line) : "", &own);
   switch (n->op) {
     case DB_RUN: EMIT("an_data_run(%s, %s, %d);\n", base, query, line); break;
     case DB_ONE: EMIT("an_head *%s = an_data_one(%s, %s, %s, %s, %s, NULL, %d);\n", name, base, type_ref(n->declared), table, complete ? query : "NULL", which ? which : "NULL", line); break;
@@ -311,6 +330,10 @@ static Value call_db(Node *n) {
       EMIT("int64_t %s = an_data_change_rows(%s, %s, %s, %s, %s, %d);\n", name, base, table, which, n->op == DB_ADD ? "true" : "false", fields, line);
       break;
     }
+    case DB_TRASH: EMIT("an_list *%s = an_data_trash(%s, %s, %s, %s, %d);\n", name, base, type_ref(n->type), table, which, line); break;
+    case DB_HISTORY: EMIT("an_list *%s = an_data_history(%s, %s, %s, %s, %s, %d);\n", name, base, type_ref(n->type), type_ref(n->declared), table, which, line); break;
+    case DB_RESTORE: EMIT("int64_t %s = an_data_restore(%s, %s, %s, %d);\n", name, base, table, which, line); break;
+    case DB_DELETE_FOREVER: EMIT("int64_t %s = an_data_delete_forever(%s, %s, %s, %d);\n", name, base, table, which, line); break;
     case DB_DELETE: EMIT("int64_t %s = an_data_delete(%s, %s, %s, %d);\n", name, base, table, which, line); break;
     default: EMIT("%s %s = 0;\nan_data_total(%s, %s, %d, %s, &%s, %d);\n", c_type(n->type), name, base, table, at ? n->args[0].input : -1, which, name, line);
   }
@@ -350,7 +373,7 @@ static void describe_table(const Table *t) {
     if (f->is_index) EMIT(", .index = true");
     if (f->was) EMIT(", .was = \"%s\"", column_name(f->was));
     if (t->class->fields[i]->fallback) EMIT(", .fallback = fill%d_%d", t->id, i);
-    if (is_db_page) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
+    if (is_db_page || uses_samples || t->history) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
     if (f->references) {
       const Table *other = NULL;
       for (int k = 0; k < program->table_count; k++)
@@ -381,6 +404,9 @@ static void describe_table(const Table *t) {
     for (int i = 0; i < t->removed_count; i++) EMIT("%s\"%s\"", i ? ", " : "", t->removed[i]);
     EMIT("}");
   }
+  if (t->history) EMIT(", .history = %lldLL", t->history < 0 ? -1LL : t->history * 1000LL);
+  if (t->trash) EMIT(", .trash = %lldLL", t->trash * 1000LL);
+  for (int i = 0; i < t->field_count; i++) if (t->fields[i].is_owner) EMIT(", .owner = %d", i + 1);
   EMIT("};\n");
 }
 

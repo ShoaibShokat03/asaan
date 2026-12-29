@@ -46,6 +46,19 @@ static void route_options(const Route *r) {
   if (r->fn->shows_mistakes) EMIT(", .shows_mistakes = true");
   if (r->is_fixed) EMIT(", .fixed = true, .renew = %d", r->renew);
   if (r->limit) EMIT(", .limit = %d, .limit_seconds = %d", r->limit, r->limit_seconds);
+  bool shared = false, steps = false;
+  for (const Group *g = r->group; g; g = g->outer) {
+    if (!g->limit) continue;
+    EMIT("%s{%d, %d, %d}, ", shared ? "" : ", .shared = (const an_web_limit[]){", g->limit_number, g->limit, g->limit_seconds);
+    shared = true;
+  }
+  if (shared) EMIT("{0}}");
+  for (int i = 0; i < program->step_count; i++) { // of a group without an address
+    if (program->steps[i]->path || !step_covers(program->steps[i], r)) continue;
+    EMIT("%s%d, ", steps ? "" : ", .steps = (const int[]){", i);
+    steps = true;
+  }
+  if (steps) EMIT("-1}");
   if (r->from) EMIT(", .from = "), c_string(out, r->from);
   if (r->fn->needs_token) EMIT(", .by_token = true");
   if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);
@@ -142,6 +155,17 @@ static Value add_job(Node *n) {
   return (Value){"", PLAIN};
 }
 
+// `on OrderPaid now { }`, in the body of the event. In tests also the others, because nothing reads the queue there.
+static Value call_on(Node *n) {
+  const Fn *fn = n->fn;
+  Value *inputs = inputs_of(n, fn);
+  EMIT("%s(", fn_name(fn));
+  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i ? ", " : "", inputs[i].c);
+  EMIT(");\nif (an_failure) an_event_failed(\"%s\");\n", fn->on_event);
+  for (int i = fn->input_count - 1; i >= 0; i--) done_with(inputs[i], fn->inputs[i].type);
+  return (Value){"", PLAIN};
+}
+
 // job name(inputs) { }: reads the inputs from the queue
 static void queue_list(void) {
   if (!program->job_count) return;
@@ -171,8 +195,10 @@ static void timed_jobs(void) {
     EMIT("\nstatic void timed%d(void) ", i);
     block(program->timed[i]->body);
   }
-  if (!program->timed_count) return;
+  bool cleans = (program->uses_trash || program->uses_history) && program->route_count;
+  if (!program->timed_count && !cleans) return;
   EMIT("\nstatic const an_web_job jobs[] = {");
   for (int i = 0; i < program->timed_count; i++) EMIT("{timed%d, %d, %d}, ", i, program->timed[i]->seconds, place_of(program->timed[i]->loc.pos));
+  if (cleans) EMIT("{an_past_clean, 3600, 0}, ");
   EMIT("};\n");
 }

@@ -363,7 +363,7 @@ typedef enum {
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
-typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
+typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_TRASH, DB_RESTORE, DB_DELETE_FOREVER, DB_HISTORY, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
 // The op of an N_TEXT in the SQL of a condition in normal code. WHERE_AGAIN: a is a value that was sent before.
 enum { WHERE_TEXT, WHERE_COLUMN, WHERE_FIND, WHERE_LENGTH, WHERE_LOWER, WHERE_UPPER, WHERE_DECIMAL, WHERE_SAME, WHERE_AGAIN };
 
@@ -493,6 +493,8 @@ struct Fn {
   int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
   int queue;       // a job: its place in the list of jobs, from 1
   int retries;     // a job: how often it is tried again
+  struct Event *event;  // event OrderPaid(order: Order): the compiler writes its body
+  const char *on_event; // on OrderPaid { }: the name of the event. `id` is its number
   bool gives_json; // an api with the result `json`. Its `result` is then the finished text
   bool shows_mistakes; // a page that uses `mistake` or `sent`
   bool is_page, is_api, is_view;
@@ -519,6 +521,7 @@ struct Fn {
   bool gives_stream; // an api with the result `stream`
   bool is_socket;   // a part of a socket: open, message or close
   const char *socket_part;
+  char step;        // STEP_BEFORE or STEP_AFTER: before "/admin/*" (request) { }. `is_api` is then true too
   Loc allow_loc;
   Var *user_var;
   int *outer_parts, outer_count; // of a view with an input `is_look`: the ready parts that get the classes
@@ -530,6 +533,7 @@ struct Fn {
   bool is_short, is_line; // is_line: without { }
   const char *inner_name; // fn, inside another function: a short function with this name and a written result
   bool is_job; // one call inside `await all(...)`
+  bool is_test_data; // made from testData { }, see samples_parse.h
   bool is_loose; // `main` made from code that is outside all functions
   bool open_fails;        // starts to fail when it uses `try`
   Fn *outer;
@@ -676,6 +680,9 @@ struct Table {
   int id, auto_field;
   bool is_exported;
   Loc on_phone; // `on phone`. len 0: it is on the server
+  int trash;    // trash: "30 days", in seconds. 0: deleted rows are gone
+  int history;  // history: true (-1), or how many seconds it is kept
+  Loc trash_loc, history_loc;
 };
 
 // ---------- Screens (style.c) ----------
@@ -743,6 +750,27 @@ typedef struct {
   bool *passed;     // the same, for a style that is given to an own part
 } Style;
 
+// group "/admin" allow user limit 100 per minute { }
+typedef struct Group {
+  struct Group *outer;
+  const char *path; // with that of the groups around it
+  bool has_path;    // else it is only for shared rules
+  int depth;        // 1: not in another group
+  Fn allow;
+  const char *from;
+  int limit, limit_seconds, limit_number; // all visits to the group count together. limit_number: from 1
+} Group;
+
+// Code before or after each visit of some addresses.
+enum { STEP_BEFORE = 1, STEP_AFTER };
+typedef struct {
+  Fn *fn;
+  const char *path;   // "/admin/*", which is /admin too. NULL: only for what is inside `group`
+  const Group *group; // or NULL
+} Step;
+
+typedef struct Event { Fn *fn, **on; int count, cap, on_cap; } Event;
+
 // An `api`, a `page`, or a `server fn` that the browser can call.
 typedef struct {
   bool is_call;
@@ -760,7 +788,9 @@ typedef struct {
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
   Fn *open, *close; // the other parts, or NULL
+  const Group *group; // that it is in, or NULL
 } Route;
+bool step_covers(const Step *step, const Route *route);
 
 // One name of: import { total as shopTotal } from "./shop.an"
 typedef struct {
@@ -820,6 +850,7 @@ typedef struct {
   int generic_class_count, generic_class_cap;
   Fn **tests;
   int test_count, test_cap;
+  Fn *test_data; // testData { }, or NULL. It is in `fns` too
   Fn **changes;
   int change_count, change_cap;
   Default **defaults;
@@ -867,10 +898,14 @@ typedef struct {
   int shared_count, shared_cap;
   struct { const char *name; Default *value; Loc loc; } app[32]; // app.port(3000) and others, with the name of the setting
   int app_count;
-  bool uses_db, uses_env;
+  bool uses_db, uses_env, uses_trash, uses_history;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
   int hook_count;
+  Step **steps; // before and after, in the order in which they run
+  int step_count, step_cap, group_limits;
+  Event **events;
+  int event_count, event_cap;
   int job_count; // job name() { }. They are in `fns`
   Fn **views;
   int view_count, view_cap;
@@ -908,6 +943,7 @@ extern Class upload_class; // a file from a visitor
 extern Class reply_class; // what `http.get` gives
 extern Class pdf_class;   // what `Pdf("title")` makes
 extern Class database_class, status_class; // Database(...), and what its `status` gives
+extern Class change_class; // a line of db.history
 extern Class visit_class; // what `visit` gives in a test
 extern Class place_class; // what phone.place() gives
 extern Class run_class;   // what `program.run` gives
@@ -953,6 +989,8 @@ extern const char *style_css_text, *look_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
+extern bool fills_tables, fills_at_once; // `asaan testdata`: the program fills its tables and does nothing else. With --yes it does not ask
+extern int fill_number;
 extern const char *db_copy_from; // `asaan db site.an --copy-from old.db`, or NULL
 extern Program *last_program; // of the last `compile`, also when it has errors. NULL when it could not be read
 void format(Buf *out);
@@ -1001,7 +1039,8 @@ extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
-extern bool uses_sock; // asaan/net
+extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
+extern bool uses_sock, uses_markdown; // asaan/net, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name

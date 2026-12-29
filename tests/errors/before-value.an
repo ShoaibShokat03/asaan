@@ -1,0 +1,3 @@
+// expect: `before` does not give a value back
+before (request) { return 5 }
+page "/" () allow public { heading("Hello") }

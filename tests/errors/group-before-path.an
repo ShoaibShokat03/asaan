@@ -1,0 +1,5 @@
+// expect: In a group, `before` is for everything in the group
+group "/admin" allow public {
+  before "/x" (request) { }
+  page "/" () { heading("Hello") }
+}

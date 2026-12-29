@@ -1,0 +1,8 @@
+event Paid(id: int, name: string = "tea")
+on Paid now { print("one {name}") }
+on Paid now { fail "two" }
+on Paid now { print("three {id}") }
+fn event(on: int): int { return on }
+Paid(4)
+Paid(event(5), name: "rice")
+print("end")

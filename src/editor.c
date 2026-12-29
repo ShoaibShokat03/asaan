@@ -25,11 +25,12 @@ static const char *const parts[][3] = {
   {"db", "all", "try await db.all<Note>((note) => note.text == word, sort: \"-id\", take: 20)"}, {"db", "one", "try await db.one<Note>(id)"},
   {"db", "exists", "try await db.exists<User>((user) => user.email == email)"}, {"db", "average", "try await db.average<Order>(\"price\")"}, {"db", "min", "try await db.min<Order>(\"price\")"}, {"db", "max", "try await db.max<Order>(\"price\")"},
   {"db", "run", "try await db.run(sql\"...\")"}, {"db", "save", "try await db.save<Product>(by: \"code\", code: \"A1\", price: 5)"}, {"db", "add", "try await db.add<Product>(id, stock: -1)"}, {"db", "insertAll", "try await db.insertAll(products)"}, {"db", "insert", "try await db.insert<Note>(text: \"...\")"},
-  {"db", "update", "try await db.update<Note>(id, text: \"...\")"}, {"db", "delete", "try await db.delete<Note>(id)"}, {"db", "count", "try await db.count<Note>()"}, {"db", "sum", "try await db.sum<Order>(\"price\")"},
+  {"db", "update", "try await db.update<Note>(id, text: \"...\")"}, {"db", "delete", "try await db.delete<Note>(id)"}, {"db", "restore", "try await db.restore<Note>(id)"}, {"db", "trash", "try await db.trash<Note>()"}, {"db", "deleteForever", "try await db.deleteForever<Note>(id)"}, {"db", "history", "try await db.history<Note>(id)"}, {"db", "count", "try await db.count<Note>()"}, {"db", "sum", "try await db.sum<Order>(\"price\")"},
   {"db", "transaction", "try await db.transaction { ... }"}, {"db", "backup", "try await db.backup(\"backups/monday.db\")"}, {"db", "version", "try await db.version()"}, {"db", "status", "await db.status()"},
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},
   {"sound", "play", "sound.play(\"done.mp3\")"}, {"sound", "stop", "sound.stop()"},
   {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
+  {"markdown", "read", "try await markdown.read(\"posts/first.md\")"}, {"markdown", "all", "try await markdown.all(\"posts\")"}, {"markdown", "toHtml", "markdown.toHtml(text)"},
   {"file", "append", "try await file.append(path, text)"}, {"file", "exists", "await file.exists(path)"},
   {"file", "list", "try await file.list(path)"}, {"file", "remove", "try await file.remove(path)"},
   {"file", "makeFolder", "try await file.makeFolder(path)"}, {"file", "readBytes", "try await file.readBytes(path)"}, {"file", "writeBytes", "try await file.writeBytes(path, bytes)"}, {"json", "text", "json.text(value)"},
@@ -352,6 +353,7 @@ static void walk_all(Program *p, int pos) {
     if (p->routes[i]->open) walk_fn(p->routes[i]->open);
     if (p->routes[i]->close) walk_fn(p->routes[i]->close);
   }
+  for (int i = 0; i < p->step_count; i++) walk_fn(p->steps[i]->fn);
   for (int i = 0; i < p->timed_count; i++) walk_fn(p->timed[i]);
   for (int i = 0; i < p->test_count; i++) walk_fn(p->tests[i]);
   if (loose) walk_fn(loose);
@@ -531,8 +533,8 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
-                                      "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "socket", "group", "before", "after", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
+                                      "db", "auth", "file", "markdown", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
   if (p) {

@@ -1,0 +1,6 @@
+// expect: This opens what the group around it closes
+group "/admin" allow role("admin") {
+  group "/all" allow role("shop") {
+    page "/" () { heading("Hello") }
+  }
+}

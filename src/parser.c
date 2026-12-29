@@ -143,6 +143,11 @@ static const char *import_name(const Token *t);
 static bool starts_unsafe(void); // see unsafe_parse.h
 static Node *parse_unsafe(void);
 
+static bool has_markdown; // this file uses `markdown`, see find_markdown
+static void simplify_markdown(void) {
+  for (int i = 0; has_markdown && i < token_count; i++)
+    if (tokens[i].kind == T_NAME && !strcmp(tokens[i].text, "markdown") && tokens[i + 1].kind == '.' && (!i || (tokens[i - 1].kind != '.' && tokens[i - 1].kind != T_SAFE))) tokens[i].text = "Markdown";
+}
 static bool own_json, own_picture, own_pdf; // this file makes its own type with the name `Json` or `Picture`
 
 // The file that a type name comes from. An imported one is the same type as in its own file.
@@ -328,6 +333,7 @@ static Node *parse_string(Token *t, NodeKind kind) {
       Token *saved = tokens;
       int saved_count = token_count, saved_now = now;
       tokens = lex(p->start, p->end, true, &token_count);
+      simplify_markdown();
       now = 0;
       item = parse_value();
       if (!is(T_EOF)) fatal_at(peek()->loc, "Only one value can go inside { }.", "Unexpected %s inside text", describe(peek()));
@@ -1646,7 +1652,6 @@ static void parse_params(void) {
 }
 
 // The group around the part that is read now, or NULL.
-typedef struct { const char *path; Fn allow; } Group;
 static Group *group;
 
 #include "server_parse.h"
@@ -1989,6 +1994,14 @@ static Table *parse_table(void) {
     }
     TableField f = {.name = t->text, .loc = t->loc};
     expect_token(':', "`:`", "Write it like: id: auto");
+    bool trash = is_word(t, "trash") && is(T_STRING), history = is_word(t, "history") && (is(T_STRING) || is_word(peek(), "true"));
+    if (trash || history) {
+      if (trash ? table->trash : table->history) fatal_at(t->loc, NULL, "`%s` is written twice", t->text);
+      if (trash) table->trash_loc = t->loc, table->trash = parse_seconds("Write it like: trash: \"30 days\"");
+      else table->history_loc = t->loc, table->history = take_word("true") ? -1 : parse_seconds("Write it like: history: true, or: history: \"365 days\"");
+      if (!take(',') && !is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each line of the table on its own line.", "Unexpected %s", describe(peek()));
+      continue;
+    }
     do {
       Token *option = peek();
       if (take_word("auto")) f.is_auto = true;
@@ -2017,9 +2030,9 @@ static Table *parse_table(void) {
       } else {
         fatal_at(option->loc, help, "Expected what is special about `%s`, but found %s", f.name, describe(option));
       }
-    } while (take(','));
+    } while (take(',') && !(peek()->kind == T_NAME && (peek_after()->kind == ':' || peek_after()->kind == '('))); // { id: auto, trash: "30 days" }
     LIST_ADD(table->fields, table->field_count, cap, f);
-    if (!is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each field on its own line.", "Unexpected %s", describe(peek()));
+    if (!is(T_NEWLINE) && !is('}') && !(peek()->kind == T_NAME && (peek_after()->kind == ':' || peek_after()->kind == '('))) fatal_at(peek()->loc, "Put each field on its own line.", "Unexpected %s", describe(peek()));
   }
   next();
   program->uses_db = uses_web = true;
@@ -2137,10 +2150,10 @@ static Route *parse_route(void) {
   if (r->is_fixed && is(T_INT)) fatal_at(peek()->loc, "Remove `static`.", "`page %s` is for a visit that went wrong, so it cannot be static", peek()->text);
   if (fn->is_page && is(T_INT)) { // page 404 (): what people see when something is wrong
     Token *t = next();
-    static const char *const known[] = {"400", "403", "404", "500"};
+    static const char *const known[] = {"400", "403", "404", "500", "503"};
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
       if (!strcmp(t->text, known[i])) r->special = 100 * (known[i][0] - '0') + known[i][2] - '0';
-    if (!r->special) fatal_at(t->loc, "Use 404 (not found), 500 (a mistake in the program), 400 (fail PublicError) or 403 (not allowed).", "There is no page for %s", t->text);
+    if (!r->special) fatal_at(t->loc, "Use 404 (not found), 500 (a mistake in the program), 400 (fail PublicError), 403 (not allowed) or 503 (asaan pause).", "There is no page for %s", t->text);
     r->path = "";
   } else r->path = in_group(parse_path());
   fn->name = r->special ? text_format("page %d", r->special) : text_format("%s %s", fn->is_page ? "page" : r->method, r->path);
@@ -2151,6 +2164,7 @@ static Route *parse_route(void) {
   fn->fails = take_word("fails") || fn->is_page;
   if (fn->is_api && is(':')) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes after the result type");
   parse_allow(fn);
+  if (!r->special) r->group = group;
   if (r->is_fixed && fn->needs_user) fatal_at(fn->allow_loc, "Write: allow public. Or remove `static`.", "Everybody gets the same static page, so it cannot be only for some people");
   parse_route_options(r);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: (): [Note] fails allow public { }", "`fails` comes before `allow`");
@@ -2180,6 +2194,7 @@ static Route *parse_server_fn(void) {
 
 #include "server_parse_more.h"
 #include "group_parse.h"
+#include "event_parse.h"
 
 static bool is_view_word(const Token *t) { return is_word(t, "view") || is_word(t, "window") || is_word(t, "screen"); }
 
@@ -2664,6 +2679,8 @@ static Fn *parse_test(bool is_test) {
   return fn;
 }
 
+#include "samples_parse.h"
+
 // ---------- Files ----------
 
 #define IMPORT_HELP "Write it like: import { total } from \"./shop.an\""
@@ -2726,12 +2743,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2780,6 +2797,25 @@ static void parse_import(void) {
   for (int i = first; i < program->import_count; i++) program->imports[i].from = from;
 }
 
+// markdown.read(...) is a function of the class `Markdown` in runtime/markdown.an, which is imported by itself. A program can
+// have its own `markdown` or `Markdown`.
+static void find_markdown(void) {
+  has_markdown = false;
+  Loc loc = {0, 8};
+  if (is_own_file(file) || makes_type(tokens, token_count, "Markdown")) return;
+  for (int i = 0; i < token_count; i++) if (is_word(&tokens[i], "markdown") && tokens[i + 1].kind != '.' && (!i || tokens[i - 1].kind != '.')) return;
+  for (int i = files[file].start; i + 8 < files[file].end && !has_markdown; i++) { // also inside "{ }"
+    const char *at = source.text + i;
+    if ((*at != 'm' && *at != 'M') || strncmp(at + 1, "arkdown", 7) || (i && (isalnum((unsigned char)at[-1]) || at[-1] == '_')) || isalnum((unsigned char)at[8]) || at[8] == '_') continue;
+    has_markdown = *at == 'M' || at[8] == '.';
+    loc.pos = i;
+  }
+  for (int i = 0; i < program->import_count; i++) if (program->imports[i].file == file && !strcmp(program->imports[i].name, "Markdown")) return;
+  if (!has_markdown) return;
+  int from = find_file(OWN_FOLDER "markdown" LANG_EXT, loc);
+  LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = "Markdown", .own = "Markdown", .loc = loc, .as_loc = loc, .file = file, .from = from}));
+}
+
 #include "unsafe_parse.h"
 
 // const taxRate: decimal = 0.17
@@ -2810,6 +2846,8 @@ static void parse_file(void) {
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
   simplify_page_words();
+  find_markdown();
+  simplify_markdown();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
@@ -2831,7 +2869,7 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
       if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
@@ -2873,6 +2911,11 @@ static void parse_file(void) {
     else if (is_word(t, "type") && after == T_NAME && tokens[now + 2].kind == '<') fatal_at(tokens[now + 2].loc, "Write a class with types in < >.", "Another name for a type cannot have types in < >");
     else if (is_word(t, "enum")) LIST_ADD(p->enums, p->enum_count, p->enum_cap, parse_enum());
     else if (is_word(t, "test") && peek_after()->kind == T_STRING) LIST_ADD(p->tests, p->test_count, p->test_cap, parse_test(true));
+    else if (is_word(t, "testData") && after == '{') {
+      if (p->test_data) fatal_at(t->loc, "Put all lines with `add` in one.", "A program can have only one `testData`");
+      if (file) fatal_at(t->loc, "Move it to the main file.", "`testData` can only be in the file that is started");
+      LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->test_data = parse_samples());
+    }
     else if (is_word(t, "job") && after == T_NAME) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_job());
     else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) LIST_ADD(p->timed, p->timed_count, p->timed_cap, parse_every());
     else if (is_word(t, "change") && after == T_STRING) {
@@ -2900,7 +2943,14 @@ static void parse_file(void) {
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
-    else if (is_word(t, "group") && after == T_STRING) parse_group();
+    else if (starts_group()) parse_group();
+    else if (starts_step()) parse_step();
+    else if (starts_event()) {
+      Event *e = parse_event();
+      e->fn->is_exported = exported;
+      LIST_ADD(p->events, p->event_count, p->event_cap, e);
+      LIST_ADD(p->fns, p->fn_count, p->fn_cap, e->fn);
+    } else if (starts_on()) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_on());
     else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
@@ -2975,7 +3025,9 @@ Program *parse(void) {
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
   for (file = 0; file < file_count; file++) parse_file();
+  join_events();
   choose_side();
+  for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0, p->uses_history |= p->tables[i]->history != 0;
   for (int i = 0; i < p->shared_count; i++)
     for (int k = 0; k < i; k++)
       if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);
@@ -2990,8 +3042,10 @@ Program *parse(void) {
     if (!p->app_title) fatal_at(p->app[i].loc, "Write it like: app.name(\"My shop\")", "In an app with windows, `app.name` needs a fixed text");
   }
   stream_is_class(p);
+  sort_steps();
   for (int i = 0; i < p->table_count; i++) p->tables[i]->id = i;
   for (int i = 0; i < p->route_count; i++) p->routes[i]->fn->id = i;
+  for (int i = 0; i < p->step_count; i++) p->steps[i]->fn->id = i;
   for (int i = 0; i < p->route_count; i++) {
     if (p->routes[i]->open) p->routes[i]->open->id = i;
     if (p->routes[i]->close) p->routes[i]->close->id = i;

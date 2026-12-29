@@ -81,6 +81,9 @@ The first steps:
 3. [One layout for all pages](layout.md), and search engines
 4. [Forms](forms.md)
 5. [Database](database.md), and [more than one](databases.md)
+   - [Undo a delete](trash.md): `trash`
+   - [Who changed what](history.md): `history`
+   - [Test data](test-data.md): `testData`
    - [The database page](database-page.md): see and change the rows in your browser
 6. [Api](api.md), and [what each return type sends](api.md#what-each-return-type-sends)
 7. [Logins](logins.md)
@@ -94,20 +97,23 @@ When you need more:
 
 1. [HTML](html.md)
 2. [Pictures, CSS and JavaScript files](own-files.md)
+   - [Pages from text files](markdown.md): `markdown`, for a blog
 3. [Uploads](uploads.md), and [making pictures smaller](images.md)
    - [Files outside your server](storage.md): `Storage`
 4. [Other answers, cookies and limits](server.md)
 5. [Groups](groups.md): many pages with the same rule
+   - [Before and after each page](before.md): `before`, `after`
 6. [Keys, dragging and timers](keys-and-timers.md)
 7. [More than one language](languages.md)
 8. [On a phone, and without internet](offline.md)
 9. [Settings of a website](settings.md)
 10. [HTTPS without another program](https.md)
 11. [How is my website doing?](live-numbers.md): `/-numbers`
+12. [Closing a website for a moment](pause.md): `asaan pause`
 
 Work with others, and in the background:
 
-1. [Jobs](jobs.md)
+1. [Jobs](jobs.md), and [events](events.md): `event`, `on`
 2. [Webhooks](webhooks.md)
 3. [Sending email](email.md)
    - [PDF files](pdf.md)

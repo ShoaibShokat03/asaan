@@ -162,6 +162,8 @@ static bool an_data_snapshot(an_database *b, an_db_error *e) {
 
 // ---------- `delete together` ----------
 
+#include "past.h"
+
 // The ids of the rows of `t` whose `key` is one of `ids`.
 static bool an_data_child_ids(an_database *b, const an_db_child *child, const char *own, const int64_t *ids, int64_t count, int64_t **out, int64_t *found, an_db_error *e) {
   int64_t room = 0;
@@ -192,24 +194,27 @@ static bool an_data_child_ids(an_database *b, const an_db_child *child, const ch
   return true;
 }
 
-static bool an_data_delete_ids(an_database *b, const an_db_table *t, const char *column, const int64_t *ids, int64_t count, int depth, int64_t *changed, an_db_error *e) {
+// `way`: they go to the trash, see past.h.
+static bool an_data_delete_ids(an_database *b, const an_db_table *t, const char *column, const int64_t *ids, int64_t count, int depth, an_past_way *way, int64_t *changed, an_db_error *e) {
   if (depth > 200) return an_db_fail(e, AN_DB_BAD_USE, "The rows of `%s` point to each other in a circle, so they cannot be deleted together", t->name);
   for (int i = 0; count && i < t->child_count; i++) {
     const an_db_child *child = &t->children[i];
     const char *key = child->table->fields[child->key].name, *own = "id";
     int64_t *found = NULL, many = 0;
     if (!child->table->child_count) {
-      if (!an_data_delete_ids(b, child->table, key, ids, count, depth + 1, NULL, e)) return false;
+      if (!an_data_delete_ids(b, child->table, key, ids, count, depth + 1, way, NULL, e)) return false;
       continue;
     }
     for (int k = 0; k < child->table->count; k++) if (child->table->fields[k].automatic) own = child->table->fields[k].name;
-    bool ok = an_data_child_ids(b, child, own, ids, count, &found, &many, e) && an_data_delete_ids(b, child->table, own, found, many, depth + 1, NULL, e);
+    bool ok = an_data_child_ids(b, child, own, ids, count, &found, &many, e) && an_data_delete_ids(b, child->table, own, found, many, depth + 1, way, NULL, e);
     free(found);
     if (!ok) return false;
   }
+  for (int64_t i = 0; an_trash_used && !(way && way->ends) && t->child_count && i < count; i++) if (!an_trash_follow(t, ids[i], way != NULL, 0, e)) return false;
   for (int64_t at = 0; at < count; at += AN_DATA_PART) {
     an_data_sql s = {.base = b};
     int64_t gone = 0;
+    if ((depth || !way || !way->ends) && !an_past_keep(b, t, column, ids + at, (int)(count - at < AN_DATA_PART ? count - at : AN_DATA_PART), way, e)) return false;
     an_data_put(&s, "delete from ");
     an_data_put_name(&s, t->name);
     an_data_put(&s, " where ");

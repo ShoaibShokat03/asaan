@@ -1,0 +1,90 @@
+// asaan test tests/features/history.an
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+class Product {
+  id: int
+  name: string
+  price: decimal
+  stock: int
+  note: string?
+  secret buyCode: string
+  soldAt: time?
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table users of User { id: auto, email: unique, max 255, history: true, trash: "1 day" }
+table products of Product { id: auto, history: "365 days" }
+table notes of Note { userId: owner, history: true, trash: "1 day" }
+
+api POST "/price" (id: int, price: decimal) fails allow user { try await db.update<Product>(id, price: price) }
+api POST "/notes" (text: string): int fails allow user { return (try await db.insert<Note>(text: text)).id }
+api GET "/notes/{id}/history" (id: int): int fails allow user { return (try await db.history<Note>(id)).length }
+
+async fn lines(id: int): [string] fails {
+  return (try await db.history<Product>(id)).map((c) => "{c.what} {c.field} {c.old ?? "-"} {c.new ?? "-"}")
+}
+async fn newUser(email: string): User fails { return try await db.insert<User>(email: email, passwordHash: "secret") }
+
+test "each change" {
+  let tea = try await db.insert<Product>(name: "Tea", price: 2.50, stock: 5, buyCode: "hidden")
+  try await db.update<Product>(tea.id, name: "Tea", price: 3, note: "new")
+  try await db.update<Product>(tea.id, name: "Tea")
+  try await db.update<Product>(tea.id, buyCode: "other")
+  try await db.add<Product>(tea.id, stock: -1)
+  try await db.update<Product>(tea.id, note: null, soldAt: time.parse("2026-05-31T10:00:00Z") catch null)
+  expect((try await lines(tea.id)) == [
+    "changed note new -", "changed soldAt - 2026-05-31T10:00:00Z", "changed stock 5 4", "changed price 2.5 3", "changed note - new", "added  - -"
+  ])
+  try await db.delete<Product>(tea.id)
+  expect((try await lines(tea.id))[0] == "deleted name Tea -")
+  for line in try await lines(tea.id) { expect(!line.contains("hidden") && !line.contains("other")) }
+}
+
+test "many rows" {
+  try await db.insertAll([Product(0, "a", 1, 1, null, "x", null), Product(0, "b", 2, 1, null, "x", null)])
+  let rows = try await db.all<Product>()
+  expect(rows.length == 2)
+  try await db.update<Product>((p) => p.stock == 1, stock: 9)
+  for row in rows { expect((try await lines(row.id)) == ["changed stock 1 9", "added  - -"]) }
+}
+
+test "all or nothing" {
+  let tea = try await db.insert<Product>(name: "Tea", price: 2.50, stock: 5, buyCode: "hidden")
+  await db.transaction {
+    try await db.update<Product>(tea.id, price: 9)
+    fail "stop"
+  } catch err { }
+  expect((try await lines(tea.id)).length == 1)
+}
+
+test "who, and where" {
+  let ali = try await newUser("ali@example.com")
+  let sara = try await newUser("sara@example.com")
+  let tea = try await db.insert<Product>(name: "Tea", price: 2.50, stock: 5, buyCode: "hidden")
+  expect((try await visit("/price", send: { "id": "{tea.id}", "price": "4" }, user: sara)).status < 400)
+  let last = (try await db.history<Product>(tea.id))[0]
+  expect(last.userId == sara.id)
+  expect(last.place == "POST /price")
+  let id = (try await visit("/notes", send: { "text": "mine" }, user: ali)).text
+  expect((try await visit("/notes/{id}/history", user: ali)).text == "1")
+  expect((try await visit("/notes/{id}/history", user: sara)).text == "0")
+}
+
+test "really deleted" {
+  let user = try await newUser("gone@example.com")
+  try await db.update<User>(user.id, email: "new@example.com")
+  try await db.delete<User>(user.id)
+  try await db.restore<User>(user.id)
+  expect((try await db.history<User>(user.id)).map((c) => c.what) == ["restored", "deleted", "changed", "added"])
+  try await db.deleteForever<User>(user.id)
+  let left = try await db.history<User>(user.id)
+  expect(left.length == 1)
+  expect(left[0].what == "deleted")
+  expect(left[0].old == null)
+}

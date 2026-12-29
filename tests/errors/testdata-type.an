@@ -1,0 +1,10 @@
+// expect: Asaan cannot make up a value for `place` (Place)
+class Place {
+  street: string
+}
+class Shop {
+  id: int
+  place: Place
+}
+table shops of Shop { id: auto }
+testData { add 5 Shop }

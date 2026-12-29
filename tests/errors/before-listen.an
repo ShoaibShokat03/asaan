@@ -1,0 +1,3 @@
+// expect: `messages.listen` cannot be used in `before`
+before (request) { messages.listen("a") }
+page "/" () allow public { heading("Hello") }

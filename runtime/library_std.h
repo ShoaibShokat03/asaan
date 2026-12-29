@@ -341,7 +341,15 @@ static an_maybe_time an_to_time(const an_str *s) {
 
 // ---------- Random: always from the safe source of Windows ----------
 
+#ifdef AN_SAMPLES
+static bool an_samples_same; // see samples.h
+static void an_samples_fill(void *out, size_t len);
+#endif
+
 static void an_random_need(void *out, size_t len) {
+#ifdef AN_SAMPLES
+  if (an_samples_same) return an_samples_fill(out, len);
+#endif
   static unsigned char ready[512];
   static size_t left;
   if (len > left) {

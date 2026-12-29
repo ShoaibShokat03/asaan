@@ -77,6 +77,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.2.
   npm packages do not work.
 - Background work: `job sendWelcome(email: string) retry 3 { }`, started with `sendWelcome.add(email)` without `await` or `try`.
   By itself: `job cleanUp() every "1 day" { }`. Never call a job directly, except in a `test`.
+- Events (after 0.9.2): `event OrderPaid(id: int)`, any number of `on OrderPaid { try sendBill(id) }` (each is a job, `retry 3` is possible; the inputs have the names of the event), and `OrderPaid(7)` without `try`.
+  `on OrderPaid now { }` runs before the next line, and is the only kind without a website. An event may not start itself again. Other files: `export event`, and import its name.
 - Messages from other systems: `webhook "/pay" (event: Payment) secret env("PAY_SECRET") { markPaid.add(event.orderId) }`, with `from stripe`
   or `from github` before `secret`. No `allow`, no `fails`, no result. Never check a signature yourself.
 - Read the keyboard, only in a terminal program: `let name = input("Your name? ")`; a number: `int.parse(input("Age? ")) catch 0`. In a `page`, `input(label: "Email", name: "email")` is a text box of a form. There is no `ask`.
@@ -117,6 +119,8 @@ api POST "/add" (title: string) fails allow public {
 - Apps and programs: `return try await auth.token(email, password, days: 30)`, then `api GET "/me" (): User allow token { return user }`.
 - `static page "/prices" () allow public { }` is made once and kept until a table that it read changes. With the time in it: `allow public every "10 minutes"`. `remake("/prices")` makes it again. Nothing of one visitor in it: no `user`, cookies or forms.
 - One rule for many: `group "/admin" allow role("admin") { page "/orders" () { } }`. No `allow` inside.
+- After 0.9.2: `group "/api" allow user limit 100 per minute from "https://shop.example.com" { }`, and a group for rules only: `group allow role("admin") { }`. An inner group may only be stricter.
+- Middleware (after 0.9.2): `before "/admin/*" (request) { if request.header("X-Key") == null { goTo("/") } }`, `before (request) { }` for all, `after (request) { log.info("Done", status: request.status()) }`. In a group without an address. It stops the visit with `goTo`, `fail PublicError(...)`, `status(403)` or `sendText(...)`, else the page opens. `request.give("shop", "12")`, and in the page `request.given("shop")`. `allow` is still needed.
 - WebSocket: `socket "/chat" (message: string) allow user { open { send("Hi") } message { sendAll(message) } close { } }`.
 - Rooms: more inputs come once, from the address: `socket "/chat" (message: string, room: string) allow user { open { join(room) } message { sendTo(room, message) } }`. Also `leave`, `sendToOthers(room, x)`, `sendToUser(id, x)`, `online(room): [int]`, `onlineCount(room)`, `isOnline(id)`, `closeUser(id)`, `reconnected()`. Outside a socket, with more than one: `socket: "/chat"`.
 - In a page: `let chat = connect("/chat", room: "sales", onMessage: (text) => all.add(text))`, then `chat.send("Hi")`, `chat.isConnected`, `chat.close()`. It connects again by itself. Objects: `onMessage: (p: Price) => ...`.
@@ -133,6 +137,11 @@ api POST "/add" (title: string) fails allow public {
 - Next and previous: `pager(page: page, size: 20, count: count)` under a list with the same `page:` and `size:`.
 - Test a page: `let page = try await visit("/save", send: { "name": "Tea" }, user: sara)`, then `page.status`, `page.text`, `page.html`, `page.path`. Also `json:`, `token:`, `method:`.
 - `asaan routes site.an`: all addresses and who may use them. `asaan logs site.an`: errors and slow pages.
+- After 0.9.2: `asaan pause site.an "Back at 9"` shows visitors one page with status 503, and jobs wait. `asaan resume site.an` opens it again. Own page: `page 503 (message: string) allow public { }`.
+- Trash (after 0.9.2): a line `trash: "30 days"` in a table. Then `db.delete<Product>(id)` can be undone: `try await db.restore<Product>(id)` (1, or 0 when it is not there), `try await db.trash<Product>()` is a list, `try await db.deleteForever<Product>(id)` for a user who wants their data gone.
+- History (after 0.9.2): a line `history: true` (or `history: "365 days"`) in a table. `for c in try await db.history<Product>(id) { }`: `c.time`, `c.what` (added, changed, deleted, restored), `c.field`, `c.old` and `c.new` (`string?`), `c.userId` (`int?`), `c.place`. Change such a table with `db.update`, never with `db.run(sql"...")`.
+- Test data (after 0.9.2): `testData { add 50 User` + new line + `add 200 Product (price: decimal(random.int(1, 500))) }` once in the main file, then `asaan testdata site.an`. Asaan makes up the fields that are not given. Add the rows that others point to first. In a test: `try await testData()`.
+- Markdown (after 0.9.2): `let post = try await markdown.read("posts/{name}.md")` gives 404 for a wrong name. `post.title`, `post.date` (time or null), `post.values["author"]`, `post.name`, `raw(post.html)`. `try await markdown.all("posts")`: newest first. Text of a visitor, always safe: `raw(markdown.toHtml(comment))`. In a `static page` it needs `every "10 minutes"`.
 - Optional names: `page.head { page.title("A") page.meta.author("B") }` (one a line) and `page.body { }`.
 - Tags as functions: `div({class: "a"}, p("Hi"), ul(names.map((n) => li(n))))` gives `html`, and is shown on its own line of a page.
 - Without inputs: `request.get("q")`, `request.post("email")`, `request.all("tags")` (text or null), `try request.file("photo", only: ".jpg .png", maxMb: 5)`, `try request.files("docs")`.

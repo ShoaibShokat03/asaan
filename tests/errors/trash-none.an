@@ -1,0 +1,6 @@
+// expect: The table `notes` has no trash
+class Note {
+  id: int
+}
+table notes of Note { id: auto }
+try await db.restore<Note>(1)

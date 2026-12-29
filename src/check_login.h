@@ -124,7 +124,7 @@ static void check_company_name(const Node *n, const char *what) {
 // Tests, and code that only the owner of the website starts, can use everything.
 static bool is_free_code(void) {
   const Fn *fn = outer_fn();
-  return !fn || fn->is_test || fn->is_change || fn->is_loose || (!fn->class && !fn->is_page && !fn->is_api && !strcmp(fn->name, "main"));
+  return !fn || fn->is_test || fn->is_change || fn->is_loose || fn->is_test_data || (!fn->class && !fn->is_page && !fn->is_api && !strcmp(fn->name, "main"));
 }
 
 // Inside `allow user`, a new row belongs to that user, without writing it.
@@ -365,6 +365,7 @@ static Type *check_auth(Node *n) {
   const Fn *fn = outer_fn();
   if ((call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT) && !(fn && (fn->is_server || (fn->is_api && (strncmp(fn->name, "GET ", 4) || (fn->finishes_login && call == AUTH_SIGN_IN))))))
     error_at(n->loc, "Send a form with method=\"post\" to it. Other websites can make a browser open a page or a GET address.", "`auth.%s` can only be used in an `api` that is not GET, or in a `server fn`", n->name);
+  if (fn && fn->step && (call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT || call == AUTH_TOKEN || call == AUTH_END_TOKEN)) return error_at(n->loc, "Do it in an `api`.", "`auth.%s` cannot be used in `%s`", n->name, fn->name), &type_error;
   if (call == AUTH_USER && !(fn && (fn->is_api || fn->is_page || fn->is_server))) error_at(n->loc, NULL, "`auth.user` can only be used inside an `api`, a `page` or a `server fn`");
 
   if (fn && (fn->needs_token || fn->is_socket) && (call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT))

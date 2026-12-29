@@ -156,6 +156,7 @@ static bool has_space(int a, int b) {
   if (c == ';') return false;
   if (p == ';') return c != ')';
   if (c == '(' && is_word(a, "foreach")) return true;
+  if (c == '(' && (is_word(a, "before") || is_word(a, "after")) && is_word(b + 1, "request") && kind_at(b + 2) == ')' && kind_at(b + 3) == '{') return true;
   if (roles[a] == BEFORE_VALUE || roles[a] == TYPE_OPEN || roles[b] == TYPE_CLOSE) return false;
   if (p == '>' && c == '>' && roles[a] != TYPE_CLOSE) return apart; // flags >> 2
   if (p == '{' && c == '}') return !empty_map[a];

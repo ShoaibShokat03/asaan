@@ -78,8 +78,19 @@ static void parse_limit(Route *r) {
   next();
 }
 
+static const char *from_of_group(Loc *loc) {
+  for (const Group *g = group; g; g = g->outer) if (g->from) return *loc = g->allow.loc, g->from;
+  return NULL;
+}
+
 // allow public limit 10 per minute from "https://shop.example.com"
 static void parse_route_options(Route *r) {
+  Loc unused;
+  const char *shared = from_of_group(&unused);
+  if (shared && !r->fn->is_page) {
+    if (is_word(peek(), "from")) fatal_at(peek()->loc, "Remove it here.", "The group already says which websites can use this");
+    if (r->fn->needs_user && !r->fn->needs_token) fatal_at(r->fn->allow_loc, "Another website never gets the login of your visitors. Put this part outside the group.", "A group with `from` cannot have a part with a login");
+  }
   for (;;) {
     Token *word = peek();
     if (is_word(word, "limit") && !r->limit) parse_limit(r);
@@ -98,8 +109,10 @@ static void parse_route_options(Route *r) {
         do buf_format(&all, "%s%s", all.len ? " " : "", web_address()); while (take(','));
         r->from = all.data;
       }
-    } else return;
+      if (shared) fatal_at(word->loc, "Remove it here.", "The group already says which websites can use this");
+    } else break;
   }
+  if (shared && !r->fn->is_page) r->from = shared;
 }
 
 // The result of an api: a type, or `json` for an object that is written at once.

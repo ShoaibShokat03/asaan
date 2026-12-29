@@ -222,6 +222,18 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-icon { flex: none; width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 [dir="rtl"] .an-turn { transform: scaleX(-1); }
 
+/*= markdown */
+.an-raw :where(pre) { padding: 14px 16px; overflow-x: auto; border: 1px solid var(--t-border-edge); border-radius: var(--an-radius); background: var(--t-surface-behind); font-size: .9rem; line-height: 1.5; }
+.an-raw :where(code) { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: .92em; }
+.an-raw :where(blockquote) { margin: 12px 0; padding-inline-start: 16px; border-inline-start: 3px solid var(--t-border-edge); color: var(--t-muted); }
+.an-raw :where(hr) { border: 0; border-top: 1px solid var(--t-border-edge); margin: 24px 0; }
+.an-mark-end { text-align: end !important; }
+.an-mark-middle { text-align: center !important; }
+.an-mark-task { list-style: none; }
+.an-code-word { color: var(--t-primary); }
+.an-code-text { color: var(--an-d,#166534) var(--an-l,#86efac); }
+.an-code-number { color: var(--an-d,#9a3412) var(--an-l,#fdba74); }
+.an-code-note { color: var(--t-muted); font-style: italic; }
 /*= grid */
 /* As many columns as fit, but never more than asked. On a phone it becomes one. */
 .an-grid { --an-n: 3; display: grid; gap: 16px; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem, (100% - (var(--an-n) - 1) * 16px) / var(--an-n) - 1px)), 1fr)); }

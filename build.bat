@@ -44,6 +44,9 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   supabase_an runtime\supabase.an ^
   firebase_an runtime\firebase.an ^
   notify_an runtime\notify.an ^
+  markdown_an runtime\markdown.an ^
+  markdown_text runtime\markdown.h ^
+  samples_text runtime\samples.h ^
   debug_text runtime\debug.h ^
   profile_text runtime\profile.h ^
   keyboard_text runtime\keyboard.h ^

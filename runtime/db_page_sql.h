@@ -154,6 +154,10 @@ static void an_desk_sql(const an_desk_base *d, const an_desk_form *f, an_db_buf 
         an_db_fail(&e, AN_DB_BAD_USE, "`%s` is secret, so it cannot be used here", d->tables[k]->fields[i].name);
         return an_desk_problem(b, d->base, &e);
       }
+  for (int k = 0; order.writes && k < d->count; k++) if ((d->tables[k]->history || d->tables[k]->trash) && an_desk_names(sql, d->tables[k]->name)) {
+    an_db_fail(&e, AN_DB_BAD_USE, "`%s` has a `%s`, and SQL would go around it. Change the rows in the table itself", d->tables[k]->name, d->tables[k]->history ? "history" : "trash");
+    return an_desk_problem(b, d->base, &e);
+  }
   an_desk_secrets secrets = {0};
   an_query q = {0, &sql, NULL, 0};
   an_db_rows rows = {0};

@@ -1,0 +1,3 @@
+// expect: `before` needs a website
+before (request) { }
+print("Hello")

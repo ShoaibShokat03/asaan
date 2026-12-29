@@ -340,10 +340,10 @@ static an_web_count an_web_own_counts[AN_WEB_COUNTS];
 
 // Gives 0, or the seconds that this visitor must wait. A home with IPv6 has very many addresses, so
 // only the first half of those counts.
-static int an_web_over_limit(const an_web_call *c, int route) {
+static int an_web_over_one(const an_web_call *c, int route, int limit, int seconds) {
   unsigned char in[20] = {0}, hash[AN_HASH];
   int64_t now = an_net_ms();
-  if (!c->route->limit) return 0;
+  if (!limit) return 0;
   if (!an_web_ip(an_view_of(c->address), in)) snprintf((char *)in, 16, "%.15s", c->address);
   else if (memcmp(in, "\0\0\0\0\0\0\0\0\0\0\xFF\xFF", 12)) memset(in + 8, 0, 8);
   memcpy(in + 16, &route, 4);
@@ -359,10 +359,17 @@ static int an_web_over_limit(const an_web_call *c, int route) {
     int64_t worth = n->until > now ? n->count : 0, least = best && best->until > now ? best->count : best ? 0 : INT64_MAX;
     if (worth < least) best = n;
   }
-  if (best->until <= now || best->who != who) *best = (an_web_count){who, 0, now + (int64_t)c->route->limit_seconds * 1000};
-  if (best->count >= c->route->limit) wait = (int)((best->until - now + 999) / 1000);
+  if (best->until <= now || best->who != who) *best = (an_web_count){who, 0, now + (int64_t)seconds * 1000};
+  if (best->count >= limit) wait = (int)((best->until - now + 999) / 1000);
   else best->count++;
   if (an_cores) an_cores_unlock();
+  return wait;
+}
+
+// Also the limits of its groups, which count all visits to the group together.
+static int an_web_over_limit(const an_web_call *c, int route) {
+  int wait = an_web_over_one(c, route, c->route->limit, c->route->limit_seconds);
+  for (const an_web_limit *l = c->route->shared; l && l->number && !wait; l++) wait = an_web_over_one(c, -l->number, l->limit, l->seconds);
   return wait;
 }
 
@@ -698,6 +705,7 @@ static void an_web_fail_at(an_str *message, const an_str *field, int line) {
 // The first `send` of a stream also sends the status and the headers.
 static void an_web_not_started(int line) {
   const an_http_conn *conn = an_web_now->response->conn;
+  if (an_web_now->ending) return; // in `after`: what is sent already stays as it is
   if (an_web_now->route->is_stream && conn && conn->streaming) an_stop(line, "The answer has already started. Do this before the first `send`");
 }
 
@@ -1068,6 +1076,7 @@ static void an_web_log(const an_web_call *c, int status, int64_t started) {
 static void an_web_free_visit(an_web_call *c) {
   an_http_pairs_free(&c->mistakes);
   an_http_pairs_free(&c->row_mistakes);
+  an_http_pairs_free(&c->given);
   free(c->mistake_text.data);
   if (c->sent) an_release(c->sent);
   if (c->folder) an_release(c->folder), an_release(c->file);

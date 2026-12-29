@@ -24,7 +24,8 @@ static void no_job_call(const Node *n) {
   for (int i = 0; on_phone && n->kind == N_CALL && i < program->fn_count; i++) {
     const Fn *fn = program->fns[i];
     if (strcmp(fn->name, n->name) || !fn->queue) continue;
-    error_at(n->loc, "Make a `server fn` that puts it in the queue, and call that one.", "`%s` is a job of the server, so a screen cannot start it", n->name);
+    if (fn->on_event) error_at(n->loc, text_format("Write `on %s now { }`, or let a `server fn` say that it happened.", fn->on_event), "`on %s` runs on the server, so a screen cannot start it", fn->on_event);
+    else error_at(n->loc, "Make a `server fn` that puts it in the queue, and call that one.", "`%s` is a job of the server, so a screen cannot start it", n->name);
     return;
   }
 }
@@ -119,6 +120,8 @@ static void choose_side(void) {
   }
   has_two_sides = servers > 0;
   bool app = !has_two_sides || program_side == SIDE_APP;
+  if (p->test_data && !has_two_sides) fatal_at(p->test_data->loc, "Remove it.", "`testData` fills the database of a server, and this program has none");
+  if (app) p->test_data = NULL;
   Names of_app = {0}, of_server = {0};
   on_phone = true;
   for (int i = 0; i < p->window_count; i++) add_names(&of_app, p->windows[i]->body);
@@ -130,9 +133,10 @@ static void choose_side(void) {
       for (int k = 0; k < 3; k++) if (parts[k]) parts[k]->side |= SIDE_SERVER, add_names(&of_server, parts[k]->body);
     }
     for (int i = 0; i < p->timed_count; i++) add_names(&of_server, p->timed[i]->body);
+    for (int i = 0; i < p->step_count; i++) add_names(&of_server, p->steps[i]->fn->body);
     for (int i = 0; i < p->change_count; i++) add_names(&of_server, p->changes[i]->body);
     for (int i = 0; i < p->test_count; i++) add_names(&of_server, p->tests[i]->body);
-    for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->queue || p->fns[i]->is_loose || !strcmp(p->fns[i]->name, "main")) p->fns[i]->side |= SIDE_SERVER, add_names(&of_server, p->fns[i]->body);
+    for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->queue || p->fns[i]->is_loose || p->fns[i]->is_test_data || !strcmp(p->fns[i]->name, "main")) p->fns[i]->side |= SIDE_SERVER, add_names(&of_server, p->fns[i]->body);
     reach(&of_server, SIDE_SERVER);
     p->fn_count = keep_fns(p->fns, p->fn_count, app);
     p->own_fn_count = keep_fns(p->own_fns, p->own_fn_count, app);
@@ -173,7 +177,7 @@ static void choose_side(void) {
     fn->needs_user = false, fn->role = NULL; // the server looks at that
     fn->body->item_count = 0;
   }
-  p->route_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
+  p->route_count = p->step_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
   p->connect_loc.len = p->theme_loc.len = p->single_page_loc.len = 0;
   p->has_app = p->single_page = false, p->app_install = NULL;
   kept = 0;

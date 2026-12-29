@@ -52,6 +52,7 @@ static Loop loop;
 static Catcher *catcher;
 static Catcher *transaction; // the block of `db.transaction` or `try { }` that the code is in
 static const Fn *current;     // NULL in a default value
+static bool in_tests;         // for `asaan test`
 static bool on_screen;        // between the parts of a page with JavaScript
 static const Type *result_type;
 static Type **used_types;     // each has a C variable that describes it
@@ -134,6 +135,8 @@ static const char *own_name(const Fn *fn) {
 static const char *fn_name(const Fn *fn) {
   if (fn->is_short) return text_format("l%d", fn->id);
   if (fn->is_socket) return text_format("route%d_%s", fn->id, fn->socket_part);
+  if (fn->step) return text_format("step%d", fn->id);
+  if (fn->on_event) return text_format("on%d", fn->id);
   if (fn->is_page || fn->is_api) return text_format("route%d", fn->id);
   if (fn->is_local) return text_format("s%d_%s", fn->id, fn->name);
   if (fn->class) return text_format("m%d_%s", fn->class->id, code_name(fn->name));
@@ -1926,11 +1929,11 @@ static Value value(Node *n) {
     case N_ANSWER: return json_answer(n);
     case N_LIBRARY: return call_library(n);
     case N_LOG: return call_log(n);
-    case N_QUEUE: return add_job(n);
+    case N_QUEUE: return n->fn->on_event && in_tests ? call_on(n) : add_job(n);
     case N_LIST: return new_list(n);
     case N_MAP: return new_map(n);
     case N_NEW_SET: return new_set(n);
-    case N_CALL: return in_trial() && !n->builtin ? quick_call(n) : n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
+    case N_CALL: if (n->fn && n->fn->on_event) return call_on(n); return in_trial() && !n->builtin ? quick_call(n) : n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
     case N_CALL_VALUE: return call_value(n);
     case N_NEW: return new_object(n);
     case N_WITH: return changed_copy(n);
@@ -2374,6 +2377,18 @@ static void route_list(void) {
   EMIT("\n};\n");
 }
 
+static void step_list(void) {
+  if (!program->step_count) return;
+  EMIT("\nstatic const an_web_step steps[] = {");
+  for (int i = 0; i < program->step_count; i++) {
+    const Step *s = program->steps[i];
+    EMIT("\n  {");
+    if (s->path) c_string(out, s->path); else EMIT("NULL");
+    EMIT(", step%d, %s},", i, s->fn->step == STEP_AFTER ? "true" : "false");
+  }
+  EMIT("\n};\n");
+}
+
 static void connect_values(Default *const *connect) {
   for (int i = 0; i < 7; i++) {
     const Default *d = connect[i];
@@ -2391,6 +2406,27 @@ static int tables_in(int base, bool is_test) {
 
 bool is_db_page, db_page_edits; // set by main.c
 const char *db_copy_from;       // asaan db site.an --copy-from old.db
+bool fills_tables, fills_at_once; // asaan testdata site.an, and --yes
+int fill_number;                 // asaan testdata site.an 7
+
+// The tables of `db`, with those of Asaan itself.
+static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0) + program->uses_trash + program->uses_history; }
+
+// asaan testdata site.an
+static void fill_code(void) {
+  const Node *body = program->test_data->body;
+  EMIT("\nstatic void fill_tables(void) {\nstatic const an_samples_line lines[] = {");
+  for (int i = 0; i < body->item_count; i++) {
+    const Node *add = body->items[i]->a;
+    while (add->kind != N_DB) add = add->a;
+    EMIT("{&table%d, %s}, ", add->table->id, add->by->name);
+  }
+  EMIT("};\nan_samples_ask(lines, %d, %s);\nan_data_begin(&an_db_main, 0);\n", body->item_count, fills_at_once ? "true" : "false");
+  EMIT("if (!an_failure) %s(%d);\nif (!an_failure) an_data_commit(&an_db_main, 0);\nan_end_main();\nan_samples_done(lines, %d, %d, ", fn_name(program->test_data), fill_number, body->item_count, fill_number);
+  c_string(out, source.path);
+  EMIT(");\n}\n");
+  if (uses_task) EMIT("static bool fill_task(void *data) {\n(void)data;\nfill_tables();\nan_check_owner(0);\nreturn true;\n}\n");
+}
 
 static void start_program(bool is_test) {
   if (file_count > 1) {
@@ -2427,6 +2463,7 @@ static void start_program(bool is_test) {
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
   if (program->route_count && fail_texts.len) EMIT("an_web_fail_texts = fails;\n");
   if (uses_flash) EMIT("an_flash_used = true;\n");
+  if (program->step_count) EMIT("an_web_steps = steps;\nan_web_step_count = %d;\n", program->step_count);
   for (int i = 0; i < program->app_count && !is_test && !program->window_count; i++) { // app.port(3000)
     const Default *d = program->app[i].value;
     EMIT("an_app_set(\"%s\", ", program->app[i].name);
@@ -2459,6 +2496,9 @@ static void start_program(bool is_test) {
       connect_values(program->databases[i].connect);
     }
   }
+  if (program->uses_trash) EMIT("an_trash_used = true;\n");
+  if (program->uses_history) EMIT("an_history_used = true;\n");
+  if (program->uses_history && program->route_count) EMIT("an_past_who = an_web_who_changes;\n");
   if (is_db_page && !db_copy_from) {
     EMIT("an_desk_main();\nan_desk_run(");
     c_string(out, source.path);
@@ -2466,9 +2506,9 @@ static void start_program(bool is_test) {
     return;
   }
   if (program->is_phone && program->uses_db) EMIT("an_data_code_url = an_from_c(\"sqlite:phone.db\");\n"); // not the file of the server, and no settings
-  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", tables_in(0, false) || program->job_count || program->hook_count ? "tables" : "NULL", tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
+  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", own_tables() ? "tables" : "NULL", own_tables(), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (db_copy_from) {
-    int count = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
+    int count = own_tables();
     EMIT("an_copy_run(");
     c_string(out, db_copy_from);
     EMIT(", %s, %d);\n", count ? "tables" : "NULL", count);
@@ -2476,13 +2516,14 @@ static void start_program(bool is_test) {
   }
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_login) start_login();
+  if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }
 
 
 
 // The databases and their tables, for `asaan db`.
 static void desk_list(void) {
-  int own = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
+  int own = own_tables();
   EMIT("static const an_desk_base desk[] = {{&an_db_main, \"db\", %s, %d}, ", own ? "tables" : "NULL", own);
   for (int i = 0; i < program->database_count; i++) EMIT("{&an_base%d, \"%s\", tables%d, %d}, ", i + 1, program->databases[i].name, i + 1, tables_in(i + 1, false));
   EMIT("};\n");
@@ -2730,8 +2771,8 @@ static void number_classes(void) {
   place_class.id = p->class_count + 108;
   place_class.family = place_class.next_member = NULL;
   place_class.members = &place_class;
-  Class *const ready[] = {&database_class, &status_class};
-  for (int i = 0; i < 2; i++) ready[i]->id = p->class_count + 105 + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
+  Class *const ready[] = {&database_class, &status_class, &change_class};
+  for (int i = 0; i < 3; i++) ready[i]->id = p->class_count + (i < 2 ? 105 : 107) + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
   for (int i = 0; i < core_class_count; i++) {
     Class *c = core_classes[i];
     c->id = p->class_count + 120 + i, c->family = c->next_member = NULL, c->members = c;
@@ -2766,6 +2807,13 @@ static int for_server(Fn **fns, int count) {
 }
 
 void generate(Program *p, Mode mode, Buf *result) {
+  in_tests = mode == MODE_TEST;
+  uses_samples = p->test_data && (in_tests || fills_tables);
+  for (int i = 0; i < p->fn_count && p->test_data && !uses_samples; i++) if (p->fns[i] == p->test_data) {
+    memmove(&p->fns[i], &p->fns[i + 1], sizeof *p->fns * (size_t)(p->fn_count - i - 1));
+    p->fn_count--;
+    break;
+  }
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
   Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html, &type_bytes};
   program = p;
@@ -2802,6 +2850,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->routes[i]->open) fn_start(p->routes[i]->open), EMIT(";\n");
     if (p->routes[i]->close) fn_start(p->routes[i]->close), EMIT(";\n");
   }
+  for (int i = 0; i < p->step_count; i++) fn_start(p->steps[i]->fn), EMIT(";\n");
   for (int i = 0; i < p->default_count; i++) EMIT("static %s d%d(void);\n", c_type(p->defaults[i]->type), p->defaults[i]->id);
   if (p->job_count) EMIT("static const an_queue_job queue[%d];\n", p->job_count);
   c_library_names(&values);
@@ -2825,7 +2874,8 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->routes[i]->close) function(p->routes[i]->close);
     if (p->routes[i]->is_socket) visit_socket(p->routes[i], i); else visit(p->routes[i], i);
   }
-  if (p->route_count) route_list(), screen_files();
+  for (int i = 0; i < p->step_count; i++) function(p->steps[i]->fn);
+  if (p->route_count) route_list(), step_list(), screen_files();
   for (int i = 0; i < p->class_count; i++) if (p->classes[i]->from_json) missing_fields(p->classes[i]);
   for (int i = 0; i < p->default_count; i++) {
     Default *d = p->defaults[i];
@@ -2861,6 +2911,11 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (uses_visit) EMIT("an_visit_end();\n");
     end_program();
     EMIT("return an_finish_tests();\n}\n");
+  } else if (fills_tables && p->test_data) { // without it, main.c says so
+    fill_code();
+    start_program(false);
+    end_program();
+    EMIT("return an_finish();\n}\n");
   } else {
     bool has_main = false;
     for (int i = 0; i < p->fn_count; i++) has_main |= !strcmp(p->fns[i]->name, "main") && !file_of(p->fns[i]->loc.pos);
@@ -2873,7 +2928,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     }
     start_program(false);
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
-    if (p->timed_count) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count);
+    if (p->timed_count || ((p->uses_trash || p->uses_history) && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + ((p->uses_trash || p->uses_history) && p->route_count));
     if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
     if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
@@ -2913,11 +2968,13 @@ void generate(Program *p, Mode mode, Buf *result) {
   for (int i = 0; i < p->table_count; i++) EMIT("static const an_db_table table%d;\n", i);
   for (int i = 0; i < p->table_count; i++) describe_table(p->tables[i]);
   for (int i = 0; i < p->class_count; i++) describe_view(p->classes[i]);
-  if (tables_in(0, false) || p->job_count || p->hook_count) {
+  if (own_tables()) {
     EMIT("static const an_db_table *const tables[] = {");
     for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->base) EMIT("&table%d, ", i);
     if (p->job_count) EMIT("&an_queue_table, ");
-    if (p->hook_count) EMIT("&an_webhook_table");
+    if (p->hook_count) EMIT("&an_webhook_table, ");
+    if (p->uses_trash) EMIT("&an_trash_table, ");
+    if (p->uses_history) EMIT("&an_history_table, ");
     EMIT("};\n");
   }
   for (int i = 0; i < p->database_count; i++) {
@@ -2947,6 +3004,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   if (place_class.type->id) class_struct(&structs, &place_class);
   if (database_class.type->id) class_struct(&structs, &database_class);
   if (status_class.type->id) class_struct(&structs, &status_class);
+  if (change_class.type->id) class_struct(&structs, &change_class);
   if (pdf_class.type->id) class_struct(&structs, &pdf_class);
 
   for (int i = 0; i < used_count; i++) buf_format(result, "static const an_type ty%d;\n", i + 1);

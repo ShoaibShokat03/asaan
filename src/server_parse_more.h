@@ -59,6 +59,12 @@ static Fn *parse_every(void) {
   return fn;
 }
 
+static void parse_retry(Fn *fn, const char *help) {
+  Token *t = next(), *number = next();
+  if (fn->retries) fatal_at(t->loc, NULL, "`retry` is written twice");
+  if (number->kind != T_INT || strlen(number->text) > 2 || !(fn->retries = atoi(number->text)) || fn->retries > 20) fatal_at(number->loc, help, "`retry` needs a number from 1 to 20");
+}
+
 // job sendWelcome(email: string) retry 3 { }, or job cleanUp() every "1 day" { }
 static Fn *parse_job(void) {
   static const char *const help = "Write it like: job sendWelcome(email: string) retry 3 { }";
@@ -77,11 +83,8 @@ static Fn *parse_job(void) {
   if (is_word(peek(), "allow")) fatal_at(peek()->loc, "Remove `allow`. The page or api that adds the job decides who may do that.", "Visitors cannot start a job themselves");
   for (;;) {
     Token *t = peek();
-    if (take_word("retry")) {
-      Token *number = next();
-      if (fn->retries) fatal_at(t->loc, NULL, "`retry` is written twice");
-      if (number->kind != T_INT || strlen(number->text) > 2 || !(fn->retries = atoi(number->text)) || fn->retries > 20) fatal_at(number->loc, help, "`retry` needs a number from 1 to 20");
-    } else if (take_word("every")) {
+    if (is_word(t, "retry")) parse_retry(fn, help);
+    else if (take_word("every")) {
       if (fn->seconds) fatal_at(t->loc, NULL, "`every` is written twice");
       fn->seconds = parse_seconds("Write it like: job cleanUp() every \"1 day\" { }");
     } else break;

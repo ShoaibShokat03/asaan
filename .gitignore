@@ -6,5 +6,6 @@ dist/
 settings.json
 app.log
 app.log.old
+app.pause
 /*.pdf
 release-key.xml

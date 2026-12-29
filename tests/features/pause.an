@@ -1,0 +1,16 @@
+// asaan pause and asaan resume. Run by pause.mjs
+every "1 second" { print("tick") }
+job note(n: int) { print("job {n}") }
+
+page "/" () allow public { heading("Home") }
+page "/add" () allow public { note.add(5) }
+page "/{word}" (word: string) allow public { heading(word) }
+page 503 (message: string) allow public {
+  heading("Closed for a moment")
+  text(message)
+}
+page 500 () allow public { heading("Never this one") }
+api GET "/n" (): int allow public { return 5 }
+api GET "/live" () allow public { messages.listen("news") }
+socket "/chat" (m: string) allow public { message { send(m) } }
+server fn two(): int allow public { return 2 }

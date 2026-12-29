@@ -1,0 +1,4 @@
+// expect: `on Paid` only works on the server
+event Paid(id: int)
+on Paid { print("Paid") }
+page "/" () allow public { button("Go", onClick: () => Paid(1)) }

@@ -65,4 +65,6 @@ You can use `seconds`, `minutes`, `hours` and `days`. It never runs twice at the
 - Inside [`db.transaction`](database.md#all-or-nothing-dbtransaction), the job is only there when everything else is saved too.
 - In a test, call it like a function: `try await welcome("ali@example.com")`. Jobs in the queue do not run in tests.
 
+When one thing must start several jobs, use an [event](events.md).
+
 **Step by step:** [Jobs and webhooks](../tutorials/14-jobs-and-webhooks.md)

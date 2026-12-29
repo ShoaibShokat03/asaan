@@ -676,6 +676,7 @@ static bool is_wanted(const char *names) {
     int i = word ? -1 : find_screen_part(text_copy(names, len));
     if (toast_used && len == 5 && !strncmp(names, "toast", 5)) return true;
     if (word ? words_used[word - an_style_words] : i >= 0 && used[i]) return true;
+    if (!word && uses_markdown && len == 8 && !memcmp(names, "markdown", 8)) return true;
     any = true;
     names += len;
   }

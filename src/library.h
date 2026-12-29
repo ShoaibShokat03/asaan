@@ -40,7 +40,7 @@ typedef struct {
 typedef struct { Type *t, *k, *u, *n, *list; } LibTypes; // list: what [T] is
 
 const char *library_on(const Type *t); // the name for `on`, or NULL
-bool is_library_group(const char *name); // also `sock`, which only the built-in files use
+bool is_library_group(const char *name); // also `sock` and `mark`, which only the built-in files use
 const char *library_group(int i); // NULL after the last
 const LibFn *find_library(const char *on, const char *name);
 bool library_on_value(const LibFn *f); // false: written on the name of the group, such as time.now()

@@ -336,7 +336,9 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - Mobile apps and other programs use a token. `try await auth.token(email, password, days: 30)` checks the password and gives one,
   and the program sends it as `Authorization: Bearer ...` to an `api` with `allow token`.
 - `group "/admin" allow role("admin") { ... }` gives one rule to every page and api inside it. Their addresses start with `/admin`,
-  and they leave out `allow`.
+  and they leave out `allow`. An inner group can have its own `allow`, but only a stricter one. `limit` and `from` can stand on a group.
+- `before "/admin/*" (request) { ... }` runs before a page, and `after` when the answer is ready. The shorter address and the outer
+  group come first. `before` can only stop a visit. It never opens a page: `allow` always counts too. A mistake in it closes the page.
 
 ## 14. Web: server and browser
 
@@ -362,6 +364,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   The cache is in memory and all visitors share it: never keep the data of one person under a name that others use too.
 - `job name(inputs) retry 3 { }` is work for the background. `name.add(...)` puts it in the queue, a table in the database.
   It needs a website. A job can run twice when the program stops in the middle. `job name() every "1 day" { }` starts by itself.
+- `event Name(inputs)` and `on Name { ... }`: `Name(...)` puts each `on` in the queue as a job. `on Name now { ... }` runs at once.
+  An event that can start itself again is refused.
 - `webhook "/path" (event: Payment) secret env("NAME") { }` gets messages from other systems. The signature is checked first, and a
   message that comes twice runs once. `from stripe`, `from github` or `from "X-Header"` says how it is signed. It has no `allow` and no result.
 - `every 1 hour { }` runs in the website itself. It cannot answer a visitor, and its errors go to the window.
@@ -491,7 +495,13 @@ style card {
 - Other lines for `<head>`: `meta("og:type", "article")` and `headLink("alternate", to: "/ur", language: "ur")`. The name is plain text
   in the code, the values are always escaped. `http-equiv` and names or kinds that change the safety or run code do not compile.
 - `sitemap { return ["/notes/1"] }` adds addresses to the automatic `/sitemap.xml`.
-- `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500).
+- `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500, 503).
+- `testData { add 50 User (city: "Lahore") }`, once and in the main file, makes up rows. Only `asaan testdata site.an` and a `test`, with
+  `try await testData()`, can use it: no other program has this code. It never deletes, and asks when a table has rows.
+- `asaan pause site.an "Back at 9"` closes a website without a restart: visitors get `page 503`, jobs wait, and the owner looks with a
+  secret address. `asaan resume site.an` opens it.
+- `markdown.read("posts/{name}.md")` makes HTML from a text file, and `markdown.toHtml(text)` from any text. Tags in the text are only
+  shown, addresses are checked, and a name cannot leave the folder.
 
 ## 17. Security by default
 
@@ -545,6 +555,10 @@ table users of User {
 - `db.insert<User>(email: email, ...)` adds a row and returns it, with its new id. A wrong
   field name does not compile.
 - `db.one<User>(sql"...")` gives one row or `null`. More than one row is an error. `db.all` gives a list. `db.run` gives nothing back.
+- `trash: "30 days"` in a table: `db.delete` puts the row in the table `asaan_trash`, with the rows of `delete together`. `db.restore`,
+  `db.trash` and `db.deleteForever` use it.
+- `history: true` in a table, or a time such as `"365 days"`: each change is a row in `asaan_history`, saved together with the change.
+  `db.history<Product>(id)` reads it. Secret fields are never in it.
 - `db.one<User>(id)` finds a row by its id. `db.update<User>(id, name: name)` and `db.delete<User>(id)`
   give the number of rows. Instead of the id, a condition is possible: `sql"done = {true}"`. One of
   them is always needed, so nobody changes every row by mistake. `db.run` refuses `update` and

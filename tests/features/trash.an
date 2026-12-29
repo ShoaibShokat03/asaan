@@ -1,0 +1,143 @@
+// asaan test tests/features/trash.an
+enum Size {
+  small
+  big
+}
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+class Order {
+  id: int
+  userId: int
+  code: string
+  price: decimal
+  weight: float?
+  paid: bool
+  size: Size
+  tags: [string]
+  made: time
+}
+class Item {
+  id: int
+  orderId: int
+  name: string
+}
+class Note {
+  id: int
+  itemId: int
+  text: string
+}
+class OrderView extends Order {
+  items: [Item]
+  itemsCount: int
+}
+table users of User { id: auto, email: unique, max 255, trash: "2 days" }
+table orders of Order {
+  id: auto
+  userId: owner
+  code: unique, max 50
+  trash: "30 days"
+}
+table items of Item { orderId: references orders, delete together }
+table notes of Note {
+  itemId: references items, delete together
+  trash: "1 day"
+}
+
+async fn newOrder(code: string, user: User): Order fails {
+  let order = try await db.insert<Order>(userId: user.id, code: code, price: 12.50, weight: if code == "A" { 0.1 } else { null }, paid: true, size: Size.big, tags: ["a \"b\"", "ü"], made: time.now())
+  for name in ["tea", "rice"] {
+    let item = try await db.insert<Item>(orderId: order.id, name: name)
+    try await db.insert<Note>(itemId: item.id, text: "note of {name}")
+  }
+  return order
+}
+async fn newUser(email: string): User fails { return try await db.insert<User>(email: email, passwordHash: "secret") }
+
+api DELETE "/orders/{id}" (id: int): int fails allow user { return try await db.delete<Order>(id) }
+api POST "/orders/{id}/back" (id: int): int fails allow user { return try await db.restore<Order>(id) }
+api GET "/trash" (): int fails allow user { return (try await db.trash<Order>()).length }
+api DELETE "/orders/{id}/all" (id: int): int fails allow user { return try await db.deleteForever<Order>(id) }
+
+test "goes and comes back with its rows" {
+  let user = try await newUser("a@example.com")
+  let order = try await newOrder("A", user)
+  expect(try await db.delete<Order>(order.id) == 1)
+  expect(try await db.count<Order>() == 0)
+  expect(try await db.count<Item>() == 0)
+  expect(try await db.count<Note>() == 0)
+  expect((try await db.all<OrderView>()).length == 0)
+  let gone = try await db.trash<Order>()
+  expect(gone.length == 1)
+  expect(json.text(gone[0]) == json.text(order))
+  expect((try await db.trash<Note>()).length == 0)
+  expect(try await db.restore<Order>(order.id) == 1)
+  expect(try await db.restore<Order>(order.id) == 0)
+  let back = try await db.one<OrderView>(order.id)
+  if back == null { fail "not back" }
+  expect(back.itemsCount == 2)
+  expect(back.price == 12.50)
+  expect(back.size == Size.big)
+  expect(back.tags == ["a \"b\"", "ü"])
+  expect(back.made == order.made)
+  expect(try await db.count<Note>() == 2)
+  expect((try await db.trash<Order>()).length == 0)
+}
+
+test "a unique value can be used again" {
+  let user = try await newUser("b@example.com")
+  let first = try await newOrder("B", user)
+  try await db.delete<Order>(first.id)
+  let second = try await newOrder("B", user)
+  expect(second.id > first.id)
+  var word = ""
+  await db.restore<Order>(first.id) catch err { word = err.message }
+  expect(word.contains("cannot come back from the trash, because another row has the same value now"))
+  expect((try await db.trash<Order>()).length == 1)
+  try await db.delete<Order>(second.id)
+  expect(try await db.restore<Order>(first.id) == 1)
+}
+
+test "forever" {
+  let user = try await newUser("c@example.com")
+  let order = try await newOrder("C", user)
+  let item = try await db.one<Item>((item) => item.orderId == order.id && item.name == "tea")
+  if item == null { fail "no item" }
+  try await db.delete<Note>((note) => note.itemId == item.id)
+  let before = (try await db.trash<Note>()).length
+  try await db.delete<Order>(order.id)
+  expect(try await db.deleteForever<Order>(order.id) == 1)
+  expect(try await db.restore<Order>(order.id) == 0)
+  expect((try await db.trash<Note>()).length == before - 1)
+  let other = try await newOrder("D", user)
+  expect(try await db.deleteForever<Order>(other.id) == 1)
+  expect(try await db.deleteForever<Order>(other.id) == 0)
+}
+
+test "a transaction that fails" {
+  let user = try await newUser("e@example.com")
+  let order = try await newOrder("E", user)
+  await db.transaction {
+    try await db.delete<Order>(order.id)
+    fail "stop"
+  } catch err { }
+  expect(try await db.exists<Order>(order.id))
+}
+
+test "only the rows of the visitor" {
+  let ali = try await newUser("ali@example.com")
+  let sara = try await newUser("sara@example.com")
+  let order = try await newOrder("F", ali)
+  expect((try await visit("/orders/{order.id}", method: "DELETE", user: sara)).text == "0")
+  expect((try await visit("/orders/{order.id}", method: "DELETE", user: ali)).text == "1")
+  expect((try await visit("/trash", user: sara)).text == "0")
+  expect((try await visit("/trash", user: ali)).text == "1")
+  expect((try await visit("/orders/{order.id}/back", method: "POST", user: sara)).text == "0")
+  expect((try await visit("/orders/{order.id}/all", method: "DELETE", user: sara)).text == "0")
+  expect((try await visit("/orders/{order.id}/back", method: "POST", user: ali)).text == "1")
+  expect(try await db.exists<Order>(order.id))
+  expect((try await visit("/orders/{order.id}/all", method: "DELETE", user: ali)).text == "1")
+  expect((try await visit("/trash", user: ali)).text == "0")
+}

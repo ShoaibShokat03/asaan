@@ -1,0 +1,3 @@
+// expect: `*` can only be the last part of the address
+before "/ad*" (request) { }
+page "/" () allow public { heading("Hello") }

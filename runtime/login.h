@@ -10,6 +10,7 @@
 static an_auth an_login_auth;
 static struct { const an_type *type; const an_db_table *table; int id, role, email, password; } an_login_users; // -1 without one
 static int an_login_line; // of the call that is running
+static int64_t an_login_who_id(void);
 static bool an_login_who(an_str **role);
 static void *an_login_token_now(int line);
 static const void *an_login_field(const void *user, int i);
@@ -28,6 +29,7 @@ static void an_login_start(const an_type *type, const an_db_table *table, int id
   set.proxies = (int)n;
   an_login_users = (typeof(an_login_users)){type, table, id, role, email, password};
   an_docs_who = an_login_who;
+  an_web_who = an_login_who_id;
   if (!an_auth_make_tables(an_data, &e) || !an_auth_start(&an_login_auth, an_data, &set, &e)) an_stop(0, e.message);
 }
 
@@ -40,6 +42,18 @@ static bool an_login_who(an_str **role) {
   if (an_login_users.role >= 0) *role = an_keep(*(an_str *const *)an_login_field(user, an_login_users.role));
   an_drop(user);
   return true;
+}
+
+// For the history of a table.
+static int64_t an_login_id(const void *user);
+static int64_t an_login_who_id(void) {
+  const an_web_call *c = an_web_now;
+  void *user = c && c->request ? an_login_now(0) : NULL;
+  if (an_failure) an_release(an_take_failure());
+  if (!user) return 0;
+  int64_t id = an_login_id(user);
+  an_drop(user);
+  return id;
 }
 
 static void an_login_end(void) { an_auth_stop(&an_login_auth); }

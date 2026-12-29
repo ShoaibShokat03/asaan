@@ -678,6 +678,8 @@ static void an_data_put_view(an_data_sql *s, const an_data_view *v) {
   if (v->limited) an_data_put(s, "\nlimit "), an_data_put_value(s, an_db_int(v->take < 0 ? 0 : v->take));
 }
 
+static bool an_data_try_begin(an_database *b, an_db_error *e);
+static bool an_data_try_commit(an_database *b, an_db_error *e);
 static void an_data_begin(an_database *b, int line);
 static void an_data_commit(an_database *b, int line);
 static void an_data_undo(an_database *b);
@@ -832,7 +834,7 @@ static void *an_data_insert(an_database *b, const an_type *object, const an_db_t
     if (!has) all[n] = i, given[n++] = an_data_now(table->fields[i].type);
   }
   void *result = NULL;
-  if (an_data_add(b, table, n, all, given, &rows, &e)) {
+  if (an_past_add(b, table, n, all, given, &rows, &e)) {
     int *columns = an_data_columns(object, &rows, NULL, false, &e);
     if (columns) result = an_data_object(object, &rows, 0, columns, &e);
     free(columns);
@@ -847,6 +849,7 @@ static void *an_data_insert(an_database *b, const an_type *object, const an_db_t
 // Gives how many rows were changed.
 static int64_t an_data_change_rows(an_database *b, const an_db_table *t, const an_data_which *w, bool plus, int count, const int *fields, const an_db_value *values, int line) {
   an_db_error e = {0};
+  an_db_rows old = {0};
   an_data_sql s = {.base = b};
   int64_t changed = 0;
   for (int i = 0; i < count; i++)
@@ -855,6 +858,10 @@ static int64_t an_data_change_rows(an_database *b, const an_db_table *t, const a
       if (open) open->db->failed = true;
       return an_data_fail(b, &e, line), 0;
     }
+  if (t->history) {
+    if (!an_data_try_begin(b, &e)) return an_data_fail(b, &e, line), 0;
+    if (!an_past_before(b, t, w, &old, &e)) return an_data_undo(b), an_data_fail(b, &e, line), 0;
+  }
   an_data_put(&s, "update ");
   an_data_put_name(&s, t->name);
   for (int i = 0; i < count; i++) {
@@ -877,7 +884,13 @@ static int64_t an_data_change_rows(an_database *b, const an_db_table *t, const a
     an_data_put(&s, ", "), an_data_put_name(&s, t->fields[i].name), an_data_put(&s, " = "), an_data_put_value(&s, now[more++]);
   }
   an_data_put_where(&s, t, w);
-  if (!an_data_go(&s, NULL, 0, &changed, &e)) an_data_fail(b, &e, line);
+  bool ok = an_data_go(&s, NULL, 0, &changed, &e);
+  if (t->history) {
+    ok = ok && an_past_after(b, t, &old, changed, &e);
+    if (ok) ok = an_data_try_commit(b, &e); else an_data_undo(b);
+    an_db_rows_free(&old);
+  }
+  if (!ok) an_data_fail(b, &e, line);
   while (more) if (an_db_has_text(&now[--more])) an_release(now[more].s);
   return changed;
 }
@@ -924,6 +937,7 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
   const an_type *object = list->head.type->item;
   int columns = t->count - 1, part = columns > 0 ? 2000 / columns : 500;
   if (part > 500) part = 500;
+  if (t->history) part = 1; // each row needs its own id
   if (part < 1) part = 1;
   if (!list->len) return;
   an_data_begin(b, line);
@@ -967,7 +981,7 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
       }
       an_data_put(&s, ")");
     }
-    if (ok) ok = an_data_go(&s, NULL, 0, NULL, &e);
+    if (ok) ok = an_data_go(&s, NULL, 0, NULL, &e) && (!t->history || an_past_added_last(b, t, &e));
     else an_data_forget_sql(&s);
     while (text_count) an_release(texts[--text_count]);
   }
@@ -979,31 +993,15 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
 
 static int64_t an_data_delete(an_database *b, const an_db_table *t, const an_data_which *w, int line) {
   an_db_error e = {0};
-  an_data_sql s = {.base = b};
   int64_t changed = 0;
-  if (t->child_count) { // first the rows that point here. All of it, or nothing
-    const char *id = "id";
-    for (int i = 0; i < t->count; i++) if (t->fields[i].automatic) id = t->fields[i].name;
-    an_db_rows rows;
+  if (t->child_count || t->trash || t->history) { // first the rows that point here. All of it, or nothing
     an_data_begin(b, line);
     if (an_failure) return 0;
-    an_data_put(&s, "select ");
-    an_data_put_name(&s, id);
-    an_data_put(&s, " from ");
-    an_data_put_name(&s, t->name);
-    an_data_put_where(&s, t, w);
-    bool ok = an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e);
-    if (ok) {
-      int64_t *ids = an_db_zeroed(rows.count, sizeof *ids);
-      for (int64_t i = 0; ok && i < rows.count; i++) ok = an_db_read_int(&rows, i, 0, &ids[i], &e);
-      if (ok) ok = an_data_delete_ids(b, t, id, ids, rows.count, 0, &changed, &e);
-      free(ids);
-      an_db_rows_free(&rows);
-    }
-    if (ok) return an_data_commit(b, line), changed;
+    if (an_data_remove(b, t, w, false, &changed, &e)) return an_data_commit(b, line), changed;
     an_data_undo(b);
     return an_data_fail(b, &e, line), 0;
   }
+  an_data_sql s = {.base = b};
   an_data_put(&s, "delete from ");
   an_data_put_name(&s, t->name);
   an_data_put_where(&s, t, w);
@@ -1090,9 +1088,8 @@ static void an_data_undo_seat(void *data) {
   an_data_leave(s);
 }
 
-static void an_data_begin(an_database *b, int line) {
-  an_db_error e = {0};
-  if (!an_data_may_change(b, &e)) return an_data_fail(b, &e, line);
+static bool an_data_try_begin(an_database *b, an_db_error *e) {
+  if (!an_data_may_change(b, e)) return false;
   an_data_seat *s = an_data_take(b, true);
   bool ok = s->db != NULL;
   if (ok && s->depth) ok = an_db_ready(s->db, &s->error);
@@ -1101,7 +1098,7 @@ static void an_data_begin(an_database *b, int line) {
     ok = an_db_begin(s->db, &s->error);
     s->starting = false;
   }
-  if (!ok) e = s->error, s->error = (an_db_error){0};
+  if (!ok) *e = s->error, s->error = (an_db_error){0};
 #ifdef AN_TASK_H
   if (ok && !s->depth) s->task = an_task_now;
 #endif
@@ -1110,14 +1107,17 @@ static void an_data_begin(an_database *b, int line) {
 #ifdef AN_TASK_H
   if (ok && an_task_now) an_data_remember(an_data_undo_seat, s);
 #endif
-  if (!ok) an_data_fail(b, &e, line);
+  return ok;
+}
+static void an_data_begin(an_database *b, int line) {
+  an_db_error e = {0};
+  if (!an_data_try_begin(b, &e)) an_data_fail(b, &e, line);
 }
 
-static void an_data_commit(an_database *b, int line) {
+static bool an_data_try_commit(an_database *b, an_db_error *e) {
   an_data_seat *s = an_data_take(b, true);
-  an_db_error e = {0};
   bool ok = s->depth > 1 ? an_db_ready(s->db, &s->error) : an_db_commit(s->db, &s->error);
-  if (!ok) e = s->error, s->error = (an_db_error){0};
+  if (!ok) *e = s->error, s->error = (an_db_error){0};
   an_data_give(s);
 #ifdef AN_TASK_H
   an_data_forget(an_data_undo_seat);
@@ -1126,7 +1126,11 @@ static void an_data_commit(an_database *b, int line) {
 #ifdef AN_TASK_H
   an_data_next(b);
 #endif
-  if (!ok) an_data_fail(b, &e, line);
+  return ok;
+}
+static void an_data_commit(an_database *b, int line) {
+  an_db_error e = {0};
+  if (!an_data_try_commit(b, &e)) an_data_fail(b, &e, line);
 }
 
 // An inner block that fails also stops the outer one from being saved, even when the program handles the error.
@@ -1923,6 +1927,7 @@ static void an_data_start(const an_db_table *const *tables, int count, const an_
   an_data_seats[0].depth = 0;
   an_data_seats[0].task = NULL;
   if (!ok) an_data_stop(&e);
+  if (an_trash_used || an_history_used) an_past_clean();
 }
 
 // In tests, every other database is empty and in memory too, with the tables that the program uses there.

@@ -451,7 +451,7 @@ typedef struct {
   bool index;             // makes searching by this field fast
   const char *was;        // the old name of this column, or NULL
   an_db_value (*fallback)(void); // the value for old rows, or NULL. The caller releases its text
-  bool secret;                   // only filled in for `asaan db`, like the next one
+  bool secret;                   // only filled in for `asaan db` and tables with `history`, like the next one
   const struct an_type *value;   // the type in the class
 } an_db_field;
 
@@ -474,6 +474,9 @@ struct an_db_table {
   const an_db_index *indexes;      // over more than one field
   int removed_count;
   const char *const *removed;      // old columns that may be deleted
+  int64_t trash;                   // deleted rows stay so many milliseconds in the trash. 0: they do not
+  int64_t history;                 // how long its changes are kept. -1: for ever. 0: not at all
+  int owner;                       // the field with the owner of a row, from 1. 0: there is none
 };
 
 // Data of other tables, see store_nested.h

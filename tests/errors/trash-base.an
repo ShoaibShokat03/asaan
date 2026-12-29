@@ -1,0 +1,6 @@
+// expect: `trash` is only for tables in `db`
+let shop = Database("sqlite:shop.db")
+class Note {
+  id: int
+}
+table notes of Note in shop { id: auto, trash: "1 day" }

@@ -404,8 +404,20 @@ static bool an_site_send_width(const an_http_request *r, an_http_response *out, 
   return false;
 }
 
+// Would the next function answer? Its path is worked out in the same way.
+static bool an_site_is_public(const an_http_request *r) {
+  char path[1100];
+  int64_t len = r->path->len - 1;
+  if (len < 0 || len > 1000 || memchr(r->path->data, 0, (size_t)r->path->len)) return false;
+  snprintf(path, sizeof path, "%.*s%s", (int)len, r->path->data + 1, !len || r->path->data[len] == '/' ? "index.html" : "");
+  if (an_site_has(path)) return true;
+  snprintf(path, sizeof path, "%.*s/index.html", (int)len, r->path->data + 1);
+  return len && r->path->data[len] != '/' && an_site_has(path);
+}
+
 // Answers with a file of the folder public. False when there is none; then the answer is not changed.
-static bool an_site_send_public(const an_http_request *r, an_http_response *out) {
+// `guarded`: a `before` decides who may have it, so nobody else may keep it.
+static bool an_site_send_public(const an_http_request *r, an_http_response *out, bool guarded) {
   char path[1100];
   int64_t len = r->path->len - 1;
   if ((!an_public_count && !an_public_folder) || len < 0 || len > 1000) return false;
@@ -430,7 +442,7 @@ static bool an_site_send_public(const an_http_request *r, an_http_response *out)
   const char *type = an_site_type(an_view_of(path));
   bool head = an_view_is(r->method, "HEAD"), page = strstr(type, "text/") == type;
   int64_t from = 0, size = f.size;
-  an_http_set_header(out, an_view_of("Cache-Control"), an_view_of(f.data && !page ? "public, max-age=3600" : "no-cache"));
+  an_http_set_header(out, an_view_of("Cache-Control"), an_view_of(guarded ? "private, no-cache" : f.data && !page ? "public, max-age=3600" : "no-cache"));
   an_view range;
   bool could = f.size >= AN_GZIP_LEAST && f.size <= AN_GZIP_MOST && an_http_gzip_type(an_view_of(type));
   if (could) an_http_add_header(out, an_view_of("Vary"), an_view_of("Accept-Encoding"));
