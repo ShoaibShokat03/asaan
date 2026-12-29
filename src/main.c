@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], samples_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -559,6 +559,7 @@ static int runtime_parts(const char **parts) {
   if (is_dev) parts[n++] = dev_script(); // so the runtime of `asaan dev` is kept apart from the normal one
   if (is_db_page) parts[n++] = "#define AN_DB_PAGE 1\n#define AN_DB_MAX_RESULT (128 << 20)\n"; // never in another program
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
+  if (uses_samples) parts[n++] = "#define AN_SAMPLES 1\n";
   parts[n++] = runtime_text;
   if (uses_library) parts[n++] = library_text;
   if (uses_web || uses_std || uses_json || uses_task || uses_ask || uses_c) parts[n++] = values_text;
@@ -585,6 +586,7 @@ static int runtime_parts(const char **parts) {
   if (uses_window) parts[n++] = window_text;
   if (uses_calls) parts[n++] = calls_text;
   if (uses_c) parts[n++] = c_library_text;
+  if (uses_samples) parts[n++] = samples_text;
   if (is_db_page) parts[n++] = db_page_files(), parts[n++] = db_page_text;
   return n;
 }
@@ -941,6 +943,7 @@ static int usage(void) {
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
        "  " LANG " db file" LANG_EXT "                See and change the rows of its tables in your browser\n"
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
+       "  " LANG " testdata file" LANG_EXT "          Fill its tables with made-up rows, from: testData { add 50 User }\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " check file" LANG_EXT " --web       Look for what makes its pages slow or hard to use. With --fix, pictures get their size\n"
@@ -994,7 +997,17 @@ int main(int argc, char **argv) {
     else if (argc == 4 && !strcmp(argv[3], "--edit")) db_page_edits = true, argc--;
     else if (argc == 4 && !strcmp(argv[2], "--edit")) db_page_edits = true, argv[2] = argv[3], argc--;
   }
-  const char *command = is_db_page && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
+  if (!strcmp(argv[1], "testdata")) {
+    char secret[65];
+    fills_tables = true;
+    for (; argc > 3 && !strcmp(argv[argc - 1], "--yes"); argc--) fills_at_once = true;
+    if (argc == 4) {
+      const char *digits = argv[3];
+      if (!*digits || strlen(digits) > 9 || strspn(digits, "0123456789") != strlen(digits)) stop("The number is a whole number, like: " LANG " testdata site.an 7", "");
+      fill_number = atoi(digits), argc--;
+    } else if (new_secret(secret)) secret[4] = 0, fill_number = (int)strtol(secret, NULL, 16) % 9999 + 1;
+  }
+  const char *command = (is_db_page || fills_tables) && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
   bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes");
@@ -1044,6 +1057,7 @@ int main(int argc, char **argv) {
   if ((is_check || is_build) && warning_count) fputs(warning_text.data, stderr);
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), show_events(last_program), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
+  if (fills_tables && !last_program->test_data) stop("This program has no test data. Write in it: testData { add 50 User }, with the name of a class that has a table", "");
   if (is_show) return fputs(code.data, stdout), 0;
 
   if (for_android) {
@@ -1075,7 +1089,7 @@ int main(int argc, char **argv) {
   }
   if (is_build && last_program->is_phone) printf("This shows the phone on a computer. For a real phone: " LANG " build apk %s\n", path);
   if (is_build && has_two_sides && program_side == SIDE_SERVER) puts("This is the server. The screens are shown with: " LANG " run");
-  const bool both = is_run && has_two_sides && program_side == SIDE_SERVER;
+  const bool both = is_run && !fills_tables && has_two_sides && program_side == SIDE_SERVER;
   const char *compiler = plain_name(find_c_compiler());
   const char *folder = new_temp_folder(), *exe = text_format("%s/program" EXE, folder);
   build(compiler, code.data, folder, is_build);

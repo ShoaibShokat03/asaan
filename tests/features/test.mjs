@@ -29,6 +29,9 @@ check('trash', trash.code === 0 && trash.text.includes('5 passed, 0 failed'), tr
 const history = run('test', 'tests/features/history.an')
 check('history', history.code === 0 && history.text.includes('5 passed, 0 failed'), history.text)
 
+const testdata = run('test', 'tests/features/testdata.an')
+check('testData', testdata.code === 0 && testdata.text.includes('2 passed, 0 failed'), testdata.text)
+
 const routes = run('routes', 'tests/features/site.an')
 check('asaan routes', routes.code === 0 && /^GET +\/admin\/all +api +role "admin" /m.test(routes.text) && /^DELETE +\/items\/\{id\} +api +signed-in users /m.test(routes.text) && /^GET +\/mine +api +a token /m.test(routes.text) && /^GET +\/ +page +everybody +.*site\.an, line \d+$/m.test(routes.text), routes.text)
 

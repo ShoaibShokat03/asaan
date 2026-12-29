@@ -234,6 +234,24 @@ static Value db_all(Node *n, int line, const char *base) {
   return hold(name, n->type);
 }
 
+// testData { add 50 User (city: "Lahore") }: one row at a time, so each has its own values.
+static Value add_samples(Node *n, const char *base, const char *table, int line) {
+  DbValues given;
+  Value number = value(n->by->a);
+  int row = next_id++, start = held_count;
+  EMIT("an_samples_start(%s, %s, %s, %d);\n", table, type_ref(n->declared), number.c, n->by->op);
+  EMIT("for (int row%d = 0; row%d < %s; row%d++) {\n", row, row, n->by->name, row);
+  const char *fields = put_fields(n, 0, true, &given);
+  EMIT("an_samples_add(%s, %d);\n", fields, line);
+  end_values(&given);
+  check_failure();
+  release_down_to(start);
+  held_count = start;
+  EMIT("}\nan_samples_same = false;\n");
+  (void)base;
+  return (Value){"", PLAIN};
+}
+
 static Value call_db(Node *n) {
   int line = place_of(n->loc.pos);
   if (n->op == DB_TRANSACTION) return db_transaction(n);
@@ -266,6 +284,7 @@ static Value call_db(Node *n) {
     check_failure();
     return (Value){"", PLAIN};
   }
+  if (n->op == DB_INSERT && n->by) return add_samples(n, base, table, line);
   int at = n->op == DB_SUM || n->op == DB_AVERAGE || n->op == DB_MIN || n->op == DB_MAX;
   bool adds = n->op == DB_INSERT || n->op == DB_SAVE || n->op == DB_INSERT_ALL;
   if (!adds && n->arg_count > at && !(n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->args[at].input >= EXTRA_SEARCH)) {
@@ -354,7 +373,7 @@ static void describe_table(const Table *t) {
     if (f->is_index) EMIT(", .index = true");
     if (f->was) EMIT(", .was = \"%s\"", column_name(f->was));
     if (t->class->fields[i]->fallback) EMIT(", .fallback = fill%d_%d", t->id, i);
-    if (is_db_page || t->history) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
+    if (is_db_page || uses_samples || t->history) EMIT(", .secret = %s, .value = %s", t->class->fields[i]->is_secret ? "true" : "false", type_ref(t->class->fields[i]->type));
     if (f->references) {
       const Table *other = NULL;
       for (int k = 0; k < program->table_count; k++)

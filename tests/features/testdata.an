@@ -1,0 +1,74 @@
+// asaan test tests/features/testdata.an, and: asaan testdata tests/features/testdata.an 7
+enum State {
+  open
+  paid
+}
+class User {
+  id: int
+  name: string
+  email: string
+  secret passwordHash: string
+  isAdmin: bool
+  role: string = "customer"
+  birthday: time?
+}
+class Product {
+  id: int
+  name: string
+  code: string
+  price: decimal
+  stock: int
+  tags: [string]
+  parentId: int?
+}
+class Order {
+  id: int
+  userId: int
+  productId: int
+  state: State
+  quantity: int
+  note: string?
+  endsAt: time
+  createdAt: time
+}
+class Star {
+  id: int
+  userId: int
+  productId: int
+}
+table users of User { id: auto, email: unique, max 40, name: max 12 }
+table products of Product { id: auto, code: unique, max 6, parentId: references products, history: true }
+table orders of Order { id: auto, userId: owner, productId: references products, createdAt: now }
+table stars of Star { id: auto, userId: references users, productId: references products, unique(userId, productId) }
+
+testData {
+  add 1 User(email: "ali{random.int(1, 999999)}@example.com", name: "Ali")
+  add 60 User
+  add 20 Product(price: decimal(random.int(1, 500)))
+  add 5 Product(name: "Tea", stock: 0)
+  add 100 Order
+  add 300 Star
+}
+
+test "good values" {
+  try await testData()
+  let users = try await db.all<User>()
+  expect(users.length == 61)
+  expect(users[0].name == "Ali")
+  for u in users {
+    expect(u.email.endsWith("@example.com") && u.email.length <= 40)
+    expect(u.name.length > 0 && u.name.length <= 12)
+    expect(!u.isAdmin && u.role == "customer")
+  }
+  let ids = users.map((u) => u.id)
+  for p in try await db.all<Product>() { expect(p.price >= 1 && p.price <= 500 && p.code.length <= 6) }
+  expect((try await db.count<Product>((p) => p.name == "Tea" && p.stock == 0)) == 5)
+  for o in try await db.all<Order>() { expect(ids.contains(o.userId) && o.endsAt > time.now()) }
+  expect((try await db.count<Star>()) == 300)
+}
+
+test "twice" {
+  try await testData(4)
+  try await testData(5)
+  expect((try await db.count<User>()) == 183)
+}

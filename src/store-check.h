@@ -100,7 +100,23 @@ static bool *check_fields(Node *n, Class *c, int first) {
   return given;
 }
 
+// add 50 User (role: "admin"): the runtime makes up what is not given. See runtime/samples.h.
+static void check_sample(Node *n, Class *c) {
+  const Table *table = n->table;
+  check_value(n->by->a, &type_int);
+  if (table && table->base) error_at(n->loc, "Use a table in `db`.", "`testData` cannot fill the tables of `%s`", database_name(table->base));
+  bool *given = check_fields(n, c, 0);
+  for (int k = 0; table && k < c->field_count; k++) {
+    Type *type = c->fields[k]->type;
+    if (given[k] || k == table->auto_field || table->fields[k].is_now) continue;
+    if (c->fields[k]->fallback) use_default(c->fields[k]->fallback);
+    else if (type->kind != TY_OPTIONAL && !is_simple_value(type) && type->kind != TY_LIST && type->kind != TY_MAP && !is_simple_enum(type))
+      error_at(n->loc, text_format("Write it like: add %s %s (%s: ...)", n->by->name, c->name, c->fields[k]->name), "Asaan cannot make up a value for `%s` (%s)", c->fields[k]->name, type->name);
+  }
+}
+
 static void check_insert(Node *n, Class *c) {
+  if (n->by && n->op == DB_INSERT) return check_sample(n, c);
   const Table *table = n->table;
   fill_owner(n, c);
   bool *given = check_fields(n, c, 0);
@@ -522,7 +538,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
     for (int i = 0; i < n->arg_count; i++) if (n->args[i].value->kind != N_LAMBDA && n->args[i].value->kind != N_MAP && n->args[i].value->kind != N_SQL) check_value(n->args[i].value, NULL);
     return &type_error;
   }
-  Type *result = call == DB_ALL || call == DB_TRASH ? list_of(t) : call == DB_HISTORY ? list_of(change_class.type) : call == DB_ONE ? optional_of(t) : call == DB_INSERT || call == DB_SAVE ? t : call == DB_INSERT_ALL ? &type_nothing : call == DB_EXISTS ? &type_bool : typed ? &type_int : call == DB_VERSION || call == DB_KIND ? &type_string : call == DB_STATUS ? status_class.type : &type_nothing;
+  Type *result = call == DB_ALL || call == DB_TRASH ? list_of(t) : call == DB_HISTORY ? list_of(change_class.type) : call == DB_ONE ? optional_of(t) : call == DB_INSERT && n->by ? &type_nothing : call == DB_INSERT || call == DB_SAVE ? t : call == DB_INSERT_ALL ? &type_nothing : call == DB_EXISTS ? &type_bool : typed ? &type_int : call == DB_VERSION || call == DB_KIND ? &type_string : call == DB_STATUS ? status_class.type : &type_nothing;
   switch (call) {
     case DB_ALL: check_all_rows(n, t->class); break;
     case DB_ONE:

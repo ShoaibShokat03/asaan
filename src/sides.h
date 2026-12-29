@@ -120,6 +120,8 @@ static void choose_side(void) {
   }
   has_two_sides = servers > 0;
   bool app = !has_two_sides || program_side == SIDE_APP;
+  if (p->test_data && !has_two_sides) fatal_at(p->test_data->loc, "Remove it.", "`testData` fills the database of a server, and this program has none");
+  if (app) p->test_data = NULL;
   Names of_app = {0}, of_server = {0};
   on_phone = true;
   for (int i = 0; i < p->window_count; i++) add_names(&of_app, p->windows[i]->body);
@@ -134,7 +136,7 @@ static void choose_side(void) {
     for (int i = 0; i < p->step_count; i++) add_names(&of_server, p->steps[i]->fn->body);
     for (int i = 0; i < p->change_count; i++) add_names(&of_server, p->changes[i]->body);
     for (int i = 0; i < p->test_count; i++) add_names(&of_server, p->tests[i]->body);
-    for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->queue || p->fns[i]->is_loose || !strcmp(p->fns[i]->name, "main")) p->fns[i]->side |= SIDE_SERVER, add_names(&of_server, p->fns[i]->body);
+    for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->queue || p->fns[i]->is_loose || p->fns[i]->is_test_data || !strcmp(p->fns[i]->name, "main")) p->fns[i]->side |= SIDE_SERVER, add_names(&of_server, p->fns[i]->body);
     reach(&of_server, SIDE_SERVER);
     p->fn_count = keep_fns(p->fns, p->fn_count, app);
     p->own_fn_count = keep_fns(p->own_fns, p->own_fn_count, app);

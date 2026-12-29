@@ -1533,6 +1533,12 @@ static bool in_event(void) {
   return false;
 }
 
+static bool is_testing(void) {
+  const Fn *fn = current;
+  while (fn && fn->outer) fn = fn->outer;
+  return fn && fn->is_test;
+}
+
 static bool can_await(void) { return current && (starting || current->is_event || current->is_async || current->is_job || current->is_test || current->is_change || current->is_loose || current->is_api || current->is_page || (!current->class && !strcmp(current->name, "main"))); }
 
 static Type *check_await(Node *n, Type *want) {
@@ -2145,6 +2151,7 @@ static Type *check_call(Node *n) {
       check_inputs(n, fn);
       return &type_nothing;
     }
+    if (fn->is_test_data && !is_testing()) error_at(n->loc, "To fill the database, run: asaan testdata, with the name of your file.", "`testData` can only be used in a `test`");
     if (fn->is_local) use_local(n, fn), forget_window_state();
     if (fn->is_async) takes_time(n, fn->name);
     check_inputs(n, fn);
@@ -4728,6 +4735,6 @@ void check(Program *p, Mode mode) {
   Fn *start = find_fn("main");
   if (start && (start->input_count || start->result->kind != TY_NOTHING))
     error_at(start->loc, "Write it like: fn main() { }", "`main` takes no inputs and gives nothing back");
-  if (!start && !p->route_count && !p->window_count && mode == MODE_PROGRAM && !error_count)
+  if (!start && !p->route_count && !p->window_count && mode == MODE_PROGRAM && !fills_tables && !error_count)
     error_at((Loc){0, 1}, "Add some code, like: print(\"Hello\")", "This program has nothing to run");
 }

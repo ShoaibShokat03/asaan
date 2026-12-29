@@ -2320,9 +2320,27 @@ static int tables_in(int base, bool is_test) {
 
 bool is_db_page, db_page_edits; // set by main.c
 const char *db_copy_from;       // asaan db site.an --copy-from old.db
+bool fills_tables, fills_at_once; // asaan testdata site.an, and --yes
+int fill_number;                 // asaan testdata site.an 7
 
 // The tables of `db`, with those of Asaan itself.
 static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0) + program->uses_trash + program->uses_history; }
+
+// asaan testdata site.an
+static void fill_code(void) {
+  const Node *body = program->test_data->body;
+  EMIT("\nstatic void fill_tables(void) {\nstatic const an_samples_line lines[] = {");
+  for (int i = 0; i < body->item_count; i++) {
+    const Node *add = body->items[i]->a;
+    while (add->kind != N_DB) add = add->a;
+    EMIT("{&table%d, %s}, ", add->table->id, add->by->name);
+  }
+  EMIT("};\nan_samples_ask(lines, %d, %s);\nan_data_begin(&an_db_main, 0);\n", body->item_count, fills_at_once ? "true" : "false");
+  EMIT("if (!an_failure) %s(%d);\nif (!an_failure) an_data_commit(&an_db_main, 0);\nan_end_main();\nan_samples_done(lines, %d, %d, ", fn_name(program->test_data), fill_number, body->item_count, fill_number);
+  c_string(out, source.path);
+  EMIT(");\n}\n");
+  if (uses_task) EMIT("static bool fill_task(void *data) {\n(void)data;\nfill_tables();\nan_check_owner(0);\nreturn true;\n}\n");
+}
 
 static void start_program(bool is_test) {
   if (file_count > 1) {
@@ -2406,6 +2424,7 @@ static void start_program(bool is_test) {
   }
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_login) start_login();
+  if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }
 
 
@@ -2696,6 +2715,12 @@ static int for_server(Fn **fns, int count) {
 
 void generate(Program *p, Mode mode, Buf *result) {
   in_tests = mode == MODE_TEST;
+  uses_samples = p->test_data && (in_tests || fills_tables);
+  for (int i = 0; i < p->fn_count && p->test_data && !uses_samples; i++) if (p->fns[i] == p->test_data) {
+    memmove(&p->fns[i], &p->fns[i + 1], sizeof *p->fns * (size_t)(p->fn_count - i - 1));
+    p->fn_count--;
+    break;
+  }
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
   Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html, &type_bytes};
   program = p;
@@ -2793,6 +2818,11 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (uses_visit) EMIT("an_visit_end();\n");
     end_program();
     EMIT("return an_finish_tests();\n}\n");
+  } else if (fills_tables && p->test_data) { // without it, main.c says so
+    fill_code();
+    start_program(false);
+    end_program();
+    EMIT("return an_finish();\n}\n");
   } else {
     bool has_main = false;
     for (int i = 0; i < p->fn_count; i++) has_main |= !strcmp(p->fns[i]->name, "main") && !file_of(p->fns[i]->loc.pos);

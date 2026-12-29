@@ -77,7 +77,7 @@ static bool is_user_id(const Node *n) {
 // Tests, and code that only the owner of the website starts, can use everything.
 static bool is_free_code(void) {
   const Fn *fn = outer_fn();
-  return !fn || fn->is_test || fn->is_change || fn->is_loose || (!fn->class && !fn->is_page && !fn->is_api && !strcmp(fn->name, "main"));
+  return !fn || fn->is_test || fn->is_change || fn->is_loose || fn->is_test_data || (!fn->class && !fn->is_page && !fn->is_api && !strcmp(fn->name, "main"));
 }
 
 // Inside `allow user`, a new row belongs to that user, without writing it.

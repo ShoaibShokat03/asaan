@@ -1,0 +1,7 @@
+// expect: `Note` has no field called `txt`
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+testData { add 5 Note (txt: "Hello") }

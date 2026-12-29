@@ -1,0 +1,7 @@
+// expect: `add` needs a number: how many rows
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+testData { add Note }

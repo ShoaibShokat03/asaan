@@ -487,6 +487,8 @@ style card {
   in the code, the values are always escaped. `http-equiv` and names or kinds that change the safety or run code do not compile.
 - `sitemap { return ["/notes/1"] }` adds addresses to the automatic `/sitemap.xml`.
 - `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500, 503).
+- `testData { add 50 User (city: "Lahore") }`, once and in the main file, makes up rows. Only `asaan testdata site.an` and a `test`, with
+  `try await testData()`, can use it: no other program has this code. It never deletes, and asks when a table has rows.
 - `asaan pause site.an "Back at 9"` closes a website without a restart: visitors get `page 503`, jobs wait, and the owner looks with a
   secret address. `asaan resume site.an` opens it.
 - `markdown.read("posts/{name}.md")` makes HTML from a text file, and `markdown.toHtml(text)` from any text. Tags in the text are only

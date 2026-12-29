@@ -1967,9 +1967,9 @@ static Table *parse_table(void) {
       } else {
         fatal_at(option->loc, help, "Expected what is special about `%s`, but found %s", f.name, describe(option));
       }
-    } while (take(',') && !(peek()->kind == T_NAME && peek_after()->kind == ':')); // { id: auto, trash: "30 days" }
+    } while (take(',') && !(peek()->kind == T_NAME && (peek_after()->kind == ':' || peek_after()->kind == '('))); // { id: auto, trash: "30 days" }
     LIST_ADD(table->fields, table->field_count, cap, f);
-    if (!is(T_NEWLINE) && !is('}') && !(peek()->kind == T_NAME && peek_after()->kind == ':')) fatal_at(peek()->loc, "Put each field on its own line.", "Unexpected %s", describe(peek()));
+    if (!is(T_NEWLINE) && !is('}') && !(peek()->kind == T_NAME && (peek_after()->kind == ':' || peek_after()->kind == '('))) fatal_at(peek()->loc, "Put each field on its own line.", "Unexpected %s", describe(peek()));
   }
   next();
   program->uses_db = uses_web = true;
@@ -2564,6 +2564,8 @@ static Fn *parse_test(bool is_test) {
   return fn;
 }
 
+#include "samples_parse.h"
+
 // ---------- Files ----------
 
 #define IMPORT_HELP "Write it like: import { total } from \"./shop.an\""
@@ -2790,6 +2792,11 @@ static void parse_file(void) {
     else if (is_word(t, "type") && after == T_NAME && tokens[now + 2].kind == '<') fatal_at(tokens[now + 2].loc, "Write a class with types in < >.", "Another name for a type cannot have types in < >");
     else if (is_word(t, "enum")) LIST_ADD(p->enums, p->enum_count, p->enum_cap, parse_enum());
     else if (is_word(t, "test") && peek_after()->kind == T_STRING) LIST_ADD(p->tests, p->test_count, p->test_cap, parse_test(true));
+    else if (is_word(t, "testData") && after == '{') {
+      if (p->test_data) fatal_at(t->loc, "Put all lines with `add` in one.", "A program can have only one `testData`");
+      if (file) fatal_at(t->loc, "Move it to the main file.", "`testData` can only be in the file that is started");
+      LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->test_data = parse_samples());
+    }
     else if (is_word(t, "job") && after == T_NAME) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_job());
     else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) LIST_ADD(p->timed, p->timed_count, p->timed_cap, parse_every());
     else if (is_word(t, "change") && after == T_STRING) {

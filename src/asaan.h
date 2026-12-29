@@ -522,6 +522,7 @@ struct Fn {
   bool is_short, is_line; // is_line: without { }
   const char *inner_name; // fn, inside another function: a short function with this name and a written result
   bool is_job; // one call inside `await all(...)`
+  bool is_test_data; // made from testData { }, see samples_parse.h
   bool is_loose; // `main` made from code that is outside all functions
   bool open_fails;        // starts to fail when it uses `try`
   Fn *outer;
@@ -828,6 +829,7 @@ typedef struct {
   int generic_class_count, generic_class_cap;
   Fn **tests;
   int test_count, test_cap;
+  Fn *test_data; // testData { }, or NULL. It is in `fns` too
   Fn **changes;
   int change_count, change_cap;
   Default **defaults;
@@ -956,6 +958,8 @@ extern const char *style_css_text, *look_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
+extern bool fills_tables, fills_at_once; // `asaan testdata`: the program fills its tables and does nothing else. With --yes it does not ask
+extern int fill_number;
 extern const char *db_copy_from; // `asaan db site.an --copy-from old.db`, or NULL
 extern Program *last_program; // of the last `compile`, also when it has errors. NULL when it could not be read
 void format(Buf *out);
@@ -1003,6 +1007,7 @@ extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
+extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern bool uses_sock, uses_markdown; // asaan/net, and markdown.read
 extern bool is_debug;  // asaan debug
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name

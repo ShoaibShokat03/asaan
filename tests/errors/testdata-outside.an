@@ -1,0 +1,8 @@
+// expect: `testData` can only be used in a `test`
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+testData { add 5 Note }
+try await testData()

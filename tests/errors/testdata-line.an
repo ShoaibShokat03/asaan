@@ -1,0 +1,9 @@
+// expect: `testData` has only lines with `add`
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+testData {
+  let count = 5
+}

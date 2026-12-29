@@ -39,6 +39,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   net_an runtime\net.an ^
   markdown_an runtime\markdown.an ^
   markdown_text runtime\markdown.h ^
+  samples_text runtime\samples.h ^
   debug_text runtime\debug.h ^
   keyboard_text runtime\keyboard.h ^
   args_text runtime\args.h ^
