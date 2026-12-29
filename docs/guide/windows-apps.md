@@ -185,7 +185,7 @@ window Main() {
 
 ## Pictures
 
-`image("logo.png", label: "Our logo", width: 50)` shows a png or jpg picture. The name starts at the folder of your main file.
+`image("logo.png", label: "Our logo", width: 50)` shows a png, jpg or webp picture. The name starts at the folder of your main file.
 The picture goes into your `.exe`, so you do not have to send it along.
 
 - `label` says what is on it, for people who cannot see it. It is also shown when the picture cannot be opened.

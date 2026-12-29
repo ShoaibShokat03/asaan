@@ -155,8 +155,8 @@ static void keep_file(Node *n, bool sound) {
     error_at(n->loc, "Save the sound as a .mp3 or .wav file.", "An app can play mp3 and wav sounds");
     return;
   }
-  if (!sound && strcasecmp(end, ".png") && strcasecmp(end, ".jpg") && strcasecmp(end, "jpeg")) {
-    error_at(n->loc, "Save the picture as a .png or .jpg file.", "A window can show png and jpg pictures");
+  if (!sound && strcasecmp(end, ".png") && strcasecmp(end, ".jpg") && strcasecmp(end, "jpeg") && strcasecmp(end, "webp")) {
+    error_at(n->loc, "Save the picture as a .png, .jpg or .webp file.", "A window can show png, jpg and webp pictures");
     return;
   }
   if (strchr(name, ':') || *name == '/' || *name == '\\') {

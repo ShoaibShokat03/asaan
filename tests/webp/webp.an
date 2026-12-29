@@ -1,0 +1,29 @@
+// Reads WebP pictures, and writes them. test.mjs starts this in a folder with samples.
+for name in ["photo", "strong", "clear", "exact", "colors", "dot", "turned", "moving"] {
+  let picture = try await image.read("{name}.webp")
+  print("{name}: {picture.width} x {picture.height}")
+  try await picture.save("made/{name}.png")
+  try await picture.save("made/{name}.webp", quality: 100)
+  let again = try await image.read("made/{name}.webp")
+  try await again.save("made/{name}-again.png")
+  try await again.save("made/{name}-lossy.webp", quality: 60)
+  try await (try await image.read("made/{name}-lossy.webp")).save("made/{name}-lossy.png")
+}
+let photo = try await image.read("photo.webp")
+try await photo.fit(30, 30).save("made/small.webp")
+let small = try await image.read("made/small.webp")
+print("small: {small.width} x {small.height}")
+let jpg = try await photo.crop(20, 10).toBytes("jpg")
+let turned = try await (try await image.from(jpg)).toBytes("webp", quality: 80)
+print("from a jpg: {(try await image.from(turned)).width}")
+
+async fn message(data: bytes): string {
+  let picture = await image.from(data) catch err { return err.message }
+  return "good {picture.width}"
+}
+let whole = try await file.readBytes("photo.webp")
+print(await message(whole.slice(0, 200)))
+print(await message("RIFFxxxxWEBPVP8 ".toBytes()))
+await photo.save("made/a.gif") catch err { print(err.message) }
+await photo.save("made/a.webp", quality: 0) catch err { print(err.message) }
+await photo.crop(17000, 2).save("made/a.webp") catch err { print(err.message) }

@@ -1,4 +1,4 @@
-// Linux and macOS: the work on pictures for image.h. libjpeg-turbo reads and writes jpg, libpng does png.
+// Linux and macOS: the work on pictures for image.h. libjpeg-turbo reads and writes jpg, libpng does png, and webp.h WebP.
 #ifndef AN_POSIX_IMAGE_H
 #define AN_POSIX_IMAGE_H
 
@@ -111,9 +111,22 @@ static an_image_result an_image_read_jpg(const an_image_job *j, unsigned char *d
   return ok ? AN_IMAGE_GOOD : AN_IMAGE_BROKEN;
 }
 
+static void an_image_swap(unsigned char *dots, int64_t count) { // red and blue
+  for (; count--; dots += 4) { unsigned char red = dots[0]; dots[0] = dots[2], dots[2] = red; }
+}
+static an_image_result an_image_read_webp(const an_image_job *j, unsigned char *dots) {
+  an_webp file;
+  an_wp_result r = an_webp_look(j->data, j->len, &file);
+  if (r == AN_WP_GOOD) r = an_webp_read(&file, (uint32_t *)dots);
+  if (r == AN_WP_GOOD) an_image_swap(dots, (int64_t)j->file_w * j->file_h);
+  return r == AN_WP_GOOD ? AN_IMAGE_GOOD : r == AN_WP_MEMORY ? AN_IMAGE_MEMORY : AN_IMAGE_BROKEN;
+}
+
 // A camera writes in the EXIF part how it was held: 1 to 8.
 static int an_image_direction(const unsigned char *p, int64_t len) {
+  an_webp file;
   if (an_image_is_png(p, len)) return 1;
+  if (an_webp_is(p, len)) return an_webp_look(p, len, &file) == AN_WP_GOOD ? file.turn : 1;
   for (int64_t at = 2; len - at >= 4 && p[at] == 0xFF;) {
     int kind = p[at + 1];
     if (kind == 0xFF) { at++; continue; }
@@ -230,8 +243,9 @@ static unsigned char *an_image_draw(const an_image_job *j, const unsigned char *
 
 // ---------- Writing ----------
 
-static bool an_image_write(an_image_job *j, const unsigned char *dots, int size) {
-  if (j->png) {
+static bool an_image_write(an_image_job *j, unsigned char *dots, int size) {
+  if (j->kind == AN_IMAGE_WEBP) return an_image_swap(dots, j->width * j->height), an_image_write_webp(j, (uint32_t *)dots);
+  if (j->kind == AN_IMAGE_PNG) {
     int64_t raw = j->height * (j->width * size + 1);
     size_t len = (size_t)(raw + raw / 100 + 4096); // more than a png can ever need
     an_png png = {.version = 1, .width = (uint32_t)j->width, .height = (uint32_t)j->height, .format = size == 4 ? 3 : 2};
@@ -255,16 +269,16 @@ static bool an_image_write(an_image_job *j, const unsigned char *dots, int size)
 static an_image_result an_image_do(an_image_job *j) {
   static pthread_once_t once = PTHREAD_ONCE_INIT;
   pthread_once(&once, an_image_load);
-  bool png = an_image_is_png(j->data, j->len);
-  if (!(png ? an_png_works : an_jpg_works) || (j->save && !(j->png ? an_png_works : an_jpg_works))) return AN_IMAGE_NO_GDIP;
+  bool png = an_image_is_png(j->data, j->len), webp = an_webp_is(j->data, j->len);
+  if (!(webp || (png ? an_png_works : an_jpg_works)) || (j->save && !(j->kind == AN_IMAGE_WEBP || (j->kind ? an_png_works : an_jpg_works)))) return AN_IMAGE_NO_GDIP;
   unsigned char *dots = an_system_memory((size_t)j->file_w * j->file_h * 4);
   if (!dots) return AN_IMAGE_MEMORY;
   int turn = an_image_direction(j->data, j->len);
   // Reads every dot also when it is only opened, so a broken picture is found here and not later.
-  an_image_result r = png ? an_image_read_png(j, dots) : an_image_read_jpg(j, dots);
+  an_image_result r = webp ? an_image_read_webp(j, dots) : png ? an_image_read_png(j, dots) : an_image_read_jpg(j, dots);
   if (r == AN_IMAGE_GOOD && !j->save) j->width = turn >= 5 ? j->file_h : j->file_w, j->height = turn >= 5 ? j->file_w : j->file_h;
   else if (r == AN_IMAGE_GOOD) {
-    int size = j->png && png ? 4 : 3;
+    int size = j->kind == AN_IMAGE_WEBP || (j->kind && (png || webp)) ? 4 : 3;
     unsigned char *made = an_image_draw(j, dots, turn, size);
     if (!made || !an_image_write(j, made, size)) r = AN_IMAGE_MEMORY; // it was read before, so the file is good
     an_system_free(made);

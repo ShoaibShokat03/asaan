@@ -155,6 +155,8 @@ for group; do
       if [ $? = 0 ]; then echo "website/pause: ok"; else bad=1; echo "FAIL website/pause"; head -n 60 "$log/pause.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/pdf-read/test.mjs build/asaan >"$log/pdf-read.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "pdf-read: ok"; else bad=1; echo "FAIL pdf-read"; head -n 60 "$log/pdf-read.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/webp/test.mjs build/asaan >"$log/webp.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "webp: ok"; else bad=1; echo "FAIL webp"; head -n 60 "$log/webp.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/storage/test.mjs build/asaan >"$log/storage.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/storage: ok"; else bad=1; echo "FAIL website/storage"; head -n 60 "$log/storage.txt" | cut -c1-900; fi
       limit 150 node --no-warnings tests/more/test.mjs >"$log/more.txt" 2>&1 </dev/null

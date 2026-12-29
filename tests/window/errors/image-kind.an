@@ -1,2 +1,2 @@
-// expect: A window can show png and jpg pictures
+// expect: A window can show png, jpg and webp pictures
 window Main() { image("a.gif", label: "A") }

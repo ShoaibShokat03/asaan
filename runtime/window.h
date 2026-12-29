@@ -1105,17 +1105,16 @@ static bool an_win_scale(void *to, void *from, int width, int height, UINT from_
   return ok;
 }
 
-// Opens a jpg or png. A very large one is kept smaller, so that the window stays quick.
+// Opens a jpg, png or webp. A very large one is kept smaller, so that the window stays quick.
 static void an_pane_picture(an_pane_node *n, const unsigned char *data, int64_t len) {
   static const int turns[] = {0, 0, 4, 2, 6, 5, 1, 7, 3};
   uint32_t want_width = 0, want_height = 0;
   if (an_image_look(data, len, &want_width, &want_height) != AN_IMAGE_GOOD || !an_gdip_ready()) return;
-  an_stream_com *in = an_image_stream(data, len);
+  an_stream_com *in = NULL;
   void *image = NULL, *made = NULL;
   UINT width = 0, height = 0;
-  if (!in) return;
-  bool ok = !an_gdip.GdipCreateBitmapFromStream(in, &image) && !an_gdip.GdipGetImageWidth(image, &width) && !an_gdip.GdipGetImageHeight(image, &height) && width == want_width && height == want_height;
-  int turn = ok ? turns[an_image_direction(image)] : 0;
+  bool ok = !an_image_open(data, len, &in, &image) && !an_gdip.GdipGetImageWidth(image, &width) && !an_gdip.GdipGetImageHeight(image, &height) && width == want_width && height == want_height;
+  int turn = ok ? turns[an_image_direction(data, len, image)] : 0;
   ok = ok && (!turn || !an_gdip.GdipImageRotateFlip(image, turn)) && !an_gdip.GdipGetImageWidth(image, &width) && !an_gdip.GdipGetImageHeight(image, &height);
   if (ok) {
     UINT most = width > height ? width : height;
@@ -1126,8 +1125,7 @@ static void an_pane_picture(an_pane_node *n, const unsigned char *data, int64_t 
     if (ok) n->picture = made, n->picture_width = (int)width, n->picture_height = (int)height, n->level = small_width, n->option_count = 0, n->count = small_height;
     else if (made) an_gdip.GdipDisposeImage(made);
   }
-  if (image) an_gdip.GdipDisposeImage(image);
-  in->calls->release(in);
+  an_image_close(in, image);
 }
 
 static unsigned char *an_win_file(const wchar_t *path, int64_t *len) {

@@ -186,7 +186,7 @@ window Main() {
 
 | What you see | Why |
 |---|---|
-| no picture, only its name | the file is broken, or it is no jpg or png inside |
+| no picture, only its name | the file is broken, or it is no jpg, png or webp inside |
 | an old picture stays | the path in `image` did not change. It must be built from `chosen` |
 
 ## Try it yourself

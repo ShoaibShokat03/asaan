@@ -1,0 +1,8 @@
+page "/" () allow public {
+  image("/big.jpg", label: "Big")
+  image("/draw.png", label: "Draw")
+  image("/other.webp", label: "Other")
+}
+api POST "/send" (photo: Upload only ".jpg .png .webp"): string fails allow public {
+  return try await photo.save("uploads", type: "webp", maxWidth: 100, quality: 70)
+}

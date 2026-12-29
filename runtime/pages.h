@@ -315,7 +315,7 @@ static bool an_site_shrinks(const an_str *src) {
     if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr("/._-", c)))) return false;
   }
   const char *end = src->data + src->len - 4;
-  return !strcasecmp(end, ".jpg") || !strcasecmp(end, ".png") || !strcasecmp(end - 1, ".jpeg");
+  return !strcasecmp(end, ".jpg") || !strcasecmp(end, ".png") || !strcasecmp(end - 1, ".jpeg") || !strcasecmp(end - 1, ".webp");
 #else
   return (void)src, false;
 #endif
@@ -336,6 +336,7 @@ static void an_site_load_all(void *data) {
   l->ok = ReadFile(l->file, l->data, (DWORD)l->len, &n, NULL) && n == l->len;
 }
 
+// Browsers that know WebP get the copy in this kind, because it is smaller.
 // False: send the whole picture. The file is then as it was, or f is opened again.
 static bool an_site_send_width(const an_http_request *r, an_http_response *out, const char *path, an_site_file *f, const char *type) {
   const char *query = memchr(r->target.data, '?', (size_t)r->target.len);
@@ -344,19 +345,22 @@ static bool an_site_send_width(const an_http_request *r, an_http_response *out, 
   if (rest < 5 || rest > 7 || strncmp(query, "?w=", 3) || !an_web_shrink || !an_view_is(r->method, "GET")) return false;
   for (int64_t k = 3; k < rest; k++) width = query[k] >= '0' && query[k] <= '9' ? width * 10 + query[k] - '0' : -100000;
   while (i < AN_SITE_WIDTHS && an_site_widths[i] != width) i++;
-  bool png = !strcmp(type, "image/png");
-  if (i == AN_SITE_WIDTHS || (!png && strcmp(type, "image/jpeg")) || f->size > 12 << 20 || f->size < 1000) return false;
+  bool png = !strcmp(type, "image/png"), webp = !strcmp(type, "image/webp");
+  if (i == AN_SITE_WIDTHS || (!png && !webp && strcmp(type, "image/jpeg")) || f->size > 12 << 20 || f->size < 1000) return false;
+  an_view accept = {0};
+  bool to_webp = webp || (an_http_header(r, "accept", &accept) && an_http_find(accept, an_view_of("image/webp")));
   char name[1101], tag[sizeof f->tag + 8];
-  snprintf(tag, sizeof tag, "%.*s-%d\"", (int)strlen(f->tag) - 1, f->tag, width);
-  if (snprintf(name, sizeof name, "%s?%d", path, width) >= (int)sizeof name) return false;
+  snprintf(tag, sizeof tag, "%.*s-%d%s\"", (int)strlen(f->tag) - 1, f->tag, width, to_webp ? "w" : "");
+  if (snprintf(name, sizeof name, "%s?%d%s", path, width, to_webp ? "w" : "") >= (int)sizeof name) return false;
   HANDLE heap = GetProcessHeap();
   for (int turn = 0; turn < 2; turn++) {
     for (int64_t until = an_net_ms() + 10000; !turn && an_site_shrinking && an_net_ms() < until;) an_park(an_net_ms() + 20, true);
     for (an_site_small *s = an_site_all_small; s; s = s->next) {
       if (strcmp(s->path, name) || strcmp(s->tag, f->tag)) continue;
       if (!s->data) return false; // it does not get smaller
+      if (!webp) an_http_add_header(out, an_view_of("Vary"), an_view_of("Accept"));
       if (an_site_known(r, out, tag)) return true;
-      an_http_set_header(out, an_view_of("Content-Type"), an_view_of(type));
+      an_http_set_header(out, an_view_of("Content-Type"), an_view_of(to_webp ? "image/webp" : type));
       return an_http_write(out, (an_view){s->data, s->len});
     }
     if (turn || an_site_shrinking || an_site_small_size > AN_SITE_SMALL_MOST - (2 << 20)) return false;
@@ -372,7 +376,7 @@ static bool an_site_send_width(const an_http_request *r, an_http_response *out, 
     if (f->data || l->ok) {
       an_str *all = an_new_text(f->size);
       memcpy(all->data, f->data ? f->data : l->data, (size_t)f->size);
-      made = an_web_shrink(all, png ? "png" : "jpg", width, 0, 80, 0);
+      made = an_web_shrink(all, to_webp ? "webp" : png ? "png" : "jpg", width, 0, png ? 100 : 80, 0); // a png is often a drawing, and stays exact
       an_release(all);
       if (!made && an_failure) an_release(an_take_failure());
     }

@@ -67,13 +67,13 @@ api POST "/avatar" (photo: Upload max 8 mb only ".jpg .png", old: string?) fails
 |---|---|
 | `maxWidth: 1200`, `maxHeight: 800` | makes a picture smaller. It keeps its shape, and never gets bigger |
 | `quality: 80` | 1 to 100, for a jpg. Less is a smaller file |
-| `type: "jpg"` or `type: "png"` | changes a picture into this kind |
+| `type: "jpg"`, `type: "png"` or `type: "webp"` | changes a picture into this kind |
 | `replaces: old` | removes this older file of the same folder, after the new one is saved. `null` is fine |
 | `name: "7.jpg"` | uses this name, and writes over a file with the same name |
 | `compress: true` | saves any other file as `.gz`, which is much smaller for text, CSV and JSON |
 
 - Only take the name for `replaces` or `name` from your own database, never from the visitor. Else a visitor could remove the files of others.
-- Pictures can be jpg and png. Other kinds of files are not changed into each other.
+- Pictures can be jpg, png and webp. `type: "webp"` makes small files. Other kinds of files are not changed into each other.
 
 ## Files without an input
 

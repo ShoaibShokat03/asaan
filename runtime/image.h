@@ -1,9 +1,10 @@
 // Pictures: image.read, image.from, and fit, crop, save and toBytes of a `Picture`.
-// GDI+ of Windows does the work. Visitors send these files, so everything is checked before GDI+ sees it:
+// GDI+ of Windows does the work, and webp.h reads and writes WebP. Visitors send these files, so everything is checked before GDI+ sees it:
 // the kind, the size that the file says it has, and that it is whole.
 #ifndef AN_IMAGE_H
 #define AN_IMAGE_H
 #include "std.h"
+#include "webp_write.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 
@@ -18,7 +19,7 @@
 typedef struct { // the same as the class that the compiler writes
   an_head head;
   int64_t width, height;
-  an_str *data; // the jpg or png
+  an_str *data; // the file
   double x, y, w, h;
 } an_picture;
 
@@ -155,17 +156,26 @@ static an_image_result an_image_look_jpg(const unsigned char *p, int64_t len, ui
   }
 }
 
+static an_image_result an_image_look_webp(const unsigned char *p, int64_t len, uint32_t *w, uint32_t *h) {
+  an_webp file = {0};
+  an_wp_result r = an_webp_look(p, len, &file);
+  *w = (uint32_t)file.w, *h = (uint32_t)file.h;
+  return r == AN_WP_GOOD ? AN_IMAGE_GOOD : r == AN_WP_OTHER ? AN_IMAGE_OTHER : AN_IMAGE_BROKEN;
+}
+
 static an_image_result an_image_look(const unsigned char *p, int64_t len, uint32_t *w, uint32_t *h) {
-  bool png = an_image_is_png(p, len);
-  if (!png && !(len >= 3 && p[0] == 0xFF && p[1] == 0xD8 && p[2] == 0xFF)) return AN_IMAGE_OTHER;
+  bool png = an_image_is_png(p, len), webp = an_webp_is(p, len);
+  if (!png && !webp && !(len >= 3 && p[0] == 0xFF && p[1] == 0xD8 && p[2] == 0xFF)) return AN_IMAGE_OTHER;
   if (len > AN_IMAGE_FILE_MOST) return AN_IMAGE_BIG_FILE;
-  an_image_result r = png ? an_image_look_png(p, len, w, h) : an_image_look_jpg(p, len, w, h);
+  an_image_result r = png ? an_image_look_png(p, len, w, h) : webp ? an_image_look_webp(p, len, w, h) : an_image_look_jpg(p, len, w, h);
   // The size is known also when the rest is wrong. Too big is the more useful message.
   if (*w > AN_IMAGE_SIDE_MOST || *h > AN_IMAGE_SIDE_MOST || (int64_t)*w * *h > AN_IMAGE_DOTS_MOST) return AN_IMAGE_BIG_SIZE;
   return r == AN_IMAGE_GOOD && (!*w || !*h) ? AN_IMAGE_BROKEN : r;
 }
 
-// ---------- The work, on another thread: only HeapAlloc here ----------
+// ---------- The work, on another thread ----------
+
+typedef enum { AN_IMAGE_JPG, AN_IMAGE_PNG, AN_IMAGE_WEBP } an_image_kind;
 
 typedef struct {
   const unsigned char *data; // of the text that the waiting task holds
@@ -173,7 +183,8 @@ typedef struct {
   uint32_t file_w, file_h;
   double x, y, w, h;
   int64_t width, height; // after opening: the size of the turned picture. For saving: the new size
-  bool save, png;
+  bool save;
+  an_image_kind kind;    // of the new file
   ULONG quality;
   unsigned char *made;   // the new file, from HeapAlloc
   int64_t made_len;
@@ -184,6 +195,21 @@ static void an_image_job_free(void *data) {
   an_image_job *j = data;
   if (j->made) HeapFree(GetProcessHeap(), 0, j->made);
   free(j);
+}
+
+static bool an_image_keep(an_image_job *j, const void *data, int64_t len) {
+  j->made = HeapAlloc(GetProcessHeap(), 0, (size_t)len);
+  if (j->made) memcpy(j->made, data, (size_t)len), j->made_len = len;
+  return j->made != NULL;
+}
+
+// Changes the dots: blue, green, red, and how much each covers.
+static bool an_image_write_webp(an_image_job *j, uint32_t *dots) {
+  uint8_t *made = NULL;
+  int64_t len = 0;
+  bool ok = an_webp_write(dots, (int)j->width, (int)j->height, (int)j->quality, &made, &len) && an_image_keep(j, made, len);
+  free(made);
+  return ok;
 }
 
 #ifndef _WIN32
@@ -211,13 +237,39 @@ static an_stream_com *an_image_stream(const unsigned char *p, int64_t len) {
 }
 
 // A camera writes in the EXIF part how it was held: 1 to 8.
-static int an_image_direction(void *image) {
+static int an_image_direction(const unsigned char *p, int64_t len, void *image) {
   UINT size = 0;
+  an_webp file;
+  if (an_webp_is(p, len)) return an_webp_look(p, len, &file) == AN_WP_GOOD ? file.turn : 1;
   union { an_gdip_property p; char room[64]; } item;
   if (an_gdip.GdipGetPropertyItemSize(image, 0x112, &size) || size < sizeof item.p || size > sizeof item) return 1;
   if (an_gdip.GdipGetPropertyItem(image, 0x112, size, &item.p) || item.p.type != 3 || item.p.length < 2 || !item.p.value) return 1;
   int n = *(const WORD *)item.p.value;
   return n >= 1 && n <= 8 ? n : 1;
+}
+
+static int an_image_open_webp(const unsigned char *p, int64_t len, void **image) {
+  an_webp file;
+  if (an_webp_look(p, len, &file) != AN_WP_GOOD) return 1;
+  an_gdip_rect all = {0, 0, (INT)file.w, (INT)file.h};
+  an_gdip_dots dots = {0};
+  int bad = an_gdip.GdipCreateBitmapFromScan0((INT)file.w, (INT)file.h, 0, AN_GDIP_ARGB, NULL, image);
+  if (!bad) bad = an_gdip.GdipBitmapLockBits(*image, &all, 2, AN_GDIP_ARGB, &dots); // its own dots, to write into
+  if (bad) return bad;
+  an_wp_result r = dots.stride == file.w * 4 ? an_webp_read(&file, dots.dots) : AN_WP_BROKEN;
+  an_gdip.GdipBitmapUnlockBits(*image, &dots);
+  return r == AN_WP_GOOD ? 0 : r == AN_WP_MEMORY ? 3 : 1;
+}
+
+// 0: it is open. 3: no memory. Free the image, and then the stream, also after a mistake.
+static int an_image_open(const unsigned char *p, int64_t len, an_stream_com **in, void **image) {
+  if (an_webp_is(p, len)) return an_image_open_webp(p, len, image);
+  *in = an_image_stream(p, len);
+  return *in ? an_gdip.GdipCreateBitmapFromStream(*in, image) : 3;
+}
+static void an_image_close(an_stream_com *in, void *image) {
+  if (image) an_gdip.GdipDisposeImage(image);
+  if (in) in->calls->release(in);
 }
 
 static bool an_image_collect(an_image_job *j, an_stream_com *s) {
@@ -236,7 +288,7 @@ static bool an_image_collect(an_image_job *j, an_stream_com *s) {
 // Everything is drawn into a new picture, so the EXIF part (with the place of the photo) stays behind.
 static bool an_image_draw(an_image_job *j, void *image) {
   static const GUID jpg_kind = {0x557CF401, 0x1A04, 0x11D3, {0x9A, 0x73, 0, 0, 0xF8, 0x1E, 0xF3, 0x2E}}, png_kind = {0x557CF406, 0x1A04, 0x11D3, {0x9A, 0x73, 0, 0, 0xF8, 0x1E, 0xF3, 0x2E}};
-  bool clear = j->png && an_image_is_png(j->data, j->len);
+  bool clear = j->kind && (an_image_is_png(j->data, j->len) || an_webp_is(j->data, j->len));
   void *made = NULL, *graphics = NULL, *edges = NULL;
   bool ok = !an_gdip.GdipCreateBitmapFromScan0((INT)j->width, (INT)j->height, 0, clear ? AN_GDIP_ARGB : AN_GDIP_RGB, NULL, &made) && !an_gdip.GdipGetImageGraphicsContext(made, &graphics);
   ok = ok && !an_gdip.GdipGraphicsClear(graphics, clear ? 0 : 0xFFFFFFFF); // a jpg has no transparency: white
@@ -245,10 +297,18 @@ static bool an_image_draw(an_image_job *j, void *image) {
   ok = ok && !an_gdip.GdipDrawImageRectRect(graphics, image, 0, 0, (float)j->width, (float)j->height, (float)j->x, (float)j->y, (float)j->w, (float)j->h, 2, edges, NULL, NULL);
   if (edges) an_gdip.GdipDisposeImageAttributes(edges);
   if (graphics) an_gdip.GdipDeleteGraphics(graphics);
+  if (ok && j->kind == AN_IMAGE_WEBP) {
+    an_gdip_rect all = {0, 0, (INT)j->width, (INT)j->height};
+    an_gdip_dots dots = {.stride = (INT)j->width * 4, .dots = malloc((size_t)j->width * (size_t)j->height * 4)};
+    ok = dots.dots && !an_gdip.GdipBitmapLockBits(made, &all, 1 | 4, AN_GDIP_ARGB, &dots) && !an_gdip.GdipBitmapUnlockBits(made, &dots) && an_image_write_webp(j, dots.dots); // 4: into my own memory
+    free(dots.dots);
+    an_gdip.GdipDisposeImage(made);
+    return ok;
+  }
   an_stream_com *out = ok ? an_gdip.make_stream(NULL, 0) : NULL;
   if (out) {
     an_gdip_options quality = {1, {{0x1D5BE4B5, 0xFA4A, 0x452D, {0x9C, 0xDD, 0x5D, 0xB3, 0x51, 0x05, 0xE7, 0xEB}}, 1, 4, &j->quality}};
-    ok = !an_gdip.GdipSaveImageToStream(made, out, j->png ? &png_kind : &jpg_kind, j->png ? NULL : &quality) && an_image_collect(j, out);
+    ok = !an_gdip.GdipSaveImageToStream(made, out, j->kind ? &png_kind : &jpg_kind, j->kind ? NULL : &quality) && an_image_collect(j, out);
     out->calls->release(out);
   }
   if (made) an_gdip.GdipDisposeImage(made);
@@ -258,19 +318,18 @@ static bool an_image_draw(an_image_job *j, void *image) {
 static an_image_result an_image_do(an_image_job *j) {
   static const int turns[] = {0, 0, 4, 2, 6, 5, 1, 7, 3};
   if (!an_gdip_ready()) return AN_IMAGE_NO_GDIP;
-  an_stream_com *in = an_image_stream(j->data, j->len);
-  if (!in) return AN_IMAGE_MEMORY;
+  an_stream_com *in = NULL;
   void *image = NULL;
   an_image_result r = AN_IMAGE_BROKEN;
   UINT w = 0, h = 0;
   INT format = 0;
-  int bad = an_gdip.GdipCreateBitmapFromStream(in, &image);
+  int bad = an_image_open(j->data, j->len, &in, &image);
   if (bad == 3) r = AN_IMAGE_MEMORY;
   // The size must be the one that was allowed.
   if (!bad && !an_gdip.GdipGetImageWidth(image, &w) && !an_gdip.GdipGetImageHeight(image, &h) && w == j->file_w && h == j->file_h && !an_gdip.GdipGetImagePixelFormat(image, &format)) {
     an_gdip_rect all = {0, 0, (INT)w, (INT)h};
     an_gdip_dots dots = {0};
-    int turn = turns[an_image_direction(image)];
+    int turn = turns[an_image_direction(j->data, j->len, image)];
     if (!j->save) {
       // Reads every dot once, so a broken picture is found here and not later.
       bad = an_gdip.GdipBitmapLockBits(image, &all, 1, format, &dots);
@@ -281,8 +340,7 @@ static an_image_result an_image_do(an_image_job *j) {
     } else if ((!turn || !an_gdip.GdipImageRotateFlip(image, turn)) && an_image_draw(j, image)) r = AN_IMAGE_GOOD;
     else r = AN_IMAGE_MEMORY; // it was read before, so the file is good
   }
-  if (image) an_gdip.GdipDisposeImage(image);
-  in->calls->release(in);
+  an_image_close(in, image);
   return r;
 }
 
@@ -302,7 +360,7 @@ static void an_image_fail(const char *kind, const char *message, int line) { an_
 
 // Gives false after an error. Else free the job.
 static bool an_image_run(an_image_job *j, int line) {
-  static const char *const messages[] = {[AN_IMAGE_OTHER] = "This is not a jpg or png picture", [AN_IMAGE_BROKEN] = "This picture is broken or not complete",
+  static const char *const messages[] = {[AN_IMAGE_OTHER] = "This is not a jpg, png or webp picture", [AN_IMAGE_BROKEN] = "This picture is broken or not complete",
     [AN_IMAGE_BIG_FILE] = "This picture is too big. The limit is 50 MB", [AN_IMAGE_BIG_SIZE] = "This picture is too big. The limit is 50 million dots (width x height), and 30000 for one side",
     [AN_IMAGE_NO_GDIP] = AN_IMAGE_NOTHING, [AN_IMAGE_MEMORY] = "There is not enough memory for this picture"};
   j->result = an_image_look(j->data, j->len, &j->file_w, &j->file_h);
@@ -383,11 +441,13 @@ static an_head *an_image_crop(const an_type *type, const an_head *object, int64_
 static an_str *an_image_encode(const an_head *object, const char *ending, int64_t len, int64_t quality, int line) {
   const an_picture *p = (const an_picture *)object;
   bool png = len == 3 && !_strnicmp(ending, "png", 3), jpg = (len == 3 && !_strnicmp(ending, "jpg", 3)) || (len == 4 && !_strnicmp(ending, "jpeg", 4));
-  if (!png && !jpg) return an_image_fail("badInput", "A picture can only be saved as jpg or png, like: photo.jpg", line), NULL;
-  if (quality != AN_IMAGE_NO_QUALITY && png) return an_image_fail("badInput", "`quality` is only for jpg. A png always keeps every dot", line), NULL;
+  bool webp = len == 4 && !_strnicmp(ending, "webp", 4);
+  if (!png && !jpg && !webp) return an_image_fail("badInput", "A picture can only be saved as jpg, png or webp, like: photo.jpg", line), NULL;
+  if (webp && (p->width > AN_WEBP_MOST || p->height > AN_WEBP_MOST)) return an_image_fail("badInput", "A webp picture can have at most 16383 dots on each side", line), NULL;
+  if (quality != AN_IMAGE_NO_QUALITY && png) return an_image_fail("badInput", "`quality` is only for jpg and webp. A png always keeps every dot", line), NULL;
   if (quality != AN_IMAGE_NO_QUALITY && (quality < 1 || quality > 100)) return an_image_fail("badInput", "`quality` must be 1 to 100", line), NULL;
   an_image_job *j = an_image_job_new(p->data);
-  j->save = true, j->png = png, j->quality = quality == AN_IMAGE_NO_QUALITY ? 85 : (ULONG)quality;
+  j->save = true, j->kind = png ? AN_IMAGE_PNG : webp ? AN_IMAGE_WEBP : AN_IMAGE_JPG, j->quality = quality == AN_IMAGE_NO_QUALITY ? 85 : (ULONG)quality;
   j->x = p->x, j->y = p->y, j->w = p->w, j->h = p->h, j->width = p->width, j->height = p->height;
   if (!an_image_run(j, line)) return NULL;
   an_str *made = an_new_text(j->made_len);
