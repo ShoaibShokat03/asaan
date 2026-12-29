@@ -1,0 +1,2 @@
+// expect: Use it like: try await zip.open(path, to, max: "500 mb", maxFiles: 10000)
+try await zip.open("a.zip")

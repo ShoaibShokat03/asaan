@@ -355,7 +355,8 @@ typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
   MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_BACKGROUND, MORE_JOB_WAIT, MORE_JOB_READY, MORE_JOB_STOP, MORE_SHARED, MORE_SHARED_VALUE, MORE_SHARED_CHANGE, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
-  MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
+  MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES, // see pdf_check.h
+  MORE_EXCEL_READ, MORE_EXCEL_FROM, MORE_EXCEL_WRITE, MORE_EXCEL_BYTES // see excel_check.h
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
@@ -981,6 +982,8 @@ extern bool is_debug;  // asaan debug
 bool is_own_file(int file);
 extern bool uses_c; // unsafe library "..." { }
 extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
+
+extern bool uses_expand, uses_zip, uses_excel, uses_word; // data.compress(), zip.open(...), excel.read<Product>(...) and word.read(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);

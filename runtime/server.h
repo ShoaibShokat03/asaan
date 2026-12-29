@@ -971,6 +971,15 @@ static void an_server_send_csv(const an_type *t, const an_list *rows, const an_s
   an_web_send_own(an_buf_text(&b), "text/csv; charset=utf-8");
 }
 
+// sendBytes(data, name: "orders.xlsx"). The browser saves it, and never shows it as a page.
+static void an_server_send_bytes(const an_str *data, const an_str *name, int line) {
+  (void)line;
+  an_str *normal = name ? NULL : an_from_c("file");
+  an_web_download_name(name ? name : normal);
+  if (normal) an_release(normal);
+  an_web_send_own(an_keep((an_str *)data), "application/octet-stream");
+}
+
 // ---------- Log ----------
 
 // One line for each request. Without what comes after `?`, because that can be private.

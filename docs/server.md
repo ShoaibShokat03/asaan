@@ -99,6 +99,7 @@ api GET "/test" (): json allow public {
 | `goTo("/page")` | Another page of this site (status 303) |
 | `sendText(text)`, `sendText(text, type: "text/calendar")` | Plain text, or another kind of text. Not HTML: use a page |
 | `sendCsv(notes, name: "notes.csv")` | A list of objects as a file for Excel |
+| `sendBytes(data, name: "orders.xlsx")` | `bytes` as a file |
 | `status(201)` | Another status. Before `fail PublicError(...)`, it is the status of the problem |
 | `header("Cache-Control", "max-age=60")` | A header. A line break in a value is refused, so it never makes a second header |
 

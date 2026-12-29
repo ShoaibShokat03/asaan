@@ -857,6 +857,12 @@ static Node *parse_postfix(Node *n) {
         if (!is('>') || peek_after()->kind != '(') fatal_at(peek()->loc, "Write it like: try json.parse<Settings>(text)", "Expected `>` and `(`, but found %s", describe(peek()));
         next();
         n->kind = N_METHOD;
+      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "excel") && (is_word(name, "read") || is_word(name, "from")) && tokens[now + 1].kind == T_NAME && tokens[now + 2].kind == '>') {
+        next();
+        n->declared = parse_type();
+        if (peek_after()->kind != '(') fatal_at(peek()->loc, "Write it like: try await excel.read<Product>(\"products.xlsx\")", "Expected `(` after `>`, but found %s", describe(peek_after()));
+        next();
+        n->kind = N_METHOD;
       } else if (is('<') && base->kind == N_NAME && strcmp(base->name, "db") && planned_stage(base->name)) fatal_at(start, help_for_planned(base->name), "`%s` does not exist yet", base->name);
       if (n->kind == N_METHOD) parse_args(n);
       else n->loc = span(start, name->loc);

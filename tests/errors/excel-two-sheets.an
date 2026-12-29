@@ -1,0 +1,2 @@
+// expect: Two sheets have the name `A`
+try await excel.write("a.xlsx", a: [["x"]], A: [["y"]])

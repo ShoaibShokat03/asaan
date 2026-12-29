@@ -133,6 +133,7 @@ U2FsYW0=
 - `length` counts bytes, not letters. A letter such as `é` is 2 bytes.
 - Bytes cannot be printed, and they cannot be in JSON, in the database or in the browser. Save them in a file.
 - For files of a visitor, see [Uploads](uploads.md).
+- For ZIP, Excel and Word, see [ZIP, Excel and Word files](zip-and-excel.md).
 
 ## Limits
 

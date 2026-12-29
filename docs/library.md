@@ -175,6 +175,23 @@ csv.read(text, separator: ";")
 
 `csv.write` puts a `'` before a value that a table program would run as a formula, such as `=1+1`.
 
+## ZIP, Excel and Word
+
+```
+let small = text.compress()                      // bytes, as in .gz files. And: try small.expand(max: "50 mb")
+try await zip.make("all.zip", ["photos", "a.txt"])
+try await zip.list("all.zip")                    // ["photos/cat.jpg", "a.txt"]
+try await zip.read("all.zip", "a.txt")           // bytes
+try await zip.open("all.zip", to: "copy", max: "500 mb", maxFiles: 10000)
+try await excel.read<Product>("a.xlsx", sheet: "Prices")   // or excel.from<Product>(bytes)
+try await excel.rows("a.xlsx")                   // [["Name"], ["Pen"]]. And excel.sheets(path)
+try await excel.write("a.xlsx", products)        // more sheets: products: products, orders: orders. Or excel.toBytes(products)
+try await word.read("letter.docx")
+try await word.fill("letter.docx", {"name": "Ali"}, to: "ali.docx")
+```
+
+No file comes outside the folder of `to`. Sizes are counted while the data is opened, so a small file cannot fill the memory.
+
 ## Log
 
 ```

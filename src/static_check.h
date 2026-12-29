@@ -66,11 +66,12 @@ static void look_fixed_here(const Node *n) {
       if (n->op == MORE_EMAIL) not_fixed(n, "an email, because the page is not made for each visit", false);
       if (n->op == MORE_CACHE_GET) not_fixed(n, "`cache.get`", true);
       if (n->op == MORE_RUN) not_fixed(n, "another program", true);
-      if (n->op == MORE_IMAGE_READ) not_fixed(n, "a file", true);
+      if (n->op == MORE_IMAGE_READ || n->op == MORE_EXCEL_READ) not_fixed(n, "a file", true);
       break;
     case N_LIBRARY:
       if (!n->lib) break;
       if (!strcmp(n->lib->on, "time") && time_moves(n->lib->name)) not_fixed(n, "the time", true);
+      if (!strcmp(n->lib->on, "zip") || !strcmp(n->lib->on, "excel") || !strcmp(n->lib->on, "word")) not_fixed(n, "a file", true);
       if (!strcmp(n->lib->on, "random")) not_fixed(n, "something random", true);
       if (!strcmp(n->lib->on, "sock")) not_fixed(n, "another computer", true);
       break;

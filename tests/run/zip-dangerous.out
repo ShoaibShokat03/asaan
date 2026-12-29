@@ -1,0 +1,12 @@
+up: This ZIP file has a name in it that is not safe: `../evil.txt`
+full path: This ZIP file has a name in it that is not safe: `/evil.txt`
+drive: This ZIP file has a name in it that is not safe: `C:/evil.txt`
+other slash: This ZIP file has a name in it that is not safe: `../evil.txt`
+device: This ZIP file has a name in it that is not safe: `con.txt`
+hidden stream: This ZIP file has a name in it that is not safe: `a.txt:b`
+link: `l` in this ZIP file is not a normal file, but a link
+same name: This ZIP file has two files with the same name: `a.txt`
+bomb: The files in this ZIP file are together bigger than 1 mb. When you trust it, write a bigger size for `max`
+cut: This ZIP file is broken or not complete
+This ZIP file has more files than `maxFiles` allows
+false false false

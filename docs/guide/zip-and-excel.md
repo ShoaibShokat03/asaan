@@ -1,0 +1,174 @@
+# ZIP, Excel and Word files
+
+**This needs the next version of Asaan, after 0.9.2.** Until then, use [CSV](ready-functions.md#csv) for tables.
+
+You need no other program for this, and Excel and Word do not have to be on the computer.
+
+## Make data smaller: `compress`
+
+```js
+let small = "Hello hello hello ".repeat(100).compress()
+print("{small.length} bytes")
+
+let text = try small.expand().toText()
+print(text.length)
+```
+
+`compress` works on text and on [`bytes`](bytes.md), and gives bytes. They have the format of `.gz` files. `expand` makes them as they were.
+
+A few bytes can become very many. So `expand` stops at 50 MB. When you trust the data and need more, write it: `try data.expand(max: "500 mb")`. A size ends with `kb`, `mb` or `gb`.
+
+## ZIP files
+
+```js check
+try await zip.make("photos.zip", ["photos", "notes.txt"])
+
+for name in try await zip.list("photos.zip") { print(name) }
+
+try await zip.open("photos.zip", to: "copy")
+let notes = try await zip.read("photos.zip", "notes.txt")
+print(try notes.toText())
+```
+
+| Write | What it does |
+|---|---|
+| `zip.make(path, files)` | makes a ZIP file from files and folders. A folder comes with everything in it |
+| `zip.list(path)` | the names of all files in it. A file in a folder is `photos/cat.jpg` |
+| `zip.open(path, to: folder)` | puts all files in a folder. The folder is made when it is missing |
+| `zip.read(path, name)` | one file, as `bytes`. Nothing is written to the disk |
+
+All of them need `try await`. The names in the ZIP file are the paths as you write them, and names in every language work.
+`zip.open` writes over a file that has the same name.
+
+### A ZIP file from a stranger
+
+A ZIP file can be made to do harm. Asaan always looks first:
+
+- No file can come outside the folder of `to`. A ZIP file with a name such as `../../app.exe` or `C:\app.exe` gives an error, and nothing is written.
+- `zip.open` takes at most 500 MB and 10,000 files. `zip.read` takes at most 50 MB.
+- Links, files with a password and broken files give an error.
+
+You can change the limits:
+
+```js check
+await zip.open("upload.zip", to: "uploads/7", max: "20 mb", maxFiles: 100) catch err {
+  print(err.message)
+}
+```
+
+## Read an Excel file
+
+Make a class with a field for each column. The first row of the sheet must have the names of the columns:
+
+| Name | Unit price | Sold on |
+|---|---|---|
+| Pen | 2.50 | 20 May 2026 |
+
+```js check
+class Product {
+  name: string
+  unitPrice: decimal
+  soldOn: time?
+}
+
+let products = try await excel.read<Product>("products.xlsx")
+for p in products { print("{p.name}: {p.unitPrice}") }
+```
+
+- `unitPrice` finds the column `Unit price`, `unit_price` or `UNITPRICE`. Columns that the class does not have are left out.
+- A field can be `string`, `int`, `float`, `decimal`, `bool`, `time` or an [enum](enums.md) without data.
+- An empty cell is `""` in a `string`. For other fields write `?` or a normal value, like `count: int = 0`. Empty rows are left out.
+- Of a formula you get the last result that Excel saved.
+
+When a value is wrong, the error says where:
+
+```
+Row 12 of the sheet `Prices`: `unitPrice` must be a number, but it is `abc`
+```
+
+The first sheet is read. For another one, write its name: `excel.read<Product>("shop.xlsx", sheet: "Prices")`.
+
+Without a class, you get all rows as text:
+
+```js check
+print(try await excel.sheets("shop.xlsx"))
+for row in try await excel.rows("shop.xlsx", sheet: "Prices") { print(row.join(", ")) }
+```
+
+## Write an Excel file
+
+```js check
+class Order {
+  id: int
+  customerName: string
+  price: decimal
+  day: time
+}
+
+let orders = [Order(1, "Ali", 12.50, time.now)]
+try await excel.write("orders.xlsx", orders)
+```
+
+The first row gets the names of the fields in bold, here `Id`, `Customer name`, `Price` and `Day`. Fields that are `private` or `secret` are left out. The file is written new each time.
+
+For more sheets, give each list a name:
+
+```js check
+class Order { id: int }
+let orders = [Order(1)]
+let prices = [["Name", "Price"], ["Pen", "2.50"]]
+try await excel.write("shop.xlsx", orders: orders, prices: prices)
+```
+
+A list of lists works too. Its first row is bold.
+
+Text always stays text: `=1+1` is not run as a formula. A whole number of more than 15 digits is written as text, because Excel would change its last digits.
+
+## In a website
+
+`excel.toBytes` makes the file without the disk, and `sendBytes` sends it. `excel.from` reads the file of a visitor:
+
+```js website
+class Product {
+  name: string
+  price: decimal
+}
+
+api GET "/products.xlsx" () fails allow public {
+  let data = try excel.toBytes([Product("Pen", 2.50)])
+  sendBytes(data, name: "products.xlsx")
+}
+
+api POST "/products" () fails allow public {
+  let upload = try request.file("list", only: ".xlsx", maxMb: 5)
+  if upload == null { fail PublicError("Choose a file") }
+  let products = await excel.from<Product>(upload.bytes, max: "20 mb") catch err {
+    fail PublicError(err.message)
+  }
+  sendText("{products.length} products")
+}
+```
+
+`max` is for the size after it is opened, because an Excel file is a ZIP file. It is 100 MB when you do not write it. More about files of visitors is in [Uploads](uploads.md).
+
+## Word files
+
+Write a letter in Word, with names between `{` and `}`, such as `Dear {name},`. Then fill it in:
+
+```js check
+try await word.fill("letter.docx", {"name": "Ali Khan", "total": "Rs 500"}, to: "ali.docx")
+print(try await word.read("ali.docx"))
+```
+
+- The letter keeps its look. It also works in tables, and above and below each page.
+- A name has only letters of English, digits and `_`. When the letter has a name that you give no value for, you get an error, and no file is made.
+- `\n` in a value starts a new line.
+- `word.read` gives only the text. Each paragraph is a line, and the cells of a table have a tab between them.
+
+## Limits
+
+- Excel files must be `.xlsx`, and Word files `.docx`. Open an old `.xls` or `.doc` in Excel or Word, and save it in the new form.
+- Files with a password cannot be opened.
+- One ZIP, Excel or Word file can be at most 256 MB, and so can each file in it. The whole file is in memory while it is read or made.
+- Colours, charts, pictures and new formulas in Excel files cannot be written. A file that you read and write again loses them.
+- These functions run on the server, in programs and in phone apps, not in the part of a page that runs in the browser.

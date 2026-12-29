@@ -1,0 +1,2 @@
+// expect: must be `{string: string}`
+try await word.fill("a.docx", "Ali", to: "b.docx")

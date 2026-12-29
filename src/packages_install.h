@@ -330,7 +330,7 @@ static Content *fetch(const char *from, const char **version) {
 
 // What a package can do, for the person who gets it. It looks at words, so it can say too much, but not too little.
 static const char *powers_of(const Content *c) {
-  static const char *const words[][2] = {{"file", "files"}, {"image", "files"}, {"sendFile", "files"}, {"save", "files"}, {"http", "the internet"}, {"email", "email"}, {"env", "settings"},
+  static const char *const words[][2] = {{"file", "files"}, {"image", "files"}, {"zip", "files"}, {"excel", "files"}, {"word", "files"}, {"sendFile", "files"}, {"save", "files"}, {"http", "the internet"}, {"email", "email"}, {"env", "settings"},
     {"db", "the database"}, {"Database", "the database"}, {"auth", "logins"}, {"cookie", "cookies"}, {"visitor", "data of visitors"}, {"js", "JavaScript"}, {"script", "JavaScript"}, {"raw", "its own HTML"}};
   Buf out = {0};
   for (size_t w = 0; w < sizeof words / sizeof *words; w++) {

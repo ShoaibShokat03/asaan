@@ -1,0 +1,6 @@
+// expect: does not fit in a cell
+class Row {
+  names: [string]
+}
+let rows = try await excel.read<Row>("a.xlsx")
+print(rows.length)

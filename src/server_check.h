@@ -3,7 +3,7 @@
 typedef struct {
   const char *group, *name; // cookie.set, or only status
   const char *code;         // an_server_...
-  const char *inputs[3];    // the letter is the type: s string, i int, r rows, p Pdf
+  const char *inputs[3];    // the letter is the type: s string, i int, r rows, p Pdf, d bytes
   int needed;
   char result;              // s string, o string or null, l list of string, i int, b bool, u Upload or null, U list of Upload, 0 nothing
   bool page_only, api_only;
@@ -16,6 +16,7 @@ static const ServerCall server_calls[] = {
   {NULL, "sendText", "send_text", {"s:text", "s:type"}, 1, 0, false, true, "sendText(\"Hello\"), or: sendText(calendar, type: \"text/calendar\")"},
   {NULL, "sendCsv", "send_csv", {"r:rows", "s:name"}, 1, 0, false, true, "sendCsv(notes, name: \"notes.csv\")"},
   {NULL, "sendPdf", "send_pdf", {"p:doc", "s:name"}, 1, 0, false, true, "try sendPdf(doc, name: \"invoice.pdf\")"},
+  {NULL, "sendBytes", "send_bytes", {"d:data", "s:name"}, 1, 0, false, true, "sendBytes(data, name: \"orders.xlsx\")"},
   {NULL, "sendFile", "send_file", {"s:folder", "s:file", "s:name"}, 2, 0, false, true, "sendFile(\"uploads\", file), or: sendFile(\"bills\", \"7.pdf\", name: \"bill.pdf\")"},
   {"messages", "listen", "listen", {"s:room"}, 1, 0, false, true, "messages.listen(\"news\")"},
   {"messages", "send", "send_message", {"s:room", "s:text"}, 2, 0, false, false, "messages.send(\"news\", \"Hello\")"},
@@ -163,7 +164,7 @@ static Type *check_server(Node *n, const char *group) {
       given[i]->name = "0";
     } else if (type == 'r') n->declared = check_rows(given[i]);
     else {
-      Type *want = type == 'i' ? &type_int : type == 'p' ? pdf_class.type : &type_string;
+      Type *want = type == 'i' ? &type_int : type == 'p' ? pdf_class.type : type == 'd' ? &type_bytes : &type_string;
       check_needed(given[i], want);
       require(given[i], want);
     }

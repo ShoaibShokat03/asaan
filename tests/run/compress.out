@@ -1,0 +1,9 @@
+true true
+0
+100000
+These bytes become bigger than 4 kb. When you trust them, write a bigger size, like: data.expand(max: "500 mb")
+5000 bytes
+These bytes are not compressed with gzip, so they cannot be expanded
+These compressed bytes are broken or not complete
+These compressed bytes are broken or not complete
+one two

@@ -1,0 +1,3 @@
+// expect: is not a size
+let data = "a".compress()
+print((try data.expand(max: "50")).length)

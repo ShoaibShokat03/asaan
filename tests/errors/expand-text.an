@@ -1,0 +1,3 @@
+// expect: Write: try data.expand(). It is for bytes
+let text = try "a".expand()
+print(text)

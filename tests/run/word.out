@@ -1,0 +1,10 @@
+Dear {name}, you pay {total}. {a b} & {}
+Item	{item}
+Dear Ali & <Sara>, you pay Rs 500
+now. {a b} & {}
+Item	{name}
+<w:hdr><w:p><w:r><w:t xml:space="preserve">For Ali &amp; &lt;Sara&gt;</w:t></w:r></w:p></w:hdr>
+The Word file has {total}, but there is no value with this name
+This Word file is broken or not complete
+This is not a Word file (.docx)
+false

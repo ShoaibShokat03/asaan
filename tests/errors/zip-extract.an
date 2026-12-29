@@ -1,0 +1,2 @@
+// expect: Write: try await zip.open("photos.zip", to: "photos")
+try await zip.extract("a.zip")
