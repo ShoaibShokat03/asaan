@@ -278,7 +278,7 @@ Ali,"a, b"
 ```
 
 In some countries Excel uses `;`. Then write `csv.read(text, separator: ";")`. To send a list to a visitor as a file, see
-[`sendCsv`](server.md#other-answers).
+[`sendCsv`](server.md#other-answers). For real Excel files, see [ZIP, Excel and Word files](zip-and-excel.md).
 
 ## Log
 

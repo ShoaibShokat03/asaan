@@ -41,6 +41,7 @@ What changed in this version: [What is new](whats-new.md).
 1. [Ready functions](ready-functions.md): text, numbers, lists, random, CSV
 2. [Asking the person at the keyboard](keyboard.md): `input`
 3. [Files](files.md), and raw data: [`bytes`](bytes.md)
+   - [ZIP, Excel and Word files](zip-and-excel.md)
 4. [JSON](json.md)
 5. [Dates and time](time.md)
 6. [Other servers](http.md): `http.get`

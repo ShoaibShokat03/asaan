@@ -8,6 +8,7 @@
 - [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
 - [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
 - [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
+- [ZIP, Excel and Word files](zip-and-excel.md): `zip.make`, `excel.read<Product>`, `excel.write`, `word.fill`, and `compress` for smaller data.
 
 ## Asaan 0.9.2
 

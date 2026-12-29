@@ -295,7 +295,7 @@ fn show(id: int | string): string {
 - A package has functions, classes, enums, constants, styles and views, but never pages, apis, jobs or tables. Nothing in it runs
   while it is installed. Its imports stay in its own folder. See docs/guide/packages.md.
 - Always available: `print`, `input`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
-  `random`, `hash`, `base64`, `url`, `csv`, `cache`, `email`, `program`.
+  `random`, `hash`, `base64`, `url`, `csv`, `zip`, `excel`, `word`, `cache`, `email`, `program`.
 - `program.args` is the list of words after the name of the program when it was started.
 - `program.run("git", ["log"])` starts another program on the server, without a shell. Its name must be text in the code, and `.bat` and `.cmd` are
   refused. A code that is not 0 is a normal answer. It fails when it cannot start, takes too long, or writes more than 10 MB. Windows only.
