@@ -1,0 +1,229 @@
+// Firebase: import { Firebase, Collection } from "asaan/firebase"
+//
+//   let fire = try Firebase.open(try await file.read(env("FIREBASE_KEY_FILE") ?? "firebase.json"), key: env("FIREBASE_WEB_KEY") ?? "")
+//   let notes = Collection<Note>(fire, "notes")
+//   try await notes.save("first", Note("Hello"))
+
+export class FirebaseUser {
+  id: string
+  email: string
+  emailIsSure: bool
+  ticket: string    // works for one hour
+  newTicket: string
+}
+
+export class Firebase {
+  project: string
+  key: string = ""        // the web key of the project, for logins
+  private var account: string = "" // from the key file: a server that may do everything
+  private var privateKey: string = ""
+  private var tokenPlace: string = "https://oauth2.googleapis.com/token"
+  private var ticket: string = ""
+  private var until: int = 0
+
+  // With the text of the key file of the project. Only on a server: never put this file into an app or a public folder.
+  static fn open(keyFile: string, key: string = ""): Firebase fails {
+    let all = try json.read(keyFile)
+    let project = all["project_id"].text ?? ""
+    let account = all["client_email"].text ?? ""
+    if project == "" || account == "" { fail "This is not the key file of a Firebase project" }
+    let made = Firebase(project: project, key: key)
+    made.account = account
+    made.privateKey = all["private_key"].text ?? ""
+    let place = all["token_uri"].text ?? made.tokenPlace
+    if !place.startsWith("https://") && !place.startsWith("http://localhost:") { fail "The address in this key file is not safe" }
+    made.tokenPlace = place
+    return made
+  }
+
+  async fn signUp(email: string, password: string): FirebaseUser fails { return try await this.enter("signUp", email, password) }
+  async fn signIn(email: string, password: string): FirebaseUser fails { return try await this.enter("signInWithPassword", email, password) }
+
+  // Asks Firebase whose ticket this is. null: it is wrong or too old
+  async fn user(ticket: string): FirebaseUser? fails {
+    if ticket == "" { return null }
+    let reply = try await http.post(this.login("lookup"), json.text({ "idToken": ticket }), headers: { "Content-Type": "application/json" })
+    if reply.status == 400 { return null }
+    try check(reply.status, reply.text)
+    let who = (try json.read(reply.text))["users"].list.first()
+    if who == null { return null }
+    return FirebaseUser(id: who["localId"].text ?? "", email: who["email"].text ?? "", emailIsSure: who["emailVerified"].bool ?? false, ticket: ticket, newTicket: "")
+  }
+
+  // A message to one phone. `phone`: the token that the app got from Firebase
+  async fn push(phone: string, title: string, text: string) fails {
+    let body = json.text({ "message": PushMessage(phone, PushText(title, text)) })
+    let reply = try await http.post("https://fcm.googleapis.com/v1/projects/{url.encode(this.project)}/messages:send", body, headers: { "Content-Type": "application/json", "Authorization": "Bearer {try await this.serverTicket()}" })
+    try check(reply.status, reply.text)
+  }
+
+  // Of the server, from the key file. It is asked for once an hour.
+  async fn serverTicket(): string fails {
+    if env("FIRESTORE_EMULATOR_HOST") != null { return "owner" }
+    if this.ticket != "" && time.now().toMilliseconds() < this.until { return this.ticket }
+    // All visits of a website use the same one
+    let got = try await cache.get("firebase {this.account}", minutes: 50, () => this.askTicket())
+    this.ticket = got
+    this.until = time.now().toMilliseconds() + 300000
+    return got
+  }
+
+  private async fn askTicket(): string fails {
+    let now = div(time.now().toMilliseconds(), 1000)
+    if this.privateKey == "" { fail "This needs the key file of the project: Firebase.open(...)" }
+    let start = safe64("\{\"alg\":\"RS256\",\"typ\":\"JWT\"}".toBytes())
+    let claim = Claim(iss: this.account, scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging", aud: this.tokenPlace, iat: now, exp: now + 3600)
+    let words = "{start}.{safe64(json.text(claim).toBytes())}"
+    let signed = "{words}.{safe64(try hash.signRsa(words.toBytes(), this.privateKey))}"
+    let reply = try await http.post(this.tokenPlace, "grant_type={url.encode("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion={signed}", headers: { "Content-Type": "application/x-www-form-urlencoded" })
+    try check(reply.status, reply.text)
+    let got = (try json.read(reply.text))["access_token"].text ?? ""
+    if got == "" { fail "Google gave no ticket for this key file" }
+    return got
+  }
+
+  private fn login(what: string): string {
+    // The emulator of Google, for trying things on your own computer
+    let own = env("FIREBASE_AUTH_EMULATOR_HOST")
+    let start = if own != null { "http://{own}/identitytoolkit.googleapis.com" } else { "https://identitytoolkit.googleapis.com" }
+    return "{start}/v1/accounts:{what}?key={url.encode(this.key)}"
+  }
+
+  private async fn enter(how: string, email: string, password: string): FirebaseUser fails {
+    let reply = try await http.post(this.login(how), json.text(SignIn(email, password)), headers: { "Content-Type": "application/json" })
+    if reply.status == 400 && how == "signInWithPassword" { fail PublicError("Wrong email or password") }
+    try check(reply.status, reply.text)
+    let who = try json.read(reply.text)
+    return FirebaseUser(id: who["localId"].text ?? "", email: who["email"].text ?? email, emailIsSure: false, ticket: who["idToken"].text ?? "", newTicket: who["refreshToken"].text ?? "")
+  }
+}
+
+// The documents of one collection in Firestore, as objects of the class T. A field `id: string` in T gets the name of the document.
+// Every document that is read costs money there, so `all` always has a limit.
+export class Collection<T> {
+  from: Firebase
+  name: string
+  ticket: string = "" // of a person who signed in, so that the rules of Firestore count. "": the server itself
+
+  async fn one(id: string): T? fails {
+    let reply = try await http.get("{this.place()}/{url.encode(id)}", headers: try await this.headers())
+    if reply.status == 404 { return null }
+    try check(reply.status, reply.text)
+    return try json.parse<T>(documentText(try json.read(reply.text)))
+  }
+
+  // Saves the whole document. An older one with this id is replaced.
+  async fn save(id: string, value: T) fails {
+    let reply = try await http.patch("{this.place()}/{url.encode(id)}", fieldsText(try json.read(json.text(value))), headers: try await this.headers())
+    try check(reply.status, reply.text)
+  }
+
+  // Saves a new document, and gives the id that Firestore made
+  async fn add(value: T): string fails {
+    let reply = try await http.post(this.place(), fieldsText(try json.read(json.text(value))), headers: try await this.headers())
+    try check(reply.status, reply.text)
+    return ((try json.read(reply.text))["name"].text ?? "").split("/").last() ?? ""
+  }
+
+  async fn remove(id: string) fails {
+    let reply = try await http.delete("{this.place()}/{url.encode(id)}", headers: try await this.headers())
+    try check(reply.status, reply.text)
+  }
+
+  // `where`: fields and the text that they must be. `order`: a field, or "-price" for the highest first
+  async fn all(where: {string: string} = {}, order: string = "", limit: int = 100): [T] fails {
+    let rules = where.keys().map((field) => "\{\"fieldFilter\":\{\"field\":\{\"fieldPath\":{json.text(field)}},\"op\":\"EQUAL\",\"value\":\{\"stringValue\":{json.text(where.get(field) ?? "")}}}}")
+    let filter = if rules.length == 0 { "" } else { ",\"where\":\{\"compositeFilter\":\{\"op\":\"AND\",\"filters\":[{rules.join(",")}]}}" }
+    let down = order.startsWith("-")
+    let field = if down { order.slice(1) } else { order }
+    let sorted = if order == "" { "" } else { ",\"orderBy\":[\{\"field\":\{\"fieldPath\":{json.text(field)}},\"direction\":\"{if down { "DESCENDING" } else { "ASCENDING" }}\"}]" }
+    let query = "\{\"structuredQuery\":\{\"from\":[\{\"collectionId\":{json.text(this.name)}}]{filter}{sorted},\"limit\":{limit}}}"
+    let reply = try await http.post("{this.base()}:runQuery", query, headers: try await this.headers())
+    try check(reply.status, reply.text)
+    var found: [T] = []
+    for row in (try json.read(reply.text)).list {
+      if row["document"].exists { found.add(try json.parse<T>(documentText(row["document"]))) }
+    }
+    return found
+  }
+
+  private fn base(): string {
+    let own = env("FIRESTORE_EMULATOR_HOST")
+    let start = if own != null { "http://{own}" } else { "https://firestore.googleapis.com" }
+    return "{start}/v1/projects/{url.encode(this.from.project)}/databases/(default)/documents"
+  }
+  private fn place(): string { return "{this.base()}/{url.encode(this.name)}" }
+
+  private async fn headers(): {string: string} fails {
+    let ticket = if this.ticket == "" { try await this.from.serverTicket() } else { this.ticket }
+    return { "Authorization": "Bearer {ticket}", "Content-Type": "application/json" }
+  }
+}
+
+class Claim {
+  iss: string
+  scope: string
+  aud: string
+  iat: int
+  exp: int
+}
+
+class SignIn {
+  email: string
+  password: string
+  returnSecureToken: bool = true
+}
+
+class PushText {
+  title: string
+  body: string
+}
+
+class PushMessage {
+  token: string
+  notification: PushText
+}
+
+fn safe64(data: bytes): string { return data.toBase64().replace("+", "-").replace("/", "_").replace("=", "") }
+
+fn check(status: int, text: string) fails {
+  if status >= 200 && status < 300 { return }
+  let said = json.read(text) catch err { fail "Firebase answered with status {status}" }
+  fail "Firebase: {said["error"]["message"].text ?? said["error_description"].text ?? said[0]["error"]["message"].text ?? "status {status}"}"
+}
+
+// Firestore writes the type beside each value: {"name": "Ali"} is {"fields": {"name": {"stringValue": "Ali"}}}
+fn fieldsText(value: Json): string { return "\{\"fields\":\{{value.keys.map((name) => "{json.text(name)}:{typedText(value[name])}").join(",")}}}" }
+
+fn typedText(value: Json): string {
+  let text = value.text
+  if text != null { return "\{\"stringValue\":{json.text(text)}}" }
+  let yes = value.bool
+  if yes != null { return "\{\"booleanValue\":{yes}}" }
+  let whole = value.int
+  if whole != null { return "\{\"integerValue\":\"{whole}\"}" }
+  let number = value.float
+  if number != null { return "\{\"doubleValue\":{number}}" }
+  if value.isNull { return "\{\"nullValue\":null}" }
+  if value.isList { return "\{\"arrayValue\":\{\"values\":[{value.list.map((one) => typedText(one)).join(",")}]}}" }
+  return "\{\"mapValue\":{fieldsText(value)}}"
+}
+
+fn documentText(document: Json): string {
+  let id = (document["name"].text ?? "").split("/").last() ?? ""
+  let fields = document["fields"]
+  let own = fields.keys.filter((name) => name != "id").map((name) => ",{json.text(name)}:{plainText(fields[name])}").join("")
+  return "\{\"id\":{json.text(id)}{own}}"
+}
+
+fn plainText(value: Json): string {
+  let kind = value.keys.first() ?? "nullValue"
+  let part = value[kind]
+  if kind == "integerValue" { return "{(part.text ?? "").toInt() ?? part.int ?? 0}" }
+  if kind == "doubleValue" { return "{part.float ?? 0.0}" }
+  if kind == "booleanValue" { return "{part.bool ?? false}" }
+  if kind == "nullValue" { return "null" }
+  if kind == "arrayValue" { return "[{part["values"].list.map((one) => plainText(one)).join(",")}]" }
+  if kind == "mapValue" { return "\{{part["fields"].keys.map((name) => "{json.text(name)}:{plainText(part["fields"][name])}").join(",")}}" }
+  return json.text(part.text ?? "")
+}

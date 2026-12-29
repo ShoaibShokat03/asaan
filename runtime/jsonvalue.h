@@ -148,6 +148,10 @@ static an_list *an_json_names(const an_head *data, const an_type *type) {
 }
 
 static bool an_json_here(const an_head *data) { return ((const an_json_part *)data)->text != NULL; }
+static bool an_json_is_list(const an_head *data) {
+  const an_json_part *p = (const an_json_part *)data;
+  return p->text && p->text->data[p->from] == '[';
+}
 static bool an_json_is_null(const an_head *data) {
   const an_json_part *p = (const an_json_part *)data;
   return p->text && p->text->data[p->from] == 'n';

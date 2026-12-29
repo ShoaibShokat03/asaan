@@ -1,0 +1,7 @@
+// A key that is not a key gives an error that can be caught
+async fn bad(key: string) fails { print((try hash.signRsa("x".toBytes(), key)).length) }
+for key in ["", "no key", "-----BEGIN PRIVATE KEY-----\nMAA=\n-----END PRIVATE KEY-----", "-----BEGIN PRIVATE KEY-----\nMIIBVQ==\n-----END PRIVATE KEY-----"] {
+  await bad(key) catch err { print(err.message) }
+}
+let data = try json.read("[1, [2], \{\"a\": []}]")
+print("{data.isList} {data[0].isList} {data[1].isList} {data[2].isList} {data[2]["a"].isList} {data[9].isList}")

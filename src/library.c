@@ -220,6 +220,7 @@ static const LibFn library[] = {
   {"hash", "hmac", "(text: string, key: string)", "string", "an_hash_hmac", NULL, L_STD, 0},
   {"hash", "sha256Bytes", "(data: bytes)", "bytes", "an_hash_sha256_bytes", NULL, L_STD, 0},
   {"hash", "hmacBytes", "(data: bytes, key: bytes)", "bytes", "an_hash_hmac_bytes", NULL, L_STD, 0},
+  {"hash", "signRsa", "(data: bytes, key: string)", "bytes", "an_hash_sign_rsa", NULL, L_STD | L_FAILS | L_LINE, 0},
   {"hash", "same", "(a: string, b: string)", "bool", "an_hash_same", NULL, L_STD, 0},
   {"csv", "read", "(text: string, separator: string = \",\")", "[[string]]", "an_csv_read", NULL, L_TYPE | L_FAILS | L_LINE, 0},
   {"csv", "write", "(rows: [[string]], separator: string = \",\")", "string", "an_csv_write", NULL, L_LINE, 0},

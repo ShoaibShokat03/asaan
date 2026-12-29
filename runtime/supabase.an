@@ -1,0 +1,149 @@
+// Supabase: import { Supabase, Rows } from "asaan/supabase"
+//
+//   fn supa(): Supabase { return Supabase(env("SUPABASE_URL") ?? "", env("SUPABASE_KEY") ?? "") }
+//   let products = Rows<Product>(supa(), "products")
+//   for p in try await products.all(where: { "city": "Lahore" }, limit: 20) { }
+
+// Who signed in, and the ticket that shows it
+export class SupabaseUser {
+  id: string
+  email: string
+  ticket: string      // send it with each question of this person. It ends after about an hour
+  newTicket: string   // makes the next ticket: supabase.again(newTicket)
+}
+
+export class Supabase {
+  address: string // "https://name.supabase.co"
+  key: string     // the public key, or on a server the secret one. The secret one goes past the rules of the rows
+  ticket: string = "" // of the person who asks, so that the rules of the rows count
+
+  // The same, but everything is asked for this person
+  fn as(ticket: string): Supabase { return Supabase(this.address, this.key, ticket) }
+
+  async fn signUp(email: string, password: string): SupabaseUser fails { return try await this.enter("signup", json.text({ "email": email, "password": password })) }
+
+  async fn signIn(email: string, password: string): SupabaseUser fails { return try await this.enter("token?grant_type=password", json.text({ "email": email, "password": password })) }
+
+  async fn again(newTicket: string): SupabaseUser fails { return try await this.enter("token?grant_type=refresh_token", json.text({ "refresh_token": newTicket })) }
+
+  // Asks Supabase whose ticket this is. null: it is wrong or too old
+  async fn user(ticket: string): SupabaseUser? fails {
+    if ticket == "" { return null }
+    let reply = try await http.get(this.place("/auth/v1/user"), headers: this.as(ticket).headers(""))
+    if reply.status == 401 || reply.status == 403 { return null }
+    try this.check(reply.status, reply.text)
+    let who = try json.read(reply.text)
+    return SupabaseUser(id: who["id"].text ?? "", email: who["email"].text ?? "", ticket: ticket, newTicket: "")
+  }
+
+  async fn signOut(ticket: string) fails {
+    let reply = try await http.post(this.place("/auth/v1/logout"), "", headers: this.as(ticket).headers(""))
+    if reply.status != 401 { try this.check(reply.status, reply.text) }
+  }
+
+  // Files. A name is such as "photos/a.jpg": the bucket comes first
+  async fn saveFile(name: string, data: bytes, type: string = "application/octet-stream") fails {
+    var headers = this.headers(type)
+    headers["x-upsert"] = "true"
+    let reply = try await http.post(this.place("/storage/v1/object/{path(name)}"), data, headers: headers, timeoutMs: 600000)
+    try this.check(reply.status, reply.text)
+  }
+
+  async fn readFile(name: string): bytes fails {
+    let reply = try await http.get(this.place("/storage/v1/object/{path(name)}"), headers: this.headers(""), timeoutMs: 600000)
+    try this.check(reply.status, reply.text)
+    return reply.bytes
+  }
+
+  async fn removeFile(name: string) fails {
+    let reply = try await http.delete(this.place("/storage/v1/object/{path(name)}"), headers: this.headers(""))
+    if reply.status != 404 { try this.check(reply.status, reply.text) }
+  }
+
+  // An address that works for some minutes, for a private file
+  async fn linkFile(name: string, minutes: int = 10): string fails {
+    let reply = try await http.post(this.place("/storage/v1/object/sign/{path(name)}"), json.text({ "expiresIn": minutes * 60 }), headers: this.headers("application/json"))
+    try this.check(reply.status, reply.text)
+    return this.place("/storage/v1{(try json.read(reply.text))["signedURL"].text ?? ""}")
+  }
+
+  // Calls a function of the database
+  async fn call(name: string, inputs: {string: string} = {}): Json fails {
+    let reply = try await http.post(this.place("/rest/v1/rpc/{url.encode(name)}"), json.text(inputs), headers: this.headers("application/json"))
+    try this.check(reply.status, reply.text)
+    return try json.read(if reply.text == "" { "null" } else { reply.text })
+  }
+
+  fn place(rest: string): string { return "{if this.address.endsWith("/") { this.address.slice(0, this.address.length - 1) } else { this.address }}{rest}" }
+
+  fn headers(type: string): {string: string} {
+    let who = if this.ticket == "" { this.key } else { this.ticket }
+    var all = { "apikey": this.key, "Authorization": "Bearer {who}" }
+    if type != "" { all["Content-Type"] = type }
+    return all
+  }
+
+  fn check(status: int, text: string) fails {
+    if status >= 200 && status < 300 { return }
+    let said = json.read(text) catch err { fail "Supabase answered with status {status}" }
+    let reason = said["message"].text ?? said["msg"].text ?? said["error_description"].text ?? said["error"].text ?? ""
+    fail "Supabase: {if reason == "" { "status {status}" } else { reason }}"
+  }
+
+  private async fn enter(how: string, body: string): SupabaseUser fails {
+    let reply = try await http.post(this.place("/auth/v1/{how}"), body, headers: this.headers("application/json"))
+    if reply.status == 400 && how != "signup" { fail PublicError("Wrong email or password") }
+    try this.check(reply.status, reply.text)
+    let all = try json.read(reply.text)
+    // After signing up, a person who must confirm the email first has no ticket yet
+    let who = if all["user"].exists { all["user"] } else { all }
+    return SupabaseUser(id: who["id"].text ?? "", email: who["email"].text ?? "", ticket: all["access_token"].text ?? "", newTicket: all["refresh_token"].text ?? "")
+  }
+}
+
+// One table, with rows of the class T. Its fields have the names of the columns.
+export class Rows<T> {
+  from: Supabase
+  table: string
+
+  // `where`: columns and what they must be. `order`: "price", or "price.desc" for the highest first
+  async fn all(where: {string: string} = {}, order: string = "", limit: int = 100, skip: int = 0): [T] fails {
+    let sorted = if order == "" { "" } else { "&order={url.encode(order)}" }
+    let reply = try await http.get("{this.place(where)}&limit={limit}&offset={skip}{sorted}", headers: this.from.headers(""))
+    try this.from.check(reply.status, reply.text)
+    return try json.parse<[T]>(reply.text)
+  }
+
+  async fn one(where: {string: string}): T? fails { return (try await this.all(where: where, limit: 1)).first() }
+
+  // Gives the row as it was saved, with the values that the database made
+  async fn insert(row: T): T fails {
+    var headers = this.from.headers("application/json")
+    headers["Prefer"] = "return=representation"
+    let reply = try await http.post(this.from.place("/rest/v1/{url.encode(this.table)}"), json.text(row), headers: headers)
+    try this.from.check(reply.status, reply.text)
+    let saved = (try json.parse<[T]>(reply.text)).first()
+    if saved == null { fail "Supabase saved the row, but its rules do not let you read it" }
+    return saved
+  }
+
+  // Changes these columns in all rows that match. `where` cannot be empty.
+  async fn update(where: {string: string}, change: {string: string}) fails {
+    if where.length == 0 { fail "Say which rows to change" }
+    let reply = try await http.patch(this.place(where), json.text(change), headers: this.from.headers("application/json"))
+    try this.from.check(reply.status, reply.text)
+  }
+
+  async fn remove(where: {string: string}) fails {
+    if where.length == 0 { fail "Say which rows to remove" }
+    let reply = try await http.delete(this.place(where), headers: this.from.headers(""))
+    try this.from.check(reply.status, reply.text)
+  }
+
+  private fn place(where: {string: string}): string {
+    let rules = where.keys().map((name) => "&{url.encode(name)}=eq.{url.encode(where.get(name) ?? "")}").join("")
+    return this.from.place("/rest/v1/{url.encode(this.table)}?select=*{rules}")
+  }
+}
+
+fn path(name: string): string { return name.split("/").map((part) => url.encode(part)).join("/") }

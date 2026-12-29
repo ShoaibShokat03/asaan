@@ -440,6 +440,7 @@ static an_str *an_hash_hmac_bytes(const an_str *data, const an_str *key) {
   bool ok = an_hmac(key->data, (size_t)key->len, data->data, (size_t)data->len, hash);
   return an_hash_raw(ok, hash);
 }
+#include "rsa.h"
 // `==` stops at the first difference, and from that time someone could find a secret step by step.
 static bool an_hash_same(const an_str *a, const an_str *b) { return a->len == b->len && an_same_secret(a->data, b->data, (size_t)a->len); }
 

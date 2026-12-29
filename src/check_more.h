@@ -258,13 +258,13 @@ static Type *check_json_at(Node *n) {
 }
 
 static Type *check_json_part(Node *n) {
-  static const char *const parts[] = {"text", "int", "float", "bool", "decimal", "list", "keys", "exists", "isNull"};
+  static const char *const parts[] = {"text", "int", "float", "bool", "decimal", "list", "keys", "exists", "isNull", "isList"};
   int i = 0, count = sizeof parts / sizeof *parts, limit = 3;
   const char *best = NULL;
   for (; i < count && strcmp(parts[i], n->name); i++) closer(n->name, parts[i], &best, &limit);
   if (i == count) {
     check_args_only(n);
-    error_at(n->loc2, best ? text_format("Did you mean `%s`?", best) : text_format("To get a value by its name, write: %s[\"%s\"]. A `Json` has: text, int, float, bool, decimal, list, keys, exists and isNull.", source_of(n->a), n->name), "`Json` has nothing called `%s`", n->name);
+    error_at(n->loc2, best ? text_format("Did you mean `%s`?", best) : text_format("To get a value by its name, write: %s[\"%s\"]. A `Json` has: text, int, float, bool, decimal, list, keys, exists, isNull and isList.", source_of(n->a), n->name), "`Json` has nothing called `%s`", n->name);
     return &type_error;
   }
   if (n->kind == N_METHOD) {
@@ -272,7 +272,7 @@ static Type *check_json_part(Node *n) {
     error_at(n->loc, text_format("Write only: %s.%s", source_of(n->a), n->name), "`%s` is not a function", n->name);
     return &type_error;
   }
-  Type *const types[] = {optional_of(&type_string), optional_of(&type_int), optional_of(&type_float), optional_of(&type_bool), optional_of(&type_decimal), list_of(json_class.type), list_of(&type_string), &type_bool, &type_bool};
+  Type *const types[] = {optional_of(&type_string), optional_of(&type_int), optional_of(&type_float), optional_of(&type_bool), optional_of(&type_decimal), list_of(json_class.type), list_of(&type_string), &type_bool, &type_bool, &type_bool};
   uses_json = true;
   return more(n, (MoreCall)(MORE_JSON_TEXT + i), types[i]);
 }
