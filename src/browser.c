@@ -887,6 +887,7 @@ static Js call_builtin(Node *n) {
       return text_format("an.%sTo%s(%s)", from[first->type->kind], to[n->type->kind], v);
     }
     case B_GO_TO: return go_to(n);
+    case B_TOAST: return text_format("an.toast(%s)", value(first));
     case B_IS_LOADING: case B_ERROR_OF: case B_RELOAD:
       follows = true;
       compound = false;

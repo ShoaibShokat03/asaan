@@ -36,6 +36,9 @@ const ScreenPart screen_parts[] = {
   {"tab", "tab(\"First\") { }", 2, 1, "tabs", {NEEDED("title", PART_TEXT)}},
   {"accordion", "accordion(\"A question\") { text(\"The answer\") }", 2, 1, NULL, {NEEDED("title", PART_TEXT), FLAG("open")}},
   {"dialog", "dialog(\"Read more\") { text(\"More\") }", 2, 1, NULL, {NEEDED("button", PART_TEXT), TEXT("title")}},
+  {"dropdown", "dropdown(\"Options\") { link(\"Settings\", to: \"/settings\") }", 2, 1, NULL, {NEEDED("title", PART_TEXT)}},
+  {"tooltip", "tooltip(\"Remove it\") { icon(\"trash\") }", 2, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("focus")}}, // focus: made by the checker
+  {"empty", "empty(\"No orders yet\", icon: \"cart\") { link(\"Show the menu\", to: \"/menu\") }", 1, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL}}},
   {"form", "form(to: \"/add\") { }", 2, 0, NULL, {TEXT("to"), CHOICE("method", "post;get;"), TEXT("tool"), {"onSubmit", PART_EVENT, false, NULL, NULL}}},
   // Content
   {"heading", "heading(\"Notes\", level: 2)", 0, 1, NULL, {NEEDED("text", PART_TEXT), NORMAL("level", PART_INT, "1")}},
@@ -65,6 +68,8 @@ const ScreenPart screen_parts[] = {
    {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
   {"checkboxes", "checkboxes(label: \"With\", name: \"extras\", options: [\"Milk\", \"Sugar\"])", 0, 0, NULL,
    {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), {"values", PART_TEXTS, false, NULL, NULL}, FLAG("disabled"), BIND}},
+  {"dateRange", "dateRange(label: \"Your stay\", name: \"stay\")", 0, 0, NULL,
+   {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("from"), TEXT("to"), {"values", PART_TEXTS, false, NULL, NULL}, TEXT("min"), TEXT("max"), FLAG("required"), FLAG("disabled"), BIND}},
   {"checkbox", "checkbox(label: \"I agree\", name: \"agree\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("required"), FLAG("disabled"), BIND}},
   {"switch", "switch(label: \"Send me news\", name: \"news\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("disabled"), BIND}},
   // The page
@@ -137,6 +142,8 @@ static const char *const color_names[] = {"background", "surface", "text", "mute
 static an_rgb colors[COLOR_COUNT]; // of the theme
 
 void screen_need(const char *part) { used[find_screen_part(part)] = true; }
+static bool toast_used;
+void screen_need_toast(void) { toast_used = true; }
 bool screen_uses(const char *part) { return used[find_screen_part(part)]; }
 bool screen_uses_word(const char *word) { return words_used[an_style_find(word) - an_style_words]; }
 
@@ -408,6 +415,7 @@ static void check_theme(void) {
 void screen_start(Program *p) {
   program = p;
   memset(used, 0, sizeof used);
+  toast_used = false;
   memset(words_used, 0, sizeof words_used);
   font_count = font_cap = mixed_count = mixed_cap = 0, fonts = NULL, mixed = NULL;
   around_count = look_count = look_cap = 0;
@@ -529,6 +537,17 @@ static void check_input(const PartInput *in, Arg *a, Type *bound) {
   if (in->kind == PART_ICON) check_choice(a->value, "icon", icon_choices());
 }
 
+// Can something in a tooltip have the focus? Else the tooltip itself gets it, so that it also works without a mouse.
+static bool has_focus(const Node *block) {
+  for (int i = 0; block && i < block->item_count; i++) {
+    const Node *n = block->items[i]->kind == N_EXPR ? block->items[i]->a : block->items[i];
+    if (n->kind != N_CALL) return true; // not known
+    int part = find_screen_part(n->name);
+    if (part < 0 || find_input(&screen_parts[part], "disabled") >= 0 || strstr(" link button menu tabs accordion dialog dropdown form video pager darkMode ", text_format(" %s ", n->name)) || has_focus(n->b)) return true;
+  }
+  return false;
+}
+
 static void check_place(const Node *n, const ScreenPart *part) {
   const char *parent = around_count ? around[around_count - 1]->name : "", *usage = text_format("Use it like: %s", part->usage);
   if (part->block == 2 && !n->b) error_at(n->loc, usage, "`%s` needs { } with what is inside", part->name);
@@ -549,6 +568,14 @@ void check_screen_part(Node *n) {
   const char *usage = text_format("Use it like: %s", part->usage);
   bool given[12] = {0};
   Buf classes = {0}, css = {0};
+  if (!strcmp(part->name, "tooltip") && !has_focus(n->b)) {
+    Node *yes = mem(sizeof *yes);
+    *yes = (Node){.kind = N_BOOL, .loc = n->loc, .flag = true};
+    Arg *args = mem(sizeof *args * (size_t)(n->arg_count + 1));
+    if (n->arg_count) memcpy(args, n->args, sizeof *args * (size_t)n->arg_count);
+    args[n->arg_count++] = (Arg){.name = "focus", .loc = n->loc, .value = yes};
+    n->args = args;
+  }
   Colors all = {0};
   int errors_before = error_count;
   used[n->op] = true;
@@ -636,6 +663,7 @@ static bool is_wanted(const char *names) {
     if (!len) return !any;
     const an_style_word *word = *names == '+' ? an_style_find(text_copy(names + 1, len - 1)) : NULL; // +over: a word of the look
     int i = word ? -1 : find_screen_part(text_copy(names, len));
+    if (toast_used && len == 5 && !strncmp(names, "toast", 5)) return true;
     if (word ? words_used[word - an_style_words] : i >= 0 && used[i]) return true;
     any = true;
     names += len;

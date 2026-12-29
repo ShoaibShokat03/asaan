@@ -936,6 +936,7 @@ void screen_enter(const Node *n);
 void screen_leave(void);
 void screen_css(Buf *style, Buf *app);            // style.css with only the parts that are used, and app.css
 bool screen_uses(const char *part);
+void screen_need_toast(void);
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.

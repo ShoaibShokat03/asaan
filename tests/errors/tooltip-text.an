@@ -1,0 +1,4 @@
+// expect: `tooltip` needs
+page "/" () allow public {
+  tooltip() { icon("trash") }
+}

@@ -218,7 +218,7 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 /*= +appear */
 @media (prefers-reduced-motion: reduce) { * { animation-timeline: auto !important; } }
 
-/*= icon alert menu dialog darkMode accordion */
+/*= icon alert menu dialog darkMode accordion empty */
 .an-icon { flex: none; width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 [dir="rtl"] .an-turn { transform: scaleX(-1); }
 
@@ -305,6 +305,46 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-dialog::backdrop { background: rgb(10 14 22 / .55); }
 .an-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .an-close { padding: 8px; min-width: 42px; border-color: transparent; background: none; }
+
+/*= dropdown */
+.an-dropdown { display: inline-block; align-self: flex-start; max-width: 100%; }
+.an-dropdown > .an-button::after { content: ""; width: .45em; height: .45em; margin-top: -.25em; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* A browser that cannot put it below the button shows it at the bottom of the screen. */
+.an-drop { position: fixed; inset: auto 12px 12px; width: auto; min-width: 12rem; max-width: calc(100% - 24px); max-height: calc(100dvh - 48px); margin: 0 auto; padding: 8px; border: 1px solid var(--t-border-edge); border-radius: var(--an-radius); background: var(--t-surface-behind); color: var(--t-text); box-shadow: var(--an-shadow-3); overflow: auto; gap: 2px; }
+.an-drop:not(:popover-open) { display: none; }
+@supports (position-area: block-end span-inline-end) {
+  .an-drop { inset: auto; width: max-content; margin: 6px 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+}
+.an-drop > :where(.an-link, .an-button) { align-self: stretch; justify-content: flex-start; min-height: 42px; padding: 9px 12px; border-color: transparent; border-radius: 6px; background: none; color: inherit; font-weight: 500; text-decoration: none; }
+.an-drop > .an-button.an-danger { color: var(--t-danger); }
+.an-drop > :is(.an-link, .an-button):hover { background: var(--an-hover); box-shadow: none; filter: none; }
+
+/*= tooltip */
+.an-tooltip { position: relative; display: inline-flex; align-self: flex-start; max-width: 100%; border-radius: 4px; }
+.an-tip { position: absolute; z-index: 30; bottom: calc(100% + 6px); inset-inline: -40vw; width: max-content; max-width: min(16rem, 80vw); margin-inline: auto; padding: 5px 10px; border-radius: 6px; background: var(--t-text); color: var(--t-background-behind); font-size: .8125rem; line-height: 1.5; white-space: normal; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .15s; }
+@supports (anchor-scope: --an-tip) { /* never outside the screen */
+  .an-tooltip { anchor-name: --an-tip; anchor-scope: --an-tip; }
+  .an-tip { position: fixed; position-anchor: --an-tip; position-area: block-start; position-try-fallbacks: flip-block; inset: auto; margin: 6px 0; }
+}
+.an-tooltip:is(:hover, :focus-visible, :has(:focus-visible)) > .an-tip { visibility: visible; opacity: 1; }
+@media (hover: none) { .an-tooltip:focus > .an-tip { visibility: visible; opacity: 1; } }
+@media print { .an-tip { display: none; } }
+
+/*= empty */
+.an-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; border: 1px dashed var(--t-border-edge); border-radius: calc(var(--an-radius) * 1.4); text-align: center; }
+.an-empty > .an-icon:first-child { width: 2.25rem; height: 2.25rem; color: var(--t-muted); }
+.an-empty-title, .an-empty-text { margin: 0; }
+.an-empty-title { font-size: 1.125rem; font-weight: 600; }
+.an-empty-text { max-width: 32rem; color: var(--t-muted); }
+
+/*= dateRange */
+.an-range { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 12px; }
+
+/*= toast */
+.an-toasts { position: fixed; inset: auto 0 16px; flex-direction: column; align-items: center; gap: 8px; width: min(26rem, calc(100% - 32px)); margin: 0 auto; padding: 0; border: 0; background: none; overflow: visible; }
+.an-toasts:popover-open { display: flex; }
+.an-toast { padding: 11px 18px; border-radius: var(--an-radius); background: var(--t-text); color: var(--t-background-behind); font-weight: 500; box-shadow: var(--an-shadow-3); cursor: pointer; overflow-wrap: anywhere; animation: an-toast .2s ease-out; }
+@keyframes an-toast { from { opacity: 0; translate: 0 12px; } }
 
 /*= badge */
 .an-badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: .8125rem; font-weight: 600; }

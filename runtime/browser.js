@@ -705,7 +705,7 @@ const icon = (name, p, label) => tag("svg", `${cls(name === "arrow" || name === 
 const given = (s) => s !== undefined && s !== null // an empty text is also given
 const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
 
-const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي" } }
+const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا", From: "سے", To: "تک" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي", From: "من", To: "إلى" } }
 const word = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
 const fromRight = (code) => ["ar", "ur", "fa", "he", "ps", "sd", "ug", "yi", "dv", "ckb"].includes(code.split("-")[0])
 
@@ -748,6 +748,9 @@ const parts = {
   dialog: [(p, id) => button(p, "", ` type="button" popovertarget="${id}"`, escape(p.button))
     + tag("dialog", ` class="an-dialog" id="${id}" popover="" aria-labelledby="${id}-title"`, tag("div", ' class="an-dialog-head"', tag("h2", ` class="an-heading" id="${id}-title"`, escape(p.title ?? p.button))
       + tag("button", ` class="an-button an-close" type="button" popovertarget="${id}" popovertargetaction="hide"${attr("aria-label", word("Close"))}`, icon("close"))) + tag("div", ' class="an-panel"')), ".an-panel", 2],
+  dropdown: [(p, id) => tag("div", cls("an-dropdown", p), tag("button", ` class="an-button" type="button" popovertarget="${id}"`, escape(p.title)) + tag("div", ` class="an-panel an-drop" id="${id}" popover=""`)), ".an-drop"],
+  tooltip: [(p, id) => tag("div", cls("an-tooltip", p) + ` role="group" aria-describedby="${id}"${attr("tabindex", p.focus ? "0" : null)}`, tag("span", ` class="an-tip" id="${id}" role="tooltip"`, escape(p.text))), "", 1, () => 1],
+  empty: [(p) => tag("div", cls("an-empty", p), (given(p.icon) ? icon(p.icon) : "") + tag("p", ' class="an-empty-title"', escape(p.title)) + maybeTag("p", "an-empty-text", p.text)), "", 1, (p) => 1 + given(p.icon) + given(p.text)],
   form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post"))), ""],
 
   heading: [(p) => tag(`h${limit(p.level ?? 1, 1, 6)}`, cls("an-heading", p), escape(p.text))],
@@ -797,6 +800,8 @@ const parts = {
     `<input class="an-checkbox" type="radio"${attr("name", p.name ?? id)}${attr("required", p.required)}${attr("disabled", p.disabled)}${attr("value", s)}${attr("checked", s === p.value)}>` + tag("span", "", escape(s)))).join("")))],
   checkboxes: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
     `<input class="an-checkbox" type="checkbox"${flags(p)}${attr("value", s)}${attr("checked", (p.values ?? []).includes(s))}>` + tag("span", "", escape(s)))).join("")))],
+  dateRange: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-range"', ["From", "To"].map((side, i) => tag("label", ' class="an-field"', maybeTag("span", "an-label", word(side))
+    + `<input class="an-input" type="date"${flags({ name: given(p.name) ? p.name + side : null, required: p.required, disabled: p.disabled })}${attr("min", p.min)}${attr("max", p.max)}${attr("value", p.values ? p.values[i] : i ? p.to : p.from)}>`)).join("")))],
   checkbox: [(p) => tick("an-check", ' class="an-checkbox" type="checkbox"', p)],
   switch: [(p) => tick("an-check an-switch", ' type="checkbox" role="switch"', p)],
   darkMode: [(p) => button(p, " an-dark", ` type="button"${attr("aria-label", p.label ?? word("Dark mode"))}`, icon("moon", { class: "an-moon" }) + icon("sun", { class: "an-sun" }))],
@@ -932,11 +937,11 @@ class Place {
     const main = () => roots[name === "dialog" ? 0 : roots.length - 1] // the one with the look and the events
     const p = new Proxy(props, { get: (all, key) => { const v = all[key]; return typeof v === "function" ? v() : v } })
     let old = null, inside = null, count = 0, id = null
-    if (props.bind) props[name === "checkboxes" ? "values" : name === "checkbox" || name === "switch" ? "checked" : "value"] = () => quietly(props.bind[0])
+    if (props.bind) props[name === "checkboxes" || name === "dateRange" ? "values" : name === "checkbox" || name === "switch" ? "checked" : "value"] = () => quietly(props.bind[0])
     if (this.found) for (let i = 0; i < size; i++) roots.push(this.take())
     if (this.found && roots.some((el) => el?.nodeType !== 1)) throw new Mismatch(`Expected ${name}`)
     if (this.found) {
-      id = name === "tab" ? roots[0].id : name === "radio" ? roots[0].querySelector("input")?.name : roots[0].getAttribute("popovertarget") ?? roots[0].querySelector("[popovertarget]")?.getAttribute("popovertarget")
+      id = name === "tab" ? roots[0].id : name === "radio" ? roots[0].querySelector("input")?.name : roots[0].getAttribute("popovertarget") ?? roots[0].getAttribute("aria-describedby") ?? roots[0].querySelector("[popovertarget]")?.getAttribute("popovertarget")
       if (name === "tab") this.group = roots[0].name, this.first = roots[0].defaultChecked
     } else {
       id = `an-b${++ids}`
@@ -994,6 +999,7 @@ class Place {
       })
     }
     if (fill && inside) fill(new Place(this.page, inside, this.found ? inside.childNodes[count] ?? null : null, this.found))
+    if (name === "dropdown") listen(inside, "click", (event) => { if (event.target.closest("a,button:not([popovertarget])")) inside.hidePopover() })
     if (props.onClick) listen(main(), "click", props.onClick)
     if (props.onSubmit) listen(main(), "submit", props.onSubmit)
     if (props.onKey) listen(main(), "keydown", (event) => { if (!event.isComposing) return props.onKey(event.key) })
@@ -1008,9 +1014,10 @@ class Place {
   bind(name, el, [read, write]) {
     const all = [...el.querySelectorAll("input,textarea,select")], one = all[0], key = name === "checkbox" || name === "switch" ? "checked" : "value"
     const boxes = () => [...el.querySelectorAll("input")] // of `checkboxes`: the options can change
-    const value = () => (name === "checkboxes" ? boxes().filter((b) => b.checked).map((b) => b.value) : name === "radio" ? all.find((r) => r.checked)?.value ?? "" : key === "checked" ? one.checked : clean(one.value))
+    const value = () => (name === "dateRange" ? all.map((i) => i.value) : name === "checkboxes" ? boxes().filter((b) => b.checked).map((b) => b.value) : name === "radio" ? all.find((r) => r.checked)?.value ?? "" : key === "checked" ? one.checked : clean(one.value))
     const set = (v) => {
-      if (name === "checkboxes") for (const b of boxes()) { if (b.checked !== v.includes(b.value)) b.checked = v.includes(b.value) }
+      if (name === "dateRange") all.forEach((i, k) => { if (i.value !== (v[k] ?? "")) i.value = v[k] ?? "" })
+      else if (name === "checkboxes") for (const b of boxes()) { if (b.checked !== v.includes(b.value)) b.checked = v.includes(b.value) }
       else if (name === "radio") for (const r of all) { if (r.checked !== (r.value === v)) r.checked = r.value === v }
       else if (one[key] !== v) one[key] = v
     }
@@ -1209,6 +1216,29 @@ function move(start, end, before) {
     next = node === end ? null : node.nextSibling
     before.parentNode.insertBefore(node, before)
   }
+}
+// toast("Saved"): a short message that goes away by itself, or with a click. It waits while the mouse is on it.
+export function toast(text) {
+  let box = document.querySelector(".an-toasts")
+  if (!box) {
+    box = document.createElement("div")
+    box.className = "an-toasts"
+    box.setAttribute("role", "status")
+    box.popover = "manual"
+    document.body.append(box)
+  }
+  if (box.matches(":popover-open")) box.hidePopover() // again on top, also over an open dialog
+  box.showPopover()
+  const one = document.createElement("div"), end = () => { one.remove(); if (!box.children.length && box.matches(":popover-open")) box.hidePopover() }
+  one.className = "an-toast"
+  one.textContent = text
+  one.onclick = end
+  while (box.children.length > 2) box.firstChild.remove()
+  setTimeout(() => { // screen readers only read what comes after the box
+    box.append(one)
+    const wait = () => (one.matches(":hover") ? setTimeout(wait, 1000) : end())
+    setTimeout(wait, 3000 + text.length * 50)
+  }, 50)
 }
 // Moving an element takes the focus away in most browsers, so give it back.
 function keepFocus(work) {

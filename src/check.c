@@ -2112,6 +2112,16 @@ static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->a
 
 #include "convert_check.h"
 
+// toast("Saved"), in the browser. On phones: check_notify.
+static Type *check_toast(Node *n) {
+  if (n->arg_count != 1 || n->args[0].name) return error_at(n->loc, "Write it like: toast(\"Saved\")", "`toast` is not used correctly"), check_args_only(n), &type_nothing;
+  if (!in_event()) error_at(n->loc, "Use it in an event, like: button(\"Save\", onClick: () => toast(\"Saved\")). After a form, write: goTo(\"/\", flash: \"Saved\")", "`toast` shows a message in the browser, so it cannot be used here");
+  check_arg(n, 0, &type_string);
+  n->builtin = B_TOAST;
+  screen_need_toast();
+  return &type_nothing;
+}
+
 static Type *check_call(Node *n) {
   if (!check_unsafe(n)) return &type_error;
   Var *place = find_var(n->name);
@@ -2130,7 +2140,7 @@ static Type *check_call(Node *n) {
   }
   if (is_tag(n) && (starts_with_attributes(n) || find_screen_part(n->name) < 0)) return make_tag(n), check_html(n);
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
-  if (screen_part >= 0 && !strcmp(n->name, "checkboxes") && find_var(n->name)) screen_part = -1; // a name in a program from before this part
+  if (screen_part >= 0 && strstr(" checkboxes dropdown tooltip empty dateRange ", text_format(" %s ", n->name)) && find_var(n->name)) screen_part = -1; // a name in a program from before this part
   if (screen_part >= 0 && is_in(true)) {
     not_in_try(n);
     n->builtin = B_PART;
@@ -2240,6 +2250,7 @@ static Type *check_call(Node *n) {
     error_at(n->loc, "Write only the object, with the result type `json`: api GET \"/test\" (): json allow public { return { \"text\": \"hello\" } }", "`json(...)` is not needed. Write `return { ... }`");
     return &type_error;
   }
+  if (!strcmp(n->name, "toast") && program->route_count) return check_toast(n);
   if (!strcmp(n->name, "all")) return check_all(n);
   if (!strcmp(n->name, "sleep")) return check_sleep(n);
   if (!strcmp(n->name, "visit")) return check_visit(n);

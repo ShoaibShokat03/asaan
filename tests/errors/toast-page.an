@@ -1,0 +1,4 @@
+// expect: `toast` shows a message in the browser, so it cannot be used here
+page "/" () allow public {
+  toast("Saved")
+}
