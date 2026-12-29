@@ -23,6 +23,7 @@ The address is not real. Use the one that the service gives you.
 |---|---|
 | `reply.status` | the number of the answer, such as 200 |
 | `reply.text` | the answer as text |
+| `reply.bytes` | the answer as [`bytes`](bytes.md), for a picture or a PDF. From the next version, after 0.9.2 |
 | `reply.headers.get("content-type")` | one header, or `null`. Write the name in small letters |
 | `try reply.json<Rate>()` | the answer as an object of your class. It fails when a field is missing or has another type |
 
@@ -56,6 +57,7 @@ class Product {
 let url = "https://api.example.com/products/5"
 let reply = try await http.put(url, Product("Pen", 25))
 print(reply.status)
+try await http.patch(url, Product("Pen", 30)) // from the next version, after 0.9.2
 try await http.delete(url)
 ```
 

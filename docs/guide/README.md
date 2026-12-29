@@ -84,6 +84,8 @@ The first steps:
    - [The database page](database-page.md): see and change the rows in your browser
 6. [Api](api.md), and [what each return type sends](api.md#what-each-return-type-sends)
 7. [Logins](logins.md)
+   - [Login with Google, GitHub and others](outside-logins.md)
+   - [Many companies in one website](companies.md): `company`
 8. [Live screens](live-screens.md): pages that change while they are open
 9. [Security](security.md)
 10. [Putting a website online](online.md)
@@ -93,6 +95,7 @@ When you need more:
 1. [HTML](html.md)
 2. [Pictures, CSS and JavaScript files](own-files.md)
 3. [Uploads](uploads.md), and [making pictures smaller](images.md)
+   - [Files outside your server](storage.md): `Storage`
 4. [Other answers, cookies and limits](server.md)
 5. [Groups](groups.md): many pages with the same rule
 6. [Keys, dragging and timers](keys-and-timers.md)
@@ -100,6 +103,7 @@ When you need more:
 8. [On a phone, and without internet](offline.md)
 9. [Settings of a website](settings.md)
 10. [HTTPS without another program](https.md)
+11. [How is my website doing?](live-numbers.md): `/-numbers`
 
 Work with others, and in the background:
 
@@ -107,12 +111,16 @@ Work with others, and in the background:
 2. [Webhooks](webhooks.md)
 3. [Sending email](email.md)
    - [PDF files](pdf.md)
+   - [Messages for your users](notify.md): `notify`
 4. [Cache](cache.md)
+   - [Redis](redis.md), for more than one server
 5. [Tokens](tokens.md): logins for phone apps
    - [Two-step login](two-step.md): a code from the phone, after the password
 6. [Sockets](sockets.md): a chat
 7. [Streams](streams.md): a long answer in pieces
 8. [Tools for AI assistants](ai-tools.md): `tool`
+9. [Supabase](supabase.md)
+10. [Firebase](firebase.md)
 
 ## Coming from HTML, CSS and JavaScript
 

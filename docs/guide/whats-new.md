@@ -12,6 +12,15 @@
 - [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
 - [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
 - [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
+- [Lists of small numbers](lists.md#lists-of-small-numbers), such as `[uint8]`, need up to 8 times less memory. Loops over many `float` numbers work on several at once.
+- [`app.memory`](parallel.md#how-much-memory-appmemory) says how much memory a program may use.
+- [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
+- [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
+- [`company`](companies.md): rows of one company can never be seen by another.
+- [`notify`](notify.md): a message in the page and by email.
+- [`Storage`](storage.md), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md).
+- [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen.
+- `parallel`, `background` and `shared` for phone apps.
 
 ## Asaan 0.9.2
 

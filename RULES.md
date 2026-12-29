@@ -554,6 +554,10 @@ table users of User {
   visitor chose, but only by the fields in `sortable`.
 - For a table with an `owner`, commands without SQL use only the rows of `user`. Conditions must name the
   owner themselves, and `anyUser: true` is the only way around it.
+- `companyId: company` in a table does the same for a whole company. It needs a class `Company` with a table, and the
+  same field in the table of `User`. SQL of your own needs `company_id = {user.companyId}`, and `anyCompany: true` is the
+  only way around it. Inside `allow user`, names in `cache` and `messages` must have the company in them.
+  A table has `owner` or `company`, not both.
 - `where id in {ids}` takes a list, so related rows need one command and not one for each row.
 - `db.transaction { ... }` runs several changes together: all of them happen, or none. It is undone
   when something in it fails or stops. A transaction inside another one joins it: when the inner one

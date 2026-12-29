@@ -21,6 +21,7 @@ SECRET_KEY=write-a-long-text-that-nobody-can-guess
 | `MAX_SECONDS` | the longest time for one answer, 1 to 3600 | 30 |
 | `MAX_CONNECTIONS` | open connections at the same time, 10 to 50000 | 1000 |
 | `DB_CONNECTIONS` | connections to each database, 1 to 32 | 4 |
+| `NUMBERS_KEY` | opens the [page with the numbers](live-numbers.md) of your website. At least 20 letters | there is no such page |
 | `SAVE_LOGS` | `off` writes no `app.log` | on |
 | `API_DOCS` | `off` switches the [page of your apis](api.md#a-page-that-explains-your-apis-apidocs) off | what `app.start` says |
 | `CORES` | how many [cores](#all-cores) your website uses, 1 to 64, or `all` | 1 |

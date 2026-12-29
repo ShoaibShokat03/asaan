@@ -158,6 +158,18 @@ The `.an` file is not in the `.exe`, but every text that you wrote in your code 
 
 If a program with this name is running, stop it first. Windows does not replace a running program.
 
+## What makes my program slow? `profile`
+
+**This needs the next version of Asaan, after 0.9.2.**
+
+```text
+asaan profile report.an
+```
+
+The program runs as always. At the end, Asaan shows the lines that took the most time, how long the program only waited, and how much memory it used. Start with the first line of that list.
+
+For a website, use it for a while and then press Ctrl+C.
+
 ## All addresses: `routes`
 
 `asaan routes site.an` shows every page and api, who may use it, and where it is in your code. Look at the word `everybody` before you put a website online:

@@ -257,6 +257,8 @@ Nobody can guess the next one, so they are also good for secrets.
 | `base64.encode(text)` | and `try base64.decode(text)` |
 | `hash.sha256(text)` | a short text that belongs to a long one |
 | `hash.hmac(text, key)` | the same with a key, for messages between servers |
+| `hash.sha256Bytes(data)`, `hash.hmacBytes(data, key)` | the same for [`bytes`](bytes.md). From the next version, after 0.9.2 |
+| `hash.signRsa(data, key)` | signs with a private key in PEM (RS256). From the next version, after 0.9.2 |
 | `hash.same(a, b)` | compares two secrets safely |
 
 Do not use `hash.sha256` for passwords. It is too fast, so a thief can try many. Use [`auth.hash`](logins.md).

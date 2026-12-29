@@ -162,6 +162,8 @@ let found = try await db.all<Note>(sql"select * from notes where user_id = {user
 
 Sometimes everybody may see the rows, for example on an admin page. Then say so: `db.all<Note>(anyUser: true)`.
 
+Do all people of one company share the rows? Then use [`company`](companies.md).
+
 This catches a forgotten check. It does not understand every possible SQL command, so read your special ones with care.
 
 ## The first admin
@@ -203,4 +205,4 @@ The code must go to the email address of the user. Send it with [`email.send`](e
 - Set `TRUSTED_PROXIES=1` when exactly one such server is in front. Then the limit on wrong tries counts each visitor alone.
 - Asaan makes four tables for itself: `asaan_sessions`, `asaan_user_tokens`, `asaan_keys` and `asaan_codes`. There are no passwords in them.
 
-There is no login with Google or Facebook, and no code by SMS. For a code from an app on the phone, see [Two-step login](two-step.md).
+For accounts of Google, GitHub, Microsoft and Facebook, see [Login with Google](outside-logins.md). There is no code by SMS. For a code from an app on the phone, see [Two-step login](two-step.md).

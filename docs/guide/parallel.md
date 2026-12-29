@@ -138,3 +138,18 @@ memory. What they need lies in one place that all of them can read, and only `sh
 others are not damaged.
 
 The helpers stay until your program ends. Each one needs a few MB of memory.
+
+## How much memory? `app.memory`
+
+**This needs the next version of Asaan, after 0.9.2.**
+
+Does a program work with a lot of data? Say how much memory it needs, and how much it may take:
+
+```js check
+app.memory(needs: "2 gb", most: "4 gb")
+
+fn main() { print("Ready") }
+```
+
+- `needs`: when the computer has less free, the program asks before it starts. So it does not stop in the middle of the work.
+- `most`: the program never takes more than this, and other programs keep running.

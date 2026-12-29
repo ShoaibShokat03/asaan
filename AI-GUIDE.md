@@ -124,6 +124,7 @@ api POST "/add" (title: string) fails allow public {
 - An answer in parts: `api GET "/numbers" (): stream allow public { await send("1") }`.
 - `try await email.send(to: a, subject: b, text: c)`, `try await http.put(url, value)`, `try await http.delete(url)`,
   `try await cache.get("top", minutes: 10, () => loadTop())`.
+- Ready libraries: `import { LoginWith } from "asaan/login"` (Google, GitHub, Microsoft, Facebook), `{ Storage } from "asaan/storage"` (S3), `{ Redis } from "asaan/redis"`, `{ Supabase, Rows } from "asaan/supabase"`, `{ Firebase, Collection } from "asaan/firebase"`, `{ notify, messagesFor, Bell } from "asaan/notify"`. Read the page of each in `docs/guide` first.
 - Page parts: `title`, `heading`, `text`, `link("Text", to: "/path")`, `raw(html"...")`.
 - In `<head>`: `description(text)`, `canonical(path)`, `shareImage(path)`, `jsonLd(object)`, `meta("og:type", "article")`,
   `headLink("alternate", to: "/ur", language: "ur")`. No `<head>`, no `http-equiv`.
@@ -145,6 +146,7 @@ api POST "/add" (title: string) fails allow public {
 - Conditions in normal code: `db.all<Task>((t) => !t.done && t.title.contains(word), sort: "-id", take: 20)`. Also for `one`, `exists`, `count`, `sum`, `average`, `min`, `max`, `update` and `delete`. Use `sql"..."` only for groups and calculations.
 - Rows of other tables: `class OrderView extends Order { user: User  items: [ItemView]  itemsCount: int }` (one field on each line), then `db.all<OrderView>((o) => o.user.city == "Lahore")`. Also `search: "word", in: ["title"]`, `filter: { ... }`, `after: id`, `keep: 10` (minutes).
 - `db.save<T>(by: "code", ...)` inserts or changes, `db.add<T>(id, stock: -1)` counts safely, `db.insertAll(list)` saves many.
+- Rows of one person: `userId: owner` in the table. Rows of one company: `companyId: company`, with a class `Company` with a table, and `companyId: company` in the table of `User`. Inside `allow user`, the database adds the condition and fills in the field. SQL of your own needs `user_id = {user.id}` or `company_id = {user.companyId}`. To see all: `anyUser: true`, `anyCompany: true`.
 - Changes that belong together go into `try await db.transaction { ... }`.
 - Never put quotes around a value in `sql"..."`: write `where name = {name}`.
 - A field `createdAt` is the column `created_at`.

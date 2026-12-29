@@ -410,7 +410,7 @@ const char *library_names(const char *group) {
   if (!strcmp(group, "log")) return "info, warn and error";
   if (!strcmp(group, "excel")) return "read, from, rows, sheets, write and toBytes";
   for (int i = 0; i < LIBRARY_COUNT; i++) {
-    if (strcmp(library[i].on, group) || library_on_value(&library[i])) continue;
+    if (strcmp(library[i].on, group) || library_on_value(&library[i]) || !strcmp(library[i].name, "goOutside")) continue; // only for asaan/login
     if (last) buf_format(&b, "%s%s", b.len ? ", " : "", last);
     last = library[i].name;
   }

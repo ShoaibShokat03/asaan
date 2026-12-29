@@ -228,3 +228,23 @@ Error: `fruits` cannot change
 | `[1, "two"]` | One type in each list. For different things, make a [class](classes.md) |
 | `a + b` for two lists | `for x in b { a.add(x) }` |
 | `list[list.length] = x` | `list.add(x)` |
+
+## Lists of small numbers
+
+**This needs the next version of Asaan, after 0.9.2.**
+
+A normal number needs 8 bytes. For millions of small numbers, say how large they are:
+
+```js
+var shades: [uint8] = [0, 128, 255]
+shades.add(7)
+print(shades)
+print(shades.sum())
+```
+
+```output
+[0, 128, 255, 7]
+390
+```
+
+`[uint8]` holds 0 to 255 and needs one byte for each. There are also `[int8]`, `[int16]`, `[uint16]`, `[int32]`, `[uint32]` and `[float32]`. All functions of lists work as always.
