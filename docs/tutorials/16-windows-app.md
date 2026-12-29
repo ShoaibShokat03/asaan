@@ -1,4 +1,4 @@
-# 16. Your first Windows app
+# Your first Windows app
 
 You make a shopping list that opens in a real window of Windows: a list, buttons, a menu, and a file that remembers everything. This tutorial works only on Windows.
 

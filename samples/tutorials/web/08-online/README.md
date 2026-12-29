@@ -1,4 +1,4 @@
-# 8. A finished program, and going online
+# A finished program, and going online
 
 You make one `.exe` file from your website, and see how it goes on the internet behind Caddy.
 

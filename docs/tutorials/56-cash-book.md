@@ -1,4 +1,4 @@
-# 56. A cash book, month by month
+# A cash book, month by month
 
 What came in, what went out, and what is left? You make a program that you can use for your home or a small shop. You learn to add things up by kind, and to move from month to month.
 

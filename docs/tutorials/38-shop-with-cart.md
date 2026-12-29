@@ -1,4 +1,4 @@
-# 38. A shop with a cart
+# A shop with a cart
 
 You make a shop where people put things into a cart, and order them together. The hard part is not the page. It is to be right when two people buy the last tea pot in the same second.
 

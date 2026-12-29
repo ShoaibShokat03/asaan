@@ -1,4 +1,4 @@
-# 74. There is a new version
+# There is a new version
 
 You gave your program to twenty people. Then you find a mistake and repair it. How do they know? The program looks by itself, and says it in a friendly way.
 

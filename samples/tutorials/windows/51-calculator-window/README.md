@@ -1,4 +1,4 @@
-# 51. A calculator with a window
+# A calculator with a window
 
 A calculator looks easy. But it must remember what you pressed before. You learn to keep the thinking apart from the look, and to test it.
 

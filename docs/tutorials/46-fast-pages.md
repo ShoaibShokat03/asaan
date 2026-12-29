@@ -1,4 +1,4 @@
-# 46. Fast pages
+# Fast pages
 
 People leave a page that is slow. But do not guess what is slow: measure it. You take a page with 2000 articles, and make it 20 times faster.
 

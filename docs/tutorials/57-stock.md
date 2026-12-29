@@ -1,4 +1,4 @@
-# 57. The stock of a shop
+# The stock of a shop
 
 How many are left, and who took them? You make a program for a small store room. You learn to change two tables together, and to let mistakes speak.
 

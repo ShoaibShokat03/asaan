@@ -1,4 +1,4 @@
-# 43. A bill as PDF, and an email
+# A bill as PDF, and an email
 
 After an order, people want a bill. You make a real PDF, and an email that brings them to it.
 
@@ -239,7 +239,7 @@ The email has the address of the bill, and not the file itself: Asaan cannot put
 - The mail server can be slow, or away. So the work goes into a `job`. The visitor sees "Thank you" at once, and `retry 3` tries again later.
 - A job can run twice. `sent` makes sure that the second time does nothing.
 - `sendBill.add(id)` comes **after** the transaction. Inside, the job could start before the bill is really saved.
-- Write `SITE=https://your-website.com` into the `.env` file when you go online. A mail server needs its settings there too, as in tutorial 31.
+- Write `SITE=https://your-website.com` into the `.env` file when you go online. A mail server needs its settings there too, as in the tutorial "A contact page with an email".
 
 ## Common mistakes
 

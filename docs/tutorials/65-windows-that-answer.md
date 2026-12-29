@@ -1,4 +1,4 @@
-# 65. Windows that give a value back
+# Windows that give a value back
 
 A program often opens a small window, and needs an answer from it: which meal, which table, which name? You make a guest list with such windows, and one of them works for every question.
 

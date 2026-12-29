@@ -1,4 +1,4 @@
-# 11. A page with your own design
+# A page with your own design
 
 You make a page for a bakery that looks good on a phone and on a big screen, in light and in dark mode. You write no HTML and no CSS. You learn the ready parts,
 `theme` and `style`.

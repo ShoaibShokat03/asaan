@@ -1,4 +1,4 @@
-# 4. Your first website
+# Your first website
 
 You make a website for a small shop, with two pages. You need no web server and no other files. Your program is the server.
 

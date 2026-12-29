@@ -1,4 +1,4 @@
-# 29. The weather, from another service
+# The weather, from another service
 
 Many apps show something that comes from somewhere else: the weather, prices, or news. You make an app that asks a weather service, and that still shows something without internet.
 

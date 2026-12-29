@@ -171,4 +171,4 @@ The person can also push it down, or tap beside it. Then `open` is false by itse
 
 A screen with the name `Login` is special. It opens by itself when your server says that nobody is signed in, and after `close()` the person is back where they were. See [With a login](phone-backend.md#with-a-login).
 
-**Step by step:** [Moving between screens](../tutorials/20-moving-between-screens.md)
+**Step by step:** [A trip app with many screens](../tutorials/20-moving-between-screens.md)

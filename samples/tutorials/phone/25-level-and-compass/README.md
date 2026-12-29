@@ -1,4 +1,4 @@
-# 25. A level and a compass
+# A level and a compass
 
 You make a tool for the pocket: it says if a table is level, shakes the phone when it is, and shows where north is.
 

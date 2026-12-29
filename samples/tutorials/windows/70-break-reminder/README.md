@@ -1,4 +1,4 @@
-# 70. Time for a break
+# Time for a break
 
 Who sits all day gets a bad back. You make a program that counts your work, and then sends you away from the desk for five minutes.
 

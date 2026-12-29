@@ -1,8 +1,8 @@
-# 84. Voice notes
+# Voice notes
 
 Sometimes your hands are full. You press once, speak, and find it again later. You learn to use the microphone, to play sound, and to keep files and rows together.
 
-Do [Moving between screens](20-moving-between-screens.md) first.
+Do [A trip app with many screens](20-moving-between-screens.md) first.
 
 ## Step 1: record and play
 

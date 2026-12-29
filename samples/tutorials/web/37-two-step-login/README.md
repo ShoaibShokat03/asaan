@@ -1,4 +1,4 @@
-# 37. Two steps to sign in
+# Two steps to sign in
 
 People use one password on many websites. When one of them loses it, a stranger can open all the others. With a second step, the password alone is not enough: the person also types six digits from their phone.
 

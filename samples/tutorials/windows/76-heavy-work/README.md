@@ -1,4 +1,4 @@
-# 76. Heavy work
+# Heavy work
 
 How many primes are there up to 10 million? That is real work for a computer. You see how a window freezes, and then you make it fast, with a bar and a "Stop".
 

@@ -1,4 +1,4 @@
-# 2. A calculator
+# A calculator
 
 You make a program that reads calculations such as `12 * 3`, and shows the answers. You learn to write your own functions, to handle mistakes, and to
 test your code.

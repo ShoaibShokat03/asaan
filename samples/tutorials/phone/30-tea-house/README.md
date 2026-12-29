@@ -1,4 +1,4 @@
-# 30. Tea House, the whole thing
+# Tea House, the whole thing
 
 The last tutorial puts everything together. One file makes a complete business:
 

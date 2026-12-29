@@ -1,4 +1,4 @@
-# 20. Moving between screens
+# A trip app with many screens
 
 An app has many screens, and a person must always know the way back. You make an app for trips, with three screens behind each other, and then a menu at the side.
 

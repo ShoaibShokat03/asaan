@@ -1,4 +1,4 @@
-# 19. A tea shop app
+# A tea shop app
 
 You make a real looking app for a small tea shop: a menu, an order, and tabs at the bottom. You need no design for it. It helps when you did [Your first phone screens](18-phone-screens.md) before.
 
@@ -194,4 +194,4 @@ The orders are gone when you close the app. In [Your first phone screens](18-pho
 | `button(..., floating: true)` | a button that always stays |
 | `toast("...")` | a few words for a moment |
 
-Next: [Moving between screens](20-moving-between-screens.md).
+Next: [A trip app with many screens](20-moving-between-screens.md).

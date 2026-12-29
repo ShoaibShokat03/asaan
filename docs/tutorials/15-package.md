@@ -1,4 +1,4 @@
-# 15. Your own package
+# Your own package
 
 A package is code that many programs can use. In this tutorial you make a small package for prices, and use it in another program. On the way you
 use some newer parts of Asaan: functions with any number of inputs, and your own functions on `decimal`.

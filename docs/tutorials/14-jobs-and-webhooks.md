@@ -1,4 +1,4 @@
-# 14. Jobs and webhooks
+# Jobs and webhooks
 
 You make a small shop part: a customer orders, a payment company says "paid", and the program does the rest in the background.
 

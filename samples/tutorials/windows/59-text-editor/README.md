@@ -1,4 +1,4 @@
-# 59. A text editor
+# A text editor
 
 Open, change, save: you make your own small Notepad. The hard part is to never lose what somebody wrote.
 

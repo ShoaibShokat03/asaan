@@ -1,4 +1,4 @@
-# 92. Thousands of rows, and still fast
+# Thousands of rows, and still fast
 
 With ten rows, every app is fast. With 5000, you see who has thought about it. You build a list, see what is slow, and repair it.
 

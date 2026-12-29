@@ -1,4 +1,4 @@
-# 80. A quiz
+# A quiz
 
 Questions, answers, points, and "one more time": you make a small game. You learn how one screen can show different things, one after the other.
 

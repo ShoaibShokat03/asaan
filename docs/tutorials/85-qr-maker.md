@@ -1,4 +1,4 @@
-# 85. A QR maker
+# A QR maker
 
 A guest asks for the Wi-Fi password. You hold up your phone, they scan it, and they are in. You make an app that makes these pictures, for websites, numbers and Wi-Fi.
 

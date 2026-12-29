@@ -1,4 +1,4 @@
-# 26. Where does my money go?
+# Where does my money go?
 
 You make an app for your expenses. It is the tutorial about **saving**: add, change, delete, search, and sums for each month. Everything stays on the phone.
 
@@ -196,4 +196,4 @@ The rows are only on this phone. When the person deletes the app, they are gone.
 | `search: word, in: [...]` | looking for a word |
 | `sheet("Really delete it?", bind: sure) { }` | a question first |
 
-More is in the guide: [Saving on the phone](https://asaan.devatstack.com/guide/phone-saving). Next: [A server for your app](https://asaan.devatstack.com/tutorials/27-app-backend).
+More is in the guide: [Saving on the phone](https://asaan.devatstack.com/guide/phone-saving). Next: [A task app with its own server](https://asaan.devatstack.com/tutorials/27-app-backend).

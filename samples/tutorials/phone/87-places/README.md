@@ -1,4 +1,4 @@
-# 87. Where I was
+# Where I was
 
 A good bakery in a strange city, or the place where the car stands: you save it with one tap, and find it again. You learn to ask the phone where it is, and to work out how far something is.
 

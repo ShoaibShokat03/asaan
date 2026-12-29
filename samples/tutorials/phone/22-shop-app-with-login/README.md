@@ -1,4 +1,4 @@
-# 22. A shop app with a login
+# A shop app with a login
 
 The last apps kept everything on the phone. A shop is different: all customers see the same goods, and the shop must get the orders. So this app has a server. The website, the server and the app are in one file.
 

@@ -1,4 +1,4 @@
-# 58. Students and marks
+# Students and marks
 
 One student has many marks. In almost every program, one thing has many others: a customer has orders, a car has repairs. You learn how to save this, and how to show it.
 

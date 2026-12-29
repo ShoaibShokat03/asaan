@@ -1,4 +1,4 @@
-# 86. Notes behind a lock
+# Notes behind a lock
 
 Your phone lies on the table, and it is open. Some notes should still be only for you. You make an app that asks for the finger, the face or the PIN.
 

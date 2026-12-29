@@ -1,4 +1,4 @@
-# 19. A tea shop app
+# A tea shop app
 
 You make a real looking app for a small tea shop: a menu, an order, and tabs at the bottom. You need no design for it. It helps when you did [Your first phone screens](https://asaan.devatstack.com/tutorials/18-phone-screens) before.
 
@@ -194,4 +194,4 @@ The orders are gone when you close the app. In [Your first phone screens](https:
 | `button(..., floating: true)` | a button that always stays |
 | `toast("...")` | a few words for a moment |
 
-Next: [Moving between screens](https://asaan.devatstack.com/tutorials/20-moving-between-screens).
+Next: [A trip app with many screens](https://asaan.devatstack.com/tutorials/20-moving-between-screens).

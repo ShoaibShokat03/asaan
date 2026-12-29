@@ -1,4 +1,4 @@
-# 90. Your profile, with a photo
+# Your profile, with a photo
 
 Make an account, change your name, take a photo of yourself: almost every app has this. A photo has to go from the phone to the server, and back again.
 

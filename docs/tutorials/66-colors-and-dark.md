@@ -1,4 +1,4 @@
-# 66. Colors and the dark look
+# Colors and the dark look
 
 Colors help people to see what matters: red is late, green has time. And in the evening, many people like a dark window. You make a list of bills with both.
 

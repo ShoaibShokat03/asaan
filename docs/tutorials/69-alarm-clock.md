@@ -1,4 +1,4 @@
-# 69. A clock with alarms
+# A clock with alarms
 
 A clock that says: 16:30, drink tea. You keep the alarms in a database, and make sure that each one rings once, and only once.
 

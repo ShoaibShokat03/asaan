@@ -1,4 +1,4 @@
-# 89. An app in English and Urdu
+# An app in English and Urdu
 
 Your mother reads Urdu, and your friend English. Both should like your app. You make one app in two languages, and the choice stays.
 

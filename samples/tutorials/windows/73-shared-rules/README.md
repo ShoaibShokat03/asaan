@@ -1,4 +1,4 @@
-# 73. One set of rules for app and website
+# One set of rules for app and website
 
 A shop has a website for the customers, and a Windows app for the desk. Both know products, and both must refuse a price of 0. If you write this two times, the two will be different one day. You write it once.
 

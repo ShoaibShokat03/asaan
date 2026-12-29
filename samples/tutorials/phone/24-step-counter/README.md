@@ -1,4 +1,4 @@
-# 24. A step counter
+# A step counter
 
 You make an app that counts your steps, keeps them for each day, and draws a chart. You learn how an app reads a sensor of the phone.
 

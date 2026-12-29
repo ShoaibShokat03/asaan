@@ -1,4 +1,4 @@
-# 23. Finish your app
+# Finish your app
 
 Your app works in the phone on your computer. Now it gets its own icon and color, goes onto a real Android phone, and you make the file for the Play Store. You need a computer with Windows, and a phone with Android 8 or newer.
 

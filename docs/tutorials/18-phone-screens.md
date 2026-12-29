@@ -1,4 +1,4 @@
-# 18. Your first phone screens
+# Your first phone screens
 
 You make a small notes app with two screens. It opens in a phone on your computer. You see the phone only on Windows. You can also put the app on a [real Android phone](../guide/phone-store.md#on-a-real-phone).
 

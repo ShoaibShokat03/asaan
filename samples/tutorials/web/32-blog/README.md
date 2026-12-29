@@ -1,4 +1,4 @@
-# 32. A blog with pages from the database
+# A blog with pages from the database
 
 One program can have thousands of pages without thousands of files. You make a blog: each post is a row in a table, and has its own address.
 

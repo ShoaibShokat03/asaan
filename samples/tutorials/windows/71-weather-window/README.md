@@ -1,4 +1,4 @@
-# 71. The weather in a window
+# The weather in a window
 
 Many services on the internet give data to programs. You ask one for the weather, and learn what to do when it does not answer.
 

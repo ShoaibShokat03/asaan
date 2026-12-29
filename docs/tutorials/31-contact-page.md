@@ -1,4 +1,4 @@
-# 31. A contact page with an email
+# A contact page with an email
 
 Almost every website needs a page where people can write to you. You make one that checks what people type, keeps each message in a database, and sends you an email.
 

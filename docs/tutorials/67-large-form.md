@@ -1,4 +1,4 @@
-# 67. A large form
+# A large form
 
 A form with ten fields scares people. And a message "Something is wrong" helps nobody. You make a form in three parts, and it says at each field what to do.
 

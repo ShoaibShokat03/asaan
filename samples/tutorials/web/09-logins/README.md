@@ -1,4 +1,4 @@
-# 9. Logins, and private notes
+# Logins, and private notes
 
 You make a website where people have an account. Everybody sees only their own notes.
 
@@ -227,6 +227,6 @@ If you write your own SQL and forget whose notes you want, the program does not 
 | `auth.signIn`, `auth.signOut` | start and end a login |
 | `owner` | each row belongs to one user |
 
-On a real website, logins need `https`. [Tutorial 8](https://asaan.devatstack.com/tutorials/8-online) shows how. Everything about logins is in the guide: [Logins](https://asaan.devatstack.com/guide/logins).
+On a real website, logins need `https`. The tutorial [A finished program, and going online](https://asaan.devatstack.com/tutorials/8-online) shows how. Everything about logins is in the guide: [Logins](https://asaan.devatstack.com/guide/logins).
 
 **Next:** [Live screens](https://asaan.devatstack.com/tutorials/10-live-screens)

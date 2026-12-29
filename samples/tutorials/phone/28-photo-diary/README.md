@@ -1,4 +1,4 @@
-# 28. A photo diary
+# A photo diary
 
 You make a diary with photos. The photos stay on the phone, and the ones that you choose go to your website.
 
@@ -179,7 +179,7 @@ Open http://localhost:8080 beside the phone. Tap a photo, press "Put it on the w
 - **Two tables, two places.** `Entry` is `on phone`, and `Picture` is on the server. A photo on the website stays there when it is deleted on the phone.
 - **When you delete a row, delete its file too**, with `file.remove`. Else the photos use more and more space.
 
-**Before real people use it:** here everybody can send photos to your website. Add accounts as in [A server for your app](https://asaan.devatstack.com/tutorials/27-app-backend), and write `allow user` in place of `allow public` at `sendPicture`.
+**Before real people use it:** here everybody can send photos to your website. Add accounts as in [A task app with its own server](https://asaan.devatstack.com/tutorials/27-app-backend), and write `allow user` in place of `allow public` at `sendPicture`.
 
 ## What you learned
 

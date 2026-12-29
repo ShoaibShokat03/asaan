@@ -1,4 +1,4 @@
-# 63. Notes, each in its own file
+# Notes, each in its own file
 
 A database is good for rows. But notes as files can be opened by any program, copied to a stick, and read in twenty years. You make a notebook that works like that.
 

@@ -1,8 +1,8 @@
-# 88. An app with many places
+# An app with many places
 
 Tasks, people, help, settings: soon an app has more places than fit at the bottom of the screen. You build an app with a side menu, and you learn to keep a growing app tidy.
 
-Do [Moving between screens](20-moving-between-screens.md) first. It explains `drawer` for the first time.
+Do [A trip app with many screens](20-moving-between-screens.md) first. It explains `drawer` for the first time.
 
 **The side menu needs the next version of Asaan, after 0.9.2.** Until then, use `tabs` in place of `drawer`, without step 3.
 

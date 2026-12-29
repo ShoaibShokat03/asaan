@@ -1,4 +1,4 @@
-# 10. Live screens: a shopping list
+# Live screens: a shopping list
 
 You make a shopping list that changes at once when you press a button, without loading the page again. At the end it is kept in a database. You learn
 `state`, `bind`, lists on the screen, `view` and `server fn`.
@@ -292,7 +292,7 @@ This is the database.
 
 ## Before you use it for real
 
-Everybody who opens this page sees and changes the same list. For a list for each person, use accounts as in [tutorial 9](9-logins.md).
+Everybody who opens this page sees and changes the same list. For a list for each person, use accounts as in the tutorial [Logins, and private notes](9-logins.md).
 
 More about all these words is in the guide: [Live screens](../guide/live-screens.md).
 

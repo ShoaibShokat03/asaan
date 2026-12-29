@@ -1,4 +1,4 @@
-# 68. A stopwatch and a timer
+# A stopwatch and a timer
 
 How long does your tea take? You make a stopwatch with laps, and a timer that opens a window when the time is over.
 

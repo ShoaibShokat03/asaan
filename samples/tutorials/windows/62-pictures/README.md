@@ -1,4 +1,4 @@
-# 62. Look at the pictures of a folder
+# Look at the pictures of a folder
 
 You make a small viewer: the names on the left, the picture on the right, and a show that goes on by itself.
 

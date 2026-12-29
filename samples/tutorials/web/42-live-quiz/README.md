@@ -1,4 +1,4 @@
-# 42. A live quiz for a whole room
+# A live quiz for a whole room
 
 You press "Next question", and it appears on the phones of all players. They answer, you close it, and everybody sees who was right. You learn a pattern that is good for many things: the line only rings a bell.
 

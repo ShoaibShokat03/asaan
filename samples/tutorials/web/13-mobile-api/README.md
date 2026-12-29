@@ -1,4 +1,4 @@
-# 13. An api for a phone app
+# An api for a phone app
 
 You make the server part of an app for notes. The app can be made with anything, such as Flutter or Kotlin. It talks to your api with JSON.
 
@@ -176,7 +176,7 @@ Each of them needs the header `Authorization: Bearer ...`.
 - Send the password only once, to get the token. Never save the password.
 - Keep the token in the safe store of the phone: Keychain on an iPhone, Keystore on Android.
 - With the status 401, show the login again.
-- Use only `https` addresses. See [tutorial 8](https://asaan.devatstack.com/tutorials/8-online).
+- Use only `https` addresses. See the tutorial [A finished program, and going online](https://asaan.devatstack.com/tutorials/8-online).
 
 ## Try it yourself
 

@@ -1,4 +1,4 @@
-# 35. Accounts that are complete
+# Accounts that are complete
 
 People write a wrong email, and people forget passwords. A real website must help with both. You make accounts with an email check, and a way to choose a new password.
 

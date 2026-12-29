@@ -1,4 +1,4 @@
-# 64. Menus, shortcuts and undo
+# Menus, shortcuts and undo
 
 People who use a program each day want keys, and not only a mouse. You make a tool that changes texts: sort lines, take away doubles, write capitals. And you learn to build "Undo".
 

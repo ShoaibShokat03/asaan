@@ -1,4 +1,4 @@
-# 81. Beads, and days in a row
+# Beads, and days in a row
 
 Prayer beads, a glass of water, ten pages in a book: something small that you do each day. You make an app that counts it, and shows how many days in a row you did it. You learn to calculate with days.
 

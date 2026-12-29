@@ -1,4 +1,4 @@
-# 27. A server for your app
+# A task app with its own server
 
 An app with a server can show the same data on every phone, and it stays when a phone is lost. You build the server part from nothing: a table, functions, accounts, and a small api for other programs.
 

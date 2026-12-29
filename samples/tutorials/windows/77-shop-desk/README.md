@@ -1,4 +1,4 @@
-# 77. A whole shop desk
+# A whole shop desk
 
 This is the last of the desktop tutorials. You put together what you know: logins, products, a basket, receipts, and the numbers of the day.
 

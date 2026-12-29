@@ -1,4 +1,4 @@
-# 61. Rename many files at once
+# Rename many files at once
 
 A camera calls your photos `IMG_0412.jpg`. You want `001 Trip to Hunza.jpg`, for all 300 of them. You make a program that shows first what it will do. That is the most important part.
 

@@ -1,4 +1,4 @@
-# 60. A viewer for CSV files
+# A viewer for CSV files
 
 Banks, shops and Excel give you lists as CSV: a text with a line for each row. You make a program that shows such a list, searches in it, and adds up a column.
 

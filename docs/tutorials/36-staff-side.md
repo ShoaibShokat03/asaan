@@ -1,4 +1,4 @@
-# 36. A staff side: who may do what
+# A staff side: who may do what
 
 The owner of a shop sees more than a visitor. You make a part of a website that only admins can open. You learn how the first admin comes, how others get the right, and how to see later who did what.
 

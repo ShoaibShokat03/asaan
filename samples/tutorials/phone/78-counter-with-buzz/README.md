@@ -1,4 +1,4 @@
-# 78. A counter that you can feel
+# A counter that you can feel
 
 People in a queue, rounds in the park, eggs in a basket: a counter is a small app that you really use. You learn how an app answers a finger, and how it remembers a number.
 

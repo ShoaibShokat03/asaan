@@ -1,4 +1,4 @@
-# 6. A JSON api, and testing it
+# A JSON api, and testing it
 
 A page is for people. An `api` is for programs, such as an app on a phone or another website. You make an api for books, and try it from the terminal.
 
@@ -247,6 +247,6 @@ ok    a book is found
 
 `api` with all methods, return types, inputs from forms and JSON, clear errors, and testing with `curl` and `asaan test`.
 
-Everybody can use this api, also `DELETE`. So keep it on your own PC. [Tutorial 13](https://asaan.devatstack.com/tutorials/13-mobile-api) makes an api where each user has a login.
+Everybody can use this api, also `DELETE`. So keep it on your own PC. The tutorial [An api for a phone app](https://asaan.devatstack.com/tutorials/13-mobile-api) makes an api where each user has a login.
 
 **Next:** [A small shop](https://asaan.devatstack.com/tutorials/7-shop)

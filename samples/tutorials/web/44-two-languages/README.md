@@ -1,4 +1,4 @@
-# 44. A website in two languages
+# A website in two languages
 
 Half of your visitors read English, the other half Urdu. You make one website for both, with a button to change. Urdu goes from right to left, and Asaan turns the page around by itself.
 

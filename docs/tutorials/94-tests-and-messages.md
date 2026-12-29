@@ -1,4 +1,4 @@
-# 94. Tests, mistakes, and messages from your users
+# Tests, mistakes, and messages from your users
 
 On your own phone, everything works. Then 100 people use your app, and write things that you never thought of. You learn to find mistakes before them, and to hear about the others.
 

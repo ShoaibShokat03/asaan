@@ -1,4 +1,4 @@
-# 54. A to-do list that stays
+# A to-do list that stays
 
 In [Your first Windows app](https://asaan.devatstack.com/tutorials/16-windows-app), a file keeps the list. A database is better when there is more: it finds, sorts and changes one row without writing everything again. You need no server for it, and nothing to install.
 

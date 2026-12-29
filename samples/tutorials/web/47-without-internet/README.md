@@ -1,4 +1,4 @@
-# 47. A website that opens without internet
+# A website that opens without internet
 
 First aid is needed in the mountains too, where no phone has a connection. You make a website that people can install like an app, and that opens without internet.
 

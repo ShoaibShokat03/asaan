@@ -1,4 +1,4 @@
-# 3. A program that saves notes in a file
+# A program that saves notes in a file
 
 Until now, a program forgot everything when it ended. This one remembers. You learn to use classes, lists, files and JSON.
 

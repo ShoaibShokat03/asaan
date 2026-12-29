@@ -1,4 +1,4 @@
-# 21. An app that reminds you
+# An app that reminds you
 
 You make an app that remembers what you must do, and tells you at the right time. It needs no internet, no server and no account.
 

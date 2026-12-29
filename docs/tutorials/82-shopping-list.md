@@ -1,4 +1,4 @@
-# 82. A shopping list with swiping
+# A shopping list with swiping
 
 In the shop, you have one hand free. A tap says "I have it", and a swipe to the side deletes. You make a list that works like the ones people know, and that lets them take back a mistake.
 

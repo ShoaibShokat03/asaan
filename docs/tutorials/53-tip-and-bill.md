@@ -1,4 +1,4 @@
-# 53. Tip and bill: who pays what?
+# Tip and bill: who pays what?
 
 Five friends eat together, and one of them pays. You make a window that divides the bill, and knows who still has to pay. You learn to calculate with money without mistakes.
 

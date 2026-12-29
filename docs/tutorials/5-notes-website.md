@@ -1,4 +1,4 @@
-# 5. A notes website with a database
+# A notes website with a database
 
 You make a website where people write notes. The notes are kept in a database, so they are still there tomorrow. You learn to use forms and SQLite.
 
@@ -308,6 +308,6 @@ ok    notes are saved
 
 Tables, `db.all`, `db.one`, `db.insert`, `db.run`, forms, and going to another page.
 
-Everybody who can open the site sees and changes all notes. That is fine on your own PC. In [tutorial 9](9-logins.md), everybody gets their own notes.
+Everybody who can open the site sees and changes all notes. That is fine on your own PC. In the tutorial [Logins, and private notes](9-logins.md), everybody gets their own notes.
 
 **Next:** [A JSON api](6-json-api.md)

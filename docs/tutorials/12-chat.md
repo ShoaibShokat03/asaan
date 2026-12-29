@@ -1,4 +1,4 @@
-# 12. A chat
+# A chat
 
 You make a chat. When somebody writes, everybody sees it at once, without loading the page again.
 
@@ -90,7 +90,7 @@ page "/" () allow public {
 
 ## Step 3: who is speaking?
 
-Now everybody needs an account, and the chat shows who wrote. The accounts are the same as in [tutorial 9](9-logins.md), with a name. This is the complete program:
+Now everybody needs an account, and the chat shows who wrote. The accounts are the same as in the tutorial [Logins, and private notes](9-logins.md), with a name. This is the complete program:
 
 ```js website check file chat.an
 class User {

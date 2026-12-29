@@ -70,13 +70,14 @@ page "/guide" () allow public {
 
 class Step {
   section: string
-  number: string // of the file, as in "31-contact-page"
+  number: int // its place in the list, from 1. The number in the address is only a name
   title: string
   note: string
   address: string
 }
 server fn getSteps(): [Step] fails allow public {
-  return (try await tutorialList()).map((e) => Step(section: e.section, number: e.path.replacePattern("^.*/|-.*$", ""), title: plain(e.title), note: plain(e.note), address: addressOf(e.path) ?? "/"))
+  let all = try await tutorialList()
+  return all.map((e) => Step(section: e.section, number: (all.filter((o) => o.section == e.section).findIndex((o) => o.path == e.path) ?? 0) + 1, title: plain(e.title), note: plain(e.note), address: addressOf(e.path) ?? "/"))
 }
 
 // Only the browser of the visitor keeps this. The server never gets it.

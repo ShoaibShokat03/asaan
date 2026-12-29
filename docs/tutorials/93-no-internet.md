@@ -1,4 +1,4 @@
-# 93. No internet: save now, send later
+# No internet: save now, send later
 
 A phone loses its connection all the time: in a lift, in a village, on the train. A good app never says "try again later". It keeps what you wrote, and sends it when it can.
 

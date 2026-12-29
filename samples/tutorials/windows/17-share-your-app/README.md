@@ -1,4 +1,4 @@
-# 17. Give your app to other people
+# Give your app to other people
 
 Your [shopping list](https://asaan.devatstack.com/tutorials/16-windows-app) works on your computer. Now it gets its own icon and name, and a setup that other people can open. They do not need Asaan.
 

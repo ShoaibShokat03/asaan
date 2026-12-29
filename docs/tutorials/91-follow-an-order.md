@@ -1,4 +1,4 @@
-# 91. Order food, and follow it
+# Order food, and follow it
 
 "Where is my food?" A good app answers before you ask. You make an app with a basket, a page for the kitchen, and a screen that changes by itself.
 

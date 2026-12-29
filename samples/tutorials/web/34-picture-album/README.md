@@ -1,4 +1,4 @@
-# 34. An album: pictures from visitors
+# An album: pictures from visitors
 
 You make a website where people send photos. The program makes them smaller, shows them, and deletes them again. The same way works for the photo of a product or of a person.
 

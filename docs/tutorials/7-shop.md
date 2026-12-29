@@ -1,4 +1,4 @@
-# 7. A small shop with several files
+# A small shop with several files
 
 A bigger program is easier to understand when each part has its own file. You make a shop with products, an order form, and a list of orders.
 
@@ -275,7 +275,7 @@ ok    an order is checked
 
 Everybody can open `/orders` and see the names of your customers. So this shop is only for learning.
 
-After [tutorial 9](9-logins.md) you can protect it: add accounts, and write `allow role("admin")` in place of `allow public` at `/orders` and `/sent/{id}`. Real payments
-are in [tutorial 14](14-jobs-and-webhooks.md).
+After the tutorial [Logins, and private notes](9-logins.md) you can protect it: add accounts, and write `allow role("admin")` in place of `allow public` at `/orders` and `/sent/{id}`. Real payments
+are in the tutorial [Jobs and webhooks](14-jobs-and-webhooks.md).
 
 **Next:** [A finished program, and going online](8-online.md)

@@ -1,4 +1,4 @@
-# 50. A window with fields and buttons
+# A window with fields and buttons
 
 You make a small window to order a pizza. It shows how each part of a window works together with your values. When you understand this one page, you understand all Windows apps in Asaan.
 

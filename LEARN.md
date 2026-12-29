@@ -674,7 +674,7 @@ page "/" () allow user {
 - In such a page, `user` is the person who is signed in.
 - The password itself is never saved, only a hash of it.
 
-> **Try it:** join lessons 22 and 25, so that each person sees only their own notes. Tutorial 9 shows how.
+> **Try it:** join lessons 22 and 25, so that each person sees only their own notes. The tutorial "Logins, and private notes" shows how.
 
 ---
 

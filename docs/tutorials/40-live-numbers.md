@@ -1,4 +1,4 @@
-# 40. Numbers that move by themselves
+# Numbers that move by themselves
 
 A screen on the wall of a shop: how much did we sell today? Nobody should have to load the page again. You make a page that asks the server every three seconds, and draws a chart.
 

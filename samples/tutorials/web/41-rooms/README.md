@@ -1,4 +1,4 @@
-# 41. Rooms, and messages for only one person
+# Rooms, and messages for only one person
 
 A chat where everybody reads everything is too loud. You build rooms for subjects, and messages between two people that nobody else can read.
 

@@ -1,4 +1,4 @@
-# 45. Appointments
+# Appointments
 
 A doctor, a hairdresser, a repair shop: people choose a day and a free time. Two people must never get the same one. You learn to work with days and hours, and to be sure when two are equally fast.
 

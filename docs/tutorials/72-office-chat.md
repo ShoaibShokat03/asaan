@@ -1,4 +1,4 @@
-# 72. A chat for the office
+# A chat for the office
 
 Two windows on two computers cannot see each other. They need a place in the middle: a server. You write both, and then you can talk.
 

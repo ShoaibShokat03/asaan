@@ -1,4 +1,4 @@
-# 83. A workout timer
+# A workout timer
 
 30 seconds of jumping, 10 seconds of rest: the phone counts, and you only listen to your body. You learn to measure time in an app, and why simple counting goes wrong.
 

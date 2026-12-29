@@ -18,7 +18,7 @@ Try it with `asaan run counter.an`. With `asaan dev counter.an` the phone opens 
 
 The app starts with the screen `Main`. When `count` changes, the screen changes by itself, as in a [page](live-screens.md).
 
-To learn it step by step, start with [Your first phone screens](../tutorials/18-phone-screens.md). Twelve more tutorials follow, up to a complete business with a website, a server and an app.
+To learn it step by step, start with [Your first phone screens](../tutorials/18-phone-screens.md). Many more follow, up to a complete business with a website, a server and an app.
 
 ## The phone on your computer
 

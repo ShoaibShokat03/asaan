@@ -1,8 +1,8 @@
-# 79. All parts of a screen, group by group
+# All parts of a screen, group by group
 
 An app is made of ready parts. When you have seen them once, you know what to take. You make an app that shows them, and that you can keep on your phone to look things up.
 
-Do [Moving between screens](https://asaan.devatstack.com/tutorials/20-moving-between-screens) first.
+Do [A trip app with many screens](https://asaan.devatstack.com/tutorials/20-moving-between-screens) first.
 
 ## Step 1: the first screen
 

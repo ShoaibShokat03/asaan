@@ -1,4 +1,4 @@
-# 1. Your first program in 10 minutes
+# Your first program in 10 minutes
 
 You make a small program that knows your name, calculates a price and decides something.
 

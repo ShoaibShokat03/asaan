@@ -1,4 +1,4 @@
-# 55. An address book with a second window
+# An address book with a second window
 
 One window for the list, one to change a contact: most programs in an office work like that. You learn to give an object to another window, to check what people write, and to save a list for Excel.
 

@@ -1,4 +1,4 @@
-# 33. Search, filters and pages of a list
+# Search, filters and pages of a list
 
 A list of 20 things is easy to read. A list of 2000 is not. You make a book list with a search, filters, an order, and buttons for the next page.
 

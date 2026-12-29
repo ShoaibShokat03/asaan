@@ -1,4 +1,4 @@
-# 52. Change units: meters, miles, pounds
+# Change units: meters, miles, pounds
 
 How many pounds are 5 kilograms? You make a program that knows it for lengths and weights. You learn to write a part of a window once, and use it twice.
 

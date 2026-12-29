@@ -1,4 +1,4 @@
-# 39. Orders with their items
+# Orders with their items
 
 In a database, one thing is often in three tables: the customer, the order, and the items of the order. On the page, you want them together. You make the list that the staff of a shop looks at all day.
 

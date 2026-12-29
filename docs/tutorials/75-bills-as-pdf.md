@@ -1,4 +1,4 @@
-# 75. Bills as PDF
+# Bills as PDF
 
 A customer wants a paper. You write a bill in a window, save it as a PDF, and keep all bills, so that you can print each one again.
 
