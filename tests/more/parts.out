@@ -1,10 +1,10 @@
 1 22
 22 -1
 6 27
-true 97 [1.5, 2.5, -3.0] 2.5 -10 box Aé€ 0102feff true 200 -9223372036854775808 made in C
-470.0
+true 97 [1.5, 2.5, -3] 2.5 -10 box Aé€ 0102feff true 200 -9223372036854775808 made in C
+470
 4 -1
-false true [0.0, 0.0, 0.0] true
+false true [0, 0, 0] true
 true
 3 2
 8 number 7

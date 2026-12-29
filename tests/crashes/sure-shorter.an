@@ -1,4 +1,4 @@
-// expect: 2
+// expect: Position 1 is not in this list
 // The loop makes the list shorter, so the check must stay.
 var list = [1, 2, 3]
 for i in 0..list.length - 1 {
