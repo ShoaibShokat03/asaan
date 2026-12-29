@@ -67,7 +67,7 @@ export function cLibraries({ asaan, work, env, windows, compile, run, same, has,
   const r = spawnSync(asaan, ['c-header', 'parts.h'], { cwd: work, encoding: 'utf8', env }), text = (r.stdout + r.stderr).replaceAll('\r', '')
   for (const line of ['const PARTS_MOST = 64', 'const PARTS_MASK = 16', 'const RED = 0', 'const BLUE = 6', 'unsafe library "./lib/parts.dll" {', 'handle Doc closed by doc_close', 'struct Point {', '    at: [float32](3)', '    name: string(8)', '    id: bytes(4)', '    note: string?',
     'fn point_add(a: Point, b: Point): Point', 'fn point_size(in p: Point): int32', 'fn point_move(var p: Point, by: int32)', 'fn divide(a: int32, b: int32, out rest: int32): int32', 'fn sum_floats(numbers: [float32], count: int32): float32',
-    'fn each_number(count: int32, each: fn(number: int32, name: string?, user: int64): bool, user: int64): int32', 'fn sum_points(count: int32, of: fn(in p: Point?): int32): int32', '(out item: Item, number: int32): bool', 'fn doc_open(name: string): Doc?', 'fn doc_make(name: string, out doc: Doc?): int32',
+    'fn each_number(count: int32, each: fn(number: int32, name: string?, user: int64): bool, user: int64): int32', 'fn sum_points(count: int32, of: fn(in p: Point?): int32): int32', '(var item: Item, number: int32): bool', 'fn doc_open(name: string): Doc?', 'fn doc_make(name: string, out doc: Doc?): int32',
     '// raw_data: it gives an address back', '// log_line: it takes any number of inputs']) has(`c-header: ${line}`, text, line)
   if (!windows) return
   // What it writes must be right for the compiler too.

@@ -27,7 +27,7 @@ let many = upTo(5).map((n) => background(() => sumTo(n * 1000)))
 for one in many { print(await one) }
 let slow = background(() => {
   var n = 0
-  while true { n = (n + 1) % 1000 }
+  while n >= 0 { n = (n + 1) % 1000 }
   return n
 })
 print(slow.isDone)

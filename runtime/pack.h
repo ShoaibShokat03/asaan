@@ -358,7 +358,7 @@ static void an_unpack_value(an_unpack *u, const an_type *t, void *place) {
       size_t size = t->item->size;
       if (t->item->kind < AN_TEXT) {
         const char *data = an_unpack_raw(u, (size_t)len * size);
-        if (u->loans && len > AN_PACK_FEW) {
+        if (u->loans && len > AN_PACK_FEW && (size % 16 || !((uintptr_t)data % 16))) { // an_dec needs a place that 16 divides
           an_loan *l = an_get(sizeof *l);
           l->next = *u->loans, *u->loans = l;
           l->list = (an_list){.head = {.count = -1, .type = t}, .len = len, .cap = len, .data = (char *)(uintptr_t)data};

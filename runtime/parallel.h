@@ -317,11 +317,11 @@ static void an_parallel_end(void) {
 }
 
 
-// Packs the function and all items, once for all cores.
+// Packs the function and all items, once for all cores. The items start at a place that 16 divides, as an_dec needs.
 static void an_par_pack(an_parallel_call *call, const an_parallel_fn *f, an_head *how, const an_list *items, int line) {
   bool is_block = items && items->head.type->item->kind < AN_TEXT;
   size_t width = !items ? 0 : is_block ? items->head.type->item->size : 8, count = items ? (size_t)items->len : 0;
-  size_t start = sizeof(an_parallel_top) + an_pack_size(f->how, &how, line), size = start + ((count * width + 7) & ~(size_t)7);
+  size_t start = (sizeof(an_parallel_top) + an_pack_size(f->how, &how, line) + 15) & ~(size_t)15, size = start + ((count * width + 7) & ~(size_t)7);
   int64_t *places = is_block || !count ? NULL : an_get(count * 8);
   for (size_t i = 0; places && i < count; i++) places[i] = (int64_t)size, size += an_pack_size(items->head.type->item, items->data + i * sizeof(void *), line);
   an_region_start();

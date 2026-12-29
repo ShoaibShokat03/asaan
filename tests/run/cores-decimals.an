@@ -1,0 +1,13 @@
+// Decimals need their own place in the memory that all cores read
+fn sum(all: [decimal]): decimal {
+  var total: decimal = 0
+  for one in all { total += one }
+  return total
+}
+var prices: [decimal] = []
+for i in 1..100 { prices.add(0.25) }
+let a = "a"
+print(await parallel(prices, (p) => "{a}{p * 2}").length)
+print(await parallel([1, 2, 3], (n) => sum(prices) * n))
+let extra = "abcdefgh1"
+print(await parallel([1, 2], (n) => "{extra} {sum(prices) + n}"))
