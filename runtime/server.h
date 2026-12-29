@@ -716,6 +716,14 @@ static void an_server_status(int64_t code, int line) {
   an_web_now->answer_status = (int)code;
 }
 
+// Only for asaan/login: to the login page of Google and others. The address comes from Asaan or from the program, never from a visitor.
+static void an_server_go_outside(const an_str *address, int line) {
+  an_web_not_started(line);
+  if (!an_http_is_value(an_str_view(address)) || !an_http_set_header(an_web_now->response, an_view_of("Location"), an_str_view(address))) an_stop(line, "This address cannot be used");
+  an_http_set_header(an_web_now->response, an_view_of("Cache-Control"), an_view_of("no-store"));
+  an_web_now->answer_status = 302;
+}
+
 static void an_server_header(const an_str *name, const an_str *value, int line) {
   static const struct { const char *name, *help; } others[] = {
     {"set-cookie", "To set a cookie, use cookie.set"}, {"location", "To send the visitor to another page, use goTo"},

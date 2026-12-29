@@ -1,0 +1,116 @@
+// Login with Google, GitHub, Microsoft, Facebook and others: import { LoginWith } from "asaan/login"
+//
+//   fn google(): LoginWith { return LoginWith("google", id: env("GOOGLE_ID"), secret: env("GOOGLE_SECRET"), back: "/login/google/done") }
+//   api GET "/login/google" () fails allow public { try await google().start() }
+//   api GET "/login/google/done" (code: string = "", state: string = "") fails allow public { let person = try await google().finish(code, state) ... }
+//
+// The safety steps are inside: a secret word of this browser (state), PKCE, and an answer that comes straight from the service over https.
+
+// Who signed in there
+export class LoginPerson {
+  service: string
+  id: string      // never changes. Save it, and find the account by service and id
+  email: string   // "" when the service gives none
+  emailIsSure: bool // the service has checked that this address belongs to the person. Join it with an old account only when this is true
+  name: string
+  picture: string
+}
+
+export class LoginWith {
+  service: string // "google", "github", "microsoft", "facebook", or the https address of any service with OpenID Connect
+  id: string?
+  secret: string?
+  back: string    // the address of the api that calls finish, such as "/login/google/done"
+
+  // Sends the visitor to the service
+  async fn start() fails {
+    let places = try await this.places()
+    let word = random.text(43)
+    let proof = random.text(64)
+    let until = time.now().addMinutes(10).toMilliseconds()
+    cookie.set(this.cookieName(), "{word}.{proof}.{until}.{hash.sha256(this.service)}")
+    let sign = if places.login.contains("?") { "&" } else { "?" }
+    let mark = hash.sha256Bytes(proof.toBytes()).toBase64().replace("+", "-").replace("/", "_").replace("=", "")
+    visitor.goOutside("{places.login}{sign}response_type=code&client_id={url.encode(try this.needed(this.id, "id"))}&redirect_uri={url.encode(this.address())}&scope={url.encode(places.scope)}&state={word}&code_challenge={mark}&code_challenge_method=S256")
+  }
+
+  // Asks the service who it was. It fails when this browser did not start here.
+  async fn finish(code: string, state: string): LoginPerson fails {
+    let kept = (cookie.get(this.cookieName()) ?? "").split(".")
+    cookie.remove(this.cookieName()) // it works one time
+    if kept.length != 4 || state == "" || !hash.same(kept[0], state) || kept[3] != hash.sha256(this.service) || (kept[2].toInt() ?? 0) < time.now().toMilliseconds() {
+      fail PublicError("This login is too old or was not started here. Please try again")
+    }
+    if code == "" { fail PublicError("The login was stopped") }
+    let places = try await this.places()
+    let form = "grant_type=authorization_code&code={url.encode(code)}&redirect_uri={url.encode(this.address())}&client_id={url.encode(try this.needed(this.id, "id"))}&client_secret={url.encode(try this.needed(this.secret, "secret"))}&code_verifier={kept[1]}"
+    let reply = try await http.post(places.token, form, headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" })
+    let ticket = (try json.read(reply.text))["access_token"].text ?? ""
+    if reply.status != 200 || ticket == "" { fail "{this.service} did not accept the login (status {reply.status}). Check the id, the secret and the address {this.address()}" }
+    let who = try await this.ask(places.person, ticket)
+    let id = who["sub"].text ?? who["id"].text ?? (if isThere(who["id"].int) { "{who["id"].int ?? 0}" } else { "" })
+    if id == "" { fail "{this.service} did not say who signed in" }
+    var email = who["email"].text ?? ""
+    var sure = false
+    if this.service == "github" {
+      email = ""
+      for one in (try await this.ask("https://api.github.com/user/emails", ticket)).list {
+        if (one["primary"].bool ?? false) && (one["verified"].bool ?? false) {
+          email = one["email"].text ?? ""
+          sure = email != ""
+        }
+      }
+    } else if this.service != "microsoft" && this.service != "facebook" {
+      // Microsoft and Facebook do not promise that an address belongs to the person
+      sure = email != "" && ((who["email_verified"].bool ?? false) || who["email_verified"].text == "true")
+    }
+    return LoginPerson(service: this.service, id: id, email: email.lower(), emailIsSure: sure, name: who["name"].text ?? who["login"].text ?? "", picture: who["picture"].text ?? who["avatar_url"].text ?? "")
+  }
+
+  private async fn ask(address: string, ticket: string): Json fails {
+    let reply = try await http.get(address, headers: { "Authorization": "Bearer {ticket}", "Accept": "application/json", "User-Agent": "asaan" })
+    if reply.status != 200 { fail "{this.service} did not say who signed in (status {reply.status})" }
+    return try json.read(reply.text)
+  }
+
+  private fn needed(value: string?, what: string): string fails {
+    if value == null || value == "" { fail "The login with {this.service} needs its `{what}`. Write it in the file .env" }
+    return value
+  }
+
+  private fn cookieName(): string { return "login-{hash.sha256(this.service).slice(0, 8)}" }
+
+  // The full address of `back`. The service must know exactly this one.
+  private fn address(): string {
+    if this.back.startsWith("https://") || this.back.startsWith("http://") { return this.back }
+    let site = env("SITE_URL") ?? request.url().split("/").slice(0, 3).join("/")
+    let start = if site.endsWith("/") { site.slice(0, site.length - 1) } else { site }
+    return "{start}{this.back}"
+  }
+
+  private async fn places(): Places fails {
+    if this.service == "google" { return Places("https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://openidconnect.googleapis.com/v1/userinfo", "openid email profile") }
+    if this.service == "github" { return Places("https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", "https://api.github.com/user", "read:user user:email") }
+    if this.service == "microsoft" { return Places("https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "https://login.microsoftonline.com/common/oauth2/v2.0/token", "https://graph.microsoft.com/oidc/userinfo", "openid email profile") }
+    if this.service == "facebook" { return Places("https://www.facebook.com/v21.0/dialog/oauth", "https://graph.facebook.com/v21.0/oauth/access_token", "https://graph.facebook.com/me?fields=id,name,email", "email public_profile") }
+    if !this.service.startsWith("https://") && !this.service.startsWith("http://localhost:") { fail "`{this.service}` is not a service that Asaan knows. It knows google, github, microsoft and facebook. For any other with OpenID Connect, write its https address" }
+    let start = if this.service.endsWith("/") { this.service.slice(0, this.service.length - 1) } else { this.service }
+    let reply = try await http.get("{start}/.well-known/openid-configuration")
+    if reply.status != 200 { fail "{this.service} has no page for OpenID Connect (status {reply.status})" }
+    let all = try json.read(reply.text)
+    let found = Places(all["authorization_endpoint"].text ?? "", all["token_endpoint"].text ?? "", all["userinfo_endpoint"].text ?? "", "openid email profile")
+    for place in [found.login, found.token, found.person] {
+      if !place.startsWith("https://") && !(place.startsWith("http://localhost:") && this.service.startsWith("http://localhost:")) { fail "{this.service} gave an address that is not safe" }
+    }
+    return found
+  }
+}
+
+fn isThere(n: int?): bool { return n != null }
+
+class Places {
+  login: string
+  token: string
+  person: string
+  scope: string
+}

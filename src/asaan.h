@@ -490,6 +490,7 @@ struct Fn {
   bool gives_json; // an api with the result `json`. Its `result` is then the finished text
   bool shows_mistakes; // a page that uses `mistake` or `sent`
   bool is_page, is_api, is_view;
+  bool finishes_login; // calls finish of asaan/login, so this GET address may sign someone in
   bool is_window;  // window Main() { }. `is_view` is then true too
   bool is_screen;  // screen Main() { }, for a phone. `is_window` is then true too
   unsigned char side; // SIDE_APP, SIDE_SERVER or both: who uses it. Only when a program has both, see sides.h

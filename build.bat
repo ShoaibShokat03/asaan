@@ -39,6 +39,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   net_an runtime\net.an ^
   storage_an runtime\storage.an ^
   redis_an runtime\redis.an ^
+  login_an runtime\login.an ^
   debug_text runtime\debug.h ^
   keyboard_text runtime\keyboard.h ^
   memory_text runtime\memory.h ^

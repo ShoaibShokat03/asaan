@@ -1,0 +1,11 @@
+// expect: Error: `auth.signIn` can only be used in an `api` that is not GET, or in a `server fn`
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+api GET "/x" () fails allow public {
+  let u = try await db.one<User>(1)
+  if u != null { try await auth.signIn(u, goTo: "/") }
+}

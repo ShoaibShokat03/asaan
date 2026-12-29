@@ -263,7 +263,7 @@ static Type *check_auth(Node *n) {
   bool quick = call == AUTH_NEW_CODE || call == AUTH_CODE_IMAGE; // no waiting, and no errors
   if (!quick) takes_time(n, text_format("auth.%s", n->name));
   const Fn *fn = outer_fn();
-  if ((call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT) && !(fn && (fn->is_server || (fn->is_api && strncmp(fn->name, "GET ", 4)))))
+  if ((call == AUTH_SIGN_IN || call == AUTH_SIGN_OUT) && !(fn && (fn->is_server || (fn->is_api && (strncmp(fn->name, "GET ", 4) || (fn->finishes_login && call == AUTH_SIGN_IN))))))
     error_at(n->loc, "Send a form with method=\"post\" to it. Other websites can make a browser open a page or a GET address.", "`auth.%s` can only be used in an `api` that is not GET, or in a `server fn`", n->name);
   if (call == AUTH_USER && !(fn && (fn->is_api || fn->is_page || fn->is_server))) error_at(n->loc, NULL, "`auth.user` can only be used inside an `api`, a `page` or a `server fn`");
 

@@ -1631,6 +1631,7 @@ static void check_args_only(Node *n) {
 
 static bool is_in(bool page_only) {
   const Fn *fn = current;
+  if (!page_only && fn && fn->class && is_own_file(file_of(fn->loc.pos)) && !strcmp(fn->class->name, "LoginWith")) return true; // only an `api` can call it, see check_member
   if (page_only) return fn && (fn->is_page || fn->is_view);
   while (fn && fn->outer) fn = fn->outer;
   return fn && (fn->is_page || fn->is_api || fn->is_view);
@@ -3118,6 +3119,11 @@ static Type *check_class_member(Node *n, Class *c) {
   Field *f = find_field(c, n->name);
   Fn *fn = find_method(c, n->name);
   uses_reply_bytes |= f == &reply_bytes;
+  // Another website cannot make a browser do this: the secret word of `start` must be there. See login.an
+  if (fn && !f && !is_own_file(here) && !strcmp(c->name, "LoginWith") && is_own_file(file_of(fn->loc.pos))) {
+    if (!current || current != outer_fn() || !current->is_api || current->is_socket) error_at(n->loc2, "Write it in an api: api GET \"/login/google\" () fails allow public { try await google().start() }", "`%s` of a login can only be used directly in an `api`", fn->name);
+    else if (!strcmp(fn->name, "finish")) current->finishes_login = true;
+  }
   if (f) {
     if (f->is_private && f->class != current_class && f != &upload_bytes) error_at(n->loc2, NULL, "`%s` is private, so it can only be used inside `%s`", f->name, f->class->name);
     if (f->is_secret && secret_ok != n && !is_own_file(here)) error_at(n->loc2, "A secret can go to `auth.check` and to the database. It is never shown, sent or compared.", "`%s` is secret, so it cannot be used here", f->name);

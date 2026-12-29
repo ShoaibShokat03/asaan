@@ -25,6 +25,7 @@ static const ServerCall server_calls[] = {
   {"cookie", "get", "cookie_get", {"s:name"}, 1, 'o', false, false, "cookie.get(\"color\")"},
   {"cookie", "set", "cookie_set", {"s:name", "s:value", "i:days"}, 2, 0, false, false, "cookie.set(\"color\", \"blue\", days: 30)"},
   {"cookie", "remove", "cookie_remove", {"s:name"}, 1, 0, false, false, "cookie.remove(\"color\")"},
+  {"visitor", "goOutside", "go_outside", {"s:address"}, 1, 0, false, false, "visitor.goOutside(address)"},
   {"visitor", "address", "visitor_address", {NULL}, 0, 's', false, false, "visitor.address()"},
   {"visitor", "header", "visitor_header", {"s:name"}, 1, 'o', false, false, "visitor.header(\"User-Agent\")"},
   {"visitor", "isAiAgent", "visitor_is_ai", {NULL}, 0, 'b', false, false, "visitor.isAiAgent()"},
@@ -129,6 +130,11 @@ static Type *check_server(Node *n, const char *group) {
   if (!right) {
     check_args_only(n);
     error_at(n->loc, text_format("Use it like: %s", call->usage), "`%s%s%s` is not used correctly", group ? group : "", group ? "." : "", n->name);
+    return result;
+  }
+  if (!strcmp(call->code, "go_outside") && !is_own_file(here)) {
+    check_args_only(n);
+    error_at(n->loc2, NULL, "`visitor` has nothing called `goOutside`");
     return result;
   }
   bool timed = current && (current->seconds || current->queue) && !strcmp(call->code, "send_message");
