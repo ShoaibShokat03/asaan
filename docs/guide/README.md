@@ -78,6 +78,7 @@ The first steps:
 3. [One layout for all pages](layout.md), and search engines
 4. [Forms](forms.md)
 5. [Database](database.md), and [more than one](databases.md)
+   - [Undo a delete](trash.md): `trash`
    - [The database page](database-page.md): see and change the rows in your browser
 6. [Api](api.md), and [what each return type sends](api.md#what-each-return-type-sends)
 7. [Logins](logins.md)

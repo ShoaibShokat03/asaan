@@ -1,0 +1,6 @@
+// expect: `db.restore` takes the id of one row
+class Note {
+  id: int
+}
+table notes of Note { id: auto, trash: "1 day" }
+try await db.restore<Note>((note) => true)

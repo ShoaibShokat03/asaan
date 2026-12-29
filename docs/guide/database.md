@@ -263,6 +263,7 @@ try await show()
 - Everything in one answer is from the same moment, also when somebody else saves in between.
 - When a table has an [owner](logins.md), its rows are also checked inside another class.
 - `delete together` after `references`: with an order, its items go too. Your program does this, so `db.run(sql"delete ...")` does not.
+- To bring a deleted row back, the table needs a [trash](trash.md).
 
 ## Search, filters and long lists
 

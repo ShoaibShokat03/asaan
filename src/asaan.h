@@ -357,7 +357,7 @@ typedef enum {
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
-typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
+typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_TRASH, DB_RESTORE, DB_DELETE_FOREVER, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
 // The op of an N_TEXT in the SQL of a condition in normal code. WHERE_AGAIN: a is a value that was sent before.
 enum { WHERE_TEXT, WHERE_COLUMN, WHERE_FIND, WHERE_LENGTH, WHERE_LOWER, WHERE_UPPER, WHERE_DECIMAL, WHERE_SAME, WHERE_AGAIN };
 
@@ -667,6 +667,8 @@ struct Table {
   int id, auto_field;
   bool is_exported;
   Loc on_phone; // `on phone`. len 0: it is on the server
+  int trash;    // trash: "30 days", in seconds. 0: deleted rows are gone
+  Loc trash_loc;
 };
 
 // ---------- Screens (style.c) ----------
@@ -867,7 +869,7 @@ typedef struct {
   int shared_count, shared_cap;
   struct { const char *name; Default *value; Loc loc; } app[32]; // app.port(3000) and others, with the name of the setting
   int app_count;
-  bool uses_db, uses_env;
+  bool uses_db, uses_env, uses_trash;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
   int hook_count;

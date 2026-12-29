@@ -136,6 +136,7 @@ api POST "/add" (title: string) fails allow public {
 - Test a page: `let page = try await visit("/save", send: { "name": "Tea" }, user: sara)`, then `page.status`, `page.text`, `page.html`, `page.path`. Also `json:`, `token:`, `method:`.
 - `asaan routes site.an`: all addresses and who may use them. `asaan logs site.an`: errors and slow pages.
 - After 0.9.2: `asaan pause site.an "Back at 9"` shows visitors one page with status 503, and jobs wait. `asaan resume site.an` opens it again. Own page: `page 503 (message: string) allow public { }`.
+- Trash (after 0.9.2): a line `trash: "30 days"` in a table. Then `db.delete<Product>(id)` can be undone: `try await db.restore<Product>(id)` (1, or 0 when it is not there), `try await db.trash<Product>()` is a list, `try await db.deleteForever<Product>(id)` for a user who wants their data gone.
 - Markdown (after 0.9.2): `let post = try await markdown.read("posts/{name}.md")` gives 404 for a wrong name. `post.title`, `post.date` (time or null), `post.values["author"]`, `post.name`, `raw(post.html)`. `try await markdown.all("posts")`: newest first. Text of a visitor, always safe: `raw(markdown.toHtml(comment))`. In a `static page` it needs `every "10 minutes"`.
 - Optional names: `page.head { page.title("A") page.meta.author("B") }` (one a line) and `page.body { }`.
 - Tags as functions: `div({class: "a"}, p("Hi"), ul(names.map((n) => li(n))))` gives `html`, and is shown on its own line of a page.

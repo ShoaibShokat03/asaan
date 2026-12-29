@@ -707,11 +707,17 @@ static void an_desk_delete(const an_desk_base *d, const an_db_table *t, const an
   if (!an_desk_may_change(d, t, b) || !an_desk_which(t, f, &id, b)) return;
   if (!an_desk_begin(d->base, &e)) return an_desk_problem(b, d->base, &e);
   if (!an_desk_same(d, t, f, id, b, &e)) return;
-  an_data_sql s = {.base = d->base};
-  an_data_put(&s, "delete from ");
-  an_data_put_name(&s, t->name);
-  an_data_put_where(&s, t, &(an_data_which){.by_id = true, .id = id});
-  bool ok = an_data_go(&s, NULL, 0, NULL, &e);
+  const an_data_which which = {.by_id = true, .id = id};
+  int64_t gone;
+  bool ok;
+  if (t->trash) ok = an_data_remove(d->base, t, &which, false, &gone, &e);
+  else {
+    an_data_sql s = {.base = d->base};
+    an_data_put(&s, "delete from ");
+    an_data_put_name(&s, t->name);
+    an_data_put_where(&s, t, &which);
+    ok = an_data_go(&s, NULL, 0, NULL, &e);
+  }
   if (ok) ok = an_desk_end(d->base, true, &e); else an_desk_end(d->base, false, NULL);
   if (ok) return an_db_puts(b, "{}");
   an_desk_explain_delete(d, t, id, &e);

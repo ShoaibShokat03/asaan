@@ -1932,6 +1932,13 @@ static Table *parse_table(void) {
     }
     TableField f = {.name = t->text, .loc = t->loc};
     expect_token(':', "`:`", "Write it like: id: auto");
+    if (is_word(t, "trash") && is(T_STRING)) {
+      if (table->trash) fatal_at(t->loc, NULL, "`trash` is written twice");
+      table->trash_loc = t->loc;
+      table->trash = parse_seconds("Write it like: trash: \"30 days\"");
+      if (!take(',') && !is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each line of the table on its own line.", "Unexpected %s", describe(peek()));
+      continue;
+    }
     do {
       Token *option = peek();
       if (take_word("auto")) f.is_auto = true;
@@ -1959,9 +1966,9 @@ static Table *parse_table(void) {
       } else {
         fatal_at(option->loc, help, "Expected what is special about `%s`, but found %s", f.name, describe(option));
       }
-    } while (take(','));
+    } while (take(',') && !(peek()->kind == T_NAME && peek_after()->kind == ':')); // { id: auto, trash: "30 days" }
     LIST_ADD(table->fields, table->field_count, cap, f);
-    if (!is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Put each field on its own line.", "Unexpected %s", describe(peek()));
+    if (!is(T_NEWLINE) && !is('}') && !(peek()->kind == T_NAME && peek_after()->kind == ':')) fatal_at(peek()->loc, "Put each field on its own line.", "Unexpected %s", describe(peek()));
   }
   next();
   program->uses_db = uses_web = true;
@@ -2893,6 +2900,7 @@ Program *parse(void) {
   for (file = 0; file < file_count; file++) parse_file();
   join_events();
   choose_side();
+  for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0;
   for (int i = 0; i < p->shared_count; i++)
     for (int k = 0; k < i; k++)
       if (!strcmp(p->shared[i]->name, p->shared[k]->name)) fatal_at(p->shared[i]->loc, "Give it another name. All files of the program share these.", "There are two `state` called `%s`", p->shared[i]->name);

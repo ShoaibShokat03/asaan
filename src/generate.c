@@ -2321,6 +2321,9 @@ static int tables_in(int base, bool is_test) {
 bool is_db_page, db_page_edits; // set by main.c
 const char *db_copy_from;       // asaan db site.an --copy-from old.db
 
+// The tables of `db`, with those of Asaan itself.
+static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0) + program->uses_trash; }
+
 static void start_program(bool is_test) {
   if (file_count > 1) {
     EMIT("\nstatic const char *const files[] = {");
@@ -2383,6 +2386,7 @@ static void start_program(bool is_test) {
       connect_values(program->databases[i].connect);
     }
   }
+  if (program->uses_trash) EMIT("an_trash_used = true;\n");
   if (is_db_page && !db_copy_from) {
     EMIT("an_desk_main();\nan_desk_run(");
     c_string(out, source.path);
@@ -2390,9 +2394,9 @@ static void start_program(bool is_test) {
     return;
   }
   if (program->is_phone && program->uses_db) EMIT("an_data_code_url = an_from_c(\"sqlite:phone.db\");\n"); // not the file of the server, and no settings
-  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", tables_in(0, false) || program->job_count || program->hook_count ? "tables" : "NULL", tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
+  if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", own_tables() ? "tables" : "NULL", own_tables(), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (db_copy_from) {
-    int count = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
+    int count = own_tables();
     EMIT("an_copy_run(");
     c_string(out, db_copy_from);
     EMIT(", %s, %d);\n", count ? "tables" : "NULL", count);
@@ -2406,7 +2410,7 @@ static void start_program(bool is_test) {
 
 // The databases and their tables, for `asaan db`.
 static void desk_list(void) {
-  int own = tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0);
+  int own = own_tables();
   EMIT("static const an_desk_base desk[] = {{&an_db_main, \"db\", %s, %d}, ", own ? "tables" : "NULL", own);
   for (int i = 0; i < program->database_count; i++) EMIT("{&an_base%d, \"%s\", tables%d, %d}, ", i + 1, program->databases[i].name, i + 1, tables_in(i + 1, false));
   EMIT("};\n");
@@ -2799,7 +2803,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     }
     start_program(false);
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
-    if (p->timed_count) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count);
+    if (p->timed_count || (p->uses_trash && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + (p->uses_trash && p->route_count));
     if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
     if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
@@ -2839,11 +2843,12 @@ void generate(Program *p, Mode mode, Buf *result) {
   for (int i = 0; i < p->table_count; i++) EMIT("static const an_db_table table%d;\n", i);
   for (int i = 0; i < p->table_count; i++) describe_table(p->tables[i]);
   for (int i = 0; i < p->class_count; i++) describe_view(p->classes[i]);
-  if (tables_in(0, false) || p->job_count || p->hook_count) {
+  if (own_tables()) {
     EMIT("static const an_db_table *const tables[] = {");
     for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->base) EMIT("&table%d, ", i);
     if (p->job_count) EMIT("&an_queue_table, ");
-    if (p->hook_count) EMIT("&an_webhook_table");
+    if (p->hook_count) EMIT("&an_webhook_table, ");
+    if (p->uses_trash) EMIT("&an_trash_table, ");
     EMIT("};\n");
   }
   for (int i = 0; i < p->database_count; i++) {

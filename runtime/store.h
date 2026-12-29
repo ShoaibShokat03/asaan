@@ -979,31 +979,15 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
 
 static int64_t an_data_delete(an_database *b, const an_db_table *t, const an_data_which *w, int line) {
   an_db_error e = {0};
-  an_data_sql s = {.base = b};
   int64_t changed = 0;
-  if (t->child_count) { // first the rows that point here. All of it, or nothing
-    const char *id = "id";
-    for (int i = 0; i < t->count; i++) if (t->fields[i].automatic) id = t->fields[i].name;
-    an_db_rows rows;
+  if (t->child_count || t->trash) { // first the rows that point here. All of it, or nothing
     an_data_begin(b, line);
     if (an_failure) return 0;
-    an_data_put(&s, "select ");
-    an_data_put_name(&s, id);
-    an_data_put(&s, " from ");
-    an_data_put_name(&s, t->name);
-    an_data_put_where(&s, t, w);
-    bool ok = an_data_go(&s, &rows, AN_DB_MAX_ROWS, NULL, &e);
-    if (ok) {
-      int64_t *ids = an_db_zeroed(rows.count, sizeof *ids);
-      for (int64_t i = 0; ok && i < rows.count; i++) ok = an_db_read_int(&rows, i, 0, &ids[i], &e);
-      if (ok) ok = an_data_delete_ids(b, t, id, ids, rows.count, 0, &changed, &e);
-      free(ids);
-      an_db_rows_free(&rows);
-    }
-    if (ok) return an_data_commit(b, line), changed;
+    if (an_data_remove(b, t, w, false, &changed, &e)) return an_data_commit(b, line), changed;
     an_data_undo(b);
     return an_data_fail(b, &e, line), 0;
   }
+  an_data_sql s = {.base = b};
   an_data_put(&s, "delete from ");
   an_data_put_name(&s, t->name);
   an_data_put_where(&s, t, w);
@@ -1923,6 +1907,7 @@ static void an_data_start(const an_db_table *const *tables, int count, const an_
   an_data_seats[0].depth = 0;
   an_data_seats[0].task = NULL;
   if (!ok) an_data_stop(&e);
+  if (an_trash_used) an_past_clean();
 }
 
 // In tests, every other database is empty and in memory too, with the tables that the program uses there.

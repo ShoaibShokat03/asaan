@@ -53,7 +53,7 @@ static void look_fixed_here(const Node *n) {
       else if (n->op != AUTH_HASH && n->op != AUTH_CODE_IMAGE) not_fixed(n, "the login of the visitor", false);
       break;
     case N_DB:
-      if (n->op == DB_RUN || n->op == DB_INSERT || n->op == DB_UPDATE || n->op == DB_DELETE || n->op == DB_SAVE || n->op == DB_ADD || n->op == DB_INSERT_ALL || n->op == DB_BACKUP || n->op == DB_TRANSACTION)
+      if (n->op == DB_RUN || n->op == DB_INSERT || n->op == DB_UPDATE || n->op == DB_DELETE || n->op == DB_SAVE || n->op == DB_ADD || n->op == DB_INSERT_ALL || n->op == DB_RESTORE || n->op == DB_DELETE_FOREVER || n->op == DB_BACKUP || n->op == DB_TRANSACTION)
         not_fixed(n, "a change of the database, because the page is not made for each visit", false);
       break;
     case N_FILE:

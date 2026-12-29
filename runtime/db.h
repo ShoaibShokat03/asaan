@@ -474,6 +474,8 @@ struct an_db_table {
   const an_db_index *indexes;      // over more than one field
   int removed_count;
   const char *const *removed;      // old columns that may be deleted
+  int64_t trash;                   // deleted rows stay so many milliseconds in the trash. 0: they do not
+  int owner;                       // the field with the owner of a row, from 1. 0: there is none
 };
 
 // Data of other tables, see store_nested.h

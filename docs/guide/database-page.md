@@ -25,7 +25,7 @@ your [class](database.md#when-you-change-a-class).
 Click a row to open it, or use **Add row**. Each field fits its type: a switch for `bool`, a list for an enum, a date for `time`.
 The rules of your class are checked, and a mistake is shown next to its field.
 
-- **Delete** shows the row and asks first. A row that others still point to is not deleted, and you see which table points to it.
+- **Delete** shows the row and asks first. A row that others still point to is not deleted, and you see which table points to it. In a table with a [trash](trash.md), the row goes there.
 - If somebody else changed the row meanwhile, nothing is saved. You see a message, and can look at the new values.
 - `time` is shown in the time of your computer.
 

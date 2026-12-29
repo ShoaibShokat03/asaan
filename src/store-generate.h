@@ -274,7 +274,7 @@ static Value call_db(Node *n) {
   }
   bool complete = n->op == DB_RUN || (n->op == DB_ONE && !id && !n->args[0].value->var); // a whole command, not a condition
   if (adds && n->op != DB_INSERT) which = put_which(n, "NULL", NULL, "", &own);
-  else if (!adds && (!complete || (n->op == DB_ONE && n->declared->class->related_count))) which = put_which(n, complete ? "NULL" : query, id, n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->op != DB_RUN ? put_extras(n, &more, line) : "", &own);
+  else if (!adds && (!complete || (n->op == DB_ONE && n->declared->class->related_count))) which = put_which(n, complete ? "NULL" : query, id, n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->op != DB_RUN && n->op < DB_TRASH ? put_extras(n, &more, line) : "", &own);
   switch (n->op) {
     case DB_RUN: EMIT("an_data_run(%s, %s, %d);\n", base, query, line); break;
     case DB_ONE: EMIT("an_head *%s = an_data_one(%s, %s, %s, %s, %s, NULL, %d);\n", name, base, type_ref(n->declared), table, complete ? query : "NULL", which ? which : "NULL", line); break;
@@ -311,6 +311,9 @@ static Value call_db(Node *n) {
       EMIT("int64_t %s = an_data_change_rows(%s, %s, %s, %s, %s, %d);\n", name, base, table, which, n->op == DB_ADD ? "true" : "false", fields, line);
       break;
     }
+    case DB_TRASH: EMIT("an_list *%s = an_data_trash(%s, %s, %s, %s, %d);\n", name, base, type_ref(n->type), table, which, line); break;
+    case DB_RESTORE: EMIT("int64_t %s = an_data_restore(%s, %s, %s, %d);\n", name, base, table, which, line); break;
+    case DB_DELETE_FOREVER: EMIT("int64_t %s = an_data_delete_forever(%s, %s, %s, %d);\n", name, base, table, which, line); break;
     case DB_DELETE: EMIT("int64_t %s = an_data_delete(%s, %s, %s, %d);\n", name, base, table, which, line); break;
     default: EMIT("%s %s = 0;\nan_data_total(%s, %s, %d, %s, &%s, %d);\n", c_type(n->type), name, base, table, at ? n->args[0].input : -1, which, name, line);
   }
@@ -381,6 +384,8 @@ static void describe_table(const Table *t) {
     for (int i = 0; i < t->removed_count; i++) EMIT("%s\"%s\"", i ? ", " : "", t->removed[i]);
     EMIT("}");
   }
+  if (t->trash) EMIT(", .trash = %lldLL", t->trash * 1000LL);
+  for (int i = 0; i < t->field_count; i++) if (t->fields[i].is_owner) EMIT(", .owner = %d", i + 1);
   EMIT("};\n");
 }
 
