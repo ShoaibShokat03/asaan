@@ -174,11 +174,12 @@ static void check_command(const Node *n, Node *sql, const Table *condition) {
     }
   }
   if (!n->flag) check_owner(n, sql, condition);
-  if (!(current && current->is_change)) check_sql_names(program, sql, condition, database_number(n->c)); // a change is about old tables
+  if (!(current && current->is_change)) check_sql_names(program, sql, condition, base_of_command(n, sql)); // a change is about old tables
 }
 
 static bool needs_table(Node *n, const Class *c) {
   int base = database_number(n->c);
+  if (n->table && n->table->base == COMPANY_BASE && !n->c) return true; // see find_company_database
   if (n->table && n->table->base && base >= 0 && base != n->table->base) {
     const char *right = database_name(n->table->base);
     error_at(n->loc, text_format("Write: %s.%s<%s>(...)", right, n->name, c->name), "The table `%s` is in `%s`, not in `%s`", n->table->name, right, database_name(base));
@@ -624,6 +625,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
     }
   }
   if (call == DB_INSERT || call == DB_UPDATE || call == DB_DELETE || (call >= DB_SAVE && call <= DB_INSERT_ALL)) warn_not_together(n);
+  find_company_database(n);
   if (call != DB_STATUS && call != DB_KIND) can_fail(n, text_format("`%s`", name));
   return result;
 }

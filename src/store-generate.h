@@ -66,6 +66,14 @@ static const char *put_fields(Node *n, int first, bool defaults, DbValues *all) 
 
 // The C code for the database before the point.
 static const char *put_base(const Node *n) {
+  if (n->company) {
+    const char *name = new_name();
+    Value id = value(n->company);
+    EMIT("an_database *%s = an_company_base(%s, %d);\n", name, id.c, place_of(n->loc.pos));
+    done_with(id, n->company->type);
+    check_failure();
+    return name;
+  }
   if (!n->c) return "(&an_db_main)";
   const char *name = new_name();
   Value v = value(n->c);
@@ -94,11 +102,12 @@ static Value db_transaction(Node *n) {
   }
   release_down_to(start);
   held_count = start;
+  if (program->company_bases && !n->c) EMIT("an_company_commit(%d);\n", line), check_failure();
   catcher = outer;
   transaction = outer_transaction;
   EMIT("}\nan_data_commit(%s, %d);\n", base, line);
   if (gives && is_counted(n->type)) EMIT("if (an_failure != NULL) "), release((Held){name, is_text(n->type)});
-  EMIT("goto done%d;\ncatch%d:;\nan_data_undo(%s);\ndone%d:;\n", here.id, here.id, base, here.id);
+  EMIT("goto done%d;\ncatch%d:;\n%san_data_undo(%s);\ndone%d:;\n", here.id, here.id, program->company_bases && !n->c ? "an_company_undo();\n" : "", base, here.id);
   check_failure();
   return gives ? hold(name, n->type) : (Value){"", PLAIN};
 }

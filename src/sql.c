@@ -96,7 +96,7 @@ static Loc loc_of(const Node *sql, const char *name) {
 static int in_base; // the number of the database that the command is for, or -1. The tables of another database are only known when the program says so
 
 static const Table *find_table(const Program *p, const char *name) {
-  for (int i = 0; i < p->table_count; i++) if (same(p->tables[i]->name, name) && (!in_base || p->tables[i]->base == in_base)) return p->tables[i];
+  for (int i = 0; i < p->table_count; i++) if (same(p->tables[i]->name, name) && (!in_base || in_base == COMPANY_BASE || p->tables[i]->base == in_base)) return p->tables[i];
   return NULL;
 }
 
@@ -147,7 +147,9 @@ static int read_source(const Program *p, const Node *sql, int i) {
     bool plain = list[i].kind == S_WORD && !is(i + 1, ".") && !(is(i + 1, "(") && !is(i - 1, "into"));
     s.table = is(i + 1, ".") || (is(i + 1, "(") && !is(i - 1, "into")) ? NULL : find_table(p, name);
     if (s.table && s.table->base != in_base) {
-      error_at(loc_of(sql, name), text_format("Write %s before the point, in place of `db`.", p->databases[s.table->base - 1].name), "The table `%s` is not in `db`", name);
+      if (in_base == COMPANY_BASE) error_at(loc_of(sql, name), "With app.companyDatabases(), ask for them in two steps.", "The table `%s` is in `db`, but this command is for the database of one company", name);
+      else if (s.table->base == COMPANY_BASE) error_at(loc_of(sql, name), "With app.companyDatabases(), ask for them in two steps.", "The table `%s` is in the database of each company", name);
+      else error_at(loc_of(sql, name), text_format("Write %s before the point, in place of `db`.", p->databases[s.table->base - 1].name), "The table `%s` is not in `db`", name);
       return -1;
     }
     if (plain && !in_base && !s.table && !is_other(name) && !is_word(name) && strncmp(name, "sqlite_", 7) && strncmp(name, "pg_", 3) && strncmp(name, "asaan_", 6)) {

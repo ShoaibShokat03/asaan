@@ -107,6 +107,12 @@ static void check_tables(void) {
     Table *t = program->tables[i];
     if (t->class && !strcmp(t->class->name, "Company") && t->auto_field >= 0) t->fields[t->auto_field].is_owner = t->fields[t->auto_field].is_company = true;
   }
+  if (program->company_bases && !company_field()) error_at(program->company_bases_loc, "Add: class Company with a table, and `companyId: company` to the tables that belong to companies.", "`app.companyDatabases` needs tables with `company`");
+  for (int i = 0; program->company_bases && i < program->table_count; i++) { // the accounts and the companies stay in `db`
+    Table *t = program->tables[i];
+    if (!t->class || !strcmp(t->class->name, "User") || !strcmp(t->class->name, "Company")) continue;
+    for (int k = 0; k < t->field_count; k++) if (t->fields[k].is_company && !t->base) t->base = COMPANY_BASE, t->fields[k].references = NULL;
+  }
   for (int i = 0; i < program->table_count; i++) {
     Table *t = program->tables[i];
     here = file_of(t->loc.pos);

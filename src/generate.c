@@ -2506,6 +2506,7 @@ static void start_program(bool is_test) {
     return;
   }
   if (program->is_phone && program->uses_db) EMIT("an_data_code_url = an_from_c(\"sqlite:phone.db\");\n"); // not the file of the server, and no settings
+  if (program->company_bases) EMIT("an_company_start(company_tables, %d, %s);\n", tables_in(COMPANY_BASE, false) + program->uses_trash + program->uses_history, is_test ? "true" : "false");
   if (program->uses_db) EMIT("an_data_start(%s, %d, %s, %d, %s);\n", own_tables() ? "tables" : "NULL", own_tables(), program->change_count ? "changes" : "NULL", program->change_count, is_test ? "true" : "false");
   if (db_copy_from) {
     int count = own_tables();
@@ -2973,6 +2974,13 @@ void generate(Program *p, Mode mode, Buf *result) {
     for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->base) EMIT("&table%d, ", i);
     if (p->job_count) EMIT("&an_queue_table, ");
     if (p->hook_count) EMIT("&an_webhook_table, ");
+    if (p->uses_trash) EMIT("&an_trash_table, ");
+    if (p->uses_history) EMIT("&an_history_table, ");
+    EMIT("};\n");
+  }
+  if (p->company_bases) {
+    EMIT("__attribute__((unused)) static const an_db_table *const company_tables[] = {");
+    for (int i = 0; i < p->table_count; i++) if (p->tables[i]->base == COMPANY_BASE) EMIT("&table%d, ", i);
     if (p->uses_trash) EMIT("&an_trash_table, ");
     if (p->uses_history) EMIT("&an_history_table, ");
     EMIT("};\n");

@@ -45,7 +45,7 @@ static void start_database_classes(void) {
 
 // The number of a database: 0 is `db`. -1: only known when the program runs, such as an input of a function.
 static int database_number(const Node *base) { return !base ? 0 : base->kind == N_DATABASE ? base->op : -1; }
-static const char *database_name(int number) { return number ? program->databases[number - 1].name : "db"; }
+static const char *database_name(int number) { return number == COMPANY_BASE ? "the database of its company" : number ? program->databases[number - 1].name : "db"; }
 
 // `db` without a call is a value too: countOrders(db)
 static Type *database_value(Node *n) {

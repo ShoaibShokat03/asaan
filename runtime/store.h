@@ -46,6 +46,9 @@ struct an_database {
   char host[256], user[256], place[1024]; // for `status`. Never the password
   int port;
   an_database *next;
+  int64_t company, used; // see company.h. 0: it is not the database of a company
+  an_database *same;     // another company in the same place of the list
+  bool ready, opening;
 };
 static an_database an_db_main = {.head = {.count = -1}, .most = 1};
 static an_database *an_data_at = &an_db_main; // the one that is used when nothing else is said. Only another one while the tables of a test are made
@@ -193,9 +196,9 @@ static void an_data_leave_early(void *data) {
 
 static void an_data_remember(void (*run)(void *), void *data) { if (!an_on_end(run, data)) an_stop(0, "The computer is out of memory"); }
 
-// Ends inside a block are gone when the block is left, so the first one found is the right one.
-static void an_data_forget(void (*run)(void *)) {
-  if (an_task_now) for (an_end *e = an_task_now->ends; e; e = e->next) if (e->run == run) { an_end_done(e, false); return; }
+// Ends inside a block are gone when the block is left, so the first one found is the right one. data: NULL is any.
+static void an_data_forget(void (*run)(void *), const void *data) {
+  if (an_task_now) for (an_end *e = an_task_now->ends; e; e = e->next) if (e->run == run && (!data || e->data == data)) { an_end_done(e, false); return; }
 }
 #endif
 
@@ -217,7 +220,7 @@ static an_data_seat *an_data_take(an_database *b, bool writes) {
     for (int i = 0; !s && !wait && i < b->most; i++) if (!b->seats[i].busy && !b->seats[i].depth) s = &b->seats[i];
     if (s && !s->busy) {
       s->busy = true, s->writing = writes;
-      if (me) an_data_forget(an_data_wait_end), an_data_wait_end(me);
+      if (me) an_data_forget(an_data_wait_end, me), an_data_wait_end(me);
       break;
     }
     if (!me) {
@@ -252,7 +255,7 @@ static an_data_seat *an_data_take(an_database *b, bool writes) {
 
 static void an_data_give(an_data_seat *s) {
 #ifdef AN_TASK_H
-  an_data_forget(an_data_leave_early);
+  an_data_forget(an_data_leave_early, s);
 #endif
   an_data_leave(s);
 }
@@ -272,6 +275,7 @@ static bool an_data_writes(const an_query *q) {
 
 // A transaction protects one database. So inside it, nothing else can be changed: that could not be undone.
 static bool an_data_may_change(an_database *b, an_db_error *e) {
+  if (b->company) return true; // see an_company_commit
   AN_EACH_DATABASE(other) {
     an_data_seat *open = other == b ? NULL : an_data_open(other);
     if (!open) continue;
@@ -1124,7 +1128,7 @@ static bool an_data_try_commit(an_database *b, an_db_error *e) {
   if (!ok) *e = s->error, s->error = (an_db_error){0};
   an_data_give(s);
 #ifdef AN_TASK_H
-  an_data_forget(an_data_undo_seat);
+  an_data_forget(an_data_undo_seat, s);
 #endif
   if (!--s->depth) s->task = NULL, an_data_tell(s);
 #ifdef AN_TASK_H
@@ -1142,7 +1146,7 @@ static void an_data_undo(an_database *b) {
   an_data_seat *s = an_data_open(b);
   if (!s) return;
 #ifdef AN_TASK_H
-  an_data_forget(an_data_undo_seat);
+  an_data_forget(an_data_undo_seat, s);
 #endif
   an_data_undo_seat(s);
 }
@@ -1181,6 +1185,7 @@ static void an_data_end(void) {
     b->most = 1;
     next = b->next;
     b->next = NULL;
+    if (b->company) free(b);
   }
 }
 
@@ -1192,8 +1197,8 @@ static _Noreturn void an_data_stop(an_db_error *e) {
 }
 
 // A command with names in it: %n is replaced by the next name in quotes, %t by plain text, and {} by the next value.
-static bool an_data_do(an_db_rows *rows, int64_t *changed, an_db_error *e, const char *sql, ...) {
-  an_data_sql s = {0};
+static bool an_data_do_in(an_database *b, an_db_rows *rows, int64_t *changed, an_db_error *e, const char *sql, ...) {
+  an_data_sql s = {.base = b};
   va_list args;
   va_start(args, sql);
   for (; *sql; sql++) {
@@ -1205,6 +1210,7 @@ static bool an_data_do(an_db_rows *rows, int64_t *changed, an_db_error *e, const
   va_end(args);
   return an_data_go(&s, rows, 100000, changed, e);
 }
+#define an_data_do(...) an_data_do_in(NULL, __VA_ARGS__) // in an_data_at
 
 static bool an_data_is(const an_db_rows *r, int64_t row, int column, const char *text) {
   const an_db_value *v = &r->cells[row * r->columns + column];
@@ -1881,6 +1887,32 @@ static void an_database_start(an_database *b, int line, an_str *first, an_str *h
   an_database_add(b);
 }
 
+// Makes the tables of a database fit the program. an_data_at must be this database.
+static bool an_data_fit_now(an_database *b, const an_db_table *const *tables, int count, const an_data_change *changes, int change_count, an_db_error *e) {
+  bool lite = b->kind == AN_DB_SQLITE, my = b->kind == AN_DB_MYSQL;
+  bool ok = !lite || an_db_exec(b->seats[0].db, "pragma foreign_keys = off", e); // or `drop table` in a rebuild would empty other tables
+  for (int tries = 0; ok && !my; tries++) { // waits up to a minute for the changes of another program
+    an_db_error_free(e);
+    if (an_db_begin(b->seats[0].db, e)) break;
+    ok = e->kind == AN_DB_BUSY && tries < 11;
+  }
+  b->seats[0].depth = ok && !my;
+  if (ok && !lite) ok = an_data_do(NULL, NULL, e, my ? "select get_lock('asaan', 60)" : "select pg_advisory_xact_lock(4151313)");
+  ok = ok && an_data_run_changes(tables, count, changes, change_count, e) && an_data_fit_all(tables, count, e);
+  if (ok && lite) {
+    an_db_rows bad;
+    ok = an_data_do(&bad, NULL, e, "select * from pragma_foreign_key_check");
+    if (ok && bad.count) ok = an_db_fail(e, AN_DB_REFERENCE, "Table `%.*s` has rows that point to missing rows, so nothing was changed", (int)bad.cells[0].s->len, bad.cells[0].s->data);
+    if (ok || bad.columns) an_db_rows_free(&bad);
+  }
+  if (ok && !my) ok = an_db_commit(b->seats[0].db, e);
+  if (ok && my) ok = an_data_do(NULL, NULL, e, "select release_lock('asaan')");
+  if (ok && lite) ok = an_sqlite_setting(b->seats[0].db, "pragma foreign_keys = on", "pragma foreign_keys", "1", e);
+  b->seats[0].depth = 0;
+  b->seats[0].task = NULL;
+  return ok;
+}
+
 // Opens the database from db.connect, or from the setting DATABASE_URL, or the file app.db, and makes the tables fit
 // the program. Everything happens in one transaction, and a second program that starts at the same time waits.
 // MySQL cannot undo changes to tables, so there each step is saved alone.
@@ -1909,30 +1941,11 @@ static void an_data_start(const an_db_table *const *tables, int count, const an_
   if (!an_data) an_data_stop(&e);
   if (!count && !change_count) return;
 
-  bool lite = an_data_kind == AN_DB_SQLITE, my = an_data_kind == AN_DB_MYSQL;
-  bool ok = !lite || an_db_exec(an_data, "pragma foreign_keys = off", &e); // or `drop table` in a rebuild would empty other tables
-  for (int tries = 0; ok && !my; tries++) { // waits up to a minute for the changes of another program
-    an_db_error_free(&e);
-    if (an_db_begin(an_data, &e)) break;
-    ok = e.kind == AN_DB_BUSY && tries < 11;
-  }
-  an_data_seats[0].depth = ok && !my;
-  if (ok && !lite) ok = an_data_do(NULL, NULL, &e, my ? "select get_lock('asaan', 60)" : "select pg_advisory_xact_lock(4151313)");
-  ok = ok && an_data_run_changes(tables, count, changes, change_count, &e) && an_data_fit_all(tables, count, &e);
-  if (ok && lite) {
-    an_db_rows bad;
-    ok = an_data_do(&bad, NULL, &e, "select * from pragma_foreign_key_check");
-    if (ok && bad.count) ok = an_db_fail(&e, AN_DB_REFERENCE, "Table `%.*s` has rows that point to missing rows, so nothing was changed", (int)bad.cells[0].s->len, bad.cells[0].s->data);
-    if (ok || bad.columns) an_db_rows_free(&bad);
-  }
-  if (ok && !my) ok = an_db_commit(an_data, &e);
-  if (ok && my) ok = an_data_do(NULL, NULL, &e, "select release_lock('asaan')");
-  if (ok && lite) ok = an_sqlite_setting(an_data, "pragma foreign_keys = on", "pragma foreign_keys", "1", &e);
-  an_data_seats[0].depth = 0;
-  an_data_seats[0].task = NULL;
-  if (!ok) an_data_stop(&e);
-  if (an_trash_used || an_history_used) an_past_clean();
+  if (!an_data_fit_now(&an_db_main, tables, count, changes, change_count, &e)) an_data_stop(&e);
+  if (an_trash_used || an_history_used) an_past_clean_in(&an_db_main);
 }
+
+#include "company.h"
 
 // In tests, every other database is empty and in memory too, with the tables that the program uses there.
 static void an_database_test(an_database *b, const an_db_table *const *tables, int count) {

@@ -210,7 +210,7 @@ static bool an_data_delete_ids(an_database *b, const an_db_table *t, const char 
     free(found);
     if (!ok) return false;
   }
-  for (int64_t i = 0; an_trash_used && !(way && way->ends) && t->child_count && i < count; i++) if (!an_trash_follow(t, ids[i], way != NULL, 0, e)) return false;
+  for (int64_t i = 0; an_trash_used && !(way && way->ends) && t->child_count && i < count; i++) if (!an_trash_follow(b, t, ids[i], way != NULL, 0, e)) return false;
   for (int64_t at = 0; at < count; at += AN_DATA_PART) {
     an_data_sql s = {.base = b};
     int64_t gone = 0;

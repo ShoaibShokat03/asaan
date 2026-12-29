@@ -17,7 +17,7 @@ static const an_db_field an_trash_fields[] = {
 static const an_db_table an_trash_table = {.name = "asaan_trash", .count = 8, .fields = an_trash_fields};
 static bool an_trash_used; // does this program have a table with `trash`?
 
-static bool an_data_do(an_db_rows *rows, int64_t *changed, an_db_error *e, const char *sql, ...);
+static bool an_data_do_in(an_database *b, an_db_rows *rows, int64_t *changed, an_db_error *e, const char *sql, ...);
 static bool an_data_fill(const an_db_field *f, an_db_value *v);
 static void an_data_fill_end(an_db_value *v);
 static an_db_value an_data_now(an_db_type type);
@@ -202,11 +202,11 @@ static bool an_history_put(an_database *b, const an_db_table *t, const char *wha
   return ok;
 }
 
-static bool an_history_forget(const an_db_table *t, int64_t row, an_db_error *e) {
+static bool an_history_forget(an_database *b, const an_db_table *t, int64_t row, an_db_error *e) {
   if (!t->history) return true;
   an_str *name = an_from_c(t->name);
   an_db_value table = an_db_text(name), id = an_db_int(row);
-  bool ok = an_data_do(NULL, NULL, e, "delete from asaan_history where table_name = {} and row_id = {}", &table, &id);
+  bool ok = an_data_do_in(b, NULL, NULL, e, "delete from asaan_history where table_name = {} and row_id = {}", &table, &id);
   an_release(name);
   return ok;
 }
@@ -308,7 +308,7 @@ static bool an_past_keep(an_database *b, const an_db_table *t, const char *colum
     int64_t id = 0;
     bool stays = !way || way->ends; // else only: somebody deleted it
     an_str *changes = stays ? an_past_changes(t, &rows, i, NULL, 0, e) : NULL;
-    if (!stays) ok = an_db_read_int(&rows, i, an_db_column(&rows, t->fields[an_past_id(t)].name), &id, e) && an_history_forget(t, id, e);
+    if (!stays) ok = an_db_read_int(&rows, i, an_db_column(&rows, t->fields[an_past_id(t)].name), &id, e) && an_history_forget(b, t, id, e);
     ok = ok && !e->kind && an_history_put(b, t, "deleted", &rows, i, changes, e);
     if (changes) an_release(changes);
   }
@@ -316,20 +316,20 @@ static bool an_past_keep(an_database *b, const an_db_table *t, const char *colum
   return ok;
 }
 
-static bool an_trash_drop(int64_t id, int64_t *gone, an_db_error *e) {
+static bool an_trash_drop(an_database *b, int64_t id, int64_t *gone, an_db_error *e) {
   an_db_value v = an_db_int(id);
-  return an_data_do(NULL, gone, e, "delete from asaan_trash where id = {} or with_id = {}", &v, &v);
+  return an_data_do_in(b, NULL, gone, e, "delete from asaan_trash where id = {} or with_id = {}", &v, &v);
 }
 
 // A row is really gone, so its rows in the trash must go too: they could never come back.
-static bool an_trash_follow(const an_db_table *t, int64_t row, bool forever, int depth, an_db_error *e) {
+static bool an_trash_follow(an_database *b, const an_db_table *t, int64_t row, bool forever, int depth, an_db_error *e) {
   for (int i = 0; an_trash_used && depth < 200 && i < t->child_count; i++) {
     const an_db_table *child = t->children[i].table;
     if (!child->trash) continue;
     an_str *name = an_from_c(child->name);
     an_db_value v = an_db_text(name);
     an_db_rows rows;
-    bool ok = an_data_do(&rows, NULL, e, "select id, row_id, data from asaan_trash where table_name = {}", &v);
+    bool ok = an_data_do_in(b, &rows, NULL, e, "select id, row_id, data from asaan_trash where table_name = {}", &v);
     an_release(name);
     if (!ok) return false;
     for (int64_t k = 0; ok && k < rows.count; k++) {
@@ -338,7 +338,7 @@ static bool an_trash_follow(const an_db_table *t, int64_t row, bool forever, int
       an_db_error unread = {0};
       if (an_past_read(child, rows.cells[k * 3 + 2].s, &old, &unread)) {
         const an_db_value *key = &old.cells[t->children[i].key];
-        if (key->type == AN_DB_INT && key->i == row) ok = an_trash_drop(rows.cells[k * 3].i, NULL, e) && (!forever || an_history_forget(child, rows.cells[k * 3 + 1].i, e)) && an_trash_follow(child, rows.cells[k * 3 + 1].i, forever, depth + 1, e);
+        if (key->type == AN_DB_INT && key->i == row) ok = an_trash_drop(b, rows.cells[k * 3].i, NULL, e) && (!forever || an_history_forget(b, child, rows.cells[k * 3 + 1].i, e)) && an_trash_follow(b, child, rows.cells[k * 3 + 1].i, forever, depth + 1, e);
       }
       an_db_error_free(&unread);
       an_db_rows_free(&old);
@@ -375,13 +375,13 @@ static bool an_data_remove(an_database *b, const an_db_table *t, const an_data_w
 
 // ---------- What the program calls ----------
 
-static bool an_trash_find(const char *what, const an_db_table *t, const an_data_which *w, an_db_rows *rows, an_db_error *e) {
+static bool an_trash_find(an_database *b, const char *what, const an_db_table *t, const an_data_which *w, an_db_rows *rows, an_db_error *e) {
   an_str *name = an_from_c(t->name);
   an_db_value table = an_db_text(name), now = an_data_now(AN_DB_INT), user = an_db_int(w->user), id = an_db_int(w->id);
-  bool ok = w->owner && w->by_id ? an_data_do(rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} and owner_id = {} and row_id = {} order by id desc", what, &table, &now, &user, &id)
-    : w->owner ? an_data_do(rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} and owner_id = {} order by id desc", what, &table, &now, &user)
-    : w->by_id ? an_data_do(rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} and row_id = {} order by id desc", what, &table, &now, &id)
-    : an_data_do(rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} order by id desc", what, &table, &now);
+  bool ok = w->owner && w->by_id ? an_data_do_in(b, rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} and owner_id = {} and row_id = {} order by id desc", what, &table, &now, &user, &id)
+    : w->owner ? an_data_do_in(b, rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} and owner_id = {} order by id desc", what, &table, &now, &user)
+    : w->by_id ? an_data_do_in(b, rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} and row_id = {} order by id desc", what, &table, &now, &id)
+    : an_data_do_in(b, rows, NULL, e, "select %t from asaan_trash where table_name = {} and with_id is null and ends_at > {} order by id desc", what, &table, &now);
   an_release(name);
   return ok;
 }
@@ -390,7 +390,7 @@ static bool an_trash_find(const char *what, const an_db_table *t, const an_data_
 static an_list *an_data_trash(an_database *b, const an_type *list, const an_db_table *t, const an_data_which *w, int line) {
   an_db_rows rows, old;
   an_db_error e = {0};
-  if (!an_trash_find("data", t, w, &rows, &e)) return an_data_fail(b, &e, line), NULL;
+  if (!an_trash_find(b, "data", t, w, &rows, &e)) return an_data_fail(b, &e, line), NULL;
   an_past_columns(t, &old);
   bool ok = true;
   for (int64_t i = 0; ok && i < rows.count; i++) ok = an_past_read(t, rows.cells[i].s, &old, &e);
@@ -445,11 +445,11 @@ static int64_t an_data_restore(an_database *b, const an_db_table *t, const an_da
   int64_t gone = 0;
   an_data_begin(b, line);
   if (an_failure) return 0;
-  bool ok = an_trash_find("id", t, w, &found, &e);
+  bool ok = an_trash_find(b, "id", t, w, &found, &e);
   if (ok && found.count) {
     an_db_value id = an_db_int(found.cells[0].i);
-    ok = an_data_do(&all, NULL, &e, "select table_name, data from asaan_trash where id = {} or with_id = {} order by with_id is not null, id desc", &id, &id) // the row itself, and then the last one that went
-      && an_data_do(NULL, &gone, &e, "delete from asaan_trash where id = {}", &id) && (!gone || an_trash_drop(id.i, NULL, &e));
+    ok = an_data_do_in(b, &all, NULL, &e, "select table_name, data from asaan_trash where id = {} or with_id = {} order by with_id is not null, id desc", &id, &id) // the row itself, and then the last one that went
+      && an_data_do_in(b, NULL, &gone, &e, "delete from asaan_trash where id = {}", &id) && (!gone || an_trash_drop(b, id.i, NULL, &e));
     for (int64_t i = 0; ok && gone && i < all.count; i++) {
       const an_db_table *table = an_past_table(t, all.cells[i * 2].s, 0);
       if (!table) ok = an_db_fail(&e, AN_DB_BAD_USE, "The row had rows in `%.*s`, and that table does not belong to `%s` any more", (int)all.cells[i * 2].s->len, all.cells[i * 2].s->data, t->name);
@@ -470,14 +470,14 @@ static int64_t an_data_delete_forever(an_database *b, const an_db_table *t, cons
   int64_t gone = 0;
   an_data_begin(b, line);
   if (an_failure) return 0;
-  bool ok = an_data_remove(b, t, w, true, &gone, &e) && (!an_trash_used || an_trash_find("id", t, w, &found, &e));
+  bool ok = an_data_remove(b, t, w, true, &gone, &e) && (!an_trash_used || an_trash_find(b, "id", t, w, &found, &e));
   for (int64_t i = 0; ok && i < found.count; i++) {
     an_db_rows with = {0};
     an_db_value id = an_db_int(found.cells[i].i);
-    ok = an_data_do(&with, NULL, &e, "select table_name, row_id from asaan_trash where id = {} or with_id = {}", &id, &id) && an_trash_drop(id.i, NULL, &e);
+    ok = an_data_do_in(b, &with, NULL, &e, "select table_name, row_id from asaan_trash where id = {} or with_id = {}", &id, &id) && an_trash_drop(b, id.i, NULL, &e);
     for (int64_t k = 0; ok && k < with.count; k++) {
       const an_db_table *table = an_past_table(t, with.cells[k * 2].s, 0);
-      if (table) ok = an_history_forget(table, with.cells[k * 2 + 1].i, &e) && an_trash_follow(table, with.cells[k * 2 + 1].i, true, 0, &e);
+      if (table) ok = an_history_forget(b, table, with.cells[k * 2 + 1].i, &e) && an_trash_follow(b, table, with.cells[k * 2 + 1].i, true, 0, &e);
     }
     an_db_rows_free(&with);
     gone++;
@@ -495,8 +495,8 @@ static an_list *an_data_history(an_database *b, const an_type *list, const an_ty
   an_db_rows rows = {0}, lines = {.max_rows = AN_DB_MAX_ROWS};
   an_str *name = an_from_c(t->name);
   an_db_value table = an_db_text(name), id = an_db_int(w->id), user = an_db_int(w->user), now = an_data_now(AN_DB_INT);
-  bool ok = w->owner ? an_data_do(&rows, NULL, &e, "select made_at, what, user_id, place, changes from asaan_history where table_name = {} and row_id = {} and owner_id = {} and (ends_at is null or ends_at > {}) order by id desc", &table, &id, &user, &now)
-    : an_data_do(&rows, NULL, &e, "select made_at, what, user_id, place, changes from asaan_history where table_name = {} and row_id = {} and (ends_at is null or ends_at > {}) order by id desc", &table, &id, &now);
+  bool ok = w->owner ? an_data_do_in(b, &rows, NULL, &e, "select made_at, what, user_id, place, changes from asaan_history where table_name = {} and row_id = {} and owner_id = {} and (ends_at is null or ends_at > {}) order by id desc", &table, &id, &user, &now)
+    : an_data_do_in(b, &rows, NULL, &e, "select made_at, what, user_id, place, changes from asaan_history where table_name = {} and row_id = {} and (ends_at is null or ends_at > {}) order by id desc", &table, &id, &now);
   an_release(name);
   if (!ok) return an_data_fail(b, &e, line), NULL;
   an_db_set_columns(&lines, 7);
@@ -542,11 +542,12 @@ static an_list *an_data_history(an_database *b, const an_type *list, const an_ty
   return l;
 }
 
-// What was in the trash or the history long enough. When the program starts, and each hour in a website.
-static void an_past_clean(void) {
+// What was in the trash or the history long enough. When a database is opened, and each hour in a website.
+static void an_past_clean_in(an_database *b) {
   an_db_error e = {0};
   an_db_value now = an_data_now(AN_DB_INT);
-  if ((an_trash_used && !an_data_do(NULL, NULL, &e, "delete from asaan_trash where ends_at <= {}", &now)) || (an_history_used && !an_data_do(NULL, NULL, &e, "delete from asaan_history where ends_at <= {}", &now)))
+  if ((an_trash_used && !an_data_do_in(b, NULL, NULL, &e, "delete from asaan_trash where ends_at <= {}", &now)) || (an_history_used && !an_data_do_in(b, NULL, NULL, &e, "delete from asaan_history where ends_at <= {}", &now)))
     fprintf(stderr, "Error: old rows could not be removed from the trash or the history. %.*s\n", e.message ? (int)e.message->len : 0, e.message ? e.message->data : "");
   an_db_error_free(&e);
 }
+static void an_past_clean(void) { AN_EACH_DATABASE(b) if (b == &an_db_main || b->ready) an_past_clean_in(b); }

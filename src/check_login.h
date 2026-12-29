@@ -302,6 +302,67 @@ static Node *own_rows(Node *n) {
   return NULL;
 }
 
+// ---------- app.companyDatabases(): one database for each company ----------
+
+static bool sql_has(const Node *sql, const char *word);
+
+// The database of a command: that of the company when the SQL uses one of its tables.
+static int base_of_command(const Node *n, const Node *sql) {
+  if (!program->company_bases || n->c) return database_number(n->c);
+  if (n->table && n->table->base == COMPANY_BASE) return COMPANY_BASE;
+  for (int i = 0; !n->table && sql && i < program->table_count; i++) if (program->tables[i]->base == COMPANY_BASE && sql_has(sql, program->tables[i]->name)) return COMPANY_BASE;
+  return 0;
+}
+
+// The value after `company_id =` in SQL, or NULL.
+static Node *company_in_sql(const Node *sql) {
+  int state = 0; // 1 after the column, 2 after its =
+  for (int i = 0; i < sql->item_count; i++) {
+    Node *part = sql->items[i];
+    if (part->kind != N_TEXT) {
+      if (state == 2) return part;
+      state = 0;
+      continue;
+    }
+    for (const char *p = part->name; *p;) {
+      size_t len = 0;
+      while (isalnum((unsigned char)p[len]) || p[len] == '_' || (unsigned char)p[len] >= 0x80) len++;
+      if (!len) {
+        if (*p == '=' && state == 1) state = 2; else if (!strchr(" \n\t\r\"`", *p)) state = 0;
+        p++;
+        continue;
+      }
+      const char *word = text_copy(p, len);
+      state = 0;
+      for (int k = 0; k < program->table_count; k++)
+        for (int f = 0; f < program->tables[k]->field_count; f++) if (program->tables[k]->fields[f].is_company && !program->tables[k]->fields[f].is_auto && !strcasecmp(word, column_name(program->tables[k]->fields[f].name))) state = 1;
+      p += len;
+    }
+  }
+  return NULL;
+}
+
+// Finds out of which company the rows are. The id was checked before: `user` can only reach the own company.
+static void find_company_database(Node *n) {
+  Node *sql = NULL;
+  for (int i = 0; i < n->arg_count && !sql; i++) if (n->args[i].value->kind == N_SQL) sql = n->args[i].value;
+  if (!program->company_bases || base_of_command(n, sql) != COMPANY_BASE) return;
+  const Fn *fn = outer_fn();
+  if (fn && fn->is_change) { error_at(n->loc, "Asaan adds and renames columns there by itself, see `was` in a table.", "A `change` is only for the tables in `db`, not for the databases of companies"); return; }
+  if (n->flag) { error_at(n->loc, "Ask one company after the other: for company in try await db.all<Company>(anyCompany: true) { ... sql\"... company_id = {company.id}\" }", "Each company has its own database, so `anyCompany` cannot see all of them at once"); return; }
+  if (n->b) n->company = n->b;
+  for (int i = 0; !n->company && n->table && n->table->class && i < n->arg_count; i++) {
+    const int k = n->args[i].name ? n->args[i].input : -1;
+    if (k >= 0 && k < n->table->field_count && n->table->fields[k].is_company) n->company = n->args[i].value;
+  }
+  if (!n->company && sql) n->company = company_in_sql(sql);
+  const Node *id = n->company;
+  while (id && id->kind == N_CONVERT) id = id->a;
+  if (id && (id->kind == N_FIELD || id->kind == N_NAME || id->kind == N_INT || id->kind == N_TEMP || has_error(id->type))) return;
+  if (id) error_at(id->loc, "Put it into a `let` first, and use that name.", "The id of the company must be a simple value here");
+  else error_at(n->loc, "Add to the condition: company_id = {company.id}. In `db.insert`, give `companyId`.", "Each company has its own database, so it must be known which company this is about");
+}
+
 // ---------- auth. ----------
 
 static bool is_secret_field(const Node *n) {

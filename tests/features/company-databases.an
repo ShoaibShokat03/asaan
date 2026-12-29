@@ -1,0 +1,133 @@
+// Each company has its own database: app.companyDatabases()
+app.companyDatabases()
+
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+  price: int
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company
+  history: true
+  trash: "30 days"
+}
+
+class Line {
+  id: int
+  companyId: int
+  invoiceId: int
+  name: string
+}
+table lines of Line {
+  id: auto
+  companyId: company
+  invoiceId: references invoices, delete together
+}
+
+page "/login" () allow public { }
+
+page "/" () allow user {
+  for invoice in try await db.all<Invoice>() { text(invoice.text) }
+}
+
+api POST "/add" (text: string) fails allow user {
+  try await db.transaction {
+    let invoice = try await db.insert<Invoice>(text: text, price: 1)
+    try await db.insert<Line>(invoiceId: invoice.id, name: "one")
+    if text == "bad" { fail "no" }
+  }
+}
+
+async fn count(company: Company): int fails {
+  return try await db.count<Invoice>(sql"company_id = {company.id}")
+}
+
+async fn two(): [Company] fails {
+  return [try await db.insert<Company>(name: "A"), try await db.insert<Company>(name: "B")]
+}
+
+test "each company has its own rows and numbers" {
+  let all = try await two()
+  let first = try await db.insert<Invoice>(companyId: all[0].id, text: "of A", price: 5)
+  let other = try await db.insert<Invoice>(companyId: all[1].id, text: "of B", price: 7)
+  expect(first.id == other.id) // both are the first row of their database
+  expect(try await count(all[0]) == 1)
+  expect(try await count(all[1]) == 1)
+  let a = try await db.all<Invoice>(sql"select * from invoices where company_id = {all[0].id}")
+  expect(a.length == 1)
+  expect(a[0].text == "of A")
+}
+
+test "a transaction covers both databases" {
+  let all = try await two()
+  let before = try await db.count<Company>()
+  try await db.transaction {
+    try await db.insert<Company>(name: "C")
+    try await db.insert<Invoice>(companyId: all[0].id, text: "kept", price: 1)
+    try await db.insert<Invoice>(companyId: all[1].id, text: "kept", price: 1)
+  }
+  expect(try await count(all[0]) == 1)
+  expect(try await count(all[1]) == 1)
+  expect(try await db.count<Company>() == before + 1)
+  var failed = false
+  await db.transaction {
+    try await db.insert<Company>(name: "D")
+    try await db.insert<Invoice>(companyId: all[0].id, text: "undone", price: 1)
+    fail "stop"
+  } catch err { failed = true }
+  expect(failed)
+  expect(try await count(all[0]) == 1)
+  expect(try await db.count<Company>() == before + 1)
+}
+
+test "an inner transaction that fails takes the outer one with it" {
+  let all = try await two()
+  let before = try await db.count<Company>()
+  await db.transaction {
+    try await db.insert<Company>(name: "E")
+    await db.transaction {
+      try await db.insert<Invoice>(companyId: all[0].id, text: "undone", price: 1)
+      fail "stop"
+    } catch err { print("inner failed") }
+  } catch err { print("outer failed") }
+  expect(try await count(all[0]) == 0)
+  expect(try await db.count<Company>() == before)
+}
+
+test "changes by sql stay in one company" {
+  let all = try await two()
+  let a = all[0]
+  let b = all[1]
+  try await db.insert<Invoice>(companyId: a.id, text: "x", price: 1)
+  try await db.insert<Invoice>(companyId: b.id, text: "x", price: 1)
+  try await db.run(sql"update invoices set price = 9 where company_id = {a.id}")
+  try await db.update<Invoice>(sql"company_id = {b.id}", text: "y")
+  let first = try await db.one<Invoice>(sql"select * from invoices where company_id = {a.id}")
+  let second = try await db.one<Invoice>(sql"select * from invoices where company_id = {b.id}")
+  expect((first?.price ?? 0) == 9)
+  expect((second?.price ?? 0) == 1)
+  expect((first?.text ?? "") == "x")
+  expect((second?.text ?? "") == "y")
+  try await db.delete<Invoice>(sql"company_id = {a.id}")
+  expect(try await count(a) == 0)
+  expect(try await count(b) == 1)
+}

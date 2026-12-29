@@ -438,6 +438,7 @@ struct Node {
   Fn *fn;
   Class *class;
   Table *table;
+  Node *company;    // N_DB: the id of the company whose database it uses
   Builtin builtin;
   Method method;
   const LibFn *lib;
@@ -626,6 +627,8 @@ struct Enum {
   Fn **fns; // with `this` as the first input. They are in the list of all functions too
   int fn_count, fn_cap;
 };
+
+#define COMPANY_BASE 100000 // the number of the database of a company, see check_login.h
 
 // table notes of Note { id: auto }
 typedef struct {
@@ -879,6 +882,8 @@ typedef struct {
   int database_count, database_cap;
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
+  bool company_bases; // app.companyDatabases(): the tables of companies are in COMPANY_BASE
+  Loc company_bases_loc;
   bool has_app; // there is a line app.port(3000)
   const char *app_install; // the picture for a phone, in the folder public. NULL: not given
   Loc app_install_loc;

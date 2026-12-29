@@ -2562,6 +2562,11 @@ static void parse_app_setting(const Token *name) {
     program->single_page = on, program->single_page_loc = name->loc;
     return;
   }
+  if (!strcmp(name->text, "companyDatabases")) {
+    if (!is(')')) fatal_at(name->loc, "Write it like: app.companyDatabases()", "`companyDatabases` takes no value");
+    program->company_bases = true, program->company_bases_loc = name->loc;
+    return;
+  }
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
   if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
   if (!strcmp(name->text, "id")) {
