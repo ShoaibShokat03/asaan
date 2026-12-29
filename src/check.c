@@ -4643,6 +4643,7 @@ void check(Program *p, Mode mode) {
   locals = NULL;
   top_level = NULL;
   awaited = NULL;
+  already_checked = NULL; // the next program can use the same address again
   in_transaction = in_defer = NULL;
   here = repeated = 0;
   unknown = NULL;
