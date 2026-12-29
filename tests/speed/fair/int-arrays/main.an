@@ -1,0 +1,30 @@
+// The edit distance of two lists: how many changes make one the same as the other?
+const size = 12000
+
+fn next(x: int): int { return (x * 1103515245 + 12345) % 2147483648 }
+
+fn main() {
+  var a: [int] = []
+  var b: [int] = []
+  var before: [int] = []
+  var x = 42
+  for i in 1..size {
+    x = next(x)
+    a.add((x >> 16) % 4)
+    x = next(x)
+    b.add((x >> 16) % 4)
+  }
+  for j in 0..size { before.add(j) }
+  var now = before
+  for i in 0..size - 1 {
+    now[0] = i + 1
+    for j in 0..size - 1 {
+      let change = before[j] + (a[i] == b[j] ? 0 : 1)
+      now[j + 1] = math.min(change, math.min(before[j + 1], now[j]) + 1)
+    }
+    let swap = before
+    before = now
+    now = swap
+  }
+  print(before[size])
+}

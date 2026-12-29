@@ -1,0 +1,28 @@
+// Writes a file of a million lines such as "17,name42,1234", reads it back, splits it and adds up the numbers.
+async fn writeFile() fails {
+  var lines: [string] = []
+  var x = 42
+  for i in 1..1_000_000 {
+    x = (x * 1103515245 + 12345) % 2147483648
+    lines.add("{i},name{x % 1000},{(x >> 8) % 100000}")
+  }
+  try await file.write("fair-data.txt", lines.join("\n"))
+}
+
+async fn main() fails {
+  try await writeFile()
+  let text = try await file.read("fair-data.txt")
+  var lines = 0
+  var ids = 0
+  var names = 0
+  var total = 0
+  for line in text.split("\n") {
+    let parts = line.split(",")
+    let id = try int.parse(parts[0])
+    names += parts[1].length
+    total += try int.parse(parts[2]) * (id % 10)
+    ids += id
+    lines += 1
+  }
+  print("{lines} {ids} {names} {total}")
+}

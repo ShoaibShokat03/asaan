@@ -1,0 +1,31 @@
+// 400,000 lines of 10 words: looks for "w77 " in each line, then splits the line and looks at each word.
+fn main() {
+  var parts: [string] = []
+  var x = 42
+  for i in 0..3_999_999 {
+    x = (x * 1103515245 + 12345) % 2147483648
+    if i > 0 { parts.add(i % 10 == 0 ? "\n" : " ") }
+    parts.add("w{(x >> 16) % 1000}")
+  }
+  let text = parts.join("")
+  var lines = 0
+  var hits = 0
+  var places = 0
+  var words = 0
+  var letters = 0
+  var starts = 0
+  for line in text.split("\n") {
+    lines += 1
+    let at = line.indexOf("w77 ")
+    if at != null {
+      hits += 1
+      places += at
+    }
+    for word in line.split(" ") {
+      words += 1
+      letters += word.length
+      if word.startsWith("w1") { starts += 1 }
+    }
+  }
+  print("{text.length} {lines} {hits} {places} {words} {letters} {starts}")
+}

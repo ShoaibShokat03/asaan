@@ -1,0 +1,62 @@
+// A sorted tree: 300,000 random keys go in, then 600,000 keys are looked for. Half of them are there.
+const size = 300_000
+
+class Node {
+  key: int
+  var left: Node? = null
+  var right: Node? = null
+}
+
+fn insert(root: Node, key: int) {
+  var at = root
+  while true {
+    let side = key < at.key ? at.left : at.right
+    if side == null {
+      if key < at.key { at.left = Node(key) } else { at.right = Node(key) }
+      return
+    }
+    at = side
+  }
+}
+
+// Below 0 when the key is not there.
+fn stepsTo(root: Node, key: int): int {
+  var at: Node? = root
+  var steps = 0
+  while at != null {
+    steps += 1
+    if at.key == key { return steps }
+    at = key < at.key ? at.left : at.right
+  }
+  return -steps
+}
+
+fn height(at: Node?): int {
+  if at == null { return 0 }
+  return 1 + math.max(height(at.left), height(at.right))
+}
+
+fn next(x: int): int { return (x * 1103515245 + 12345) % 2147483648 }
+
+fn main() {
+  var x = next(42)
+  let root = Node(x)
+  for i in 2..size {
+    x = next(x)
+    insert(root, x)
+  }
+  var found = 0
+  var steps = 0
+  x = 42
+  for i in 1..size * 2 {
+    x = next(x)
+    let n = stepsTo(root, x)
+    if n > 0 {
+      found += 1
+      steps += n
+    } else {
+      steps -= n
+    }
+  }
+  print("{found} {steps} {height(root)}")
+}

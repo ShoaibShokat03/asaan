@@ -1,0 +1,20 @@
+// Counts 3 million numbers in a map, then asks for 3 million.
+const count = 3_000_000
+
+fn main() {
+  var counts: {int: int} = {}
+  var x = 42
+  for i in 1..count {
+    x = (x * 1103515245 + 12345) % 2147483648
+    let key = (x >> 8) % 500000
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+  var sum = 0
+  var missing = 0
+  for i in 1..count {
+    x = (x * 1103515245 + 12345) % 2147483648
+    let n = counts[(x >> 8) % 1000000]
+    if n != null { sum += n } else { missing += 1 }
+  }
+  print("{counts.length} {sum} {missing}")
+}

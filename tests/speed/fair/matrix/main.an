@@ -1,0 +1,26 @@
+// Two tables of 800 x 800 fractions, multiplied. The values are whole, so the sum is exact.
+const size = 800
+
+fn main() {
+  var a: [float] = []
+  var b: [float] = []
+  var c: [float] = []
+  for i in 0..size - 1 {
+    for j in 0..size - 1 {
+      a.add(float((i * 3 + j * 7) % 100))
+      b.add(float((i * 5 + j * 11) % 100))
+      c.add(0.0)
+    }
+  }
+  for i in 0..size - 1 {
+    for k in 0..size - 1 {
+      let value = a[i * size + k]
+      for j in 0..size - 1 { c[i * size + j] += value * b[k * size + j] }
+    }
+  }
+  var sum = 0.0
+  var corner = 0.0
+  for value in c { sum += value }
+  for i in 0..size - 1 { corner += c[i * size + i] }
+  print("{int(sum)} {int(corner)}")
+}

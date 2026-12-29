@@ -1,0 +1,15 @@
+// Makes 3 million numbers and sorts them.
+const size = 3_000_000
+
+fn main() {
+  var list: [int] = []
+  var x = 42
+  for i in 1..size {
+    x = (x * 1103515245 + 12345) % 2147483648
+    list.add(x)
+  }
+  list = list.sort()
+  var sum = 0
+  for i, item in list { sum += item % 1000 * (i % 1000) }
+  print("{list[0]} {list[size - 1]} {sum}")
+}

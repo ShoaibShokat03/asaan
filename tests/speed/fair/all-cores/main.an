@@ -1,0 +1,42 @@
+// Finds the prime numbers up to 2 million on several cores, in 40 parts. The first word says how many cores, 4 without it.
+const parts = 40
+const partSize = 50000
+
+class Found {
+  count: int
+  sum: int
+}
+
+fn work(part: int): Found {
+  var count = 0
+  var sum = 0
+  for n in part * partSize + 1..(part + 1) * partSize {
+    var isPrime = n > 1
+    var d = 2
+    while d * d <= n {
+      if n % d == 0 {
+        isPrime = false
+        break
+      }
+      d += 1
+    }
+    if isPrime {
+      count += 1
+      sum += n
+    }
+  }
+  return Found(count, sum)
+}
+
+async fn main() fails {
+  let cores = program.args.length > 0 ? try int.parse(program.args[0]) : 4
+  var list: [int] = []
+  for part in 0..parts - 1 { list.add(part) }
+  var count = 0
+  var sum = 0
+  for found in await parallel(list, work, cores: cores) {
+    count += found.count
+    sum += found.sum
+  }
+  print("{count} {sum}")
+}

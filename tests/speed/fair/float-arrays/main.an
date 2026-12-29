@@ -1,0 +1,21 @@
+// Simple loops over lists of fractions: a[i] = b[i] * 0.5 + c[i], and back.
+const size = 10000
+const rounds = 20000
+
+fn main() {
+  var a: [float] = []
+  var b: [float] = []
+  var c: [float] = []
+  for i in 0..size - 1 {
+    a.add(0.0)
+    b.add(float(i % 7))
+    c.add(float(i % 100) * 0.25)
+  }
+  for round in 1..rounds {
+    for i in 0..a.length - 1 { a[i] = b[i] * 0.5 + c[i] }
+    for i in 0..b.length - 1 { b[i] = a[i] * 0.5 + c[i] }
+  }
+  var sum = 0.0
+  for i in 0..a.length - 1 { sum += a[i] - b[i] * 0.25 }
+  print(int(sum * 1000.0))
+}

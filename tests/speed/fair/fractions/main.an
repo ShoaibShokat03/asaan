@@ -1,0 +1,21 @@
+// The Mandelbrot picture: how many steps do all points need together?
+fn stepsOf(cr: float, ci: float): int {
+  var r = 0.0
+  var i = 0.0
+  var steps = 0
+  while steps < 300 && r * r + i * i <= 4.0 {
+    let next = r * r - i * i + cr
+    i = 2.0 * r * i + ci
+    r = next
+    steps += 1
+  }
+  return steps
+}
+
+fn main() {
+  var total = 0
+  for y in 0..999 {
+    for x in 0..999 { total += stepsOf(float(x) * 0.0025 - 2.0, float(y) * 0.0025 - 1.25) }
+  }
+  print(total)
+}

@@ -1,0 +1,17 @@
+// Makes 2 million texts and counts them in a map, then asks for 400,000.
+fn main() {
+  var counts: {string: int} = {}
+  var x = 42
+  for i in 1..2_000_000 {
+    x = (x * 1103515245 + 12345) % 2147483648
+    let key = "key{(x >> 8) % 200000}"
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+  var sum = 0
+  var missing = 0
+  for i in 0..399_999 {
+    let n = counts["key{i}"]
+    if n != null { sum += n * (i % 7) } else { missing += 1 }
+  }
+  print("{counts.length} {sum} {missing}")
+}
