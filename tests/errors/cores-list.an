@@ -1,0 +1,2 @@
+// expect: `parallel` needs a list
+print(await parallel(5, (n) => n))

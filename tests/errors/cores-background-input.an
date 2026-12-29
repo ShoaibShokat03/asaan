@@ -1,0 +1,4 @@
+// expect: `half` has inputs, so say what they are
+fn half(n: int): int { return div(n, 2) }
+let job = background(half)
+print(await job)

@@ -1,0 +1,4 @@
+// expect: `change` cannot use a shared value inside it
+let a = shared(1)
+let b = shared(2)
+a.change((n) => n + b.value)

@@ -107,9 +107,12 @@ static void need_limits(const Param *params, int count, Type **given, Loc loc) {
   if (classes_ready) check_limits(&l); else LIST_ADD(limits, limit_count, limit_cap, l);
 }
 
+static bool core_class(Type *t);
+
 // Gives Page<string> its own class.
 static Type *real_class(Type *t) {
   if (t->kind != TY_GENERIC || has_param(t)) return t;
+  if (t->file == JSON_FILE && core_class(t)) return t;
   Global *g = find_global_in(t->file, t->base);
   Class *c = g ? g->class : NULL;
   int file = here;

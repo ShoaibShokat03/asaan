@@ -2,21 +2,38 @@
 
 #include "generate_image.h"
 
-typedef struct { const Fn *fn; const char *items, *results; } ParallelCall; // each function that `parallel` runs
-static ParallelCall *parallel_calls;
+typedef struct { Type *how, *items; } CoreWork; // each kind of function that other cores run. items: NULL for `background`
+static CoreWork *parallel_calls;
 static int parallel_count, parallel_cap;
 
 static void parallel_functions(void) {
   for (int i = 0; i < parallel_count; i++) {
-    const Fn *fn = parallel_calls[i].fn;
-    bool gives = strcmp(parallel_calls[i].results, "NULL");
-    EMIT("\nstatic void parallel%d(const void *item, void *result) {\n(void)result;\n", i);
-    if (gives) EMIT("*(%s *)result = ", c_type(fn->result));
-    EMIT("%s(*(%s const *)item);\n}\n", fn_name(fn), c_type(fn->inputs[0].type));
+    const Type *how = parallel_calls[i].how;
+    EMIT("\nstatic void parallel%d(an_head *how, const void *item, void *result) {\n(void)item, (void)result;\n", i);
+    if (how->result->kind != TY_NOTHING) EMIT("*(%s *)result = ", c_type(how->result));
+    EMIT("(%s((an_fn *)how)->code)(how", function_cast(how));
+    if (how->input_count) EMIT(", *(%s const *)item", c_type(how->inputs[0]));
+    EMIT(");\n}\n");
   }
   EMIT("static const an_parallel_fn parallel_fns[] = {");
-  for (int i = 0; i < parallel_count; i++) EMIT("{parallel%d, %s, %s}, ", i, parallel_calls[i].items, parallel_calls[i].results);
-  EMIT("};\nstatic const an_parallel_fn *parallel_list(void) { return parallel_fns; }\n");
+  for (int i = 0; i < parallel_count; i++) {
+    Type *how = parallel_calls[i].how, *items = parallel_calls[i].items;
+    EMIT("{parallel%d, %s, %s, %s}, ", i, type_ref(how), items ? type_ref(items) : "NULL", how->result->kind == TY_NOTHING ? "NULL" : type_ref(list_of(how->result)));
+  }
+  EMIT("%s};\nstatic const an_parallel_fn *parallel_list(void) { return parallel_fns; }\n", parallel_count ? "" : "{0}");
+}
+
+static int core_work(Type *how, Type *items) {
+  for (int i = 0; i < parallel_count; i++) if (parallel_calls[i].how == how && parallel_calls[i].items == items) return i;
+  LIST_ADD(parallel_calls, parallel_count, parallel_cap, ((CoreWork){how, items}));
+  return parallel_count - 1;
+}
+
+// A variable that the runtime fills in.
+static const char *empty_value(const Type *t) {
+  const char *name = new_name();
+  EMIT("%s %s;\nmemset(&%s, 0, sizeof %s);\n", c_type(t), name, name, name);
+  return name;
 }
 
 static Value call_more(Node *n) {
@@ -72,15 +89,64 @@ static Value call_more(Node *n) {
       return hold(name, n->type);
     }
     case MORE_PARALLEL: {
-      Value items = value(n->args[0].value), cores = n->arg_count == 3 ? value(n->args[2].value) : (Value){"0", PLAIN};
+      Value items = value(n->args[0].value), how = value(n->args[1].value), cores = n->arg_count == 3 ? value(n->args[2].value) : (Value){"0", PLAIN};
       bool gives = n->type->kind != TY_NOTHING;
-      int number = 0;
-      while (number < parallel_count && parallel_calls[number].fn != n->fn) number++;
-      if (number == parallel_count) LIST_ADD(parallel_calls, parallel_count, parallel_cap, ((ParallelCall){n->fn, type_ref(n->args[0].value->type), gives ? type_ref(n->type) : "NULL"}));
-      EMIT("an_list *%s = an_parallel(parallel_list(), %d, %s, %s, %d);\n", name, number, items.c, cores.c, line);
+      EMIT("an_list *%s = an_parallel(parallel_list(), %d, %s, %s, %s, %d);\n(void)%s;\n", name, core_work(n->args[1].value->type, n->args[0].value->type), items.c, how.c, cores.c, line, name);
+      done_with(how, n->args[1].value->type);
       done_with(items, n->args[0].value->type);
       check_failure();
       return gives ? hold(name, n->type) : (Value){"", PLAIN};
+    }
+    case MORE_BACKGROUND: {
+      Value how = value(n->args[0].value);
+      EMIT("an_head *%s = an_background_start(parallel_list(), %d, %s, %s, %d);\n", name, core_work(n->args[0].value->type, NULL), type_ref(n->type), how.c, line);
+      done_with(how, n->args[0].value->type);
+      return hold(name, n->type);
+    }
+    case MORE_JOB_WAIT: {
+      Value job = value(n->args[0].value);
+      bool gives = n->type->kind != TY_NOTHING;
+      if (gives) name = empty_value(n->type);
+      EMIT("an_background_wait(%s, %s%s, %d);\n", job.c, gives ? "&" : "", gives ? name : "NULL", line);
+      done_with(job, n->args[0].value->type);
+      check_failure();
+      return !gives ? (Value){"", PLAIN} : is_counted(n->type) ? hold(name, n->type) : (Value){name, PLAIN};
+    }
+    case MORE_JOB_READY: case MORE_JOB_STOP: {
+      Value job = value(n->a);
+      if (n->op == MORE_JOB_READY) EMIT("bool %s = an_background_ready(%s, %d);\n", name, job.c, line);
+      else EMIT("an_background_stop(%s, %d);\n", job.c, line);
+      done_with(job, n->a->type);
+      return (Value){n->op == MORE_JOB_READY ? name : "", PLAIN};
+    }
+    case MORE_SHARED: {
+      Type *t = n->type->class->given[0];
+      Value first = value(n->args[0].value);
+      EMIT("an_head *%s = an_shared_new(%s, %s, (%s[]){%s}, %d);\n", name, type_ref(n->type), type_ref(t), c_type(t), first.c, line);
+      done_with(first, n->args[0].value->type);
+      return hold(name, n->type);
+    }
+    case MORE_SHARED_VALUE: {
+      Value shared = value(n->a);
+      name = empty_value(n->type);
+      EMIT("an_shared_get(%s, %s, &%s, %d);\n", shared.c, type_ref(n->type), name, line);
+      done_with(shared, n->a->type);
+      return is_counted(n->type) ? hold(name, n->type) : (Value){name, PLAIN};
+    }
+    case MORE_SHARED_CHANGE: {
+      Type *t = n->a->type->class->given[0];
+      Value shared = value(n->a), how = value(n->args[0].value);
+      const char *before = empty_value(t);
+      EMIT("an_shared_take(%s, %s, &%s, %d);\n", shared.c, type_ref(t), before, line);
+      Value old = is_counted(t) ? hold(before, t) : (Value){before, PLAIN};
+      EMIT("%s %s = (%s((an_fn *)%s)->code)(%s, %s);\n", c_type(t), name, function_cast(n->args[0].value->type), how.c, how.c, old.c);
+      Value now = is_counted(t) ? hold(name, t) : (Value){name, PLAIN};
+      EMIT("an_shared_give(%s, &%s, %d);\n", type_ref(t), name, line);
+      done_with(now, t);
+      done_with(old, t);
+      done_with(how, n->args[0].value->type);
+      done_with(shared, n->a->type);
+      return (Value){"", PLAIN};
     }
     case MORE_CACHE_GET: {
       Value key = value(n->args[0].value), minutes = value(n->args[1].value), load = value(n->args[2].value);

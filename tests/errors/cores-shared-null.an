@@ -1,0 +1,3 @@
+// expect: The type of this shared value is not known
+let x = shared(null)
+print(x.value)

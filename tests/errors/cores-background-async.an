@@ -1,0 +1,3 @@
+// expect: is for work that calculates
+let job = background(async () => await sleep(1))
+await job

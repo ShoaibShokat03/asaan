@@ -6,7 +6,15 @@ static Field json_from = {.name = "from", .type = &type_int, .is_private = true,
 static Field json_len = {.name = "len", .type = &type_int, .is_private = true, .class = &json_class};
 static Field *json_fields[] = {&json_text, &json_from, &json_len}; // the same as an_json_part in runtime/jsonvalue.h
 
+Class **core_classes;
+int core_class_count;
+static int core_class_cap;
+static Fn **core_works; // the short functions that another core runs
+static int core_work_count, core_work_cap;
+
 static void start_json_class(void) {
+  core_classes = NULL, core_class_count = core_class_cap = 0;
+  core_works = NULL, core_work_count = core_work_cap = 0;
   json_class = (Class){.name = "Json", .fields = json_fields, .field_count = 3, .order = 2};
   json_class.type = named_type("Json", (Loc){0, 1}, JSON_FILE);
   json_class.type->kind = TY_CLASS;
@@ -21,72 +29,204 @@ static Type *more(Node *n, MoreCall op, Type *t) {
 
 // ---------- All cores ----------
 
-#define PARALLEL_HELP "Write it like: let results = await parallel(items, work). `work` is the name of a `fn` with one input"
+// parallel(...), background(...) and shared(...). The work runs in another copy of the program, see runtime/parallel.h.
+#define PARALLEL_HELP "Write it like: let results = await parallel(items, (item) => work(item))"
+#define BACKGROUND_HELP "Write it like: let job = background(() => makeReport(orders)). Later: let report = await job"
+#define SHARED_HELP "Write it like: let total = shared(0). Then: total.change((n) => n + 1), and total.value"
 
-// Another copy of the program does the work, so every value must arrive there exactly as it is here. NULL: it does.
-static const char *not_for_copy(Type *t) {
+// Shared<int> and Background<int>: a class with only a number, by which the runtime finds the rest.
+static bool core_class(Type *t) {
+  bool shared = !strcmp(t->base, "Shared"), fails = !strcmp(t->base, "Background fails");
+  if (!shared && !fails && strcmp(t->base, "Background")) return false;
+  if (t->input_count != 1) {
+    error_at(t->loc, NULL, "`%s` needs one type in < >", t->base);
+    t->kind = TY_ERROR;
+    return true;
+  }
+  Class *c = mem(sizeof *c);
+  Field *id = mem(sizeof *id);
+  *id = (Field){.name = "id", .type = &type_int, .is_private = true, .class = c};
+  *c = (Class){.name = t->name, .type = t, .fields = mem(sizeof *c->fields), .field_count = 1, .order = 2, .given = t->inputs, .core = shared ? CORE_SHARED : fails ? CORE_JOB_FAILS : CORE_JOB};
+  c->fields[0] = id;
+  t->kind = TY_CLASS;
+  t->class = c;
+  if (fails) c->name = t->name = text_format("Background<%s>, which can fail", t->inputs[0]->name);
+  LIST_ADD(core_classes, core_class_count, core_class_cap, c);
+  uses_task = uses_std = uses_parallel = true;
+  return true;
+}
+
+static Type *real_class(Type *t);
+
+static Type *core_type(const char *base, Loc loc, Type *of) {
+  Type **given = mem(sizeof *given);
+  *given = of;
+  return real_class(generic_type(base, loc, JSON_FILE, given, 1));
+}
+
+// Why a value of this type cannot go to another copy of the program. NULL: it can.
+static const char *not_for_core(Type *t) {
   const char *why = NULL;
   if (t->visiting) return NULL;
+  if (t->kind == TY_FN || t->kind == TY_EACH) return "a function belongs to the core that made it";
+  if (is_many(t)) return "it is several values. Make a class for them";
   t->visiting = true;
-  if (t->item) why = not_for_copy(t->item);
-  if (t->kind == TY_CLASS) {
-    for (int i = 0; !why && i < t->class->field_count; i++) {
-      const Field *f = t->class->fields[i];
-      if (f->is_private || f->is_secret) why = text_format("the field `%s` of `%s` is %s", f->name, t->name, f->is_secret ? "secret" : "private");
-      else why = not_for_copy(f->type);
+  if (t->key) why = not_for_core(t->key);
+  if (!why && t->item) why = not_for_core(t->item);
+  if (!why && t->kind == TY_CLASS) {
+    const Class *c = t->class;
+    if (c->core && c->core != CORE_SHARED) why = "a job belongs to the core that started it";
+    else if (c->is_interface) why = "an interface does not say what is inside";
+    else if (c->is_handle) why = "a handle of C code belongs to one copy of the program";
+    else if (c == &upload_class || c == &picture_class || c == &pdf_class || c == &database_class) why = "it belongs to one copy of the program";
+    for (int i = 0; !c->core && !why && i < c->field_count; i++) {
+      why = not_for_core(c->fields[i]->type);
+      if (why) why = text_format("of its field `%s`: %s", c->fields[i]->name, why);
     }
-    for (int i = 0; !why && i < program->class_count; i++)
-      if (program->classes[i]->parent == t->class) why = text_format("`%s` extends `%s`, and the other core could not see which of them it gets", program->classes[i]->name, t->name);
+    for (int i = 0; !why && i < program->class_count; i++) if (program->classes[i]->parent == c && program->classes[i]->type) why = not_for_core(program->classes[i]->type);
   }
   for (int i = 0; t->kind == TY_ENUM && !why && i < t->choices->choice_count; i++)
-    for (int k = 0; !why && k < t->choices->choices[i].make.input_count; k++) why = not_for_copy(t->choices->choices[i].make.inputs[k].type);
+    for (int k = 0; !why && k < t->choices->choices[i].make.input_count; k++) why = not_for_core(t->choices->choices[i].make.inputs[k].type);
   t->visiting = false;
   return why;
 }
 
-static bool check_copied(const Node *n, Type *t) {
-  const Type *bad = not_for_json(t);
-  const char *why = bad ? NULL : not_for_copy(t);
-  if (bad) error_at(n->loc, "Use values, lists, maps, classes and enums.", "`%s` cannot be sent to another core", bad->name);
-  else if (why) error_at(n->loc, "Make a small class with only what the work needs.", "`%s` cannot be sent to another core, because %s", t->name, why);
-  return !bad && !why && can_come_from_json(t, n->loc);
+static bool check_core_value(Loc loc, Type *t) {
+  const char *why = has_error(t) ? NULL : not_for_core(t);
+  if (why) error_at(loc, "Use values, lists, maps, enums, and classes with only those.", "`%s` cannot be sent to another core, because %s", t->name, why);
+  return !why;
+}
+
+// Looked at when everything is checked, because only then is it known what each short function remembers.
+static void check_core_captures(void) {
+  for (int i = 0; i < core_work_count; i++) {
+    const Fn *fn = core_works[i];
+    for (int k = 0; k < fn->capture_count; k++) {
+      const Var *var = fn->captures[k];
+      Type *t = var->type;
+      bool is_window = false;
+      for (int w = 0; w < program->window_count; w++) is_window |= program->windows[w]->this_var == var;
+      if (is_window) error_at(fn->loc, "Put the value in a `let` first, and use that: let size = count", "Another core cannot see the window or its `state`");
+      else if (!strcmp(var->name, "this") && can_change(t)) error_at(fn->loc, "Put the fields that it needs in a `let` first.", "Another core gets a copy of this object, so what it changes there would be lost");
+      else if (check_core_value(fn->loc, t) && can_change(t))
+        error_at(fn->loc, "To let several cores change one value, write: let total = shared(0). To only read it, put what you need in a `let` first.", "Another core gets a copy of `%s`, which has `var` fields, so what it changes there would be lost", var->name);
+    }
+  }
+}
+
+// The function that another core runs, with these inputs. Gives its type, or NULL after an error.
+static Type *check_core_work(Node *n, Node *work, Type *item, const char *what, const char *help) {
+  Fn *fn = work->kind == N_NAME && !find_var(work->name) ? find_fn_to_use(work->name) : NULL;
+  int count = item ? 1 : 0;
+  if (fn) {
+    const char *kind = fn->is_async ? "`async`, so it only waits. For work that waits, use `all`" : fn->param_count ? "a function with types in < >" : fn->is_view ? "a `view`" : fn->is_job || fn->queue ? "a `job`"
+                     : fn->is_server ? "a `server fn`" : fn->is_local ? "inside a page" : fn->library ? "a C function" : fn->result && fn->result->kind == TY_EACH ? "a function with `each`" : NULL;
+    if (!kind && (fn->needs_user || fn->is_api || fn->is_page)) kind = "for visitors";
+    if (kind) return error_at(work->loc, item ? "Use a normal `fn` with one input." : "Use a normal `fn`.", "`%s` cannot run `%s`, because it is %s", what, fn->name, kind), NULL;
+    if (fn->input_count != count)
+      return error_at(work->loc, item ? "Put more values together in a class, or write: (item) => work(item, more)" : text_format("Write it like: background(() => %s(...))", fn->name), item ? "`%s` needs one input, because `parallel` gives it one item" : "`%s` has inputs, so say what they are", fn->name), NULL;
+  } else if (work->kind == N_LAMBDA) {
+    if (work->fn->is_async) return error_at(work->loc, "Remove `async`. For work that waits, use `all`.", "`%s` is for work that calculates, so it cannot run an `async` function", what), NULL;
+    if (work->fn->input_count != count) return error_at(work->loc, help, item ? "This function needs one input, because `parallel` gives it one item" : "This function cannot have inputs"), NULL;
+    if (item && !work->fn->inputs[0].type) work->fn->inputs[0].type = item;
+    LIST_ADD(core_works, core_work_count, core_work_cap, work->fn);
+  } else return error_at(n->loc, help, "`%s` is not used correctly", what), NULL;
+  Type *t = check_value(work, NULL);
+  if (has_error(t) || t->kind != TY_FN) return NULL;
+  if (is_many(t->result)) return error_at(work->loc, "Give the results in a class.", "`%s` needs a function with one result", what), NULL;
+  if (t->result->kind != TY_NOTHING && !check_core_value(work->loc, t->result)) return NULL;
+  if (item && !check_core_value(work->loc, t->inputs[0])) return NULL;
+  uses_task = uses_std = uses_parallel = true;
+  return t;
 }
 
 // await parallel(items, work), also with cores: 4
 static Type *check_parallel(Node *n) {
   takes_time(n, "parallel");
   bool right = (n->arg_count == 2 || (n->arg_count == 3 && n->args[2].name && !strcmp(n->args[2].name, "cores"))) && !n->args[0].name && !n->args[1].name;
-  const Node *work = right ? n->args[1].value : NULL;
-  Fn *fn = work && work->kind == N_NAME && !find_var(work->name) ? find_fn_to_use(work->name) : NULL;
-  if (!fn) {
-    if (right && work->kind == N_LAMBDA) error_at(work->loc, "Write a `fn` with a name, and give its name: await parallel(items, work)", "Another core cannot see the names around this short function");
-    else error_at(n->loc, PARALLEL_HELP, "`parallel` is not used correctly");
-    if (right) check_value(n->args[0].value, NULL);
+  if (!right) {
+    check_args_only(n);
+    error_at(n->loc, PARALLEL_HELP, "`parallel` is not used correctly");
     fail_seen = true;
     return &type_error;
   }
-  const char *kind = fn->is_async ? "`async`, so it only waits. For work that waits, use `all`" : fn->param_count ? "a function with types in < >" : fn->is_view ? "a `view`" : fn->is_job || fn->queue ? "a `job`"
-                   : fn->is_server ? "a `server fn`" : fn->is_local ? "inside a page" : fn->result && fn->result->kind == TY_EACH ? "a function with `each`" : NULL;
-  if (!kind && (fn->needs_user || fn->is_api || fn->is_page)) kind = "for visitors";
-  if (kind || fn->input_count != 1) {
-    check_value(n->args[0].value, NULL);
-    if (kind) error_at(work->loc, "Use a normal `fn` with one input.", "`parallel` cannot run `%s`, because it is %s", fn->name, kind);
-    else error_at(work->loc, "Put more values together in a class.", "`%s` needs one input, because `parallel` gives it one item", fn->name);
-    fail_seen = true;
-    return &type_error;
+  Node *work = n->args[1].value;
+  Fn *fn = work->kind == N_NAME && !find_var(work->name) ? find_fn_to_use(work->name) : NULL;
+  Type *want = fn && fn->input_count == 1 && !fn->param_count ? fn->inputs[0].type : work->kind == N_LAMBDA && work->fn->input_count == 1 ? work->fn->inputs[0].type : NULL, *items = NULL;
+  if (want) check_arg(n, 0, items = list_of(want));
+  else {
+    items = check_needed(n->args[0].value, NULL);
+    if (!has_error(items) && items->kind != TY_LIST) error_at(n->args[0].value->loc, PARALLEL_HELP, "`parallel` needs a list, but this is %s", a_type(items)), items = &type_error;
   }
-  Type *item = fn->inputs[0].type, *items = list_of(item), *result = fn->result ? fn->result : &type_nothing;
-  check_arg(n, 0, items);
   if (n->arg_count == 3) check_arg(n, 2, &type_int);
-  if (!has_error(item) && !has_error(result)) {
-    if (is_many(result)) error_at(work->loc, "Give the results in a class.", "`parallel` needs a function with one result");
-    else if (check_copied(work, item) && result->kind != TY_NOTHING) check_copied(work, result);
-  }
-  uses_task = uses_std = uses_json = uses_parallel = true;
-  n->fn = fn;
+  Type *t = has_error(items) ? NULL : check_core_work(n, work, items->item, "parallel", PARALLEL_HELP);
   n->a = NULL;
-  if (fn->fails) can_fail(n, text_format("`%s`", fn->name));
-  return more(n, MORE_PARALLEL, result->kind == TY_NOTHING ? &type_nothing : list_of(result));
+  if (!t) {
+    fail_seen = true;
+    return &type_error;
+  }
+  if (t->fails) can_fail(n, fn ? text_format("`%s`", fn->name) : "This work");
+  return more(n, MORE_PARALLEL, t->result->kind == TY_NOTHING ? &type_nothing : list_of(t->result));
+}
+
+// let job = background(() => makeReport(orders))
+static Type *check_background(Node *n) {
+  if (n->arg_count != 1 || n->args[0].name) {
+    check_args_only(n);
+    error_at(n->loc, BACKGROUND_HELP, "`background` is not used correctly");
+    return &type_error;
+  }
+  if (!current) return check_args_only(n), error_at(n->loc, NULL, "`background` cannot be used in a default value"), &type_error;
+  Type *t = check_core_work(n, n->args[0].value, NULL, "background", BACKGROUND_HELP);
+  n->a = NULL;
+  if (!t) return &type_error;
+  return more(n, MORE_BACKGROUND, core_type(t->fails ? "Background fails" : "Background", n->loc, t->result));
+}
+
+// `await job`: the value becomes its result.
+static bool wait_for_job(Node *n) {
+  if (!n->type || n->type->kind != TY_CLASS || n->type->class->core < CORE_JOB) return false;
+  const Class *c = n->type->class;
+  Node *job = mem(sizeof *job);
+  *job = *n;
+  *n = (Node){.loc = job->loc, .args = mem(sizeof *n->args), .arg_count = 1};
+  n->args[0] = (Arg){.loc = job->loc, .value = job};
+  if (c->core == CORE_JOB_FAILS) can_fail(n, "The work of this job");
+  n->type = more(n, MORE_JOB_WAIT, c->given[0]);
+  return true;
+}
+
+// let total = shared(0)
+static Type *check_shared(Node *n) {
+  if (n->arg_count != 1 || n->args[0].name) {
+    check_args_only(n);
+    error_at(n->loc, SHARED_HELP, "`shared` is not used correctly");
+    return &type_error;
+  }
+  if (!current) return check_args_only(n), error_at(n->loc, NULL, "`shared` cannot be used in a default value"), &type_error;
+  Type *t = check_value(n->args[0].value, NULL);
+  n->a = NULL;
+  if (has_error(t)) return &type_error;
+  if (t->kind == TY_NULL || t->kind == TY_NOTHING) return error_at(n->args[0].value->loc, SHARED_HELP, "The type of this shared value is not known"), &type_error;
+  if (!check_core_value(n->args[0].value->loc, t)) return &type_error;
+  return more(n, MORE_SHARED, core_type("Shared", n->loc, t));
+}
+
+// total.value, total.change(...), job.isDone and job.stop()
+static Type *check_core_part(Node *n, Class *c) {
+  bool shared = c->core == CORE_SHARED, call = n->kind == N_METHOD;
+  if (!n->flag && shared && !call && !strcmp(n->name, "value")) return more(n, MORE_SHARED_VALUE, c->given[0]);
+  if (!n->flag && !shared && !call && !strcmp(n->name, "isDone")) return more(n, MORE_JOB_READY, &type_bool);
+  if (!n->flag && !shared && call && !strcmp(n->name, "stop") && !n->arg_count) return more(n, MORE_JOB_STOP, &type_nothing);
+  if (!n->flag && shared && call && !strcmp(n->name, "change") && n->arg_count == 1 && !n->args[0].name) {
+    Type **input = mem(sizeof *input);
+    *input = c->given[0];
+    check_arg(n, 0, fn_type(input, 1, c->given[0], false));
+    return more(n, MORE_SHARED_CHANGE, &type_nothing);
+  }
+  if (call) check_args_only(n);
+  error_at(n->loc2, shared ? SHARED_HELP : "A job has: await job, job.isDone and job.stop()", shared ? "A shared value has no `%s` like this" : "A job in the background has no `%s` like this", n->name);
+  return &type_error;
 }
 
 // ---------- Any JSON ----------

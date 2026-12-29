@@ -1,0 +1,4 @@
+// expect: The work of this job can fail
+fn risky(): int fails { fail "no" }
+let job = background(risky)
+print(await job)

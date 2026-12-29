@@ -2533,6 +2533,7 @@ static void describe_type(Type *t, Buf *structs) {
       if (t == in) buf_format(structs, "static void end%d(an_head *h);\n", c->id);
       else type_ref(in);
     }
+    if (c->core) buf_format(&b, ", .end = %s", c->core == CORE_SHARED ? "an_shared_end" : "an_background_end");
     if (c->is_many) buf_text(&b, ", .equal = an_same_parts");
     else if (!c->is_interface && has_own_equal(program, c->type) && find_method(c, "==")) {
       buf_format(&b, ", .equal = eq%d", c->id);
@@ -2630,6 +2631,10 @@ static void number_classes(void) {
   place_class.members = &place_class;
   Class *const ready[] = {&database_class, &status_class};
   for (int i = 0; i < 2; i++) ready[i]->id = p->class_count + 105 + i, ready[i]->family = ready[i]->next_member = NULL, ready[i]->members = ready[i];
+  for (int i = 0; i < core_class_count; i++) {
+    Class *c = core_classes[i];
+    c->id = p->class_count + 120 + i, c->family = c->next_member = NULL, c->members = c;
+  }
   json_class.id = p->class_count + 101;
   json_class.family = json_class.next_member = NULL;
   json_class.members = &json_class;
@@ -2832,6 +2837,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   // Describing one type can lead to others, so the count grows on the way.
   for (int i = 0; i < used_count; i++) describe_type(used_types[i], &choices);
   if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
+  for (int i = 0; i < core_class_count; i++) if (core_classes[i]->type->id) class_struct(&structs, core_classes[i]);
   if (picture_class.type->id) class_struct(&structs, &picture_class);
   if (run_class.type->id) class_struct(&structs, &run_class);
   if (visit_class.type->id) class_struct(&structs, &visit_class);

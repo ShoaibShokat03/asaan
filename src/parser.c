@@ -156,7 +156,7 @@ static int file_with(const char **own) {
   int from = strcmp(name, "Error") && strcmp(name, "HttpReply") && strcmp(name, "Upload") ? file : 0;
   if ((!own_json && !strcmp(name, "Json")) || (!own_pdf && !strcmp(name, "Pdf"))) from = JSON_FILE;
   if (!own_picture && !strcmp(name, "Picture")) from = PICTURE_FILE;
-  if ((!strcmp(name, "ProgramResult") || !strcmp(name, "Database") || !strcmp(name, "DatabaseStatus")) && !makes_type(tokens, token_count, name)) from = JSON_FILE;
+  if ((!strcmp(name, "ProgramResult") || !strcmp(name, "Database") || !strcmp(name, "DatabaseStatus") || !strcmp(name, "Shared") || !strcmp(name, "Background")) && !makes_type(tokens, token_count, name)) from = JSON_FILE;
   for (int i = program->import_count - 1; i >= 0 && program->imports[i].file == file; i--)
     if (!strcmp(program->imports[i].name, name)) from = program->imports[i].from, *own = program->imports[i].own;
   return from;

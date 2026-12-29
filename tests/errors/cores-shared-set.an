@@ -1,0 +1,3 @@
+// expect: This cannot be set
+let x = shared(1)
+x.value = 2

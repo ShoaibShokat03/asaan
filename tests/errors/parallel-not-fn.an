@@ -1,2 +1,2 @@
-// expect: Another core cannot see the names around this short function
-let a = await parallel([1], (n: int) => n)
+// expect: `parallel` is not used correctly
+let a = await parallel([1], 5)

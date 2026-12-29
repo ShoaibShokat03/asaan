@@ -5,6 +5,7 @@
 - [`int(text)`, `int(text, 0)`](numbers.md#the-short-way-inttext) and the same for `float`, `decimal`, `bool` and [enums](enums.md#a-choice-from-text): a value from text without `catch`.
 - [`json(value)` and `json<Product>(text)`](json.md#the-short-way-jsonvalue), `string(value)` and `text.toTime()`.
 - [Small functions](ready-functions.md#short-words-for-text): `isEmpty`, `isNumber`, `words`, `average`, `random`, and `round`, `abs`, `min` and `max` without `math`.
+- [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
 - [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
 - [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
 

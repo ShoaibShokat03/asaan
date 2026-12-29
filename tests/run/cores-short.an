@@ -1,0 +1,74 @@
+// parallel with a short function, and with all kinds of values
+class Shape {
+  name: string
+  private secret: int
+  fn size(): int { return this.secret }
+}
+class Box extends Shape {
+  sides: [int]
+}
+class Tree {
+  name: string
+  parts: [Tree]
+}
+enum Pay {
+  cash
+  card(number: string, last: int)
+}
+
+fn upTo(most: int): [int] {
+  var all: [int] = []
+  for i in 1..most { all.add(i) }
+  return all
+}
+fn ten(n: int): {string: int} { return { "n": n, "ten": n * 10 } }
+fn show(p: Pay): string {
+  return match p {
+    cash => "cash"
+    card(number, last) => "{number}-{last}"
+  }
+}
+
+let factor = 3
+let words = ["zero", "one", "two"]
+print(await parallel([1, 2, 3], (n) => n * factor))
+print(await parallel([2, 1, 0], (n) => words[n]))
+print(await parallel(["a", "bb", ""], (s) => s.length))
+print(await parallel([1.5, 2.5], (x) => x * 2.0))
+print(await parallel([1.10, 2.25], (x: decimal) => x + 0.05))
+print(await parallel([true, false], (b) => !b))
+let some: [int?] = [1, null, 3]
+print(await parallel(some, (n) => n ?? 0))
+print(await parallel([[1, 2], [], [3]], (l) => l.length))
+print(await parallel([1, 2], ten))
+print((await parallel([Shape("s", 5), Box("b", 7, [1, 2])], (s) => "{s.name} {s.size()}")).join(", "))
+print(await parallel([Pay.cash, Pay.card("12", 34)], show))
+let tree = Tree("a", [Tree("b", []), Tree("c", [Tree("d", [])])])
+fn count(t: Tree): int {
+  var n = 1
+  for part in t.parts { n += count(part) }
+  return n
+}
+print(await parallel([tree, tree], count))
+let data = Bytes([1, 2, 255])
+print((await parallel([0, 1], (n) => data)).map((d) => d.toHex()))
+
+// a long list is used where it is, and can be changed as usual
+let long = upTo(100000)
+print(await parallel([0, 1, 2, 3], (part) => {
+  var own = long
+  own[0] = part
+  var sum = 0
+  for i in 0..24999 { sum += own[part * 25000 + i] }
+  return sum
+}))
+let doubled = await parallel(long, (n) => n * 2)
+print("{doubled.length} {doubled[0]} {doubled[99999]} {long[0]}")
+let r = await parallel([1, 2, 3], (n) => {
+  if n == 2 { fail "no {n}" }
+  return n
+}) catch err {
+  print(err.message)
+  return
+}
+print(r)

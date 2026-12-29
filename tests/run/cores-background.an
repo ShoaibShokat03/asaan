@@ -1,0 +1,37 @@
+// background(...): see runtime/parallel.h
+fn sumTo(most: int): int {
+  var sum = 0
+  for i in 1..most { sum += i }
+  return sum
+}
+fn upTo(most: int): [int] {
+  var all: [int] = []
+  for i in 1..most { all.add(i) }
+  return all
+}
+fn risky(n: int): string fails {
+  if n > 1 { fail "bad {n}" }
+  return "good {n}"
+}
+
+let job = background(() => sumTo(3000000))
+print("first")
+print(await job)
+print(await job)
+print(job.isDone)
+let good = background(() => try risky(1))
+let bad = background(() => try risky(2))
+print(await good catch "?")
+print(await bad catch err { err.message })
+let many = upTo(5).map((n) => background(() => sumTo(n * 1000)))
+for one in many { print(await one) }
+let slow = background(() => {
+  var n = 0
+  while true { n = (n + 1) % 1000 }
+  return n
+})
+print(slow.isDone)
+slow.stop()
+print(slow.isDone)
+await background(() => { print("no result") })
+print("end")

@@ -1,0 +1,3 @@
+// expect: cannot be sent to another core
+let x = shared(() => 1)
+print(x.value())

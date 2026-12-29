@@ -1,0 +1,38 @@
+// shared(...): see runtime/shared.h
+class Best {
+  name: string
+  points: int
+}
+
+fn upTo(most: int): [int] {
+  var all: [int] = []
+  for i in 1..most { all.add(i) }
+  return all
+}
+
+let total = shared(0)
+await parallel(upTo(200), (n) => { total.change((sum) => sum + n) })
+print(total.value)
+let seen: Shared<{string: int}> = shared({ "start": 0 })
+await parallel(["a", "b", "a", "c", "a"], (word) => {
+  seen.change((all) => {
+    var next = all
+    next[word] = (next[word] ?? 0) + 1
+    return next
+  })
+})
+print("{seen.value["a"] ?? 0} {seen.value["b"] ?? 0} {seen.value.length}")
+let best = shared(Best("none", 0))
+await parallel([5, 9, 2], (n) => { best.change((old) => if n > old.points { Best("n{n}", n) } else { old }) })
+print("{best.value.name} {best.value.points}")
+fn add(to: Shared<int>, n: int) { to.change((old) => old + n) }
+add(total, 5)
+print(total.value)
+let text = shared("")
+for i in 1..3 { text.change((t) => "{t}{i}") }
+print(text.value)
+let job = background(() => {
+  total.change((n) => 0)
+  return total.value
+})
+print("{await job} {total.value}")

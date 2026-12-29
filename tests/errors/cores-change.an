@@ -1,0 +1,6 @@
+// expect: so what it changes there would be lost
+class Counter { var count: int }
+let counter = Counter(0)
+await parallel([1, 2], (n) => {
+  counter.count += n
+})

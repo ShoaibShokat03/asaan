@@ -127,6 +127,11 @@ static Type *use_constant(const Constant *found, Node *n, Type *want);
 static const char *given_names(Type **given, int count);
 static Fn *fn_for_call(Node *n, Fn *fn);
 static Type *check_parallel(Node *n);
+static Type *check_background(Node *n);
+static Type *check_shared(Node *n);
+static Type *check_core_part(Node *n, Class *c);
+static bool wait_for_job(Node *n);
+static void check_core_captures(void);
 static Class *class_for_call(Node *n, Class *c);
 static void pack_rest(Node *n, const Fn *fn);
 static void check_rest_items(Node *n, Type *item);
@@ -168,7 +173,7 @@ bool builtin_name(TypeKind on, int i, const char **name, const char **usage) {
       if (!strcmp(library_at(k)->on, library_on(&type)) && library_on_value(library_at(k)) && !i--) return *name = library_at(k)->name, *usage = library_usage(library_at(k)), true;
     return false;
   }
-  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"input", "input(\"Your name? \")"}, {"bool", "bool(text)"}, {"string", "string(value)"}, {"round", "round(number, 2)"}, {"abs", "abs(number)"}, {"min", "min(a, b)"}, {"max", "max(a, b)"}};
+  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"background", "let job = background(() => work())"}, {"shared", "let total = shared(0)"}, {"input", "input(\"Your name? \")"}, {"bool", "bool(text)"}, {"string", "string(value)"}, {"round", "round(number, 2)"}, {"abs", "abs(number)"}, {"min", "min(a, b)"}, {"max", "max(a, b)"}};
   const int waiting_count = (int)(sizeof waiting / sizeof *waiting);
   if (i >= count + PAGE_PART_COUNT && i < count + PAGE_PART_COUNT + waiting_count) {
     i -= count + PAGE_PART_COUNT;
@@ -1541,6 +1546,7 @@ static Type *check_await(Node *n, Type *want) {
   if (inside->kind == N_TRY) error_at(n->loc, "Write: try await ...", "Write `try` first, and then `await`");
   awaited = inside->kind == N_TRY ? inside->a : inside;
   check_value(inside, want);
+  if (mistakes() == errors && awaited && awaited == inside && wait_for_job(inside)) awaited = NULL;
   if (awaited && mistakes() == errors)
     error_at(n->loc, "Remove the `await`.", "Nothing here takes time, so `await` is not needed");
   awaited = outer;
@@ -2209,6 +2215,8 @@ static Type *check_call(Node *n) {
   if (!strcmp(n->name, "sleep")) return check_sleep(n);
   if (!strcmp(n->name, "visit")) return check_visit(n);
   if (!strcmp(n->name, "parallel")) return check_parallel(n);
+  if (!strcmp(n->name, "background")) return check_background(n);
+  if (!strcmp(n->name, "shared")) return check_shared(n);
   if (!strcmp(n->name, "input")) return check_input(n);
   if (!strcmp(n->name, "ask") && is_new_mistake("ask")) {
     check_args_only(n);
@@ -2419,7 +2427,7 @@ static Type *check_file(Node *n) {
 static bool can_come_from_json(Type *t, Loc loc) {
   bool ok = true;
   if (t->visiting || (t->kind == TY_CLASS && t->class->from_json)) return true;
-  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
+  if (t->kind == TY_CLASS && (t->class == &error_class || t->class->is_error || t->class->is_handle || t->class == &reply_class || t->class == &run_class || t->class == &visit_class || t->class == &place_class || t->class == &database_class || t->class == &status_class || t->class == &upload_class || t->class == &json_class || t->class == &picture_class || t->class == &pdf_class || t->class->core)) return error_at(loc, NULL, "`%s` cannot be made from JSON", t->name), false;
   t->visiting = true;
   if (t->item) ok = can_come_from_json(t->item, loc);
   if (t->kind == TY_CLASS) {
@@ -3093,6 +3101,7 @@ static Type *check_class_member(Node *n, Class *c) {
   if (c == &upload_class && !strcmp(n->name, "save")) return check_upload_save(n);
   if (c == &reply_class && !strcmp(n->name, "json")) return check_reply_json(n);
   if (c == &json_class) return check_json_part(n);
+  if (c->core) return check_core_part(n, c);
   if (c == &picture_class) {
     Type *part = check_picture_part(n);
     if (part) return part;
@@ -4384,7 +4393,7 @@ static void check_imports(void) {
 // Can this be sent as JSON? Gives the type that cannot, or NULL.
 static const Type *not_for_json(Type *t) {
   const Type *bad = NULL;
-  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || is_many(t) || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
+  if (t->kind == TY_FN || t->kind == TY_EACH || t->kind == TY_HTML || t->kind == TY_BYTES || is_many(t) || (t->kind == TY_CLASS && (t->class->is_interface || t->class->is_handle || t->class->core || t->class == &picture_class || t->class == &pdf_class || t->class == &database_class))) return t;
   if (t->visiting || (t->kind == TY_CLASS && t->class == &upload_class)) return NULL; // sent without its bytes
   if (is_union(t) && !apart_in_json(t)) return t;
   t->visiting = true;
@@ -4693,6 +4702,7 @@ void check(Program *p, Mode mode) {
   check_copies();
   if (p->timed_count && !p->route_count) error_at(p->timed[0]->loc, "Add a page, like: page \"/\" () allow public { }", "`every` needs a website, because other programs end after their last line");
   share_captures();
+  check_core_captures();
   check_static_pages();
   warn_translations();
 

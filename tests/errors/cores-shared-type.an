@@ -1,0 +1,3 @@
+// expect: string
+let x = shared(1)
+x.change((n) => "a")

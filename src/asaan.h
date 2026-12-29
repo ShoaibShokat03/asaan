@@ -351,7 +351,7 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_ARGS, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_BACKGROUND, MORE_JOB_WAIT, MORE_JOB_READY, MORE_JOB_STOP, MORE_SHARED, MORE_SHARED_VALUE, MORE_SHARED_CHANGE, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
   MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES // see pdf_check.h
 } MoreCall;
@@ -577,6 +577,7 @@ struct Class {
   Loc close_loc;
   Fn *close;
   bool is_many;   // the hidden class of (int, int), see many.c
+  enum { CORE_NOTHING, CORE_SHARED, CORE_JOB, CORE_JOB_FAILS } core; // Shared<int>, Background<int>. See check_more.h
   Param *params;  // class Page<T> { }. Like those of a function
   int param_count, copy;
   Type **given;
@@ -885,6 +886,8 @@ extern Class visit_class; // what `visit` gives in a test
 extern Class place_class; // what phone.place() gives
 extern Class run_class;   // what `program.run` gives
 extern Class json_class;  // what `json.read` gives
+extern Class **core_classes; // Shared<int> and Background<int>, for each type that is used
+extern int core_class_count;
 extern Class picture_class; // what `image.read` gives
 #define PICTURE_FILE (-2) // the same as JSON_FILE, for `Picture`
 #define JSON_FILE (-1)    // the file of the type `Json`, so that a program can have its own class with this name
