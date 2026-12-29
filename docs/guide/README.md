@@ -75,6 +75,8 @@ The first steps:
 
 1. [Pages](pages.md)
 2. [Design](design.md): cards, colours, dark mode
+   - [More about styles](styles.md): pieces, movement, one style from another
+   - [Your own parts](own-parts.md): `view`
 3. [One layout for all pages](layout.md), and search engines
 4. [Forms](forms.md)
 5. [Database](database.md), and [more than one](databases.md)

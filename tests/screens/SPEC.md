@@ -7,6 +7,7 @@ For people who change the compiler. The guide for users is `docs\live.md`.
 | `src\browser.c` | Finds the pages that need JavaScript, and writes `app.js` from the checked program |
 | `src\generate.c` | Writes the C code that makes the first page |
 | `runtime\browser.js` | Follows values, draws parts, connects to the first page, calls the server, opens pages |
+| `runtime\move.js` | Added to it only when a page uses `animate`: parts move when they go, and rows slide to their new place |
 | `runtime\parts.h` | The HTML of each part on the server. `parts` in `browser.js` must make exactly the same |
 | `runtime\web.h` | `an_live_...`: the data for the browser. `an_web_check_call`: who may call a `server fn` |
 | `tests\screens` | `app.an` uses everything. `test.mjs` runs its JavaScript in node, on the small DOM of `dom.mjs` |

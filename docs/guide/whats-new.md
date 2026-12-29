@@ -8,6 +8,9 @@
 - [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
 - [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
 - [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
+- [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
+- [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
+- [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
 
 ## Asaan 0.9.2
 

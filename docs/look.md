@@ -38,6 +38,9 @@ every part.
 | `accordion("Question", open: true) { }` | opens and closes |
 | `dialog("Open", title: "Sure?") { }` | a button that opens a window |
 | `form(to: "/order") { }` | a form. Its `button("Send")` sends it |
+| `dropdown("Options") { }` | a menu below a button |
+| `tooltip("Only today") { }` | a hint for what is inside |
+| `empty("No orders yet", text: "...", icon: "cart") { }` | what a list shows when it has nothing |
 
 ## Content
 
@@ -76,6 +79,7 @@ page "/order" () allow public {
 ```
 
 `checkboxes` gives a list: `extras: [string]`. `values:` checks some of them from the start.
+`dateRange(label: "Your stay", name: "stay")` gives two dates, `stayFrom` and `stayTo`.
 The types of `input` are `text`, `email`, `password`, `search`, `tel`, `url`, `number`, `date` and `time`.
 
 ## Your own look
@@ -110,6 +114,12 @@ page "/" () allow public {
   `height`, `minHeight`, `maxHeight`, `fontSize`. Colors: `color`, `background`, `border`. Also `shadow`
   (0 to 3), `weight`, `align`, `justify`, `textAlign` and `ratio`. If a word or value is wrong, the compiler
   tells you the right one.
+- Pieces: `title { }` in the style of a card. All of them are in [More about styles](guide/styles.md).
+- Moments: `hover`, `press`, `focus`, `disabled`, `first`, `last`, `even` and `dark`, each with `{ }`.
+- `style sale from card { }` starts with another style, and `style: [card, sale]` uses several.
+- More words: `lineHeight`, `letterSpacing`, `lines`, `underline`, `italic`, `font`, `opacity`, `backgroundTo`, `borderTop`, `radiusTopStart`, `grow`,
+  `sticky`, `over`, and sizes such as `"50%"`. Movement: `animate`, `appear`, `time` and `soft`.
+- Your own part: `view Panel(title: string, content: parts) { box { heading(title)  content() } }`. See [Your own parts](guide/own-parts.md).
 - The theme has `background`, `surface` (cards), `text`, `muted`, `primary`, `danger`, `border`, `radius`,
   `font`, and colors with your own names. Use them as `theme.primary`. All files share the theme and styles.
 - Colors are for light mode. The dark ones are made from them.

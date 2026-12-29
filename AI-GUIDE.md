@@ -173,6 +173,15 @@ page "/" () allow public {
 - Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text.
 - `offline "/notes"` outside pages: that page also opens without internet.
 
+The next lines are after 0.9.2:
+
+- Own part with parts inside: `view Panel(title: string, content: parts, buttons: parts?) { box { heading(title)  content()  if buttons != null { row { buttons() } } } }` (one part a line), used as `Panel("Orders") { text("x")  buttons { button("All") } }`. With one outer part it also takes `style:` and `class:`.
+- An input with fixed words, only in a `view`: `size: "small" | "big" = "small"`.
+- In a `style`: pieces `title { }`, `image { }`; moments `hover`, `press`, `focus`, `disabled`, `first`, `last`, `even`, `dark`, each with `{ }`; `style sale from card { }`; `style: [card, sale]`, where the later one wins. Pieces: card title image; section title text; hero title text image buttons; menu name links; tabs title openTitle content; accordion title content; dialog box title content; dropdown button box; tooltip box; empty title text icon; input, textarea, select and dateRange label field; radio and checkboxes label choices; alert icon text; table label head rows cells; pager buttons text.
+- More look words: `lineHeight: 1.5`, `letterSpacing: 5`, `lines: 2`, `opacity: 80`, `background` with `backgroundTo`, `borderTop` (Bottom, Start, End), `radiusTopStart` (TopEnd, BottomStart, BottomEnd), `font: "/brand.woff2"`, `underline`, `italic`, `grow`, `sticky`, `over: "topEnd"`, `width: "50%"`.
+- Movement: `animate: "up"` (fade, up, down, start, end, grow, shake) when it comes and goes, `appear: "up"` when scrolled to, `time: 300`, `soft: true`.
+- `dropdown("Options") { link(...) }`, `tooltip("Hint") { icon("info") }`, `empty("No orders yet", text: "...", icon: "cart") { }`, `dateRange(label: "Your stay", name: "stay")` sends `stayFrom` and `stayTo` (`bind:` takes a `[string]`), and `toast("Saved")` in an event. Websites only; phones have `toast` too.
+
 ## Phone apps
 
 New since 0.9.2: a phone in a window on Windows (`asaan run`). `asaan install android` gets the tools for real Android apps, once. `asaan build aab file.an` makes the file for the Play Store: it needs `app.id("com.myshop.app")`, and a key made once with `asaan key`. `asaan build apk file.an` makes an .apk, also with tables `on phone`. Safe areas, the keyboard, light and dark, loading and "Try again" work by themselves. No iPhone app yet. `screen` can stand beside `page`, `api` and `server fn` in one file. A screen calls a `server fn` with `try await` (it can always fail), and cannot read a server table itself.

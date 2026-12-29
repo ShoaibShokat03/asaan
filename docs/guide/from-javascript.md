@@ -680,7 +680,8 @@ The page tells the browser to run only files of your own website. So text from a
 | `useState`, `ref`, a variable with a `draw()` | `state` |
 | `useMemo`, `computed` in Vue | `computed` |
 | `useEffect` for a change, `watch` in Vue | `watch` |
-| a component | `view` |
+| a component | [`view`](own-parts.md) |
+| `children`, a slot | [`content: parts`](own-parts.md#a-part-with-other-parts-inside-parts) |
 | `addEventListener("click", ...)` | `onClick:` |
 | `addEventListener("submit", ...)` | `onSubmit:` |
 | `input.value` | `bind:` |
