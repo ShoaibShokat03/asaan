@@ -121,6 +121,12 @@ await parallel([1, 2], (n) => {
 
 ```error
 Error: Another core gets a copy of `counter`, which has `var` fields, so what it changes there would be lost
+  in hello.an, line 3, column 24
+
+    3 | await parallel([1, 2], (n) => {
+      |                        ^^^^^^
+
+  Help: To let several cores change one value, write: let total = shared(0). To only read it, put what you need in a `let` first.
 ```
 
 Give back a result, or use `shared`. The work cannot use the database, a login, the `state` of a window, or what you type.

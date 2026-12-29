@@ -7,7 +7,7 @@ const args = process.argv.slice(2), listAt = args.indexOf('--list'), list = list
 const work = path.join(root, 'build', 'check-guide'); fs.rmSync(work, { recursive: true, force: true })
 const pages = ['GUIDE.md', 'AI-GUIDE.md', 'README.md', ...['docs/guide', 'docs/tutorials'].flatMap(d => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.md')).map(f => `${d}/${f}`))]
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r/g, '')
-const bare = t => t.replace(/^```.*?^```/gms, '')
+const bare = t => t.replace(/^```.*?^```/gms, '').replace(/`[^`\n]+\]\([^`\n]*`/g, '')
 const anchors = t => [...bare(t).matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replace(/ /g, '-'))
 let bad = 0, count = 0, elsewhere = 0; const later = [], jobs = []
 const say = (page, line, text) => { bad++; console.log(`BAD ${page}, line ${line}: ${text}`) }
