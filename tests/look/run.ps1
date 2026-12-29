@@ -104,6 +104,42 @@ if (-not $server.HasExited) {
 if (-not $server.WaitForExit(10000)) { & taskkill.exe /t /f /pid $server.Id | Out-Null; Check 'stop' $false }
 $log = "$(Get-Content "$folder\err.txt" -Raw)"
 Check 'memory' ($server.ExitCode -eq 0 -and $log -eq '') $log
+
+# Own parts, more styles, and the small helpers
+$server = Start-Process build\asaan.exe 'run tests\look\own.an' -PassThru -NoNewWindow -RedirectStandardOutput "$folder\own.txt" -RedirectStandardError "$folder\own-err.txt"
+$null = $server.Handle
+for ($i = 0; $i -lt 300 -and -not $server.HasExited -and -not (Select-String -Quiet 'ready' "$folder\own.txt"); $i++) { Start-Sleep -Milliseconds 100 }
+Check 'own start' (-not $server.HasExited) "$(Get-Content "$folder\own-err.txt" -Raw)"
+if (-not $server.HasExited) {
+  $p = Get-Page @("$site/")
+  Has 'own part' $p '<div class="an-box s-plain small"><h2 class="an-heading">Orders</h2>'
+  Has 'second place' $p '<div class="an-row"><button class="an-button" type="submit">Show all</button>'
+  Check 'optional place' (([regex]::Matches($p, 'class="an-row"')).Count -eq 1) $p
+  Has 'own part with a style' $p '<div class="an-box s-plain big o-sale ok">'
+  Has 'several styles' $p '<article class="an-card s-named-round">'
+  Has 'dropdown' $p 'popovertarget="an1">ok</button><div class="an-panel an-drop" id="an1" popover>'
+  Has 'tooltip with the focus' $p 'role="group" aria-describedby="an2" tabindex="0"><span class="an-tip" id="an2" role="tooltip">ok</span>'
+  Has 'tooltip of a link' $p 'aria-describedby="an3"><span'
+  Has 'empty' $p '<p class="an-empty-title">ok</p><p class="an-empty-text">ok</p><a class="an-link" href="/"'
+  Has 'first day' $p 'name="stayFrom" required min="2026-01-01" value="ok">'
+  Has 'last day' $p 'name="stayTo" required min="2026-01-01">'
+  $p = Get-Page @("$site/?bad=%3C%2Fdiv%3E%3Cscript%3Ealert%22%20onclick%3D%22x&size=9999")
+  Check 'evil values in own parts' ($p -notmatch '<script>alert' -and $p -notmatch ' onclick="') $p
+  Check 'own parts are closed' (([regex]::Matches($p, '<div')).Count -eq ([regex]::Matches($p, '</div>')).Count) $p
+  $home_ = [regex]::Match($p, '/_an/[^"/]+/').Value
+  $css = Get-Page @("$site${home_}app.css")
+  foreach ($rule in '.s-sale{padding:16px;background-color:#8a1c1c', '.s-sale:active{opacity:0.8}', '.s-sale:where(:first-child){border-top:1px solid', '.s-named-round>.an-heading:first-child', 'linear-gradient(', '.o-sale.o-sale{', 'width:50%') { Has "rule $rule" $css $rule }
+  $css = Get-Page @("$site${home_}style.css")
+  foreach ($rule in '.an-drop', '.an-tip', '.an-empty', '.an-range', '.an-toast', 'prefers-reduced-motion') { Has "piece $rule" $css $rule }
+  $p = Get-Page @("$site/live")
+  Has 'own part in a live screen' $p '<div class="an-box s-plain small o-round"><h2 class="an-heading">Count 1</h2>'
+  Has 'two dates' $p '<input class="an-input" type="date" value="2026-01-02">'
+  Has 'dates are sent' (Get-Page @('-d', 'stayFrom=a&stayTo=b', "$site/sent")) '"a to b"'
+  & curl.exe -s --max-time 10 "$site/-stop" | Out-Null
+}
+if (-not $server.WaitForExit(10000)) { & taskkill.exe /t /f /pid $server.Id | Out-Null; Check 'own stop' $false }
+$log = "$(Get-Content "$folder\own-err.txt" -Raw)"
+Check 'own memory' ($server.ExitCode -eq 0 -and $log -eq '') $log
 Remove-Item env:ASAAN_CHECK_MEMORY, env:PORT
 "look: $script:count checks, $script:bad failed"
 exit [int]($script:bad -gt 0)
