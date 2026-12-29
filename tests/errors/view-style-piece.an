@@ -1,0 +1,4 @@
+// expect: The style `sale` has `title { }`, but `box` has no such piece
+style sale { title { fontSize: 6 } }
+view Panel(title: string) { box { heading(title) } }
+page "/" () allow public { Panel("Tea", style: sale) }

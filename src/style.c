@@ -450,7 +450,7 @@ static const char *icon_choices(void) {
 }
 
 // A choice such as kind: "good", also inside `if`.
-static void check_choice(const Node *n, const char *name, const char *choices) {
+void check_choice(const Node *n, const char *name, const char *choices) {
   const char *text = fixed_text(n), *best;
   if (text && !in_choices(choices, text, &best)) error_at(n->loc, choice_help(choices, text), "`%s` cannot be \"%s\"", name, text);
   if (n->kind != N_IF) return;
@@ -569,10 +569,10 @@ void check_screen_part(Node *n) {
       given[at] = true;
       check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 ? list_of(&type_string) : &type_string);
     } else if (!strcmp(a->name, "style") && (a->value = split_styles(a->value))->kind == N_IF) {
-      style_choice(a->value, n->op, false);
+      style_choice(a->value, &n->op, 1, false);
       check_as(a->value, &type_string);
       a->input = LOOK_CLASS;
-    } else if (!strcmp(a->name, "class")) {
+    } else if (!strcmp(a->name, "class") || !strcmp(a->name, "look_")) { // look_: from check_view.h
       check_as(a->value, &type_string);
       a->input = LOOK_CLASS;
     } else if (!strcmp(a->name, "attributes")) {
@@ -584,7 +584,7 @@ void check_screen_part(Node *n) {
       }
       a->input = LOOK_ATTRIBUTES;
     } else if (!strcmp(a->name, "style")) {
-      check_style_name(&classes, a->value, n->op, false);
+      check_style_name(&classes, a->value, &n->op, 1, false);
     } else if (is_look(a->name)) {
       all.has_color |= !strcmp(a->name, "color");
       a->input = look_value(&css, a->name, a->value, !strcmp(part->name, "button"), true, &all);

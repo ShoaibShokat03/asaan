@@ -390,6 +390,7 @@ static void parse_args(Node *n) {
     bool filter = is('{') && arg.name && !strcmp(arg.name, "filter") && n->kind == N_METHOD && n->declared; // db.all<Product>(filter: { city: city })
     arg.value = is(T_SPREAD) ? parse_spread() : attributes ? parse_attributes("div({class: \"card\", id: \"first\"}, \"Hello\")") : filter ? parse_attributes("filter: { city: city, size: size }") : parse_value();
     LIST_ADD(n->args, n->arg_count, cap, arg);
+    if (arg.name && n->kind == N_CALL && (!strcmp(arg.name, "style") || !strcmp(arg.name, "class"))) LIST_ADD(program->looked, program->looked_count, program->looked_cap, n);
     if (!take(',')) break;
   }
   if (is('=') && n->arg_count && n->args[n->arg_count - 1].value->kind == N_NAME)
@@ -1647,6 +1648,24 @@ static Type *parse_places(const Fn *fn) {
   return t;
 }
 
+// kind: "small" | "big"
+static const char *parse_choices(const Fn *fn) {
+  static const char *const help = "Write it like: kind: \"small\" | \"big\" = \"small\"";
+  Buf all = {0};
+  if (!is(T_STRING)) return NULL;
+  if (!fn->is_view) fatal_at(peek()->loc, "Make an `enum` for a fixed list of words. Or write: string", "Only an input of a `view` can be one of a few words");
+  do {
+    Token *t = peek();
+    const char *word = t->kind == T_STRING && t->part_count == 1 ? t->parts[0].text : NULL;
+    if (!word || strpbrk(word, ";=")) fatal_at(t->loc, help, "Expected a word in quotes, but found %s", describe(t));
+    if (all.data && strstr(text_format(";%s", all.data), text_format(";%s;", word))) fatal_at(t->loc, "Remove one of them.", "\"%s\" is here twice", word);
+    next();
+    buf_format(&all, "%s;", word);
+  } while (take('|'));
+  if (is('?')) fatal_at(peek()->loc, "Give it a normal value, like: = \"small\"", "One of a few words cannot be null");
+  return all.data;
+}
+
 static bool is_places(const Type *t) { return t->is_parts || (t->kind == TY_OPTIONAL && t->item->is_parts); }
 
 // They come from { }, and not from ( ). So they are kept after the others.
@@ -1676,7 +1695,8 @@ static void parse_inputs(Fn *fn) {
       if (is_word(t, basic[i])) fatal_at(t->loc, text_format("Write it like: %s: %s", peek()->text, t->text), "The name of an input comes before its type");
     if (!take(':')) fatal_at(t->loc, text_format("Write it like: %s%s: int", dots ? "..." : "", t->text), "The input `%s` needs a type", t->text);
     Type *places = parse_places(fn);
-    input.type = places ? places : parse_type();
+    input.choices = places ? NULL : parse_choices(fn);
+    input.type = places ? places : input.choices ? &type_string : parse_type();
     if (dots) {
       input.type = list_of(input.type);
       if (is('=')) fatal_at(peek()->loc, "Remove it. When nothing is given, it is an empty list.", "`...%s` cannot have a default value", t->text);

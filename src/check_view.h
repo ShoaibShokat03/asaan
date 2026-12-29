@@ -98,3 +98,105 @@ static Type *check_content(Node *n, Var *var) {
   n->b = NULL, n->arg_count = 0;
   return &type_nothing;
 }
+
+// ---------- Panel("Orders", style: sale, class: "wide") ----------
+// The view gets one more input, with the classes for its outer part.
+
+#define LOOK "look_"
+
+static int find_look(const Fn *fn) {
+  for (int i = 0; i < fn->input_count; i++) if (fn->inputs[i].is_look) return i;
+  return -1;
+}
+
+static bool give_look(Fn *fn);
+
+// Gives the class to the one part in `block`, or to the one in each side of an `if`. False when there are more, or none.
+static bool look_to(Fn *fn, Node *block) {
+  Node *outer = NULL;
+  for (int i = 0; block && i < block->item_count; i++) {
+    Node *line = block->items[i]->kind == N_EXPR ? block->items[i]->a : block->items[i], *call = line->kind == N_CALL ? line : NULL;
+    int part = call ? find_screen_part(call->name) : -1;
+    bool shows = line->kind == N_IF || line->kind == N_FOR || line->kind == N_WHILE || line->kind == N_MATCH;
+    shows |= call && (part >= 0 ? strcmp(call->name, "language") != 0 : !strcmp(call->name, "raw") || find_place_input(fn, call->name) >= 0 || (find_fn(call->name) && find_fn(call->name)->is_view));
+    if (!shows) continue;
+    if (outer) return false;
+    outer = line;
+  }
+  if (!outer) return false;
+  if (outer->kind == N_IF) return look_to(fn, outer->b) && (!outer->c || (outer->c->kind == N_IF ? look_to(fn, &(Node){.kind = N_BLOCK, .items = &outer->c, .item_count = 1}) : look_to(fn, outer->c)));
+  Node *call = outer;
+  if (call->kind != N_CALL || find_place_input(fn, call->name) >= 0) return false;
+  Fn *view = find_fn(call->name);
+  int part = view && view->is_view ? -1 : find_screen_part(call->name);
+  if (part < 0 && !(view && view->is_view)) return false;
+  if (part < 0 && !give_look(view)) return false;
+  int count = part < 0 ? view->outer_count : 1, *all = mem(sizeof *all * (size_t)(fn->outer_count + count));
+  if (fn->outer_count) memcpy(all, fn->outer_parts, sizeof *all * (size_t)fn->outer_count);
+  memcpy(all + fn->outer_count, part < 0 ? view->outer_parts : &part, sizeof *all * (size_t)count);
+  fn->outer_parts = all, fn->outer_count += count;
+  Node *name = new_node(N_NAME, call->loc);
+  name->name = LOOK;
+  add_arg(call, LOOK, call->loc, name);
+  return true;
+}
+
+static bool give_look(Fn *fn) {
+  if (find_look(fn) >= 0) return fn->outer_count > 0;
+  Input *all = mem(sizeof *all * (size_t)(fn->input_count + 1));
+  if (fn->input_count) memcpy(all, fn->inputs, sizeof *all * (size_t)fn->input_count);
+  Default *none = mem(sizeof *none);
+  *none = (Default){.type = &type_string, .loc = fn->loc, .name = LOOK, .id = program->default_count, .value = new_node(N_STRING, fn->loc)};
+  LIST_ADD(program->defaults, program->default_count, program->default_cap, none);
+  all[fn->input_count++] = (Input){.name = LOOK, .loc = fn->loc, .type = &type_string, .fallback = none, .is_look = true};
+  fn->inputs = all;
+  if (look_to(fn, fn->body)) return true;
+  fn->outer_count = 0;
+  return false;
+}
+
+static bool has_own_look(const Fn *fn) {
+  for (int i = 0; i < fn->input_count; i++) if (!strcmp(fn->inputs[i].name, "style") || !strcmp(fn->inputs[i].name, "class")) return true;
+  return false;
+}
+
+// Before anything is checked: which views need that input?
+static void find_looks(const Program *p) {
+  for (int i = 0; i < p->looked_count && !p->window_count; i++) {
+    here = file_of(p->looked[i]->loc.pos);
+    Fn *fn = find_fn(p->looked[i]->name);
+    if (fn && fn->is_view && !has_own_look(fn)) give_look(fn);
+  }
+}
+
+// Makes one text with classes from `style`, `class`, and LOOK of the view around it.
+static void take_look(Node *n, const Fn *fn) {
+  int kept = 0, first = -1;
+  Node *classes = NULL;
+  if (find_look(fn) < 0) return;
+  for (int i = 0; i < n->arg_count; i++) {
+    Arg arg = n->args[i];
+    bool style = arg.name && !strcmp(arg.name, "style");
+    if (!style && (!arg.name || (strcmp(arg.name, "class") && strcmp(arg.name, LOOK)))) {
+      n->args[kept++] = arg;
+      continue;
+    }
+    if (!fn->outer_count) {
+      if (first < 0) error_at(arg.loc, text_format("Put everything in the view in one box: view %s(...) { box { ... } }", fn->name), "`%s` does not have one part around everything, so `%s` has no place", fn->name, style ? "style" : "class");
+      first = i;
+      continue;
+    }
+    first = i;
+    Node *one = style ? passed_style(arg.value, fn->outer_parts, fn->outer_count) : arg.value;
+    if (classes) {
+      Node *both = new_node(N_STRING, arg.loc), *space = new_node(N_TEXT, arg.loc);
+      space->name = " ";
+      both->items = mem(sizeof *both->items * 3);
+      both->items[0] = classes, both->items[1] = space, both->items[2] = one, both->item_count = 3;
+      one = both;
+    }
+    classes = one;
+  }
+  n->arg_count = kept;
+  if (classes) add_arg(n, LOOK, n->loc, classes);
+}

@@ -1,0 +1,3 @@
+// expect: `size` cannot be "huge"
+view Panel(size: "small" | "big" = "huge") { box { text(size) } }
+page "/" () allow public { Panel() }

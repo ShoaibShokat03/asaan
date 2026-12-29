@@ -264,6 +264,7 @@ struct Var {
   bool needed;    // used for a moment by the generator
   bool is_loose;  // in a window: it is a `var`, or made from one, so only the lines below it know its value
   bool is_answer; // computed price = await getPrice(size)
+  const char *choices; // of an input: see Input
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
@@ -459,6 +460,8 @@ typedef struct {
   Rules *rules;
   bool is_flash; // page "/thanks" (flash order: Order?)
   bool is_rest; // ...numbers: int. `type` is then [int]
+  const char *choices; // of a view: kind: "small" | "big". Then it is "small;big;", and `type` is string
+  bool is_look; // of a view that is used with `style` or `class`: made by the checker. It gets the classes
 } Input;
 
 // The T of: fn first<T: Shape>(items: [T]): T
@@ -514,6 +517,7 @@ struct Fn {
   const char *socket_part;
   Loc allow_loc;
   Var *user_var;
+  int *outer_parts, outer_count; // of a view with an input `is_look`: the ready parts that get the classes
   // Functions of a class
   Class *class;
   bool is_private, is_override;
@@ -827,6 +831,8 @@ typedef struct {
   int table_count, table_cap;
   Route **routes;
   int route_count, route_cap;
+  Node **looked; // calls with `style` or `class`, which may be of an own part
+  int looked_count, looked_cap;
   Style **styles;
   int style_count, style_cap;
   Arg *theme;
@@ -923,6 +929,8 @@ void closer(const char *name, const char *candidate, const char **best, int *bes
 
 void screen_start(Program *program);              // checks `theme` and `style`
 void check_screen_part(Node *n);                  // all but its block
+void check_choice(const Node *n, const char *name, const char *choices); // choices: "small;big;"
+Node *passed_style(Node *n, const int *parts, int count); // the names of styles, for an own part, as classes
 bool screen_part_inside(const char *name);        // is this part around the one that is checked now?
 void screen_enter(const Node *n);
 void screen_leave(void);

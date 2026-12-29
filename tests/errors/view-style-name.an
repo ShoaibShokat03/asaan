@@ -1,0 +1,4 @@
+// expect: Did you mean `sale`?
+style sale { padding: 4 }
+view Panel(title: string) { box { heading(title) } }
+page "/" () allow public { Panel("Tea", style: sal) }

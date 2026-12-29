@@ -96,6 +96,7 @@ static void an_ui_attribute(an_page *p, const char *name, const an_str *value) {
 
 // class: active ? "tab active" : "tab"
 static const char *an_ui_look(an_page *p, const char *look, const an_str *more) {
+  if (!more->len) return look;
   if (look != p->look.data || !look) {
     p->look.len = 0;
     if (look) an_page_put(&p->look, look);

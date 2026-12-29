@@ -120,7 +120,14 @@ static const char *about_fn(const Fn *fn) {
   if (fn->is_getter) return text_format("get %s: %s", b.data + 3, type_name(fn->result));
   buf_text(&b, "(");
   int first = fn->of_enum || fn->on; // `this`
-  for (int i = first; i < fn->input_count; i++) buf_format(&b, "%s%s%s: %s%s", i > first ? ", " : "", fn->inputs[i].is_rest ? "..." : "", fn->inputs[i].name, type_name(fn->inputs[i].is_rest ? fn->inputs[i].type->item : fn->inputs[i].type), fn->inputs[i].fallback ? " = ..." : "");
+  for (int i = first; i < fn->input_count; i++) {
+    const Input *in = &fn->inputs[i];
+    if (in->is_look) continue; // `style` and `class` of a view
+    buf_format(&b, "%s%s%s: ", i > first ? ", " : "", in->is_rest ? "..." : "", in->name);
+    if (!in->choices) buf_text(&b, type_name(in->is_rest ? in->type->item : in->type));
+    for (const char *c = in->choices ? in->choices : ""; *c; c = strchr(c, ';') + 1) buf_format(&b, "%s\"%.*s\"", c == in->choices ? "" : " | ", (int)strcspn(c, ";"), c);
+    if (in->fallback) buf_text(&b, " = ...");
+  }
   buf_text(&b, ")");
   if (fn->result && fn->result->kind != TY_NOTHING) buf_format(&b, ": %s", fn->result->name);
   if (fn->fails) buf_text(&b, " fails");
@@ -312,7 +319,7 @@ static void walk_fn(Fn *fn) {
   for (int i = 0; i < fn->input_count; i++) {
     Input *in = &fn->inputs[i];
     if (in->loc.pos != fn->loc.pos && asked(in->loc)) found_at(in->loc, in->loc, text_format("%s: %s", in->name, type_name(in->type))); // `this` has the place of the function
-    add_var(in->var);
+    if (!in->is_look) add_var(in->var);
   }
   if (!fn->is_short && !fn->is_test && !fn->is_page && !fn->is_api && asked(fn->loc)) found_at(fn->loc, fn->loc, about_fn(fn));
   walk(fn->body);

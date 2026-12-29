@@ -41,18 +41,20 @@ static Style *mixed_style(const Node *n) {
   return s;
 }
 
-// `passed`: it goes to an own part, whose outer part is `part`.
-static void check_style_name(Buf *classes, const Node *n, int part, bool passed) {
+// `passed`: it goes to an own part, whose outer parts are `parts`.
+static void check_style_name(Buf *classes, const Node *n, const int *parts, int count, bool passed) {
   Style *s = n->kind == N_LIST ? n->item_count == 1 ? named_style(n->items[0]) : mixed_style(n) : named_style(n);
   if (!s || !s->on) return;
-  for (int i = 0; i < s->part_count; i++) {
-    const char *piece = s->parts[i].piece, *name = screen_parts[part].name;
-    if (!piece || piece_of(part, piece) || !s->parts[i].css) continue;
-    const char *help = piece_help(part, piece);
-    error_at(n->loc, help ? help : text_format("Take `%s { }` out of the style, or use another style here.", piece), "The style `%s` has `%s { }`, but `%s` has no such piece", s->name, piece, name);
-    return;
+  for (int k = 0; k < count; k++) {
+    for (int i = 0; i < s->part_count; i++) {
+      const char *piece = s->parts[i].piece;
+      if (!piece || piece_of(parts[k], piece) || !s->parts[i].css) continue;
+      const char *help = piece_help(parts[k], piece);
+      error_at(n->loc, help ? help : text_format("Take `%s { }` out of the style, or use another style here.", piece), "The style `%s` has `%s { }`, but `%s` has no such piece", s->name, piece, screen_parts[parts[k]].name);
+      return;
+    }
+    (passed ? s->passed : s->on)[parts[k]] = true;
   }
-  (passed ? s->passed : s->on)[part] = true;
   buf_format(classes, "%s%s-%s", classes->len ? " " : "", passed ? "o" : "s", s->name);
 }
 
@@ -90,7 +92,7 @@ static Node *text_node(Loc loc, const char *text) {
 }
 
 // style: done ? finished : open. The names become the classes that the CSS file has for them.
-static void style_choice(Node *n, int part, bool passed) {
+static void style_choice(Node *n, const int *parts, int count, bool passed) {
   for (int i = 0; i < 2; i++) {
     Node *last = last_value(n, i);
     if (!last) {
@@ -99,11 +101,20 @@ static void style_choice(Node *n, int part, bool passed) {
     }
     Node *name = last->a = split_styles(last->a);
     if (name->kind == N_IF) {
-      style_choice(name, part, passed);
+      style_choice(name, parts, count, passed);
       continue;
     }
     Buf class = {0};
-    check_style_name(&class, name, part, passed);
+    check_style_name(&class, name, parts, count, passed);
     last->a = text_node(name->loc, class.len ? class.data : "");
   }
+}
+
+// Panel("Orders", style: sale)
+Node *passed_style(Node *n, const int *parts, int count) {
+  Buf classes = {0};
+  n = split_styles(n);
+  if (n->kind == N_IF) return style_choice(n, parts, count, true), n;
+  check_style_name(&classes, n, parts, count, true);
+  return text_node(n->loc, classes.len ? classes.data : "");
 }
