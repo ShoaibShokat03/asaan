@@ -1,0 +1,2 @@
+// expect: Did you mean `title`?
+style shopCard { titel { fontSize: 6 } }

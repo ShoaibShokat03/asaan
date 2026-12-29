@@ -426,8 +426,8 @@ static void an_live_send(const char *name, const an_type *t, const void *place, 
 }
 
 // Around everything that comes and goes: `if`, `match`, `for`, and each item of a `for`.
-static void an_live_open(void) { an_put_c(&an_web_now->body, "<!--[-->"); }
-static void an_live_close(void) { an_put_c(&an_web_now->body, "<!--]-->"); }
+static void an_live_open(void) { if (an_web_now->live) an_put_c(&an_web_now->body, "<!--[-->"); }
+static void an_live_close(void) { if (an_web_now->live) an_put_c(&an_web_now->body, "<!--]-->"); }
 
 // A call to a `server fn`. Only our own JavaScript sends this header: a browser asks before another
 // website may send it, and the answer is always no. The value shows that the page is not an old one.

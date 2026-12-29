@@ -1,0 +1,4 @@
+// expect: Write it like: toast("Saved")
+page "/" () allow public {
+  button("Save", onClick: () => toast())
+}

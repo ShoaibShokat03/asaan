@@ -1,0 +1,7 @@
+// expect: Put everything in the view in one box
+style sale { padding: 4 }
+view Panel(title: string) {
+  heading(title)
+  text("a")
+}
+page "/" () allow public { Panel("Tea", style: sale) }

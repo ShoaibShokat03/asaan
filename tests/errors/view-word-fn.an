@@ -1,0 +1,2 @@
+// expect: Only an input of a `view` can be one of a few words
+fn price(size: "small" | "big"): int { return 1 }

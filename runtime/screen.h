@@ -74,11 +74,13 @@ static void an_ui_number(an_page *p, const char *word, double n) {
   if (w && an_style_number(css, w, n)) an_ui_css(p, css);
 }
 
-static void an_ui_word(an_page *p, const char *word, const an_str *value) {
+static void an_ui_text(an_page *p, const char *word, const char *value, int64_t len) {
   char css[AN_STYLE_ROOM];
   const an_style_word *w = an_style_find(word);
-  if (w && an_style_text(css, w, value->data, value->len)) an_ui_css(p, css);
+  if (w && an_style_text(css, w, value, len)) an_ui_css(p, css);
 }
+static void an_ui_word(an_page *p, const char *word, const an_str *value) { an_ui_text(p, word, value->data, value->len); }
+static void an_ui_flag(an_page *p, const char *word, bool on) { an_ui_text(p, word, on ? "true" : "false", on ? 4 : 5); }
 
 // ---------- The screen parts ----------
 // `look` is the classes that the compiler made for `style:` and for fixed values such as `gap: 2`,
@@ -94,6 +96,7 @@ static void an_ui_attribute(an_page *p, const char *name, const an_str *value) {
 
 // class: active ? "tab active" : "tab"
 static const char *an_ui_look(an_page *p, const char *look, const an_str *more) {
+  if (!more->len) return look;
   if (look != p->look.data || !look) {
     p->look.len = 0;
     if (look) an_page_put(&p->look, look);

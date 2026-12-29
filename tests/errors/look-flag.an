@@ -1,0 +1,2 @@
+// expect: Write it like: underline: true
+style card { underline: "yes" }

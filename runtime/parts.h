@@ -61,7 +61,7 @@ static void an_part_icon_svg(an_page *p, const char *name, const char *look, con
 // Our own words, for people who hear the page.
 static const char *an_part_word(const char *english) {
   static const char *const words[][3] = {{"Menu", "مینو", "القائمة"}, {"Close", "بند کریں", "إغلاق"}, {"Dark mode", "گہرا رنگ", "الوضع الداكن"},
-    {"Pages", "صفحات", "الصفحات"}, {"Previous", "پچھلا", "السابق"}, {"Next", "اگلا", "التالي"}};
+    {"Pages", "صفحات", "الصفحات"}, {"Previous", "پچھلا", "السابق"}, {"Next", "اگلا", "التالي"}, {"From", "سے", "من"}, {"To", "تک", "إلى"}};
   int column = !strncmp(an_web_now->language, "ur", 2) ? 1 : !strncmp(an_web_now->language, "ar", 2) ? 2 : 0;
   for (size_t i = 0; i < sizeof words / sizeof *words; i++)
     if (!strcmp(words[i][0], english)) return words[i][column];
@@ -222,6 +222,38 @@ static void an_part_dialog(an_page *p, const char *look, const an_str *button, c
   an_part_done(p);
 }
 static void an_part_dialog_end(an_page *p) { an_part_close(p, "</div></dialog>\n"); }
+
+// The browser opens and closes it, also with the key Escape.
+static void an_part_dropdown(an_page *p, const char *look, const an_str *title) {
+  int id = an_part_id();
+  an_part_group(p, "div", "an-dropdown", look);
+  an_part_format(p, "<button class=\"an-button\" type=\"button\" popovertarget=\"an%d\">", id);
+  an_part_safe(p, title);
+  an_part_format(p, "</button><div class=\"an-panel an-drop\" id=\"an%d\" popover>", id);
+  an_part_done(p);
+}
+static void an_part_dropdown_end(an_page *p) { an_part_close(p, "</div></div>\n"); }
+
+// What is inside comes after the text. `focus`: nothing in it can have the focus, so it gets that itself.
+static void an_part_tooltip(an_page *p, const char *look, const an_str *text, bool focus) {
+  int id = an_part_id();
+  an_ui_start(p, "div", "an-tooltip", look);
+  an_part_format(p, " role=\"group\" aria-describedby=\"an%d\"%s><span class=\"an-tip\" id=\"an%d\" role=\"tooltip\">", id, focus ? " tabindex=\"0\"" : "", id);
+  an_part_safe(p, text);
+  an_part_put(p, "</span>");
+  an_part_done(p);
+}
+static void an_part_tooltip_end(an_page *p) { an_part_close(p, "</div>\n"); }
+
+static void an_part_empty(an_page *p, const char *look, const an_str *title, const an_str *text, const an_str *icon) {
+  char name[16];
+  an_part_group(p, "div", "an-empty", look);
+  if (icon) snprintf(name, sizeof name, "%.*s", (int)(icon->len > 15 ? 15 : icon->len), icon->data), an_part_icon_svg(p, name, NULL, NULL);
+  an_part_text_in(p, "p", "an-empty-title", title);
+  if (text) an_part_text_in(p, "p", "an-empty-text", text);
+  an_part_done(p);
+}
+static void an_part_empty_end(an_page *p) { an_part_close(p, "</div>\n"); }
 
 // form(tool: "Orders a product"): an AI assistant in the browser may fill it in. The visitor still presses the button.
 // Its name is the address of the form: /shop/order is shop_order. The same as in browser.js.
@@ -600,6 +632,23 @@ static void an_part_checkboxes(an_page *p, const char *look, const an_str *label
     an_part_put(p, checked ? " checked=\"\"><span>" : "><span>");
     an_part_safe(p, s);
     an_part_put(p, "</span></label>");
+  }
+  an_part_close(p, "</div></fieldset>\n");
+}
+
+// Two dates. With the name `stay`, the program gets stayFrom and stayTo.
+static void an_part_dateRange(an_page *p, const char *look, const an_str *label, const an_str *name, const an_str *from, const an_str *to, const an_list *values, const an_str *min, const an_str *max, bool required, bool disabled) {
+  an_part_field(p, "fieldset", look, label);
+  an_part_put(p, "<div class=\"an-range\">");
+  for (int i = 0; i < 2; i++) {
+    const an_str *value = values ? i < values->len ? an_part_texts(values)[i] : NULL : i ? to : from;
+    an_part_format(p, "<label class=\"an-field\"><span class=\"an-label\">%s</span><input class=\"an-input\" type=\"date\"", an_part_word(i ? "To" : "From"));
+    if (name) an_part_put(p, " name=\""), an_part_safe(p, name), an_part_put(p, i ? "To\"" : "From\"");
+    an_part_flags(p, NULL, required, disabled);
+    if (min) an_ui_attribute(p, "min", min);
+    if (max) an_ui_attribute(p, "max", max);
+    if (value) an_ui_attribute(p, "value", value);
+    an_part_put(p, "></label>");
   }
   an_part_close(p, "</div></fieldset>\n");
 }

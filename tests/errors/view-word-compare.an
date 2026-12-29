@@ -1,0 +1,3 @@
+// expect: Did you mean "big"?
+view Panel(size: "small" | "big") { box { if size == "bigg" { text("b") } } }
+page "/" () allow public { Panel(size: "big") }

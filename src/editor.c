@@ -122,7 +122,14 @@ static const char *about_fn(const Fn *fn) {
   if (fn->is_getter) return text_format("get %s: %s", b.data + 3, type_name(fn->result));
   buf_text(&b, "(");
   int first = fn->of_enum || fn->on; // `this`
-  for (int i = first; i < fn->input_count; i++) buf_format(&b, "%s%s%s: %s%s", i > first ? ", " : "", fn->inputs[i].is_rest ? "..." : "", fn->inputs[i].name, type_name(fn->inputs[i].is_rest ? fn->inputs[i].type->item : fn->inputs[i].type), fn->inputs[i].fallback ? " = ..." : "");
+  for (int i = first; i < fn->input_count; i++) {
+    const Input *in = &fn->inputs[i];
+    if (in->is_look) continue; // `style` and `class` of a view
+    buf_format(&b, "%s%s%s: ", i > first ? ", " : "", in->is_rest ? "..." : "", in->name);
+    if (!in->choices) buf_text(&b, type_name(in->is_rest ? in->type->item : in->type));
+    for (const char *c = in->choices ? in->choices : ""; *c; c = strchr(c, ';') + 1) buf_format(&b, "%s\"%.*s\"", c == in->choices ? "" : " | ", (int)strcspn(c, ";"), c);
+    if (in->fallback) buf_text(&b, " = ...");
+  }
   buf_text(&b, ")");
   if (fn->result && fn->result->kind != TY_NOTHING) buf_format(&b, ": %s", fn->result->name);
   if (fn->fails) buf_text(&b, " fails");
@@ -314,7 +321,7 @@ static void walk_fn(Fn *fn) {
   for (int i = 0; i < fn->input_count; i++) {
     Input *in = &fn->inputs[i];
     if (in->loc.pos != fn->loc.pos && asked(in->loc)) found_at(in->loc, in->loc, text_format("%s: %s", in->name, type_name(in->type))); // `this` has the place of the function
-    add_var(in->var);
+    if (!in->is_look) add_var(in->var);
   }
   if (!fn->is_short && !fn->is_test && !fn->is_page && !fn->is_api && asked(fn->loc)) found_at(fn->loc, fn->loc, about_fn(fn));
   walk(fn->body);
@@ -387,6 +394,7 @@ static About about_name(Program *p, const char *name, int file) {
   for (int i = 0; room_name(i, &built, &usage); i++) if (!strcmp(built, name)) return (About){.text = usage};
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (!strcmp(part->name, name) && find_screen_part(name) >= 0) return (About){.text = part->usage};
+  if (!strcmp(name, "toast")) return (About){.text = "toast(\"Saved\"), in an event: a short message"};
   return (About){0};
 }
 
@@ -525,7 +533,7 @@ static void suggest_names(Program *p) {
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
                                       "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "job", "webhook", "tool", "socket", "group", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "limit", "from",
                                       "db", "auth", "file", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
-  static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database"};
+  static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
   if (p) {
     for (int i = seen_count - 1; i >= 0; i--)
@@ -554,6 +562,7 @@ static void suggest_names(Program *p) {
   suggest("connect", "let chat = connect(\"/chat\", onMessage: (text) => all.add(text)), in a page", FUNCTION);
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (find_screen_part(part->name) >= 0) suggest(part->name, part->usage, FUNCTION);
+  suggest("toast", "toast(\"Saved\"), in an event: a short message", FUNCTION);
   suggest("visit", "try await visit(\"/shop\"), in a test", FUNCTION);
   for (size_t i = 0; i < sizeof types / sizeof *types; i++) suggest(types[i], "type", TYPE);
   for (int i = 0; library_group(i); i++) suggest(library_group(i), "ready functions", VARIABLE);
@@ -586,6 +595,23 @@ static const char *repaired(const char *text, int len, int start, int end, int w
   return b.data;
 }
 
+// Is this place directly in `style name { }`, or in the { } of one of its moments and pieces?
+static bool in_style(const char *text, int pos) {
+  int depth = 0, i = pos - 1;
+  while (i >= 0 && text[i] != '\n' && text[i] != '{' && text[i] != ':') i--;
+  if (i < 0 || text[i] == ':') return false; // a value
+  for (; i >= 0; i--) {
+    if (text[i] == '}') depth++;
+    if (text[i] != '{' || depth-- > 0) continue;
+    depth = 0;
+    int line = i;
+    while (line > 0 && text[line - 1] != '\n') line--;
+    if (!strncmp(text + line, "style ", 6) || !strncmp(text + line, "export style ", 13)) return true;
+    if (text[line] != ' ' && text[line] != '\t') return false;
+  }
+  return false;
+}
+
 Suggestion *editor_suggest(const char *path, const char *text, int len, int pos, int *count) {
   int start = pos, end = pos, before, new_len;
   while (start > 0 && is_letter(text[start - 1])) start--;
@@ -594,6 +620,10 @@ Suggestion *editor_suggest(const char *path, const char *text, int len, int pos,
   bool member = before > 0 && text[before - 1] == '.' && (before < 2 || text[before - 2] != '.');
   list = NULL;
   list_count = list_cap = 0;
+  const char *name, *usage;
+  for (int i = 0; !member && in_style(text, start) && (name = style_name(i, &usage)); i++)
+    if (strcmp(name, "fill")) suggest(name, usage, FIELD);
+  if (list_count) return *count = list_count, list;
   Program *p = NULL;
   marker = MARKER;
   for (int way = 0; way < 3; way++) {

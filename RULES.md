@@ -379,6 +379,11 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   can be fake.
 - Only the fields of the written result type are sent.
 - `view Name(...) { ... }` is a reusable piece of screen.
+- An input `content: parts` takes parts: `Panel("Orders") { text("x")  buttons { button("All") } }`. The first place takes what
+  is directly in the `{ }`, the others are written with their name. `parts?` may be left out, and is then `null`.
+- A place is only used as `content()` in the `view`, and never kept in a value.
+- Every `view` with one outer part takes `style:` and `class:`. They win over its own look.
+- `size: "small" | "big" = "small"` is an input that only takes these fixed words. Only in a `view`.
 - Clicks and other events run in the browser. Using the database, files or secrets there
   does not compile.
 - Only `fail PublicError("message")` shows its message to the visitor. Any other error is
@@ -403,7 +408,11 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `isLoading(p)`, `errorOf(p)` and `reload(p)` are for a `computed` with `await`. Only its newest answer counts.
 - `optimistic { } catch err { }` puts the changes before its first `await` back when something fails.
 - `app.singlePage()` at the top level gives every page the JavaScript that changes pages without loading them again.
-- Every part takes `class:`, `attributes:` and a `style:` that chooses between names.
+- Every part takes `class:`, `attributes:` and a `style:` that chooses between names, or a list of them. The later one wins.
+- A `style` can have pieces (`title { }`), moments (`hover`, `press`, `focus`, `disabled`, `first`, `last`, `even`, `dark`,
+  `when width < 600`) and another style to start from (`style sale from card { }`).
+- `animate` and `appear` move a part when it comes. People who switched off movement see none.
+- `toast("Saved")` shows a short message, only in an event.
 - `computed` cannot change state, and waits only for one `server fn`. `load` waits by itself. If it fails, the page shows the
   error page, unless you write `catch`.
 - While an async event is running, the same event is ignored, so a double click is safe.
@@ -411,7 +420,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - Changing a `var` field of an object held in state also updates the screen.
 - `for item in items by item.id { }` tells the screen how to follow each item.
 - Built-in screen parts: `column`, `row`, `box`, `heading`, `text`, `button`, `link`,
-  `input`, `checkbox`, `checkboxes`, `image`, `form`.
+  `input`, `checkbox`, `checkboxes`, `dateRange`, `image`, `form`, `dropdown`, `tooltip`, `empty`.
 - `input`, `checkbox`, `checkboxes` and `image` must have a `label`, for people who use screen readers.
 - `bind: x` connects an input to a state both ways. `checkboxes` binds to a `[string]`.
 - Events such as `onClick` take the name of a function, or `() => ...`. `onClick: add()` does not compile.

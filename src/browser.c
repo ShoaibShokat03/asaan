@@ -10,7 +10,7 @@
 
 typedef const char *Js;
 
-const char *browser_js_text = "", *library_js_text = "", *hot_js_text = "";
+const char *browser_js_text = "", *library_js_text = "", *hot_js_text = "", *move_js_text = "";
 bool uses_library_js; // does the browser need library.js?
 bool uses_browser; // is there a page that needs JavaScript?
 static Buf app;    // app.js
@@ -55,7 +55,7 @@ static bool any(const Node *n, bool (*test)(const Node *)) {
 
 // stylesheet(...), description(...) and others for the top of the page: only the server does them.
 static bool is_head_part(const Node *n) { return n->kind == N_CALL && n->builtin > B_GO_TO && n->builtin < B_PART; }
-static bool is_part(const Node *n) { return n->kind == N_CALL && (n->builtin == B_PART || n->builtin == B_TITLE || n->builtin == B_RAW || (n->fn && n->fn->is_view)); }
+static bool is_part(const Node *n) { return n->kind == N_CALL && (n->builtin == B_PART || n->builtin == B_TITLE || n->builtin == B_RAW || n->builtin == B_CONTENT || (n->fn && n->fn->is_view)); }
 
 static bool runs_code(const Node *n) {
   switch (n->kind) {
@@ -889,6 +889,7 @@ static Js call_builtin(Node *n) {
       return text_format("an.%sTo%s(%s)", from[first->type->kind], to[n->type->kind], v);
     }
     case B_GO_TO: return go_to(n);
+    case B_TOAST: return text_format("an.toast(%s)", value(first));
     case B_IS_LOADING: case B_ERROR_OF: case B_RELOAD:
       follows = true;
       compound = false;
@@ -1583,8 +1584,10 @@ static void show_view(Node *n) {
   int most = 0;
   for (int i = 0; i < n->arg_count; i++) {
     int at = n->args[i].input;
-    Node *v = n->args[i].value;
-    all[at] = fn->inputs[at].type->kind == TY_FN ? text_format("an.computed(() => %s)", event(v)) : text_format("an.computed(%s)", later(v, "()"));
+    Node *v = n->args[i].value, *place = v->kind == N_CONVERT ? v->a : v;
+    if (place->kind == N_LAMBDA && place->fn->is_place) place->fn->is_live = true, all[at] = inside(place->fn->body, "(at)");
+    else if (fn->inputs[at].type->kind == TY_OPTIONAL && fn->inputs[at].type->item->is_parts) all[at] = "null";
+    else all[at] = fn->inputs[at].type->kind == TY_FN ? text_format("an.computed(() => %s)", event(v)) : text_format("an.computed(%s)", later(v, "()"));
     if (at >= most) most = at + 1;
   }
   Buf b = {0};
@@ -1794,6 +1797,7 @@ static void parts(Node *body, int from) {
     } else if (is_head_part(a)) continue;
     else if (!is_part(a)) error_at(n->loc, a->kind == N_RETURN ? "Put the rest inside an `if`." : FN_HELP, "This cannot be between the parts of a page that changes in the browser");
     else if (a->fn) show_view(a);
+    else if (a->builtin == B_CONTENT) LINE("%s?.(at)", safe_name(a->name));
     else if (a->builtin == B_PART) screen_part(a);
     else LINE("at.%s(%s)", a->name, on_part(a->args[0].value));
   }
@@ -1803,6 +1807,7 @@ static void view_code(Fn *fn) {
   Buf b;
   int first = first_part(fn);
   owner = fn;
+  fn->is_live = true; // the browser looks for its marks
   for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->here = true;
   Js inputs = input_list(fn, "at", true);
   Outer before = enter(&b);
@@ -1852,7 +1857,7 @@ static void find_live(void) {
     for (int i = 0; i < program->view_count; i++) {
       Fn *fn = program->views[i];
       bool live = fn->is_live || any(fn->body, needs_browser);
-      for (int k = 0; k < fn->input_count; k++) live |= fn->inputs[k].type->kind == TY_FN;
+      for (int k = 0; k < fn->input_count; k++) live |= fn->inputs[k].type->kind == TY_FN && !fn->inputs[k].type->is_parts;
       again |= live != fn->is_live;
       fn->is_live = live;
     }

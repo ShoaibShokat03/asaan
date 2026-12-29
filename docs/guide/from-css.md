@@ -28,6 +28,14 @@ In this page, CSS is on top and Asaan is below it. Without any of it, a page alr
 | `display: flex` | `row { }` or `column { }` |
 | `display: grid` | `grid(columns: 3) { }` |
 | `:hover { }` | `hover { }` in a `style` |
+| `:active`, `:focus-visible`, `:disabled` | [`press { }`, `focus { }`, `disabled { }`](styles.md#when-something-happens) |
+| `:first-child`, `:last-child`, `:nth-child(even)` | `first { }`, `last { }`, `even { }` |
+| `.card h3 { }` | [`title { }`](styles.md#the-pieces-of-a-ready-part) in the `style` of a card |
+| `line-height: 1.5`, `opacity: .5` | `lineHeight: 1.5`, `opacity: 50` |
+| `linear-gradient(#24e, #73e)` | `background: "#2244ee", backgroundTo: "#7733ee"` |
+| `position: absolute; top: 0; right: 0` | `over: "topEnd"` |
+| `position: sticky; top: 0` | `sticky: true` |
+| `animation`, `@keyframes`, `transition` | [`animate`, `appear`, `soft`](styles.md#movement) |
 | `@media (max-width: 599px) { }` | `when width < 600 { }` in a `style` |
 | `.card { }` and `class="card"` | `style card { }` and `style: card` |
 | `:root { --main: ... }` and `var(--main)` | `theme { main: "..." }` and `theme.main` |
@@ -125,7 +133,7 @@ Welcome
 ```
 
 The fonts are `"system"`, `"serif"`, `"rounded"` and `"mono"`. They are on the computer or phone already, so nothing must be loaded. For another font,
-put its file in `public` and use `@font-face` in [your own CSS](#your-own-css).
+put its file in `public` and write `font: "/brand.woff2"`. This needs the next version of Asaan, after 0.9.2. Until then, use `@font-face` in [your own CSS](#your-own-css).
 
 ## Borders, corners and shadows
 
@@ -149,7 +157,6 @@ page "/" () allow public {
 ```visit
 GET /
 200 text/html
-s-simple
 In a box
 ```
 
@@ -230,7 +237,6 @@ page "/" () allow public {
 ```visit
 GET /
 200 text/html
-s-offer
 Ten naan for the price of eight
 ```
 
@@ -259,7 +265,7 @@ My shop
 
 ## Your own CSS
 
-Use it for things that Asaan has no word for, such as animations, or when you already have the CSS. `stylesheet(css"...")` puts it on the page. Paste it
+Use it for things that Asaan has no word for, such as an animation of your own, or when you already have the CSS. `stylesheet(css"...")` puts it on the page. Paste it
 as it is: `{ }` and `\` are normal here.
 
 ```js website
@@ -349,5 +355,5 @@ HTML with `<style>` and `style="..."` can be pasted in `html"""..."""`, and work
 | a CSS file or font from another website | blocked, for safety. Save the file in `public` |
 | `!important` | not needed. Your own CSS is stronger than the normal look |
 | `left` and `right` | the Asaan words are `start` and `end`, so Urdu and Arabic work too |
-| animations, `position`, `z-index`, `:nth-child` | only in your own CSS |
+| your own `@keyframes`, `position`, `z-index`, `:nth-child(3)` | only in your own CSS. For the usual ones there are [words](styles.md) |
 | Sass, Tailwind | Asaan does not run them. The CSS file that they make can go in `public` |

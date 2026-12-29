@@ -1,0 +1,5 @@
+// expect: `dateRange` does not work in a window yet
+window Main() {
+  title("a")
+  dateRange(label: "Stay")
+}

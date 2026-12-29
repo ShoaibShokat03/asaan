@@ -1,0 +1,2 @@
+// expect: `backgroundTo` needs `background`
+style card { backgroundTo: "#2456e6" }

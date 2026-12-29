@@ -196,6 +196,7 @@ struct Type {
   int input_count;
   Type *result;
   bool fails, is_async;
+  bool is_parts;    // content: parts, an input of a view. A function that shows what is in its { }
   bool visiting;    // stops endless walks through types that contain themselves
   Class *class;     // also for interfaces
   Enum *choices;
@@ -206,7 +207,7 @@ struct Type {
   int small;        // [uint16]: a list that keeps its numbers in the size of this CType. Its items are `int` or `float` for the program
 };
 
-extern Type type_error, type_nothing, type_never, type_null, type_bool, type_int, type_float, type_decimal, type_time, type_string, type_html, type_bytes;
+extern Type type_error, type_nothing, type_never, type_null, type_bool, type_int, type_float, type_decimal, type_time, type_string, type_html, type_bytes, type_parts;
 
 void types_start(void);
 Type *list_of(Type *item);
@@ -265,6 +266,7 @@ struct Var {
   bool needed;    // used for a moment by the generator
   bool is_loose;  // in a window: it is a `var`, or made from one, so only the lines below it know its value
   bool is_answer; // computed price = await getPrice(size)
+  const char *choices; // of an input: see Input
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
@@ -346,7 +348,8 @@ typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_
   B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_CAMERA, B_CHOOSE_PHOTO, B_RECORD, B_SOUND_PLAY, B_SOUND_STOP, B_BUZZ, B_PLACE, B_UNLOCK, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_TOAST, B_CELEBRATE, B_COPY, B_SHARE, B_PRINT_PAGE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
-  B_PART // a screen part. op: its number in screen_parts
+  B_PART, // a screen part. op: its number in screen_parts
+  B_CONTENT // content(), in a view with `content: parts`. var: the input
 } Builtin;
 
 typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_LIST, FILE_REMOVE, FILE_MAKE_FOLDER, FILE_READ_BYTES, FILE_WRITE_BYTES } FileCall;
@@ -460,6 +463,8 @@ typedef struct {
   Rules *rules;
   bool is_flash; // page "/thanks" (flash order: Order?)
   bool is_rest; // ...numbers: int. `type` is then [int]
+  const char *choices; // of a view: kind: "small" | "big". Then it is "small;big;", and `type` is string
+  bool is_look; // of a view that is used with `style` or `class`: made by the checker. It gets the classes
 } Input;
 
 // The T of: fn first<T: Shape>(items: [T]): T
@@ -500,6 +505,7 @@ struct Fn {
   bool is_server;  // server fn: the browser can call it
   bool is_local;   // inside a page or view. `captures` are extra inputs
   bool is_event;   // a short function that runs in the browser
+  bool is_place;   // what is in the { } of a view: Panel("Orders") { }. A short function, and `is_view` is true too
   bool ready;      // a local one: it was checked
   bool changes;    // a local one: it, or something that it calls, sets a `state`
   bool is_live;    // a page or view that needs JavaScript
@@ -515,6 +521,7 @@ struct Fn {
   const char *socket_part;
   Loc allow_loc;
   Var *user_var;
+  int *outer_parts, outer_count; // of a view with an input `is_look`: the ready parts that get the classes
   // Functions of a class
   Class *class;
   bool is_private, is_override;
@@ -716,8 +723,12 @@ enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4 }
 typedef struct {
   int op;     // 0: always, T_NAME: hover, or how the width is compared
   int pixels;
+  const char *moment; // hover { }, or NULL
+  const char *piece;  // title { }: a piece of a ready part. NULL: the part itself
+  Loc loc;
   Arg *args;
   int arg_count;
+  const char *css;    // after check
 } StylePart;
 
 typedef struct {
@@ -725,6 +736,11 @@ typedef struct {
   Loc loc;
   StylePart *parts;
   int part_count;
+  const char *from; // style sale from card { }, or NULL
+  Loc from_loc;
+  int state;        // 1: it is checked now, 2: it was checked
+  bool *on;         // the ready parts that it is used on, for its pieces
+  bool *passed;     // the same, for a style that is given to an own part
 } Style;
 
 // An `api`, a `page`, or a `server fn` that the browser can call.
@@ -820,6 +836,8 @@ typedef struct {
   int table_count, table_cap;
   Route **routes;
   int route_count, route_cap;
+  Node **looked; // calls with `style` or `class`, which may be of an own part
+  int looked_count, looked_cap;
   Style **styles;
   int style_count, style_cap;
   Arg *theme;
@@ -919,11 +937,16 @@ void closer(const char *name, const char *candidate, const char **best, int *bes
 
 void screen_start(Program *program);              // checks `theme` and `style`
 void check_screen_part(Node *n);                  // all but its block
+void check_choice(const Node *n, const char *name, const char *choices); // choices: "small;big;"
+Node *passed_style(Node *n, const int *parts, int count); // the names of styles, for an own part, as classes
 bool screen_part_inside(const char *name);        // is this part around the one that is checked now?
 void screen_enter(const Node *n);
 void screen_leave(void);
 void screen_css(Buf *style, Buf *app);            // style.css with only the parts that are used, and app.css
 bool screen_uses(const char *part);
+void screen_need_toast(void);
+const char *style_name(int i, const char **usage); // the words, moments and pieces of a style. NULL after the last
+bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
 extern const char *style_css_text, *look_js_text, *docs_js_text, *docs_css_text;
@@ -945,6 +968,7 @@ void browser(Program *program);
 extern bool uses_browser;           // is there a page that needs JavaScript?
 extern bool uses_library_js;        // does the browser need library.js?
 extern const char *browser_js_text, *library_js_text; // runtime/browser.js and library.js
+extern const char *move_js_text; // runtime/move.js
 extern const char *hot_js_text; // runtime/hot.js with `asaan dev`, or ""
 const char *app_js(void);
 int first_part(const Fn *fn);          // the first line of a page or view that shows something

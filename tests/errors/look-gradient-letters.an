@@ -1,0 +1,5 @@
+// expect: The letters are hard to read on `backgroundTo`
+style card {
+  background: "#0b1a33"
+  backgroundTo: "#fff3c4"
+}

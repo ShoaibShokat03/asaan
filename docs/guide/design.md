@@ -125,6 +125,74 @@ page "/items" (page: int = 1, word: string = "") allow public {
 The buttons keep the other values of the address, such as `word`. With only one page, nothing is shown. When your input has another name than `page`,
 write it: `pager(page: part, size: 20, count: count, name: "part")`.
 
+### Small helpers
+
+A menu below a button, a hint, an empty list, two dates and a short message. **They need the next version of Asaan, after 0.9.2.** Until then,
+use `dialog`, `alert` and `input(type: "date")`.
+
+```js website
+page "/" () allow public {
+  heading("Orders")
+  dropdown("Options") {
+    link("Settings", to: "/settings")
+    link("Sign out", to: "/logout")
+  }
+  tooltip("Shows only today") { icon("info", label: "About this list") }
+  empty("No orders yet", text: "They come here by themselves.", icon: "cart") {
+    link("Show the menu", to: "/menu")
+  }
+  form(to: "/rooms") {
+    dateRange(label: "Your stay", name: "stay", required: true)
+    button("Search")
+  }
+}
+
+api POST "/rooms" (stayFrom: string, stayTo: string): string allow public {
+  let first = stayFrom.toTime()
+  let last = stayTo.toTime()
+  if first == null || last == null || last < first { return "The last day must come after the first one" }
+  return "{stayFrom} to {stayTo}"
+}
+```
+
+```visit
+GET /
+200 text/html
+Options
+Shows only today
+No orders yet
+They come here by themselves.
+```
+
+```visit
+POST /rooms stayFrom=2026-05-01&stayTo=2026-05-03
+200 application/json
+"2026-05-01 to 2026-05-03"
+```
+
+- `dropdown` closes with a click beside it, and with the key Escape.
+- `tooltip` shows its text when the mouse or the keyboard is on what is inside. Phones have no mouse, so write nothing there that a visitor must know.
+- The `{ }` and the `text` of `empty` may be left out.
+- `dateRange` with the name `stay` sends `stayFrom` and `stayTo`. `min`, `max`, `from` and `to` are dates such as `"2026-05-01"`. In a live
+  screen, `bind:` takes a list with two texts: `state days = ["", ""]`.
+- The browser does not check that the last day comes after the first one. Do that in your `api`, as above.
+
+`toast` shows a short message in an event of a [live screen](live-screens.md). It goes away by itself:
+
+```js website
+page "/" () allow public {
+  button("Copy the address", onClick: () => toast("Copied"))
+}
+```
+
+```visit
+GET /
+200 text/html
+Copy the address
+```
+
+After a form that opens another page, use [`goTo("/", flash: "Saved")`](forms.md#go-to-a-page-with-values-and-say-it-once).
+
 ## Inputs
 
 An AI assistant in the browser can help to fill in a form. See [Forms for AI assistants](ai-tools.md#forms-for-ai-assistants).
@@ -229,6 +297,7 @@ A box for the family
 - `hover { }` is for when the mouse is on it.
 - `when width < 600 { }` is for screens smaller than 600 pixels, such as phones. `>`, `<=` and `>=` work too.
 - Write `style: soft`, without quotes. All files of the program can use it, without `import`.
+- There is more: the title of a card, `press`, `dark`, a style from another style, and movement. See [More about styles](styles.md).
 
 A wrong word does not compile:
 
@@ -314,7 +383,7 @@ Pages follow the phone or computer of the visitor. You write colours for light m
 
 ## The same menu on every page
 
-For all pages at once, use a [layout](layout.md). For some pages, put it in a `view`:
+For all pages at once, use a [layout](layout.md). For some pages, put it in a [`view`](own-parts.md):
 
 ```js website
 view TopMenu() {

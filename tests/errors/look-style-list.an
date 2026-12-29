@@ -1,0 +1,4 @@
+// expect: A list of styles can have one `?`
+style a { gap: 1 }
+style b { gap: 2 }
+page "/" (n: int) allow public { box(style: [n > 1 ? a : b, n > 2 ? b : a]) { } }

@@ -1,0 +1,5 @@
+// expect: `bind` needs a `[string]` here
+page "/" () allow public {
+  state day = ""
+  dateRange(label: "Stay", bind: day)
+}

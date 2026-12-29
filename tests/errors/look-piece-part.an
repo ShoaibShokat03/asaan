@@ -1,0 +1,3 @@
+// expect: The style `shopCard` has `image { }`, but `section` has no such piece
+style shopCard { image { radius: 4 } }
+page "/" () allow public { section("Tea", style: shopCard) { text("a") } }

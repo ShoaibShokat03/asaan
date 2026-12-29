@@ -917,7 +917,7 @@ static Value default_of(const Default *d) {
 }
 
 // A function that is given to a view is for the browser.
-static bool is_view_event(const Fn *fn, int input) { return !program->window_count && fn->is_view && fn->inputs[input].type->kind == TY_FN; }
+static bool is_view_event(const Fn *fn, int input) { return !program->window_count && fn->is_view && fn->inputs[input].type->kind == TY_FN && !fn->inputs[input].type->is_parts; }
 
 // Works out the inputs, in the order they are written.
 static Value *inputs_of(Node *n, const Fn *fn) {
@@ -1128,7 +1128,7 @@ static Value screen_part(Node *n) {
     const Arg *a = &n->args[i];
     if (a->input != LOOK_LATER) continue;
     const char *word = !strcmp(a->name, "color") && !strcmp(n->name, "button") ? "fill" : a->name;
-    EMIT("an_ui_%s(an_ui, \"%s\", %s);\n", a->value->type->kind == TY_STRING ? "word" : "number", word, all[i].c);
+    EMIT("an_ui_%s(an_ui, \"%s\", %s);\n", a->value->type->kind == TY_STRING ? "word" : a->value->type->kind == TY_BOOL ? "flag" : "number", word, all[i].c);
   }
   const char *look = n->look ? text_format("\"%s\"", n->look) : "NULL";
   for (int i = 0; i < n->arg_count; i++) {
@@ -1180,7 +1180,9 @@ static void screen_files(void) {
   if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_browser) {
-    names[count] = "browser.js", short_js(&all[count], browser_js_text), short_js(&all[count++], hot_js_text);
+    names[count] = "browser.js", short_js(&all[count], browser_js_text);
+    if (screen_uses_word("animate")) short_js(&all[count], move_js_text);
+    short_js(&all[count++], hot_js_text);
     if (uses_library_js) names[count] = "library.js", short_js(&all[count++], library_js_text);
     names[count] = "app.js", buf_text(&all[count++], app_js());
   }
@@ -1198,6 +1200,11 @@ static Value call_builtin(Node *n) {
   int line = place_of(n->loc.pos);
   Node *first = n->arg_count ? n->args[0].value : NULL; // noIndex() has none
   if (n->builtin == B_PART) return program->window_count ? window_part(n) : screen_part(n);
+  if (n->builtin == B_CONTENT) {
+    const char *f = var_name(n->var);
+    EMIT("if (%s) ((void (*)(an_head *))((an_fn *)%s)->code)(%s);\n", f, f, f);
+    return (Value){"", PLAIN};
+  }
   if (n->builtin >= B_WIN_TITLE && n->builtin < B_WIN_OPEN) return window_word(n);
   if (n->builtin >= B_TITLE) return page_part(n);
   const char *name = new_name();

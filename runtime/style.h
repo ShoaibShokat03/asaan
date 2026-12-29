@@ -61,8 +61,16 @@ static void an_color_both(char out[64], an_rgb c, an_color_job job) {
 
 // ---------- The style words ----------
 
-typedef enum { AN_STYLE_SIZE, AN_STYLE_LETTERS, AN_STYLE_COLOR, AN_STYLE_EDGE, AN_STYLE_BEHIND, AN_STYLE_FILL, AN_STYLE_SHADOW, AN_STYLE_CHOICE } an_style_kind;
+typedef enum { AN_STYLE_SIZE, AN_STYLE_LETTERS, AN_STYLE_COLOR, AN_STYLE_EDGE, AN_STYLE_BEHIND, AN_STYLE_FADE, AN_STYLE_FILL, AN_STYLE_SHADOW, AN_STYLE_CHOICE,
+  AN_STYLE_LINE, AN_STYLE_SPACING, AN_STYLE_LINES, AN_STYLE_PART, AN_STYLE_TIME } an_style_kind;
 typedef struct { const char *name, *css; an_style_kind kind; const char *choices; } an_style_word;
+
+#define AN_FONTS "system=system-ui,-apple-system,\"Segoe UI\",Roboto,\"Noto Sans\",Arial,sans-serif;" \
+                 "serif=ui-serif,Georgia,Cambria,\"Noto Serif\",\"Times New Roman\",serif;" \
+                 "rounded=ui-rounded,Nunito,\"Arial Rounded MT Bold\",\"Segoe UI\",system-ui,sans-serif;" \
+                 "mono=ui-monospace,Consolas,Menlo,\"DejaVu Sans Mono\",monospace;"
+// The time is that of `time: 300`.
+#define AN_MOVES(after) "fade=an-fade " after ";up=an-up " after ";down=an-down " after ";start=an-start " after ";end=an-end " after ";grow=an-grow " after ";"
 
 static const an_style_word an_style_words[] = {
     {"padding", "padding", AN_STYLE_SIZE, NULL},
@@ -87,6 +95,32 @@ static const an_style_word an_style_words[] = {
     {"justify", "justify-content", AN_STYLE_CHOICE, "start=flex-start;center=center;end=flex-end;between=space-between;"},
     {"textAlign", "text-align", AN_STYLE_CHOICE, "start=start;center=center;end=end;"},
     {"weight", "font-weight", AN_STYLE_CHOICE, "normal=400;medium=500;bold=700;"},
+    {"lineHeight", "line-height", AN_STYLE_LINE, NULL},
+    {"letterSpacing", "letter-spacing", AN_STYLE_SPACING, NULL},
+    {"lines", "-webkit-line-clamp", AN_STYLE_LINES, NULL},
+    {"opacity", "opacity", AN_STYLE_PART, NULL},
+    {"backgroundTo", "background-image", AN_STYLE_FADE, NULL},
+    {"borderTop", "border-top", AN_STYLE_EDGE, NULL},
+    {"borderBottom", "border-bottom", AN_STYLE_EDGE, NULL},
+    {"borderStart", "border-inline-start", AN_STYLE_EDGE, NULL},
+    {"borderEnd", "border-inline-end", AN_STYLE_EDGE, NULL},
+    {"radiusTopStart", "border-start-start-radius", AN_STYLE_SIZE, NULL},
+    {"radiusTopEnd", "border-start-end-radius", AN_STYLE_SIZE, NULL},
+    {"radiusBottomStart", "border-end-start-radius", AN_STYLE_SIZE, NULL},
+    {"radiusBottomEnd", "border-end-end-radius", AN_STYLE_SIZE, NULL},
+    // A `|` starts the next line of CSS. Words with true and false: underline: true
+    {"font", "font-family", AN_STYLE_CHOICE, AN_FONTS},
+    {"underline", "text-decoration", AN_STYLE_CHOICE, "true=underline;false=none;"},
+    {"italic", "font-style", AN_STYLE_CHOICE, "true=italic;false=normal;"},
+    {"grow", "flex", AN_STYLE_CHOICE, "true=1 1 0|min-width:0;false=none;"},
+    {"sticky", "position", AN_STYLE_CHOICE, "true=sticky|top:0|z-index:10;false=static;"},
+    {"over", "position", AN_STYLE_CHOICE, "topStart=absolute|z-index:1|inset-block:8px auto|inset-inline:8px auto;topEnd=absolute|z-index:1|inset-block:8px auto|inset-inline:auto 8px;"
+     "bottomStart=absolute|z-index:1|inset-block:auto 8px|inset-inline:8px auto;bottomEnd=absolute|z-index:1|inset-block:auto 8px|inset-inline:auto 8px;"
+     "center=absolute|z-index:1|inset:0|margin:auto|width:fit-content|height:fit-content;all=absolute|z-index:1|inset:0;"},
+    {"animate", "animation", AN_STYLE_CHOICE, AN_MOVES("var(--an-time,.35s) ease-out backwards") "shake=an-shake var(--an-time,.35s) ease-in-out;"},
+    {"appear", "animation", AN_STYLE_CHOICE, AN_MOVES("linear backwards|animation-timeline:view()|animation-range:entry 0% entry 70%")},
+    {"time", "--an-time", AN_STYLE_TIME, NULL},
+    {"soft", "transition", AN_STYLE_CHOICE, "true=all var(--an-time,.2s) ease;false=none;"},
     {"ratio", "aspect-ratio", AN_STYLE_CHOICE, "1:1=1/1;4:3=4/3;3:2=3/2;16:9=16/9;21:9=21/9;3:4=3/4;2:3=2/3;9:16=9/16;"}, // the shape of an image or video
 };
 
@@ -100,9 +134,33 @@ static const an_style_word *an_style_find(const char *name) {
 
 // These write `property:value`, or give false when the value is not possible. Then `out` is "".
 
+// 1500 is "1.5"
+static void an_style_digits(char out[24], int thousandths) {
+  int part = thousandths < 0 ? -thousandths : thousandths;
+  int len = snprintf(out, 24, "%s%d", thousandths < 0 ? "-" : "", part / 1000);
+  if (!(part % 1000)) return;
+  snprintf(out + len, (size_t)(24 - len), ".%03d", part % 1000);
+  for (size_t i = strlen(out) - 1; out[i] == '0'; i--) out[i] = 0;
+}
+
 static bool an_style_number(char out[AN_STYLE_ROOM], const an_style_word *w, double n) {
+  char digits[24];
   out[0] = 0;
+  if (w->kind == AN_STYLE_SPACING) { // hundredths of the letter size. Joined letters, as in Arabic, have none
+    if (!(n >= -10 && n <= 100)) return false;
+    an_style_digits(digits, (int)(n * 10 + (n < 0 ? -0.5 : 0.5)));
+    snprintf(out, AN_STYLE_ROOM, "letter-spacing:calc(var(--an-spacing,1)*%sem)", digits);
+    return true;
+  }
   if (!(n >= 0 && n <= 10000)) return false;
+  if (w->kind >= AN_STYLE_LINE) {
+    if (w->kind == AN_STYLE_LINE ? n < 0.5 || n > 10 : w->kind == AN_STYLE_PART ? n > 100 : n != (int)n) return false;
+    if (w->kind == AN_STYLE_LINES && (n < 1 || n > 100)) return false;
+    an_style_digits(digits, (int)(n * (w->kind == AN_STYLE_PART ? 10 : 1000) + 0.5));
+    if (w->kind == AN_STYLE_LINES) snprintf(out, AN_STYLE_ROOM, "-webkit-line-clamp:%s;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden", digits);
+    else snprintf(out, AN_STYLE_ROOM, "%s:%s%s", w->css, digits, w->kind == AN_STYLE_TIME ? "ms" : "");
+    return true;
+  }
   if (w->kind == AN_STYLE_SHADOW) {
     if (n != 0 && n != 1 && n != 2 && n != 3) return false;
     snprintf(out, AN_STYLE_ROOM, "box-shadow:var(--an-shadow-%d)", (int)n);
@@ -112,13 +170,21 @@ static bool an_style_number(char out[AN_STYLE_ROOM], const an_style_word *w, dou
   // One step is 4 pixels. Letters use rem (1rem is normally 16 pixels), so that they also follow
   // the letter size that a visitor picked in the browser.
   bool letters = w->kind == AN_STYLE_LETTERS;
-  int part = (int)(n * (letters ? 250 : 4000) + 0.5);
-  char after[8] = "";
-  if (part % 1000) {
-    snprintf(after, sizeof after, ".%03d", part % 1000);
-    for (size_t i = strlen(after) - 1; after[i] == '0'; i--) after[i] = 0;
+  an_style_digits(digits, (int)(n * (letters ? 250 : 4000) + 0.5));
+  snprintf(out, AN_STYLE_ROOM, "%s:%s%s", w->css, digits, letters ? "rem" : "px");
+  return true;
+}
+
+// width: "50%"
+static bool an_style_share(char out[AN_STYLE_ROOM], const an_style_word *w, const char *s, long long len) {
+  int n = 0;
+  if (w->kind != AN_STYLE_SIZE || (!strstr(w->css, "width") && !strstr(w->css, "height")) || len < 2 || len > 4 || s[len - 1] != '%') return false;
+  for (int i = 0; i < len - 1; i++) {
+    if (s[i] < '0' || s[i] > '9') return false;
+    n = n * 10 + s[i] - '0';
   }
-  snprintf(out, AN_STYLE_ROOM, "%s:%d%s%s", w->css, part / 1000, after, letters ? "rem" : "px");
+  if (n > 100) return false;
+  snprintf(out, AN_STYLE_ROOM, "%s:%d%%", w->css, n);
   return true;
 }
 
@@ -126,11 +192,13 @@ static bool an_style_text(char out[AN_STYLE_ROOM], const an_style_word *w, const
   an_rgb c;
   char both[64];
   out[0] = 0;
+  if (an_style_share(out, w, s, len)) return true;
   if (w->kind == AN_STYLE_CHOICE) {
     for (const char *p = w->choices; *p; p = strchr(p, ';') + 1) {
       const char *is = strchr(p, '=');
       if (is - p != len || memcmp(p, s, (size_t)len)) continue;
       snprintf(out, AN_STYLE_ROOM, "%s:%.*s", w->css, (int)(strchr(is, ';') - is - 1), is + 1);
+      for (char *c = out; *c; c++) if (*c == '|') *c = ';';
       return true;
     }
     return false;
@@ -142,6 +210,7 @@ static bool an_style_text(char out[AN_STYLE_ROOM], const an_style_word *w, const
     return true;
   }
   an_color_both(both, c, w->kind == AN_STYLE_COLOR ? AN_INK : w->kind == AN_STYLE_EDGE ? AN_EDGE : AN_BEHIND);
+  if (w->kind == AN_STYLE_FADE) return snprintf(out, AN_STYLE_ROOM, "background-image:linear-gradient(transparent,%s)", both), true; // over `background`
   snprintf(out, AN_STYLE_ROOM, "%s:%s%s", w->css, w->kind == AN_STYLE_EDGE ? "1px solid " : "", both);
   return true;
 }
@@ -161,7 +230,8 @@ static bool an_style_theme(char out[AN_STYLE_ROOM], const an_style_word *w, cons
   if (!an_theme_name(name)) return false;
   if (w->kind == AN_STYLE_COLOR) snprintf(out, AN_STYLE_ROOM, "color:var(--t-%s)", name);
   else if (w->kind == AN_STYLE_BEHIND) snprintf(out, AN_STYLE_ROOM, "background-color:var(--t-%s-behind)", name);
-  else if (w->kind == AN_STYLE_EDGE) snprintf(out, AN_STYLE_ROOM, "border:1px solid var(--t-%s-edge)", name);
+  else if (w->kind == AN_STYLE_EDGE) snprintf(out, AN_STYLE_ROOM, "%s:1px solid var(--t-%s-edge)", w->css, name);
+  else if (w->kind == AN_STYLE_FADE) snprintf(out, AN_STYLE_ROOM, "background-image:linear-gradient(transparent,var(--t-%s-behind))", name);
   else if (w->kind == AN_STYLE_FILL) snprintf(out, AN_STYLE_ROOM, "background-color:var(--t-%s-fill);border-color:var(--t-%s-fill);color:var(--t-%s-on)", name, name, name);
   else return false;
   return true;

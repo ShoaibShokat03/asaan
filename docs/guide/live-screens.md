@@ -192,7 +192,7 @@ Call Sara
 - `by task.id` says which row belongs to which task. Then a row keeps its place and its cursor when the list changes. Leave it out for a short
   list that only shows something.
 - When more than 100 new rows come, the first ones are there at once, and the others follow while the visitor can already click.
-- `view` is a piece of screen. `onRemove: fn()` is something that the page gives to it.
+- `view` is a piece of screen. `onRemove: fn()` is something that the page gives to it. A `view` can also have other parts inside: see [Your own parts](own-parts.md).
 - `var done` can change, so `bind: task.done` works. A field without `var` cannot.
 
 ## Ask the server: `server fn`

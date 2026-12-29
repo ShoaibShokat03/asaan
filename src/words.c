@@ -70,6 +70,7 @@ const char *help_for_type(const char *name) {
     {"array", LISTS}, {"Array", LISTS}, {"list", LISTS}, {"List", LISTS}, {"dict", MAPS}, {"Map", MAPS}, {"map", MAPS}, {"object", MAPS}, {"Object", MAPS},
     {"byte", "Write: bytes"}, {"Bytes", "Write: bytes"}, {"Buffer", "Write: bytes"}, {"Blob", "Write: bytes"}, {"blob", "Write: bytes"}, {"binary", "Write: bytes"}, {"Uint8Array", "Write: bytes"},
     {"Generator", EACH}, {"Iterator", EACH}, {"Iterable", EACH}, {"generator", EACH}, {"iterator", EACH},
+    {"parts", "It is only for an input of a `view`, like: view Panel(content: parts) { box { content() } }"},
     {"any", ONE_TYPE}, {"mixed", ONE_TYPE}, {"void", "Leave it out. A function without a result type gives nothing back."}, {"None", "Leave it out. A function without a result type gives nothing back."},
   };
   return LOOK_UP(types, name);

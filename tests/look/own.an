@@ -1,0 +1,70 @@
+// Own parts with places, styles of pieces, more moments, and the small helpers. Values try to break out of their place.
+style plain {
+  padding: 4
+  hover { shadow: 2 }
+  press { opacity: 80 }
+  first { borderTop: theme.primary }
+  when width < 600 { padding: 2 }
+}
+style named from plain {
+  title {
+    fontSize: 6
+    hover { underline: true }
+  }
+}
+style sale from plain {
+  background: "#8a1c1c"
+}
+style round {
+  radius: 6
+}
+style fade {
+  background: "#2456e6"
+  backgroundTo: "#7b3fe4"
+}
+
+view Panel(title: string, content: parts, size: "small" | "big" = "small", buttons: parts?) {
+  box(style: plain, class: size) {
+    heading(title, level: 2)
+    content()
+    if buttons != null { row { buttons() } }
+  }
+}
+
+page "/" (bad: string = "ok", size: int = 3) allow public {
+  title("Own")
+  Panel("Orders") {
+    text("inside {bad}")
+    buttons { button("Show all") }
+  }
+  Panel("Only", size: "big", style: sale, class: bad) { Panel("Inner") { text("deep") } }
+  card("Two", style: [named, size > 2 ? round : sale]) { text("both", lines: 2) }
+  box(style: fade, animate: "up", time: 500) { badge("x", over: "topEnd") }
+  text("later", opacity: size, width: "50%", appear: "start")
+  dropdown(bad) { link("Settings", to: bad) }
+  tooltip(bad) { icon("trash", label: "Remove") }
+  tooltip("Goes away") { link("Go", to: "/") }
+  empty(bad, text: bad, icon: "cart") { link("Menu", to: "/") }
+  form(to: "/sent") { dateRange(label: bad, name: "stay", from: bad, min: "2026-01-01", required: true) }
+}
+
+page "/live" () allow public {
+  state n = 1
+  state days = ["2026-01-02", ""]
+  title("Live")
+  Panel("Count {n}", style: n > 1 ? sale : round) {
+    text("n is {n}")
+    buttons {
+      button("More", onClick: () => {
+        n += 1
+        toast("Now {n}")
+      })
+    }
+  }
+  if n > 1 { box(animate: "up") { text("new") } }
+  dateRange(label: "Stay", bind: days)
+}
+
+page "/bare" () allow public { text("Nothing special") }
+
+api POST "/sent" (stayFrom: string, stayTo: string): string allow public { return "{stayFrom} to {stayTo}" }

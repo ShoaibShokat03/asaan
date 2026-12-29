@@ -1,0 +1,2 @@
+// expect: Put the font in the folder `public`, and write it like: font: "/brand.woff2"
+theme { font: "/../brand.woff2" }
