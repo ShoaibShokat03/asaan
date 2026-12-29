@@ -322,8 +322,11 @@ static void an_adopt(void *p) {
 }
 #endif
 
+static char an_memory_most[24]; // app.memory(most: "4 gb"). Empty: no limit
 static _Noreturn __attribute__((cold, noinline)) void an_no_memory(void) {
-  an_stop(0, an_now && an_now->stop ? "This used too much memory" : "The computer is out of memory");
+  static char text[90];
+  if (*an_memory_most) snprintf(text, sizeof text, "This program may use only %s of memory, and it needs more", an_memory_most);
+  an_stop(0, an_now && an_now->stop ? "This used too much memory" : *text ? text : "The computer is out of memory");
 }
 
 // ---------- Text ----------

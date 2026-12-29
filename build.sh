@@ -34,6 +34,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   net_an runtime/net.an \
   debug_text runtime/debug.h \
   keyboard_text runtime/keyboard.h \
+  memory_text runtime/memory.h \
   args_text runtime/args.h \
   cache_text runtime/cache.h \
   email_text runtime/email.h \

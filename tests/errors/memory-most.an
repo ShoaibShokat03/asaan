@@ -1,0 +1,8 @@
+// expect: Error: This program may use only 64 MB of memory, and it needs more
+app.memory(most: "64 mb")
+fn main() {
+  var a: [int] = []
+  print("start")
+  for i in 0..50000000 { a.add(i) }
+  print("not here")
+}

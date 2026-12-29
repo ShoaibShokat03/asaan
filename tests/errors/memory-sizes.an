@@ -1,0 +1,3 @@
+// expect: Error: This program needs more memory than it may use
+app.memory(needs: "4 gb", most: "3 gb")
+fn main() { print("x") }

@@ -1,0 +1,3 @@
+// expect: This program needs about 300 GB, but only
+app.memory(needs: "300 gb", most: "400 gb")
+fn main() { print("runs") }

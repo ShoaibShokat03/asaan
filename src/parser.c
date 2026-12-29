@@ -2431,6 +2431,40 @@ static void check_app_id(Loc loc) {
   if (!strncmp(program->app_id, "com.example", 11)) fatal_at(loc, "Write your own name, like: app.id(\"com.myshop.app\")", "The Play Store takes no id that starts with com.example");
 }
 
+// app.memory(needs: "3 gb", most: "4 gb"), or app.memory() to use what the last run needed
+static uint64_t parse_memory_size(const char *what) {
+  const char *help = text_format("Write it like: app.memory(%s: \"3 gb\")", what);
+  const Token *t = next();
+  if (t->kind != T_STRING || t->part_count != 1 || !t->parts[0].text) fatal_at(t->loc, help, "`%s` needs a size as a fixed text", what);
+  char unit[4] = "";
+  int whole = 0, tenth = 0, used = 0;
+  const char *text = t->parts[0].text;
+  if (sscanf(text, "%6d.%1d %2[a-zA-Z]%n", &whole, &tenth, unit, &used) != 3) used = tenth = 0, sscanf(text, "%6d %2[a-zA-Z]%n", &whole, unit, &used);
+  bool gb = !strcmp(unit, "gb") || !strcmp(unit, "GB"), mb = !strcmp(unit, "mb") || !strcmp(unit, "MB");
+  if (!used || text[used] || (!gb && !mb) || whole < 0) fatal_at(t->loc, help, "\"%s\" is not a size of memory", text);
+  uint64_t bytes = ((uint64_t)whole * 10 + (uint64_t)tenth) * (gb ? 1 << 30 : 1 << 20) / 10;
+  if (bytes < 32 << 20) fatal_at(t->loc, "The smallest is \"32 mb\".", "\"%s\" is too little for a program", text);
+  if (bytes > 1ull << 44) fatal_at(t->loc, help, "\"%s\" is more than a computer has", text);
+  return bytes;
+}
+
+static void parse_app_memory(const Token *name) {
+  if (program->app_memory) fatal_at(name->loc, "Keep only one of them.", "`memory` was already chosen");
+  program->app_memory = true, program->app_memory_loc = name->loc;
+  for (skip_newlines(); !is(')'); skip_newlines()) {
+    const Token *one = next();
+    bool needs = is_word(one, "needs");
+    if ((!needs && !is_word(one, "most")) || !take(':')) fatal_at(one->loc, "Write it like: app.memory(needs: \"3 gb\", most: \"4 gb\")", "`app.memory` has only `needs` and `most`");
+    uint64_t *place = needs ? &program->memory_needs : &program->memory_most;
+    if (*place) fatal_at(one->loc, "Keep only one of them.", "`%s` is written two times", one->text);
+    *place = parse_memory_size(one->text);
+    skip_newlines();
+    if (!take(',')) break;
+  }
+  if (program->memory_needs && program->memory_most && program->memory_needs > program->memory_most)
+    fatal_at(name->loc, "Make `most` larger than `needs`.", "This program needs more memory than it may use");
+}
+
 // One setting: the value after `app.port(` or `app.start(port:`. The name is that of the setting in .env.
 static void parse_app_setting(const Token *name) {
   static const struct { const char *name, *setting; char type; } all[] = {
@@ -2462,6 +2496,7 @@ static void parse_app_setting(const Token *name) {
     if (!number && strcmp(z, "local") && strcmp(z, "utc")) fatal_at(at, "Write the difference to UTC, like: app.zone(\"+05:00\") for Pakistan. Also \"local\" (the clock of the computer or phone) and \"utc\".", "\"%s\" is not a time zone", z);
     return;
   }
+  if (!strcmp(name->text, "memory")) fatal_at(name->loc, "Write it on its own line: app.memory(needs: \"3 gb\", most: \"4 gb\")", "`memory` cannot be in `app.start`");
   if (!strcmp(name->text, "server")) {
     const Loc window = program->app_window_loc;
     program->app_server_loc = peek()->loc;
@@ -2500,7 +2535,8 @@ static void parse_app(void) {
   Loc open = next()->loc;
   program->has_app = true;
   skip_newlines();
-  if (strcmp(name->text, "start")) parse_app_setting(name), skip_newlines();
+  if (!strcmp(name->text, "memory")) parse_app_memory(name), skip_newlines();
+  else if (strcmp(name->text, "start")) parse_app_setting(name), skip_newlines();
   else for (; !is(')'); skip_newlines()) {
     Token *one = peek();
     if (!is(T_NAME) || peek_after()->kind != ':') fatal_at(one->loc, APP_HELP, "Write each setting of `app.start` with its name, like: app.start(port: 3000, spa: true)");

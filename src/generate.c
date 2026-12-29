@@ -2374,6 +2374,8 @@ static void start_program(bool is_test) {
     if (program->uses_env || uses_web) EMIT("an_env_end();\n");
     EMIT("return an_finish();\n}\n");
   }
+  if (program->app_memory && !is_test)
+    EMIT("an_memory_check(%lluu, %lluu, %s);\n", (unsigned long long)program->memory_needs, (unsigned long long)program->memory_most, program->window_count ? "true" : "false");
   if (is_debug) {
     EMIT("static const int places[] = {");
     for (int i = 0; i < debug.line_count; i++) EMIT("%d, ", debug.lines[i]);

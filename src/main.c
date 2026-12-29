@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -574,6 +574,7 @@ static int runtime_parts(const char **parts) {
   if (uses_http || uses_calls) parts[n++] = client_text;
   if (uses_sock) parts[n++] = sock_text;
   if (uses_ask) parts[n++] = keyboard_text;
+  if (last_program->app_memory) parts[n++] = memory_text;
   if (uses_args) parts[n++] = args_text;
   if (uses_cache) parts[n++] = cache_text;
   if (uses_email) parts[n++] = email_text;
@@ -844,6 +845,22 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
 #endif
 }
 
+// app.memory(): the program writes there how much it used, and the next run reads it. See runtime/memory.h
+static void remember_memory(const char *path) {
+  const char *top = cache_folder(), *folder = top ? text_format("%s/memory", top) : NULL, *full = path;
+  if (!folder) return;
+  make_folder(top), make_folder(folder); // they may exist already
+  if (!is_full_path(path)) full = text_format("%s/%s", current_folder(), path);
+  uint64_t hash = 14695981039346656037u;
+  for (const char *c = full; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
+  const char *file = text_format("%s/%016llx", folder, (unsigned long long)hash);
+#ifdef _WIN32
+  SetEnvironmentVariableW(L"ASAAN_MEMORY_FILE", wide(file));
+#else
+  setenv("ASAAN_MEMORY_FILE", file, 1);
+#endif
+}
+
 static bool copy_program(const char *from, const char *to) {
 #ifndef _WIN32
   const char *last = to;
@@ -1107,6 +1124,7 @@ int main(int argc, char **argv) {
 #else
     (void)both;
 #endif
+    if (last_program->app_memory) remember_memory(path);
     result = run(args, &started);
 #ifdef _WIN32
     if (screens) CloseHandle(screens); // ends them too

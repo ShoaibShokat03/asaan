@@ -831,6 +831,9 @@ typedef struct {
   const char *app_install; // the picture for a phone, in the folder public. NULL: not given
   Loc app_install_loc;
   int app_install_size[2]; // 0 for .svg
+  bool app_memory;      // app.memory(needs: "3 gb", most: "4 gb")
+  Loc app_memory_loc;
+  uint64_t memory_needs, memory_most; // bytes. 0: not given
   const char *app_zone;  // app.zone("+05:00"): the clock that time functions use when they are given none
   Loc app_zone_loc;
   const char *app_color; // the main color of a phone app
