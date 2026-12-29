@@ -910,6 +910,7 @@ const char *ready_website(const char *home) {
 }
 
 #include "routes.h"
+#include "pause.h"
 #include "c_header.h"
 
 // asaan build apk shop.an, asaan build windows, asaan build setup: easier to remember than --android and --installer.
@@ -944,6 +945,7 @@ static int usage(void) {
        "  " LANG " check file" LANG_EXT " --web       Look for what makes its pages slow or hard to use. With --fix, pictures get their size\n"
        "  " LANG " routes file" LANG_EXT "            All addresses of a website, and who may use them\n"
        "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
+       "  " LANG " pause file" LANG_EXT " \"Back at 9\"  Visitors see only this text, until: " LANG " resume file" LANG_EXT "\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
        "  " LANG " build windows file" LANG_EXT "     The same: an .exe for Windows\n"
@@ -974,6 +976,8 @@ int main(int argc, char **argv) {
   if (argc >= 2 && run_tool(argc, argv, &code_of_tool)) return code_of_tool;
   if (argc == 3 && !strcmp(argv[1], "c-header")) return c_header(argv[2]);
   if (!strcmp(argv[1], "logs") && argc < 4) return show_logs(argc == 3 ? argv[2] : NULL);
+  if (!strcmp(argv[1], "pause") && (argc == 3 || argc == 4)) return pause_site(argv[2], argc == 4 ? argv[3] : NULL);
+  if (!strcmp(argv[1], "resume") && argc == 3) return resume_site(argv[2]);
   if (argc == 2 && !strcmp(argv[1], "key")) {
 #ifdef _WIN32
     return make_store_key();

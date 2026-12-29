@@ -461,6 +461,7 @@ static bool an_web_jobs_end;
 static bool an_web_job_run(void *data) {
   const an_web_job *job = data;
   an_sleep(job->seconds * 1000);
+  while (!an_web_jobs_end && an_paused()) an_sleep(AN_PAUSE_LOOK);
   if (an_web_jobs_end) return true;
   job->run();
   if (an_failure) {

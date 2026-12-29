@@ -484,7 +484,9 @@ style card {
 - Other lines for `<head>`: `meta("og:type", "article")` and `headLink("alternate", to: "/ur", language: "ur")`. The name is plain text
   in the code, the values are always escaped. `http-equiv` and names or kinds that change the safety or run code do not compile.
 - `sitemap { return ["/notes/1"] }` adds addresses to the automatic `/sitemap.xml`.
-- `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500).
+- `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500, 503).
+- `asaan pause site.an "Back at 9"` closes a website without a restart: visitors get `page 503`, jobs wait, and the owner looks with a
+  secret address. `asaan resume site.an` opens it.
 
 ## 17. Security by default
 

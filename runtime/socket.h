@@ -478,6 +478,7 @@ static bool an_socket_read(an_socket *s) {
 
 static void an_socket_loop(an_socket *s, an_head **user) {
   while (!s->said_close && !s->lost) {
+    if (an_paused() && !an_pause_may_look(s->call->request)) return an_socket_end(s, 1012, "The website is paused. Try again soon");
     an_socket_read_frames(s, user);
     an_socket_flush(s);
     if (s->said_close || s->lost) return;

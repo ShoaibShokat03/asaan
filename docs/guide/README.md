@@ -98,6 +98,7 @@ When you need more:
 8. [On a phone, and without internet](offline.md)
 9. [Settings of a website](settings.md)
 10. [HTTPS without another program](https.md)
+11. [Closing a website for a moment](pause.md): `asaan pause`
 
 Work with others, and in the background:
 

@@ -15,6 +15,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
 | `asaan routes site.an` | Shows all addresses of a website, and [who may use them](#all-addresses-routes) |
 | `asaan logs site.an` | Shows the [errors and slow pages](#what-went-wrong-logs) of a website |
+| `asaan pause site.an "Back at 9"` | Visitors see only this text, until `asaan resume site.an`. See [Closing a website for a moment](pause.md). It needs the version after 0.9.2 |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |
 | `asaan build windows shop.an` | The same as `asaan build shop.an`: an `.exe` for Windows |

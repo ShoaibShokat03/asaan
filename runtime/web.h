@@ -199,6 +199,7 @@ struct an_web_call {
   bool loose;            // it is not for a page or api
   bool guarded;          // a `before` ran
   bool ending;           // `after` runs
+  bool paused;           // see pause.h
 };
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
@@ -293,6 +294,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 #include "server.h"
 #include "https.h"
 #include "flash.h"
+#include "pause.h"
 #include "server_more.h"
 #include "translate.h"
 #include "offline.h"
@@ -605,12 +607,12 @@ static bool an_web_put_layout(an_web_call *c) {
 
 static void an_web_plain_problem(an_web_call *c, int status, const char *message, int64_t len) {
   an_web_clear(c);
-  c->head.title = an_from_c(an_http_status_name(status));
+  c->head.title = an_from_c(c->paused ? "Back soon" : an_http_status_name(status));
   an_put_c(&c->body, "<h1 class=\"an-heading\">");
   an_put(&c->body, c->head.title->data, c->head.title->len);
   an_put_c(&c->body, "</h1>\n<p class=\"an-text\">");
   an_web_escape(&c->body, message, len);
-  an_put_c(&c->body, "</p>\n<a class=\"an-link\" href=\"/\">Home</a>\n");
+  an_put_c(&c->body, c->paused ? "</p>\n" : "</p>\n<a class=\"an-link\" href=\"/\">Home</a>\n");
 }
 
 // First the page of the program for this status, then a simple one, and without the layout when that is broken.
@@ -626,7 +628,7 @@ static void an_web_send_problem(an_web_call *c, an_http_response *out, int statu
     an_web_clear(c);
     if (c->go_to) an_release(c->go_to), c->go_to = NULL;
     c->message = message, c->message_len = len;
-    bool own = an_web_run_special(c, status == 503 ? 500 : status);
+    bool own = an_web_run_special(c, status) || (status == 503 && !c->paused && an_web_run_special(c, 500));
     if (own && c->go_to) {
       an_web_send_go_to(c, out);
       return;
@@ -886,6 +888,37 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 #include "docs.h"
 #include "static_page.h"
 
+// The files in the folder public stay, because the own page of the website can use them. But not its pages.
+static bool an_pause_shows(const an_http_request *r) {
+  an_view end = an_web_name_end(an_str_view(r->path));
+  return end.len && memchr(r->path->data, '.', (size_t)r->path->len) && !an_view_is(end, "html") && !an_view_is(end, "htm") && an_site_is_public(r);
+}
+
+// True when the visitor has the answer.
+static bool an_pause_answer(an_web_call *c, an_http_response *out) {
+  const an_http_request *r = c->request;
+  an_view path = an_str_view(r->path);
+  int64_t start = (int64_t)strlen(AN_PAUSE_PATH);
+  if (path.len > start && !memcmp(path.data, AN_PAUSE_PATH, (size_t)start) && an_pause_same((an_view){path.data + start, path.len - start})) {
+    an_now->visit = c;
+    an_web_put_cookie(AN_PAUSE_COOKIE, (int64_t)strlen(AN_PAUSE_COOKIE), an_view_of(an_pause.secret), 7 * 86400);
+    an_now->visit = NULL;
+    c->go_to = an_from_c("/");
+    an_web_send_go_to(c, out);
+    return true;
+  }
+  if (an_pause_may_look(r) || an_pause_shows(r)) return false;
+  c->paused = true;
+  an_http_set_header(out, an_view_of("Retry-After"), an_view_of("120"));
+  an_web_send_problem(c, out, 503, an_pause.text, (int64_t)strlen(an_pause.text));
+  return true;
+}
+
+// Open connections end now. Their browsers try again until the website is back.
+static void an_pause_began(void) {
+  for (an_web_listener *l = an_web_listeners; l; l = l->next) l->lost = true, an_wake(l->task);
+}
+
 // Runs in its own task, so other visitors go on while this one waits.
 static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
   const an_web_site *site = data;
@@ -895,7 +928,8 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   char allowed[200];
   an_https_mark(r, out);
   if (an_https_proof(r, out)) return;
-  if (an_mcp_handle(r, out, site)) return;
+  bool paused = an_paused();
+  if (!paused && an_mcp_handle(r, out, site)) return;
   an_http_request asked = *r;
   bool question = an_view_is(r->method, "OPTIONS") && an_http_header(r, "access-control-request-method", &asked.method);
   bool socket = an_socket_asked(r) && an_socket_is_at(site, r);
@@ -912,6 +946,11 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   bool get = an_view_is(r->method, "GET") || an_view_is(r->method, "HEAD"), exact = c.route && !strchr(c.route->path, '{');
   bool health = !c.route && !*allowed && an_view_is(r->method, "GET") && an_view_is(an_str_view(r->path), "/-health");
   if (get && (an_site_send_code(r, out) || an_offline_answer(r, out))) return;
+  if (paused && !health && an_pause_answer(&c, out)) {
+    if (c.paused) an_web_log(&c, out->status, started); // the other address has the secret
+    return an_web_free(&c);
+  }
+  if (paused && an_mcp_handle(r, out, site)) return an_web_free(&c);
   // An answer without a page or api. For those, the steps run later, after `limit` and the form.
   if (an_web_steps && !question && !health && (!c.route || (get && !exact && (an_docs_rest(r) || (an_install_icon && an_view_is(an_str_view(r->path), AN_INSTALL_ADDRESS)) || an_site_is_public(r)))) && !an_web_before(&c, out, true)) return an_web_done(&c, out, started);
   if (get && *an_docs_path && !exact && an_docs_rest(r)) {
@@ -1059,6 +1098,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   if (!is_copy) printf("Your website is ready: %s://localhost%s\n", https ? "https" : "http", shown);
   if (an_cores && !is_copy) printf("It uses %d cores.\n", an_cores->count);
   if (an_https.own && !is_copy) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
+  if (an_paused() && !is_copy) puts("It is paused, so visitors see one page. To open it: asaan resume");
   if (!is_copy) puts("Press Ctrl+C to stop it.");
   fflush(stdout);
   an_print_at_once = true;

@@ -254,7 +254,7 @@ static bool an_queue_look(void *unused) {
   an_queue_sleeper = NULL;
   an_queue_wait = AN_QUEUE_LOOK;
   int room = AN_QUEUE_MOST - an_queue_running;
-  if (an_web_jobs_end || room < 1) return true;
+  if (an_web_jobs_end || room < 1 || an_paused()) return true;
   an_db_error e = {0};
   an_db_rows rows;
   an_data_sql s = {0};

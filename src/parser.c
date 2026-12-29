@@ -2073,10 +2073,10 @@ static Route *parse_route(void) {
   if (r->is_fixed && is(T_INT)) fatal_at(peek()->loc, "Remove `static`.", "`page %s` is for a visit that went wrong, so it cannot be static", peek()->text);
   if (fn->is_page && is(T_INT)) { // page 404 (): what people see when something is wrong
     Token *t = next();
-    static const char *const known[] = {"400", "403", "404", "500"};
+    static const char *const known[] = {"400", "403", "404", "500", "503"};
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
       if (!strcmp(t->text, known[i])) r->special = 100 * (known[i][0] - '0') + known[i][2] - '0';
-    if (!r->special) fatal_at(t->loc, "Use 404 (not found), 500 (a mistake in the program), 400 (fail PublicError) or 403 (not allowed).", "There is no page for %s", t->text);
+    if (!r->special) fatal_at(t->loc, "Use 404 (not found), 500 (a mistake in the program), 400 (fail PublicError), 403 (not allowed) or 503 (asaan pause).", "There is no page for %s", t->text);
     r->path = "";
   } else r->path = in_group(parse_path());
   fn->name = r->special ? text_format("page %d", r->special) : text_format("%s %s", fn->is_page ? "page" : r->method, r->path);

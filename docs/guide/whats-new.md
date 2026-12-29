@@ -9,6 +9,7 @@
 - [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
 - [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
 - [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.
+- [`asaan pause site.an "Back at 9"`](pause.md): visitors see one page, and you go on looking. `asaan resume` opens the website again, without a restart.
 
 ## Asaan 0.9.2
 
