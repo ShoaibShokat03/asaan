@@ -911,6 +911,7 @@ typedef struct {
   int database_count, database_cap;
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
+  struct { const Fn *page; const char *names[8]; int count; } page_tables; // two tables on one page need their own names in the address
   bool company_bases; // app.companyDatabases(): the tables of companies are in COMPANY_BASE
   Loc company_bases_loc;
   bool has_app; // there is a line app.port(3000)

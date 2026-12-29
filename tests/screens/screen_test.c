@@ -190,6 +190,7 @@ static void style_lines(void) {
   static const char *const texts[] = {"start", "center", "end", "stretch", "between", "normal", "medium", "bold", "", "=", "center;", "start=flex-start", "#ggg", "#1234", "constructor"};
   for (size_t i = 0; i < sizeof an_style_words / sizeof *an_style_words; i++) {
     const an_style_word *w = &an_style_words[i];
+    if (!strcmp(w->name, "font")) continue; // always known when the program is compiled, so the browser never gets it
     double n = pick(4) ? some_float() : pick(5);
     if (pick(2)) n /= 1e9;
     if (pick(2)) n = pick(4000) / 8.0;

@@ -3695,8 +3695,10 @@ static void check_set(Node *n) {
   } else {
     if (place->kind == N_FIELD && place->flag) error_at(place->loc, "Check it first: if user != null { ... }", "`?.` cannot be used on the left of `=`");
     type = check_value(place, NULL);
-    if (place->kind == N_FIELD || place->kind == N_INDEX) require_change(place);
-    if (place->kind == N_FIELD) not_set_company(place);
+    if (place->kind == N_FIELD || place->kind == N_INDEX) {
+      require_change(place);
+      if (place->kind == N_FIELD) not_set_company(place);
+    }
     else if (!has_error(type)) error_at(place->loc, place->kind == N_METHOD && place->fn && place->fn->is_getter ? "Change the fields that it is worked out from." : place->kind == N_WITH ? "Write: user = user with { ... }" : place->kind == N_LIBRARY && !strcmp(place->lib->on, "time") && place->a ? "Write it with brackets, and save it: start = start.day(1)" : NULL, "This cannot be set");
     if (place->kind == N_INDEX && place->a->type->kind == TY_MAP) {
       type = place->a->type->item;

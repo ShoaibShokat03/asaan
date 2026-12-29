@@ -5,8 +5,6 @@
 
 #define TABLE_USAGE "Use it like: dataTable<Product>(columns: [\"name\", \"price\"], search: [\"name\"], size: 20)"
 
-static struct { const Fn *page; const char *names[8]; int count; } page_tables; // two tables on one page need their own names in the address
-
 static Node *temp_node(Loc loc, const char *c, Type *type) {
   Node *n = new_node(N_TEMP, loc);
   n->name = c;
@@ -280,9 +278,9 @@ static Type *check_data_table(Node *n) {
     if (!name || !*name || strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != strlen(name)) error_at(given[NAME].value->loc, "Write it like: name: \"orders\"", "The `name` of a table must be letters and digits in quotes. It stands in the address");
     else d->name = text_format("%s_", name);
   }
-  if (page_tables.page != current) page_tables.page = current, page_tables.count = 0;
-  for (int i = 0; i < page_tables.count; i++) if (!strcmp(page_tables.names[i], d->name)) { error_at(n->loc, "Give this one a name, like: name: \"orders\". Then each has its own search and pages in the address.", "This page has two tables with the same name"); break; }
-  if (page_tables.count < 8) page_tables.names[page_tables.count++] = d->name;
+  if (program->page_tables.page != current) program->page_tables.page = current, program->page_tables.count = 0;
+  for (int i = 0; i < program->page_tables.count; i++) if (!strcmp(program->page_tables.names[i], d->name)) { error_at(n->loc, "Give this one a name, like: name: \"orders\". Then each has its own search and pages in the address.", "This page has two tables with the same name"); break; }
+  if (program->page_tables.count < 8) program->page_tables.names[program->page_tables.count++] = d->name;
 
   const Arg any = given[ANY_COMPANY].value ? given[ANY_COMPANY] : given[ANY_USER];
   const Table *owned = NULL;

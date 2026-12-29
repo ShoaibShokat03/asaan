@@ -100,6 +100,7 @@ static void look_fixed(const Node *n) {
 }
 
 static void check_static_pages(void) {
+  memset(&fixed, 0, sizeof fixed); // its memory ended with the last program
   if (error_count) return;
   for (int turn = 0; turn < 2; turn++) { // first what no static page may use, then what needs `every`
     fixed.changing = turn;
