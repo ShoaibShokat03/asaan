@@ -332,6 +332,12 @@ static int64_t an_time_parse(const an_str *text, const an_str *pattern, const an
   an_std_failed(&e, line);
   return 0;
 }
+static an_maybe_time an_to_time(const an_str *s) {
+  static an_str empty = {-1, 0}, utc = {-1, 3, "utc"};
+  an_str *t = an_trim(s);
+  int64_t n = an_time_parse(t, &empty, &utc, 0);
+  return an_parsed(t) ? (an_maybe_time){true, n} : (an_maybe_time){0};
+}
 
 // ---------- Random: always from the safe source of Windows ----------
 

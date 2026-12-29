@@ -1,0 +1,2 @@
+// expect: `json` is not used correctly
+print(json("1", 2))

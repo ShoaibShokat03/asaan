@@ -1,0 +1,2 @@
+// expect: This text is not a number
+print(decimal("1.x"))

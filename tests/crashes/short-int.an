@@ -1,0 +1,3 @@
+// expect: "abc" is not a whole number
+fn read(s: string): int { return int(s) }
+print(read("abc"))

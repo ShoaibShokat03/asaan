@@ -1,0 +1,3 @@
+// expect: "yes" is not one of: true, false
+let s = "yes"
+print(bool(s))

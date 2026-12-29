@@ -59,6 +59,29 @@ true
 -1
 ```
 
+### Short words for text
+
+```js
+let name = "Ali Khan"
+print(name.isEmpty())
+print(name.first())
+print(name.last())
+print(name.words())
+print("12.5".isNumber())
+print("wrong".toTime() == null)
+```
+
+```output
+false
+A
+n
+["Ali", "Khan"]
+true
+true
+```
+
+`words()` gives no empty words. `toTime()` gives a time from text such as `2026-12-31`, or `null`. **This needs the next version of Asaan, after 0.9.2.** Until then, use `text == ""`, `text.slice(0, 1)` and `text.split(" ")`.
+
 ### Patterns
 
 A pattern describes how a text looks. In other languages it is called a regular expression.
@@ -121,6 +144,24 @@ print(math.abs(-5))
 There are also `math.min` and `math.sqrt`. `math.round(price, 2)` keeps two digits after the point. A half goes away from zero: 2.5 becomes 3, and -2.5 becomes
 -3.
 
+### Short names: `round`, `abs`, `min` and `max`
+
+```js
+print(round(2.456, 2))
+print(abs(-4))
+print(min(3, 9))
+print(max(3, 9))
+```
+
+```output
+2.46
+4
+3
+9
+```
+
+They are the same as `math.round` and the others. Your own function with such a name goes first. **This needs the next version of Asaan, after 0.9.2.** Until then, use `math.round`.
+
 ## Lists
 
 More about lists is on the page [Lists](lists.md).
@@ -171,6 +212,24 @@ office: 1
 | `add(item)`, `addAll(more)` | at the end |
 | `insert(0, item)` | at a position |
 | `remove(0)` | removes the item at a position |
+
+### `isEmpty`, `average` and `random`
+
+```js
+let marks = [70, 80, 95]
+print(marks.isEmpty())
+print(round(marks.average() ?? 0.0, 1))
+let lucky = marks.random()
+print(lucky != null)
+```
+
+```output
+false
+81.7
+true
+```
+
+An empty list has no average and no random item, so both can be `null`. `products.average((p) => p.price)` works like `sum`. `isEmpty()` is also for maps and sets. **This needs the next version of Asaan, after 0.9.2.** Until then, use `length == 0`, `sum()` and `random.pick(list)`.
 
 ## Maps
 

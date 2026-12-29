@@ -1,0 +1,41 @@
+enum Color {
+  red
+  green
+  blue
+}
+
+class Product {
+  name: string
+  price: decimal
+}
+
+fn show(s: string) {
+  print("{int(s, 0)} {float(s, 1.5)} {decimal(s, 0)} {bool(s, false)} {Color(s, Color.blue)}")
+}
+
+fn max(a: int): int { return a * 100 }
+
+let five: int = int("5")
+print(five + 1)
+print(int(" 42 ") + 1)
+print("{int(3.9)} {float("2.5")} {decimal("19.99")} {bool("true")} {Color("green")}")
+for s in ["7", " -7 ", "abc", "true", "red", "", "1.5", "99999999999999999999"] { show(s) }
+print("{string(five)} {string(true)} {string(2.5)} {string("text")}")
+let text = json(Product("Pen", 2.50))
+print(text)
+print(json<Product>(text).name)
+let many = json<[Product]>("[{text}, {text}]")
+print(many.length)
+print(json<[int]>("wrong", [4]))
+print(json<Product>("wrong", Product("None", 0)).name)
+print("{"2026-12-31".toTime() == null} {"bad".toTime() == null}")
+print("{"".isEmpty()} {"a".isEmpty()} {[1].isEmpty()} {"12.5".isNumber()} {"x".isNumber()}")
+let none: [int] = []
+print("{none.isEmpty()} {none.average() == null} {none.random() == null} {[7, 7].random() ?? 0}")
+print([1, 2, 4].average() ?? 0.0)
+print(many.average((p) => p.price) ?? 0)
+print("  one two\n three ".words())
+print(["héllo".first(), "hellé".last(), "".first(), "".last()])
+print("{round(2.6)} {round(2.456, 2)} {abs(-4)} {min(3, 9)}")
+print(max(2))
+print(["5", "x"].map((s) => int(s, 0)))

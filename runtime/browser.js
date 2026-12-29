@@ -23,6 +23,9 @@ export const caught = (e) => {
   throw e
 }
 
+// After int(text) with a wrong text: a mistake, which `catch` does not see.
+export const mustNot = (e) => stop(caught(e).message)
+
 let problemBox = null
 const hideProblem = () => { problemBox?.remove(); problemBox = null }
 function problem(e) {
@@ -395,6 +398,10 @@ function badNumber(s, what) {
     part += c
   }
   fail(`"${part}" ${what}`)
+}
+export function fromName(s, choices) { // Color(text)
+  const found = choices.find((c) => c[0] === s)
+  return found ? found[1] : badNumber(s, `is not one of: ${choices.map((c) => c[0]).join(", ")}`)
 }
 export function parseInt(s) {
   if (!/^-?[0-9]+$/.test(s)) badNumber(s, "is not a whole number")

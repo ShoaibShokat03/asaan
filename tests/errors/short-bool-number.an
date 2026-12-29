@@ -1,0 +1,2 @@
+// expect: `bool` needs text, but this is `int`
+print(bool(5))

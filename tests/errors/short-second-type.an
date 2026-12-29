@@ -1,0 +1,2 @@
+// expect: This must be `int`, but it is `string`
+print(int("5", "x"))

@@ -1,0 +1,8 @@
+// expect: "pink" is not one of: red, green, blue
+enum Color {
+  red
+  green
+  blue
+}
+let s = "pink"
+print(Color(s))

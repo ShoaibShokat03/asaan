@@ -1,0 +1,27 @@
+6
+43
+3 2.5 19.99 true green
+7 7 7 false blue
+-7 -7 -7 false blue
+0 1.5 0 false blue
+0 1.5 0 true blue
+0 1.5 0 false red
+0 1.5 0 false blue
+0 1.5 1.5 false blue
+0 100000000000000000000 99999999999999999999 false blue
+5 true 2.5 text
+{"name":"Pen","price":"2.5"}
+Pen
+2
+[4]
+None
+false true
+true false false true false
+true true true 7
+2.3333333333333335
+2.5
+["one", "two", "three"]
+["h", "é", "", ""]
+3 2.46 4 3
+200
+[5, 0]

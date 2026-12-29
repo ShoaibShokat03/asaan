@@ -1,0 +1,2 @@
+// expect: The second value is for a wrong text, but this is `int`
+print(int(5, 0))

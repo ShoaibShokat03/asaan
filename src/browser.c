@@ -737,7 +737,9 @@ static Js catch_value(Node *n, bool as_value) {
   depth--;
   LINE("} catch (e) {");
   depth++;
-  if (n->flag) {
+  if (n->op) {
+    LINE("an.mustNot(e)");
+  } else if (n->flag) {
     n->var->here = true;
     LINE("const %s = an.caught(e)", safe_name(n->name));
     block(n->b);
@@ -940,6 +942,15 @@ static Js builtin_method(Node *n) {
   Js v[3] = {"", "", ""};
   if (n->method == M_ADD || n->method == M_LIST_REMOVE || n->method == M_SET || n->method == M_MAP_REMOVE || n->method == M_SET_ADD || n->method == M_SET_REMOVE) return change(n);
   if (n->method == M_PARSE) return text_format("an.parse%s(%s)", n->type->kind == TY_INT ? "Int" : n->type->kind == TY_FLOAT ? "Float" : "Dec", value(n->args[0].value));
+  if (n->method == M_ONE_OF) {
+    Js text = value(n->args[0].value);
+    Buf b = {0};
+    buf_format(&b, "an.fromName(%s, [", text);
+    for (int i = 0; i < n->item_count; i++) buf_format(&b, "%s[\"%s\", %s]", i ? ", " : "", n->items[i]->name2, value(n->items[i]));
+    buf_text(&b, "])");
+    compound = false;
+    return b.data;
+  }
   if (n->method == M_EACH || n->method == M_FILTER) {
     Js list = operand(n->a);
     bool reads = follows;

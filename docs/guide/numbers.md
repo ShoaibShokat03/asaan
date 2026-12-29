@@ -180,6 +180,34 @@ print(int.parse("4 apples") catch 0)
 
 `int.parse("1.5")` is an error too, because it is not a whole number.
 
+### The short way: `int(text)`
+
+You can also write `int(text)`, `float(text)`, `decimal(text)` and `bool(text)`. A second value is used when the text is wrong, so you need no `catch`:
+
+```js
+let age = int("42")
+print(age + 1)
+print(int("4 apples", 0))
+print(decimal("2.50", 0))
+print(bool("true"))
+print(string(age))
+```
+
+```output
+43
+0
+2.5
+true
+42
+```
+
+- Without a second value, a wrong text stops the program with a message. In a website only that one visit stops. `catch` does not see it, so give a second value for text that a person typed.
+- A wrong text that is written in the code, like `int("abc")`, is found before the program runs.
+- `bool(text)` knows only `true` and `false`. Spaces around the text do not matter.
+- `string(value)` is the same as `"{value}"`. [An enum](enums.md#a-choice-from-text) can be made from text too.
+
+**This needs the next version of Asaan, after 0.9.2.** Until then, use `int.parse(text) catch 0`.
+
 ## A wrong result stops the program
 
 Asaan never gives a wrong number in silence. A result that does not fit, and a division by zero, stop the program with a

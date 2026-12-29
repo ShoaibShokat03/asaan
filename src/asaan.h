@@ -282,7 +282,7 @@ typedef enum {
   N_CHOICE,     // enum.name(args)
   N_SUPER,      // super.name(args)
   N_TRY,        // try a
-  N_CATCH,      // a catch b, or a catch name { b }
+  N_CATCH,      // a catch b, or a catch name { b }. op: stop the program when a fails, as in int(text). b is not used then
   N_MATCH,      // match a { arms }. c: for a match on values, the N_TEMP that its tests use
   N_AWAIT,      // await a. The checker replaces it with a
   N_SQL,        // sql"...". items, like N_STRING. With `var`, it was a condition such as (p) => p.price < 100: by. An arm for each
@@ -343,6 +343,7 @@ enum { WHERE_TEXT, WHERE_COLUMN, WHERE_FIND, WHERE_LENGTH, WHERE_LOWER, WHERE_UP
 
 typedef enum {
   M_NONE, M_PARSE,
+  M_ONE_OF, // args[0]: a text, and items: the values it can name. `name2` of each is its name, and `name2` of this one all names
   M_TEXT_LENGTH, M_TRIM, M_TEXT_CONTAINS, M_SPLIT, M_REPLACE, M_UPPER, M_LOWER, M_STARTS_WITH, M_ENDS_WITH,
   M_LIST_LENGTH, M_ADD, M_LIST_REMOVE, M_LIST_GET, M_EACH, M_FILTER, M_LIST_CONTAINS, M_JOIN,
   M_BYTES_LENGTH,

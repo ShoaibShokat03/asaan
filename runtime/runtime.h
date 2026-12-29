@@ -1877,6 +1877,29 @@ static bool an_looks_like_number(const an_str *s, bool point, bool exponent) {
   return p == end;
 }
 
+// Color(text): is the text this name, and what to say when it is none of them.
+static bool an_is_written(const an_str *s, const char *name) { return (size_t)s->len == strlen(name) && !memcmp(s->data, name, (size_t)s->len); }
+static __attribute__((noinline)) void an_not_one_of(const an_str *s, const char *names, int line) {
+  an_buf b = {0};
+  an_put_c(&b, "is not one of: ");
+  an_put_c(&b, names);
+  an_put(&b, "", 1);
+  an_not_a_number(s, b.data, line);
+  free(b.data);
+}
+
+// int(text): a wrong text stops the program, as a mistake does.
+static _Noreturn __attribute__((cold, noinline)) void an_stop_failed(int line) {
+  static char message[400]; // the end of this task may give its memory back
+  an_str *s = an_take_failure();
+  int64_t len = s->len < 396 ? s->len : 396;
+  while (len < s->len && len && ((unsigned char)s->data[len] & 0xC0) == 0x80) len--;
+  memcpy(message, s->data, (size_t)len);
+  message[len] = 0;
+  an_release(s);
+  an_stop(line, message);
+}
+
 static int64_t an_parse_int(const an_str *s, int line) {
   if (!an_looks_like_number(s, false, false)) return an_not_a_number(s, "is not a whole number", line), 0;
   bool minus = s->data[0] == '-';

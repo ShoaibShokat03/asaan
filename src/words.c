@@ -39,7 +39,7 @@ const char *help_for_name(const char *name) {
   static const Pair names[] = {
     {"True", "Write: true"}, {"False", "Write: false"}, {"TRUE", "Write: true"}, {"FALSE", "Write: false"}, {"None", "Write: null"}, {"NULL", "Write: null"},
     {"nil", "Write: null"}, {"undefined", "Write: null"}, {"self", "Write: this"}, {"pass", "Leave the { } empty."}, {"console", SHOW},
-    {"Math", "Write it small, like: math.round(number)"}, {"JSON", "Write: json.text(value), or: try json.parse<Settings>(text)"},
+    {"Math", "Write it small, like: math.round(number)"}, {"JSON", "Write: json(value), or: json<Settings>(text)"},
     {"document", "A `page` shows things by itself, with heading(...), text(...) and others."}, {"window", "To go to another page, write: goTo(\"/path\"). A Windows app starts with: window Main() { }"},
     {"process", "To read a setting, write: env(\"NAME\")"}, {"Object", "To go through a map, write: for key, value in map { ... }"},
   };

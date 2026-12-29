@@ -1,0 +1,3 @@
+// expect: Nothing here can fail
+let s = "x"
+print(int(s) catch 0)

@@ -1,0 +1,3 @@
+// expect: The JSON is not correct
+let s = "nope"
+print(json<[int]>(s).length)

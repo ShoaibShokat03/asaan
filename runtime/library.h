@@ -101,6 +101,25 @@ static an_str *an_pad(const an_str *s, int64_t length, const an_str *fill, bool 
 static an_str *an_pad_start(const an_str *s, int64_t length, const an_str *fill, int line) { return an_pad(s, length, fill, true, line); }
 static an_str *an_pad_end(const an_str *s, int64_t length, const an_str *fill, int line) { return an_pad(s, length, fill, false, line); }
 
+static an_str *an_first_letter(const an_str *s) { return an_text_slice(s, 0, (an_maybe_int){true, 1}); }
+static an_str *an_last_letter(const an_str *s) { return s->len ? an_text_slice(s, -1, (an_maybe_int){0}) : an_part(s, 0, 0); }
+
+// The parts between spaces and line breaks, without empty ones.
+static an_list *an_text_words(const an_type *type, const an_str *s) {
+  an_list *l = an_new_list(type, 0);
+  for (int64_t at = 0, space; at < s->len;) {
+    if ((space = an_space_size(s->data + at, s->len - at))) {
+      at += space;
+      continue;
+    }
+    int64_t start = at;
+    while (at < s->len && !an_space_size(s->data + at, s->len - at)) at++;
+    an_str *part = an_part(s, start, at);
+    an_list_add(&l, &part);
+  }
+  return l;
+}
+
 // A line break at the very end does not start another line.
 static an_list *an_lines(const an_type *type, const an_str *s) {
   an_list *l = an_new_list(type, 0);
@@ -171,6 +190,9 @@ static an_maybe_dec an_to_dec(const an_str *s) {
   an_dec n = an_parse_dec(t, 0);
   return an_parsed(t) ? (an_maybe_dec){true, n} : (an_maybe_dec){0};
 }
+
+static bool an_is_number(const an_str *s) { return an_to_float(s).has; }
+static bool an_text_is_empty(const an_str *s) { return !s->len; }
 
 static bool an_is_word_char(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); }
 
@@ -717,6 +739,8 @@ static double an_sqrt(double x, int line) {
 
 static const void *an_item_at(const an_list *l, int64_t i) { return i >= 0 && i < l->len ? l->data + (size_t)i * l->head.type->item->size : NULL; }
 static const void *an_first(const an_list *l) { return an_item_at(l, 0); }
+static bool an_list_is_empty(const an_list *l) { return !l->len; }
+static bool an_map_is_empty(const an_map *m) { return !m->len; }
 static const void *an_last(const an_list *l) { return an_item_at(l, l->len - 1); }
 static an_maybe_int an_found_index(const an_list *l, int64_t i) { (void)l; return i < 0 ? (an_maybe_int){0} : (an_maybe_int){true, i}; }
 static bool an_found_any(const an_list *l, int64_t i) { (void)l; return i >= 0; }
@@ -891,6 +915,9 @@ static const void *an_most(const an_list *l, const an_list *keys) { return an_be
 AN_SUM(int, int64_t)
 AN_SUM(float, double)
 AN_SUM(dec, an_dec)
+static an_maybe_float an_average_int(const an_list *l, const an_list *keys, int line) { return l->len ? (an_maybe_float){true, (double)an_sum_int(l, keys, line) / (double)l->len} : (an_maybe_float){0}; }
+static an_maybe_float an_average_float(const an_list *l, const an_list *keys, int line) { return l->len ? (an_maybe_float){true, an_sum_float(l, keys, line) / (double)l->len} : (an_maybe_float){0}; }
+static an_maybe_dec an_average_dec(const an_list *l, const an_list *keys, int line) { return l->len ? (an_maybe_dec){true, an_divide_dec(an_sum_dec(l, keys, line), (an_dec)l->len * AN_ONE, line)} : (an_maybe_dec){0}; }
 
 // Two values that are equal for an_equal have the same hash.
 static uint64_t an_hash_value(const an_type *t, const void *place) {

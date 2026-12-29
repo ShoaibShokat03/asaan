@@ -176,6 +176,29 @@ for size in Size.all { print(size.label()) }
 
 `Size.all` only works when no choice carries data.
 
+## A choice from text
+
+`Size(text)` finds the choice with this name. The second value is used when there is no such choice:
+
+```js
+enum Size {
+  small
+  large
+}
+
+print(Size("large"))
+print(Size("huge", Size.small))
+```
+
+```output
+large
+small
+```
+
+Without a second value, a wrong text stops the program, and the message shows the names that are possible.
+
+**This needs the next version of Asaan, after 0.9.2.** Until then, use `match`.
+
 ## `match` for numbers and text
 
 `match` also works for other values. Then it needs an `else` at the end. See [Choices](choices.md#many-values-match).

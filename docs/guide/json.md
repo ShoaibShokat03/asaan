@@ -27,6 +27,31 @@ Ali
 
 `< >` holds the type that you want back. It can be a class, a list, a map or any other value: `json.parse<[Product]>(text)`.
 
+## The short way: `json(value)`
+
+```js
+class Product {
+  name: string
+  price: decimal
+}
+
+let text = json(Product("Pen", 2.50))
+let product = json<Product>(text)
+print(product.name)
+
+let ids = json<[int]>("wrong", [])
+print(ids.length)
+```
+
+```output
+Pen
+0
+```
+
+`json<Type>(text)` needs no `try`: a wrong text stops the program with a message. Give a second value, or use `try json.parse<Type>(text)`, for text from outside.
+
+**This needs the next version of Asaan, after 0.9.2.** Until then, use `json.text` and `json.parse`.
+
 ## What each type becomes
 
 | Asaan | JSON |

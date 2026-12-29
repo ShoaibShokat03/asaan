@@ -63,6 +63,11 @@ const orNull = (read) => (s) => {
   }
 }
 export const toInt = orNull(parseInt), toFloat = orNull(parseFloat), toDecimal = orNull(parseDec)
+export const isNumber = (s) => toFloat(s) !== null
+export const isEmpty = (x) => !(x.length ?? x.size) // of a text, a list, a map or a set
+export const firstLetter = (s) => letters(s)[0] ?? ""
+export const lastLetter = (s) => letters(s).at(-1) ?? ""
+export const words = (s) => s.split(new RegExp(spaces)).filter((w) => w !== "")
 
 const isHost = (s, needsDot) => s.length <= 253 && (!needsDot || s.includes(".")) && s.split(".").every((p) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(p))
 export function isEmail(s) {
@@ -193,6 +198,7 @@ export function groupBy(list, by) {
 const plus = { int: addInt, float: addFloat, dec: addDec }
 export const sum = (list, by, type) => list.reduce((n, x) => plus[type](n, by ? by(x) : x), type === "dec" ? 0n : 0)
 const best = (list, by, sign) => withKeys(list, by).reduce((a, b) => (a && compare(b[0], a[0]) * sign <= 0 ? a : b), null)?.[1] ?? null
+export const average = (list, by, type) => (!list.length ? null : type === "dec" ? divideDec(sum(list, by, type), BigInt(list.length) * 1000000000000n) : sum(list, by, type) / list.length)
 export const least = (list, by) => best(list, by, -1)
 export const most = (list, by) => best(list, by, 1)
 export const flat = (list) => list.flat()

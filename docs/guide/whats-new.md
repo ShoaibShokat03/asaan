@@ -1,5 +1,11 @@
 # What is new
 
+## Coming next, after 0.9.2
+
+- [`int(text)`, `int(text, 0)`](numbers.md#the-short-way-inttext) and the same for `float`, `decimal`, `bool` and [enums](enums.md#a-choice-from-text): a value from text without `catch`.
+- [`json(value)` and `json<Product>(text)`](json.md#the-short-way-jsonvalue), `string(value)` and `text.toTime()`.
+- [Small functions](ready-functions.md#short-words-for-text): `isEmpty`, `isNumber`, `words`, `average`, `random`, and `round`, `abs`, `min` and `max` without `math`.
+
 ## Asaan 0.9.2
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.

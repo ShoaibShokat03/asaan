@@ -7,6 +7,7 @@ fn main() {
     print("{s.lines()} {s.toFloat() ?? 0.0} {s.toDecimal() ?? 0} {s.isEmail()} {s.isUrl()}")
     print([base64.encode(s), base64.decode(s) catch "wrong", url.encode(s), url.decode(s) catch "wrong"])
   }
+  for s in texts { print("{[s.first(), s.last()]} {s.words()} {s.isEmpty()} {s.isNumber()}") }
   let floats = [0.0, 0.5, 1.5, -2.5, 1.005, -0.001, 1234567.891, 999.995, 0.000001234, 123456789012345680.0, 1.0, 1000000000000000000000000.0]
   for x in floats {
     for n in 0..4 { print([x.format(n), x.toFixed(n), x.percent(n), x.money("Rs ", n), "{math.round(x, n)}"]) }
@@ -31,6 +32,7 @@ fn main() {
   print([[1, 2], [2, 1], [1, 2]].unique())
   print([[1], [], [2, 3]].flat())
   print(numbers.groupBy((n) => n % 2))
+  print("{numbers.average() ?? 0.0} {numbers.average((n) => 0.5) ?? 0.0} {decimals.average() ?? 0} {numbers.isEmpty()}")
   var list = ["a"]
   list.insert(0, "x")
   list.insert(2, "y")

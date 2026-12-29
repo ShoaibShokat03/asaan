@@ -1,4 +1,4 @@
-// expect: To read a number from text, write: int.parse
+// expect: This text is not a whole number
 fn main() {
-  print(int("5"))
+  print(int("5a"))
 }

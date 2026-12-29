@@ -11,6 +11,7 @@ for (const s of texts) {
   print(`${show(lib.lines(s))} ${lib.toFloat(s) ?? 0} ${show(lib.toDecimal(s) ?? 0n)} ${lib.isEmail(s)} ${lib.isUrl(s)}`)
   print([lib.base64Encode(s), or(() => lib.base64Decode(s)), lib.urlEncode(s), or(() => lib.urlDecode(s))])
 }
+for (const s of texts) print(`${show([lib.firstLetter(s), lib.lastLetter(s)])} ${show(lib.words(s))} ${lib.isEmpty(s)} ${lib.isNumber(s)}`)
 for (const x of [0, 0.5, 1.5, -2.5, 1.005, -0.001, 1234567.891, 999.995, 0.000001234, 123456789012345680, 1, 1e24]) {
   for (let n = 0; n <= 4; n++) print([lib.formatFloat(x, n), lib.fixedFloat(x, n), lib.percentFloat(x, n), lib.moneyFloat(x, "Rs ", n), show(lib.round(x, n, "float"))])
   print([lib.floor(x, "float"), lib.ceil(x, "float"), lib.abs(x, "float"), lib.min(x, 1), lib.max(x, 1), lib.pow(x, 2, "float"), lib.sqrt(lib.abs(x, "float"))])
@@ -33,6 +34,7 @@ print([lib.sort(words, null, false), lib.sort(words, null, true), lib.unique(wor
 print(lib.unique([[1, 2], [2, 1], [1, 2]], null))
 print(lib.flat([[1], [], [2, 3]]))
 print(lib.groupBy(numbers, (n) => n % 2))
+print(`${lib.average(numbers, null, "float")} ${lib.average(numbers, () => 0.5, "float")} ${show(lib.average(decimals, null, "dec"))} ${lib.isEmpty(numbers)}`)
 print(lib.addAll(lib.insert(lib.insert(["a"], 0, "x"), 2, "y"), ["1", "2"]))
 const map = new Map([["a", 1], ["b", 2]])
 print(`${show(lib.values(map))} ${show(lib.merge(map, new Map([["b", 3], ["c", 4]])))} ${show(map)}`)

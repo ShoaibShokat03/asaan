@@ -624,6 +624,10 @@ static Value catch_value(Node *n) {
   catcher = outer;
   if (gives) EMIT("%s = %s;\n", name, take(v, n->a->type));
   else done_with(v, n->a->type);
+  if (n->op) { // int(text): a wrong text stops the program
+    EMIT("}\ngoto done%d;\ncatch%d: an_stop_failed(%d);\ndone%d:;\n", here.id, here.id, place_of(n->loc.pos), here.id);
+    return gives ? hold(name, n->type) : (Value){"", PLAIN};
+  }
   EMIT("}\ngoto done%d;\ncatch%d:;\n{\n", here.id, here.id);
   int start = held_count;
   if (n->flag) {
@@ -1602,6 +1606,24 @@ static Value builtin_method(Node *n) {
     check_failure();
     return (Value){name, PLAIN};
   }
+  if (n->method == M_ONE_OF) { // Color(text)
+    Value v = value(n->args[0].value);
+    const char *name = new_name();
+    EMIT("%s %s = 0;\n", c_type(n->type), name);
+    for (int i = 0; i < n->item_count; i++) {
+      EMIT("if (an_is_written(%s, \"%s\")) {\n", v.c, n->items[i]->name2);
+      int start = held_count;
+      const char *c = take(value(n->items[i]), n->type);
+      EMIT("%s = %s;\n", name, c);
+      release_down_to(start);
+      held_count = start;
+      EMIT("} else ");
+    }
+    EMIT("an_not_one_of(%s, \"%s\", %d);\n", v.c, n->name2, line);
+    done_with(v, &type_string);
+    check_failure();
+    return hold(name, n->type);
+  }
   bool simple = true;
   for (int i = 0; i < n->arg_count; i++) simple = simple && is_simple(n->args[i].value);
   Type *t = n->a->type;
@@ -1678,7 +1700,7 @@ static Value call_library(Node *n) {
   if (!item && f->flags & L_PLACE) item = nodes[0]->type->item;
 
   Buf call = {0};
-  buf_format(&call, f->c, short_type(plain(n->type)));
+  buf_format(&call, f->c, short_type(plain(!strcmp(f->name, "average") ? keys_type->item : n->type))); // the average of `int` is a `float`
   buf_text(&call, "(");
 #define PASS(...) (buf_text(&call, call.data[call.len - 1] == '(' ? "" : ", "), buf_format(&call, __VA_ARGS__))
   if (f->flags & L_TYPE) PASS("%s", type_ref(n->type));

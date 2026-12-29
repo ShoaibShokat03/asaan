@@ -1,0 +1,7 @@
+// expect: `Color` has nothing called `pink`
+enum Color {
+  red
+  green
+  blue
+}
+print(Color("pink"))

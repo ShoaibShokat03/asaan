@@ -118,6 +118,7 @@ static void check_statement(Node *n);
 static void check_guard(Node *guard);
 static Type *check_with(Node *n);
 static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want);
+static Type *from_text(Node *n, Type *t, Enum *e);
 static Type *check_member(Node *n, Type *want);
 static Type *check_taken(Node *n, Type *t);
 #define DATABASE_HELP "Write it at the top of a file, outside of { }: let oldShop = Database(\"mysql\", host: env(\"OLD_HOST\"), user: env(\"OLD_USER\"), password: env(\"OLD_PASSWORD\"), name: \"shop\")"
@@ -157,7 +158,7 @@ static Builtin find_builtin(const char *name) {
 }
 
 bool builtin_name(TypeKind on, int i, const char **name, const char **usage) {
-  static const char *const others[] = {"print(value)", "div(a, b)", "int(number)", "float(number)", "decimal(number)", "expect(condition)"};
+  static const char *const others[] = {"print(value)", "div(a, b)", "int(text)", "float(text)", "decimal(text)", "expect(condition)"};
   const int count = (int)(sizeof builtins / sizeof *builtins);
   if (on != TY_NOTHING) {
     for (int k = 0; k < METHOD_COUNT; k++)
@@ -167,7 +168,7 @@ bool builtin_name(TypeKind on, int i, const char **name, const char **usage) {
       if (!strcmp(library_at(k)->on, library_on(&type)) && library_on_value(library_at(k)) && !i--) return *name = library_at(k)->name, *usage = library_usage(library_at(k)), true;
     return false;
   }
-  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"input", "input(\"Your name? \")"}};
+  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"input", "input(\"Your name? \")"}, {"bool", "bool(text)"}, {"string", "string(value)"}, {"round", "round(number, 2)"}, {"abs", "abs(number)"}, {"min", "min(a, b)"}, {"max", "max(a, b)"}};
   const int waiting_count = (int)(sizeof waiting / sizeof *waiting);
   if (i >= count + PAGE_PART_COUNT && i < count + PAGE_PART_COUNT + waiting_count) {
     i -= count + PAGE_PART_COUNT;
@@ -580,7 +581,7 @@ static void require(Node *n, Type *want) {
   if (is_many(want) && !is_many(is)) help = text_format("Write all values, like: (%.*s)", want->class->field_count * 3 - 2, "a, b, c, d, e");
   else if (simple->kind == TY_INT && n->kind == N_BINARY && n->op == '/') help = "`/` can give a part after the point. For whole numbers, use div(a, b).";
   else if (is_number(simple) && is_number(is)) help = text_format("Convert it: %s(%s)", simple->name, source_of(n));
-  else if (is_number(simple) && is->kind == TY_STRING) help = text_format("Read the number from the text: %s.parse(%s)", simple->name, source_of(n));
+  else if (is_number(simple) && is->kind == TY_STRING) help = text_format("Read the number from the text: %s(%s)", simple->name, source_of(n));
   else if (simple->kind == TY_HTML && (is_number(is) || is->kind == TY_STRING || is->kind == TY_BOOL)) help = text_format("Put it inside html: html\"{%s}\". This also makes it safe.", source_of(n));
   else if (simple->kind == TY_BOOL && is->kind == TY_STRING) help = text_format("Compare it, like: %s != \"\"", source_of(n));
   else if (simple->kind == TY_BOOL && is_number(is)) help = text_format("Compare it, like: %s != 0", source_of(n));
@@ -806,8 +807,8 @@ static bool joined_text(const Node *n, Buf *out) {
   const char *start = source.text + n->loc.pos;
   if (memchr(start, '\n', (size_t)n->loc.len) || n->loc.len > 60) return false;
   if (n->constant) buf_format(out, "{%.*s}", n->loc.len, start);
-  else if (n->kind == N_STRING && strncmp(start, "\"\"\"", 3)) buf_add(out, start + 1, (size_t)n->loc.len - 2);
-  else if (n->kind == N_NAME || n->kind == N_FIELD || n->kind == N_METHOD || n->kind == N_CALL || n->kind == N_INDEX) buf_format(out, "{%.*s}", n->loc.len, start);
+  else if (n->kind == N_STRING && *start == '"' && strncmp(start, "\"\"\"", 3)) buf_add(out, start + 1, (size_t)n->loc.len - 2);
+  else if (n->kind == N_NAME || n->kind == N_FIELD || n->kind == N_METHOD || n->kind == N_CALL || n->kind == N_INDEX || (n->kind == N_STRING && *start != '"')) buf_format(out, "{%.*s}", n->loc.len, start);
   else return false;
   return out->len < 90;
 }
@@ -891,13 +892,13 @@ static Type *check_binary(Node *n, Type *want) {
       bool change_a = a->kind == TY_INT || (a->kind == TY_FLOAT && b->kind == TY_DECIMAL);
       help = text_format("Convert one side: %s(%s)", (change_a ? b : a)->name, source_of(change_a ? n->a : n->b));
     } else if (is_number(a->kind == TY_STRING ? b : a) && (a->kind == TY_STRING || b->kind == TY_STRING))
-      help = text_format("To read a number from text, write: try %s.parse(%s)", (a->kind == TY_STRING ? b : a)->name, source_of(a->kind == TY_STRING ? n->a : n->b));
+      help = text_format("To read a number from text, write: %s(%s)", (a->kind == TY_STRING ? b : a)->name, source_of(a->kind == TY_STRING ? n->a : n->b));
     error_at(n->loc, help, "`%s` needs both sides to have the same type, but they are `%s` and `%s`", op_text(n->op), a->name, b->name);
     return failed;
   }
   if (a->kind == TY_TIME) return failed;
   if (!is_number(a)) {
-    const char *help = a->kind != TY_STRING ? NULL : compares ? "To put texts in order, use: names.sort()" : "To read a number from text, write: try int.parse(text)";
+    const char *help = a->kind != TY_STRING ? NULL : compares ? "To put texts in order, use: names.sort()" : "To read a number from text, write: int(text)";
     error_at(n->loc, help, "`%s` is only for numbers, but this is `%s`", op_text(n->op), a->name);
     return failed;
   }
@@ -1697,12 +1698,13 @@ void check_as(Node *n, Type *want) {
 
 static Type *check_builtin(Node *n) {
   if (n->builtin > B_EXPECT) return check_page_part(n);
-  static const char *const usage[] = {[B_PRINT] = "print(value)", [B_DIV] = "div(a, b)", [B_TO_INT] = "int(number)", [B_TO_FLOAT] = "float(number)", [B_TO_DECIMAL] = "decimal(number)", [B_EXPECT] = "expect(condition)"};
+  static const char *const usage[] = {[B_PRINT] = "print(value)", [B_DIV] = "div(a, b)", [B_TO_INT] = "int(text), int(text, 0) or int(number)", [B_TO_FLOAT] = "float(text), float(text, 0.0) or float(number)", [B_TO_DECIMAL] = "decimal(text), decimal(text, 0) or decimal(number)", [B_EXPECT] = "expect(condition)"};
   int count = n->builtin == B_DIV ? 2 : 1;
   Type *result = n->builtin == B_DIV || n->builtin == B_TO_INT ? &type_int : n->builtin == B_TO_FLOAT ? &type_float : n->builtin == B_TO_DECIMAL ? &type_decimal : &type_nothing;
   bool named = false;
   for (int i = 0; i < n->arg_count; i++) named |= n->args[i].name != NULL;
-  if (n->arg_count != count || named) {
+  bool can_be_text = n->builtin == B_TO_INT || n->builtin == B_TO_FLOAT || n->builtin == B_TO_DECIMAL;
+  if ((n->arg_count != count && !(can_be_text && n->arg_count == 2)) || named) {
     check_args_only(n);
     bool many = n->builtin == B_PRINT && n->arg_count > 1 && !named;
     error_at(n->loc, many ? "Put all values in one text, like: print(\"{name} {age}\")" : text_format("Use it like: %s", usage[n->builtin]), "`%s` is not used correctly", n->name);
@@ -1719,9 +1721,11 @@ static Type *check_builtin(Node *n) {
       break;
     case B_TO_INT: case B_TO_FLOAT: case B_TO_DECIMAL: {
       Type *t = check_needed(arg, n->builtin == B_TO_INT ? NULL : result);
+      if (t->kind == TY_STRING) return from_text(n, result, NULL);
       if (t->kind == TY_OPTIONAL) may_be_null(arg);
-      else if (!has_error(t) && !is_number(t))
-        error_at(arg->loc, t->kind == TY_STRING ? text_format("To read a number from text, write: %s.parse(%s)", n->name, source_of(arg)) : NULL, "`%s` converts numbers, but this is `%s`", n->name, t->name);
+      else if (!has_error(t) && !is_number(t)) error_at(arg->loc, NULL, "`%s` converts text and numbers, but this is `%s`", n->name, t->name);
+      else if (n->arg_count == 2 && !has_error(t)) error_at(n->args[1].loc, "Remove it.", "The second value is for a wrong text, but this is `%s`", t->name);
+      n->arg_count = 1;
       break;
     }
     default:
@@ -1806,7 +1810,7 @@ void check_event(Node *n, Type *want) {
 void check_bind(Node *n, Type *want) {
   static Fn typing = {.name = "", .is_short = true, .is_event = true};
   check_needed(n, want);
-  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : want->kind == TY_OPTIONAL ? text_format("Write it like: state chosen: %s = null", want->name) : "Bind text, and read the number from it later: int.parse(text)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
+  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : want->kind == TY_OPTIONAL ? text_format("Write it like: state chosen: %s = null", want->name) : "Bind text, and read the number from it later: int(text, 0)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
   if (n->kind != N_NAME && n->kind != N_FIELD && n->kind != N_INDEX) {
     error_at(n->loc, "Write the name of a `state`, like: bind: email", "`bind` needs something that can change");
     return;
@@ -2053,6 +2057,8 @@ static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->a
 #include "place_check.h"
 #include "window_check.h"
 
+#include "convert_check.h"
+
 static Type *check_call(Node *n) {
   if (!check_unsafe(n)) return &type_error;
   Type *divided = may_divide(n) ? check_divide(n) : NULL;
@@ -2132,6 +2138,8 @@ static Type *check_call(Node *n) {
       if (c->fields[i]->is_private && c->fields[i]->fallback) use_default(c->fields[i]->fallback);
     return c->type;
   }
+  Type *short_word = check_short_word(n);
+  if (short_word) return short_word;
   Builtin answer = answer_word(n->name);
   if (answer && is_in(false) && !find_var(n->name)) return check_answer_word(n, answer);
   int part = PAGE_PART_COUNT;
@@ -2892,6 +2900,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (f->flags & L_STD) uses_std = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (f->flags & L_FAILS) can_fail(n, text_format("`%s.%s`", f->on, f->name));
+  if (!strcmp(f->name, "average") && types.u && types.u->kind == TY_DECIMAL) return library_type("decimal?", &types); // money stays exact
   return library_type(f->result, &types);
 }
 
