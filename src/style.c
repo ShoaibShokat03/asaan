@@ -138,6 +138,7 @@ static an_rgb colors[COLOR_COUNT]; // of the theme
 
 void screen_need(const char *part) { used[find_screen_part(part)] = true; }
 bool screen_uses(const char *part) { return used[find_screen_part(part)]; }
+bool screen_uses_word(const char *word) { return words_used[an_style_find(word) - an_style_words]; }
 
 bool screen_part_inside(const char *name) {
   for (int i = 0; i < around_count; i++)

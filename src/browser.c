@@ -10,7 +10,7 @@
 
 typedef const char *Js;
 
-const char *browser_js_text = "", *library_js_text = "", *hot_js_text = "";
+const char *browser_js_text = "", *library_js_text = "", *hot_js_text = "", *move_js_text = "";
 bool uses_library_js; // does the browser need library.js?
 bool uses_browser; // is there a page that needs JavaScript?
 static Buf app;    // app.js

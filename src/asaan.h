@@ -936,6 +936,7 @@ void screen_enter(const Node *n);
 void screen_leave(void);
 void screen_css(Buf *style, Buf *app);            // style.css with only the parts that are used, and app.css
 bool screen_uses(const char *part);
+bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
 extern const char *style_css_text, *look_js_text, *docs_js_text, *docs_css_text;
@@ -957,6 +958,7 @@ void browser(Program *program);
 extern bool uses_browser;           // is there a page that needs JavaScript?
 extern bool uses_library_js;        // does the browser need library.js?
 extern const char *browser_js_text, *library_js_text; // runtime/browser.js and library.js
+extern const char *move_js_text; // runtime/move.js
 extern const char *hot_js_text; // runtime/hot.js with `asaan dev`, or ""
 const char *app_js(void);
 int first_part(const Fn *fn);          // the first line of a page or view that shows something

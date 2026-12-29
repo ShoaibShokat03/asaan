@@ -645,14 +645,14 @@ const bothColors = (c, job) => {
 
 const digits = (n, by = 1000) => String(Math.trunc(n * by + (n < 0 ? -0.5 : 0.5)) / 1000)
 const pixels = (name) => (n) => {
-  if (typeof n === "string") return /width|height/.test(name) && /^\d{1,3}%$/.test(n) && parseInt(n) <= 100 ? [[name, parseInt(n) + "%"]] : []
+  if (typeof n === "string") return /width|height/.test(name) && /^\d{1,3}%$/.test(n) && Number(n.slice(0, -1)) <= 100 ? [[name, Number(n.slice(0, -1)) + "%"]] : []
   if (typeof n !== "number" || !(n >= 0 && n <= 10000)) return []
   const letters = name === "font-size"
   return [[name, Math.trunc(n * (letters ? 250 : 4000) + 0.5) / 1000 + (letters ? "rem" : "px")]]
 }
 const colored = (name, job, before = "") => (s) => { const c = readColor(s); return c ? [[name, before + bothColors(c, job)]] : [] }
 const oneOf = (name, from) => (s) => (Object.hasOwn(from, s) ? `${name}:${from[s]}`.split("|").map((one) => [one.slice(0, one.indexOf(":")), one.slice(one.indexOf(":") + 1)]) : [])
-const between = (from, to, css, whole) => (n) => (typeof n === "number" && n >= from && n <= to && !(whole && n % 1) ? css(digits(n), n) : [])
+const inRange = (from, to, css, whole) => (n) => (typeof n === "number" && n >= from && n <= to && !(whole && n % 1) ? css(digits(n), n) : [])
 const moves = (after) => Object.fromEntries(["fade", "up", "down", "start", "end", "grow"].map((name) => [name, `an-${name} ${after}`]))
 const corner = (block, inline) => `absolute|z-index:1|inset-block:${block}|inset-inline:${inline}`
 const ends = { start: "flex-start", center: "center", end: "flex-end" }
@@ -665,9 +665,9 @@ const styleWords = {
   shadow: (n) => ([0, 1, 2, 3].includes(n) ? [["box-shadow", `var(--an-shadow-${n})`]] : []),
   align: oneOf("align-items", { ...ends, stretch: "stretch" }), justify: oneOf("justify-content", { ...ends, between: "space-between" }),
   textAlign: oneOf("text-align", { start: "start", center: "center", end: "end" }), weight: oneOf("font-weight", { normal: "400", medium: "500", bold: "700" }),
-  lineHeight: between(0.5, 10, (n) => [["line-height", n]]), letterSpacing: between(-10, 100, (_, n) => [["letter-spacing", `calc(var(--an-spacing,1)*${digits(n, 10)}em)`]]),
-  lines: between(1, 100, (n) => [["-webkit-line-clamp", n], ["display", "-webkit-box"], ["-webkit-box-orient", "vertical"], ["overflow", "hidden"]], true),
-  opacity: between(0, 100, (_, n) => [["opacity", digits(n, 10)]]), time: between(0, 10000, (n) => [["--an-time", n + "ms"]], true),
+  lineHeight: inRange(0.5, 10, (n) => [["line-height", n]]), letterSpacing: inRange(-10, 100, (_, n) => [["letter-spacing", `calc(var(--an-spacing,1)*${digits(n, 10)}em)`]]),
+  lines: inRange(1, 100, (n) => [["-webkit-line-clamp", n], ["display", "-webkit-box"], ["-webkit-box-orient", "vertical"], ["overflow", "hidden"]], true),
+  opacity: inRange(0, 100, (_, n) => [["opacity", digits(n, 10)]]), time: inRange(0, 10000, (n) => [["--an-time", n + "ms"]], true),
   backgroundTo: (s) => { const c = readColor(s); return c ? [["background-image", `linear-gradient(transparent,${bothColors(c, "behind")})`]] : [] },
   borderTop: colored("border-top", "edge", "1px solid "), borderBottom: colored("border-bottom", "edge", "1px solid "),
   borderStart: colored("border-inline-start", "edge", "1px solid "), borderEnd: colored("border-inline-end", "edge", "1px solid "),
@@ -1064,7 +1064,7 @@ class Place {
     owner.things.push(scope)
     each(number, (n) => {
       scope.end()
-      if (end) clear(start, end)
+      if (end) goAway(start, end)
       const inside = this.found && !end ? this : new Place(page, parent, end ?? this.next, false)
       scope.run(() => fills[n]?.(inside))
       end ??= this.mark("]")
@@ -1099,10 +1099,11 @@ class Place {
         end = this.mark("]")
         return
       }
+      const moved = watchRows(rows)
       for (const [id, row] of rows) {
         if (next.has(id)) continue
         row.scope.end()
-        clear(row.start, row.end)
+        goAway(row.start, row.end)
         row.start.remove()
         row.end.remove()
       }
@@ -1123,7 +1124,7 @@ class Place {
             let row = old.get(id)
             if (row) {
               if (!again) row.item.v = item, row.i.v = i
-              if (row.end.nextSibling !== after) move(row.start, row.end, after)
+              if (following(row.end) !== after) move(row.start, row.end, after)
             } else if (bad.has(id) || news-- > most) continue
             else {
               try { row = make(new Place(page, parent, after, false), item, i) } catch (e) { bad.add(id); problem(e); continue }
@@ -1135,6 +1136,7 @@ class Place {
         if (more) timer = setTimeout(() => { try { quietly(draw) } catch (e) { problem(e) } })
       }
       draw()
+      moved()
     })
   }
 
@@ -1196,6 +1198,12 @@ function typedIn(el) {
 }
 
 function clear(start, end) { while (start.nextSibling !== end) start.nextSibling.remove() }
+// move.js has its own ones, for parts with `animate`. A part that is on its way out has `anGoes`.
+let goAway = clear, watchRows = () => () => { }
+function following(node) {
+  do node = node.nextSibling; while (node?.anGoes)
+  return node
+}
 function move(start, end, before) {
   for (let node = start, next; node; node = next) {
     next = node === end ? null : node.nextSibling

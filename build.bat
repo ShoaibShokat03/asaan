@@ -32,6 +32,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   library_js runtime\library.js ^
   dev_js runtime\dev.js ^
   hot_js runtime\hot.js ^
+  move_js runtime\move.js ^
   login_text runtime\login.h ^
   client_text runtime\client.h ^
   sock_text runtime\sock.h ^
