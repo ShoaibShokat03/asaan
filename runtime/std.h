@@ -108,8 +108,10 @@ static wchar_t *an_file_full(const wchar_t *name, an_std_error *e) {
 
 // ---------- Work with files, on another thread: plain bytes only ----------
 
-typedef enum { AN_FILE_READ, AN_FILE_WRITE, AN_FILE_APPEND, AN_FILE_EXISTS, AN_FILE_LIST, AN_FILE_REMOVE, AN_FILE_MAKE } an_file_what;
+typedef enum { AN_FILE_READ, AN_FILE_WRITE, AN_FILE_APPEND, AN_FILE_EXISTS, AN_FILE_LIST, AN_FILE_REMOVE, AN_FILE_MAKE, AN_FILE_PART, AN_FILE_NEW } an_file_what; // the last two: see disk.h
 typedef enum { AN_FILE_GOOD, AN_FILE_WINDOWS, AN_FILE_OUTSIDE, AN_FILE_IS_FOLDER, AN_FILE_IS_FILE, AN_FILE_TOO_BIG, AN_FILE_MEMORY } an_file_result;
+
+typedef struct { HANDLE folder, file; wchar_t *target, *temp; } an_file_new; // `temp` is inside the memory of `target`
 
 typedef struct {
   an_file_what what;
@@ -118,6 +120,9 @@ typedef struct {
   int64_t len;
   an_file_result result;
   DWORD code;           // the error of Windows
+  int64_t from, size, whole, time; // for AN_FILE_PART
+  char *room;
+  an_file_new made;
 } an_file_job;
 
 static void an_file_job_free(void *data) {
@@ -204,68 +209,102 @@ static bool an_file_do_read(an_file_job *j) {
   return ok;
 }
 
-static bool an_file_put(an_file_job *j, HANDLE h) {
-  for (int64_t at = 0; at < j->len;) {
-    DWORD put = 0, n = j->len - at > 1 << 20 ? 1 << 20 : (DWORD)(j->len - at);
-    if (!AN_SYS(WriteFile(h, j->data + at, n, &put, NULL), 0) || !put) return an_file_bad(j, AN_FILE_WINDOWS);
+static bool an_file_put(an_file_job *j, HANDLE h, const char *data, int64_t len) {
+  for (int64_t at = 0; at < len;) {
+    DWORD put = 0, n = len - at > 1 << 20 ? 1 << 20 : (DWORD)(len - at);
+    if (!AN_SYS(WriteFile(h, data + at, n, &put, NULL), 0) || !put) return an_file_bad(j, AN_FILE_WINDOWS);
     at += put;
   }
-  return AN_SYS(FlushFileBuffers(h), 0) || an_file_bad(j, AN_FILE_WINDOWS); // really on the disk
+  return true;
 }
+static bool an_file_keep(an_file_job *j, HANDLE h) { return AN_SYS(FlushFileBuffers(h), 0) || an_file_bad(j, AN_FILE_WINDOWS); } // really on the disk
 
 static bool an_file_busy(DWORD code) { return code == ERROR_SHARING_VIOLATION || code == ERROR_ACCESS_DENIED || code == ERROR_LOCK_VIOLATION; }
 
-// Writes a new file next to the old one, and then puts it in its place in one step. So other
+// A new file is written next to the old one, and then put in its place in one step. So other
 // programs, and a computer that loses its power, see the old file or the new one, never a half.
-static bool an_file_do_write(an_file_job *j) {
+// After this, an_file_new_end must always be called.
+static bool an_file_new_open(an_file_job *j) {
+  an_file_new *n = &j->made;
   wchar_t *name = wcsrchr(j->path, '\\');
   if (!name || !name[1]) return an_file_bad(j, AN_FILE_IS_FOLDER);
   *name++ = 0;
   if (name - j->path == 7) memmove(name + 1, name, (wcslen(name) + 1) * sizeof *name), *name++ = 0, j->path[6] = '\\'; // a disk needs its slash: \\?\C:\ .
   HANDLE folder = an_file_open_folder(j->path);
   if (folder == INVALID_HANDLE_VALUE) return an_file_bad(j, AN_FILE_WINDOWS);
-  wchar_t *real = an_file_real(folder), *paths = NULL, *target = NULL, *temp = NULL;
+  n->folder = folder;
+  wchar_t *real = an_file_real(folder);
   bool ok = real ? an_file_inside(j, real) : an_file_bad(j, AN_FILE_WINDOWS);
   unsigned char random[8];
   if (ok) {
-    size_t room = wcslen(real) + wcslen(name) + 40, n = wcslen(real);
-    if (n && real[n - 1] == '\\') real[n - 1] = 0;
-    paths = AN_SYS(malloc(room * 2 * sizeof *paths), NULL);
-    if (!paths) ok = an_file_bad(j, AN_FILE_MEMORY);
+    size_t room = wcslen(real) + wcslen(name) + 40, len = wcslen(real);
+    if (len && real[len - 1] == '\\') real[len - 1] = 0;
+    n->target = AN_SYS(malloc(room * 2 * sizeof *n->target), NULL);
+    if (!n->target) ok = an_file_bad(j, AN_FILE_MEMORY);
     else if (!an_random(random, sizeof random)) ok = an_file_bad(j, AN_FILE_WINDOWS);
     else {
       uint64_t number;
       memcpy(&number, random, sizeof number);
-      target = paths, temp = paths + room;
-      _snwprintf(target, room, L"%ls\\%ls", real, name);
-      _snwprintf(temp, room, L"%ls\\.asaan-%016llx.tmp", real, (unsigned long long)number);
+      n->temp = n->target + room;
+      _snwprintf(n->target, room, L"%ls\\%ls", real, name);
+      _snwprintf(n->temp, room, L"%ls\\.asaan-%016llx.tmp", real, (unsigned long long)number);
     }
   }
+  free(real);
   if (ok) {
-    DWORD a = GetFileAttributesW(target);
+    DWORD a = GetFileAttributesW(n->target);
     if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) ok = an_file_bad(j, AN_FILE_IS_FOLDER);
     else if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_READONLY)) SetLastError(ERROR_ACCESS_DENIED), ok = an_file_bad(j, AN_FILE_WINDOWS);
   }
-  if (ok) {
-    HANDLE h = AN_SYS(CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL), INVALID_HANDLE_VALUE);
-    if (h == INVALID_HANDLE_VALUE) ok = an_file_bad(j, AN_FILE_WINDOWS);
-    else {
-      ok = an_file_put(j, h);
-      if (!CloseHandle(h) && ok) ok = an_file_bad(j, AN_FILE_WINDOWS);
-      bool moved = false;
-      // A virus scanner or a reader can hold the old file for a moment.
-      for (int i = 0; ok && !moved && i < 20; i++) {
-        if (i) Sleep(25);
-        moved = AN_SYS(MoveFileExW(temp, target, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH), 0);
-        if (!moved && !an_file_busy(GetLastError())) break;
-      }
-      if (ok && !moved) ok = an_file_bad(j, AN_FILE_WINDOWS);
-      if (!ok) DeleteFileW(temp);
+  if (!ok) return false;
+  HANDLE h = AN_SYS(CreateFileW(n->temp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL), INVALID_HANDLE_VALUE);
+  if (h == INVALID_HANDLE_VALUE) return an_file_bad(j, AN_FILE_WINDOWS);
+  n->file = h;
+  return true;
+}
+
+// Puts the new file in its place, or removes it when something went wrong.
+static bool an_file_new_end(an_file_job *j, bool ok) {
+  an_file_new *n = &j->made;
+  if (n->file) {
+    ok = ok && an_file_keep(j, n->file);
+    if (!CloseHandle(n->file) && ok) ok = an_file_bad(j, AN_FILE_WINDOWS);
+    bool moved = false;
+    // A virus scanner or a reader can hold the old file for a moment.
+    for (int i = 0; ok && !moved && i < 20; i++) {
+      if (i) Sleep(25);
+      moved = AN_SYS(MoveFileExW(n->temp, n->target, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH), 0);
+      if (!moved && !an_file_busy(GetLastError())) break;
     }
+    if (ok && !moved) ok = an_file_bad(j, AN_FILE_WINDOWS);
+    if (!ok) DeleteFileW(n->temp);
+  } else ok = false;
+  if (n->folder) CloseHandle(n->folder);
+  free(n->target);
+  *n = (an_file_new){0};
+  return ok;
+}
+
+static bool an_file_do_write(an_file_job *j) { return an_file_new_end(j, an_file_new_open(j) && an_file_put(j, j->made.file, j->data, j->len)); }
+
+// One part of a file, into j->room. With size 0 only its whole size and its time.
+static bool an_file_do_part(an_file_job *j) {
+  HANDLE h = AN_SYS(CreateFileW(j->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL), INVALID_HANDLE_VALUE);
+  if (h == INVALID_HANDLE_VALUE) return an_file_failed_open(j);
+  BY_HANDLE_FILE_INFORMATION info;
+  LARGE_INTEGER from = {.QuadPart = j->from};
+  bool ok = an_file_check(j, h);
+  if (ok && !AN_SYS(GetFileInformationByHandle(h, &info), 0)) ok = an_file_bad(j, AN_FILE_WINDOWS);
+  if (ok) j->whole = (int64_t)info.nFileSizeHigh << 32 | info.nFileSizeLow, j->time = (int64_t)info.ftLastWriteTime.dwHighDateTime << 32 | info.ftLastWriteTime.dwLowDateTime;
+  if (ok && j->size && !AN_SYS(SetFilePointerEx(h, from, NULL, FILE_BEGIN), 0)) ok = an_file_bad(j, AN_FILE_WINDOWS);
+  while (ok && j->len < j->size) {
+    int64_t left = j->size - j->len;
+    DWORD got = 0;
+    if (!AN_SYS(ReadFile(h, j->room + j->len, left > 1 << 20 ? 1 << 20 : (DWORD)left, &got, NULL), 0)) ok = an_file_bad(j, AN_FILE_WINDOWS);
+    if (!got) break; // someone made it shorter
+    j->len += got;
   }
-  free(paths);
-  free(real);
-  CloseHandle(folder);
+  CloseHandle(h);
   return ok;
 }
 
@@ -303,7 +342,7 @@ static bool an_file_do_append(an_file_job *j) {
   LARGE_INTEGER end = {0};
   bool ok = made || an_file_check(j, h);
   if (ok && !AN_SYS(SetFilePointerEx(h, end, &end, FILE_END), 0)) ok = an_file_bad(j, AN_FILE_WINDOWS);
-  if (ok && !an_file_put(j, h)) {
+  if (ok && !(an_file_put(j, h, j->data, j->len) && an_file_keep(j, h))) {
     ok = false;
     if (SetFilePointerEx(h, end, NULL, FILE_BEGIN)) SetEndOfFile(h);
   }
@@ -414,15 +453,17 @@ static void an_file_work(void *data) {
     case AN_FILE_LIST: an_file_do_list(j); break;
     case AN_FILE_REMOVE: an_file_do_remove(j); break;
     case AN_FILE_MAKE: an_file_do_make(j); break;
+    case AN_FILE_PART: an_file_do_part(j); break;
+    case AN_FILE_NEW: an_file_new_open(j); break;
   }
 }
 #endif
 
 // ---------- Files, as the program sees them ----------
 
-// Does the work, and gives the finished job, or NULL. `base` may be NULL: then `path` can be anywhere on
+// A job with its paths, or NULL. `base` may be NULL: then `path` can be anywhere on
 // this computer. With a base folder, a path from a visitor is safe: it can only be inside.
-static an_file_job *an_file_run(an_file_what what, const an_str *path, const an_str *base, const an_str *data, an_std_error *e) {
+static an_file_job *an_file_job_new(an_file_what what, const an_str *path, const an_str *base, const an_str *data, an_std_error *e) {
   if (data && data->len > AN_FILE_MOST) return an_std_fail(e, AN_STD_BAD_INPUT, "This is too big for the file `%`", path), NULL;
   an_file_job *j = AN_SYS(calloc(1, sizeof *j), NULL);
   if (!j) return an_std_fail(e, AN_STD_SERVER, AN_STD_NO_MEMORY, NULL), NULL;
@@ -452,6 +493,15 @@ static an_file_job *an_file_run(an_file_what what, const an_str *path, const an_
     if (!j->data) ok = an_std_fail(e, AN_STD_SERVER, AN_STD_NO_MEMORY, NULL);
     else memcpy(j->data, data->data, (size_t)(j->len = data->len));
   }
+  if (ok) return j;
+  an_file_job_free(j);
+  return NULL;
+}
+
+// Does the work, and gives the finished job, or NULL.
+static an_file_job *an_file_job_run(an_file_job *j, an_std_error *e) {
+  bool ok = j != NULL;
+  (void)e;
 #ifdef AN_TASK_H
   // A cancelled task does not come back from the wait, and the worker's memory has no other owner.
   an_end *end = ok && an_task_now ? an_on_end(an_file_job_free, j) : NULL;
@@ -463,9 +513,10 @@ static an_file_job *an_file_run(an_file_what what, const an_str *path, const an_
   if (ok) an_adopt(j->data); // made by the worker
 #endif
   if (ok) return j;
-  an_file_job_free(j);
+  if (j) an_file_job_free(j);
   return NULL;
 }
+static an_file_job *an_file_run(an_file_what what, const an_str *path, const an_str *base, const an_str *data, an_std_error *e) { return an_file_job_run(an_file_job_new(what, path, base, data, e), e); }
 
 // True when the work was done. Frees the job after an error.
 static bool an_file_ok(an_file_job *j, const an_str *path, an_std_error *e) {
@@ -481,7 +532,7 @@ static bool an_file_ok(an_file_job *j, const an_str *path, an_std_error *e) {
   else if (j->result == AN_FILE_TOO_BIG) m = list ? "The folder `%` has too many files" : "The file `%` is too big. The limit is 256 MB";
   else if (j->result == AN_FILE_MEMORY) m = AN_STD_NO_MEMORY;
   else if (missing && j->what == AN_FILE_MAKE) m = "The place for the folder `%` was not found", kind = AN_STD_NOT_FOUND;
-  else if (missing && (j->what == AN_FILE_WRITE || j->what == AN_FILE_APPEND)) m = "The folder for the file `%` was not found", kind = AN_STD_NOT_FOUND;
+  else if (missing && (j->what == AN_FILE_WRITE || j->what == AN_FILE_APPEND || j->what == AN_FILE_NEW)) m = "The folder for the file `%` was not found", kind = AN_STD_NOT_FOUND;
   else if (missing) m = list ? "The folder `%` was not found" : "The file `%` was not found", kind = AN_STD_NOT_FOUND;
   else if (code == ERROR_DIRECTORY || code == ERROR_INVALID_NAME) m = list ? "`%` is not a folder" : "The file name `%` is not correct";
   else if (code == ERROR_ACCESS_DENIED) m = "This program is not allowed to use `%`";

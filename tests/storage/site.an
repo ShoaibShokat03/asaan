@@ -1,0 +1,8 @@
+// For test.mjs: a visitor who leaves while a file comes from the storage
+import { Storage } from "asaan/storage"
+
+api GET "/get" () fails allow public {
+  let files = Storage(env("STORAGE_URL") ?? "", bucket: "shop", key: "key", secretKey: "secret")
+  try await files.readFile("slow", to: "slow.bin")
+  sendText("ready")
+}

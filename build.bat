@@ -36,6 +36,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   login_text runtime\login.h ^
   client_text runtime\client.h ^
   sock_text runtime\sock.h ^
+  disk_text runtime\disk.h ^
   big_an runtime\big.an ^
   net_an runtime\net.an ^
   storage_an runtime\storage.an ^

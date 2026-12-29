@@ -1,0 +1,4 @@
+// expect: `saveFile` can fail, and that is not handled here
+import { Storage } from "asaan/storage"
+let files = Storage("https://example.com", bucket: "a", key: "b", secretKey: "c")
+await files.saveFile("a.mp4", "a.mp4")

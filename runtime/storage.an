@@ -21,6 +21,50 @@ export class Storage {
     if reply.status != 200 { fail this.reason(reply.status, reply.text) }
   }
 
+  // Sends a file from the disk in parts, so it is never fully in memory. A file with the same name is replaced.
+  // Without `type`, the ending of the name says what it is.
+  async fn saveFile(name: string, path: string, type: string? = null) fails {
+    let before = try await disk.look(path)
+    let size = before[0]
+    let kind = type ?? typeOf(".{(name.split(".").last() ?? "").lower()}")
+    if size <= partSize {
+      let data = try await disk.part(path, 0, size)
+      let hash = try await disk.hash(data)
+      try await this.again("PUT", name, "", data, hash, kind)
+      return
+    }
+    // At most 10,000 parts are allowed, so a very large file gets larger parts.
+    let step = if size > partSize * 9000 { div(size, 9000) + 1 } else { partSize }
+    if step > 67108864 { fail "The file `{path}` is too big for the storage. The limit is 560 GB" }
+    let started = try await this.again("POST", name, "uploads=", Bytes(), emptyHash, kind)
+    let id = inside(started.text, "UploadId")
+    if id == "" { fail "The storage did not start the upload" }
+    try {
+      var list = ""
+      var from = 0
+      var number = 1
+      while from < size {
+        let length = if size - from < step { size - from } else { step }
+        let data = await disk.part(path, from, length)
+        let hash = await disk.hash(data)
+        let reply = await this.again("PUT", name, "partNumber={number}&uploadId={url.encode(id)}", data, hash, "")
+        let mark = reply.headers["etag"] ?? ""
+        if mark == "" { fail "The storage did not confirm a part of the file" }
+        list = "{list}<Part><PartNumber>{number}</PartNumber><ETag>{escaped(mark)}</ETag></Part>"
+        from += length
+        number += 1
+      }
+      if await disk.look(path) != before { fail "The file `{path}` changed while it was sent" }
+      let all = "<CompleteMultipartUpload>{list}</CompleteMultipartUpload>".toBytes()
+      let end = await this.again("POST", name, "uploadId={url.encode(id)}", all, hash.sha256Bytes(all).toHex(), "application/xml")
+      if end.text.contains("<Error>") { fail this.reason(end.status, end.text) } // it can also come with status 200
+    } catch err {
+      // Else the parts stay there, and cost money.
+      await this.again("DELETE", name, "uploadId={url.encode(id)}", Bytes(), emptyHash, "") catch second { log.warn("An unfinished upload stays in the storage: {second.message}", name: name) }
+      fail err
+    }
+  }
+
   // Keeps an uploaded file, and gives its new name: a name that nobody can guess, in this folder
   async fn saveUpload(upload: Upload, folder: string = "uploads"): string fails {
     let ending = upload.name.split(".").last() ?? ""
@@ -35,6 +79,37 @@ export class Storage {
     if reply.status == 404 { fail "The storage has no file `{name}`" }
     if reply.status != 200 { fail this.reason(reply.status, reply.text) }
     return reply.bytes
+  }
+
+  // Saves a file of the storage on the disk, in parts, so it is never fully in memory.
+  // The file gets its name when it is complete. Before that, an older one stays.
+  async fn readFile(name: string, to: string) fails {
+    let id = try await disk.start(to)
+    try {
+      var from = 0
+      var size = 1
+      var mark = ""
+      while from < size {
+        let reply = await this.part(name, from, mark)
+        if reply.status == 200 { // small, or the service does not know parts
+          if from > 0 { fail "The storage did not send the right part of `{name}`" }
+          await disk.add(id, to, reply.bytes)
+          break
+        }
+        // bytes 0-8388607/20000000
+        let range = (reply.headers["content-range"] ?? "").split("/")
+        size = (range.last() ?? "").toInt() ?? 0
+        let left = size - from
+        if range[0] != "bytes {from}-{from + reply.bytes.length - 1}" || reply.bytes.length != (if left < partSize { left } else { partSize }) { fail "The storage did not send the right part of `{name}`" }
+        mark = reply.headers["etag"] ?? ""
+        await disk.add(id, to, reply.bytes)
+        from += reply.bytes.length
+      }
+      await disk.done(id, to)
+    } catch err {
+      disk.drop(id)
+      fail err
+    }
   }
 
   // It is fine when the file does not exist.
@@ -75,6 +150,45 @@ export class Storage {
     return "{this.start()}{this.path(name)}?{query}&X-Amz-Signature={this.mark(day, clock, scope, request)}"
   }
 
+  // One part of a file. `mark`: the file must still be the one that the first part came from.
+  private async fn part(name: string, from: int, mark: string): HttpReply fails {
+    for turn in 1..tries {
+      var headers = this.signed("GET", name, "", emptyHash, "")
+      headers["Range"] = "bytes={from}-{from + partSize - 1}"
+      if mark != "" { headers["If-Match"] = mark }
+      let reply = await http.get("{this.start()}{this.path(name)}", headers: headers, timeoutMs: 600000) catch err {
+        if turn == tries || err.kind != "network" { fail err }
+        await sleep(turn * turn * 300)
+        continue
+      }
+      if reply.status == 206 || reply.status == 200 { return reply }
+      if reply.status == 404 { fail "The storage has no file `{name}`" }
+      if reply.status == 412 { fail "The file `{name}` changed in the storage while it was read" }
+      if reply.status == 416 && from == 0 { return try await http.get("{this.start()}{this.path(name)}", headers: this.signed("GET", name, "", emptyHash, "")) } // an empty file has no parts
+      if turn == tries || !passes(reply.status) { fail this.reason(reply.status, reply.text) }
+      await sleep(turn * turn * 300)
+    }
+    fail "The storage did not answer"
+  }
+
+  // Asks the storage, and asks again when the connection broke or the service was too busy.
+  private async fn again(method: string, name: string, query: string, data: bytes, hash: string, type: string): HttpReply fails {
+    let address = "{this.start()}{this.path(name)}{if query == "" { "" } else { "?{query}" }}"
+    for turn in 1..tries {
+      let headers = this.signed(method, name, query, hash, type)
+      try {
+        let reply = if method == "PUT" { await http.put(address, data, headers: headers, timeoutMs: 600000) } else if method == "POST" { await http.post(address, data, headers: headers, timeoutMs: 600000) } else { await http.delete(address, headers: headers) }
+        if reply.status == 200 || reply.status == 204 { return reply }
+        if turn == tries || !passes(reply.status) { fail StorageSaid(this.reason(reply.status, reply.text)) }
+      } catch err {
+        if err is StorageSaid { fail err.message }
+        if turn == tries || err.kind != "network" { fail err }
+      }
+      await sleep(turn * turn * 300)
+    }
+    fail "The storage did not answer"
+  }
+
   private fn start(): string { return if this.address.endsWith("/") { this.address.slice(0, this.address.length - 1) } else { this.address } }
   private fn host(): string { return this.start().split("://").last() ?? "" }
 
@@ -113,6 +227,16 @@ export class Storage {
     return if message == "" { "The storage answered with status {status}" } else { "The storage said: {message}" }
   }
 }
+
+const partSize = 8388608 // 8 MB
+const tries = 4
+
+error StorageSaid {}
+
+// Problems that are often over after a moment
+fn passes(status: int): bool { return status >= 500 || status == 429 || status == 408 }
+
+fn escaped(text: string): string { return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
 
 const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 

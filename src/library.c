@@ -213,6 +213,15 @@ static const LibFn library[] = {
   {"sock", "part", "(data: bytes, start: int, end: int)", "bytes", "an_sock_part", NULL, 0, 0},
   {"sock", "joined", "(a: bytes, b: bytes)", "bytes", "an_sock_joined", NULL, 0, 0},
 
+  // Only for runtime/storage.an: large files in parts
+  {"disk", "look", "(path: string)", "[int]", "an_disk_look", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS, 0},
+  {"disk", "part", "(path: string, from: int, size: int)", "bytes", "an_disk_part", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"disk", "hash", "(data: bytes)", "string", "an_disk_hash", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"disk", "start", "(path: string)", "int", "an_disk_start", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"disk", "add", "(id: int, path: string, data: bytes)", NULL, "an_disk_add", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"disk", "done", "(id: int, path: string)", NULL, "an_disk_done", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"disk", "drop", "(id: int)", NULL, "an_disk_drop", NULL, 0, 0},
+
   {"base64", "encode", "(text: string)", "string", "an_base64_encode", "base64Encode", 0, 0},
   {"base64", "decode", "(text: string)", "string", "an_base64_decode", "base64Decode", L_FAILS | L_LINE, 0},
   {"base64", "toBytes", "(text: string)", "bytes", "an_base64_to_bytes", NULL, L_FAILS | L_LINE, 0},
@@ -301,7 +310,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "sock") || !strcmp(name, "mark");
+  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark");
 }
 
 const LibFn *find_library(const char *on, const char *name) {

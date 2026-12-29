@@ -299,6 +299,8 @@ fn show(id: int | string): string {
 - `program.args` is the list of words after the name of the program when it was started.
 - `program.run("git", ["log"])` starts another program on the server, without a shell. Its name must be text in the code, and `.bat` and `.cmd` are
   refused. A code that is not 0 is a normal answer. It fails when it cannot start, takes too long, or writes more than 10 MB. Windows only.
+- `saveFile` and `readFile` of `asaan/storage` send and read a file in parts of 8 MB. A part that fails is tried four times in all. A failure
+  leaves no half file, on the disk or in the storage.
 - `unsafe library "./lib/shapes.dll" { }` names functions of C. Each call says `unsafe`. A pointer is only a closed `handle`: it cannot be read, shown,
   exported, saved or sent. Numbers are checked, and text is copied. Not in the browser or in a package. Windows only.
 - `try json.parse<Settings>(text)` reads JSON into a class. `try json.read(text)` reads JSON of any shape:
