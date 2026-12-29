@@ -1,0 +1,16 @@
+// For test.mjs: node tests/storage/test.mjs
+import { Storage } from "asaan/storage"
+
+app.memory(most: "80 mb")
+
+let files = Storage(env("STORAGE_URL") ?? "", bucket: "shop", key: "key", secretKey: "secret")
+let words = program.args
+try {
+  if words[0] == "send" { await files.saveFile(words[1], words[2]) }
+  if words[0] == "sendAs" { await files.saveFile(words[1], words[2], type: "text/x-own") }
+  if words[0] == "get" { await files.readFile(words[1], to: words[2]) }
+  if words[0] == "save" { await files.save(words[1], await file.readBytes(words[2])) }
+  print("good")
+} catch err {
+  print("{err.kind}: {err.message}")
+}

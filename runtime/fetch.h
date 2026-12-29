@@ -389,6 +389,8 @@ static bool an_fetch_is_ours(an_view name) { // headers that are set here, and n
   return false;
 }
 
+#define AN_FETCH_TOGETHER 65536 // a smaller body goes in one piece with the headers
+
 static bool an_fetch_request(const an_url *u, const char *method, an_view body, const an_http_pairs *headers, bool same_server, an_bytes *out) {
   char b[64];
   bool six = strchr(u->host, ':'), agent = false, accept = false;
@@ -408,7 +410,7 @@ static bool an_fetch_request(const an_url *u, const char *method, an_view body, 
     if (!same_server && !harmless) continue;
     agent = agent || an_view_is(name, "user-agent");
     accept = accept || an_view_is(name, "accept");
-    if (an_view_is(name, "content-type") && !body.len) continue;
+    if (an_view_is(name, "content-type") && !body.len && (!strcmp(method, "GET") || !strcmp(method, "HEAD") || !strcmp(method, "DELETE"))) continue;
     an_grow_add(out, name.data, name.len);
     an_grow_add(out, ": ", 2);
     an_grow_add(out, value.data, value.len);
@@ -422,8 +424,8 @@ static bool an_fetch_request(const an_url *u, const char *method, an_view body, 
     an_http_put_header(out, "Content-Length", b);
   }
   an_http_put_header(out, "Connection", "close");
-  an_grow_add(out, "\r\n", 2);
-  return an_grow_add(out, body.data, body.len);
+  bool ok = an_grow_add(out, "\r\n", 2);
+  return body.len > AN_FETCH_TOGETHER ? ok : an_grow_add(out, body.data, body.len);
 }
 
 static bool an_fetch_receive(an_fetch_conn *c, an_http_parser *p, int64_t until, an_fetch_error *e) {
@@ -446,7 +448,7 @@ static bool an_fetch_receive(an_fetch_conn *c, an_http_parser *p, int64_t until,
   }
 }
 
-static bool an_fetch_once(const an_url *u, const an_bytes *request, bool public_only, an_http_parser *p, int64_t until, an_fetch_error *e) {
+static bool an_fetch_once(const an_url *u, const an_bytes *request, an_view body, bool public_only, an_http_parser *p, int64_t until, an_fetch_error *e) {
   an_fetch_conn *c = malloc(sizeof *c);
   if (!c) return an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
   memset(c, 0, offsetof(an_fetch_conn, in));
@@ -460,7 +462,8 @@ static bool an_fetch_once(const an_url *u, const an_bytes *request, bool public_
   bool ok = an_fetch_connect(c, public_only, until, e) && (!c->tls || an_fetch_greet(c, until, e));
   c->count = 0;
   if (ok) {
-    an_fetch_send(c, request->data, request->len, until); // when this fails, there may still be an answer that says why
+    // When this fails, there may still be an answer that says why. A large body is sent from its own place, and not copied first.
+    if (an_fetch_send(c, request->data, request->len, until) && body.len > AN_FETCH_TOGETHER) an_fetch_send(c, body.data, body.len, until);
     ok = an_fetch_receive(c, p, until, e);
   }
   an_end_done(c->close, true);
@@ -493,7 +496,7 @@ static bool an_fetch(an_view url, const an_fetch_options *options, an_fetch_answ
     an_http_parser_start(&p, &limits);
     p.answer = true;
     p.no_body = !strcmp(method, "HEAD");
-    ok = an_fetch_request(&u, method, o.body, o.headers, same_server, &request) ? an_fetch_once(&u, &request, o.public_only && !(o.known_server && same_server), &p, until, e) : an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
+    ok = an_fetch_request(&u, method, o.body, o.headers, same_server, &request) ? an_fetch_once(&u, &request, o.body, o.public_only && !(o.known_server && same_server), &p, until, e) : an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
     an_grow_free(&request);
     int s = p.answer_status;
     bool moved = ok && left > 0 && (s == 301 || s == 302 || s == 303 || s == 307 || s == 308) && an_http_header(&(an_http_request){.parser = &p}, "location", &to);

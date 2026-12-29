@@ -1,0 +1,4 @@
+// expect: `readFile` needs the input `to` (string)
+import { Storage } from "asaan/storage"
+let files = Storage("https://example.com", bucket: "a", key: "b", secretKey: "c")
+try await files.readFile("a.mp4")

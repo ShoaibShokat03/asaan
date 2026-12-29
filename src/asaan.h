@@ -1040,7 +1040,7 @@ extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
-extern bool uses_sock, uses_markdown; // asaan/net, and markdown.read
+extern bool uses_sock, uses_disk, uses_markdown; // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name

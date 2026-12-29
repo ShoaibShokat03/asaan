@@ -1,0 +1,2 @@
+// expect: `disk` does not exist here
+let a = disk.look("a")
