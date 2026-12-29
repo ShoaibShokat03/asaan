@@ -2121,6 +2121,7 @@ static void statement(Node *n) {
       Value from = value(n->a), to = value(n->b), step = n->by ? value(n->by) : (Value){"", PLAIN};
       EMIT("int64_t end%d = %s;\n", id, to.c);
       EMIT("int64_t i%d = %s;\n", id, from.c);
+      wide_loop(n, id);
       int sure_before = sure_count;
       sure_loop(n);
       const Var *vars[FLOAT_VARS];

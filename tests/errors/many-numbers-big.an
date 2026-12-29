@@ -1,0 +1,9 @@
+// expect: Error: The result is too big for `float`
+fn main() {
+  var a: [float] = []
+  for i in 0..199 { a.add(1.5) }
+  for i in 1..300 { a[130] = a[130] * 10.0 }
+  for i in 0..199 {
+    a[i] = a[i] * 10000000000.0 / 10000000000.0
+  }
+}

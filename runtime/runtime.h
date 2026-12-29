@@ -509,6 +509,21 @@ static inline int64_t an_right_int(int64_t a, int64_t b, int line) {
 // Too big, or not a number at all.
 #define AN_FLOAT_TOO_BIG "The result is too big for `float`"
 #define AN_NOT_REAL(x) __builtin_expect(!(__builtin_fabs(x) <= __DBL_MAX__), 0)
+// Is one of 64 results too big, or not a number? x - x is 0 for any real one.
+typedef double an_two_numbers __attribute__((vector_size(16)));
+typedef float an_four_numbers __attribute__((vector_size(16)));
+static inline bool an_not_real_64(const double *x) {
+  an_two_numbers a = {0}, b = {0}, one, two;
+  for (int i = 0; i < 64; i += 4) memcpy(&one, x + i, 16), memcpy(&two, x + i + 2, 16), a += one - one, b += two - two;
+  a += b;
+  return __builtin_expect(a[0] + a[1] != 0, 0);
+}
+static inline bool an_not_real_64f(const float *x) {
+  an_four_numbers a = {0}, one;
+  for (int i = 0; i < 64; i += 4) memcpy(&one, x + i, 16), a += one - one;
+  return __builtin_expect(a[0] + a[1] + a[2] + a[3] != 0, 0);
+}
+
 static inline double an_real(double x, int line) {
   if (AN_NOT_REAL(x)) an_stop(line, AN_FLOAT_TOO_BIG);
   return x;

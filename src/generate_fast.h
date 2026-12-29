@@ -9,6 +9,7 @@
 //    end. It stores after that. When the look finds something, the piece runs again in the usual way, with all looks. That also
 //    happens when two names are the same object, and one is read after the other was changed.
 // 4. `let item = list[i]` does not count the object, when nothing in the rest of the block can take it out of the list.
+// 6. A loop that only calculates list[i] from other places [i] works on 64 numbers at once. See "Many numbers at once".
 // 5. In `for i in 0..list.length - 1`, list[i] needs no check, when nothing in the loop can make the list shorter.
 
 // ---------- Lines with float ----------
@@ -557,6 +558,95 @@ static void sure_loop(const Node *n) {
   if (list->window || list->sent || (list->type->kind != TY_LIST && list->type->kind != TY_BYTES)) return;
   if (list->kind == VAR_VAR ? list->owner != current || !keeps_length(n->c, list) : list->kind != VAR_LET && list->kind != VAR_INPUT && list->kind != VAR_LOOP) return;
   LIST_ADD(sure, sure_count, sure_cap, ((Sure){list, n->var}));
+}
+
+// ---------- Many numbers at once ----------
+
+// for i in 0..n { out[i] = a[i] * by + b[i] }: the lists are looked at once, and then the processor works on 64 numbers at a time.
+// When a result is too big, the usual loop does these 64 again, so the message and the line are the same.
+#define WIDE_LISTS 8
+typedef struct { const Var *lists[WIDE_LISTS]; bool written[WIDE_LISTS], read[WIDE_LISTS]; int count, id; const Var *i; const Node *target; } Wide;
+
+static int wide_list(Wide *w, const Node *n) { // list[i], or -1
+  if (n->kind != N_INDEX || n->c || n->a->kind != N_NAME || n->b->kind != N_NAME || n->b->var != w->i) return -1;
+  const Var *list = n->a->var;
+  if (list->type->kind != TY_LIST || n->a->type != list->type || list->type->item->kind != TY_FLOAT || list->window || list->sent) return -1;
+  for (int k = 0; k < w->count; k++) if (w->lists[k] == list) return k;
+  if (w->count == WIDE_LISTS) return -1;
+  w->lists[w->count] = list;
+  w->written[w->count] = w->read[w->count] = false;
+  return w->count++;
+}
+
+static bool wide_work(Wide *w, const Node *n) {
+  if (n->type->kind != TY_FLOAT) return false;
+  switch (n->kind) {
+    case N_FLOAT: case N_INT: return true;
+    case N_TEMP: return !n->c;
+    case N_NAME: return is_float_name(n);
+    case N_CALL: return is_whole_float(n);
+    case N_INDEX: {
+      int k = wide_list(w, n);
+      if (k >= 0) w->read[k] = true;
+      return k >= 0;
+    }
+    case N_NEGATE: return wide_work(w, n->a);
+    // What divides must be a stored number: too big would not be seen in the result.
+    case N_BINARY: return n->op < 128 && strchr("+-*/", n->op) && (n->op != '/' || (n->b->kind != N_BINARY && n->b->kind != N_NEGATE)) && wide_work(w, n->a) && wide_work(w, n->b);
+    default: return false;
+  }
+}
+
+static const char *wide_text(const Wide *w, const Node *n) {
+  switch (n->kind) {
+    case N_FLOAT: case N_INT: return number(n);
+    case N_TEMP: return wide_text(w, w->target);
+    case N_NAME: return var_name(n->var);
+    case N_CALL: return n->args[0].value->var == w->i ? text_format("(double)(i%d + k)", w->id) : text_format("(double)%s", var_name(n->args[0].value->var));
+    case N_INDEX:
+      for (int k = 0; k < w->count; k++) if (w->lists[k] == n->a->var) return text_format("(double)w%d_%d[k]", w->id, k);
+      return "";
+    case N_NEGATE: return text_format("(-%s)", wide_text(w, n->a));
+    default: return text_format("(%s %c %s)", wide_text(w, n->a), n->op, wide_text(w, n->b));
+  }
+}
+
+// Stands before the usual loop from i to end, which does what is left.
+static void wide_loop(const Node *n, int id) {
+  Wide w = {.i = n->var, .id = id};
+  const Node *body = n->c;
+  if (n->by || !may_group() || body->kind != N_BLOCK || !body->item_count || body->item_count > WIDE_LISTS) return;
+  for (int i = 0; i < body->item_count; i++) {
+    const Node *line = body->items[i];
+    if (line->kind != N_SET || line->b->kind != N_INDEX) return;
+    int k = wide_list(&w, line->b);
+    if (k < 0 || w.written[k] || !wide_work(&w, line->a)) return;
+    w.written[k] = true;
+    if (line->c) w.read[k] = true;
+  }
+  EMIT("if (i%d >= 0 && end%d - i%d >= 63", id, id, id);
+  for (int k = 0; k < w.count; k++) EMIT(" && end%d < %s->len", id, var_name(w.lists[k]));
+  EMIT(") {\n");
+  for (int k = 0; k < w.count; k++) if (w.written[k]) EMIT("an_own_list(&%s);\n", var_name(w.lists[k]));
+  EMIT("for (; end%d - i%d >= 63; i%d += 64) {\n", id, id, id);
+  for (int k = 0; k < w.count; k++) {
+    const char *type = item_type(w.lists[k]->type);
+    EMIT("%s%s *restrict w%d_%d = (%s *)%s->data + i%d;\n", w.written[k] ? "" : "const ", type, id, k, type, var_name(w.lists[k]), id);
+    if (w.written[k] && w.read[k]) EMIT("%s old%d_%d[64];\nmemcpy(old%d_%d, w%d_%d, sizeof old%d_%d);\n", type, id, k, id, k, id, k, id, k);
+  }
+  EMIT("#pragma GCC ivdep\nfor (int k = 0; k < 64; k++) {\n");
+  for (int i = 0; i < body->item_count; i++) {
+    const Node *line = body->items[i];
+    w.target = line->b;
+    int k = wide_list(&w, line->b);
+    EMIT("w%d_%d[k] = (%s)%s;\n", id, k, item_type(line->b->a->type), wide_text(&w, line->a));
+  }
+  EMIT("}\nif (");
+  const char *or = "";
+  for (int k = 0; k < w.count; k++) if (w.written[k]) EMIT("%san_not_real_64%s(w%d_%d)", or, w.lists[k]->type->small ? "f" : "", id, k), or = " | ";
+  EMIT(") {\n");
+  for (int k = 0; k < w.count; k++) if (w.written[k] && w.read[k]) EMIT("memcpy(w%d_%d, old%d_%d, sizeof old%d_%d);\n", id, k, id, k, id, k);
+  EMIT("break;\n}\nan_tick(%d);\n}\n}\n", place_of(n->loc.pos));
 }
 
 // ---------- Code that takes nothing away ----------

@@ -1,0 +1,49 @@
+// Loops over lists of float that work on many numbers at once give the same answers.
+fn scale(a: [float], b: [float], by: float): [float] {
+  var out: [float] = [...a]
+  for i in 0..out.length - 1 { out[i] = a[i] * by + b[i] }
+  return out
+}
+
+fn main() {
+  var a: [float] = []
+  var small: [float32] = []
+  for i in 1..200 {
+    a.add(float(i) / 4)
+    small.add(float(i))
+  }
+  let b = a
+  let c = scale(a, b, 2.0)
+  print(c[0])
+  print(c[63])
+  print(c[64])
+  print(c[199])
+  print(c.sum() == a.sum() * 3)
+
+  // The list is changed, and a copy of it stays the same.
+  for i in 0..a.length - 1 {
+    a[i] *= 2.0
+    small[i] = -small[i] / 8 + float(i) - a[i]
+  }
+  print(b[199])
+  print(a[199])
+  print(small[0])
+  print(small[130])
+  print(small.sum())
+
+  // Only a part, and places that do not start at 0.
+  for i in 5..150 { a[i] = b[i] + 1.0 }
+  print(a[4])
+  print(a[5])
+  print(a[150])
+  print(a[151])
+
+  // One result is read by the next line.
+  var d = b
+  for i in 0..199 {
+    a[i] = b[i] * 2.0
+    d[i] = a[i] + 0.5
+  }
+  print(d[100])
+  print(b[100])
+}
