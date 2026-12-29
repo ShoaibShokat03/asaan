@@ -72,7 +72,7 @@ static void look_fixed_here(const Node *n) {
     case N_LIBRARY:
       if (!n->lib) break;
       if (!strcmp(n->lib->on, "time") && time_moves(n->lib->name)) not_fixed(n, "the time", true);
-      if (!strcmp(n->lib->on, "zip") || !strcmp(n->lib->on, "excel") || !strcmp(n->lib->on, "word")) not_fixed(n, "a file", true);
+      if (!strcmp(n->lib->on, "zip") || !strcmp(n->lib->on, "excel") || !strcmp(n->lib->on, "word") || !strcmp(n->lib->on, "pdf")) not_fixed(n, "a file", true);
       if (!strcmp(n->lib->on, "random")) not_fixed(n, "something random", true);
       if (!strcmp(n->lib->on, "sock")) not_fixed(n, "another computer", true);
       break;

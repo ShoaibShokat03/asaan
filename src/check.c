@@ -3009,6 +3009,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!strcmp(f->on, "zip")) uses_task = uses_zip = true;
   if (!strcmp(f->on, "excel")) uses_task = uses_excel = true;
   if (!strcmp(f->on, "word")) uses_task = uses_word = true;
+  if (!strcmp(f->on, "pdf")) uses_task = uses_pdf = uses_pdf_read = true; // a PDF file is read with the widths and letters of `Pdf`
   for (int k = 0; k < count; k++) if (!strcmp(inputs[k].name, "max") && inputs[k].fallback && *inputs[k].fallback == '"') check_size(given[k].value);
   if (f->flags & L_FAILS) can_fail(n, text_format("`%s.%s`", f->on, f->name));
   if (!strcmp(f->name, "average") && types.u && types.u->kind == TY_DECIMAL) return library_type("decimal?", &types); // money stays exact

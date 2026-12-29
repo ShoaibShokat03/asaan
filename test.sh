@@ -153,6 +153,8 @@ for group; do
       if [ $? = 0 ]; then echo "website/features: ok"; else bad=1; echo "FAIL website/features"; head -n 60 "$log/features.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/features/pause.mjs build/asaan >"$log/pause.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/pause: ok"; else bad=1; echo "FAIL website/pause"; head -n 60 "$log/pause.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/pdf-read/test.mjs build/asaan >"$log/pdf-read.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "pdf-read: ok"; else bad=1; echo "FAIL pdf-read"; head -n 60 "$log/pdf-read.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/storage/test.mjs build/asaan >"$log/storage.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/storage: ok"; else bad=1; echo "FAIL website/storage"; head -n 60 "$log/storage.txt" | cut -c1-900; fi
       limit 150 node --no-warnings tests/more/test.mjs >"$log/more.txt" 2>&1 </dev/null

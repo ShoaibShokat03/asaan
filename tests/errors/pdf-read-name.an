@@ -1,0 +1,3 @@
+// expect: let pages = try await pdf.read("bill.pdf")
+let pages = try await pdf.text("bill.pdf")
+print(pages.length)

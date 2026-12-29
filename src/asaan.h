@@ -1083,7 +1083,7 @@ bool is_own_file(int file);
 extern bool uses_c; // unsafe library "..." { }
 extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 
-extern bool uses_expand, uses_zip, uses_excel, uses_word; // data.compress(), zip.open(...), excel.read<Product>(...) and word.read(...)
+extern bool uses_expand, uses_zip, uses_excel, uses_word, uses_pdf_read; // data.compress(), zip.open(...), excel.read<Product>(...), word.read(...) and pdf.read(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);

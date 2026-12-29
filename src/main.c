@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], samples_text[], sock_text[], table_text[], table_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
+extern const char pdf_read_text[], runtime_text[], samples_text[], sock_text[], table_text[], table_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -555,7 +555,7 @@ static const char *db_page_files(void) {
 
 // Excel and Word files are ZIP files.
 static bool needs_zip(void) { return uses_zip || uses_excel || uses_word; }
-static bool needs_expand(void) { return uses_expand || needs_zip(); }
+static bool needs_expand(void) { return uses_expand || uses_pdf_read || needs_zip(); }
 
 // The parts of the runtime that this program needs, in the order in which they are read.
 static int runtime_parts(const char **parts) {
@@ -594,6 +594,7 @@ static int runtime_parts(const char **parts) {
   if (uses_excel || uses_word) parts[n++] = office_xml_text;
   if (uses_excel) parts[n++] = excel_text;
   if (uses_word) parts[n++] = word_text;
+  if (uses_pdf_read) parts[n++] = pdf_read_text;
   if (uses_run) parts[n++] = process_text;
   if (uses_parallel) parts[n++] = parallel_text;
   if (uses_window) parts[n++] = window_text;

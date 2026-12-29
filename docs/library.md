@@ -190,6 +190,8 @@ try await word.read("letter.docx")
 try await word.fill("letter.docx", {"name": "Ali"}, to: "ali.docx")
 ```
 
+`try await pdf.read("bill.pdf")` and `pdf.from(bytes)` give the text of a PDF file: a list with one text for each page, a tab between columns.
+
 No file comes outside the folder of `to`. Sizes are counted while the data is opened, so a small file cannot fill the memory.
 
 ## Log

@@ -53,6 +53,52 @@ try await doc.save("shop.pdf")
 - Look at the licence of the font. Some fonts do not allow to be put inside a PDF. Then `font` fails.
 - A server can have other fonts than your computer. Give your own font when the PDF must look the same everywhere.
 
+## Read a PDF file: `pdf.read`
+
+This needs the next version of Asaan, after 0.9.2. It gives the text of each page, as a list:
+
+```js
+let doc = Pdf("Bill")
+doc.heading("Bill 12")
+doc.table(["Item", "Price"], [["Green tea", "350"], ["Milk tea", "200"]])
+try await doc.save("bill.pdf")
+
+let pages = try await pdf.read("bill.pdf")
+print(pages.length)
+print(pages[0])
+```
+
+```output
+1
+Bill 12
+Item	Price
+Green tea	350
+Milk tea	200
+```
+
+- Each line of the page is a line of text. Between the columns of a table is a tab, so `line.split("\t")` gives the cells.
+- Text in columns, as in a newspaper, is read one column after the other. Urdu and Arabic come in the order in which they are read.
+- The filled boxes of a form are read too.
+
+For a file of a visitor there is `pdf.from`:
+
+```js check
+api POST "/bill" () fails allow public {
+  let upload = try request.file("bill", only: ".pdf", maxMb: 5)
+  if upload == null { fail PublicError("Choose a file") }
+  let pages = await pdf.from(upload.bytes, max: "20 mb") catch err {
+    fail PublicError(err.message)
+  }
+  sendText(pages.join("\n"))
+}
+```
+
+`max` is for the size of the file. It is 100 MB when you do not write it. A small file that would fill the memory, or keep the server busy, is stopped with an error.
+
+- A scanned paper is only a picture. It has no text, so its page is `""`.
+- A file with a password cannot be read.
+- Some old files do not say which letters they show. Then you get `�` for these letters.
+
 ## What does not work yet
 
 - Hindi, Bengali, Tamil and other languages of India, and some more, such as Burmese and Khmer. Their letters have rules of their own.

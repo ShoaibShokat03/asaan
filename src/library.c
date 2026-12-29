@@ -247,6 +247,8 @@ static const LibFn library[] = {
   {"excel", "sheets", "(path: string)", "[string]", "an_excel_sheets", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"word", "read", "(path: string, max: string = \"50 mb\")", "string", "an_word_read", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"word", "fill", "(path: string, values: {string: string}, to: string, max: string = \"50 mb\")", NULL, "an_word_fill", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"pdf", "read", "(path: string, max: string = \"100 mb\")", "[string]", "an_pdf_read", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"pdf", "from", "(data: bytes, max: string = \"100 mb\")", "[string]", "an_pdf_from", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
 };
 #define LIBRARY_COUNT (int)(sizeof library / sizeof *library)
 
@@ -303,7 +305,7 @@ const char *library_on(const Type *t) {
 }
 
 const char *library_group(int i) {
-  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log", "zip", "excel", "word"};
+  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log", "zip", "excel", "word", "pdf"};
   return i < (int)(sizeof groups / sizeof *groups) ? groups[i] : NULL;
 }
 
@@ -440,6 +442,8 @@ static const struct { const char *on, *name, *help; } others[] = {
   {"bytes", "gzip", "bytes.compress()"}, {"bytes", "zip", "bytes.compress()"}, {"bytes", "deflate", "bytes.compress()"}, {"bytes", "gunzip", "try bytes.expand()"}, {"bytes", "unzip", "try bytes.expand()"}, {"bytes", "decompress", "try bytes.expand()"}, {"bytes", "uncompress", "try bytes.expand()"}, {"bytes", "inflate", "try bytes.expand()"},
   {"zip", "extract", "try await zip.open(\"photos.zip\", to: \"photos\")"}, {"zip", "unzip", "try await zip.open(\"photos.zip\", to: \"photos\")"}, {"zip", "create", "try await zip.make(\"photos.zip\", [\"photos\"])"}, {"zip", "write", "try await zip.make(\"photos.zip\", [\"photos\"])"}, {"zip", "add", "try await zip.make(\"photos.zip\", [\"a.jpg\", \"b.jpg\"]), with all files at once"}, {"zip", "files", "try await zip.list(\"photos.zip\")"},
   {"excel", "save", "try await excel.write(\"orders.xlsx\", orders)"}, {"excel", "open", "try await excel.read<Product>(\"products.xlsx\")"}, {"excel", "load", "try await excel.read<Product>(\"products.xlsx\")"},
+  {"pdf", "text", "let pages = try await pdf.read(\"bill.pdf\")"}, {"pdf", "open", "let pages = try await pdf.read(\"bill.pdf\")"}, {"pdf", "load", "let pages = try await pdf.read(\"bill.pdf\")"}, {"pdf", "pages", "let pages = try await pdf.read(\"bill.pdf\")"},
+  {"pdf", "write", "let doc = Pdf(\"Invoice\")"}, {"pdf", "new", "let doc = Pdf(\"Invoice\")"}, {"pdf", "save", "let doc = Pdf(\"Invoice\")"},
   {"word", "text", "try await word.read(\"letter.docx\")"}, {"word", "open", "try await word.read(\"letter.docx\")"}, {"word", "write", "try await word.fill(\"letter.docx\", {\"name\": \"Ali\"}, to: \"ali.docx\")"}, {"word", "replace", "try await word.fill(\"letter.docx\", {\"name\": \"Ali\"}, to: \"ali.docx\")"},
   {NULL, "gzencode", "text.compress()"}, {NULL, "gzcompress", "text.compress()"}, {NULL, "gzdecode", "try data.expand()"}, {NULL, "gzuncompress", "try data.expand()"}, {NULL, "ZipArchive", "try await zip.make(\"photos.zip\", [\"photos\"])"},
   {"string", "size", "text.length"}, {"string", "len", "text.length"}, {"string", "count", "text.length"},

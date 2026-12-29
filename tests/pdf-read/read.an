@@ -1,0 +1,14 @@
+// Reads the files that test.mjs makes, and prints one line of JSON for each one.
+class Found {
+  file: string
+  pages: [string]
+  problem: string
+}
+
+for path in program.args {
+  let pages = await pdf.read(path) catch problem {
+    print(json.text(Found(path, [], problem.message)))
+    continue
+  }
+  print(json.text(Found(path, pages, "")))
+}

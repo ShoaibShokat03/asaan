@@ -51,6 +51,7 @@ static const char *const parts[][3] = {
   {"Pdf", "heading", "doc.heading(\"Invoice 12\")"}, {"Pdf", "text", "doc.text(\"Hello\", size: 11, bold: true, align: \"right\")"}, {"Pdf", "table", "doc.table([\"Item\", \"Price\"], rows)"},
   {"Pdf", "line", "doc.line()"}, {"Pdf", "space", "doc.space(10)"}, {"Pdf", "newPage", "doc.newPage()"}, {"Pdf", "font", "try await doc.font(\"fonts/My.ttf\", bold: \"fonts/My-Bold.ttf\")"}, {"Pdf", "save", "try await doc.save(\"invoice.pdf\")"}, {"Pdf", "toBytes", "try doc.toBytes()"},
   {"excel", "read", "let products = try await excel.read<Product>(\"products.xlsx\", sheet: \"Prices\")"}, {"excel", "from", "let products = try await excel.from<Product>(upload.bytes)"},
+  {"pdf", "read", "let pages = try await pdf.read(\"bill.pdf\")"}, {"pdf", "from", "let pages = try await pdf.from(upload.bytes)"},
   {"excel", "write", "try await excel.write(\"orders.xlsx\", orders)"}, {"excel", "toBytes", "let data = try excel.toBytes(orders)"},
   {"Json", "text", "data[\"name\"].text ?? \"none\""}, {"Json", "int", "data[\"age\"].int ?? 0"}, {"Json", "float", "data[\"size\"].float ?? 0.0"}, {"Json", "bool", "data[\"paid\"].bool ?? false"},
   {"Json", "decimal", "data[\"price\"].decimal ?? 0"}, {"Json", "list", "for item in data[\"items\"].list { }"}, {"Json", "keys", "data.keys"}, {"Json", "exists", "data[\"name\"].exists"}, {"Json", "isNull", "data[\"name\"].isNull"},

@@ -116,6 +116,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\storage\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\pdf-read\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\more\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\memory\test.mjs
