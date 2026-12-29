@@ -221,6 +221,18 @@ static const LibFn library[] = {
   {"hash", "same", "(a: string, b: string)", "bool", "an_hash_same", NULL, L_STD, 0},
   {"csv", "read", "(text: string, separator: string = \",\")", "[[string]]", "an_csv_read", NULL, L_TYPE | L_FAILS | L_LINE, 0},
   {"csv", "write", "(rows: [[string]], separator: string = \",\")", "string", "an_csv_write", NULL, L_LINE, 0},
+
+  {"string", "compress", "()", "bytes", "an_compress", NULL, L_LINE, 0},
+  {"bytes", "compress", "()", "bytes", "an_compress", NULL, L_LINE, 0},
+  {"bytes", "expand", "(max: string = \"50 mb\")", "bytes", "an_expand_bytes", NULL, L_FAILS | L_LINE, 0},
+  {"zip", "make", "(path: string, files: [string])", NULL, "an_zip_make", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"zip", "list", "(path: string)", "[string]", "an_zip_list", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"zip", "read", "(path: string, name: string, max: string = \"50 mb\")", "bytes", "an_zip_read", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"zip", "open", "(path: string, to: string, max: string = \"500 mb\", maxFiles: int = 10000)", NULL, "an_zip_open", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"excel", "rows", "(path: string, sheet: string = \"\", max: string = \"100 mb\")", "[[string]]", "an_excel_rows", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0}, // for the others, see excel_check.h
+  {"excel", "sheets", "(path: string)", "[string]", "an_excel_sheets", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"word", "read", "(path: string, max: string = \"50 mb\")", "string", "an_word_read", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"word", "fill", "(path: string, values: {string: string}, to: string, max: string = \"50 mb\")", NULL, "an_word_fill", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
 };
 #define LIBRARY_COUNT (int)(sizeof library / sizeof *library)
 
@@ -277,7 +289,7 @@ const char *library_on(const Type *t) {
 }
 
 const char *library_group(int i) {
-  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log"};
+  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log", "zip", "excel", "word"};
   return i < (int)(sizeof groups / sizeof *groups) ? groups[i] : NULL;
 }
 
@@ -376,11 +388,11 @@ const char *library_usage(const LibFn *f) {
   Buf b = {0};
   const char *on = !library_on_value(f) ? f->on : !strcmp(f->on, "string") ? "text" : strstr("int float decimal", f->on) ? "number" : f->on;
   if (library_without_brackets(f)) return library_set_usage(f) ? text_format("%s.%s, and to set it: %s", on, f->name, library_set_usage(f)) : text_format("%s.%s", on, f->name);
-  buf_format(&b, "%s.%s(", on, f->name);
+  buf_format(&b, "%s%s.%s(", f->flags & L_WAITS ? "try await " : "", on, f->name);
   for (int i = 0; i < count; i++) {
     bool is_fn = !strncmp(inputs[i].type, "fn", 2);
     if (is_fn) buf_format(&b, "%s", strstr(inputs[i].type, "bool") ? "(item) => item > 2" : "(item) => item.name");
-    else if (inputs[i].fallback && (!strncmp(inputs[0].type, "fn", 2) || !strcmp(inputs[i].type, "bool"))) buf_format(&b, "%s%s: %s", i ? ", " : "", inputs[i].name, !strcmp(inputs[i].type, "bool") ? "true" : inputs[i].fallback);
+    else if (inputs[i].fallback && (!strncmp(inputs[0].type, "fn", 2) || !strcmp(inputs[i].type, "bool") || f->flags & L_WAITS || !strcmp(inputs[i].name, "max"))) buf_format(&b, "%s%s: %s", i ? ", " : "", inputs[i].name, !strcmp(inputs[i].type, "bool") ? "true" : inputs[i].fallback);
     else buf_format(&b, "%s%s", i ? ", " : "", inputs[i].name);
   }
   buf_text(&b, ")");
@@ -391,6 +403,7 @@ const char *library_names(const char *group) {
   Buf b = {0};
   const char *last = NULL;
   if (!strcmp(group, "log")) return "info, warn and error";
+  if (!strcmp(group, "excel")) return "read, from, rows, sheets, write and toBytes";
   for (int i = 0; i < LIBRARY_COUNT; i++) {
     if (strcmp(library[i].on, group) || library_on_value(&library[i])) continue;
     if (last) buf_format(&b, "%s%s", b.len ? ", " : "", last);
@@ -407,7 +420,12 @@ static const struct { const char *on, *name, *help; } others[] = {
   {"bytes", "add", "bytes.addUint8(value), or: bytes.addBytes(part)"}, {"bytes", "push", "bytes.addUint8(value)"}, {"bytes", "append", "bytes.addBytes(part)"}, {"bytes", "write", "bytes.addUint8(value), or: bytes.addBytes(part)"}, {"bytes", "concat", "bytes.addBytes(part)"},
   {"bytes", "addAll", "bytes.addBytes(part)"}, {"bytes", "subarray", "bytes.slice(start, end)"}, {"bytes", "at", "bytes[position]"}, {"bytes", "get", "bytes[position]"}, {"bytes", "readByte", "bytes[position]"}, {"bytes", "addByte", "bytes.addUint8(value)"},
   {"bytes", "getUint8", "bytes[position]"}, {"bytes", "hex", "bytes.toHex()"}, {"bytes", "done", "Remove it. The bytes are ready to use"}, {"bytes", "readInt", "bytes.readInt32(position)"}, {"bytes", "readFloat", "bytes.readFloat32(position)"},
-  {"string", "encode", "text.toBytes()"},
+  {"string", "encode", "text.toBytes()"}, {"string", "gzip", "text.compress()"}, {"string", "zip", "text.compress()"}, {"string", "deflate", "text.compress()"}, {"string", "expand", "try data.expand(). It is for bytes"},
+  {"bytes", "gzip", "bytes.compress()"}, {"bytes", "zip", "bytes.compress()"}, {"bytes", "deflate", "bytes.compress()"}, {"bytes", "gunzip", "try bytes.expand()"}, {"bytes", "unzip", "try bytes.expand()"}, {"bytes", "decompress", "try bytes.expand()"}, {"bytes", "uncompress", "try bytes.expand()"}, {"bytes", "inflate", "try bytes.expand()"},
+  {"zip", "extract", "try await zip.open(\"photos.zip\", to: \"photos\")"}, {"zip", "unzip", "try await zip.open(\"photos.zip\", to: \"photos\")"}, {"zip", "create", "try await zip.make(\"photos.zip\", [\"photos\"])"}, {"zip", "write", "try await zip.make(\"photos.zip\", [\"photos\"])"}, {"zip", "add", "try await zip.make(\"photos.zip\", [\"a.jpg\", \"b.jpg\"]), with all files at once"}, {"zip", "files", "try await zip.list(\"photos.zip\")"},
+  {"excel", "save", "try await excel.write(\"orders.xlsx\", orders)"}, {"excel", "open", "try await excel.read<Product>(\"products.xlsx\")"}, {"excel", "load", "try await excel.read<Product>(\"products.xlsx\")"},
+  {"word", "text", "try await word.read(\"letter.docx\")"}, {"word", "open", "try await word.read(\"letter.docx\")"}, {"word", "write", "try await word.fill(\"letter.docx\", {\"name\": \"Ali\"}, to: \"ali.docx\")"}, {"word", "replace", "try await word.fill(\"letter.docx\", {\"name\": \"Ali\"}, to: \"ali.docx\")"},
+  {NULL, "gzencode", "text.compress()"}, {NULL, "gzcompress", "text.compress()"}, {NULL, "gzdecode", "try data.expand()"}, {NULL, "gzuncompress", "try data.expand()"}, {NULL, "ZipArchive", "try await zip.make(\"photos.zip\", [\"photos\"])"},
   {"string", "size", "text.length"}, {"string", "len", "text.length"}, {"string", "count", "text.length"},
   {"string", "toUpperCase", "text.upper()"}, {"string", "toLowerCase", "text.lower()"}, {"string", "strtoupper", "text.upper()"}, {"string", "strtolower", "text.lower()"},
   {"string", "includes", "text.contains(part)"}, {"string", "has", "text.contains(part)"}, {"string", "replaceAll", "text.replace(old, new). It replaces all of them"},

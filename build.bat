@@ -44,6 +44,11 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   email_text runtime\email.h ^
   image_text runtime\image.h ^
   pdf_text runtime\pdf.h ^
+  expand_text runtime\expand.h ^
+  zip_text runtime\zip.h ^
+  office_xml_text runtime\xml.h ^
+  excel_text runtime\excel.h ^
+  word_text runtime\word.h ^
   process_text runtime\program_run.h ^
   parallel_text runtime\parallel.h ^
   window_text runtime\window.h ^
@@ -68,6 +73,12 @@ build\embed.exe --posix build\android_text.c android_runtime_text runtime\runtim
   android_task_text runtime\task.h ^
   android_std_text runtime\std.h ^
   android_library_std_text runtime\library_std.h ^
+  android_gzip_text runtime\gzip.h ^
+  android_expand_text runtime\expand.h ^
+  android_zip_text runtime\zip.h ^
+  android_xml_text runtime\xml.h ^
+  android_excel_text runtime\excel.h ^
+  android_word_text runtime\word.h ^
   android_style_text runtime\style.h ^
   android_data_text runtime\window_data.h ^
   android_window_text runtime\window_android.h ^

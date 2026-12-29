@@ -2852,6 +2852,7 @@ static Type *check_numbers(const Arg *given, const LibInput *inputs, int count, 
   return want && (want->kind != TY_INT || !point) ? want : point ? &type_float : &type_int;
 }
 
+static void check_size(const Node *n);
 static Node *already_checked; // the first input of start.year(2027), see check_set_time
 
 // The value of an input that was not given.
@@ -2930,6 +2931,11 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   uses_library = true;
   if (f->flags & L_STD) uses_std = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
+  if (!strcmp(f->c, "an_compress") || !strcmp(f->c, "an_expand_bytes")) uses_expand = true;
+  if (!strcmp(f->on, "zip")) uses_task = uses_zip = true;
+  if (!strcmp(f->on, "excel")) uses_task = uses_excel = true;
+  if (!strcmp(f->on, "word")) uses_task = uses_word = true;
+  for (int k = 0; k < count; k++) if (!strcmp(inputs[k].name, "max") && inputs[k].fallback && *inputs[k].fallback == '"') check_size(given[k].value);
   if (f->flags & L_FAILS) can_fail(n, text_format("`%s.%s`", f->on, f->name));
   if (!strcmp(f->name, "average") && types.u && types.u->kind == TY_DECIMAL) return library_type("decimal?", &types); // money stays exact
   return library_type(f->result, &types);
@@ -3150,6 +3156,7 @@ static Type *check_class_member(Node *n, Class *c) {
 
 #include "check_more.h"
 #include "pdf_check.h"
+#include "excel_check.h"
 static Type *check_db(Node *n, Type *want, Node *base);
 
 // int.parse, Payment.cash and other names that are not values themselves.
@@ -3172,6 +3179,8 @@ static Type *check_named_member(Node *n, Type *want) {
   const char *name = n->a->name;
   Type *number = !strcmp(name, "int") ? &type_int : !strcmp(name, "float") ? &type_float : !strcmp(name, "decimal") ? &type_decimal : NULL;
   Enum *e = find_enum(name);
+  Type *excel = is_group_here(name) && !strcmp(name, "excel") ? check_excel(n) : NULL;
+  if (excel) return excel;
   if (is_group_here(name)) return check_group(n, want);
   if (is_more_group(name)) return check_more(n);
   if (!strcmp(name, "db")) return check_db(n, want, NULL);
@@ -3721,7 +3730,7 @@ static bool does_something(const Node *n) {
     case N_ALL: case N_SLEEP: case N_HTTP: return true;
     case N_FILE: return n->op != FILE_READ && n->op != FILE_READ_BYTES && n->op != FILE_EXISTS && n->op != FILE_LIST;
     case N_LOG: case N_QUEUE: return true;
-    case N_MORE: return n->op >= MORE_RUN && (n->op <= MORE_EMAIL || n->op == MORE_IMAGE_SAVE || (n->op >= MORE_PDF_HEADING && n->op != MORE_PDF_BYTES));
+    case N_MORE: return n->op >= MORE_RUN && (n->op <= MORE_EMAIL || n->op == MORE_IMAGE_SAVE || (n->op >= MORE_PDF_HEADING && n->op < MORE_PDF_BYTES) || n->op == MORE_EXCEL_WRITE);
     case N_LIBRARY: return n->type->kind == TY_NOTHING;
     case N_METHOD: return (n->fn && !n->op) || n->type->kind == TY_NOTHING;
     case N_TRY: case N_CATCH: return does_something(n->a);

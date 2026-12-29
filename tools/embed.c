@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static char seen[128][64];
+static char seen[256][64];
 static int seen_count, column, posix; // posix: also the files for Linux, for a program that is made for Android
 
 static void put(FILE *out, const char *s) {
@@ -19,7 +19,7 @@ static int add(FILE *out, const char *path) {
 #endif
   for (int i = 0; i < seen_count; i++)
     if (!strcmp(seen[i], name) && strcmp(name, "icons.h")) return 0; // websites and phones need the icons: they are in both, and C reads them once
-  if (seen_count == 128 || strlen(name) > 63) return 1;
+  if (seen_count == 256 || strlen(name) > 63) return 1;
   strcpy(seen[seen_count++], name);
   FILE *in = fopen(path, "rb");
   if (!in) return fprintf(stderr, "cannot open %s\n", path), 1;

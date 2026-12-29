@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -553,6 +553,10 @@ static const char *db_page_files(void) {
   return b.data;
 }
 
+// Excel and Word files are ZIP files.
+static bool needs_zip(void) { return uses_zip || uses_excel || uses_word; }
+static bool needs_expand(void) { return uses_expand || needs_zip(); }
+
 // The parts of the runtime that this program needs, in the order in which they are read.
 static int runtime_parts(const char **parts) {
   int n = 0;
@@ -566,7 +570,7 @@ static int runtime_parts(const char **parts) {
   if (uses_std) parts[n++] = std_text;
   if (is_debug) parts[n++] = debug_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
-  if (uses_web || uses_http || uses_calls || uses_pdf) parts[n++] = gzip_text;
+  if (uses_web || uses_http || uses_calls || uses_pdf || needs_expand()) parts[n++] = gzip_text;
   if (uses_web || uses_http || uses_calls) parts[n++] = http_text;
   if (uses_web || uses_window) parts[n++] = style_text;
   if (uses_web) parts[n++] = web_text;
@@ -579,6 +583,11 @@ static int runtime_parts(const char **parts) {
   if (uses_email) parts[n++] = email_text;
   if (uses_image) parts[n++] = image_text;
   if (uses_pdf) parts[n++] = pdf_text;
+  if (needs_expand()) parts[n++] = expand_text;
+  if (needs_zip()) parts[n++] = zip_text;
+  if (uses_excel || uses_word) parts[n++] = office_xml_text;
+  if (uses_excel) parts[n++] = excel_text;
+  if (uses_word) parts[n++] = word_text;
   if (uses_run) parts[n++] = process_text;
   if (uses_parallel) parts[n++] = parallel_text;
   if (uses_window) parts[n++] = window_text;
@@ -781,7 +790,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   }
   if (uses_c && !fast_program) c_home(&all);
   code = all.data;
-  const char *parts[30];
+  const char *parts[40];
   int part_count = runtime_parts(parts);
   bool uses_archive = false; // a .a file: a problem while joining it is not our mistake
   const char *ready = fast_program ? NULL : ready_runtime(compiler, parts, part_count);

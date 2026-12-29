@@ -1442,6 +1442,7 @@ static Value changed_copy(Node *n) {
   return hold(name, c->type);
 }
 #include "pdf_generate.h"
+#include "excel_generate.h"
 #include "generate_more.h"
 
 static Value new_object(Node *n) {

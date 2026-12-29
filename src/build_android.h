@@ -2,7 +2,7 @@
 // The program becomes libapp.so, made by clang of the NDK. The Java part is the same for all apps, so it is kept after the first time.
 // `asaan install android` gets the tools: ndk, jdk, bt (build tools), pf (platforms) and sqlite. With the setting ASAAN_ANDROID they can be in another folder.
 
-extern const char android_runtime_text[], android_library_text[], android_values_text[], android_task_text[], android_std_text[], android_library_std_text[], android_style_text[], android_window_text[], android_data_text[], android_java_text[], android_more_text[], android_server_text[], android_phone_text[], android_calls_text[];
+extern const char android_runtime_text[], android_library_text[], android_values_text[], android_task_text[], android_std_text[], android_library_std_text[], android_style_text[], android_gzip_text[], android_expand_text[], android_zip_text[], android_xml_text[], android_excel_text[], android_word_text[], android_window_text[], android_data_text[], android_java_text[], android_more_text[], android_server_text[], android_phone_text[], android_calls_text[];
 
 typedef struct { const char *clang, *java, *javac, *jar, *keytool, *aapt, *align, *signer, *d8, *platform, *stubs, *sqlite; } AndroidTools;
 
@@ -210,11 +210,12 @@ static void build_android(const char *code, const char *output, bool for_store) 
   const char *folder = plain_name(new_temp_folder()), *name = output;
   for (const char *c = output; *c; c++) if (*c == '/' || *c == '\\' || *c == ':') name = c + 1;
   const char *title = text_copy(name, strlen(name) - 4), *package = last_program->app_id ? last_program->app_id : android_package(title);
-  const char *parts[] = {uses_task ? "" : "#define AN_NO_OWNERS\n", android_runtime_text, android_library_text, android_values_text, android_task_text, android_std_text, android_library_std_text, android_style_text, android_data_text, android_window_text, android_calls_text,
+  const char *parts[] = {uses_task ? "" : "#define AN_NO_OWNERS\n", android_runtime_text, android_library_text, android_values_text, android_task_text, android_std_text, android_library_std_text, android_style_text, android_gzip_text, android_expand_text, android_zip_text, android_xml_text, android_excel_text, android_word_text, android_data_text, android_window_text, android_calls_text,
                          "\n#define main an_app_main\n", code};
   int count = 0;
   for (int i = 0; i < (int)(sizeof parts / sizeof *parts); i++) {
     if ((parts[i] == android_library_text && !uses_library) || (parts[i] == android_std_text && !uses_std) || (parts[i] == android_library_std_text && !(uses_library && uses_std)) || (parts[i] == android_data_text && !last_program->uses_db) || (parts[i] == android_calls_text && !uses_calls)) continue;
+    if (((parts[i] == android_gzip_text || parts[i] == android_expand_text) && !needs_expand()) || (parts[i] == android_zip_text && !needs_zip()) || (parts[i] == android_xml_text && !(uses_excel || uses_word)) || (parts[i] == android_excel_text && !uses_excel) || (parts[i] == android_word_text && !uses_word)) continue;
     parts[count++] = parts[i];
   }
   if (!write_texts(text_format("%s/program.c", folder), parts, count)) stop("Cannot write into the folder ", folder);

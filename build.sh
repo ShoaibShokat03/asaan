@@ -39,6 +39,11 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   email_text runtime/email.h \
   image_text runtime/image.h \
   pdf_text runtime/pdf.h \
+  expand_text runtime/expand.h \
+  zip_text runtime/zip.h \
+  office_xml_text runtime/xml.h \
+  excel_text runtime/excel.h \
+  word_text runtime/word.h \
   process_text runtime/program_run.h \
   parallel_text runtime/parallel.h \
   window_text runtime/window.h \
