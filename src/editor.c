@@ -392,6 +392,7 @@ static About about_name(Program *p, const char *name, int file) {
   for (int i = 0; room_name(i, &built, &usage); i++) if (!strcmp(built, name)) return (About){.text = usage};
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (!strcmp(part->name, name) && find_screen_part(name) >= 0) return (About){.text = part->usage};
+  if (!strcmp(name, "toast")) return (About){.text = "toast(\"Saved\"), in an event: a short message"};
   return (About){0};
 }
 
@@ -559,6 +560,7 @@ static void suggest_names(Program *p) {
   suggest("connect", "let chat = connect(\"/chat\", onMessage: (text) => all.add(text)), in a page", FUNCTION);
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (find_screen_part(part->name) >= 0) suggest(part->name, part->usage, FUNCTION);
+  suggest("toast", "toast(\"Saved\"), in an event: a short message", FUNCTION);
   suggest("visit", "try await visit(\"/shop\"), in a test", FUNCTION);
   for (size_t i = 0; i < sizeof types / sizeof *types; i++) suggest(types[i], "type", TYPE);
   for (int i = 0; library_group(i); i++) suggest(library_group(i), "ready functions", VARIABLE);
@@ -591,6 +593,23 @@ static const char *repaired(const char *text, int len, int start, int end, int w
   return b.data;
 }
 
+// Is this place directly in `style name { }`, or in the { } of one of its moments and pieces?
+static bool in_style(const char *text, int pos) {
+  int depth = 0, i = pos - 1;
+  while (i >= 0 && text[i] != '\n' && text[i] != '{' && text[i] != ':') i--;
+  if (i < 0 || text[i] == ':') return false; // a value
+  for (; i >= 0; i--) {
+    if (text[i] == '}') depth++;
+    if (text[i] != '{' || depth-- > 0) continue;
+    depth = 0;
+    int line = i;
+    while (line > 0 && text[line - 1] != '\n') line--;
+    if (!strncmp(text + line, "style ", 6) || !strncmp(text + line, "export style ", 13)) return true;
+    if (text[line] != ' ' && text[line] != '\t') return false;
+  }
+  return false;
+}
+
 Suggestion *editor_suggest(const char *path, const char *text, int len, int pos, int *count) {
   int start = pos, end = pos, before, new_len;
   while (start > 0 && is_letter(text[start - 1])) start--;
@@ -599,6 +618,10 @@ Suggestion *editor_suggest(const char *path, const char *text, int len, int pos,
   bool member = before > 0 && text[before - 1] == '.' && (before < 2 || text[before - 2] != '.');
   list = NULL;
   list_count = list_cap = 0;
+  const char *name, *usage;
+  for (int i = 0; !member && in_style(text, start) && (name = style_name(i, &usage)); i++)
+    if (strcmp(name, "fill")) suggest(name, usage, FIELD);
+  if (list_count) return *count = list_count, list;
   Program *p = NULL;
   marker = MARKER;
   for (int way = 0; way < 3; way++) {

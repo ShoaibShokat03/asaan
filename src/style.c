@@ -349,6 +349,16 @@ static bool is_look(const char *name) { return an_style_find(name) && strcmp(nam
 
 #include "style_rules.h"
 
+// For the editor.
+const char *style_name(int i, const char **usage) {
+  static const char *const moments[][2] = {{"hover", "hover { shadow: 2 }, when the mouse is on it"}, {"press", "press { opacity: 80 }, while it is pressed"}, {"focus", "focus { border: theme.primary }, when the keyboard is in it"}, {"disabled", "disabled { opacity: 50 }"}, {"first", "first { }, the first one of its place"}, {"last", "last { }, the last one of its place"}, {"even", "even { }, every second one"}, {"dark", "dark { background: \"#102030\" }, only in dark mode"}, {"when", "when width < 600 { padding: 2 }"}};
+  size_t k = (size_t)i, words = sizeof an_style_words / sizeof *an_style_words, count = sizeof moments / sizeof *moments;
+  if (k < count) return *usage = moments[k][1], moments[k][0];
+  if ((k -= count) < words) return *usage = "a value of a style", an_style_words[k].name;
+  if ((k -= words) < PIECE_COUNT) return *usage = text_format("%s { }, a piece of `%s`", pieces[k].name, pieces[k].part), pieces[k].name;
+  return NULL;
+}
+
 // A light main color, such as yellow, is fine for buttons. As letters it must be darker, or
 // lighter on a dark page.
 static void readable_letters(Buf *css, int i) {
