@@ -30,6 +30,7 @@
 - [`history`](history.md): who changed what in a table, and when.
 - [`event` and `on`](events.md): one thing happens, and several jobs follow.
 - [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
+- [`video`](video.md): makes films smaller, and takes a picture or the sound out of them, with the free program FFmpeg.
 - [`dataTable`](data-table.md): a table with search, filters, sorting, pages and CSV, made by the database from one line.
 - Your own SQL with [rows that have an owner](logins.md) is checked more exactly: each `select` needs its own `user_id = {user.id}` after `where`. When an old program gets this error, it could show rows of others.
 - `json.text` does not take a whole `HttpReply` any more. Write the part that you need, such as `reply.text`.

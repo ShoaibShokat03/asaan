@@ -3323,6 +3323,7 @@ static Type *check_named_member(Node *n, Type *want) {
   int stage = planned_stage(name);
   if (stage) error_at(n->a->loc, help_for_planned(name), "`%s` does not exist yet", name);
   else if (c && c->static_count && is_own_file(file_of(c->loc.pos)) && !strcmp(name, "Markdown")) error_at(n->loc2, "Use markdown.read(\"posts/a.md\"), markdown.all(\"posts\") or markdown.toHtml(text).", "`markdown` has nothing called `%s`", n->name);
+  else if (c && c->static_count && is_own_file(file_of(c->loc.pos)) && !strcmp(name, "Video")) error_at(n->loc2, "`video` has: read, convert, picture and sound.", "`video` has nothing called `%s`", n->name);
   else if (c && c->static_count) error_at(n->loc2, text_format("Its `static fn` is: %s(...). For other things, make an object first.", c->statics[0]->name), "`%s` has no `static fn` called `%s`", name, n->name);
   else error_at(n->a->loc, text_format("Make an object first, like: let item = %s(...)", name), "`%s` is a class, not an object", name);
   return &type_error;

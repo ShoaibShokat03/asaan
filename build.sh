@@ -42,6 +42,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   firebase_an runtime/firebase.an \
   notify_an runtime/notify.an \
   markdown_an runtime/markdown.an \
+  video_an runtime/video.an \
   markdown_text runtime/markdown.h \
   table_text runtime/table.h \
   samples_text runtime/samples.h \

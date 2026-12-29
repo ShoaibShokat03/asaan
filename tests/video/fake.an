@@ -1,0 +1,25 @@
+// Stands for ffprobe and ffmpeg: it writes down the words that it gets. test.mjs says what it answers.
+let words = program.args
+var out = ""
+for i, word in words { if word == "-of" || i == words.length - 1 { out = word } }
+try await file.append("words.txt", "{words.join(" ")}\n")
+if words.contains("-show_streams") {
+  let name = out.replace("file:", "")
+  print(await file.read("{name}.json") catch "")
+  if !await file.exists("{name}.json") { fail "broken" }
+} else {
+  let to = out.replace("file:", "")
+  let at = words.indexOf("-progress")
+  if at != null {
+    let steps = words[at + 1].replace("file:", "")
+    for second in [2, 5] {
+      try await file.append(steps, "frame=1\nout_time_us={second * 1000000}\nprogress=continue\n")
+      await sleep(900)
+    }
+  }
+  if to.contains("bad") {
+    try await file.write(to, "half")
+    fail "Invalid data found"
+  }
+  if to.endsWith(".png") { try await file.writeBytes(to, try await file.readBytes("sample.png")) } else { try await file.write(to, "made") }
+}

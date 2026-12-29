@@ -99,7 +99,7 @@ When you need more:
 1. [HTML](html.md)
 2. [Pictures, CSS and JavaScript files](own-files.md)
    - [Pages from text files](markdown.md): `markdown`, for a blog
-3. [Uploads](uploads.md), and [making pictures smaller](images.md)
+3. [Uploads](uploads.md), [making pictures smaller](images.md), and [films and sounds](video.md)
    - [Files outside your server](storage.md): `Storage`
 4. [Other answers, cookies and limits](server.md)
 5. [Groups](groups.md): many pages with the same rule

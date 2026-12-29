@@ -96,7 +96,8 @@ static void look_fixed(const Node *n) {
   if (n->fn && n->fn->needs_user) not_fixed(n, text_format("`%s`, because it is for a user who is signed in", n->fn->name), false);
   else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "markdown" LANG_EXT)) {
     if (strcmp(n->fn->name, "toHtml")) not_fixed(n, "a file", true);
-  } else look_fixed_fn(n->fn);
+  } else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "video" LANG_EXT)) not_fixed(n, "a file", true);
+  else look_fixed_fn(n->fn);
 }
 
 static void check_static_pages(void) {

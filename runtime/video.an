@@ -1,0 +1,173 @@
+// Films and sounds, with the free program FFmpeg: let film = try await video.read("film.mov")
+export class Video {
+  width: int       // as it is seen. 0: there is only sound
+  height: int
+  seconds: float
+  hasSound: bool
+
+  static async fn read(path: string): Video fails { return try (try await look(path)).video }
+
+  // The kind of the new file is its ending: .mp4 or .webm. It never gets bigger than it was
+  static async fn convert(path: string, to: string, width: int? = null, height: int? = null, start: float = 0.0, seconds: float? = null, quality: int = 70, minutes: int = 60, onProgress: (async fn(int))? = null) fails {
+    let film = try await look(path)
+    if film.video.width == 0 { fail "`{path}` has no picture, only sound. Use: video.sound" }
+    if (width ?? 2) < 2 || (height ?? 2) < 2 { fail "`width` and `height` must be 2 or more" }
+    if quality < 1 || quality > 100 { fail "`quality` must be 1 to 100" }
+    var by = 1.0
+    if width != null { by = math.min(by, float(width) / float(film.video.width)) }
+    if height != null { by = math.min(by, float(height) / float(film.video.height)) }
+    let size = "scale={even(float(film.video.width) * by)}:{even(float(film.video.height) * by)}"
+    let how = match ending(to) {
+      "mp4" => ["-c:v", "libx264", "-preset", "veryfast", "-crf", "{40 - int(quality * 24 / 100)}", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "mp4"]
+      "webm" => ["-c:v", "libvpx-vp9", "-row-mt", "1", "-cpu-used", "4", "-b:v", "0", "-crf", "{52 - int(quality * 28 / 100)}", "-c:a", "libopus", "-b:a", "96k", "-f", "webm"]
+      else => fail "The new film must end with .mp4 or .webm"
+    }
+    try await make(path, film, to, start, seconds, ["-map", "0:v:0", "-map", "0:a:0?", "-vf", size, "-pix_fmt", "yuv420p", ...how], minutes, onProgress)
+  }
+
+  // One picture of the film, for example for its page
+  static async fn picture(path: string, second: float = 0.0): Picture fails {
+    let film = try await look(path)
+    if film.video.width == 0 { fail "`{path}` has no picture, only sound" }
+    let to = "{path}-{random.text(12)}.png"
+    try await make(path, film, to, second, null, ["-map", "0:v:0", "-frames:v", "1", "-c:v", "png", "-f", "image2pipe"], 5, null)
+    let data = await file.readBytes(to) catch err {
+      await file.remove(to) catch _ { }
+      fail err.message
+    }
+    try await file.remove(to)
+    return try await image.from(data)
+  }
+
+  // Only the sound: .mp3, .m4a, .ogg or .wav
+  static async fn sound(path: string, to: string, start: float = 0.0, seconds: float? = null, minutes: int = 60, onProgress: (async fn(int))? = null) fails {
+    let film = try await look(path)
+    if !film.video.hasSound { fail "`{path}` has no sound" }
+    let how = match ending(to) {
+      "mp3" => ["-c:a", "libmp3lame", "-q:a", "3", "-f", "mp3"]
+      "m4a" => ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4"]
+      "ogg" => ["-c:a", "libopus", "-b:a", "96k", "-f", "ogg"]
+      "wav" => ["-c:a", "pcm_s16le", "-f", "wav"]
+      else => fail "The new sound must end with .mp3, .m4a, .ogg or .wav"
+    }
+    try await make(path, film, to, start, seconds, ["-map", "0:a:0", "-vn", ...how], minutes, onProgress)
+  }
+}
+
+class Film {
+  video: Video
+  kind: string
+}
+
+class Side { rotation: float? = null }
+class Marks { attached_pic: int = 0 }
+class Stream {
+  codec_type: string = ""
+  width: int = 0
+  height: int = 0
+  disposition: Marks = Marks()
+  side_data_list: [Side] = []
+}
+class About { duration: string = "" }
+class Found {
+  streams: [Stream] = []
+  format: About = About()
+}
+
+// The first bytes say the kind, and FFmpeg gets only this kind. Else a "film" of a visitor could be a list with addresses or with
+// other files of this computer, and FFmpeg would open them.
+async fn kindOf(path: string): string fails {
+  let size = (try await disk.look(path))[0]
+  let first = try await disk.part(path, 0, math.min(size, 16))
+  let word = (from: int, to: int) => if first.length < to { "" } else { first.slice(from, to).toText() catch "" }
+  if ["ftyp", "moov", "mdat", "wide", "free", "skip"].contains(word(4, 8)) { return "mov" }
+  if word(0, 4) == "RIFF" && word(8, 12) == "AVI " { return "avi" }
+  if word(0, 4) == "RIFF" && word(8, 12) == "WAVE" { return "wav" }
+  if word(0, 4) == "OggS" { return "ogg" }
+  if word(0, 4) == "fLaC" { return "flac" }
+  if word(0, 3) == "ID3" { return "mp3" }
+  if first.length == 16 && first[0] == 255 && first[1] >= 224 { return if first[1] % 8 < 2 { "aac" } else { "mp3" } }
+  let head = first.slice(0, math.min(first.length, 4)).toHex()
+  if head == "1a45dfa3" { return "matroska" }
+  if head == "000001ba" { return "mpeg" }
+  fail "`{path}` is not a film or sound that Asaan knows: mp4, mov, webm, mkv, avi, mpeg, mp3, m4a, wav, ogg or flac"
+}
+
+fn stopped(message: string, minutes: int): string {
+  if message.contains("too long") { return "The film needed more than {minutes} minutes" }
+  return "This needs the free program FFmpeg, and it could not be started. On Windows: winget install Gyan.FFmpeg. On Linux: apt install ffmpeg. On a Mac: brew install ffmpeg. ({message})"
+}
+
+async fn look(path: string): Film fails {
+  let kind = try await kindOf(path)
+  let ran = await program.run("ffprobe", ["-v", "error", "-f", kind, "-protocol_whitelist", "file", "-show_streams", "-show_format", "-of", "json", "file:{path}"], timeoutMs: 60000) catch err { fail stopped(err.message, 1) }
+  let found = json.parse<Found>(ran.text) catch Found()
+  if ran.code != 0 || found.streams.length == 0 { fail "`{path}` is broken or not complete" }
+  let film = found.streams.find((s) => s.codec_type == "video" && s.disposition.attached_pic == 0 && s.width > 0)
+  var turned = false // a phone that was held upright
+  if film != null { for side in film.side_data_list { if int(side.rotation ?? 0.0) % 180 != 0 { turned = true } } }
+  let width = film?.width ?? 0
+  let height = film?.height ?? 0
+  let video = Video(if turned { height } else { width }, if turned { width } else { height }, float(found.format.duration, 0.0), found.streams.any((s) => s.codec_type == "audio"))
+  return Film(video, kind)
+}
+
+fn even(size: float): int { return math.max(2, int(math.round(size / 2.0)) * 2) }
+fn ending(path: string): string {
+  let parts = path.split(".")
+  return parts[parts.length - 1].lower()
+}
+
+async fn make(path: string, film: Film, to: string, from: float, seconds: float?, how: [string], minutes: int, onProgress: (async fn(int))?) fails {
+  if minutes < 1 || minutes > 1440 { fail "`minutes` must be 1 to 1440" }
+  if from < 0.0 || (seconds ?? 1.0) <= 0.0 { fail "The start must be 0 or more, and the seconds more than 0" }
+  if film.video.seconds > 0.0 && from >= film.video.seconds { fail "`{path}` has only {film.video.seconds} seconds" }
+  if await file.exists(to) && try await disk.look(to) == try await disk.look(path) { fail "The new file needs another name than the old one" }
+  let length = math.min(seconds ?? 1000000000.0, film.video.seconds - from)
+  let steps = "{to}-{random.text(12)}.txt"
+  var words = ["-nostdin", "-v", "error", "-y", "-ss", "{from}"]
+  if seconds != null { words = [...words, "-t", "{seconds}"] }
+  words = [...words, "-f", film.kind, "-protocol_whitelist", "file", "-i", "file:{path}", "-map_metadata", "-1", ...how]
+  if onProgress != null { words = [...words, "-progress", "file:{steps}"] }
+  words.add("file:{to}")
+  if onProgress == null {
+    try await run(words, to, null, minutes)
+    return
+  }
+  try await file.write(steps, "")
+  await all(run(words, to, steps, minutes), follow(steps, length, onProgress)) catch err {
+    await file.remove(steps) catch _ { }
+    fail err.message
+  }
+  try await file.remove(steps)
+}
+
+async fn run(words: [string], to: string, steps: string?, minutes: int) fails {
+  let ran = await program.run("ffmpeg", words, timeoutMs: minutes * 60000) catch err {
+    if !err.message.contains("not found") { await file.remove(to) catch _ { } }
+    fail stopped(err.message, minutes)
+  }
+  if ran.code != 0 {
+    await file.remove(to) catch _ { }
+    fail "FFmpeg could not do this: {ran.errors.trim().slice(0, 500)}"
+  }
+  if steps != null { try await file.append(steps, "\nprogress=end\n") }
+}
+
+// FFmpeg writes into a file how far it is
+async fn follow(steps: string, length: float, onProgress: async fn(int)) fails {
+  var said = -1
+  while true {
+    let text = try await file.read(steps)
+    let done = text.contains("progress=end")
+    let lines = text.split("\n").filter((line) => line.startsWith("out_time_us="))
+    let at = if lines.length == 0 { 0.0 } else { float(lines[lines.length - 1].slice(12).trim(), 0.0) / 1000000.0 }
+    let now = if done { 100 } else if length <= 0.0 { 0 } else { math.max(0, math.min(99, int(at / length * 100.0))) }
+    if now != said {
+      said = now
+      await onProgress(now)
+    }
+    if done { return }
+    await sleep(500)
+  }
+}

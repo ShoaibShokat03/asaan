@@ -143,10 +143,12 @@ static const char *import_name(const Token *t);
 static bool starts_unsafe(void); // see unsafe_parse.h
 static Node *parse_unsafe(void);
 
-static bool has_markdown; // this file uses `markdown`, see find_markdown
-static void simplify_markdown(void) {
-  for (int i = 0; has_markdown && i < token_count; i++)
-    if (tokens[i].kind == T_NAME && !strcmp(tokens[i].text, "markdown") && tokens[i + 1].kind == '.' && (!i || (tokens[i - 1].kind != '.' && tokens[i - 1].kind != T_SAFE))) tokens[i].text = "Markdown";
+// `markdown` and `video` are classes in runtime/, which are imported by themselves
+static struct { const char *word, *class; bool here; } own_classes[] = {{"markdown", "Markdown", false}, {"video", "Video", false}}; // here: this file uses it, see find_own_classes
+#define OWN_CLASSES (int)(sizeof own_classes / sizeof *own_classes)
+static void simplify_own_classes(void) {
+  for (int k = 0; k < OWN_CLASSES; k++) for (int i = 0; own_classes[k].here && i < token_count; i++)
+    if (tokens[i].kind == T_NAME && !strcmp(tokens[i].text, own_classes[k].word) && tokens[i + 1].kind == '.' && (!i || (tokens[i - 1].kind != '.' && tokens[i - 1].kind != T_SAFE))) tokens[i].text = own_classes[k].class;
 }
 static bool own_json, own_picture, own_pdf; // this file makes its own type with the name `Json` or `Picture`
 
@@ -333,7 +335,7 @@ static Node *parse_string(Token *t, NodeKind kind) {
       Token *saved = tokens;
       int saved_count = token_count, saved_now = now;
       tokens = lex(p->start, p->end, true, &token_count);
-      simplify_markdown();
+      simplify_own_classes();
       now = 0;
       item = parse_value();
       if (!is(T_EOF)) fatal_at(peek()->loc, "Only one value can go inside { }.", "Unexpected %s inside text", describe(peek()));
@@ -2749,12 +2751,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2804,22 +2806,26 @@ static void parse_import(void) {
 }
 
 // markdown.read(...) is a function of the class `Markdown` in runtime/markdown.an, which is imported by itself. A program can
-// have its own `markdown` or `Markdown`.
-static void find_markdown(void) {
-  has_markdown = false;
-  Loc loc = {0, 8};
-  if (is_own_file(file) || makes_type(tokens, token_count, "Markdown")) return;
-  for (int i = 0; i < token_count; i++) if (is_word(&tokens[i], "markdown") && tokens[i + 1].kind != '.' && (!i || tokens[i - 1].kind != '.')) return;
-  for (int i = files[file].start; i + 8 < files[file].end && !has_markdown; i++) { // also inside "{ }"
+// have its own `markdown` or `Markdown`. The same for `video`.
+static void find_own_class(int k) {
+  const char *word = own_classes[k].word, *class = own_classes[k].class;
+  int len = (int)strlen(word);
+  Loc loc = {0, len};
+  own_classes[k].here = false;
+  if (is_own_file(file) || makes_type(tokens, token_count, class)) return;
+  for (int i = 0; i < token_count; i++) if (is_word(&tokens[i], word) && tokens[i + 1].kind != '.' && (!i || tokens[i - 1].kind != '.')) return;
+  bool here = false;
+  for (int i = files[file].start; i + len < files[file].end && !here; i++) { // also inside "{ }"
     const char *at = source.text + i;
-    if ((*at != 'm' && *at != 'M') || strncmp(at + 1, "arkdown", 7) || (i && (isalnum((unsigned char)at[-1]) || at[-1] == '_')) || isalnum((unsigned char)at[8]) || at[8] == '_') continue;
-    has_markdown = *at == 'M' || at[8] == '.';
+    if ((*at != *word && *at != *class) || strncmp(at + 1, word + 1, (size_t)len - 1) || (i && (isalnum((unsigned char)at[-1]) || at[-1] == '_')) || isalnum((unsigned char)at[len]) || at[len] == '_') continue;
+    here = *at == *class || at[len] == '.';
     loc.pos = i;
   }
-  for (int i = 0; i < program->import_count; i++) if (program->imports[i].file == file && !strcmp(program->imports[i].name, "Markdown")) return;
-  if (!has_markdown) return;
-  int from = find_file(OWN_FOLDER "markdown" LANG_EXT, loc);
-  LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = "Markdown", .own = "Markdown", .loc = loc, .as_loc = loc, .file = file, .from = from}));
+  own_classes[k].here = here;
+  for (int i = 0; i < program->import_count; i++) if (program->imports[i].file == file && !strcmp(program->imports[i].name, class)) return;
+  if (!here) return;
+  int from = find_file(text_format("%s%s%s", OWN_FOLDER, word, LANG_EXT), loc);
+  LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = class, .own = class, .loc = loc, .as_loc = loc, .file = file, .from = from}));
 }
 
 #include "unsafe_parse.h"
@@ -2852,8 +2858,8 @@ static void parse_file(void) {
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
   simplify_page_words();
-  find_markdown();
-  simplify_markdown();
+  for (int k = 0; k < OWN_CLASSES; k++) find_own_class(k);
+  simplify_own_classes();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
