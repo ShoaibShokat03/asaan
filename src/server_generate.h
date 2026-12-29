@@ -155,6 +155,17 @@ static Value add_job(Node *n) {
   return (Value){"", PLAIN};
 }
 
+// `on OrderPaid now { }`, in the body of the event. In tests also the others, because nothing reads the queue there.
+static Value call_on(Node *n) {
+  const Fn *fn = n->fn;
+  Value *inputs = inputs_of(n, fn);
+  EMIT("%s(", fn_name(fn));
+  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i ? ", " : "", inputs[i].c);
+  EMIT(");\nif (an_failure) an_event_failed(\"%s\");\n", fn->on_event);
+  for (int i = fn->input_count - 1; i >= 0; i--) done_with(inputs[i], fn->inputs[i].type);
+  return (Value){"", PLAIN};
+}
+
 // job name(inputs) { }: reads the inputs from the queue
 static void queue_list(void) {
   if (!program->job_count) return;

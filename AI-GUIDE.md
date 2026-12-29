@@ -77,6 +77,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.2.
   npm packages do not work.
 - Background work: `job sendWelcome(email: string) retry 3 { }`, started with `sendWelcome.add(email)` without `await` or `try`.
   By itself: `job cleanUp() every "1 day" { }`. Never call a job directly, except in a `test`.
+- Events (after 0.9.2): `event OrderPaid(id: int)`, any number of `on OrderPaid { try sendBill(id) }` (each is a job, `retry 3` is possible; the inputs have the names of the event), and `OrderPaid(7)` without `try`.
+  `on OrderPaid now { }` runs before the next line, and is the only kind without a website. An event may not start itself again. Other files: `export event`, and import its name.
 - Messages from other systems: `webhook "/pay" (event: Payment) secret env("PAY_SECRET") { markPaid.add(event.orderId) }`, with `from stripe`
   or `from github` before `secret`. No `allow`, no `fails`, no result. Never check a signature yourself.
 - Read the keyboard, only in a terminal program: `let name = input("Your name? ")`; a number: `int.parse(input("Age? ")) catch 0`. In a `page`, `input(label: "Email", name: "email")` is a text box of a form. There is no `ask`.

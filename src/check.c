@@ -2088,6 +2088,11 @@ static bool starts_with_attributes(const Node *n) { return n->arg_count && !n->a
 #include "convert_check.h"
 
 static Type *check_call(Node *n) {
+  if (n->fn && n->fn->on_event) { // in the body of an event
+    if (n->fn->queue) n->kind = N_QUEUE;
+    check_inputs(n, n->fn);
+    return &type_nothing;
+  }
   if (!check_unsafe(n)) return &type_error;
   Type *divided = may_divide(n) ? check_divide(n) : NULL;
   if (divided) return divided;
@@ -4439,12 +4444,14 @@ static void check_jobs(void) {
     if (!fn->queue) continue;
     here = file_of(fn->loc.pos);
     if (strlen(fn->name) > 200) error_at(fn->loc, "Choose a shorter name.", "The name of this job is too long");
-    if (!program->route_count) error_at(fn->loc, "Add a page, like: page \"/\" () allow public { }", "A job needs a website, because other programs end after their last line");
+    if (!program->route_count && fn->on_event) error_at(fn->loc, text_format("Write: on %s now { }. Or add a page, like: page \"/\" () allow public { }", fn->on_event), "`on` runs in the background, and that needs a website");
+    else if (!program->route_count) error_at(fn->loc, "Add a page, like: page \"/\" () allow public { }", "A job needs a website, because other programs end after their last line");
     for (int k = 0; k < fn->input_count; k++) {
       const Input *input = &fn->inputs[k];
       const Type *bad = not_for_json(input->type);
       if (bad) error_at(input->loc, is_union(bad) ? union_json_help(bad) : bad->kind == TY_BYTES ? "Save the file first, and give the job its path." : "A job can get values, lists, maps, classes and enums. For a file, save it first and give its path.", "`%s` cannot wait in the queue", bad->name);
       const Field *hidden = bad ? NULL : left_out_of_json(input->type);
+      if (hidden && fn->on_event) { error_at(input->loc, text_format("Give the event the id, and read the object from the database in `on`. Or write: on %s now { }", fn->on_event), "The field `%s` of `%s` is %s, so it cannot wait in the queue", hidden->name, hidden->class->name, hidden->is_secret ? "secret" : "private"); return; }
       if (hidden) error_at(input->loc, "Give the job the id, and read the object from the database there.", "The field `%s` of `%s` is %s, so it cannot wait in the queue", hidden->name, hidden->class->name, hidden->is_secret ? "secret" : "private");
       else if (!bad) can_come_from_json(input->type, input->loc);
     }
@@ -4584,7 +4591,7 @@ static void check_type_names(void) {
   start_place_class();
   start_database_classes();
   for (int i = 0; i < p->alias_count; i++) add_global((Global){.name = p->aliases[i]->name, .loc = p->aliases[i]->loc, .alias = p->aliases[i]});
-  for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
+  for (int i = 0; i < p->fn_count; i++) if (!p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && !p->fns[i]->on_event) add_global((Global){.name = p->fns[i]->name, .loc = p->fns[i]->loc, .fn = p->fns[i]});
   for (int i = 0; i < p->view_count; i++) add_global((Global){.name = p->views[i]->name, .loc = p->views[i]->loc, .fn = p->views[i]});
   for (int i = 0; i < p->class_count; i++) {
     add_global((Global){.name = p->classes[i]->name, .loc = p->classes[i]->loc, .class = p->classes[i]});
@@ -4632,6 +4639,7 @@ static void check_type_names(void) {
 
 #include "static_check.h"
 #include "step_check.h"
+#include "event_check.h"
 
 void check(Program *p, Mode mode) {
   program = program_now = p;
@@ -4711,6 +4719,7 @@ void check(Program *p, Mode mode) {
   check_core_captures();
   check_static_pages();
   check_steps();
+  check_events();
   warn_translations();
 
   finish_styles();

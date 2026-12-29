@@ -1,0 +1,3 @@
+// expect: There is no event called `Paid`
+on Paid { print("Paid") }
+page "/" () allow public { heading("Hello") }

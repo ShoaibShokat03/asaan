@@ -1,0 +1,5 @@
+// expect: This makes `Paid` happen again, so it would never end
+event Paid(id: int)
+job later(id: int) { Paid(id) }
+on Paid { later.add(id) }
+page "/" () allow public { Paid(1) }

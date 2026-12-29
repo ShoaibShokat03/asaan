@@ -485,6 +485,8 @@ struct Fn {
   int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
   int queue;       // a job: its place in the list of jobs, from 1
   int retries;     // a job: how often it is tried again
+  struct Event *event;  // event OrderPaid(order: Order): the compiler writes its body
+  const char *on_event; // on OrderPaid { }: the name of the event. `id` is its number
   bool gives_json; // an api with the result `json`. Its `result` is then the finished text
   bool shows_mistakes; // a page that uses `mistake` or `sent`
   bool is_page, is_api, is_view;
@@ -742,6 +744,8 @@ typedef struct {
   const Group *group; // or NULL
 } Step;
 
+typedef struct Event { Fn *fn, **on; int count, cap, on_cap; } Event;
+
 // An `api`, a `page`, or a `server fn` that the browser can call.
 typedef struct {
   bool is_call;
@@ -869,6 +873,8 @@ typedef struct {
   int hook_count;
   Step **steps; // before and after, in the order in which they run
   int step_count, step_cap, group_limits;
+  Event **events;
+  int event_count, event_cap;
   int job_count; // job name() { }. They are in `fns`
   Fn **views;
   int view_count, view_cap;

@@ -39,6 +39,19 @@ static int show_routes(const Program *p) {
   return 0;
 }
 
+// For `asaan check`: what happens at each event.
+static void show_events(const Program *p) {
+  for (int i = 0; i < p->event_count; i++) {
+    const Event *e = p->events[i];
+    if (e->count) printf("%s%s:\n", i ? "" : "\n", e->fn->name);
+    for (int k = 0; k < e->count; k++) {
+      const char *does = strstr(e->on[k]->name, ": ");
+      if (does) does += 2;
+      printf("  %s%s%.*s%s\n", line_text(e->on[k]->loc.pos), does ? ", " : "", does ? (int)strcspn(does, "#") : 0, does ? does : "", e->on[k]->queue ? "" : ", now");
+    }
+  }
+}
+
 // ---------- asaan logs ----------
 
 typedef struct { const char *when, *kind, *address, *place, *text; int times; long long most; } LogLine;

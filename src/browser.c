@@ -1179,7 +1179,7 @@ static Js value_of(Node *n) {
       if (!strcmp(n->name, "line_send")) return text_format("%s.send(%s)", safe_name(n->items[0]->name), value(n->items[1]));
       if (!strcmp(n->name, "line_close")) return text_format("%s.close()", safe_name(n->items[0]->name));
       return strcmp(n->name, "set_language") ? cannot(n, "This") : text_format("an.chooseLanguage(%s)", value(n->items[0]));
-    case N_QUEUE: return cannot(n, text_format("The job `%s`", n->fn->name));
+    case N_QUEUE: return cannot(n, n->fn->on_event ? text_format("`on %s`", n->fn->on_event) : text_format("The job `%s`", n->fn->name));
     case N_DB: case N_DATABASE: return cannot(n, "The database");
     case N_AUTH: return cannot(n, "`auth`");
     case N_FILE: return cannot(n, "`file`");

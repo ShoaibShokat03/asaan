@@ -18,6 +18,8 @@
       { "match": "(?:^|(?<=\\{))\\s*(do)(?=\\s*\\{)", "captures": { "1": { "name": "keyword.control.asaan" } } },
       { "match": "^\\s*(static)\\s+(?=(?:async\\s+)?fn\\b)", "captures": { "1": { "name": "storage.modifier.asaan" } } },
       { "match": "^\\s*(get)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*:)", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "variable.other.member.asaan" } } },
+      { "match": "^\\s*(?:(export)\\s+)?(event)\\s+([A-Za-z_]\\w*)(?=\\()", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "storage.type.asaan" }, "3": { "name": "entity.name.function.asaan" } } },
+      { "match": "^\\s*(on)\\s+([A-Za-z_]\\w*)\\s*(now|retry)?(?=\\s*(\\{|\\d))", "captures": { "1": { "name": "storage.type.asaan" }, "2": { "name": "entity.name.function.asaan" }, "3": { "name": "storage.type.asaan" } } },
       { "match": "^\\s*(before|after)(?=\\s*(\"|\\(\\s*request\\s*\\)))", "captures": { "1": { "name": "storage.type.asaan" } } },
       { "match": "^\\s*(group)(?=\\s+(allow|limit|from)\\b)", "captures": { "1": { "name": "storage.type.asaan" } } },
       { "match": "^\\s*(group|socket|offline|translate)(?=\\s*\")", "captures": { "1": { "name": "storage.type.asaan" } } },

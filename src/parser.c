@@ -2123,6 +2123,7 @@ static Route *parse_server_fn(void) {
 
 #include "server_parse_more.h"
 #include "group_parse.h"
+#include "event_parse.h"
 
 static bool is_view_word(const Token *t) { return is_word(t, "view") || is_word(t, "window") || is_word(t, "screen"); }
 
@@ -2739,7 +2740,7 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
       if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
@@ -2810,6 +2811,12 @@ static void parse_file(void) {
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group();
     else if (starts_step()) parse_step();
+    else if (starts_event()) {
+      Event *e = parse_event();
+      e->fn->is_exported = exported;
+      LIST_ADD(p->events, p->event_count, p->event_cap, e);
+      LIST_ADD(p->fns, p->fn_count, p->fn_cap, e->fn);
+    } else if (starts_on()) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_on());
     else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
@@ -2884,6 +2891,7 @@ Program *parse(void) {
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
   for (file = 0; file < file_count; file++) parse_file();
+  join_events();
   choose_side();
   for (int i = 0; i < p->shared_count; i++)
     for (int k = 0; k < i; k++)

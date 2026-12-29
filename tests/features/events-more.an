@@ -1,0 +1,3 @@
+import { Line, Paid } from "./events.an"
+export fn points(id: int): string { return "points {id}" }
+on Paid { try await db.insert<Line>(text: points(order.id)) }

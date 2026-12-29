@@ -1042,7 +1042,7 @@ int main(int argc, char **argv) {
     return printf(warning_count > 20 ? "\nThe first 20 of %d things to make better\n" : warning_count == 1 ? "\n%d thing to make better\n" : "\n%d things to make better\n", warning_count), 0;
   }
   if ((is_check || is_build) && warning_count) fputs(warning_text.data, stderr);
-  if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), 0;
+  if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), show_events(last_program), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (is_show) return fputs(code.data, stdout), 0;
 

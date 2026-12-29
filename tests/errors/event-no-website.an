@@ -1,0 +1,4 @@
+// expect: `on` runs in the background, and that needs a website
+event Paid(id: int)
+on Paid { print("Paid") }
+Paid(1)

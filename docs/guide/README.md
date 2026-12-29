@@ -103,7 +103,7 @@ When you need more:
 
 Work with others, and in the background:
 
-1. [Jobs](jobs.md)
+1. [Jobs](jobs.md), and [events](events.md): `event`, `on`
 2. [Webhooks](webhooks.md)
 3. [Sending email](email.md)
    - [PDF files](pdf.md)

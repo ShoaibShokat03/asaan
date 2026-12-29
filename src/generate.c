@@ -52,6 +52,7 @@ static Loop loop;
 static Catcher *catcher;
 static Catcher *transaction; // the block of `db.transaction` or `try { }` that the code is in
 static const Fn *current;     // NULL in a default value
+static bool in_tests;         // for `asaan test`
 static bool on_screen;        // between the parts of a page with JavaScript
 static const Type *result_type;
 static Type **used_types;     // each has a C variable that describes it
@@ -119,6 +120,7 @@ static const char *fn_name(const Fn *fn) {
   if (fn->is_short) return text_format("l%d", fn->id);
   if (fn->is_socket) return text_format("route%d_%s", fn->id, fn->socket_part);
   if (fn->step) return text_format("step%d", fn->id);
+  if (fn->on_event) return text_format("on%d", fn->id);
   if (fn->is_page || fn->is_api) return text_format("route%d", fn->id);
   if (fn->is_local) return text_format("s%d_%s", fn->id, fn->name);
   if (fn->class) return text_format("m%d_%s", fn->class->id, code_name(fn->name));
@@ -1842,11 +1844,11 @@ static Value value(Node *n) {
     case N_ANSWER: return json_answer(n);
     case N_LIBRARY: return call_library(n);
     case N_LOG: return call_log(n);
-    case N_QUEUE: return add_job(n);
+    case N_QUEUE: return n->fn->on_event && in_tests ? call_on(n) : add_job(n);
     case N_LIST: return new_list(n);
     case N_MAP: return new_map(n);
     case N_NEW_SET: return new_set(n);
-    case N_CALL: return in_trial() && !n->builtin ? quick_call(n) : n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
+    case N_CALL: if (n->fn && n->fn->on_event) return call_on(n); return in_trial() && !n->builtin ? quick_call(n) : n->builtin ? call_builtin(n) : call_fn(n, fn_name(n->fn), n->fn, n->a ? value(n->a) : (Value){NULL, PLAIN}, n->a ? n->a->type : &type_nothing);
     case N_CALL_VALUE: return call_value(n);
     case N_NEW: return new_object(n);
     case N_WITH: return changed_copy(n);
@@ -2687,6 +2689,7 @@ static int for_server(Fn **fns, int count) {
 }
 
 void generate(Program *p, Mode mode, Buf *result) {
+  in_tests = mode == MODE_TEST;
   Buf body = {0}, starts = {0}, structs = {0}, choices = {0}, tables = {0}, values = {0};
   Type *const basic[] = {&type_bool, &type_int, &type_float, &type_decimal, &type_time, &type_string, &type_html, &type_bytes};
   program = p;

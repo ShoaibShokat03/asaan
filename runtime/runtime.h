@@ -1008,6 +1008,16 @@ static an_head *an_take_error(void) {
 
 static an_str *an_failure_kind(void) { return an_from_c(an_failure_about); }
 
+// One `on` that goes wrong does not stop the others, or the place where the event happened.
+static void an_event_failed(const char *name) {
+  int line = an_failure_line;
+  an_str *m = an_take_failure();
+  const char *file = an_file_at(&line);
+  fflush(stdout);
+  fprintf(stderr, "Error in `on %s`: %.*s\n  in %s, line %d\n", name, (int)m->len, m->data, file, line);
+  an_release(m);
+}
+
 static void an_end_main(void) {
   if (!an_failure) return;
   fflush(stdout);

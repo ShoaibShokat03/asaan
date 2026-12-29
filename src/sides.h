@@ -24,7 +24,8 @@ static void no_job_call(const Node *n) {
   for (int i = 0; on_phone && n->kind == N_CALL && i < program->fn_count; i++) {
     const Fn *fn = program->fns[i];
     if (strcmp(fn->name, n->name) || !fn->queue) continue;
-    error_at(n->loc, "Make a `server fn` that puts it in the queue, and call that one.", "`%s` is a job of the server, so a screen cannot start it", n->name);
+    if (fn->on_event) error_at(n->loc, text_format("Write `on %s now { }`, or let a `server fn` say that it happened.", fn->on_event), "`on %s` runs on the server, so a screen cannot start it", fn->on_event);
+    else error_at(n->loc, "Make a `server fn` that puts it in the queue, and call that one.", "`%s` is a job of the server, so a screen cannot start it", n->name);
     return;
   }
 }

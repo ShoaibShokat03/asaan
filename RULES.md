@@ -364,6 +364,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   The cache is in memory and all visitors share it: never keep the data of one person under a name that others use too.
 - `job name(inputs) retry 3 { }` is work for the background. `name.add(...)` puts it in the queue, a table in the database.
   It needs a website. A job can run twice when the program stops in the middle. `job name() every "1 day" { }` starts by itself.
+- `event Name(inputs)` and `on Name { ... }`: `Name(...)` puts each `on` in the queue as a job. `on Name now { ... }` runs at once.
+  An event that can start itself again is refused.
 - `webhook "/path" (event: Payment) secret env("NAME") { }` gets messages from other systems. The signature is checked first, and a
   message that comes twice runs once. `from stripe`, `from github` or `from "X-Header"` says how it is signed. It has no `allow` and no result.
 - `every 1 hour { }` runs in the website itself. It cannot answer a visitor, and its errors go to the window.

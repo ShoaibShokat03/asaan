@@ -1,0 +1,11 @@
+// expect: This makes `Paid` happen again, so it would never end
+event Paid(id: int)
+interface Work { fn go() }
+class Again implements Work {
+  fn go() { Paid(2) }
+}
+on Paid now {
+  let work: Work = Again()
+  work.go()
+}
+Paid(1)

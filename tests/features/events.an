@@ -1,0 +1,55 @@
+// asaan test tests/features/events.an
+import { points } from "./events-more.an"
+export class Order {
+  id: int
+  name: string
+}
+export class Line {
+  id: int
+  text: string
+}
+table orders of Order { id: auto }
+table lines of Line { id: auto }
+
+export event Paid(order: Order, note: string = "none")
+
+on Paid { try await db.insert<Line>(text: "bill {order.name} {note}") }
+on Paid now {
+  try await db.insert<Line>(text: "now {order.id}")
+  if order.name == "bad" { fail "this one goes wrong" }
+}
+on Paid retry 2 { try await db.insert<Line>(text: "after") }
+
+page "/pay/{name}" (name: string) allow public {
+  let order = try await db.insert<Order>(name: name)
+  Paid(order, note: "page")
+  heading("Paid")
+}
+
+page "/undo" () allow public {
+  await db.transaction {
+    Paid(Order(9, "undo"))
+    fail "stop"
+  } catch err { heading(err.message) }
+}
+
+async fn lines(): [string] fails {
+  return (try await db.all<Line>(sort: "id")).map((line) => line.text)
+}
+
+test "each on runs, also in another file" {
+  Paid(Order(5, "tea"))
+  expect((try await lines()) == ["bill tea none", "now 5", "after", "points 5"])
+}
+
+test "an error does not stop the others" {
+  try await db.delete<Line>((line) => line.id > 0)
+  expect((try await visit("/pay/bad")).status == 200)
+  expect((try await lines()).length == 4)
+}
+
+test "a transaction that fails" {
+  try await db.delete<Line>((line) => line.id > 0)
+  try await visit("/undo")
+  expect((try await lines()).length == 0)
+}
