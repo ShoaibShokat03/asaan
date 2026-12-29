@@ -1547,7 +1547,7 @@ static Type *check_await(Node *n, Type *want) {
   awaited = inside->kind == N_TRY ? inside->a : inside;
   check_value(inside, want);
   if (mistakes() == errors && awaited && awaited == inside && wait_for_job(inside)) awaited = NULL;
-  if (awaited && mistakes() == errors)
+  if (awaited && mistakes() == errors && !has_error(inside->type))
     error_at(n->loc, "Remove the `await`.", "Nothing here takes time, so `await` is not needed");
   awaited = outer;
   forget_window_state();

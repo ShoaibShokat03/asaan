@@ -22,7 +22,7 @@ print(job.isDone)
 let good = background(() => try risky(1))
 let bad = background(() => try risky(2))
 print(await good catch "?")
-print(await bad catch err { err.message })
+print(await bad catch "failed")
 let many = upTo(5).map((n) => background(() => sumTo(n * 1000)))
 for one in many { print(await one) }
 let slow = background(() => {
@@ -35,3 +35,7 @@ slow.stop()
 print(slow.isDone)
 await background(() => { print("no result") })
 print("end")
+print(await bad catch err {
+  print(err.message)
+  return
+})
