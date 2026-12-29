@@ -79,8 +79,12 @@ static void check_table(Table *t) {
     if ((f->is_unique || f->is_index) && is_simple_enum(plain(type))) error_at(f->loc, NULL, "An enum cannot be `%s` yet", f->is_unique ? "unique" : "index");
     if (f->is_owner) {
       if (type != &type_int || f->is_auto || f->references) error_at(f->loc, NULL, "The `owner` field `%s` must be a plain `int`", f->name);
-      else if (need_users(f->loc)) f->references = fields[k].references = program->users->name, f->references_loc = fields[k].references_loc = f->loc;
-      for (int j = 0; j < c->field_count; j++) if (j != k && fields[j].is_owner) error_at(f->loc, NULL, "A table can have only one `owner` field");
+      else if (f->is_company) {
+        const Table *companies = need_company(f->loc);
+        if (companies) f->references = fields[k].references = companies->name, f->references_loc = fields[k].references_loc = f->loc;
+        if (!strcmp(c->name, "User") && c->fields[k]->is_var) error_at(f->loc, text_format("Remove `var` from `%s` in the class User.", f->name), "The company of a user must not be changed in the program, only in the database");
+      } else if (need_users(f->loc)) f->references = fields[k].references = program->users->name, f->references_loc = fields[k].references_loc = f->loc;
+      for (int j = 0; j < c->field_count; j++) if (j != k && fields[j].is_owner) error_at(f->loc, NULL, "A table can have only one `owner` or `company` field");
     }
     if (f->references && plain(type)->kind != TY_INT) error_at(f->loc, NULL, "`%s` points to another table, so it must be `int`", f->name);
     if (f->is_now && !is_text && plain(type)->kind != TY_TIME && plain(type)->kind != TY_INT) error_at(f->loc, text_format("Write in the class: %s: time", f->name), "A field with `%s` must be a `time`, a `string` or an `int`", f->is_changed ? "changed" : "now");
@@ -96,6 +100,11 @@ static void check_table(Table *t) {
 
 static void check_tables(void) {
   for (int i = 0; i < program->table_count; i++) check_table(program->tables[i]);
+  // A company sees only its own row of the table of companies.
+  for (int i = 0; company_field() && i < program->table_count; i++) {
+    Table *t = program->tables[i];
+    if (t->class && !strcmp(t->class->name, "Company") && t->auto_field >= 0) t->fields[t->auto_field].is_owner = t->fields[t->auto_field].is_company = true;
+  }
   for (int i = 0; i < program->table_count; i++) {
     Table *t = program->tables[i];
     here = file_of(t->loc.pos);

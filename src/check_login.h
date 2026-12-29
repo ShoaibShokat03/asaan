@@ -74,6 +74,53 @@ static bool is_user_id(const Node *n) {
   return t && n->kind == N_FIELD && n->a && n->a->type && n->a->type->kind == TY_CLASS && n->a->type->class == t->class && t->auto_field >= 0 && !strcmp(n->name, t->class->fields[t->auto_field]->name);
 }
 
+// ---------- Rows that belong to a company: companyId: company ----------
+// It works like `owner`, with the company of the visitor in the place of the visitor. The table of User has such a field too, and
+// the table of Company belongs to itself. So a page of company A cannot even ask for rows of company B.
+
+// The field of User that says the company, or NULL.
+static const char *company_field(void) {
+  for (int i = 0; i < program->table_count; i++) {
+    const Table *t = program->tables[i];
+    for (int k = 0; !strcmp(t->class_name.name, "User") && k < t->field_count; k++) if (t->fields[k].is_company) return t->fields[k].name;
+  }
+  return NULL;
+}
+
+static const Table *need_company(Loc loc) {
+  const Table *found = NULL;
+  for (int i = 0; i < program->table_count; i++) if (!strcmp(program->tables[i]->class_name.name, "Company")) found = program->tables[i];
+  if (!found) return error_at(loc, "Write: class Company { id: int, name: string } with one field on each line, and: table companies of Company { id: auto }", "`company` needs a class called `Company` with a table"), NULL;
+  if (!need_users(loc)) return NULL;
+  if (!company_field()) return error_at(loc, "Add to the class User: companyId: int, and to its table: companyId: company", "It is not known in which company a `User` is"), NULL;
+  return found;
+}
+
+static bool in_company(const Table *t) {
+  for (int k = 0; t && k < t->field_count; k++) if (t->fields[k].is_company) return true;
+  return false;
+}
+
+// Is this the company of an account, such as user.companyId, or the id of a Company?
+static bool is_company_id(const Node *n) {
+  while (n->kind == N_CONVERT) n = n->a;
+  const char *field = company_field();
+  if (!field || !program->users || n->kind != N_FIELD || !n->a || !n->a->type || n->a->type->kind != TY_CLASS) return false;
+  const Class *c = n->a->type->class;
+  if (c == program->users->class) return !strcmp(n->name, field);
+  if (strcmp(c->name, "Company")) return false;
+  const Table *t = find_table_of(c);
+  return t && t->auto_field >= 0 && !strcmp(n->name, c->fields[t->auto_field]->name);
+}
+
+// A name that all companies share would mix their data: cache.get("top") in a page of one company.
+static void check_company_name(const Node *n, const char *what) {
+  const Fn *fn = outer_fn();
+  if (!company_field() || !fn || !fn->user_var || !n || has_error(n->type) || is_company_id(n) || is_user_id(n)) return;
+  for (int i = 0; n->kind == N_STRING && i < n->item_count; i++) if (n->items[i]->kind != N_TEXT && (is_company_id(n->items[i]) || is_user_id(n->items[i]))) return;
+  error_at(n->loc, text_format("Put the company into the name, like: \"orders {user.%s}\". If all companies may share it, put this call into a normal `fn`.", company_field()), "%s would be shared by all companies", what);
+}
+
 // Tests, and code that only the owner of the website starts, can use everything.
 static bool is_free_code(void) {
   const Fn *fn = outer_fn();
@@ -85,13 +132,14 @@ static void fill_owner(Node *n, const Class *c) {
   const Table *t = n->table;
   const Fn *fn = outer_fn();
   for (int k = 0; t && fn && fn->user_var && k < t->field_count; k++) {
-    if (!t->fields[k].is_owner) continue;
+    if (!t->fields[k].is_owner || t->fields[k].is_auto) continue; // a new Company
     for (int i = 0; i < n->arg_count; i++) if (n->args[i].name && !strcmp(n->args[i].name, c->fields[k]->name)) return;
     Node *id = new_node(N_FIELD, n->loc), *name = new_node(N_NAME, n->loc);
     name->name = "user";
-    id->name = program->users->class->fields[program->users->auto_field]->name;
+    id->name = t->fields[k].is_company ? company_field() : program->users->class->fields[program->users->auto_field]->name;
     id->loc2 = n->loc;
     id->a = name;
+    if (!id->name) return;
     Arg *args = mem(sizeof *args * (size_t)(n->arg_count + 1));
     for (int i = 0; i < n->arg_count; i++) args[i] = n->args[i];
     args[n->arg_count++] = (Arg){.name = c->fields[k]->name, .loc = n->loc, .value = id};
@@ -99,36 +147,53 @@ static void fill_owner(Node *n, const Class *c) {
   }
 }
 
-static void check_given_owner(const Arg *arg) {
+static void check_given_owner(const Arg *arg, bool company) {
+  if (company) {
+    if (!is_free_code() && !has_error(arg->value->type) && !is_company_id(arg->value))
+      error_at(arg->value->loc, "Inside `allow user`, leave it out. Otherwise give the id of a `Company`, such as company.id, or write: anyCompany: true", "`%s` says which company this row belongs to, so it cannot be any number", arg->name);
+    return;
+  }
   if (!is_free_code() && !has_error(arg->value->type) && !is_user_id(arg->value))
     error_at(arg->value->loc, "Inside `allow user`, leave it out: the row then belongs to `user`. " OWNER_HELP, "`%s` says who owns this row, so it cannot be any number", arg->name);
 }
 
 // db.all<Note>(sql"...", anyUser: true)
-static bool take_any_user(Node *n) {
-  if (n->arg_count < 1 || !n->args[n->arg_count - 1].name || strcmp(n->args[n->arg_count - 1].name, "anyUser")) return false;
+static bool take_any_user(Node *n, bool inserts) {
+  const char *name = n->arg_count ? n->args[n->arg_count - 1].name : NULL;
+  bool company = name && !strcmp(name, "anyCompany");
+  if (!name || (!company && (inserts || strcmp(name, "anyUser")))) return false;
+  if (company && !company_field()) error_at(n->args[n->arg_count - 1].loc, "Remove it.", "This program has no companies");
   const Arg *arg = &n->args[--n->arg_count];
-  if (arg->value->kind != N_BOOL || !arg->value->flag) error_at(arg->loc, "Leave it out to use only the rows of one user.", "Only `anyUser: true` can be written here");
+  if (arg->value->kind != N_BOOL || !arg->value->flag) error_at(arg->loc, "Leave it out to use only the rows of one user.", "Only `%s: true` can be written here", company ? "anyCompany" : "anyUser");
   return true;
+}
+
+// The rows of a company need the longer word, so it is never by mistake.
+static void check_any(const Node *n, bool company, Loc loc) {
+  const Table *t = n->table;
+  if (!company && in_company(t)) error_at(loc, "Write `anyCompany: true`, and only for your own staff or before the login.", "The rows of `%s` belong to a company, so `anyUser` is not enough", t->name);
+  for (int k = 0; company && t && !in_company(t) && k < t->field_count; k++) if (t->fields[k].is_owner) error_at(loc, "Write: anyUser: true", "The rows of `%s` belong to one user, not to a company", t->name);
 }
 
 // Owned rows can only be used with `owner = {user.id}` after `where`, and an `or` may not go around it.
 // `condition`: the SQL is only the part after `where`, about this table.
-static void check_owner(const Node *n, const Node *sql, const Table *condition) {
+static void check_owner_kind(const Node *n, const Node *sql, const Table *condition, bool company) {
   const Table *owned = NULL;
   const char *column = NULL;
   bool ok = false, after_where = condition != NULL;
+  int needed = 0, seen = 0; // of a company: each table in the SQL needs its own condition
   int state = 0, depth = 0, found_at = 0, or_at = 1000; // state: 1 after the column, 2 after its =
   char in = 0;
   if (is_free_code()) return;
-  for (int f = 0; condition && f < condition->field_count; f++) if (condition->fields[f].is_owner) owned = condition, column = column_name(condition->fields[f].name);
+  for (int f = 0; condition && f < condition->field_count; f++) if (condition->fields[f].is_owner && condition->fields[f].is_company == company) needed++, owned = condition, column = column_name(condition->fields[f].name);
   // First the table, as it can come after the column.
   for (int round = 0; round < 2; round++) {
     state = depth = 0, in = 0;
     for (int i = 0; i < sql->item_count; i++) {
       Node *part = sql->items[i];
       if (part->kind != N_TEXT) {
-        if (state == 2 && after_where && !ok && is_user_id(part)) ok = true, found_at = depth;
+        if (state == 2 && after_where && company && is_company_id(part)) found_at = seen++ && found_at > depth ? found_at : depth;
+        else if (state == 2 && after_where && !ok && !company && is_user_id(part)) ok = true, found_at = depth;
         state = 0;
         continue;
       }
@@ -161,20 +226,47 @@ static void check_owner(const Node *n, const Node *sql, const Table *condition) 
           for (int k = 0; k < program->table_count; k++) {
             const Table *t = program->tables[k];
             if (t->class && !strcasecmp(t->name, word))
-              for (int f = 0; f < t->field_count; f++) if (t->fields[f].is_owner) owned = t, column = column_name(t->fields[f].name);
+              for (int f = 0; f < t->field_count; f++) if (t->fields[f].is_owner && t->fields[f].is_company == company) needed += !company || *p != '.', owned = t, column = column_name(t->fields[f].name);
           }
           continue;
         }
         if (!strcmp(word, "where")) after_where = true;
         if (after_where && (!strcmp(word, "or") || !strcmp(word, "not") || !strcmp(word, "union") || !strcmp(word, "except")) && depth < or_at) or_at = depth;
-        if (column && !strcasecmp(word, column)) state = 1;
+        if (company) {
+          for (int k = 0; k < program->table_count; k++)
+            for (int f = 0; f < program->tables[k]->field_count; f++) if (program->tables[k]->fields[f].is_company && !strcasecmp(word, column_name(program->tables[k]->fields[f].name))) state = 1;
+        } else if (column && !strcasecmp(word, column)) state = 1;
       }
     }
     if (!owned) return;
   }
+  if (company) {
+    ok = seen >= needed;
+    if (ok && or_at > found_at) return;
+    error_at(n->loc, ok ? text_format("Put the other part in ( ), like: where %s = {user.%s} and (a = 1 or b = 2)", column, company_field()) : text_format("Add after `where`, for each table with companies: %s = {user.%s}. Only for your own staff, write: sql\"...\", anyCompany: true", column, company_field()),
+             ok ? "Because of the `or`, `not` or `union`, this can also use rows of `%s` of other companies" : "Every row of `%s` belongs to one company, but this uses the rows of all companies", owned->name);
+    return;
+  }
   if (ok && or_at > found_at) return;
   error_at(n->loc, ok ? text_format("Put the other part in ( ), like: where %s = {user.id} and (a = 1 or b = 2)", column) : text_format(condition ? "Add to the condition: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true" : "Add after `where`: %s = {user.id}. If everyone may use these rows, write: sql\"...\", anyUser: true", column),
            ok ? "Because of the `or`, `not` or `union`, this can also use rows of `%s` that belong to others" : "Every row of `%s` belongs to one user, but this uses the rows of everyone", owned->name);
+}
+
+static void check_owner(const Node *n, const Node *sql, const Table *condition) {
+  check_owner_kind(n, sql, condition, false);
+  if (company_field()) check_owner_kind(n, sql, condition, true);
+}
+
+// The rows inside the rows get the same `user` or company, so both kinds cannot be in one answer.
+static const Table *other_kind_inside(Class *c, bool company) {
+  look_at_view(c);
+  for (int i = 0; i < c->related_count; i++) {
+    const Table *t = c->related[i].table;
+    for (int k = 0; k < t->field_count; k++) if (t->fields[k].is_owner && t->fields[k].is_company != company) return t;
+    const Table *deeper = c->related[i].class ? other_kind_inside(c->related[i].class, company) : NULL;
+    if (deeper) return deeper;
+  }
+  return NULL;
 }
 
 // Without SQL, as in db.one<Note>(id) or db.all<Note>(), only the rows of `user` are used. Gives the id of the user.
@@ -186,17 +278,25 @@ static Node *own_rows(Node *n) {
   for (int k = 0; t && k < t->field_count; k++) own |= t->fields[k].is_owner;
   if (!own) t = reads ? owned_inside(n->declared->class) : NULL; // the rows inside the rows
   if (t && !is_free_code()) {
+    const bool company = in_company(t);
+    const Table *other = reads ? other_kind_inside(n->declared->class, company) : NULL;
+    if (other) error_at(n->loc, "Ask for them in two steps.", "Rows of `%s` belong to a company, and rows of `%s` to one user, so they cannot be in one answer", company ? t->name : other->name, company ? other->name : t->name);
+    if (!fn->user_var && company) {
+      error_at(n->loc, text_format("Use it inside `allow user`, or say which company: sql\"... = {company.id}\". Only for your own staff or before the login, add: anyCompany: true"), "Every row of `%s` belongs to one company, but this uses the rows of all companies", t->name);
+      return NULL;
+    }
     if (!fn->user_var) {
       error_at(n->loc, "Use it inside `allow user`, or write the owner yourself: sql\"... = {user.id}\". If everyone may use these rows, add: anyUser: true", "Every row of `%s` belongs to one user, but this uses the rows of everyone", t->name);
       return NULL;
     }
     Node *id = new_node(N_FIELD, n->loc), *name = new_node(N_NAME, n->loc);
     name->name = "user";
-    id->name = program->users->class->fields[program->users->auto_field]->name;
+    id->name = company ? company_field() : program->users->class->fields[program->users->auto_field]->name;
     id->loc2 = n->loc;
     id->a = name;
+    if (!id->name) return NULL;
     check_needed(id, &type_int);
-    if (!is_user_id(id)) error_at(n->loc, "Give the other variable another name.", "`user` is not the visitor here, so the owner of the rows is not known"); // hidden by another name
+    if (!(company ? is_company_id(id) : is_user_id(id))) error_at(n->loc, "Give the other variable another name.", "`user` is not the visitor here, so the owner of the rows is not known"); // hidden by another name
     return id;
   }
   return NULL;

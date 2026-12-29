@@ -130,7 +130,7 @@ static Type *check_room_word(Node *n) {
   }
   Node *first = NULL;
   if (w->first == 'u') first = user_text(given[0]);
-  else if (given[0] && w->first) check_needed(first = given[0], &type_string), require(first, &type_string);
+  else if (given[0] && w->first) check_needed(first = given[0], &type_string), require(first, &type_string), check_company_name(first, "This room");
   bool bytes = false;
   Node *text = w->sends ? message_text(given[1], &bytes) : NULL;
   if (latest) check_needed(latest, &type_string), require(latest, &type_string);

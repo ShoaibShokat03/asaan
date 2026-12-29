@@ -191,7 +191,7 @@ static bool path_is_open(const Node *n) {
     int k = c ? field_place(c, n->name) : -1;
     const Related *r = k >= 0 ? related_field(c, k) : NULL;
     for (int i = 0; r && i < r->table->field_count; i++)
-      if (r->table->fields[i].is_owner) return error_at(n->loc, "If everyone may use these rows, add: anyUser: true. Or write the command with sql\"...\".", "Every row of `%s` belongs to one user, so a condition cannot look at all of them", r->table->name), false;
+      if (r->table->fields[i].is_owner) return error_at(n->loc, r->table->fields[i].is_company ? "Write the command with sql\"...\", and the company for each table in it." : "If everyone may use these rows, add: anyUser: true. Or write the command with sql\"...\".", "Every row of `%s` belongs to someone, so a condition cannot look at all of them", r->table->name), false;
   }
   return true;
 }

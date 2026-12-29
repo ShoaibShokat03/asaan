@@ -94,7 +94,7 @@ static bool *check_fields(Node *n, Class *c, int first) {
     Type *want = arg->input < 0 ? NULL : c->fields[arg->input]->type;
     secret_ok = arg->value;
     check_needed(arg->value, want);
-    if (table && arg->input >= 0 && table->fields[arg->input].is_owner) check_given_owner(arg);
+    if (table && arg->input >= 0 && table->fields[arg->input].is_owner && !n->flag) check_given_owner(arg, table->fields[arg->input].is_company);
     if (want) require(arg->value, want);
   }
   return given;
@@ -102,7 +102,7 @@ static bool *check_fields(Node *n, Class *c, int first) {
 
 static void check_insert(Node *n, Class *c) {
   const Table *table = n->table;
-  fill_owner(n, c);
+  if (!n->flag) fill_owner(n, c);
   bool *given = check_fields(n, c, 0);
   for (int k = 0; table && k < c->field_count; k++) {
     if (given[k] || k == table->auto_field || table->fields[k].is_now) continue;
@@ -461,7 +461,8 @@ static Type *check_db(Node *n, Type *want, Node *base) {
   }
   program->uses_db = uses_web = true;
   n->op = call;
-  n->flag = call != DB_INSERT && call != DB_INSERT_ALL && call < DB_BACKUP && take_any_user(n); // from here on: the rows of everyone may be used
+  const Arg last = n->arg_count ? n->args[n->arg_count - 1] : (Arg){0};
+  n->flag = call < DB_BACKUP && take_any_user(n, call == DB_INSERT || call == DB_INSERT_ALL); // from here on: the rows of everyone may be used
   if (call == DB_INSERT_ALL && !n->declared) { // the list says which class
     Type *list = n->arg_count == 1 && !n->args[0].name ? check_value(n->args[0].value, NULL) : NULL;
     if (!list || list->kind != TY_LIST || list->item->kind != TY_CLASS) {
@@ -493,6 +494,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
   n->a = NULL;
   n->c = base;
   n->table = t ? table_for(t->class) : NULL;
+  if (n->flag) check_any(n, !strcmp(last.name, "anyCompany"), last.loc);
   if (n->table && n->table->class && n->table->class != t->class) { // a class with data of other tables
     if (call == DB_INSERT || call == DB_UPDATE || call == DB_DELETE || (call >= DB_SAVE && call <= DB_INSERT_ALL)) error_at(n->loc, text_format("Write: db.%s<%s>(...)", n->name, n->table->class->name), "`%s` is only for reading. The table is of `%s`", t->name, n->table->class->name);
     else if (!(n->arg_count && n->args[0].value->kind == N_SQL) && !check_view_fields(n, t->class)) n->table = NULL, right = false;
@@ -533,7 +535,7 @@ static Type *check_db(Node *n, Type *want, Node *base) {
       else if (needs_table(n, t->class)) {
         if (!n->args[0].value->type) check_arg(n, 0, list_of(t)); else require(n->args[0].value, list_of(t));
         const Fn *fn = outer_fn();
-        if (!is_free_code() && fn && fn->user_var) n->b = own_rows(n);
+        if (!n->flag && !is_free_code() && fn && (fn->user_var || in_company(n->table))) n->b = own_rows(n);
       }
       break;
     case DB_UPDATE: case DB_DELETE: case DB_ADD:

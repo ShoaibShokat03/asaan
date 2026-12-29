@@ -1906,7 +1906,7 @@ static Enum *parse_enum(void) {
 
 // table notes of Note { id: auto }
 static Table *parse_table(void) {
-  static const char *const help = "The choices are: auto, unique, max 255, references other_table, delete together, owner, now, changed, index, was oldName, removed";
+  static const char *const help = "The choices are: auto, unique, max 255, references other_table, delete together, owner, company, now, changed, index, was oldName, removed";
   next();
   Table *table = mem(sizeof *table);
   Token *name = expect_name("a table name");
@@ -1949,6 +1949,7 @@ static Table *parse_table(void) {
       if (take_word("auto")) f.is_auto = true;
       else if (take_word("unique")) f.is_unique = true;
       else if (take_word("owner")) f.is_owner = true;
+      else if (take_word("company")) f.is_owner = f.is_company = true;
       else if (take_word("now")) f.is_now = true;
       else if (take_word("changed")) f.is_changed = f.is_now = true;
       else if (take_word("index")) f.is_index = true;

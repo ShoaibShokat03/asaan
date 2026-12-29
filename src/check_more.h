@@ -339,7 +339,7 @@ static Type *check_cache(Node *n) {
       error_at(n->loc, remove ? "Write it like: cache.remove(\"top\")" : "Write only: cache.clear()", "`cache.%s` is not used correctly", n->name);
       return &type_nothing;
     }
-    if (remove) check_arg(n, 0, &type_string);
+    if (remove) check_arg(n, 0, &type_string), check_company_name(n->args[0].value, "This value in the cache");
     uses_task = uses_cache = true;
     n->a = NULL;
     return more(n, remove ? MORE_CACHE_REMOVE : MORE_CACHE_CLEAR, &type_nothing);
@@ -361,6 +361,7 @@ static Type *check_cache(Node *n) {
   n->args[0] = key, n->args[1] = minutes, n->args[2] = load;
   n->arg_count = 3;
   check_arg(n, 0, &type_string);
+  check_company_name(n->args[0].value, "This value in the cache");
   check_arg(n, 1, &type_int);
   Type *t = check_loader(&n->args[2]);
   if (t->kind == TY_NOTHING || t->kind == TY_NULL) {

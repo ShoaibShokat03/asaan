@@ -98,6 +98,7 @@ static const struct { const char *name; Builtin builtin; const char *usage; } pa
 
 static Type *check_value(Node *n, Type *want);
 static bool is_in(bool page_only);
+static void check_company_name(const Node *n, const char *what); // see check_login.h
 static Node *secret_ok; // the value that may be a `secret` field, because it goes to a safe place
 static Type *check_pdf_new(Node *n);
 static Type *check_env(Node *n);

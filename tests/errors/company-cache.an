@@ -1,0 +1,59 @@
+// expect: would be shared by all companies
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  role: string = "user"
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+class Line {
+  id: int
+  companyId: int
+  invoiceId: int
+  what: string
+}
+table lines of Line {
+  id: auto
+  companyId: company
+  invoiceId: references invoices
+}
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company
+}
+class InvoiceMix extends Invoice {
+  notesCount: int
+  notes: [Note]
+}
+class InvoiceAll extends Invoice {
+  lines: [Line]
+}
+class Note {
+  id: int
+  userId: int
+  invoiceId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  invoiceId: references invoices
+  userId: owner
+}
+page "/login" () allow public { }
+api GET "/a" (id: int, t: string) fails allow user {
+  let l = try await cache.get("top", minutes: 5, () => 3)
+}

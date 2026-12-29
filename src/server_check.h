@@ -170,6 +170,7 @@ static Type *check_server(Node *n, const char *group) {
     }
     n->items[i] = given[i];
   }
+  if (!strcmp(call->code, "listen") || !strcmp(call->code, "send_message")) check_company_name(given[0], "This room");
   if (call->page_only) {
     Fn *fn = current;
     while (fn->outer) fn = fn->outer;

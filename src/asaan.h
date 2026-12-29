@@ -623,6 +623,7 @@ typedef struct {
   bool is_auto, is_unique, is_now, is_index, is_removed;
   bool is_changed; // the time of the last change
   bool is_owner;   // the id of the User that the row belongs to
+  bool is_company; // is_owner is also set: the row belongs to a company, see check_login.h
   const char *was; // its old name, or NULL
   int max; // 0: no limit
   Loc max_loc;
