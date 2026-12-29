@@ -425,6 +425,9 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `for item in items by item.id { }` tells the screen how to follow each item.
 - Built-in screen parts: `column`, `row`, `box`, `heading`, `text`, `button`, `link`,
   `input`, `checkbox`, `checkboxes`, `dateRange`, `image`, `form`, `dropdown`, `tooltip`, `empty`.
+- `dataTable<Product>(columns: ["name"])` stands directly in a `page` without browser code. Only fields that are named there can be
+  shown, sorted, searched, filtered or saved. A `secret` field does not compile. Rows with `owner` or `company` need `allow user`,
+  or `anyUser: true` and `anyCompany: true`. This needs the next version of Asaan, after 0.9.2.
 - `input`, `checkbox`, `checkboxes` and `image` must have a `label`, for people who use screen readers.
 - `bind: x` connects an input to a state both ways. `checkboxes` binds to a `[string]`.
 - Events such as `onClick` take the name of a function, or `() => ...`. `onClick: add()` does not compile.

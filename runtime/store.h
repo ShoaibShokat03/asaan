@@ -634,7 +634,7 @@ typedef struct {
   int count;
   const char *const *can, *const *columns;
   const char *id; // makes the order complete, so that pages do not overlap. NULL: not known
-  bool paged, limited;
+  bool paged, limited, many; // many: a page can have up to 10,000 rows, for the CSV of a `dataTable`
   int64_t page, size, take;
   const an_db_view *nested;
 } an_data_view;
@@ -669,7 +669,7 @@ static void an_data_put_view(an_data_sql *s, const an_data_view *v) {
     if (v->id && strcmp(v->id, v->columns[use])) an_data_put(s, ", "), an_data_put_name(s, v->id);
   }
   if (v->paged) {
-    int64_t size = v->size < 1 ? 1 : v->size > 1000 ? 1000 : v->size, page = v->page < 1 ? 1 : v->page > INT32_MAX ? INT32_MAX : v->page;
+    int64_t size = v->size < 1 ? 1 : v->size > (v->many ? 10000 : 1000) ? (v->many ? 10000 : 1000) : v->size, page = v->page < 1 ? 1 : v->page > INT32_MAX ? INT32_MAX : v->page;
     an_data_put(s, "\nlimit ");
     an_data_put_value(s, an_db_int(size));
     an_data_put(s, " offset ");

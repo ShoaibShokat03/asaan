@@ -60,6 +60,7 @@ static void look_fixed_here(const Node *n) {
       if (n->op == FILE_READ || n->op == FILE_READ_BYTES || n->op == FILE_EXISTS || n->op == FILE_LIST) not_fixed(n, "a file", true);
       else not_fixed(n, "a change of a file, because the page is not made for each visit", false);
       break;
+    case N_CALL: if (n->data) not_fixed(n, "`dataTable`, because each visitor can search and sort in it", false); break;
     case N_HTTP: not_fixed(n, "another website", true); break;
     case N_QUEUE: not_fixed(n, "a job, because the page is not made for each visit", false); break;
     case N_MORE:

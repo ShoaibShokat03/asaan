@@ -61,7 +61,10 @@ static void an_part_icon_svg(an_page *p, const char *name, const char *look, con
 // Our own words, for people who hear the page.
 static const char *an_part_word(const char *english) {
   static const char *const words[][3] = {{"Menu", "مینو", "القائمة"}, {"Close", "بند کریں", "إغلاق"}, {"Dark mode", "گہرا رنگ", "الوضع الداكن"},
-    {"Pages", "صفحات", "الصفحات"}, {"Previous", "پچھلا", "السابق"}, {"Next", "اگلا", "التالي"}, {"From", "سے", "من"}, {"To", "تک", "إلى"}};
+    {"Pages", "صفحات", "الصفحات"}, {"Previous", "پچھلا", "السابق"}, {"Next", "اگلا", "التالي"}, {"From", "سے", "من"}, {"To", "تک", "إلى"},
+    {"Search", "تلاش", "بحث"}, {"Show", "دکھائیں", "إظهار"}, {"Hide", "چھپائیں", "إخفاء"}, {"Clear", "صاف کریں", "مسح"}, {"All", "سب", "الكل"}, {"Yes", "ہاں", "نعم"}, {"No", "نہیں", "لا"},
+    {"Order", "ترتیب", "الترتيب"}, {"Columns", "کالم", "الأعمدة"}, {"Choose", "چنیں", "اختيار"}, {"row", "قطار", "صف"}, {"rows", "قطاریں", "صفوف"}, {"Nothing found", "کچھ نہیں ملا", "لا توجد نتائج"},
+    {"Nothing here yet", "ابھی یہاں کچھ نہیں", "لا يوجد شيء هنا بعد"}, {"Save as CSV", "CSV میں محفوظ کریں", "حفظ بصيغة CSV"}, {"Save the first 10,000 as CSV", "پہلی 10,000 قطاریں CSV میں محفوظ کریں", "حفظ أول 10,000 بصيغة CSV"}};
   int column = !strncmp(an_web_now->language, "ur", 2) ? 1 : !strncmp(an_web_now->language, "ar", 2) ? 2 : 0;
   for (size_t i = 0; i < sizeof words / sizeof *words; i++)
     if (!strcmp(words[i][0], english)) return words[i][column];

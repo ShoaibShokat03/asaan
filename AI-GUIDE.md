@@ -135,6 +135,8 @@ api POST "/add" (title: string) fails allow public {
 - Settings, once, outside pages: `app.start(port: 3000, spa: true, name: "Shop", cores: "all", maxConnections: 5000, dbConnections: 8, apiDocs: "/docs", install: "icon.png")`. `.env` comes first.
 - Go to a page with values: `goTo("/shop", tag: ["red"], page: 2, flash: "Saved")`. `flash` is shown once. An object: `page "/thanks" (flash order: Order?) ...`.
 - Next and previous: `pager(page: page, size: 20, count: count)` under a list with the same `page:` and `size:`.
+- After 0.9.2: `dataTable<Product>((p) => p.stock > 0, columns: ["name", "price", "change"], titles: { price: "Price in rupees" }, cells: { change: (p) => link("Change", to: "/edit/{p.id}") }, search: ["name"], filter: ["brand"], sortable: ["name"], hideable: ["price"], sort: "-price", size: 20, choose: { "Delete": "/products/delete" }, csv: true, empty: "No products yet")`
+  directly in a `page` without `state` or events. Only `columns` is needed. `choose` posts the ids to an `api POST` with one `[int]` input. `owner` and `company` rows stay apart; `anyUser: true` and `anyCompany: true` go around it. A second table on the page needs `name: "orders"`. No `await` in a cell.
 - Test a page: `let page = try await visit("/save", send: { "name": "Tea" }, user: sara)`, then `page.status`, `page.text`, `page.html`, `page.path`. Also `json:`, `token:`, `method:`.
 - `asaan routes site.an`: all addresses and who may use them. `asaan logs site.an`: errors and slow pages.
 - After 0.9.2: `asaan pause site.an "Back at 9"` shows visitors one page with status 503, and jobs wait. `asaan resume site.an` opens it again. Own page: `page 503 (message: string) allow public { }`.

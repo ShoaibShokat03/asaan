@@ -28,6 +28,7 @@
 - [`history`](history.md): who changed what in a table, and when.
 - [`event` and `on`](events.md): one thing happens, and several jobs follow.
 - [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
+- [`dataTable`](data-table.md): a table with search, filters, sorting, pages and CSV, made by the database from one line.
 
 ## Asaan 0.9.2
 

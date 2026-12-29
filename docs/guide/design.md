@@ -125,6 +125,8 @@ page "/items" (page: int = 1, word: string = "") allow public {
 The buttons keep the other values of the address, such as `word`. With only one page, nothing is shown. When your input has another name than `page`,
 write it: `pager(page: part, size: 20, count: count, name: "part")`.
 
+For a whole table with search, filters and pages in one line, see [`dataTable`](data-table.md).
+
 ### Small helpers
 
 A menu below a button, a hint, an empty list, two dates and a short message. **They need the next version of Asaan, after 0.9.2.** Until then,

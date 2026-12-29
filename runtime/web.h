@@ -202,11 +202,15 @@ struct an_web_call {
   bool guarded;          // a `before` ran
   bool ending;           // `after` runs
   bool paused;           // see pause.h
+  // For table.h:
+  void *tables;
+  void (*free_tables)(void *);
+  bool has_table, sends_file; // sends_file: this page answers with a CSV file
 };
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch, single, styled; } an_web_look; // single: app.singlePage(). styled: app.css is not empty
+typedef struct { const char *home; bool can_switch, single, styled, table; } an_web_look; // table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 #define an_web_now ((an_web_call *)(an_now ? an_now->visit : NULL)) // each visit has its own
@@ -510,6 +514,7 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
     an_web_put_file(b, "<script type=\"module\" src=\"", "app.js", "\"></script>\n");
     an_web_put_file(b, "<link rel=\"modulepreload\" href=\"", "browser.js", "\">\n"); // app.js needs it, and the browser would see that only later
   }
+  if (c->has_table || (an_web_site_look->single && an_web_site_look->table)) an_web_put_file(b, "<script defer src=\"", "table.js", "\"></script>\n");
   if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
 }
@@ -803,6 +808,7 @@ static void an_web_free(an_web_call *c) {
   if (c->flash) an_release(c->flash);
   if (c->answer) an_release(c->answer);
   free(c->login);
+  if (c->tables) c->free_tables(c->tables);
   an_http_pairs_free(&c->form);
   if (c->has_json) an_json_free(&c->json);
   an_web_free_visit(c);
@@ -1020,7 +1026,10 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   } else if (c.status) an_web_send_problem(&c, out, c.status, c.problem, (int64_t)strlen(c.problem));
   else if (c.go_to) an_web_send_go_to(&c, out);
   else if (c.route->is_call) an_web_send_result(&c, out);
-  else if (c.route->is_page) {
+  else if (c.route->is_page && c.sends_file) {
+    an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("no-store"));
+    an_web_answer_own(&c, out, status);
+  } else if (c.route->is_page) {
     const char *reason = NULL;
     if (c.live) an_json_close(&c.data, '}'), an_json_close(&c.data, '}'), c.data_text = an_json_done(&c.data, &reason), c.live = 0;
     if (reason) an_web_send_mistake(&c, out, 0, reason, (int64_t)strlen(reason));

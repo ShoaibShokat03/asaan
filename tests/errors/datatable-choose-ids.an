@@ -1,0 +1,11 @@
+// expect: "/x" has no input of type `[int]` for the chosen ids
+class Product {
+  id: int
+  name: string
+  stock: int
+  tags: [string]
+  secret cost: string
+}
+table products of Product { id: auto }
+api POST "/x" (name: string = "a") allow public { }
+page "/" () allow public { dataTable<Product>(columns: ["name"], choose: { "Go": "/x" }) }

@@ -219,7 +219,7 @@ static Value db_all(Node *n, int line, const char *base) {
     if (n->declared->class->related_count) EMIT(", .nested = &view%d", n->declared->class->id);
     for (int i = 1; i < 6; i++) if (extra[i].c) EMIT(", .%s = %s", ends[i], extra[i].c);
     if (n->op == DB_ONE) EMIT(", .limited = true, .take = 1");
-    EMIT("%s%s};\n", extra[3].c ? ", .paged = true" : "", extra[5].c ? ", .limited = true" : "");
+    EMIT("%s%s};\n", extra[3].c ? n->data ? ", .paged = true, .many = true" : ", .paged = true" : "", extra[5].c ? ", .limited = true" : "");
     view = text_format("&%s", view);
   }
   const char *extras = put_extras(n, &more, line);

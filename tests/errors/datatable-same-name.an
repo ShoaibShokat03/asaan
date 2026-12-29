@@ -1,0 +1,13 @@
+// expect: This page has two tables with the same name
+class Product {
+  id: int
+  name: string
+  stock: int
+  tags: [string]
+  secret cost: string
+}
+table products of Product { id: auto }
+page "/" () allow public {
+  dataTable<Product>(columns: ["name"])
+  dataTable<Product>(columns: ["stock"])
+}

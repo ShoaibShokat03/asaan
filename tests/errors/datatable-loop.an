@@ -1,0 +1,12 @@
+// expect: `dataTable` cannot be used here
+class Product {
+  id: int
+  name: string
+  stock: int
+  tags: [string]
+  secret cost: string
+}
+table products of Product { id: auto }
+page "/" () allow public {
+  for i in 1..3 { dataTable<Product>(columns: ["name"]) }
+}

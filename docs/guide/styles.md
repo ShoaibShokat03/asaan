@@ -46,6 +46,7 @@ Mint tea
 | `checkbox`, `switch`, `progress`, `chart` | `label` |
 | `alert` | `icon`, `text` |
 | `table` | `label`, `head`, `rows`, `cells` |
+| [`dataTable`](data-table.md) | `tools`, `head`, `rows`, `cells` |
 | `pager` | `buttons`, `text` |
 
 ## When something happens

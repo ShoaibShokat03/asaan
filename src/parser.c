@@ -405,7 +405,8 @@ static void parse_args(Node *n) {
     }
     bool attributes = is('{') && !arg.name && !n->arg_count && n->kind == N_CALL && n->name && is_html_tag(n->name) && !has_own_fn(n->name);
     bool filter = is('{') && arg.name && !strcmp(arg.name, "filter") && n->kind == N_METHOD && n->declared; // db.all<Product>(filter: { city: city })
-    arg.value = is(T_SPREAD) ? parse_spread() : attributes ? parse_attributes("div({class: \"card\", id: \"first\"}, \"Hello\")") : filter ? parse_attributes("filter: { city: city, size: size }") : parse_value();
+    bool cells = is('{') && arg.name && n->kind == N_CALL && n->types && !strcmp(n->name, "dataTable") && (!strcmp(arg.name, "cells") || !strcmp(arg.name, "titles"));
+    arg.value = is(T_SPREAD) ? parse_spread() : attributes ? parse_attributes("div({class: \"card\", id: \"first\"}, \"Hello\")") : filter ? parse_attributes("filter: { city: city, size: size }") : cells ? parse_attributes(*arg.name == 't' ? "titles: { price: \"Price in rupees\" }" : "cells: { price: (p) => \"{p.price} Rs\" }") : parse_value();
     LIST_ADD(n->args, n->arg_count, cap, arg);
     if (arg.name && n->kind == N_CALL && (!strcmp(arg.name, "style") || !strcmp(arg.name, "class"))) LIST_ADD(program->looked, program->looked_count, program->looked_cap, n);
     if (!take(',')) break;

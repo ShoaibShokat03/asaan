@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *style_css_text = "", *look_js_text = "", *docs_js_text = "", *docs_css_text = "";
+const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *docs_js_text = "", *docs_css_text = "";
 
 // ---------- The parts ----------
 // parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.
@@ -56,6 +56,8 @@ const ScreenPart screen_parts[] = {
   {"table", "table([\"Name\", \"Price\"], [[\"Tea\", \"50\"]])", 0, 2, NULL, {NEEDED("columns", PART_TEXTS), NEEDED("rows", PART_ROWS), TEXT("label")}},
   {"chart", "chart([\"May\", \"June\"], [120, 150], label: \"Sales\")", 0, 2, NULL,
    {NEEDED("names", PART_TEXTS), NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT), CHOICE("kind", "bar;line;")}},
+  {"dataTable", "dataTable<Product>(columns: [\"name\", \"price\"], search: [\"name\"], size: 20)", 0, 0, NULL, // see table_check.h
+   {{"columns", PART_TEXTS, false, NULL, NULL}, TEXT("titles"), TEXT("cells"), TEXT("search"), TEXT("filter"), TEXT("sortable"), TEXT("hideable"), TEXT("sort"), TEXT("size"), TEXT("choose"), FLAG("csv"), TEXT("label"), TEXT("empty"), TEXT("name"), FLAG("anyUser"), FLAG("anyCompany")}},
   {"pager", "pager(page: page, size: 20, count: count)", 0, 0, NULL, {NEEDED("page", PART_INT), NEEDED("size", PART_INT), NEEDED("count", PART_INT), TEXT("name")}},
   // Inputs
   {"input", "input(label: \"Email\", name: \"email\", type: \"email\")", 0, 1, NULL,
@@ -576,7 +578,7 @@ void check_screen_part(Node *n) {
   }
   const ScreenPart *part = &screen_parts[n->op];
   const char *usage = text_format("Use it like: %s", part->usage);
-  bool given[12] = {0};
+  bool given[20] = {0};
   Buf classes = {0}, css = {0};
   if (!strcmp(part->name, "tooltip") && !has_focus(n->b)) {
     Node *yes = mem(sizeof *yes);

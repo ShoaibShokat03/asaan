@@ -1,0 +1,11 @@
+// expect: "/x" also needs `why`
+class Product {
+  id: int
+  name: string
+  stock: int
+  tags: [string]
+  secret cost: string
+}
+table products of Product { id: auto }
+api POST "/x" (ids: [int], why: string) allow public { }
+page "/" () allow public { dataTable<Product>(columns: ["name"], choose: { "Go": "/x" }) }
