@@ -9,6 +9,7 @@
 //    end. It stores after that. When the look finds something, the piece runs again in the usual way, with all looks. That also
 //    happens when two names are the same object, and one is read after the other was changed.
 // 4. `let item = list[i]` does not count the object, when nothing in the rest of the block can take it out of the list.
+// 5. In `for i in 0..list.length - 1`, list[i] needs no check, when nothing in the loop can make the list shorter.
 
 // ---------- Lines with float ----------
 
@@ -501,6 +502,55 @@ static void quick_functions(const Program *p) {
   if (is_debug) return;
   for (int i = 0; i < p->fn_count; i++) if (is_quick(p->fns[i])) quick_start(p->fns[i]), EMIT(";\n");
   for (int i = 0; i < p->fn_count; i++) if (is_quick(p->fns[i])) quick_function(p->fns[i]);
+}
+
+// ---------- Places that are always right ----------
+
+typedef struct { const Var *list, *i; } Sure;
+static Sure *sure;
+static int sure_count, sure_cap;
+
+static bool is_sure(const Node *list, const Node *i) {
+  if (list->kind != N_NAME || i->kind != N_NAME) return false;
+  for (int k = 0; k < sure_count; k++) if (sure[k].list == list->var && sure[k].i == i->var) return true;
+  return false;
+}
+
+// Is the variable only read by its places and its length, and set by its places? What is not known here gives false.
+static bool keeps_length(const Node *n, const Var *var) {
+  if (!n) return true;
+  switch (n->kind) {
+    case N_INT: case N_FLOAT: case N_BOOL: case N_NULL: case N_TEXT: case N_TEMP: case N_BREAK: case N_CONTINUE: return true;
+    case N_NAME: return n->var != var && !n->var->window;
+    case N_STRING: case N_BLOCK:
+      for (int i = 0; i < n->item_count; i++) if (!keeps_length(n->items[i], var)) return false;
+      return true;
+    case N_INDEX: return (n->a->kind == N_NAME && n->a->var == var ? true : keeps_length(n->a, var)) && keeps_length(n->b, var);
+    case N_METHOD: return (n->method == M_LIST_LENGTH || n->method == M_BYTES_LENGTH) && n->a && n->a->kind == N_NAME && !n->a->var->window;
+    case N_NEGATE: case N_NOT: case N_CONVERT: case N_EXPR: case N_RETURN: return keeps_length(n->a, var);
+    case N_BINARY: case N_WHILE: return keeps_length(n->a, var) && keeps_length(n->b, var);
+    case N_FIELD: return !n->fn && keeps_length(n->a, var);
+    case N_IF: return keeps_length(n->a, var) && keeps_length(n->b, var) && keeps_length(n->c, var);
+    case N_LET: return n->op == LET_PLAIN && !n->var->window && keeps_length(n->a, var);
+    case N_FOR: return n->op != FOR_EACH && keeps_length(n->a, var) && keeps_length(n->b, var) && keeps_length(n->by, var) && keeps_length(n->c, var);
+    case N_SET: return keeps_length(n->a, var) && keeps_length(n->b, var);
+    case N_CALL:
+      if (n->a || !(n->fn || n->builtin == B_DIV || n->builtin == B_TO_INT || n->builtin == B_TO_FLOAT || n->builtin == B_PRINT) || (n->fn && n->fn->library)) return false;
+      for (int i = 0; i < n->arg_count; i++) if (!keeps_length(n->args[i].value, var)) return false;
+      return true;
+    default: return false;
+  }
+}
+
+// for i in 0..list.length - 1
+static void sure_loop(const Node *n) {
+  if (n->by || n->a->kind != N_INT || n->var->kind == VAR_VAR || n->b->kind != N_BINARY || n->b->op != '-' || n->b->b->kind != N_INT || n->b->b->name[0] < '1' || n->b->b->name[0] > '9') return;
+  const Node *length = n->b->a;
+  if (length->kind != N_METHOD || (length->method != M_LIST_LENGTH && length->method != M_BYTES_LENGTH) || !length->a || length->a->kind != N_NAME) return;
+  const Var *list = length->a->var;
+  if (list->window || list->sent || (list->type->kind != TY_LIST && list->type->kind != TY_BYTES)) return;
+  if (list->kind == VAR_VAR ? list->owner != current || !keeps_length(n->c, list) : list->kind != VAR_LET && list->kind != VAR_INPUT && list->kind != VAR_LOOP) return;
+  LIST_ADD(sure, sure_count, sure_cap, ((Sure){list, n->var}));
 }
 
 // ---------- Code that takes nothing away ----------

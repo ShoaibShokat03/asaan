@@ -1,0 +1,7 @@
+// expect: 2
+// The loop makes the list shorter, so the check must stay.
+var list = [1, 2, 3]
+for i in 0..list.length - 1 {
+  print(list[i])
+  list = [1]
+}

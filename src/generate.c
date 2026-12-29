@@ -673,15 +673,19 @@ static const char *field_place(const char *object, const Class *c, const char *n
   return text_format("((c%d *)%s)->f_%s", f->class->id, object, name);
 }
 
+static bool is_sure(const Node *list, const Node *i);
+
 static const char *use_place(Place *p) {
   if (p->n->kind == N_NAME) return var_name(p->n->var);
   if (p->n->kind == N_FIELD) return field_place(p->v.c, p->n->a->type->class, p->n->name);
   const char *list = use_place(p->base);
   if (p->n->a->type->kind == TY_BYTES) {
-    EMIT("an_own_bytes(&%s);\nan_check_byte(%s, %s, %d);\n", list, list, p->v.c, place_of(p->n->loc.pos));
+    EMIT("an_own_bytes(&%s);\n", list);
+    if (!is_sure(p->n->a, p->n->b)) EMIT("an_check_byte(%s, %s, %d);\n", list, p->v.c, place_of(p->n->loc.pos));
     return text_format("((unsigned char *)%s->data)[%s]", list, p->v.c);
   }
-  EMIT("an_own_list(&%s);\nan_check_position(%s, %s, %d);\n", list, list, p->v.c, place_of(p->n->loc.pos));
+  EMIT("an_own_list(&%s);\n", list);
+  if (!is_sure(p->n->a, p->n->b)) EMIT("an_check_position(%s, %s, %d);\n", list, p->v.c, place_of(p->n->loc.pos));
   return text_format("((%s *)%s->data)[%s]", c_type(p->n->a->type->item), list, p->v.c);
 }
 
@@ -779,15 +783,15 @@ static Value map_get(Value map, Type *map_type, Node *key_node, const Type *resu
 }
 
 static Value read_index(Node *n, bool loose) {
-  bool simple = is_simple(n->b);
+  bool simple = is_simple(n->b), known = is_sure(n->a, n->b);
   Value from = simple ? look(n->a) : value(n->a);
   if (n->a->type->kind == TY_MAP) return map_get(from, n->a->type, n->b, n->type);
   Value i = value(n->b);
   if (n->a->type->kind == TY_BYTES) {
-    EMIT("an_check_byte(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
+    if (!known) EMIT("an_check_byte(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
     return read_part(text_format("((unsigned char *)%s->data)[%s]", from.c, i.c), n->type, from, n->a->type, true, loose);
   }
-  EMIT("an_check_position(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
+  if (!known) EMIT("an_check_position(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
   return read_part(text_format("((%s *)%s->data)[%s]", c_type(n->type), from.c, i.c), n->type, from, n->a->type, true, loose);
 }
 
@@ -2068,11 +2072,14 @@ static void statement(Node *n) {
       Value from = value(n->a), to = value(n->b), step = n->by ? value(n->by) : (Value){"", PLAIN};
       EMIT("int64_t end%d = %s;\n", id, to.c);
       EMIT("int64_t i%d = %s;\n", id, from.c);
+      int sure_before = sure_count;
+      sure_loop(n);
       const Var *vars[FLOAT_VARS];
       int float_vars = !n->by && may_group() ? float_loop_vars(n->c, vars) : 0;
       if (float_vars) {
         EMIT("if (i%d <= end%d) ", id, id);
         float_loop(n->c, id, text_format("int64_t %s = i%d;\n(void)%s;\n", var_name(n->var), id, var_name(n->var)), vars, float_vars, place_of(n->loc.pos));
+        sure_count = sure_before;
         EMIT("}\n");
         loop = outer;
         break;
@@ -2085,6 +2092,7 @@ static void statement(Node *n) {
       EMIT("an_tick(%d);\nint64_t %s = i%d;\n(void)%s;\n", place_of(n->loc.pos), var_name(n->var), id, var_name(n->var)), debug_name(n->var);
       mark("open");
       block(n->c);
+      sure_count = sure_before;
       mark("close");
       // Stops before going past the end, so the count can never overflow.
       EMIT("next%d:;\n", id);
@@ -2672,6 +2680,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   each_body = NULL;
   each_call = 0;
   memset(&debug, 0, sizeof debug);
+  sure = NULL, sure_count = sure_cap = 0;
   parallel_calls = NULL, parallel_count = parallel_cap = 0;
   next_id = held_count = held_cap = used_count = used_cap = dispatch_count = dispatch_cap = 0;
   held = NULL;

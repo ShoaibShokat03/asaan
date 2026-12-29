@@ -1,0 +1,21 @@
+// for i in 0..list.length - 1: the place needs no check, unless the loop can change the length
+fn sum(all: [int]): int {
+  var total = 0
+  for i in 0..all.length - 1 { total += all[i] }
+  return total
+}
+print(sum([1, 2, 3]))
+print(sum([]))
+var list = [3, 1, 2]
+for i in 0..list.length - 1 { list[i] = list[i] * 10 }
+print(list)
+let same = list
+for i in 0..list.length - 2 { list[i] = list[i + 1] }
+print("{list} {same}")
+var data = Bytes([1, 2, 3])
+for i in 0..data.length - 1 { data[i] = data[i] + 1 }
+print(data.toHex())
+let words = ["a", "b"]
+for i in 0..words.length - 1 {
+  for k in 0..words.length - 1 { print("{words[i]}{words[k]}") }
+}
