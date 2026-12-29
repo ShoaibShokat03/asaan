@@ -7,7 +7,8 @@ fn sum(all: [decimal]): decimal {
 var prices: [decimal] = []
 for i in 1..100 { prices.add(0.25) }
 let a = "a"
-print(await parallel(prices, (p) => "{a}{p * 2}").length)
-print(await parallel([1, 2, 3], (n) => sum(prices) * n))
+let texts = await parallel(prices, (p) => "{a}{p + p}")
+print("{texts.length} {texts[99]}")
+print(await parallel([1, 2, 3], (n) => sum(prices) * decimal(n)))
 let extra = "abcdefgh1"
-print(await parallel([1, 2], (n) => "{extra} {sum(prices) + n}"))
+print(await parallel([1, 2], (n) => "{extra} {sum(prices) + decimal(n)}"))
