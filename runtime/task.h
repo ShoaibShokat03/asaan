@@ -170,6 +170,7 @@ typedef struct an_task {
   bool big_stack, parked, stoppable, timed_out, cancelled, ending, stopped, finished;
   an_end *ends;
   void *debug;
+  int64_t slept_at; // for `asaan profile`
   jmp_buf base;
 } an_task;
 
@@ -567,6 +568,9 @@ static void an_task_go(an_task *t) {
   int64_t run_until = an_run_until;
   void *debug = an_debug_top;
   an_debug_top = t->debug;
+#ifdef AN_PROFILE
+  if (t->debug) an_profile_wait(t->debug, an_net_us() - t->slept_at);
+#endif
   an_task_now = t;
   an_now = &t->root->memory;
   an_stack_end = t->stack_end;
@@ -575,6 +579,9 @@ static void an_task_go(an_task *t) {
   an_run_until = t->root->limits.run_ms ? an_net_ms() + t->root->limits.run_ms : 0;
   an_fiber_go(t->fiber);
   t->debug = an_debug_top;
+#ifdef AN_PROFILE
+  t->slept_at = an_net_us();
+#endif
   an_debug_top = debug;
   an_task_now = NULL;
   an_now = owner;
@@ -756,7 +763,16 @@ static void an_loop_step(int ms) {
   for (int i = 0; i < nets; i++) list[count++] = (an_net_wait){.fd = an_loop.nets[i]->net, .events = an_loop.nets[i]->events};
   for (an_source *s = an_loop.sources; s; s = s->next) count += s->count = s->fill(s, list + count, now, &until);
   if (an_loop.ready || an_loop.later || until < now) until = now;
+  void *top = an_debug_top;
+  an_debug_top = NULL; // `asaan profile` counts waiting apart
+#ifdef AN_PROFILE
+  int64_t idle_from = an_net_us();
+#endif
   an_net_poll_now(list, count, (int)(until - now));
+#ifdef AN_PROFILE
+  an_profile_idle(an_net_us() - idle_from);
+#endif
+  an_debug_top = top;
 
   if (list[0].revents) {
     char b[8];

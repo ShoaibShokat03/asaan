@@ -200,6 +200,15 @@ static void an_start(const char *file) {
 
 #include "blocks.h"
 
+#ifdef AN_PROFILE
+static void an_profile_memory(size_t size);         // both in profile.h
+static void an_profile_wait(void *top, int64_t us);
+static void an_profile_idle(int64_t us);
+#define AN_PROFILE_MEMORY(size) an_profile_memory(size)
+#else
+#define AN_PROFILE_MEMORY(size) ((void)0)
+#endif
+
 #ifdef AN_NO_OWNERS
 #ifndef AN_SYSTEM_MEMORY
 #define malloc(size) an_piece_new(size)
@@ -264,17 +273,20 @@ static bool an_too_much(const an_owner *o, size_t more) { return more > INT64_MA
 
 // Like malloc, realloc and free. On another thread the memory has no owner.
 static void *an_malloc(size_t size) {
+  AN_PROFILE_MEMORY(size);
   an_owner *o = an_now && an_on_main() ? an_now : NULL;
   return an_too_much(o, size) ? NULL : an_own(an_piece_new(sizeof(an_block) + size), size, o);
 }
 
 // The same for text, under its own name: only here a lack of memory ends the work, and the tests must know that.
 static void *an_text_memory(size_t size) {
+  AN_PROFILE_MEMORY(size);
   an_owner *o = an_now && an_on_main() ? an_now : NULL;
   return an_too_much(o, size) ? NULL : an_own(an_piece_new(sizeof(an_block) + size), size, o);
 }
 
 static void *an_calloc(size_t count, size_t size) {
+  AN_PROFILE_MEMORY(count * size);
   size_t all;
   an_owner *o = an_now && an_on_main() ? an_now : NULL;
   if (__builtin_mul_overflow(count, size, &all) || an_too_much(o, all)) return NULL;
@@ -290,6 +302,7 @@ static void *an_realloc(void *p, size_t size) {
   an_block *b = (an_block *)p - 1;
   an_owner *o = b->owner;
   size_t old = b->size - sizeof *b;
+  if (size > old) AN_PROFILE_MEMORY(size - old);
   if (size > INT64_MAX / 2 || (size > old && an_too_much(o, size - old))) return NULL;
   an_disown(p);
   an_block *moved = an_piece_again(b, sizeof *b + size);

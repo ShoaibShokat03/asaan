@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char runtime_text[], sock_text[], debug_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
+extern const char runtime_text[], sock_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -563,12 +563,13 @@ static int runtime_parts(const char **parts) {
   if (is_dev) parts[n++] = dev_script(); // so the runtime of `asaan dev` is kept apart from the normal one
   if (is_db_page) parts[n++] = "#define AN_DB_PAGE 1\n#define AN_DB_MAX_RESULT (128 << 20)\n"; // never in another program
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
+  if (is_profile) parts[n++] = "#define AN_PROFILE 1\n";
   parts[n++] = runtime_text;
   if (uses_library) parts[n++] = library_text;
   if (uses_web || uses_std || uses_json || uses_task || uses_ask || uses_c) parts[n++] = values_text;
   if (uses_task) parts[n++] = task_text;
   if (uses_std) parts[n++] = std_text;
-  if (is_debug) parts[n++] = debug_text;
+  if (is_debug) parts[n++] = is_profile ? profile_text : debug_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
   if (uses_web || uses_http || uses_calls || uses_pdf || needs_expand()) parts[n++] = gzip_text;
   if (uses_web || uses_http || uses_calls) parts[n++] = http_text;
@@ -794,12 +795,12 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
   const char *parts[40];
   int part_count = runtime_parts(parts);
   bool uses_archive = false; // a .a file: a problem while joining it is not our mistake
-  const char *ready = fast_program ? NULL : ready_runtime(compiler, parts, part_count);
+  const char *ready = fast_program || is_profile ? NULL : ready_runtime(compiler, parts, part_count);
   bool started = true;
   int result = 1;
   for (int attempt = ready ? 0 : 1; attempt < 2 && result && started && !(is_dev && was_stopped()); attempt++) { // 0: with the ready runtime
     const char **args = mem(sizeof *args * (size_t)(32 + last_program->library_count));
-    const char *const first[] = {compiler, "-std=gnu11", fast_program ? "-O2" : "-O0", "-w"};
+    const char *const first[] = {compiler, "-std=gnu11", fast_program || is_profile ? "-O2" : "-O0", "-w"};
     int count = 4;
     memcpy(args, first, sizeof first);
     parts[part_count] = code;
@@ -965,6 +966,7 @@ static int usage(void) {
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
        "  " LANG " db file" LANG_EXT "                See and change the rows of its tables in your browser\n"
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
+       "  " LANG " profile file" LANG_EXT "           Run it, and show which lines take the time and the memory\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " check file" LANG_EXT " --web       Look for what makes its pages slow or hard to use. With --fix, pictures get their size\n"
@@ -1017,6 +1019,7 @@ int main(int argc, char **argv) {
   }
   const char *command = is_db_page && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
+  if (!strcmp(command, "profile")) command = "run", is_debug = is_profile = true;
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
   bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes");
   if (is_routes) is_check = true;

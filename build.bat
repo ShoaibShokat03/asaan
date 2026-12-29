@@ -43,6 +43,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   supabase_an runtime\supabase.an ^
   firebase_an runtime\firebase.an ^
   debug_text runtime\debug.h ^
+  profile_text runtime\profile.h ^
   keyboard_text runtime\keyboard.h ^
   memory_text runtime\memory.h ^
   args_text runtime\args.h ^

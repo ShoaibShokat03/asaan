@@ -876,6 +876,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 #include "mcp.h"
 #include "docs.h"
 #include "static_page.h"
+#include "numbers.h"
 
 // Runs in its own task, so other visitors go on while this one waits.
 static void an_web_handle(const an_http_request *r, an_http_response *out, void *data) {
@@ -887,6 +888,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   an_https_mark(r, out);
   if (an_https_proof(r, out)) return;
   if (an_mcp_handle(r, out, site)) return;
+  if (an_numbers_answer(r, out)) return;
   an_http_request asked = *r;
   bool question = an_view_is(r->method, "OPTIONS") && an_http_header(r, "access-control-request-method", &asked.method);
   bool socket = an_socket_asked(r) && an_socket_is_at(site, r);
@@ -1009,6 +1011,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   if (an_cores) an_data_versions = an_cores->data;
   if (is_copy) memcpy(an_web_setup.key, an_cores->key, sizeof an_web_setup.key), an_web_setup.has_key = true;
   an_web_setup_start();
+  an_numbers_start();
   if (an_cores && !is_copy) memcpy(an_cores->key, an_web_setup.key, sizeof an_cores->key);
   an_https_start();
   long port = (long)an_web_setting_number("PORT", an_https.keys ? 443 : 8080, 1, 65535);

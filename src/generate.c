@@ -192,10 +192,10 @@ static const char *take(Value v, const Type *t) {
 
 #define DEBUG_MOST 100 // names in one function
 
-static struct { const Var **vars; int count, cap, base; bool on; int *lines, line_count, line_cap; } debug;
+static struct { const Var **vars; int count, cap, base; bool on; int *lines, line_count, line_cap; const char **line_names, *name; int name_count, name_cap; } debug;
 
 static void debug_name(const Var *var) {
-  if (!debug.on || !var || !var->name || !*var->name || *var->name == '_' || debug.count - debug.base >= DEBUG_MOST) return;
+  if (!debug.on || is_profile || !var || !var->name || !*var->name || *var->name == '_' || debug.count - debug.base >= DEBUG_MOST) return;
   EMIT("dbg_at[%d] = (void *)&%s;\n", debug.count - debug.base, var_name(var));
   LIST_ADD(debug.vars, debug.count, debug.cap, var);
 }
@@ -203,6 +203,13 @@ static void debug_name(const Var *var) {
 static void debug_enter(const char *name, int line) {
   debug.base = debug.count;
   if (!debug.on) return;
+  if (is_profile) {
+    debug.name = text_copy(name, strlen(name));
+    LIST_ADD(debug.lines, debug.line_count, debug.line_cap, line);
+    LIST_ADD(debug.line_names, debug.name_count, debug.name_cap, debug.name);
+    EMIT("AN_PROFILE_ENTER(%d);\n", line);
+    return;
+  }
   EMIT("void *dbg_at[%d];\nan_debug_frame dbg __attribute__((cleanup(an_debug_leave)));\nan_debug_enter(&dbg, \"%s\", dbg_at, %d);\n", DEBUG_MOST, name, line);
 }
 
@@ -210,6 +217,11 @@ static void debug_line(const Node *n) {
   if (!debug.on || n->kind == N_BLOCK || !n->loc.pos) return;
   int line = place_of(n->loc.pos), count = debug.count - debug.base;
   LIST_ADD(debug.lines, debug.line_count, debug.line_cap, line);
+  if (is_profile) {
+    LIST_ADD(debug.line_names, debug.name_count, debug.name_cap, debug.name ? debug.name : "");
+    EMIT("AN_PROFILE_LINE(%d);\n", line);
+    return;
+  }
   if (!count) {
     EMIT("an_debug_line(&dbg, %d, NULL, 0);\n", line);
     return;
@@ -2008,7 +2020,7 @@ static void for_each_part(Node *n) {
 }
 
 static void for_each(Node *n) {
-  if (!debug.on && !each_body && !on_screen && n->a->kind == N_METHOD && n->a->method == M_SPLIT) return for_each_part(n);
+  if ((!debug.on || is_profile) && !each_body && !on_screen && n->a->kind == N_METHOD && n->a->method == M_SPLIT) return for_each_part(n);
   Loop outer = loop;
   int id = next_id++;
   Type *t = n->a->type;
@@ -2393,7 +2405,11 @@ static void start_program(bool is_test) {
   }
   if (program->app_memory && !is_test)
     EMIT("an_memory_check(%lluu, %lluu, %s);\n", (unsigned long long)program->memory_needs, (unsigned long long)program->memory_most, program->window_count ? "true" : "false");
-  if (is_debug) {
+  if (is_profile) {
+    EMIT("static const an_profile_place places[] = {");
+    for (int i = 0; i < debug.line_count; i++) EMIT("{%d, \"%s\"}, ", debug.lines[i], debug.line_names[i]);
+    EMIT("{0, NULL}};\nan_profile_start(places, %d);\n", file_count);
+  } else if (is_debug) {
     EMIT("static const int places[] = {");
     for (int i = 0; i < debug.line_count; i++) EMIT("%d, ", debug.lines[i]);
     EMIT("-1};\nstatic const char *const debug_files[] = {");

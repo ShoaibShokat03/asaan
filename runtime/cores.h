@@ -19,6 +19,13 @@ typedef struct { uint64_t who; int count; int64_t until; } an_web_count;
 typedef struct { char id[33]; int64_t until; int len; char data[AN_CORES_NOTE]; } an_cores_note;
 typedef struct { int64_t len; int from, kind, first; } an_cores_head; // before each message. first: bytes of its first part
 
+// See numbers.h
+#define AN_NUMBERS_PAGES 1000 // the last one: everything else
+#define AN_NUMBERS_STEPS 11
+typedef struct { int64_t kinds[5], ms, steps[AN_NUMBERS_STEPS + 1]; } an_numbers_page; // kinds: 1xx to 5xx
+typedef struct { int64_t second, visits; } an_numbers_second;
+typedef struct { an_numbers_page pages[AN_NUMBERS_PAGES]; an_numbers_second seconds[60]; int64_t memory[AN_CORES_MOST]; } an_numbers;
+
 typedef struct {
   volatile LONG stopping;
   int count, port;
@@ -35,6 +42,7 @@ typedef struct {
   an_cores_note notes[AN_CORES_NOTES];
   int64_t data[AN_DATA_TABLES + 1]; // see an_data_place
   int64_t remade[AN_REMAKES];       // see static_page.h
+  an_numbers numbers;
   char ring[AN_CORES_RING];
 } an_cores_memory;
 

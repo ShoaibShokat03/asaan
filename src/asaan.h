@@ -977,7 +977,8 @@ extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_sock; // asaan/net
-extern bool is_debug;  // asaan debug
+extern bool is_debug;  // asaan debug, and also asaan profile
+extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name
 bool is_own_file(int file);
 extern bool uses_c; // unsafe library "..." { }

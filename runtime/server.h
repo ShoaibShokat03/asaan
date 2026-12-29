@@ -1047,9 +1047,12 @@ static void an_web_save_log(const char *kind, const an_web_route *route, int at,
   free(b.data);
 }
 
+static void an_numbers_count(const an_web_call *c, int status, int64_t ms); // see numbers.h
+static void an_numbers_start(void);
 static void an_web_log(const an_web_call *c, int status, int64_t started) {
   int64_t took = an_net_ms() - started;
   bool stays = c->route && (c->route->is_stream || c->route->socket || c->room);
+  an_numbers_count(c, status, stays ? 0 : took);
   if (took >= AN_WEB_SLOW && !stays) an_web_save_log("slow", c->route, 0, took, "", 0);
   if (!an_web_setup.log) return;
   const an_http_request *r = c->request;
