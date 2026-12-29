@@ -147,7 +147,7 @@ static bool has_space(int a, int b) {
   int p = tokens[a].kind, c = tokens[b].kind;
   bool apart = end_of(a) < tokens[b].loc.pos;
   char last = source.text[end_of(a) - 1], next = source.text[tokens[b].loc.pos];
-  if (apart && ((last == '?' && (next == '?' || next == '.')) || (last == '.' && next == '.') || (last == '!' && next == '=') || (last == '-' && next == '-'))) return true; // together they mean something else
+  if (apart && ((last == '?' && (next == '?' || next == '.')) || (last == '.' && next == '.') || ((last == '!' || last == '-') && next == '=') || (last == '-' && next == '-'))) return true; // together they mean something else
   if (apart && p != T_RANGE && c != T_RANGE && ((last == '.' && next >= '0' && next <= '9') || (p == T_INT && next == '.'))) return true; // 2. 5 is not 2.5
   if (c == T_STRING && p == T_NAME && !apart) return false; // sql"..." stays together, and so does yield"a"
   if (roles[a] == CHOICE || roles[b] == CHOICE) return true;
@@ -283,7 +283,7 @@ static void write_all(const SourceFile *f) {
   if (out.len) buf_text(&out, "\n");
   size_t n = 0;
   for (size_t i = 0; i < out.len; i++)
-    if (out.data[i] != '\r' || i + 1 == out.len || out.data[i + 1] != '\n') out.data[n++] = out.data[i];
+    if (out.data[i] != '\r' || i + 1 == out.len || out.data[i + 1] != '\n' || (n && out.data[n - 1] == '\r')) out.data[n++] = out.data[i];
   if (out.data) out.data[out.len = n] = 0;
 }
 
@@ -345,7 +345,7 @@ void format(Buf *result) {
     Token *again = lex(files[next].start, files[next].end, false, &next_count);
     if (!same_letters(&files[0], &out) || !same_code(first, all, again, next_count)) continue;
     for (size_t i = 0; i < out.len; i++) {
-      if (windows_lines && out.data[i] == '\n') buf_text(result, "\r");
+      if (windows_lines && out.data[i] == '\n' && !(i && out.data[i - 1] == '\r')) buf_text(result, "\r");
       buf_add(result, out.data + i, 1);
     }
     if (!result->data) buf_text(result, "");
