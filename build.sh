@@ -38,6 +38,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   login_an runtime/login.an \
   supabase_an runtime/supabase.an \
   firebase_an runtime/firebase.an \
+  notify_an runtime/notify.an \
   debug_text runtime/debug.h \
   profile_text runtime/profile.h \
   keyboard_text runtime/keyboard.h \

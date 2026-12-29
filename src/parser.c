@@ -2726,12 +2726,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2743,7 +2743,7 @@ static int find_file(const char *name, Loc loc) {
     if (!strcmp(files[i].name, name)) return i;
   if (!strncmp(name, OWN_FOLDER, strlen(OWN_FOLDER))) {
     const char *own = own_file(name + strlen(OWN_FOLDER));
-    if (!own) fatal_at(loc, "The language itself has: asaan/big, asaan/net, asaan/storage, asaan/redis, asaan/login, asaan/supabase and asaan/firebase.", "There is no `%.*s`", (int)(strlen(name) - strlen(LANG_EXT) - 2), text_format("asaan/%s", name + strlen(OWN_FOLDER)));
+    if (!own) fatal_at(loc, "The language itself has: asaan/big, asaan/net, asaan/storage, asaan/redis, asaan/login, asaan/supabase, asaan/firebase and asaan/notify.", "There is no `%.*s`", (int)(strlen(name) - strlen(LANG_EXT) - 2), text_format("asaan/%s", name + strlen(OWN_FOLDER)));
     return add_file(name, name, own, (int)strlen(own));
   }
   int len = 0;

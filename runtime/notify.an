@@ -1,0 +1,50 @@
+// One message, many ways: import { notify, newMessages, messagesFor, messagesSeen, Bell } from "asaan/notify"
+//
+//   try await notify(user.id, title: "Your order is ready", text: "Order 7 can be picked up.", link: "/orders/7", email: user.email)
+//
+// The message stands in the page, and with `email` it is also sent by email. Emails are a job, so the visitor does not wait.
+
+export class UserMessage {
+  id: int
+  userId: int
+  title: string
+  text: string
+  link: string = ""
+  isNew: bool = true
+  sentAt: time
+}
+
+export table user_messages of UserMessage {
+  id: auto
+  userId: index
+  title: max 300
+  link: max 1000
+  sentAt: now
+}
+
+job sendByEmail(to: string, title: string, text: string) retry 3 {
+  try await email.send(to: to, subject: title, text: text)
+}
+
+export async fn notify(userId: int, title: string, text: string = "", link: string = "", email: string? = null) fails {
+  // A link of a message only leads to this website
+  if link != "" && (!link.startsWith("/") || link.startsWith("//") || link.contains("\\")) { fail "The link of a message must be a page of this website, like \"/orders/7\"" }
+  try await db.insert<UserMessage>(userId: userId, title: title.slice(0, 300), text: text, link: link, sentAt: time.now())
+  messages.send("messages of {userId}", "new")
+  if email != null { sendByEmail.add(email, title.slice(0, 300), if link == "" { text } else { "{text}\n\n{siteUrl()}{link}" }) }
+}
+
+// How many this user did not see yet
+export async fn newMessages(userId: int): int fails { return try await db.count<UserMessage>((m) => m.userId == userId && m.isNew) }
+
+// The newest first
+export async fn messagesFor(userId: int, take: int = 50): [UserMessage] fails { return try await db.all<UserMessage>((m) => m.userId == userId, sort: "-id", take: take) }
+
+// After the user looked at them
+export async fn messagesSeen(userId: int) fails { try await db.update<UserMessage>((m) => m.userId == userId && m.isNew, isNew: false) }
+
+fn siteUrl(): string { return env("SITE_URL") ?? "" }
+
+export view Bell(count: int, to: string = "/messages") {
+  link(if count == 0 { "Messages" } else { "Messages ({count})" }, to: to)
+}

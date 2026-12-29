@@ -138,7 +138,7 @@ static Type *check_server(Node *n, const char *group) {
     error_at(n->loc2, NULL, "`visitor` has nothing called `goOutside`");
     return result;
   }
-  bool timed = current && (current->seconds || current->queue) && !strcmp(call->code, "send_message");
+  bool timed = current && (current->seconds || current->queue || is_own_file(here)) && !strcmp(call->code, "send_message");
   bool remake = !strcmp(call->code, "remake");
   bool anywhere = remake || (group && (!strcmp(group, "server") || !strcmp(group, "db"))); // about the program, not about a visit
   if (anywhere) uses_web = true;
