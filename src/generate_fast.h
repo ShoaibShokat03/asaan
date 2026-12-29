@@ -516,6 +516,11 @@ static bool is_sure(const Node *list, const Node *i) {
   return false;
 }
 
+// name.length of a list or bytes
+static bool is_length(const Node *n) {
+  return n->kind == N_FIELD && (n->method == M_LIST_LENGTH || n->method == M_BYTES_LENGTH) && n->a && n->a->kind == N_NAME && !n->a->var->window;
+}
+
 // Is the variable only read by its places and its length, and set by its places? What is not known here gives false.
 static bool keeps_length(const Node *n, const Var *var) {
   if (!n) return true;
@@ -526,10 +531,11 @@ static bool keeps_length(const Node *n, const Var *var) {
       for (int i = 0; i < n->item_count; i++) if (!keeps_length(n->items[i], var)) return false;
       return true;
     case N_INDEX: return (n->a->kind == N_NAME && n->a->var == var ? true : keeps_length(n->a, var)) && keeps_length(n->b, var);
-    case N_METHOD: return (n->method == M_LIST_LENGTH || n->method == M_BYTES_LENGTH) && n->a && n->a->kind == N_NAME && !n->a->var->window;
     case N_NEGATE: case N_NOT: case N_CONVERT: case N_EXPR: case N_RETURN: return keeps_length(n->a, var);
     case N_BINARY: case N_WHILE: return keeps_length(n->a, var) && keeps_length(n->b, var);
-    case N_FIELD: return !n->fn && keeps_length(n->a, var);
+    case N_FIELD:
+      if (n->method) return is_length(n);
+      return !n->flag && !n->fn && keeps_length(n->a, var);
     case N_IF: return keeps_length(n->a, var) && keeps_length(n->b, var) && keeps_length(n->c, var);
     case N_LET: return n->op == LET_PLAIN && !n->var->window && keeps_length(n->a, var);
     case N_FOR: return n->op != FOR_EACH && keeps_length(n->a, var) && keeps_length(n->b, var) && keeps_length(n->by, var) && keeps_length(n->c, var);
@@ -546,7 +552,7 @@ static bool keeps_length(const Node *n, const Var *var) {
 static void sure_loop(const Node *n) {
   if (n->by || n->a->kind != N_INT || n->var->kind == VAR_VAR || n->b->kind != N_BINARY || n->b->op != '-' || n->b->b->kind != N_INT || n->b->b->name[0] < '1' || n->b->b->name[0] > '9') return;
   const Node *length = n->b->a;
-  if (length->kind != N_METHOD || (length->method != M_LIST_LENGTH && length->method != M_BYTES_LENGTH) || !length->a || length->a->kind != N_NAME) return;
+  if (!is_length(length)) return;
   const Var *list = length->a->var;
   if (list->window || list->sent || (list->type->kind != TY_LIST && list->type->kind != TY_BYTES)) return;
   if (list->kind == VAR_VAR ? list->owner != current || !keeps_length(n->c, list) : list->kind != VAR_LET && list->kind != VAR_INPUT && list->kind != VAR_LOOP) return;
