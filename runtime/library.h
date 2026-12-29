@@ -1255,7 +1255,8 @@ static inline int64_t an_byte(int64_t value, int line) {
     AN_BYTES_PLACE(s, at, sizeof x, line); \
     memcpy(&x, s->data + at, sizeof x); \
     if (big) x = (type)AN_TURNED(x); \
-    if (sizeof x == 8 && (type)-1 > 0 && x >> 1 > INT64_MAX >> 1) an_stop(line, "This uint64 is too big for an `int`"); \
+    uint64_t whole = (uint64_t)x; \
+    if (sizeof x == 8 && (type)-1 > 0 && whole > INT64_MAX) an_stop(line, "This uint64 is too big for an `int`"); \
     return (int64_t)x; \
   } \
   static inline type an_bytes_as_##name(int64_t value, bool big, int line) { \
