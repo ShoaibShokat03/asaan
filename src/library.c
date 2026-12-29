@@ -35,6 +35,44 @@ static const LibFn library[] = {
 
   {"bytes", "toText", "()", "string", "an_bytes_to_text", NULL, L_FAILS | L_LINE, 0},
   {"bytes", "toBase64", "()", "string", "an_base64_encode", NULL, 0, 0},
+  {"bytes", "toHex", "()", "string", "an_bytes_hex", NULL, 0, 0},
+  {"bytes", "toList", "()", "[int]", "an_bytes_list", NULL, L_TYPE, 0},
+  {"bytes", "isEmpty", "()", "bool", "an_text_is_empty", NULL, 0, 0},
+  {"bytes", "slice", "(start: int, end: int? = null)", "bytes", "an_bytes_slice", NULL, 0, 0},
+  {"bytes", "indexOf", "(part: bytes, from: int = 0)", "int?", "an_bytes_index", NULL, 0, 0},
+  {"bytes", "startsWith", "(part: bytes)", "bool", "an_bytes_start", NULL, 0, 0},
+  {"bytes", "addBytes", "(part: bytes)", NULL, "an_bytes_add", NULL, L_CHANGES, 0},
+  {"bytes", "addText", "(text: string)", NULL, "an_bytes_add", NULL, L_CHANGES, 0},
+  {"bytes", "readInt8", "(position: int)", "int", "an_bytes_read1_int8", NULL, L_LINE, 0},
+  {"bytes", "readUint8", "(position: int)", "int", "an_bytes_read1_uint8", NULL, L_LINE, 0},
+  {"bytes", "readInt16", "(position: int, big: bool = false)", "int", "an_bytes_read_int16", NULL, L_LINE, 0},
+  {"bytes", "readUint16", "(position: int, big: bool = false)", "int", "an_bytes_read_uint16", NULL, L_LINE, 0},
+  {"bytes", "readInt32", "(position: int, big: bool = false)", "int", "an_bytes_read_int32", NULL, L_LINE, 0},
+  {"bytes", "readUint32", "(position: int, big: bool = false)", "int", "an_bytes_read_uint32", NULL, L_LINE, 0},
+  {"bytes", "readInt64", "(position: int, big: bool = false)", "int", "an_bytes_read_int64", NULL, L_LINE, 0},
+  {"bytes", "readUint64", "(position: int, big: bool = false)", "int", "an_bytes_read_uint64", NULL, L_LINE, 0},
+  {"bytes", "readFloat32", "(position: int, big: bool = false)", "float", "an_bytes_read_float32", NULL, L_LINE, 0},
+  {"bytes", "readFloat64", "(position: int, big: bool = false)", "float", "an_bytes_read_float64", NULL, L_LINE, 0},
+  {"bytes", "addInt8", "(value: int)", NULL, "an_bytes_add1_int8", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addUint8", "(value: int)", NULL, "an_bytes_add1_uint8", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addInt16", "(value: int, big: bool = false)", NULL, "an_bytes_add_int16", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addUint16", "(value: int, big: bool = false)", NULL, "an_bytes_add_uint16", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addInt32", "(value: int, big: bool = false)", NULL, "an_bytes_add_int32", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addUint32", "(value: int, big: bool = false)", NULL, "an_bytes_add_uint32", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addInt64", "(value: int, big: bool = false)", NULL, "an_bytes_add_int64", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addUint64", "(value: int, big: bool = false)", NULL, "an_bytes_add_uint64", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addFloat32", "(value: float, big: bool = false)", NULL, "an_bytes_add_float32", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "addFloat64", "(value: float, big: bool = false)", NULL, "an_bytes_add_float64", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setInt8", "(position: int, value: int)", NULL, "an_bytes_set1_int8", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setUint8", "(position: int, value: int)", NULL, "an_bytes_set1_uint8", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setInt16", "(position: int, value: int, big: bool = false)", NULL, "an_bytes_set_int16", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setUint16", "(position: int, value: int, big: bool = false)", NULL, "an_bytes_set_uint16", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setInt32", "(position: int, value: int, big: bool = false)", NULL, "an_bytes_set_int32", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setUint32", "(position: int, value: int, big: bool = false)", NULL, "an_bytes_set_uint32", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setInt64", "(position: int, value: int, big: bool = false)", NULL, "an_bytes_set_int64", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setUint64", "(position: int, value: int, big: bool = false)", NULL, "an_bytes_set_uint64", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setFloat32", "(position: int, value: float, big: bool = false)", NULL, "an_bytes_set_float32", NULL, L_CHANGES | L_LINE, 0},
+  {"bytes", "setFloat64", "(position: int, value: float, big: bool = false)", NULL, "an_bytes_set_float64", NULL, L_CHANGES | L_LINE, 0},
 
   {"int", "format", "(decimals: int = 0)", "string", "an_format_int", "formatInt", L_LINE, 0},
   {"float", "format", "(decimals: int = 2)", "string", "an_format_float", "formatFloat", L_LINE, 0},
@@ -190,7 +228,18 @@ static const LibFn library[] = {
 const LibFn *library_part(const Type *t) {
   static const LibFn text = {"string", "..", "(start: int, last: int)", "string", "an_text_part", "textPart", 0, 0};
   static const LibFn list = {"list", "..", "(start: int, last: int)", "[T]", "an_list_part", "listPart", 0, 0};
-  return t->kind == TY_STRING ? &text : t->kind == TY_LIST ? &list : NULL;
+  static const LibFn bytes = {"bytes", "..", "(start: int, last: int)", "bytes", "an_bytes_part", NULL, 0, 0};
+  return t->kind == TY_STRING ? &text : t->kind == TY_LIST ? &list : t->kind == TY_BYTES ? &bytes : NULL;
+}
+
+// Bytes(), Bytes(size) and Bytes([1, 2])
+const LibFn *library_new_bytes(int kind) {
+  static const LibFn made[] = {
+    {"bytes", "Bytes", "()", "bytes", "an_bytes_new", NULL, 0, 0},
+    {"bytes", "Bytes", "(size: int)", "bytes", "an_bytes_zeros", NULL, L_LINE, 0},
+    {"bytes", "Bytes", "(items: [int])", "bytes", "an_bytes_of", NULL, L_LINE, 0},
+  };
+  return &made[kind];
 }
 
 // start with { day: 1, hour: 9 }. An input that is not given is the last number.
@@ -331,7 +380,7 @@ const char *library_usage(const LibFn *f) {
   for (int i = 0; i < count; i++) {
     bool is_fn = !strncmp(inputs[i].type, "fn", 2);
     if (is_fn) buf_format(&b, "%s", strstr(inputs[i].type, "bool") ? "(item) => item > 2" : "(item) => item.name");
-    else if (inputs[i].fallback && !strncmp(inputs[0].type, "fn", 2)) buf_format(&b, "%s%s: %s", i ? ", " : "", inputs[i].name, !strcmp(inputs[i].type, "bool") ? "true" : inputs[i].fallback);
+    else if (inputs[i].fallback && (!strncmp(inputs[0].type, "fn", 2) || !strcmp(inputs[i].type, "bool"))) buf_format(&b, "%s%s: %s", i ? ", " : "", inputs[i].name, !strcmp(inputs[i].type, "bool") ? "true" : inputs[i].fallback);
     else buf_format(&b, "%s%s", i ? ", " : "", inputs[i].name);
   }
   buf_text(&b, ")");
@@ -355,6 +404,9 @@ const char *library_names(const char *group) {
 
 static const struct { const char *on, *name, *help; } others[] = {
   {"bytes", "size", "bytes.length"}, {"bytes", "len", "bytes.length"}, {"bytes", "count", "bytes.length"}, {"bytes", "toString", "try bytes.toText()"}, {"bytes", "decode", "try bytes.toText()"},
+  {"bytes", "add", "bytes.addUint8(value), or: bytes.addBytes(part)"}, {"bytes", "push", "bytes.addUint8(value)"}, {"bytes", "append", "bytes.addBytes(part)"}, {"bytes", "write", "bytes.addUint8(value), or: bytes.addBytes(part)"}, {"bytes", "concat", "bytes.addBytes(part)"},
+  {"bytes", "addAll", "bytes.addBytes(part)"}, {"bytes", "subarray", "bytes.slice(start, end)"}, {"bytes", "at", "bytes[position]"}, {"bytes", "get", "bytes[position]"}, {"bytes", "readByte", "bytes[position]"}, {"bytes", "addByte", "bytes.addUint8(value)"},
+  {"bytes", "getUint8", "bytes[position]"}, {"bytes", "hex", "bytes.toHex()"}, {"bytes", "done", "Remove it. The bytes are ready to use"}, {"bytes", "readInt", "bytes.readInt32(position)"}, {"bytes", "readFloat", "bytes.readFloat32(position)"},
   {"string", "encode", "text.toBytes()"},
   {"string", "size", "text.length"}, {"string", "len", "text.length"}, {"string", "count", "text.length"},
   {"string", "toUpperCase", "text.upper()"}, {"string", "toLowerCase", "text.lower()"}, {"string", "strtoupper", "text.upper()"}, {"string", "strtolower", "text.lower()"},

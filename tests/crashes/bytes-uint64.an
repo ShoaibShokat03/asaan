@@ -1,0 +1,2 @@
+// expect: This uint64 is too big for an `int`
+print(Bytes([255, 255, 255, 255, 255, 255, 255, 255]).readUint64(0))

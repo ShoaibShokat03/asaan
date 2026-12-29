@@ -129,6 +129,7 @@ Salam
 U2FsYW0=
 ```
 
+- To look at one byte, to change bytes, or to build your own file, see [`bytes`](bytes.md).
 - `length` counts bytes, not letters. A letter such as `é` is 2 bytes.
 - Bytes cannot be printed, and they cannot be in JSON, in the database or in the browser. Save them in a file.
 - For files of a visitor, see [Uploads](uploads.md).

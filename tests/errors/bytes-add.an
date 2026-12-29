@@ -1,0 +1,3 @@
+// expect: `bytes` has nothing called `add`
+var data = Bytes()
+data.add(5)

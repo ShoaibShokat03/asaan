@@ -1,0 +1,2 @@
+// expect: Position 1 with the 4 bytes of this number is not in these bytes. Their positions are 0 to 3
+print(Bytes(4).readUint32(1))

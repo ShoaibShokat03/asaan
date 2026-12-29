@@ -1,0 +1,2 @@
+// expect: Position 3 is not in these bytes. Their positions are 0 to 2
+print(Bytes(3)[3])

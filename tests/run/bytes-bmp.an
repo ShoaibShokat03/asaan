@@ -1,0 +1,47 @@
+// The example of the guide: a BMP picture and a WAV sound, without any C code
+fn picture(width: int, height: int): bytes {
+  let row = div(width * 3 + 3, 4) * 4
+  var out = Bytes()
+  out.addText("BM")
+  out.addUint32(54 + row * height)
+  out.addUint32(0)
+  out.addUint32(54)
+  out.addUint32(40)
+  out.addInt32(width)
+  out.addInt32(height)
+  out.addUint16(1)
+  out.addUint16(24)
+  for i in 1..6 { out.addUint32(0) }
+  for y in 0..height - 1 {
+    for x in 0..width - 1 {
+      out.addUint8(x * 255 % 256)
+      out.addUint8(y * 40 % 256)
+      out.addUint8(200)
+    }
+    for i in 1..row - width * 3 { out.addUint8(0) }
+  }
+  return out
+}
+
+fn sound(rate: int, count: int): bytes {
+  var out = Bytes()
+  out.addText("RIFF")
+  out.addUint32(36 + count * 2)
+  out.addText("WAVEfmt ")
+  out.addUint32(16)
+  out.addUint16(1)
+  out.addUint16(1)
+  out.addUint32(rate)
+  out.addUint32(rate * 2)
+  out.addUint16(2)
+  out.addUint16(16)
+  out.addText("data")
+  out.addUint32(count * 2)
+  for i in 0..count - 1 { out.addInt16((i % 100 - 50) * 200) }
+  return out
+}
+
+let bmp = picture(5, 4)
+print("{try bmp[0..1].toText()} {bmp.readUint32(2)} {bmp.length} {bmp.readInt32(18)} x {bmp.readInt32(22)}")
+let wav = sound(8000, 100)
+print("{try wav[0..3].toText()} {wav.length} {wav.readUint32(24)} {wav.readInt16(44)} {wav.readInt16(46)}")

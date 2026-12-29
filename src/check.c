@@ -875,7 +875,7 @@ static Type *check_binary(Node *n, Type *want) {
     return failed;
   }
   if (a->kind == TY_BYTES || b->kind == TY_BYTES) {
-    error_at(n->loc, compares ? "To see if they are the same, use `==`." : "Keep the parts in a list: [bytes]. If they hold text, write: try part.toText()", "`%s` cannot be used with `bytes`", op_text(n->op));
+    error_at(n->loc, compares ? "To see if they are the same, use `==`." : "Add one to the other: first.addBytes(second). The first one must be a `var`", "`%s` cannot be used with `bytes`", op_text(n->op));
     return failed;
   }
   if (n->op == '+' && (a->kind == TY_STRING || b->kind == TY_STRING)) {
@@ -1410,7 +1410,29 @@ static Type *check_map(Node *n, Type *want) {
 }
 
 // Set([1, 2]) is only a call of a function or class when the program has one with that name.
-static bool is_new_set(const Node *n) { return !strcmp(n->name, "Set") && !find_fn(n->name) && !find_class(n->name) && !find_enum(n->name) && !find_var(n->name); }
+static bool is_new(const Node *n, const char *name) { return !strcmp(n->name, name) && !find_fn(n->name) && !find_class(n->name) && !find_enum(n->name) && !find_var(n->name); }
+
+static Node *already_checked;
+static Type *check_new_bytes(Node *n) {
+  int kind = 0;
+  bool right = n->arg_count < 2 && !n->type_count && !n->b && !(n->arg_count && n->args[0].name);
+  if (right && n->arg_count) {
+    Node *given = n->args[0].value;
+    Type *t = check_needed(given, given->kind == N_LIST ? list_of(&type_int) : NULL);
+    kind = t->kind == TY_LIST ? 2 : 1;
+    if (has_error(t)) return &type_error;
+    right = kind == 2 || t->kind == TY_INT;
+    if (t->kind == TY_OPTIONAL) return may_be_null(given), &type_error;
+  } else if (!right) check_args_only(n);
+  if (!right) {
+    error_at(n->loc, "Write: Bytes(), or Bytes(100) for 100 zeros, or Bytes([1, 2, 3]). For text, write: text.toBytes()", "`Bytes` is not used correctly");
+    return &type_error;
+  }
+  n->kind = N_METHOD;
+  n->a = NULL;
+  if (n->arg_count) already_checked = n->args[0].value;
+  return check_library(n, library_new_bytes(kind), NULL, NULL);
+}
 
 static Type *check_new_set(Node *n, Type *want) {
   Type *known = want && want->kind == TY_SET ? want->item : NULL, *item = n->type_count == 1 ? n->types[0] : known;
@@ -2753,7 +2775,7 @@ static void require_change(Node *n) {
       return;
     }
     case N_INDEX:
-      if (n->a->type->kind == TY_LIST || n->a->type->kind == TY_MAP) require_change(n->a);
+      if (n->a->type->kind == TY_LIST || n->a->type->kind == TY_MAP || n->a->type->kind == TY_BYTES) require_change(n->a);
       return;
     default:
       if (!has_error(n->type)) error_at(n->loc, "Save it in a `var` first, then change that.", "This is a temporary value, so changing it would do nothing");
@@ -3291,11 +3313,12 @@ static Type *check_slice(Node *n) {
 static Type *check_index(Node *n) {
   if (n->c) return check_slice(n);
   Type *t = check_needed(n->a, NULL);
-  Type *key = t->kind == TY_MAP ? t->key : t->kind == TY_LIST ? &type_int : NULL;
+  Type *key = t->kind == TY_MAP ? t->key : t->kind == TY_LIST || t->kind == TY_BYTES ? &type_int : NULL;
   if (t->kind == TY_CLASS && t->class == &json_class) return check_json_at(n);
   check_needed(n->b, key);
   if (key) {
     require(n->b, key);
+    if (t->kind == TY_BYTES) return uses_library = true, &type_int;
     return t->kind == TY_MAP ? optional_of(t->item) : t->item;
   }
   if (t->kind == TY_OPTIONAL || t->kind == TY_NULL) may_be_null(n->a);
@@ -3446,6 +3469,7 @@ static Type *check_name(Node *n, Type *want) {
   else if (!strcmp(n->name, "env")) error_at(n->loc, "Write it like: env(\"SITE_NAME\")", "`env` is not a value");
   else if (is_group_here(n->name)) error_at(n->loc, strcmp(n->name, "log") ? text_format("It has: %s. Like: %s.%s(...)", library_names(n->name), n->name, !strcmp(n->name, "time") ? "now" : text_copy(library_names(n->name), strcspn(library_names(n->name), ", "))) : "Write it like: log.info(\"message\")", "`%s` is not a value", n->name);
   else if (!strcmp(n->name, "Set")) error_at(n->loc, "Write it like: Set([1, 2])", "`Set` is not a value");
+  else if (!strcmp(n->name, "Bytes")) error_at(n->loc, "Write it like: var data = Bytes()", "`Bytes` is not a value");
   else if (stage) error_at(n->loc, help_for_planned(n->name), "`%s` does not exist yet", n->name);
   else if (current_class && find_field(current_class, n->name)) error_at(n->loc, text_format("Write: this.%s", n->name), "`%s` does not exist here", n->name);
   else error_at(n->loc, being_made_help(n->name) ? being_made_help(n->name) : is_loose_name(n->name) ? LOOSE_HELP : did_you_mean(n->name, false), "`%s` does not exist here", n->name);
@@ -3495,7 +3519,7 @@ static Type *check_value(Node *n, Type *want) {
     case N_LIST: t = check_list(n, simple); break;
     case N_MAP: t = check_map(n, simple); break;
     case N_NAME: t = check_name(n, want); break;
-    case N_CALL: t = is_new_set(n) ? check_new_set(n, simple) : check_call(n); break;
+    case N_CALL: t = is_new(n, "Set") ? check_new_set(n, simple) : is_new(n, "Bytes") ? check_new_bytes(n) : check_call(n); break;
     case N_CALL_VALUE:
       check_needed(n->a, NULL);
       t = check_value_call(n);
@@ -3632,6 +3656,8 @@ static void check_loop(Node *n) {
       } else if (t->kind == TY_LIST) {
         first = n->name2 ? &type_int : t->item;
         second = t->item;
+      } else if (t->kind == TY_BYTES) {
+        first = second = &type_int;
       } else if (t->kind == TY_SET) {
         first = t->item;
         if (n->name2) error_at(n->loc2, "Write it like: for value in set { }", "A loop over a set has only one name");

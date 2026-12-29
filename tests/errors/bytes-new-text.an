@@ -1,0 +1,2 @@
+// expect: `Bytes` is not used correctly
+let data = Bytes("Salam")

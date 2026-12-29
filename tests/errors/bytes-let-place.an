@@ -1,0 +1,3 @@
+// expect: `data` cannot change
+let data = Bytes(3)
+data[0] = 1

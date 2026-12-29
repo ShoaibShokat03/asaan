@@ -59,6 +59,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.2.
   `bytes` (input only) and a `handle`. No pointers, structs or `unsafe { }`. Export a normal function around it, and keep a handle in a `private` field.
 - Raw data: type `bytes`, `try await file.readBytes(path)`, `try await file.writeBytes(path, data)`, `data.length`, `"text".toBytes()`,
   `try data.toText()`. Not in JSON, the database or the browser.
+- Bytes work like a list of 0 to 255 (after 0.9.2): `var d = Bytes()`, `Bytes(100)`, `Bytes([1, 2])`, `d[0]`, `d[0] = 5`, `d[0..3]`, `for b in d { }`, `d.slice(0, 4)`, `d.indexOf(part)`, `d.startsWith(part)`, `d.toHex()`, `d.toList()`, `d.addBytes(part)`, `d.addText("x")`.
+  Exact sizes: `readX(position)`, `addX(value)` and `setX(position, value)`, where X is Int8, Uint8, Int16, Uint16, Int32, Uint32, Int64, Uint64, Float32 or Float64. Small part first; `big: true` for the other order (not for 8 bits). What does not fit stops the program.
 - Files: `try await file.read(path)`, `file.write(path, text)`, `file.append`, `file.list(path)`, `file.remove`, `file.makeFolder`;
   `await file.exists(path)` without `try`. JSON: `json.text(value)`, `try json.parse<T>(text)`. Settings: `env("NAME")` gives `string?`.
 - HTTPS is only settings, no code: `HTTPS_CERT` and `HTTPS_KEY` (PEM files) in `.env`, `HTTP_PORT=80` sends people from http. Try it with `asaan dev --https site.an`.

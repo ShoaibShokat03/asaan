@@ -1,0 +1,2 @@
+// expect: Position 0 is not in these bytes, because they are empty
+print(Bytes()[0])

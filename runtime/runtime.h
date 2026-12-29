@@ -329,10 +329,12 @@ static _Noreturn __attribute__((cold, noinline)) void an_no_memory(void) {
 // ---------- Text ----------
 
 typedef struct {
-  int64_t count; // how many places use it; -1 for text written in the code
+  int64_t count; // how many places use it; -1 for text written in the code. Above AN_ROOM_AT: see an_bytes_room
   int64_t len;
   char data[];
 } an_str;
+
+#define AN_ROOM_AT 40 // the bits of `count` from here on say how much room bytes have that grow
 
 static int64_t an_live_texts;
 
@@ -352,7 +354,7 @@ static inline an_str *an_keep(an_str *s) {
 }
 
 static inline void an_release(an_str *s) {
-  if (s && s->count > 0 && --s->count == 0) {
+  if (s && s->count > 0 && !((uint64_t)--s->count << (64 - AN_ROOM_AT))) {
     if (an_owner_of(s)) an_owner_of(s)->texts--;
     free(s);
     an_live_texts--;

@@ -45,6 +45,7 @@ const char *library_group(int i); // NULL after the last
 const LibFn *find_library(const char *on, const char *name);
 bool library_on_value(const LibFn *f); // false: written on the name of the group, such as time.now()
 const LibFn *library_part(const Type *t); // items[1..3]. NULL for other types
+const LibFn *library_new_bytes(int kind); // 0: Bytes(), 1: with a size, 2: of a list
 const LibFn *library_with(void);
 const char *library_set_usage(const LibFn *f); // NULL when it cannot be set
 bool library_without_brackets(const LibFn *f);

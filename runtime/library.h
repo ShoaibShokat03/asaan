@@ -1184,6 +1184,202 @@ static an_str *an_bytes_shown(const an_str *s) {
   return an_from_c(b);
 }
 
+// ---------- Bytes that are read, changed and built ----------
+
+#define AN_BYTES_MOST ((int64_t)1 << 38)
+
+// Bytes that grow have room for 2 to the power of the highest bits of `count`. Others have no room left.
+static inline int64_t an_bytes_room(const an_str *s) { return s->count >> AN_ROOM_AT > 0 ? (int64_t)1 << (s->count >> AN_ROOM_AT) : s->len; }
+static inline bool an_bytes_alone(const an_str *s) { return (s->count & (((int64_t)1 << AN_ROOM_AT) - 1)) == 1; }
+
+static __attribute__((noinline)) void an_bytes_grow(an_str **place, int64_t more) {
+  an_str *s = *place, *t;
+  int64_t len = s->len;
+  int bits = 6;
+  if (more > AN_BYTES_MOST - len) an_stop(0, "These bytes are too long");
+  while ((int64_t)1 << bits < len + more) bits++;
+  if (an_bytes_alone(s)) {
+    if (!(t = realloc(s, sizeof(an_str) + ((size_t)1 << bits)))) an_no_memory();
+  } else {
+    t = an_new_text((int64_t)1 << bits);
+    memcpy(t->data, s->data, (size_t)len);
+    an_release(s);
+  }
+  t->count = 1 | (int64_t)bits << AN_ROOM_AT;
+  t->len = len;
+  *place = t;
+}
+
+// The place for `more` new bytes at the end.
+static inline char *an_bytes_more(an_str **place, int64_t more) {
+  if (__builtin_expect(!an_bytes_alone(*place) || an_bytes_room(*place) - (*place)->len < more, 0)) an_bytes_grow(place, more);
+  an_str *s = *place;
+  s->len += more;
+  return s->data + s->len - more;
+}
+
+// Bytes are values: a change to one copy never changes another one.
+static inline void an_own_bytes(an_str **place) {
+  if (__builtin_expect(!an_bytes_alone(*place), 0)) an_bytes_grow(place, 0);
+}
+
+static _Noreturn __attribute__((cold, noinline)) void an_bad_bytes(const an_str *s, int64_t at, int size, int line) {
+  char b[160], what[40] = "";
+  if (size > 1) snprintf(what, sizeof what, " with the %d bytes of this number", size);
+  if (s->len) snprintf(b, sizeof b, "Position %lld%s is not in these bytes. Their positions are 0 to %lld", (long long)at, what, (long long)s->len - 1);
+  else snprintf(b, sizeof b, "Position %lld is not in these bytes, because they are empty", (long long)at);
+  an_stop(line, b);
+}
+
+static inline void an_check_byte(const an_str *s, int64_t at, int line) {
+  if (__builtin_expect(at < 0 || at >= s->len, 0)) an_bad_bytes(s, at, 1, line);
+}
+
+static _Noreturn __attribute__((cold, noinline)) void an_bytes_wrong(int64_t value, const char *name, const char *range, int line) {
+  char b[160];
+  snprintf(b, sizeof b, "%lld does not fit in %s. It must be %s", (long long)value, name, range);
+  an_stop(line, b);
+}
+
+static inline int64_t an_byte(int64_t value, int line) {
+  if (__builtin_expect(value < 0 || value > 255, 0)) an_bytes_wrong(value, "one byte", "from 0 to 255", line);
+  return value;
+}
+
+// The usual order has the smallest part first, as in the memory of the computer. `big` is the other one.
+#define AN_TURNED(x) (sizeof(x) == 8 ? __builtin_bswap64((uint64_t)(x)) : sizeof(x) == 4 ? __builtin_bswap32((uint32_t)(x)) : sizeof(x) == 2 ? __builtin_bswap16((uint16_t)(x)) : (uint64_t)(x))
+#define AN_BYTES_PLACE(s, at, size, line) if (__builtin_expect((at) < 0 || (at) > (s)->len - (int64_t)(size), 0)) an_bad_bytes(s, at, size, line)
+#define AN_BYTES_NUMBER(name, type, least, most, range) \
+  static inline int64_t an_bytes_read_##name(const an_str *s, int64_t at, bool big, int line) { \
+    type x; \
+    AN_BYTES_PLACE(s, at, sizeof x, line); \
+    memcpy(&x, s->data + at, sizeof x); \
+    if (big) x = (type)AN_TURNED(x); \
+    if (sizeof x == 8 && (type)-1 > 0 && x >> 1 > INT64_MAX >> 1) an_stop(line, "This uint64 is too big for an `int`"); \
+    return (int64_t)x; \
+  } \
+  static inline type an_bytes_as_##name(int64_t value, bool big, int line) { \
+    if (__builtin_expect(value < (int64_t)(least) || value > (int64_t)(most), 0)) an_bytes_wrong(value, #name, range, line); \
+    return big ? (type)AN_TURNED((type)value) : (type)value; \
+  } \
+  static inline void an_bytes_add_##name(an_str **place, int64_t value, bool big, int line) { \
+    type x = an_bytes_as_##name(value, big, line); \
+    memcpy(an_bytes_more(place, sizeof x), &x, sizeof x); \
+  } \
+  static inline void an_bytes_set_##name(an_str **place, int64_t at, int64_t value, bool big, int line) { \
+    type x = an_bytes_as_##name(value, big, line); \
+    AN_BYTES_PLACE(*place, at, sizeof x, line); \
+    an_own_bytes(place); \
+    memcpy((*place)->data + at, &x, sizeof x); \
+  }
+AN_BYTES_NUMBER(int8, int8_t, INT8_MIN, INT8_MAX, "from -128 to 127")
+AN_BYTES_NUMBER(uint8, uint8_t, 0, UINT8_MAX, "from 0 to 255")
+AN_BYTES_NUMBER(int16, int16_t, INT16_MIN, INT16_MAX, "from -32768 to 32767")
+AN_BYTES_NUMBER(uint16, uint16_t, 0, UINT16_MAX, "from 0 to 65535")
+AN_BYTES_NUMBER(int32, int32_t, INT32_MIN, INT32_MAX, "from -2147483648 to 2147483647")
+AN_BYTES_NUMBER(uint32, uint32_t, 0, UINT32_MAX, "from 0 to 4294967295")
+AN_BYTES_NUMBER(int64, int64_t, INT64_MIN, INT64_MAX, "")
+AN_BYTES_NUMBER(uint64, uint64_t, 0, INT64_MAX, "0 or more")
+// One byte has no order.
+static inline int64_t an_bytes_read1_int8(const an_str *s, int64_t at, int line) { return an_bytes_read_int8(s, at, false, line); }
+static inline void an_bytes_add1_int8(an_str **place, int64_t value, int line) { an_bytes_add_int8(place, value, false, line); }
+static inline void an_bytes_set1_int8(an_str **place, int64_t at, int64_t value, int line) { an_bytes_set_int8(place, at, value, false, line); }
+static inline int64_t an_bytes_read1_uint8(const an_str *s, int64_t at, int line) { return an_bytes_read_uint8(s, at, false, line); }
+static inline void an_bytes_add1_uint8(an_str **place, int64_t value, int line) { an_bytes_add_uint8(place, value, false, line); }
+static inline void an_bytes_set1_uint8(an_str **place, int64_t at, int64_t value, int line) { an_bytes_set_uint8(place, at, value, false, line); }
+
+#define AN_BYTES_FLOAT(name, type, number) \
+  static inline double an_bytes_read_##name(const an_str *s, int64_t at, bool big, int line) { \
+    number n; \
+    type x; \
+    AN_BYTES_PLACE(s, at, sizeof n, line); \
+    memcpy(&n, s->data + at, sizeof n); \
+    if (big) n = (number)AN_TURNED(n); \
+    memcpy(&x, &n, sizeof x); \
+    if (AN_NOT_REAL((double)x)) an_stop(line, "These bytes are not a number for " #name); \
+    return (double)x; \
+  } \
+  static inline number an_bytes_as_##name(double value, bool big, int line) { \
+    type x = (type)value; \
+    number n; \
+    if (AN_NOT_REAL((double)x)) an_stop(line, "This number is too big for " #name); \
+    memcpy(&n, &x, sizeof n); \
+    return big ? (number)AN_TURNED(n) : n; \
+  } \
+  static inline void an_bytes_add_##name(an_str **place, double value, bool big, int line) { \
+    number n = an_bytes_as_##name(value, big, line); \
+    memcpy(an_bytes_more(place, sizeof n), &n, sizeof n); \
+  } \
+  static inline void an_bytes_set_##name(an_str **place, int64_t at, double value, bool big, int line) { \
+    number n = an_bytes_as_##name(value, big, line); \
+    AN_BYTES_PLACE(*place, at, sizeof n, line); \
+    an_own_bytes(place); \
+    memcpy((*place)->data + at, &n, sizeof n); \
+  }
+AN_BYTES_FLOAT(float32, float, uint32_t)
+AN_BYTES_FLOAT(float64, double, uint64_t)
+
+static void an_bytes_add(an_str **place, const an_str *part) {
+  int64_t len = part->len; // `part` can be the same bytes, but then it has its own count of them, so they stay
+  char *at = an_bytes_more(place, len);
+  an_copy(at, part->data, (size_t)len);
+}
+
+static an_str *an_bytes_new(void) { return an_new_text(0); }
+
+static an_str *an_bytes_zeros(int64_t size, int line) {
+  if (size < 0) an_stop(line, "Bytes cannot have a size below 0");
+  if (size > AN_BYTES_MOST) an_stop(line, "These bytes are too long");
+  an_str *s = an_new_text(size);
+  memset(s->data, 0, (size_t)size);
+  return s;
+}
+
+static an_str *an_bytes_of(const an_list *l, int line) {
+  an_str *s = an_new_text(l->len);
+  const int64_t *from = (const int64_t *)l->data;
+  for (int64_t i = 0; i < l->len; i++) s->data[i] = (char)an_byte(from[i], line);
+  return s;
+}
+
+static an_list *an_bytes_list(const an_type *t, const an_str *s) {
+  an_list *l = an_new_list(t, s->len);
+  int64_t *to = (int64_t *)l->data;
+  for (int64_t i = 0; i < s->len; i++) to[i] = (unsigned char)s->data[i];
+  l->len = s->len;
+  return l;
+}
+
+static an_str *an_bytes_slice(const an_str *s, int64_t start, an_maybe_int given) {
+  int64_t end;
+  an_slice_range(s->len, &start, &end, given);
+  return an_part(s, start, end);
+}
+static an_str *an_bytes_part(const an_str *s, int64_t start, int64_t last) { return an_bytes_slice(s, start, an_after(last)); }
+
+static bool an_bytes_start(const an_str *s, const an_str *part) { return part->len <= s->len && !memcmp(s->data, part->data, (size_t)part->len); }
+
+static an_maybe_int an_bytes_index(const an_str *s, const an_str *part, int64_t from) {
+  int64_t last = s->len - part->len;
+  if (from < 0) from = from < -s->len ? 0 : from + s->len;
+  if (!part->len) return (an_maybe_int){from <= s->len, from <= s->len ? from : 0};
+  while (from <= last) {
+    const char *at = memchr(s->data + from, part->data[0], (size_t)(last - from + 1));
+    if (!at) break;
+    if (!memcmp(at, part->data, (size_t)part->len)) return (an_maybe_int){true, at - s->data};
+    from = at - s->data + 1;
+  }
+  return (an_maybe_int){0};
+}
+
+static an_str *an_bytes_hex(const an_str *s) {
+  static const char hex[] = "0123456789abcdef";
+  if (s->len > AN_BYTES_MOST / 2) an_stop(0, "These bytes are too long");
+  an_str *t = an_new_text(s->len * 2);
+  for (int64_t i = 0; i < s->len; i++) t->data[2 * i] = hex[(unsigned char)s->data[i] >> 4], t->data[2 * i + 1] = hex[s->data[i] & 15];
+  return t;
+}
+
 // Gives the text, or fails.
 static an_str *an_decoded(an_buf *b, bool ok, const char *problem, int line) {
   if (ok && an_is_text(b->data ? b->data : "", b->len)) return an_buf_text(b);

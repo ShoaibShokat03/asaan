@@ -139,4 +139,4 @@ Error: `text` is not a type
 There is no type for "anything". `json` can only stand as the result of an [`api`](api.md#free-json). For JSON that you do not know, see
 [`json.read`](json.md#json-that-you-do-not-know-jsonread).
 
-Other types have their own page: a moment such as a date is [`time`](time.md), and raw data such as a picture is [`bytes`](files.md#files-that-are-not-text).
+Other types have their own page: a moment such as a date is [`time`](time.md), and raw data such as a picture is [`bytes`](bytes.md).

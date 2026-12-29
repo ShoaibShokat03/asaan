@@ -1,0 +1,2 @@
+// expect: Position -1 with the 2 bytes of this number is not in these bytes
+print(Bytes(4).readInt16(-1))

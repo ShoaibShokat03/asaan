@@ -1,0 +1,2 @@
+// expect: These bytes are not a number for float32
+print(Bytes([0, 0, 192, 127]).readFloat32(0))

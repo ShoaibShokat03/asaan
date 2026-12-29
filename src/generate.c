@@ -677,6 +677,10 @@ static const char *use_place(Place *p) {
   if (p->n->kind == N_NAME) return var_name(p->n->var);
   if (p->n->kind == N_FIELD) return field_place(p->v.c, p->n->a->type->class, p->n->name);
   const char *list = use_place(p->base);
+  if (p->n->a->type->kind == TY_BYTES) {
+    EMIT("an_own_bytes(&%s);\nan_check_byte(%s, %s, %d);\n", list, list, p->v.c, place_of(p->n->loc.pos));
+    return text_format("((unsigned char *)%s->data)[%s]", list, p->v.c);
+  }
   EMIT("an_own_list(&%s);\nan_check_position(%s, %s, %d);\n", list, list, p->v.c, place_of(p->n->loc.pos));
   return text_format("((%s *)%s->data)[%s]", c_type(p->n->a->type->item), list, p->v.c);
 }
@@ -714,6 +718,7 @@ static void set(Node *n) {
     return;
   }
   const char *place = use_place(p);
+  if (target->kind == N_INDEX && target->a->type->kind == TY_BYTES) c = text_format("(unsigned char)an_byte(%s, %d)", c, place_of(target->loc.pos));
   if (is_counted(t)) {
     const char *old = new_name();
     EMIT("%s %s = %s;\n%s = %s;\n", c_type(t), old, place, place, c);
@@ -778,6 +783,10 @@ static Value read_index(Node *n, bool loose) {
   Value from = simple ? look(n->a) : value(n->a);
   if (n->a->type->kind == TY_MAP) return map_get(from, n->a->type, n->b, n->type);
   Value i = value(n->b);
+  if (n->a->type->kind == TY_BYTES) {
+    EMIT("an_check_byte(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
+    return read_part(text_format("((unsigned char *)%s->data)[%s]", from.c, i.c), n->type, from, n->a->type, true, loose);
+  }
   EMIT("an_check_position(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
   return read_part(text_format("((%s *)%s->data)[%s]", c_type(n->type), from.c, i.c), n->type, from, n->a->type, true, loose);
 }
@@ -1684,7 +1693,9 @@ static Value call_library(Node *n) {
   LibInput *inputs = library_inputs(f, &count);
   Type *self_type = n->a ? n->a->type : NULL, *item = self_type ? self_type->item : NULL, *keys_type = self_type;
   Place *place = f->flags & L_CHANGES ? find_place(n->a) : NULL;
-  Value self = n->a && !place ? value(n->a) : (Value){"", PLAIN}, keys = {self.c, PLAIN};
+  bool simple = self_type && self_type->kind == TY_BYTES; // then nothing can change the bytes before they are read
+  for (int i = 0; i < n->arg_count; i++) simple = simple && is_simple(n->args[i].value);
+  Value self = n->a && !place ? simple ? look(n->a) : value(n->a) : (Value){"", PLAIN}, keys = {self.c, PLAIN};
   Value *values = mem(sizeof *values * (size_t)(count + 1));
   Node **nodes = mem(sizeof *nodes * (size_t)(count + 1));
   for (int i = 0; i < n->arg_count; i++) {
@@ -1921,10 +1932,10 @@ static void for_each(Node *n) {
     loop = outer;
     return;
   }
-  if (t->kind == TY_LIST) {
+  if (t->kind == TY_LIST || t->kind == TY_BYTES) {
     Var *item = n->var2 ? n->var2 : n->var;
     EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n", id, id, v.c, id);
-    EMIT("%s %s = ((%s *)%s->data)[i%d];\n", c_type(item->type), var_name(item), c_type(t->item), v.c, id), debug_name(item);
+    EMIT("%s %s = ((%s *)%s->data)[i%d];\n", c_type(item->type), var_name(item), t->kind == TY_BYTES ? "unsigned char" : c_type(t->item), v.c, id), debug_name(item);
     if (n->var2) EMIT("int64_t %s = i%d;\n", var_name(n->var), id), debug_name(n->var);
   } else {
     EMIT("for (int64_t i%d = 0; i%d < %s->used; i%d++) {\nif (!%s->hashes[i%d]) continue;\n", id, id, v.c, id, v.c, id);

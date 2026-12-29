@@ -1,0 +1,2 @@
+// expect: Bytes cannot have a size below 0
+print(Bytes(-1).length)

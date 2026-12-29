@@ -1,0 +1,3 @@
+// expect: Position 2 with the 2 bytes of this number is not in these bytes
+var data = Bytes(3)
+data.setUint16(2, 1)
