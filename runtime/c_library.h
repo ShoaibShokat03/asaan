@@ -3,7 +3,6 @@
 #ifndef AN_C_LIBRARY_H
 #define AN_C_LIBRARY_H
 #include "values.h"
-#include <float.h>
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #ifdef _WIN32
@@ -259,7 +258,7 @@ static void an_c_put_list(void *to, int64_t room, const an_list *list, int kind,
 #undef AN_C_PUT
     case 9: for (int64_t i = 0; i < list->len; i++) {
       double x = ((const double *)list->data)[i];
-      if (x < -FLT_MAX || x > FLT_MAX) an_c_stop(line, "A value of `%s` is too big for the C function `%s`", input, function);
+      if (x < -__FLT_MAX__ || x > __FLT_MAX__) an_c_stop(line, "A value of `%s` is too big for the C function `%s`", input, function);
       ((float *)to)[i] = (float)x;
     } break;
     case 10: if (list->len) memcpy(to, list->data, (size_t)list->len * sizeof(double));
@@ -290,7 +289,7 @@ static an_list *an_c_list(const an_type *type, const void *from, int64_t count, 
   }
   for (int64_t i = 0; kind == 8 && i < count; i++) fits &= to[i] >= 0;
   if (!fits) an_c_stop(line, "A number from the C function `%s` is too big for an int%s", function, "");
-  for (int64_t i = 0; kind > 8 && i < count; i++) fits &= floats[i] >= -DBL_MAX && floats[i] <= DBL_MAX;
+  for (int64_t i = 0; kind > 8 && i < count; i++) fits &= floats[i] >= -__DBL_MAX__ && floats[i] <= __DBL_MAX__;
   if (!fits) an_c_stop(line, "The C function `%s` gave something that is not a number%s", function, "");
   return list;
 }

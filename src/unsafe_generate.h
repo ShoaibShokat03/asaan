@@ -41,7 +41,7 @@ static void c_library_names(Buf *b) {
 static void c_check(const CShape *s, const char *v, const char *by) {
   CType t = s->kind;
   if (c_kinds[t].least) EMIT("if (%s < %s%s) an_c_range(line, \"%s\", \"%s\", %s);\n", v, c_kinds[t].least, t == C_UINT64 ? "" : text_format(" || %s > %s", v, c_kinds[t].most), s->name, c_kinds[t].range, by);
-  if (t == C_FLOAT32) EMIT("if (%s < -FLT_MAX || %s > FLT_MAX) an_c_stop(line, \"The value of `%%s` is too big for the C function `%%s`\", \"%s\", %s);\n", v, v, s->name, by);
+  if (t == C_FLOAT32) EMIT("if (%s < -__FLT_MAX__ || %s > __FLT_MAX__) an_c_stop(line, \"The value of `%%s` is too big for the C function `%%s`\", \"%s\", %s);\n", v, v, s->name, by);
 }
 
 // How many texts of C are in it. They live until the call is done.
@@ -98,7 +98,7 @@ static const char *c_from(const CShape *s, const char *v, const char *room, cons
       break;
     }
     case C_STRUCT: EMIT("an_head *%s = new_cs%d(&%s, line, %s);\n", name, c_class_of(s)->id, v, by); break;
-    case C_FLOAT32: case C_FLOAT64: EMIT("double %s = %s;\nif (!(%s >= -DBL_MAX && %s <= DBL_MAX)) an_c_stop(line, \"The C function `%%s` gave something that is not a number%%s\", %s, \"\");\n", name, v, name, name, by); break;
+    case C_FLOAT32: case C_FLOAT64: EMIT("double %s = %s;\nif (!(%s >= -__DBL_MAX__ && %s <= __DBL_MAX__)) an_c_stop(line, \"The C function `%%s` gave something that is not a number%%s\", %s, \"\");\n", name, v, name, name, by); break;
     case C_UINT64: EMIT("if (%s > INT64_MAX) an_c_stop(line, \"The number from the C function `%%s` is too big for an int%%s\", %s, \"\");\nint64_t %s = (int64_t)%s;\n", v, by, name, v); break;
     case C_BOOL: EMIT("bool %s = %s;\n", name, v); break;
     default: EMIT("int64_t %s = %s;\n", name, v);

@@ -28,6 +28,10 @@ $probe = "$root\build\probe.c"
 $code = @()
 # db.h includes the three database drivers itself.
 foreach ($h in 'runtime', 'library', 'json', 'task', 'http', 'db', 'values', 'std', 'library_std', 'web', 'auth', 'login', 'client', 'keyboard', 'args', 'cache', 'email', 'image', 'pdf') { if (Test-Path "$root\runtime\$h.h") { $code += "#include `"../runtime/$h.h`"" } }
+# And every header of Windows and C that some part of the runtime names, also in the parts that are not in the list above.
+$named = Get-ChildItem "$root\runtime" -Recurse -Filter *.h | Select-String '^\s*#\s*include\s*<([\w./]+)>' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
+$code = @('#define SECURITY_WIN32') + $code # security.h asks for it
+foreach ($h in $named) { $code += "#if __has_include(<$h>)", "#include <$h>", '#endif' }
 $code += 'int main(void) { return 0; }'
 [IO.File]::WriteAllLines($probe, $code)
 $link = @(); if (Test-Path "$root\runtime\http.h") { $link += '-lws2_32' }

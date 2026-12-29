@@ -3,19 +3,20 @@
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
-const windows = process.platform === 'win32', compiler = process.argv[2] ?? (windows ? 'build\\asaan.exe' : 'build/asaan')
+import path from 'node:path'
+const windows = process.platform === 'win32', compiler = path.resolve(process.argv[2] ?? (windows ? 'build\\asaan.exe' : 'build/asaan'))
 const folder = process.cwd() + '/build/pause-test', port = 21000 + Math.floor(Math.random() * 8000), site = `http://localhost:${port}`, file = folder + '/pause.an'
 let bad = 0, count = 0
 const check = (name, ok, more) => { count++; if (!ok) { bad++; console.log(`FAIL pause: ${name}`, more ?? '') } }
 const wait = ms => new Promise(r => setTimeout(r, ms))
-const run = (...args) => { const r = spawnSync(compiler, args, { encoding: 'utf8' }); return { code: r.status, text: (r.stdout + r.stderr).replaceAll('\r', '') } }
+const run = (...args) => { const r = spawnSync(compiler, args, { encoding: 'utf8', cwd: folder }); return { code: r.status, text: (r.stdout + r.stderr).replaceAll('\r', '') } }
 fs.rmSync(folder, { recursive: true, force: true }); fs.mkdirSync(folder + '/public', { recursive: true })
 fs.copyFileSync('tests/features/pause.an', file)
 fs.writeFileSync(folder + '/public/logo.txt', 'logo'); fs.writeFileSync(folder + '/public/old.html', '<p>old page')
 const program = folder + (windows ? '/site.exe' : '/site'), made = run('build', file, '-o', program)
 if (made.code) { console.log('FAIL pause: build', made.text); process.exit(1) }
-const visit = (path, headers = {}, method = 'GET') => new Promise(done => {
-  const r = http.request(site + path, { agent: false, method, headers }, a => { let text = ''; a.setEncoding('utf8'); a.on('data', x => text += x); a.on('end', () => done({ status: a.statusCode, text, headers: a.headers })) })
+const visit = (where, headers = {}, method = 'GET') => new Promise(done => {
+  const r = http.request(site + where, { agent: false, method, headers }, a => { let text = ''; a.setEncoding('utf8'); a.on('data', x => text += x); a.on('end', () => done({ status: a.statusCode, text, headers: a.headers })) })
   r.on('error', e => done({ status: 0, text: '' + e, headers: {} })); r.setTimeout(15000, () => r.destroy(new Error('too slow'))); r.end()
 })
 

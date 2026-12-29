@@ -5,7 +5,7 @@
 #define AN_DB_PAGE_H
 #include <errno.h>
 #ifdef _WIN32
-#include <shellapi.h>
+__declspec(dllimport) HINSTANCE WINAPI ShellExecuteA(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT); // shellapi.h is not in the small gcc of the setup
 #else
 #include <sys/select.h>
 typedef int SOCKET;
