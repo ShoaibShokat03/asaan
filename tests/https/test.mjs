@@ -1,6 +1,6 @@
 // Visits a real website with HTTPS and HTTP/2. Started by run.ps1.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, copyFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, copyFileSync, utimesSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
@@ -243,10 +243,10 @@ await part("new files", async () => {
     const print = () => new Promise((r, no) => { const s = tls.connect({ port, ca, servername: "localhost" }, () => { r(s.getPeerCertificate().fingerprint256); s.destroy(); }); s.on("error", no); });
     const first = await print();
     await get("/", { agent });
-    copyFileSync(`${folder}/next.pem`, `${folder}/live.pem`); // only one of the two
+    copyFileSync(`${folder}/next.pem`, `${folder}/live.pem`); utimesSync(`${folder}/live.pem`, new Date(), new Date()); // only one of the two
     for (let i = 0; i < 50 && !p.text.includes("old one stays"); i++) await sleep(100);
     check("half of it is not used", (await print()) === first && p.text.includes("old one stays"), p.text);
-    copyFileSync(`${folder}/next.key`, `${folder}/live.key`);
+    copyFileSync(`${folder}/next.key`, `${folder}/live.key`); utimesSync(`${folder}/live.key`, new Date(), new Date());
     for (let i = 0; i < 50 && (await print()) === first; i++) await sleep(100);
     check("new", (await print()) !== first);
     check("open connections go on", (await get("/", { agent })).status === 200);
