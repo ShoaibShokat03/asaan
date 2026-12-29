@@ -149,6 +149,7 @@ static bool has_space(int a, int b) {
   char last = source.text[end_of(a) - 1], next = source.text[tokens[b].loc.pos];
   if (apart && ((last == '?' && (next == '?' || next == '.')) || (last == '.' && next == '.') || (last == '!' && next == '=') || (last == '-' && next == '-'))) return true; // together they mean something else
   if (apart && p != T_RANGE && c != T_RANGE && ((last == '.' && next >= '0' && next <= '9') || (p == T_INT && next == '.'))) return true; // 2. 5 is not 2.5
+  if (c == T_STRING && p == T_NAME && !apart) return false; // sql"..." stays together, and so does yield"a"
   if (roles[a] == CHOICE || roles[b] == CHOICE) return true;
   if (p == T_ADD_ONE || p == T_SUB_ONE) return c == '{' || (ends_value(a - 1) && c != ')' && c != ',' && c != ';');
   if (c == T_ADD_ONE || c == T_SUB_ONE) return !ends_value(a) && p != '(' && p != '[';
