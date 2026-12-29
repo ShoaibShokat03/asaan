@@ -133,7 +133,7 @@ static Type *real_class(Type *t) {
 // The type with the real types in the place of each T.
 static Type *swap_type(Type *t) {
   Type *made = NULL;
-  if (!has_param(t)) return t;
+  if (!has_param(t)) return t; // also [uint16]
   Type **inputs = mem(sizeof *inputs * (size_t)(t->input_count + 1));
   for (int i = 0; i < t->input_count; i++) inputs[i] = swap_type(t->inputs[i]);
   switch (t->kind) {

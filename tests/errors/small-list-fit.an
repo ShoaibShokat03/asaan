@@ -1,0 +1,5 @@
+// expect: Error: 300 does not fit in this `[uint8]`. Its numbers go from 0 to 255
+fn main() {
+  let n = 300
+  let a: [uint8] = [1, n]
+}

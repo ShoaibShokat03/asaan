@@ -38,7 +38,7 @@ static Type *find_or_add(Type want) {
   unsigned slot = (unsigned)((h * 0x9E3779B97F4A7C15u) >> 40) % TABLE_SIZE;
   for (struct Slot *s = table[slot]; s; s = s->next) {
     Type *t = s->type;
-    if (t->kind != want.kind || t->choices || t->item != want.item || t->key != want.key || t->result != want.result || t->fails != want.fails || t->is_async != want.is_async || t->input_count != want.input_count) continue;
+    if (t->kind != want.kind || t->choices || t->item != want.item || t->key != want.key || t->result != want.result || t->fails != want.fails || t->is_async != want.is_async || t->small != want.small || t->input_count != want.input_count) continue;
     bool same = true;
     for (int k = 0; same && k < want.input_count; k++) same = t->inputs[k] == want.inputs[k];
     if (same) return t;
@@ -47,6 +47,11 @@ static Type *find_or_add(Type want) {
 }
 
 Type *list_of(Type *item) { return find_or_add((Type){.kind = TY_LIST, .name = text_format("[%s]", item->name), .item = item}); }
+
+// [uint16]: `kind` is a CType
+Type *small_list(int kind, const char *name) {
+  return find_or_add((Type){.kind = TY_LIST, .name = text_format("[%s]", name), .item = kind == C_FLOAT32 ? &type_float : &type_int, .small = kind});
+}
 
 Type *map_of(Type *key, Type *item) {
   return find_or_add((Type){.kind = TY_MAP, .name = text_format("{%s: %s}", key->name, item->name), .key = key, .item = item});
@@ -125,7 +130,7 @@ static bool same_shape(const Type *from, const Type *to) {
   switch (to->kind) {
     case TY_CLASS: return is_same_class(from->class, to->class);
     // Safe, because lists and maps act like separate copies.
-    case TY_LIST: return same_shape(from->item, to->item);
+    case TY_LIST: return from->small == to->small && same_shape(from->item, to->item);
     case TY_MAP: return from->key == to->key && same_shape(from->item, to->item);
     case TY_FN:
       if (from->input_count != to->input_count || (from->fails && !to->fails) || (from->is_async && !to->is_async) || !same_shape(from->result, to->result)) return false;

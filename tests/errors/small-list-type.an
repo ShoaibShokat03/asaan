@@ -1,0 +1,6 @@
+// expect: Error: This must be `[int]`, but it is `[uint8]`
+fn sum(all: [int]): int { return all.length }
+fn main() {
+  let a: [uint8] = [1, 2]
+  print(sum(a))
+}

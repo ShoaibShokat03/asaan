@@ -12,7 +12,7 @@ static void parallel_functions(void) {
     EMIT("\nstatic void parallel%d(an_head *how, const void *item, void *result) {\n(void)item, (void)result;\n", i);
     if (how->result->kind != TY_NOTHING) EMIT("*(%s *)result = ", c_type(how->result));
     EMIT("(%s((an_fn *)how)->code)(how", function_cast(how));
-    if (how->input_count) EMIT(", *(%s const *)item", c_type(how->inputs[0]));
+    if (how->input_count) EMIT(", *(%s const *)item", parallel_calls[i].items && parallel_calls[i].items->small ? item_type(parallel_calls[i].items) : c_type(how->inputs[0]));
     EMIT(");\n}\n");
   }
   EMIT("static const an_parallel_fn parallel_fns[] = {");

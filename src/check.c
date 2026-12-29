@@ -144,6 +144,7 @@ static Type any_many = {.kind = TY_CLASS, .name = "(...)", .class = &any_many_cl
 // "a `string`" or "an `int`", for messages.
 static const char *a_type(const Type *t) { return text_format("%s `%s`", strchr("aeioAEIO", t->name[0]) ? "an" : "a", t->name); }
 
+static bool is_other_size(const Type *a, const Type *b);
 static bool is_number(const Type *t) { return t->kind == TY_INT || t->kind == TY_FLOAT || t->kind == TY_DECIMAL; }
 
 // The type without `?`.
@@ -591,6 +592,7 @@ static void require(Node *n, Type *want) {
   else if (simple->kind == TY_BOOL && is->kind == TY_STRING) help = text_format("Compare it, like: %s != \"\"", source_of(n));
   else if (simple->kind == TY_BOOL && is_number(is)) help = text_format("Compare it, like: %s != 0", source_of(n));
   else if (simple->kind == TY_SET && is->kind == TY_LIST && is->item == simple->item) help = text_format("Make a set of it: Set(%s)", source_of(n));
+  else if (is_other_size(is, simple)) help = text_format("Make a new list of it: [...%s]", source_of(n));
   else if (simple->kind == TY_LIST && is->kind == TY_SET && is->item == simple->item) help = text_format("Make a list of it: %s.toList()", source_of(n));
   else if (simple->kind == TY_BOOL && (is->kind == TY_LIST || is->kind == TY_MAP || is->kind == TY_SET)) help = text_format("Compare its length, like: %s.length > 0", source_of(n));
   else if (simple->kind == TY_BOOL && is->kind == TY_OPTIONAL) help = text_format("To see if there is a value, write: %s != null. To use another value, write: %s ?? ...", source_of(n), source_of(n));
@@ -1321,9 +1323,12 @@ static void check_spreads(Node *n, Type *want) {
 }
 
 // When the type of the whole list or map is known.
+// [...numbers] also makes a [uint16] of an [int], and back
+static bool is_other_size(const Type *a, const Type *b) { return a->kind == TY_LIST && b->kind == TY_LIST && a->item == b->item && a->small != b->small; }
+
 static void require_spreads(Node *n, Type *type) {
   for (int i = 0; i < n->item_count; i++)
-    if (n->items[i]->kind == N_SPREAD && n->items[i]->a && !has_error(n->items[i]->type)) require(n->items[i]->a, type);
+    if (n->items[i]->kind == N_SPREAD && n->items[i]->a && !has_error(n->items[i]->type) && !is_other_size(n->items[i]->a->type, type)) require(n->items[i]->a, type);
 }
 
 // Checks the items of a list, or every second item of a map, and gives their type.
@@ -1385,8 +1390,9 @@ static Type *check_list(Node *n, Type *want) {
   else item = check_items(n->items, n->item_count, 1, 0, item);
   if (item->kind == TY_NULL) error_at(n->loc, "Write the type, like: let names: [string?] = [null]", "This list does not say what it holds");
   if (item->kind == TY_NULL || item->kind == TY_ERROR) return &type_error;
-  require_spreads(n, list_of(item));
-  return list_of(item);
+  Type *type = want && want->kind == TY_LIST && want->small ? want : list_of(item);
+  require_spreads(n, type);
+  return type;
 }
 
 static Type *check_map(Node *n, Type *want) {
@@ -2274,7 +2280,7 @@ static bool is_simple_value(const Type *t) { return t->kind == TY_STRING || t->k
 // Values are sent to the database apart from the command, so they can never act as SQL.
 // That only works outside quotes and comments.
 static bool is_sql_value(Type *t);
-static bool is_sql_list(const Type *t) { return t->kind == TY_LIST && t->item->kind != TY_OPTIONAL && is_sql_value(t->item); }
+static bool is_sql_list(const Type *t) { return t->kind == TY_LIST && !t->small && t->item->kind != TY_OPTIONAL && is_sql_value(t->item); }
 
 static void check_sql(Node *n) {
   char in = 0; // inside ' " or `, or - for a line comment, * for a block comment
@@ -2884,7 +2890,8 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
     return &type_error;
   }
   if (f->flags & L_CHANGES) require_change(n->a);
-  LibTypes types = {.t = self ? self->item : NULL, .k = self ? self->key : NULL};
+  LibTypes types = {.t = self ? self->item : NULL, .k = self ? self->key : NULL, .list = self && self->small ? self : NULL};
+  if (types.list && f->result && *f->result == '{') return error_at(n->loc, text_format("Make a normal list first: let all: [%s] = [...%s]", self->item->name, source_of(n->a)), "`%s` does not work with a `%s`", n->name, self->name), &type_error;
   for (int k = 0; k < count; k++)
     if (!strcmp(inputs[k].type, "N") && !types.n) types.n = check_numbers(given, inputs, count, want);
   if (types.n && has_error(types.n)) return &type_error;
@@ -2903,7 +2910,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
       if (has_error(types.u)) return &type_error;
     } else if (!types.t && strchr(inputs[k].type, 'T')) {
       Type *t = check_needed(value, NULL);
-      if (t->kind == TY_LIST) types.t = t->item;
+      if (t->kind == TY_LIST) types.t = t->item, types.list = t->small ? t : NULL;
       else if (t->kind == TY_OPTIONAL) may_be_null(value);
       else if (!has_error(t)) error_at(value->loc, text_format("Use it like: %s", library_usage(f)), "This must be a list, but it is `%s`", t->name);
       if (!types.t) return &type_error;

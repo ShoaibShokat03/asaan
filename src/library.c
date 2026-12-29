@@ -340,7 +340,9 @@ static Type *read_type(const char **p, const LibTypes *types) {
   Type *t = NULL;
   if (**p == '[') {
     ++*p;
+    bool same = **p == 'T' && types->list;
     t = list_of(read_type(p, types));
+    if (same) t = types->list; // it can be a [uint16]
     ++*p; // ]
   } else if (**p == '{') {
     ++*p;

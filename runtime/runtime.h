@@ -611,6 +611,7 @@ struct an_type {
   bool maybe; // can be null. Counted values use NULL. Others are {bool has; value v;}
   bool loops; // a value of this type can lead back to itself
   bool is_set; // an AN_MAP where every value is true
+  char small; // the numbers of a [uint16] or [float32]: which size, see an_small
   bool is_union; // int | string: an AN_ENUM where each choice is a type and holds one value of it
   int id;     // of a class
   size_t size;
@@ -1222,6 +1223,60 @@ static bool an_is_null(const an_type *t, const void *place) {
   return t->kind >= AN_TEXT ? !*(void *const *)place : t->maybe && !*(const bool *)place;
 }
 
+// ---------- Lists of small numbers, such as [uint16] ----------
+
+static const an_type an_small[] = { // by the number of the size, see CType in asaan.h
+  [1] = {.name = "int8", .kind = AN_INT, .small = 1, .size = 1}, [2] = {.name = "int16", .kind = AN_INT, .small = 2, .size = 2}, [3] = {.name = "int32", .kind = AN_INT, .small = 3, .size = 4},
+  [5] = {.name = "uint8", .kind = AN_INT, .small = 5, .size = 1}, [6] = {.name = "uint16", .kind = AN_INT, .small = 6, .size = 2}, [7] = {.name = "uint32", .kind = AN_INT, .small = 7, .size = 4},
+  [9] = {.name = "float32", .kind = AN_FLOAT, .small = 9, .size = 4},
+};
+typedef union { int64_t i; double f; } an_wide_number;
+
+// The number in its usual size. Any other value stays where it is.
+static inline const void *an_wide(const an_type *t, const void *place, an_wide_number *to) {
+  switch (t->small) {
+    case 1: to->i = *(const int8_t *)place; break;
+    case 2: to->i = *(const int16_t *)place; break;
+    case 3: to->i = *(const int32_t *)place; break;
+    case 5: to->i = *(const uint8_t *)place; break;
+    case 6: to->i = *(const uint16_t *)place; break;
+    case 7: to->i = *(const uint32_t *)place; break;
+    case 9: to->f = *(const float *)place; break;
+    default: return place;
+  }
+  return to;
+}
+
+// False when it does not fit.
+static bool an_narrow(const an_type *t, const an_wide_number *from, void *place) {
+  switch (t->small) {
+    case 1: *(int8_t *)place = (int8_t)from->i; return *(int8_t *)place == from->i;
+    case 2: *(int16_t *)place = (int16_t)from->i; return *(int16_t *)place == from->i;
+    case 3: *(int32_t *)place = (int32_t)from->i; return *(int32_t *)place == from->i;
+    case 5: *(uint8_t *)place = (uint8_t)from->i; return *(uint8_t *)place == from->i;
+    case 6: *(uint16_t *)place = (uint16_t)from->i; return *(uint16_t *)place == from->i;
+    case 7: *(uint32_t *)place = (uint32_t)from->i; return *(uint32_t *)place == from->i;
+    default: *(float *)place = (float)from->f; return __builtin_isfinite(*(float *)place);
+  }
+}
+
+static _Noreturn __attribute__((cold, noinline)) void an_no_fit(int64_t n, const char *list, const char *range, int line) {
+  char b[160];
+  snprintf(b, sizeof b, "%lld does not fit in this `%s`. Its numbers go %s", (long long)n, list, range);
+  an_stop(line, b);
+}
+
+static inline int64_t an_fit(int64_t n, int64_t least, int64_t most, const char *list, const char *range, int line) {
+  if (__builtin_expect(n < least || n > most, 0)) an_no_fit(n, list, range, line);
+  return n;
+}
+
+static inline float an_fit_float(double x, int line) {
+  float small = (float)x;
+  if (__builtin_expect(!__builtin_isfinite(small), 0)) an_stop(line, "This number is too big for a `[float32]`");
+  return small;
+}
+
 // Where the value itself is, for a value that may be null.
 static const void *an_inside(const an_type *t, const void *place) {
   if (!t->maybe || t->kind >= AN_TEXT) return place;
@@ -1231,6 +1286,8 @@ static const void *an_inside(const an_type *t, const void *place) {
 
 static void an_put_value(an_buf *b, const an_type *t, const void *place) {
   an_str *text = NULL;
+  an_wide_number wide;
+  place = an_wide(t, place, &wide);
   if (an_is_null(t, place)) {
     an_put_c(b, "null");
     return;
@@ -1325,6 +1382,9 @@ static bool an_same_parts(an_head *a, an_head *b) {
 }
 
 static bool an_equal(const an_type *t, const void *a, const void *b) {
+  an_wide_number wide_a, wide_b;
+  a = an_wide(t, a, &wide_a);
+  b = an_wide(t, b, &wide_b);
   bool no_a = an_is_null(t, a), no_b = an_is_null(t, b);
   if (no_a || no_b) return no_a && no_b;
   a = an_inside(t, a);
@@ -1429,6 +1489,26 @@ static inline void an_list_add(an_list **place, const void *item) {
   an_list *l = *place;
   if (__builtin_expect(l->head.count == 1 && l->len < l->cap && l->head.type->item->size == 8, 1)) memcpy(l->data + (size_t)l->len++ * 8, item, 8);
   else an_list_add_slow(place, item);
+}
+
+// `size` is known when the program is compiled, so this is as fast.
+static inline void an_list_add_small(an_list **place, const void *item, size_t size) {
+  an_list *l = *place;
+  if (__builtin_expect(l->head.count == 1 && l->len < l->cap, 1)) memcpy(l->data + (size_t)l->len++ * size, item, size);
+  else an_list_add_slow(place, item);
+}
+
+// Adds the numbers of a list whose numbers have another size.
+static __attribute__((unused)) void an_add_sizes(an_list **place, const an_list *from, const char *list, const char *range, int line) {
+  const an_type *t = from->head.type->item, *to = (*place)->head.type->item;
+  for (int64_t i = 0; i < from->len; i++) {
+    an_wide_number wide, small;
+    const an_wide_number *n = an_wide(t, from->data + (size_t)i * t->size, &wide);
+    if (!to->small) an_list_add_slow(place, n);
+    else if (an_narrow(to, n, &small)) an_list_add_slow(place, &small);
+    else if (to->kind == AN_FLOAT) an_stop(line, "This number is too big for a `[float32]`");
+    else an_no_fit(n->i, list, range, line);
+  }
 }
 
 static void an_list_remove(an_list **place, int64_t i, int line) {

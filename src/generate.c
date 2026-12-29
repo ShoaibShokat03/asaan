@@ -100,6 +100,22 @@ static const char *c_type(const Type *t) {
 // Is it kept as an an_str?
 static bool is_text(const Type *t) { return plain(t)->kind == TY_STRING || plain(t)->kind == TY_HTML || plain(t)->kind == TY_BYTES; }
 
+static const struct { const char *c, *least, *most, *range; } c_kinds[] = {
+  [C_NONE] = {"void", 0, 0, 0},
+  [C_INT8] = {"int8_t", "-128", "127", "from -128 to 127"},
+  [C_INT16] = {"int16_t", "-32768", "32767", "from -32768 to 32767"},
+  [C_INT32] = {"int32_t", "INT32_MIN", "INT32_MAX", "from -2147483648 to 2147483647"},
+  [C_INT64] = {"int64_t", 0, 0, 0},
+  [C_UINT8] = {"uint8_t", "0", "255", "from 0 to 255"},
+  [C_UINT16] = {"uint16_t", "0", "65535", "from 0 to 65535"},
+  [C_UINT32] = {"uint32_t", "0", "UINT32_MAX", "from 0 to 4294967295"},
+  [C_UINT64] = {"uint64_t", "0", "INT64_MAX", "0 or more"},
+  [C_FLOAT32] = {"float", 0, 0, 0}, [C_FLOAT64] = {"double", 0, 0, 0}, [C_BOOL] = {"bool", 0, 0, 0},
+  [C_STRING] = {"const char *", 0, 0, 0}, [C_TEXT16] = {"const uint16_t *", 0, 0, 0}, [C_BYTES] = {"const void *", 0, 0, 0},
+  [C_HANDLE] = {"void *", 0, 0, 0}, [C_STRUCT] = {0, 0, 0, 0}, [C_CALL] = {"void *", 0, 0, 0},
+};
+
+static const char *item_type(const Type *list);
 static const char *new_name(void) { return text_format("t%d", next_id++); }
 #include "generate_each.h"
 
@@ -686,7 +702,7 @@ static const char *use_place(Place *p) {
   }
   EMIT("an_own_list(&%s);\n", list);
   if (!is_sure(p->n->a, p->n->b)) EMIT("an_check_position(%s, %s, %d);\n", list, p->v.c, place_of(p->n->loc.pos));
-  return text_format("((%s *)%s->data)[%s]", c_type(p->n->a->type->item), list, p->v.c);
+  return text_format("((%s *)%s->data)[%s]", item_type(p->n->a->type), list, p->v.c);
 }
 
 static void end_place(Place *p) {
@@ -699,6 +715,21 @@ static void end_place(Place *p) {
 }
 
 static const char *key_of(const char *c, const Type *t) { return text_format("(an_key){.%s = %s}", t->kind == TY_STRING ? "s" : t->kind == TY_ENUM ? "h" : "i", c); }
+
+// How the items stand in the memory of a list
+static const char *item_type(const Type *list) { return list->small ? c_kinds[list->small].c : c_type(list->item); }
+
+// A number that goes into a [uint16] must fit there.
+static const char *to_size(const Type *list, const char *c, int pos) {
+  if (!list->small) return c;
+  if (list->small == C_FLOAT32) return text_format("an_fit_float(%s, %d)", c, place_of(pos));
+  return text_format("(%s)an_fit(%s, %s, %s, \"%s\", \"%s\", %d)", c_kinds[list->small].c, c, c_kinds[list->small].least, c_kinds[list->small].most, list->name, c_kinds[list->small].range, place_of(pos));
+}
+
+static void add_item(const char *place, const Type *list, const char *c, int pos) {
+  if (list->small) EMIT("an_list_add_small(&%s, (%s[]){%s}, sizeof(%s));\n", place, item_type(list), to_size(list, c, pos), item_type(list));
+  else EMIT("an_list_add(&%s, (%s[]){%s});\n", place, c_type(list->item), c);
+}
 
 static void set(Node *n) {
   Node *target = n->b;
@@ -723,6 +754,7 @@ static void set(Node *n) {
   }
   const char *place = use_place(p);
   if (target->kind == N_INDEX && target->a->type->kind == TY_BYTES) c = text_format("(unsigned char)an_byte(%s, %d)", c, place_of(target->loc.pos));
+  if (target->kind == N_INDEX) c = to_size(target->a->type, c, target->loc.pos);
   if (is_counted(t)) {
     const char *old = new_name();
     EMIT("%s %s = %s;\n%s = %s;\n", c_type(t), old, place, place, c);
@@ -792,7 +824,7 @@ static Value read_index(Node *n, bool loose) {
     return read_part(text_format("((unsigned char *)%s->data)[%s]", from.c, i.c), n->type, from, n->a->type, true, loose);
   }
   if (!known) EMIT("an_check_position(%s, %s, %d);\n", from.c, i.c, place_of(n->loc.pos));
-  return read_part(text_format("((%s *)%s->data)[%s]", c_type(n->type), from.c, i.c), n->type, from, n->a->type, true, loose);
+  return read_part(text_format("((%s *)%s->data)[%s]", n->a->type->small ? item_type(n->a->type) : c_type(n->type), from.c, i.c), n->type, from, n->a->type, true, loose);
 }
 
 static void window_computed(const Var *var);
@@ -1514,11 +1546,12 @@ static Value joined_list(Node *n) {
     Node *one = n->items[i];
     if (one->kind == N_SPREAD) {
       Value v = value(one->a);
-      EMIT("an_add_all(&%s, %s);\n", name, v.c);
+      if (one->a->type->small != n->type->small) EMIT("an_add_sizes(&%s, %s, \"%s\", \"%s\", %d);\n", name, v.c, n->type->name, n->type->small ? c_kinds[n->type->small].range : "", place_of(one->loc.pos));
+      else EMIT("an_add_all(&%s, %s);\n", name, v.c);
       done_with(v, one->a->type);
     } else {
       const char *taken = take(value(one), item);
-      EMIT("an_list_add(&%s, (%s[]){%s});\n", name, c_type(item), taken);
+      add_item(name, n->type, taken, one->loc.pos);
     }
   }
   return list;
@@ -1532,8 +1565,8 @@ static Value new_list(Node *n) {
   for (int i = 0; i < n->item_count; i++) items[i] = value(n->items[i]);
   for (int i = n->item_count - 1; i >= 0; i--) taken[i] = take(items[i], item);
   if (n->item_count) {
-    EMIT("an_list *%s = an_list_of(%s, %d, (%s[]){", name, type_ref(n->type), n->item_count, c_type(item));
-    for (int i = 0; i < n->item_count; i++) EMIT("%s%s", i ? ", " : "", taken[i]);
+    EMIT("an_list *%s = an_list_of(%s, %d, (%s[]){", name, type_ref(n->type), n->item_count, item_type(n->type));
+    for (int i = 0; i < n->item_count; i++) EMIT("%s%s", i ? ", " : "", to_size(n->type, taken[i], n->items[i]->loc.pos));
     EMIT("});\n");
   } else {
     EMIT("an_list *%s = an_new_list(%s, 0);\n", name, type_ref(n->type));
@@ -1585,9 +1618,9 @@ static Value each_item(Node *n) {
   int i = next_id++;
   EMIT("an_list *%s = an_new_list(%s, %s->len);\n", name, type_ref(new_type), list.c);
   Value made = hold(name, new_type);
-  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n%s %s = ((%s *)%s->data)[i%d];\n", i, i, list.c, i, c_type(item), x, c_type(item), list.c, i);
+  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n%s %s = ((%s *)%s->data)[i%d];\n", i, i, list.c, i, c_type(item), x, item_type(list_type), list.c, i);
   EMIT("%s %s = (%s((an_fn *)%s)->code)(%s, %s);\n", c_type(f->result), y, function_cast(f), function.c, function.c, x);
-  if (n->method == M_FILTER) EMIT("if (%s) ((%s *)%s->data)[%s->len++] = %s;\n}\n", y, c_type(item), name, name, is_counted(item) ? share(x, item) : x);
+  if (n->method == M_FILTER) EMIT("if (%s) ((%s *)%s->data)[%s->len++] = %s;\n}\n", y, item_type(list_type), name, name, is_counted(item) ? share(x, item) : x);
   else EMIT("((%s *)%s->data)[%s->len++] = %s;\n}\n", c_type(f->result), name, name, y);
   done_with(function, f);
   done_with(list, list_type);
@@ -1602,7 +1635,7 @@ static Value change(Node *n) {
   Value a = value(first);
   if (n->method == M_ADD) {
     const char *item = take(a, first->type), *place = use_place(p);
-    EMIT("an_list_add(&%s, (%s[]){%s});\n", place, c_type(t->item), item);
+    add_item(place, t, item, first->loc.pos);
   } else if (n->method == M_LIST_REMOVE) {
     const char *place = use_place(p);
     EMIT("an_list_remove(&%s, %s, %d);\n", place, a.c, place_of(n->loc.pos));
@@ -1681,11 +1714,14 @@ static Value builtin_method(Node *n) {
     case M_ENDS_WITH: c = text_format("an_ends_with(%s, %s)", s, a); break;
     case M_BYTES_LENGTH: case M_LIST_LENGTH: case M_MAP_LENGTH: c = text_format("%s->len", s); break;
     case M_LIST_GET: {
-      const char *place = text_format("((%s *)%s->data)[%s]", c_type(t->item), s, a);
+      const char *place = text_format("((%s *)%s->data)[%s]", item_type(t), s, a);
       c = text_format("%s >= 0 && %s < %s->len ? %s : %s", a, a, s, is_counted(t->item) ? share(place, t->item) : convert(place, t->item, n->type), null_of(n->type));
       break;
     }
-    case M_LIST_CONTAINS: c = text_format("an_list_contains(%s, (%s[]){%s})", s, c_type(t->item), a); break;
+    case M_LIST_CONTAINS:
+      if (t->small) c = text_format("%s == (%s)%s && an_list_contains(%s, (%s[]){(%s)%s})", a, item_type(t), a, s, item_type(t), item_type(t), a);
+      else c = text_format("an_list_contains(%s, (%s[]){%s})", s, c_type(t->item), a);
+      break;
     case M_JOIN: c = text_format("an_list_join(%s, %s)", s, a); break;
     case M_HAS: c = text_format("an_find_key(%s, %s) >= 0", s, key_of(a, t->kind == TY_SET ? t->item : t->key)); break;
     default: c = text_format("an_map_keys(%s, %s)", type_ref(n->type), s); break;
@@ -1701,7 +1737,7 @@ static Value builtin_method(Node *n) {
 
 // Calls the function `f` for each item of a list. Gives a list of what it gave, or the position of the
 // first item where it gave true (or false, with L_NOT).
-static Value each_key(const LibFn *f, Value list, Type *item, Value function, const Type *type) {
+static Value each_key(const LibFn *f, Value list, const Type *list_type, Type *item, Value function, const Type *type) {
   const char *name = new_name(), *x = new_name(), *y = new_name();
   int i = next_id++;
   Type *keys = list_of(type->result);
@@ -1709,7 +1745,7 @@ static Value each_key(const LibFn *f, Value list, Type *item, Value function, co
   if (first) EMIT("int64_t %s = -1;\n", name);
   else EMIT("an_list *%s = an_new_list(%s, %s->len);\n", name, type_ref(keys), list.c);
   Value made = first ? (Value){name, PLAIN} : hold(name, keys);
-  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n%s %s = ((%s *)%s->data)[i%d];\n", i, i, list.c, i, c_type(item), x, c_type(item), list.c, i);
+  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n%s %s = ((%s *)%s->data)[i%d];\n", i, i, list.c, i, c_type(item), x, item_type(list_type), list.c, i);
   EMIT("%s %s = (%s((an_fn *)%s)->code)(%s, %s);\n", c_type(type->result), y, function_cast(type), function.c, function.c, x);
   if (first) EMIT("if (%s%s) { %s = i%d; break; }\n}\n", f->flags & L_NOT ? "!" : "", y, name, i);
   else EMIT("((%s *)%s->data)[%s->len++] = %s;\n}\n", c_type(type->result), name, name, y);
@@ -1721,6 +1757,7 @@ static Value call_library(Node *n) {
   int count, line = place_of(n->loc.pos);
   LibInput *inputs = library_inputs(f, &count);
   Type *self_type = n->a ? n->a->type : NULL, *item = self_type ? self_type->item : NULL, *keys_type = self_type;
+  const Type *place_type = self_type;
   Place *place = f->flags & L_CHANGES ? find_place(n->a) : NULL;
   bool simple = self_type && self_type->kind == TY_BYTES; // then nothing can change the bytes before they are read
   for (int i = 0; i < n->arg_count; i++) simple = simple && is_simple(n->args[i].value);
@@ -1734,10 +1771,18 @@ static Value call_library(Node *n) {
   }
   bool by_function = f->flags & (L_KEYS | L_FIRST);
   if (by_function && nodes[0]) {
-    keys = each_key(f, self, item, values[0], nodes[0]->type);
+    keys = each_key(f, self, self_type, item, values[0], nodes[0]->type);
     keys_type = list_of(nodes[0]->type->result);
   }
-  if (!item && f->flags & L_PLACE) item = nodes[0]->type->item;
+  if (!item && f->flags & L_PLACE) item = nodes[0]->type->item, place_type = nodes[0]->type;
+  bool wide = by_function && !nodes[0] && self_type->small; // its own numbers are the keys: they get their usual size
+  if (wide) {
+    const char *all = new_name();
+    keys_type = list_of(item);
+    EMIT("an_list *%s = an_new_list(%s, 0);\nan_add_sizes(&%s, %s, \"\", \"\", %d);\n", all, type_ref(keys_type), all, self.c, line);
+    keys = hold(all, keys_type);
+  }
+  const char *fits = NULL; // indexOf(300) in a [uint8] finds nothing
 
   Buf call = {0};
   buf_format(&call, f->c, short_type(plain(!strcmp(f->name, "average") ? keys_type->item : n->type))); // the average of `int` is a `float`
@@ -1751,7 +1796,10 @@ static Value call_library(Node *n) {
   } else if (n->a) PASS("%s", self.c);
   if (by_function) PASS("%s", keys.c);
   for (int i = by_function; i < count; i++) {
-    if (!strcmp(inputs[i].type, "T")) PASS("(%s[]){%s}", c_type(item), values[i].c);
+    if (!strcmp(inputs[i].type, "T") && self_type && self_type->small) {
+      if (!place) fits = text_format("%s == (%s)%s", values[i].c, item_type(self_type), values[i].c);
+      PASS("(%s[]){%s}", item_type(self_type), place ? to_size(self_type, values[i].c, n->loc.pos) : text_format("(%s)%s", item_type(self_type), values[i].c));
+    } else if (!strcmp(inputs[i].type, "T")) PASS("(%s[]){%s}", c_type(item), values[i].c);
     else PASS("%s", values[i].c);
   }
   if (f->flags & L_LINE) PASS("%d", line);
@@ -1762,10 +1810,11 @@ static Value call_library(Node *n) {
   if (!f->result) EMIT("%s;\n", call.data);
   else if (f->flags & L_PLACE) {
     const char *at = new_name(), *inner = text_format("*%s", at);
-    EMIT("%s *%s = (%s *)%s;\n", c_type(item), at, c_type(item), call.data);
+    EMIT("%s *%s = (%s *)%s;\n", item_type(place_type), at, item_type(place_type), call.data);
     EMIT("%s %s = %s ? %s : %s;\n", c_type(n->type), name, at, is_counted(item) ? share(inner, item) : convert(inner, item, n->type), null_of(n->type));
-  } else EMIT("%s %s = %s;\n", c_type(n->type), name, call.data);
-  if (by_function && nodes[0]) done_with(keys, keys_type);
+  } else if (fits) EMIT("%s %s = %s ? %s : %s;\n", c_type(n->type), name, fits, call.data, null_of(n->type));
+  else EMIT("%s %s = %s;\n", c_type(n->type), name, call.data);
+  if (by_function && (nodes[0] || wide)) done_with(keys, keys_type);
   for (int i = count - 1; i >= 0; i--) if (nodes[i]) done_with(values[i], nodes[i]->type);
   if (place) end_place(place); else if (n->a) done_with(self, self_type);
   if (f->flags & L_FAILS) check_failure();
@@ -1955,7 +2004,7 @@ static void for_each(Node *n) {
   int float_vars = t->kind == TY_LIST && !n->var2 && may_group() ? float_loop_vars(n->c, vars) : 0;
   if (float_vars) {
     EMIT("int64_t i%d = 0, end%d = %s->len - 1;\nif (i%d <= end%d) ", id, id, v.c, id, id);
-    float_loop(n->c, id, text_format("%s %s = ((%s *)%s->data)[i%d];\n", c_type(n->var->type), var_name(n->var), c_type(t->item), v.c, id), vars, float_vars, place_of(n->loc.pos));
+    float_loop(n->c, id, text_format("%s %s = ((%s *)%s->data)[i%d];\n", c_type(n->var->type), var_name(n->var), item_type(t), v.c, id), vars, float_vars, place_of(n->loc.pos));
     done_with(v, t);
     EMIT("}\n");
     loop = outer;
@@ -1964,7 +2013,7 @@ static void for_each(Node *n) {
   if (t->kind == TY_LIST || t->kind == TY_BYTES) {
     Var *item = n->var2 ? n->var2 : n->var;
     EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\n", id, id, v.c, id);
-    EMIT("%s %s = ((%s *)%s->data)[i%d];\n", c_type(item->type), var_name(item), t->kind == TY_BYTES ? "unsigned char" : c_type(t->item), v.c, id), debug_name(item);
+    EMIT("%s %s = ((%s *)%s->data)[i%d];\n", c_type(item->type), var_name(item), t->kind == TY_BYTES ? "unsigned char" : item_type(t), v.c, id), debug_name(item);
     if (n->var2) EMIT("int64_t %s = i%d;\n", var_name(n->var), id), debug_name(n->var);
   } else {
     EMIT("for (int64_t i%d = 0; i%d < %s->used; i%d++) {\nif (!%s->hashes[i%d]) continue;\n", id, id, v.c, id, v.c, id);
@@ -2530,6 +2579,7 @@ static void describe_type(Type *t, Buf *structs) {
   if (is_counted(in) && loops(in)) buf_text(&b, ", .loops = true");
   if (in->key) buf_format(&b, ", .key = %s", type_ref(in->key));
   if (in->kind == TY_SET) buf_format(&b, ", .is_set = true, .key = %s, .item = %s", type_ref(in->item), type_ref(&type_bool));
+  else if (in->small) buf_format(&b, ", .item = &an_small[%d]", in->small);
   else if (in->item) buf_format(&b, ", .item = %s", type_ref(in->item));
   if (in->kind == TY_CLASS) {
     const Class *c = in->class;

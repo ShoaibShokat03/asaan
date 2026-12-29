@@ -37,7 +37,8 @@ static void an_web_put_name(an_json_out *o, const char *name) {
 static bool an_web_json(an_json_out *o, const an_type *t, const void *place, int depth) {
   if (depth > AN_WEB_DEPTH) return false;
   if (an_is_null(t, place)) return an_json_put_null(o), true;
-  place = an_inside(t, place);
+  an_wide_number wide;
+  place = an_wide(t, an_inside(t, place), &wide);
   const void *p = t->kind >= AN_TEXT ? *(void *const *)place : NULL;
   bool ok = true;
   switch (t->kind) {
@@ -366,6 +367,14 @@ static void *an_read_choice(const an_type *t, const an_json *v, const an_step *s
 static bool an_read_value(const an_type *t, const an_json *v, void *place, const an_step *step, int line) {
   static const char *const wanted[] = {" must be true or false", " must be a whole number", " must be a number", " must be a number", " must be a time such as 2026-12-31T09:30:00Z", " must be text", " must be a list", " must be an object", " must be an object"};
   if (v->kind == AN_JSON_NULL && t->maybe) return true;
+  if (t->small) {
+    an_type usual = {.name = t->name, .kind = t->kind, .size = 8};
+    an_wide_number wide = {0};
+    char problem[60];
+    if (!an_read_value(&usual, v, &wide, step, line)) return false;
+    snprintf(problem, sizeof problem, " must fit in `%s`", t->name);
+    return an_narrow(t, &wide, place) || an_read_failed(step, problem, NULL, line);
+  }
   void *inside = (void *)an_inside(t, place), *made = NULL;
   bool ok = false;
   switch (t->kind) {

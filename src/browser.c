@@ -194,7 +194,9 @@ static Js type_name(Type *t, Loc loc) {
     case TY_DECIMAL: return "an.decimal";
     case TY_TIME: return "an.time";
     case TY_STRING: return "an.string";
-    case TY_LIST: return text_format("an.list(%s)", type_name(t->item, loc));
+    case TY_LIST:
+      if (t->small) return error_at(loc, text_format("Send a normal list: [...numbers], with the type [%s]", t->item->name), "A page cannot get a `%s`", t->name), "an.nothing";
+      return text_format("an.list(%s)", type_name(t->item, loc));
     case TY_MAP: return text_format("an.map(%s, %s)", type_name(t->key, loc), type_name(t->item, loc));
     case TY_SET: return text_format("an.set(%s)", type_name(t->item, loc));
     case TY_OPTIONAL: return text_format("an.maybe(%s)", type_name(t->item, loc));
@@ -1078,7 +1080,9 @@ static Js value_of(Node *n) {
       many((Node *[]){n->a, n->b}, 2, v, false);
       return text_format("an.%s(%s, %s)", n->a->type->kind == TY_MAP ? "get" : "at", v[0], v[1]);
     }
-    case N_LIST: case N_MAP: return list_value(n);
+    case N_LIST: case N_MAP:
+      if (n->type->small) error_at(n->loc, text_format("Use [%s] here.", n->type->item->name), "`%s` is only for the server and for programs", n->type->name);
+      return list_value(n);
     case N_NEW_SET: {
       Js list = n->a ? value_of(n->a) : "";
       compound = false;

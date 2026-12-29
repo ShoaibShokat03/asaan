@@ -37,7 +37,7 @@ typedef struct {
   const char *name, *type, *fallback; // fallback: as written in the table, or NULL
 } LibInput;
 
-typedef struct { Type *t, *k, *u, *n; } LibTypes;
+typedef struct { Type *t, *k, *u, *n, *list; } LibTypes; // list: what [T] is
 
 const char *library_on(const Type *t); // the name for `on`, or NULL
 bool is_library_group(const char *name); // also `sock`, which only the built-in files use

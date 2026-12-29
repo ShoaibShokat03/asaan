@@ -208,12 +208,23 @@ static Type *parse_many_type(const Token *open, Type *first) {
   return many_of(program, inputs, count, all);
 }
 
+// [uint16]: a list of small numbers. Gives NULL for any other list.
+static Type *parse_small_list(void) {
+  static const struct { const char *name; CType kind; } sizes[] = {{"int8", C_INT8}, {"int16", C_INT16}, {"int32", C_INT32}, {"uint8", C_UINT8}, {"uint16", C_UINT16}, {"uint32", C_UINT32}, {"float32", C_FLOAT32}};
+  if (peek_after()->kind != ']') return NULL;
+  for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++)
+    if (is_word(peek(), sizes[i].name)) return next(), next(), small_list(sizes[i].kind, sizes[i].name);
+  return NULL;
+}
+
 static Type *parse_plain_type(void) {
   static const char *const help = "Types are int, float, decimal, bool, string, time, a list like [int], a map like {string: int}, and your own classes.";
   Token *t = peek();
   if (is_word(t, "null") && peek_after()->kind == '|') return next(), &type_null;
   if (starts_each()) fatal_at(t->loc, "Write it after a function: fn count(to: int): each int { }. To keep all values, use a list, like: [int]", "Only the result of a `fn` can be `each`");
   if (take('[')) {
+    Type *small = parse_small_list();
+    if (small) return small;
     Type *item = parse_type();
     expect_token(']', "`]`", "A list type looks like: [int]");
     return list_of(item);

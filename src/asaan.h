@@ -203,12 +203,14 @@ struct Type {
   int file;         // of a named type
   const char *base; // Page<string>: "Page"
   int id;           // used by the generator
+  int small;        // [uint16]: a list that keeps its numbers in the size of this CType. Its items are `int` or `float` for the program
 };
 
 extern Type type_error, type_nothing, type_never, type_null, type_bool, type_int, type_float, type_decimal, type_time, type_string, type_html, type_bytes;
 
 void types_start(void);
 Type *list_of(Type *item);
+Type *small_list(int kind, const char *name);
 Type *map_of(Type *key, Type *item);
 Type *set_of(Type *item);
 Type *optional_of(Type *item);

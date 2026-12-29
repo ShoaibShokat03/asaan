@@ -5,21 +5,6 @@
 //   shut7, end7    close a handle with `closed by`
 //   call3_1        what C calls: it calls the function of the program that input 1 of function 3 got
 
-static const struct { const char *c, *least, *most, *range; } c_kinds[] = {
-  [C_NONE] = {"void", 0, 0, 0},
-  [C_INT8] = {"int8_t", "-128", "127", "from -128 to 127"},
-  [C_INT16] = {"int16_t", "-32768", "32767", "from -32768 to 32767"},
-  [C_INT32] = {"int32_t", "INT32_MIN", "INT32_MAX", "from -2147483648 to 2147483647"},
-  [C_INT64] = {"int64_t", 0, 0, 0},
-  [C_UINT8] = {"uint8_t", "0", "255", "from 0 to 255"},
-  [C_UINT16] = {"uint16_t", "0", "65535", "from 0 to 65535"},
-  [C_UINT32] = {"uint32_t", "0", "UINT32_MAX", "from 0 to 4294967295"},
-  [C_UINT64] = {"uint64_t", "0", "INT64_MAX", "0 or more"},
-  [C_FLOAT32] = {"float", 0, 0, 0}, [C_FLOAT64] = {"double", 0, 0, 0}, [C_BOOL] = {"bool", 0, 0, 0},
-  [C_STRING] = {"const char *", 0, 0, 0}, [C_TEXT16] = {"const uint16_t *", 0, 0, 0}, [C_BYTES] = {"const void *", 0, 0, 0},
-  [C_HANDLE] = {"void *", 0, 0, 0}, [C_STRUCT] = {0, 0, 0, 0}, [C_CALL] = {"void *", 0, 0, 0},
-};
-
 static const Class *c_class_of(const CShape *s) { return s->type->kind == TY_OPTIONAL ? s->type->item->class : s->type->class; }
 static bool c_maybe(const CShape *s) { return s->type->kind == TY_OPTIONAL; }
 static bool has_c_size(const CShape *s) { return s->size || s->size_name; }

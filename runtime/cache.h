@@ -48,6 +48,7 @@ static bool an_cache_write(an_bytes *b, const an_type *t, const void *place, int
   if (depth > AN_CACHE_DEEP || b->len > AN_CACHE_ONE || !an_grow_add(b, &here, sizeof here)) return false;
   if (!here) return true;
   place = an_inside(t, place);
+  if (t->small) return an_grow_add(b, place, t->size);
   const void *p = t->kind >= AN_TEXT ? *(void *const *)place : NULL;
   switch (t->kind) {
     case AN_BOOL: return an_grow_add(b, place, sizeof(bool));
@@ -110,6 +111,7 @@ static void an_cache_read(const char **from, const an_type *t, void *place) {
   an_cache_take(from, &here, sizeof here);
   if (!here) return;
   void *inside = (void *)an_inside(t, place);
+  if (t->small) return an_cache_take(from, inside, t->size);
   if (t->maybe && t->kind < AN_TEXT) *(bool *)place = true;
   switch (t->kind) {
     case AN_BOOL: an_cache_take(from, inside, sizeof(bool)); break;
