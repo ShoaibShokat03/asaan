@@ -43,6 +43,19 @@ export class Connection {
     }
   }
 
+  // Exactly so many bytes
+  async fn readExactly(count: int, seconds: int = 0): bytes fails {
+    var data = this.rest
+    this.rest = "".toBytes()
+    while data.length < count {
+      let more = try await sock.read(this.id, seconds)
+      if more.length == 0 { fail "The connection ended too early" }
+      data = sock.joined(data, more)
+    }
+    this.rest = sock.part(data, count, data.length)
+    return sock.part(data, 0, count)
+  }
+
   // All that still comes, until the other side ends the connection
   async fn readAll(seconds: int = 0, most: int = 10000000): string fails {
     var data = this.rest

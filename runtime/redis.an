@@ -1,0 +1,146 @@
+// A connection to Redis or Valkey: import { Redis } from "asaan/redis"
+import { connect, Connection } from "asaan/net"
+
+// One answer of Redis: a text, a number, a list, or nothing
+export class RedisAnswer {
+  text: string?
+  number: int? = null
+  list: [string?]? = null
+}
+
+// Redis(env("REDIS_URL") ?? "localhost"). It connects at the first use, and again when the connection broke.
+export class Redis {
+  address: string // "localhost", "localhost:6379" or "redis://name:password@host:6379/0"
+  start: string = "" // is put before every key, such as "shop:"
+  private var line: Connection? = null
+  private var busy: bool = false
+
+  async fn get(key: string): string? fails { return (try await this.run("GET", this.key(key))).text }
+
+  // `seconds`: after this time Redis forgets it. 0: never
+  async fn set(key: string, value: string, seconds: int = 0) fails {
+    if seconds > 0 { try await this.run("SET", this.key(key), value, "EX", "{seconds}") } else { try await this.run("SET", this.key(key), value) }
+  }
+
+  async fn remove(key: string) fails { try await this.run("DEL", this.key(key)) }
+
+  async fn has(key: string): bool fails { return (try await this.run("EXISTS", this.key(key))).number == 1 }
+
+  // Adds to a number that all servers share, and gives the new one. `seconds` counts from the first time.
+  async fn add(key: string, by: int = 1, seconds: int = 0): int fails {
+    let now = (try await this.run("INCRBY", this.key(key), "{by}")).number ?? 0
+    if seconds > 0 && now == by { try await this.run("EXPIRE", this.key(key), "{seconds}") }
+    return now
+  }
+
+  // True for only one server, for this many seconds. For work that must not run two times: if try await redis.lock("bills", 60) { }
+  async fn lock(key: string, seconds: int): bool fails {
+    return (try await this.run("SET", this.key(key), "1", "NX", "EX", "{seconds}")).text == "OK"
+  }
+
+  // Any command of Redis, such as redis.run("LPUSH", "jobs", "one"). The key is used as it is, without `start`.
+  async fn run(...words: string): RedisAnswer fails {
+    while this.busy { await sleep(1) } // two visitors must not mix their answers
+    this.busy = true
+    let answer = await this.ask(words) catch err {
+      this.close()
+      this.busy = false
+      fail err.message
+    }
+    this.busy = false
+    try answer.check()
+    return RedisAnswer(text: answer.text, number: answer.number, list: answer.list)
+  }
+
+  fn close() {
+    this.line?.close()
+    this.line = null
+  }
+
+  private fn key(name: string): string { return "{this.start}{name}" }
+
+  private async fn ask(words: [string]): Answer fails {
+    let old = this.line
+    if old != null {
+      // Redis may have closed it long ago. Nothing was answered yet, so asking again is safe only when sending did not work.
+      let sent = await this.send(old, words) catch false
+      if sent { return try await this.answer(old, 0) }
+      this.close()
+    }
+    let fresh = try await this.open()
+    try await this.send(fresh, words)
+    return try await this.answer(fresh, 0)
+  }
+
+  private async fn open(): Connection fails {
+    var rest = this.address
+    if rest.startsWith("rediss://") { fail "A Redis address with rediss:// (TLS) does not work yet. Use redis:// inside your own network" }
+    if rest.startsWith("redis://") { rest = rest.slice(8) }
+    var name = ""
+    var password = ""
+    let parts = rest.split("@")
+    if parts.length > 1 {
+      let who = parts.slice(0, parts.length - 1).join("@")
+      let at = who.indexOf(":")
+      name = try url.decode(if at == null { "" } else { who.slice(0, at) })
+      password = try url.decode(if at == null { who } else { who.slice(at + 1) })
+      rest = parts[parts.length - 1]
+    }
+    let base = rest.split("/")
+    let place = base[0].split(":")
+    let port = if place.length > 1 { place[1].toInt() ?? 6379 } else { 6379 }
+    let made = try await connect(place[0], port)
+    if password != "" {
+      try await this.send(made, if name == "" { ["AUTH", password] } else { ["AUTH", name, password] })
+      let said = try await this.answer(made, 0)
+      try said.check()
+    }
+    if base.length > 1 && base[1] != "" && base[1] != "0" {
+      try await this.send(made, ["SELECT", base[1]])
+      let said = try await this.answer(made, 0)
+      try said.check()
+    }
+    this.line = made
+    return made
+  }
+
+  private async fn send(to: Connection, words: [string]): bool fails {
+    let parts = words.map((word) => "${word.toBytes().length}\r\n{word}\r\n").join("")
+    try await to.write("*{words.length}\r\n{parts}")
+    return true
+  }
+
+  private async fn answer(from: Connection, deep: int): Answer fails {
+    let line = try await from.readLine(seconds: 30, most: 100000000)
+    if line == null || line == "" { fail "Redis closed the connection" }
+    let kind = line.slice(0, 1)
+    let rest = line.slice(1)
+    if kind == "+" { return Answer(text: rest) }
+    if kind == "-" { return Answer(error: rest) }
+    if kind == ":" { return Answer(text: rest, number: rest.toInt()) }
+    if kind == "$" {
+      let size = rest.toInt() ?? -1
+      if size < 0 { return Answer() }
+      let data = try await from.readExactly(size + 2, 30)
+      return Answer(text: try data.slice(0, size).toText())
+    }
+    if kind != "*" || deep > 8 { fail "Redis gave an answer that Asaan does not know" }
+    let count = rest.toInt() ?? -1
+    if count < 0 { return Answer() }
+    var list: [string?] = []
+    for i in 0..count - 1 { list.add((try await this.answer(from, deep + 1)).text) }
+    return Answer(list: list)
+  }
+}
+
+class Answer {
+  text: string? = null
+  number: int? = null
+  list: [string?]? = null
+  error: string? = null
+
+  fn check() fails {
+    let wrong = this.error
+    if wrong != null { fail "Redis: {wrong}" }
+  }
+}

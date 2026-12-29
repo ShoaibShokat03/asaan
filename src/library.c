@@ -218,6 +218,8 @@ static const LibFn library[] = {
   {"url", "decode", "(text: string)", "string", "an_url_decode", "urlDecode", L_FAILS | L_LINE, 0},
   {"hash", "sha256", "(text: string)", "string", "an_hash_sha256", NULL, L_STD, 0},
   {"hash", "hmac", "(text: string, key: string)", "string", "an_hash_hmac", NULL, L_STD, 0},
+  {"hash", "sha256Bytes", "(data: bytes)", "bytes", "an_hash_sha256_bytes", NULL, L_STD, 0},
+  {"hash", "hmacBytes", "(data: bytes, key: bytes)", "bytes", "an_hash_hmac_bytes", NULL, L_STD, 0},
   {"hash", "same", "(a: string, b: string)", "bool", "an_hash_same", NULL, L_STD, 0},
   {"csv", "read", "(text: string, separator: string = \",\")", "[[string]]", "an_csv_read", NULL, L_TYPE | L_FAILS | L_LINE, 0},
   {"csv", "write", "(rows: [[string]], separator: string = \",\")", "string", "an_csv_write", NULL, L_LINE, 0},

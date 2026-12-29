@@ -968,7 +968,7 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
-extern bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit;
+extern bool uses_reply_bytes, uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit;
 extern bool uses_calls; // a screen calls a `server fn`
 extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)

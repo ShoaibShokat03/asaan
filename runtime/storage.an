@@ -1,0 +1,142 @@
+// Files outside the server: import { Storage } from "asaan/storage"
+// Works with every service that speaks S3: Amazon S3, Cloudflare R2, MinIO, Backblaze, DigitalOcean.
+
+// One file in the storage
+export class StoredFile {
+  name: string
+  size: int
+}
+
+export class Storage {
+  // The address of the service: "https://s3.eu-west-1.amazonaws.com", "https://<account>.r2.cloudflarestorage.com" or "http://localhost:9000"
+  address: string
+  bucket: string
+  key: string
+  secret secretKey: string
+  region: string = "auto"
+
+  // Keeps the data under this name. A file with the same name is replaced.
+  async fn save(name: string, data: bytes, type: string = "application/octet-stream") fails {
+    let reply = try await http.put("{this.start()}{this.path(name)}", data, headers: this.signed("PUT", name, "", hash.sha256Bytes(data).toHex(), type), timeoutMs: 600000)
+    if reply.status != 200 { fail this.reason(reply.status, reply.text) }
+  }
+
+  // Keeps an uploaded file, and gives its new name: a name that nobody can guess, in this folder
+  async fn saveUpload(upload: Upload, folder: string = "uploads"): string fails {
+    let ending = upload.name.split(".").last() ?? ""
+    let safe = if ending.matches("^[A-Za-z0-9]+$") && ending.length <= 8 && ending != upload.name { ".{ending.lower()}" } else { "" }
+    let name = "{folder}/{random.uuid()}{safe}"
+    try await this.save(name, upload.bytes, type: typeOf(safe))
+    return name
+  }
+
+  async fn read(name: string): bytes fails {
+    let reply = try await http.get("{this.start()}{this.path(name)}", headers: this.signed("GET", name, "", emptyHash, ""), timeoutMs: 600000)
+    if reply.status == 404 { fail "The storage has no file `{name}`" }
+    if reply.status != 200 { fail this.reason(reply.status, reply.text) }
+    return reply.bytes
+  }
+
+  // It is fine when the file does not exist.
+  async fn remove(name: string) fails {
+    let reply = try await http.delete("{this.start()}{this.path(name)}", headers: this.signed("DELETE", name, "", emptyHash, ""))
+    if reply.status != 204 && reply.status != 200 && reply.status != 404 { fail this.reason(reply.status, reply.text) }
+  }
+
+  // The files whose names start with this text, at most `most`
+  async fn list(start: string = "", most: int = 1000): [StoredFile] fails {
+    var found: [StoredFile] = []
+    var next = ""
+    while found.length < most {
+      let left = if most - found.length < 1000 { most - found.length } else { 1000 }
+      let more = if next == "" { "" } else { "continuation-token={url.encode(next)}&" }
+      let query = "{more}list-type=2&max-keys={left}&prefix={url.encode(start)}"
+      let reply = try await http.get("{this.start()}/{this.bucket}?{query}", headers: this.signed("GET", null, query, emptyHash, ""))
+      if reply.status != 200 { fail this.reason(reply.status, reply.text) }
+      for part in reply.text.split("<Contents>").slice(1) {
+        found.add(StoredFile(name: inside(part, "Key"), size: inside(part, "Size").toInt() ?? 0))
+      }
+      next = inside(reply.text.split("<Contents>").last() ?? "", "NextContinuationToken")
+      if next == "" { next = inside(reply.text, "NextContinuationToken") }
+      if next == "" { break }
+    }
+    return found
+  }
+
+  // An address that works for some minutes, for a private file. Everybody who has it can read the file.
+  fn link(name: string, minutes: int = 10): string {
+    let now = time.now()
+    let day = now.format("yyyyMMdd", zone: "utc")
+    let clock = "{day}T{now.format("HHmmss", zone: "utc")}Z"
+    let scope = "{day}/{this.region}/s3/aws4_request"
+    let seconds = if minutes < 1 { 60 } else if minutes > 10080 { 604800 } else { minutes * 60 }
+    let query = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={url.encode("{this.key}/{scope}")}&X-Amz-Date={clock}&X-Amz-Expires={seconds}&X-Amz-SignedHeaders=host"
+    let request = "GET\n{this.path(name)}\n{query}\nhost:{this.host()}\n\nhost\nUNSIGNED-PAYLOAD"
+    return "{this.start()}{this.path(name)}?{query}&X-Amz-Signature={this.mark(day, clock, scope, request)}"
+  }
+
+  private fn start(): string { return if this.address.endsWith("/") { this.address.slice(0, this.address.length - 1) } else { this.address } }
+  private fn host(): string { return this.start().split("://").last() ?? "" }
+
+  private fn path(name: string?): string {
+    if name == null { return "/{this.bucket}" }
+    let parts = name.split("/").map((part) => url.encode(part)).join("/")
+    return "/{this.bucket}/{parts}"
+  }
+
+  // The signature of Amazon, version 4
+  private fn mark(day: string, clock: string, scope: string, request: string): string {
+    let first = hash.hmacBytes(day.toBytes(), "AWS4{this.secretKey}".toBytes())
+    let place = hash.hmacBytes("s3".toBytes(), hash.hmacBytes(this.region.toBytes(), first))
+    let key = hash.hmacBytes("aws4_request".toBytes(), place)
+    return hash.hmacBytes("AWS4-HMAC-SHA256\n{clock}\n{scope}\n{hash.sha256(request)}".toBytes(), key).toHex()
+  }
+
+  private fn signed(method: string, name: string?, query: string, body: string, type: string): {string: string} {
+    let now = time.now()
+    let day = now.format("yyyyMMdd", zone: "utc")
+    let clock = "{day}T{now.format("HHmmss", zone: "utc")}Z"
+    let scope = "{day}/{this.region}/s3/aws4_request"
+    let names = "host;x-amz-content-sha256;x-amz-date"
+    let request = "{method}\n{this.path(name)}\n{query}\nhost:{this.host()}\nx-amz-content-sha256:{body}\nx-amz-date:{clock}\n\n{names}\n{body}"
+    var headers = {
+      "x-amz-content-sha256": body,
+      "x-amz-date": clock,
+      "Authorization": "AWS4-HMAC-SHA256 Credential={this.key}/{scope}, SignedHeaders={names}, Signature={this.mark(day, clock, scope, request)}",
+    }
+    if type != "" { headers["Content-Type"] = type }
+    return headers
+  }
+
+  private fn reason(status: int, text: string): string {
+    let message = inside(text, "Message")
+    return if message == "" { "The storage answered with status {status}" } else { "The storage said: {message}" }
+  }
+}
+
+const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+// The text between <name> and </name>, or ""
+fn inside(text: string, name: string): string {
+  let from = text.indexOf("<{name}>")
+  if from == null { return "" }
+  let start = from + name.length + 2
+  let end = text.indexOf("</{name}>", start)
+  if end == null { return "" }
+  return text.slice(start, end).replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#34;", "\"").replace("&apos;", "'").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+fn typeOf(ending: string): string {
+  return match ending {
+    ".jpg" => "image/jpeg"
+    ".jpeg" => "image/jpeg"
+    ".png" => "image/png"
+    ".webp" => "image/webp"
+    ".gif" => "image/gif"
+    ".pdf" => "application/pdf"
+    ".mp4" => "video/mp4"
+    ".txt" => "text/plain; charset=utf-8"
+    ".csv" => "text/csv; charset=utf-8"
+    else => "application/octet-stream"
+  }
+}

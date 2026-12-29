@@ -1421,22 +1421,23 @@ static Value call_http(Node *n) {
   Node *body = n->args[HTTP_BODY].value;
   for (int i = 0; i < HTTP_INPUTS; i++)
     if (n->args[i].value) v[i] = value(n->args[i].value);
-  if (body && !is_text(body->type)) {
+  bool is_bytes = body && body->type->kind == TY_BYTES;
+  if (body && !is_bytes && !is_text(body->type)) {
     made = new_name();
     EMIT("an_str *%s = an_value_to_json(%s, (%s[]){%s}, %d);\n", made, type_ref(body->type), c_type(body->type), v[HTTP_BODY].c, line);
   }
-  EMIT("an_ask %s = {.method = \"%s\", .is_json = %s, .known_host = %s, .timeout_ms = 30000};\n", ask, method, made ? "true" : "false", n->flag ? "true" : "false");
+  EMIT("an_ask %s = {.method = \"%s\", .is_json = %s, .is_bytes = %s, .any_answer = %s, .known_host = %s, .timeout_ms = 30000};\n", ask, method, made ? "true" : "false", is_bytes ? "true" : "false", uses_reply_bytes ? "true" : "false", n->flag ? "true" : "false");
   for (int i = 0; i < HTTP_INPUTS; i++)
     if (n->args[i].value) EMIT("%s.%s = %s;\n", ask, fields[i], made && i == HTTP_BODY ? made : v[i].c);
   Type *map = reply_class.fields[2]->type;
-  const char *status = new_name(), *text = new_name(), *headers = new_name(), *object = new_name(), *type = text_format("c%d", reply_class.id);
-  EMIT("int64_t %s = 0;\nan_str *%s = NULL;\nan_map *%s = NULL;\nan_ask_server(&%s, &%s, &%s, &%s, %s, %d);\n", status, text, headers, ask, status, text, headers, type_ref(map), line);
+  const char *status = new_name(), *text = new_name(), *bytes = new_name(), *headers = new_name(), *object = new_name(), *type = text_format("c%d", reply_class.id);
+  EMIT("int64_t %s = 0;\nan_str *%s = NULL, *%s = NULL;\nan_map *%s = NULL;\nan_ask_server(&%s, &%s, &%s, &%s, &%s, %s, %d);\n", status, text, bytes, headers, ask, status, text, bytes, headers, type_ref(map), line);
   if (made) EMIT("an_release(%s);\n", made);
   for (int i = HTTP_INPUTS - 1; i >= 0; i--)
     if (n->args[i].value) done_with(v[i], n->args[i].value->type);
   check_failure();
   EMIT("an_head *%s = an_new(%s, sizeof(%s));\n", object, type_ref(reply_class.type), type);
-  EMIT("((%s *)%s)->f_status = %s;\n((%s *)%s)->f_text = %s;\n((%s *)%s)->f_headers = %s;\n", type, object, status, type, object, text, type, object, headers);
+  EMIT("((%s *)%s)->f_status = %s;\n((%s *)%s)->f_text = %s;\n((%s *)%s)->f_headers = %s;\n((%s *)%s)->f_bytes = %s;\n", type, object, status, type, object, text, type, object, headers, type, object, bytes);
   return hold(object, n->type);
 }
 
@@ -2907,7 +2908,7 @@ void generate(Program *p, Mode mode, Buf *result) {
 
   for (int i = 0; i < p->class_count; i++) if (p->classes[i]->from_json) buf_format(&structs, "static bool missing%d(void *object, int field);\n", p->classes[i]->id);
   class_struct(&structs, &error_class);
-  if (uses_web) class_struct(&structs, &upload_class);
+  if (uses_web || uses_http) class_struct(&structs, &upload_class); // asaan/storage can take one, also in a program without pages
   if (uses_http) class_struct(&structs, &reply_class);
   for (int i = 0; i < p->class_count; i++) class_struct(&structs, p->classes[i]);
   Buf captures = {0};

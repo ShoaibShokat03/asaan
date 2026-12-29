@@ -36,7 +36,8 @@ Class reply_class;
 static Field reply_status = {.name = "status", .type = &type_int, .class = &reply_class};
 static Field reply_text = {.name = "text", .type = &type_string, .class = &reply_class};
 static Field reply_headers = {.name = "headers", .class = &reply_class};
-static Field *reply_fields[] = {&reply_status, &reply_text, &reply_headers};
+static Field reply_bytes = {.name = "bytes", .type = &type_bytes, .class = &reply_class};
+static Field *reply_fields[] = {&reply_status, &reply_text, &reply_headers, &reply_bytes};
 static Field error_kind = {.name = "kind", .type = &type_string, .class = &error_class};
 static Field *error_fields[] = {&error_message, &error_kind};
 
@@ -2704,11 +2705,11 @@ static Type *check_http(Node *n) {
     if (inputs[i].value && types[i]) check_arg(n, i, types[i]);
   if (post) {
     Type *t = check_needed(inputs[HTTP_BODY].value, NULL);
-    const Type *bad = has_error(t) || t->kind == TY_STRING ? NULL : not_for_json(t);
+    const Type *bad = has_error(t) || t->kind == TY_STRING || t->kind == TY_BYTES ? NULL : not_for_json(t);
     if (bad || t->kind == TY_NULL) error_at(inputs[HTTP_BODY].loc, json_help(bad, "Text is sent as it is. Values, lists, maps, classes and enums are sent as JSON."), "`%s` cannot be sent", bad ? bad->name : "null");
-    else if (t->kind != TY_STRING) uses_json = true;
+    else if (t->kind != TY_STRING && t->kind != TY_BYTES) uses_json = true;
   }
-  n->flag = has_known_host(inputs[HTTP_URL].value);
+  n->flag = is_own_file(here) || has_known_host(inputs[HTTP_URL].value); // the parts of Asaan itself never take an address from a visitor
   n->kind = N_HTTP;
   n->a = NULL;
   uses_task = uses_http = true;
@@ -3116,9 +3117,10 @@ static Type *check_class_member(Node *n, Class *c) {
   if (c == &pdf_class) return check_pdf_part(n);
   Field *f = find_field(c, n->name);
   Fn *fn = find_method(c, n->name);
+  uses_reply_bytes |= f == &reply_bytes;
   if (f) {
     if (f->is_private && f->class != current_class && f != &upload_bytes) error_at(n->loc2, NULL, "`%s` is private, so it can only be used inside `%s`", f->name, f->class->name);
-    if (f->is_secret && secret_ok != n) error_at(n->loc2, "A secret can go to `auth.check` and to the database. It is never shown, sent or compared.", "`%s` is secret, so it cannot be used here", f->name);
+    if (f->is_secret && secret_ok != n && !is_own_file(here)) error_at(n->loc2, "A secret can go to `auth.check` and to the database. It is never shown, sent or compared.", "`%s` is secret, so it cannot be used here", f->name);
     if (n->kind == N_FIELD) return f->type;
     Node *field = new_node(N_FIELD, (Loc){n->loc.pos, n->loc2.pos + n->loc2.len - n->loc.pos});
     field->name = n->name;
@@ -4576,7 +4578,7 @@ static void check_type_names(void) {
   upload_class.type->kind = TY_CLASS;
   upload_class.type->class = &upload_class;
   reply_headers.type = map_of(&type_string, &type_string);
-  reply_class = (Class){.name = "HttpReply", .fields = reply_fields, .field_count = 3, .order = 2};
+  reply_class = (Class){.name = "HttpReply", .fields = reply_fields, .field_count = 4, .order = 2};
   reply_class.type = named_type("HttpReply", (Loc){0, 1}, 0);
   reply_class.type->kind = TY_CLASS;
   reply_class.type->class = &reply_class;
