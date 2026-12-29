@@ -1,0 +1,2 @@
+// expect: The static page "/" uses a file, which changes by itself
+static page "/" () allow public { raw((try await markdown.read("posts/a.md")).html) }

@@ -1,0 +1,56 @@
+// Markdown files and text. Run it with: asaan test tests/features/markdown.an
+const folder = "tests/features/posts"
+
+page "/" () allow public {
+  for post in try await markdown.all(folder) { link(post.title, to: "/blog/{post.name}") }
+}
+page "/blog/{name}" (name: string) allow public {
+  let post = try await markdown.read("{folder}/{name}.md")
+  title(post.title)
+  text("By {post.values["author"] ?? "nobody"}, {post.date?.format("d MMM yyyy") ?? "no date"}")
+  raw(post.html)
+}
+page "/say" (text: string) allow public { raw(html"<section>{markdown.toHtml(text)}</section>") }
+static page "/about" () allow public every "1 hour" { raw((try await markdown.read("{folder}/third.md")).html) }
+
+fn has(html: string, parts: [string]): bool {
+  for part in parts {
+    if !html.contains(part) {
+      print("Not there: {part}")
+      return false
+    }
+  }
+  return true
+}
+
+test "a folder of files" {
+  let home = try await visit("/")
+  let third = home.html.indexOf("Third") ?? -1
+  let first = home.html.indexOf("My first post") ?? -1
+  let second = home.html.indexOf("second") ?? -1
+  expect(third > 0 && first > third && second > first)
+}
+test "one file" {
+  let page = try await visit("/blog/first")
+  expect(page.status == 200 && page.text.contains("By Sara: writer, 31 May 2026"))
+  expect(has(page.html, ["<strong>you <code>a*b</code> too</strong>", "<del>old</del> snake_case_name 2 * 3 * 4 *plain*", "Second line<br>",
+    "<h2 id=\"h-install-it-now\">", "href=\"#h-install-it-now\"", "<li>two\n<ul>\n<li>inner <strong>b</strong>", "disabled checked> done", "<ol start=\"3\">",
+    "<td>Tea | x</td><td class=\"an-mark-end\">2.5</td>", "<blockquote>\n<p>quote</p>\n<ul>", "<span class=\"an-code-word\">return</span>",
+    "<span class=\"an-code-text\">&quot;x &lt; y&quot;</span>", "<pre><code>plain &lt;b&gt;", "<strong><em>both</em></strong>", "src=\"/cat.png\" alt=\"Cat &quot;x&quot;\" title=\"t\""]))
+  expect(has(page.html, ["&lt;script&gt;alert(1)&lt;/script&gt;", "<a href=\"#\">bad</a>", "<img loading=\"lazy\" src=\"#\" alt=\"evil\">"]))
+  expect((try await visit("/blog/second")).text.contains("Just text, no title"))
+  expect((try await visit("/about")).html.contains("<p>Body</p>"))
+}
+test "never outside the folder" {
+  for path in ["nothing.md", "{folder}/../../../README.md", "/README.md", "tests\\features\\posts\\first.md", "C:/README.md", "{folder}/con.md", "{folder}/first.md:x.md", "./README.md", "README", ""] {
+    let found = await markdown.read(path) catch null
+    expect(found == null)
+  }
+  let up = await markdown.all("..") catch []
+  expect(up.length == 0)
+  expect((try await visit("/blog/nothing")).status == 404)
+}
+test "text of a visitor" {
+  let page = try await visit("/say?text=%3Cimg%20src%3Dx%20onerror%3Da()%3E%20**b%20%5Bx%5D(JaVaScript:alert(1))**%20%5By%5D(https://a.b/%22onclick=%22x)")
+  expect(has(page.html, ["<section><p>&lt;img src=x onerror=a()&gt; <strong>b <a href=\"#\">x</a></strong> <a href=\"https://a.b/&quot;onclick=&quot;x\">y</a></p>"]))
+}

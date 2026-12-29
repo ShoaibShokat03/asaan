@@ -92,7 +92,9 @@ static void look_fixed(const Node *n) {
   }
   for (int i = 0; n->kind == N_NEW && n->class && i < n->class->field_count; i++) if (n->class->fields[i]->is_private) look_default(n->class->fields[i]->fallback);
   if (n->fn && n->fn->needs_user) not_fixed(n, text_format("`%s`, because it is for a user who is signed in", n->fn->name), false);
-  else look_fixed_fn(n->fn);
+  else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "markdown" LANG_EXT)) {
+    if (strcmp(n->fn->name, "toHtml")) not_fixed(n, "a file", true);
+  } else look_fixed_fn(n->fn);
 }
 
 static void check_static_pages(void) {

@@ -143,6 +143,11 @@ static const char *import_name(const Token *t);
 static bool starts_unsafe(void); // see unsafe_parse.h
 static Node *parse_unsafe(void);
 
+static bool has_markdown; // this file uses `markdown`, see find_markdown
+static void simplify_markdown(void) {
+  for (int i = 0; has_markdown && i < token_count; i++)
+    if (tokens[i].kind == T_NAME && !strcmp(tokens[i].text, "markdown") && tokens[i + 1].kind == '.' && (!i || (tokens[i - 1].kind != '.' && tokens[i - 1].kind != T_SAFE))) tokens[i].text = "Markdown";
+}
 static bool own_json, own_picture, own_pdf; // this file makes its own type with the name `Json` or `Picture`
 
 // The file that a type name comes from. An imported one is the same type as in its own file.
@@ -317,6 +322,7 @@ static Node *parse_string(Token *t, NodeKind kind) {
       Token *saved = tokens;
       int saved_count = token_count, saved_now = now;
       tokens = lex(p->start, p->end, true, &token_count);
+      simplify_markdown();
       now = 0;
       item = parse_value();
       if (!is(T_EOF)) fatal_at(peek()->loc, "Only one value can go inside { }.", "Unexpected %s inside text", describe(peek()));
@@ -2611,11 +2617,11 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], markdown_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
-static const char *own_file(const char *name) { return !strcmp(name, "big" LANG_EXT) ? big_an : !strcmp(name, "net" LANG_EXT) ? net_an : NULL; }
+static const char *own_file(const char *name) { return !strcmp(name, "big" LANG_EXT) ? big_an : !strcmp(name, "net" LANG_EXT) ? net_an : !strcmp(name, "markdown" LANG_EXT) ? markdown_an : NULL; }
 
 // The number of the file. It is read when it is new.
 static int find_file(const char *name, Loc loc) {
@@ -2661,6 +2667,25 @@ static void parse_import(void) {
   for (int i = first; i < program->import_count; i++) program->imports[i].from = from;
 }
 
+// markdown.read(...) is a function of the class `Markdown` in runtime/markdown.an, which is imported by itself. A program can
+// have its own `markdown` or `Markdown`.
+static void find_markdown(void) {
+  has_markdown = false;
+  Loc loc = {0, 8};
+  if (is_own_file(file) || makes_type(tokens, token_count, "Markdown")) return;
+  for (int i = 0; i < token_count; i++) if (is_word(&tokens[i], "markdown") && tokens[i + 1].kind != '.' && (!i || tokens[i - 1].kind != '.')) return;
+  for (int i = files[file].start; i + 8 < files[file].end && !has_markdown; i++) { // also inside "{ }"
+    const char *at = source.text + i;
+    if ((*at != 'm' && *at != 'M') || strncmp(at + 1, "arkdown", 7) || (i && (isalnum((unsigned char)at[-1]) || at[-1] == '_')) || isalnum((unsigned char)at[8]) || at[8] == '_') continue;
+    has_markdown = *at == 'M' || at[8] == '.';
+    loc.pos = i;
+  }
+  for (int i = 0; i < program->import_count; i++) if (program->imports[i].file == file && !strcmp(program->imports[i].name, "Markdown")) return;
+  if (!has_markdown) return;
+  int from = find_file(OWN_FOLDER "markdown" LANG_EXT, loc);
+  LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = "Markdown", .own = "Markdown", .loc = loc, .as_loc = loc, .file = file, .from = from}));
+}
+
 #include "unsafe_parse.h"
 
 // const taxRate: decimal = 0.17
@@ -2691,6 +2716,8 @@ static void parse_file(void) {
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
   simplify_page_words();
+  find_markdown();
+  simplify_markdown();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");

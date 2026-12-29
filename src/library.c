@@ -195,6 +195,8 @@ static const LibFn library[] = {
   {"random", "shuffle", "(list: [T])", "[T]", "an_random_shuffle", NULL, L_STD, 0},
 
   // Only for the built-in file runtime/net.an, see is_group_here
+  {"mark", "html", "(text: string)", "html", "an_mark_html", NULL, 0, 0}, // only for runtime/markdown.an
+  {"mark", "missing", "()", NULL, "an_mark_missing", NULL, L_FAILS | L_LINE, 0},
   {"sock", "connect", "(host: string, port: int, seconds: int)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "read", "(id: int, seconds: int)", "bytes", "an_sock_read", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "write", "(id: int, data: bytes)", NULL, "an_sock_write", NULL, L_FAILS | L_LINE | L_WAITS, 0},
@@ -284,7 +286,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "sock");
+  return !strcmp(name, "sock") || !strcmp(name, "mark");
 }
 
 const LibFn *find_library(const char *on, const char *name) {
@@ -354,7 +356,7 @@ static Type *read_type(const char **p, const LibTypes *types) {
     ++*p; // >
   } else {
     const struct { const char *name; Type *type; } names[] = {
-      {"int", &type_int}, {"float", &type_float}, {"decimal", &type_decimal}, {"bool", &type_bool}, {"string", &type_string}, {"bytes", &type_bytes}, {"time", &type_time},
+      {"int", &type_int}, {"float", &type_float}, {"decimal", &type_decimal}, {"bool", &type_bool}, {"string", &type_string}, {"bytes", &type_bytes}, {"time", &type_time}, {"html", &type_html},
       {"T", types->t}, {"K", types->k}, {"U", types->u}, {"N", types->n}};
     size_t len = strcspn(*p, "?]}>: )");
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)

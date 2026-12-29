@@ -993,7 +993,7 @@ extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
-extern bool uses_sock; // asaan/net
+extern bool uses_sock, uses_markdown; // asaan/net, and markdown.read
 extern bool is_debug;  // asaan debug
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name
 bool is_own_file(int file);

@@ -653,7 +653,7 @@ static bool is_wanted(const char *names) {
     size_t len = strcspn(names, " *\n");
     if (!len) return !any;
     int i = find_screen_part(text_copy(names, len));
-    if (i >= 0 && used[i]) return true;
+    if ((i >= 0 && used[i]) || (uses_markdown && len == 8 && !memcmp(names, "markdown", 8))) return true;
     any = true;
     names += len;
   }

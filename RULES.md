@@ -487,6 +487,8 @@ style card {
 - `goTo("/new", permanent: true)` sends 301. `page 404 () allow public { }` is an own error page (400, 403, 404, 500, 503).
 - `asaan pause site.an "Back at 9"` closes a website without a restart: visitors get `page 503`, jobs wait, and the owner looks with a
   secret address. `asaan resume site.an` opens it.
+- `markdown.read("posts/{name}.md")` makes HTML from a text file, and `markdown.toHtml(text)` from any text. Tags in the text are only
+  shown, addresses are checked, and a name cannot leave the folder.
 
 ## 17. Security by default
 

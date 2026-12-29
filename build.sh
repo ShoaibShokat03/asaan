@@ -32,6 +32,8 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   sock_text runtime/sock.h \
   big_an runtime/big.an \
   net_an runtime/net.an \
+  markdown_an runtime/markdown.an \
+  markdown_text runtime/markdown.h \
   debug_text runtime/debug.h \
   keyboard_text runtime/keyboard.h \
   args_text runtime/args.h \

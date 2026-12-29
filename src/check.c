@@ -2929,6 +2929,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!self) n->a = NULL;
   uses_library = true;
   if (f->flags & L_STD) uses_std = true;
+  if (!strcmp(f->on, "mark")) uses_web = uses_std = uses_markdown = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (f->flags & L_FAILS) can_fail(n, text_format("`%s.%s`", f->on, f->name));
   if (!strcmp(f->name, "average") && types.u && types.u->kind == TY_DECIMAL) return library_type("decimal?", &types); // money stays exact
@@ -2986,7 +2987,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && (strcmp(name, "sock") || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "mark")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 // A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
 static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {
@@ -3232,6 +3233,7 @@ static Type *check_named_member(Node *n, Type *want) {
   check_args_only(n);
   int stage = planned_stage(name);
   if (stage) error_at(n->a->loc, help_for_planned(name), "`%s` does not exist yet", name);
+  else if (c && c->static_count && is_own_file(file_of(c->loc.pos)) && !strcmp(name, "Markdown")) error_at(n->loc2, "Use markdown.read(\"posts/a.md\"), markdown.all(\"posts\") or markdown.toHtml(text).", "`markdown` has nothing called `%s`", n->name);
   else if (c && c->static_count) error_at(n->loc2, text_format("Its `static fn` is: %s(...). For other things, make an object first.", c->statics[0]->name), "`%s` has no `static fn` called `%s`", name, n->name);
   else error_at(n->a->loc, text_format("Make an object first, like: let item = %s(...)", name), "`%s` is a class, not an object", name);
   return &type_error;

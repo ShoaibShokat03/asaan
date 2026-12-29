@@ -866,6 +866,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   bool is_public = an_failure_public;
   int line = an_failure_line;
   an_str *m = an_take_failure();
+  if (is_public && !strcmp(an_failure_about, "missing") && c->answer_status < 400) c->answer_status = 404; // see markdown.h
   if (is_public && c->route->is_call) an_web_send_problem(c, out, 400, m->data, m->len); // before a mistake sets the status
   else if (is_public) {
     bool at_field = an_web_failed.message == m && an_web_failed.line == line;
