@@ -1,0 +1,15 @@
+// Programs from before `first` and `within` keep their own functions and names
+async fn first(a: int, b: int): int {
+  await sleep(1)
+  return a * b
+}
+
+fn within(low: int, high: int): bool { return low < high }
+
+fn use(within2: int, last: fn(int): int): int { return last(within2) }
+
+print(await first(3, 5))
+print(within(1, 2))
+print(use(4, (n) => n + 1))
+let list = [7, 8]
+print(list.first() ?? 0)

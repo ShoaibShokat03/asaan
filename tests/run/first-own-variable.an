@@ -1,0 +1,6 @@
+// The same for a variable that holds a function
+fn double(n: int): int { return n * 2 }
+let first: fn(int): int = double
+fn run(within: fn(int): int): int { return within(4) }
+print(first(5))
+print(run((n) => n + 1))

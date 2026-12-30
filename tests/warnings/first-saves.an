@@ -1,0 +1,11 @@
+// expect: A call in this `first` changes something
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+async fn save(t: string): int fails {
+  let n = try await db.insert<Note>(text: t)
+  return n.id
+}
+print(try await first(save("a"), save("b")))

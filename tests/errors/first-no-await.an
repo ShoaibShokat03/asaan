@@ -1,0 +1,3 @@
+// expect: `first` takes time, so it needs `await`
+async fn f(): int { return 1 }
+let a = first(f(), f())

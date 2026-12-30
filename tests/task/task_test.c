@@ -105,9 +105,9 @@ static bool in_time(void *data) {
   bool late;
   an_job slow = {nap, (void *)3000, 0}, quick = {nap, (void *)1, 0};
   int64_t start = an_net_ms();
-  an_all_within(1, &slow, 50, &late);
+  an_all_within(1, &slow, 50, &late, false);
   CHECK(late && slow.state == AN_JOB_STOPPED && an_net_ms() - start < 200);
-  CHECK(an_all_within(1, &quick, 1000, &late) == -1 && !late && quick.state == AN_JOB_OK);
+  CHECK(an_all_within(1, &quick, 1000, &late, false) == -1 && !late && quick.state == AN_JOB_OK);
   return true;
 }
 

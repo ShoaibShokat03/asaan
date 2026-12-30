@@ -1,0 +1,3 @@
+// expect: `within` needs a time and one call
+async fn f(): int { return 1 }
+let a = try await within(f())

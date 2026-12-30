@@ -1,0 +1,4 @@
+// expect: it does not belong in `first`
+fn g(): int { return 2 }
+async fn f(): int { return 1 }
+let a = await first(g(), f())

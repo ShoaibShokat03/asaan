@@ -152,6 +152,64 @@ This takes 200 milliseconds and not 400.
 
 To ask other websites, see [Other servers](http.md).
 
+## The first answer wins
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Two places know the same thing, and you want the quicker answer. `first` starts all calls together and gives the first good answer. The others stop:
+
+```js
+async fn rateFrom(place: string, wait: int): string fails {
+  await sleep(wait)
+  if place == "one" { fail "one is closed" }
+  return "{place}: 280"
+}
+
+print(try await first(rateFrom("one", 10), rateFrom("two", 50), rateFrom("three", 900)))
+```
+
+```output
+two: 280
+```
+
+- When one call fails, `first` waits for the others. It fails only when all of them fail, and gives the error that came first.
+- All calls must give the same type.
+- **Use it only for reading.** Two calls that save could both be done before one of them stops. Asaan warns you when it sees this.
+
+## A time limit
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+`within` gives an error when a call takes too long:
+
+```js
+async fn loadWeather(city: string): string {
+  await sleep(3000)
+  return "Sunny in {city}"
+}
+
+print(await within("1 second", loadWeather("Lahore")) catch "No weather now")
+
+try {
+  print(try await within("200 milliseconds", loadWeather("Karachi")))
+} catch err {
+  print(err.message)
+}
+```
+
+```output
+No weather now
+This took longer than 200 milliseconds
+```
+
+- Write the time as plain text, with `milliseconds`, `seconds`, `minutes` or `hours`. The most is 24 hours.
+- It always needs `try` or `catch`.
+- A stopped call ends at its next `await`. An open `db.transaction` is taken back. A long calculation without `await` cannot be stopped this way.
+- Both can be used together: `first(within("2 seconds", a()), b())`.
+- What a stopped call had in memory is given back when the visit, the job or the program ends. So in a program that runs for days, do not stop thousands of
+  calls that hold much data.
+- Do you have your own function `first` or `within`? Then yours is used.
+
 ## Many visitors
 
 You write nothing for this. While one visitor waits for `sleep`, a file, the database or another server, the others are served. Each visit has its own

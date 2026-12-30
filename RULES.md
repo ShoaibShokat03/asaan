@@ -274,6 +274,10 @@ fn show(id: int | string): string {
 - `await` is only allowed inside `async fn`, `server fn`, `page`, `api`, and `test`.
 - `let (a, b) = try await all(f(), g())` runs things together. If one fails, the others are
   cancelled.
+- `try await first(f(), g())` gives the first good answer and cancels the others. All must give the same
+  type. It fails only when all fail. Only for reading: Asaan warns when a call saves something.
+- `try await within("2 seconds", f())` fails when the time is over, and cancels the call. The time is fixed text.
+  Your own function with the name `first` or `within` wins.
 - One request runs one step at a time, and only switches at `await`. Two calls in one `all` cannot
   be given the same object if it has `var` fields.
 - A cancelled task stops at its next `await`, and its open database changes are undone.

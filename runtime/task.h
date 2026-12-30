@@ -161,7 +161,8 @@ typedef struct an_task {
   an_job *job, *children_jobs;
   void *fiber;
   char *stack_end;
-  int left, first_failed; // of the children
+  int left, first_failed, first_good; // of the children
+  bool one_is_enough;     // the first good one cancels the others, and not the first that failed
   int timer;              // place in the list of timers, plus one. 0: not there
   int64_t until;
   int net_at;             // the same, for the list of sockets
@@ -506,7 +507,7 @@ static an_task *an_task_new(an_root *root, an_task *parent, an_job *job) {
   t->root = root;
   t->parent = parent;
   t->job = job;
-  t->first_failed = -1;
+  t->first_failed = t->first_good = -1;
   job->state = AN_JOB_STOPPED;
   an_loop.tasks++;
   root->tasks++;
@@ -552,8 +553,11 @@ static void an_task_finished(an_task *t) {
     an_task **link = &p->children;
     while (*link != t) link = &(*link)->brother;
     *link = t->brother;
-    if (failed && p->first_failed < 0) {
-      p->first_failed = (int)(t->job - p->children_jobs);
+    bool good = t->job->state == AN_JOB_OK;
+    if (failed && p->first_failed < 0) p->first_failed = (int)(t->job - p->children_jobs);
+    else if (good && p->first_good < 0) p->first_good = (int)(t->job - p->children_jobs);
+    else failed = good = false;
+    if (p->one_is_enough ? good : failed) {
       for (an_task *c = p->children; c; c = c->brother) an_cancel(c);
     }
     if (!--p->left) an_wake(p);
@@ -593,7 +597,8 @@ static void an_task_go(an_task *t) {
 // Runs the jobs together, and waits until every one has ended. -1: all are done. Otherwise one failed,
 // the others were cancelled, and this is the number of the first that failed: see `state` of each.
 // With `ms`, all are cancelled when that time is up; *late then says so.
-static int an_all_within(int count, an_job *jobs, int ms, bool *late) {
+// `one_is_enough`: the first that ends well cancels the others, and this is its number. -1: none did.
+static int an_all_within(int count, an_job *jobs, int ms, bool *late, bool one_is_enough) {
   an_task *me = an_task_now, *first = NULL;
   if (!me) an_stop(0, "Internal mistake: starting tasks outside a task");
   an_stop_if_cancelled();
@@ -608,7 +613,8 @@ static int an_all_within(int count, an_job *jobs, int ms, bool *late) {
   me->children = first;
   me->children_jobs = jobs;
   me->left = count;
-  me->first_failed = -1;
+  me->first_failed = me->first_good = -1;
+  me->one_is_enough = one_is_enough;
   for (an_task *t = first; t; t = t->brother) an_ready(t);
   int64_t until = ms > 0 ? an_net_ms() + ms : 0;
   while (me->left)
@@ -617,12 +623,12 @@ static int an_all_within(int count, an_job *jobs, int ms, bool *late) {
       for (an_task *c = me->children; c; c = c->brother) an_cancel(c);
     }
   an_stop_if_cancelled();
-  return me->first_failed;
+  return one_is_enough ? me->first_good : me->first_failed;
 }
 
 static int an_all(int count, an_job *jobs) {
   bool late;
-  return an_all_within(count, jobs, 0, &late);
+  return an_all_within(count, jobs, 0, &late, false);
 }
 
 // One call inside `await all(...)`, as the compiler writes it.
@@ -647,16 +653,41 @@ static bool an_call_ended(an_call *c) {
   return false;
 }
 
-static void an_call_all(int count, an_call *calls, bool (*const *run)(void *)) {
-  an_job *jobs = an_get((size_t)count * sizeof *jobs);
-  for (int i = 0; i < count; i++) jobs[i] = (an_job){.run = run[i], .data = &calls[i]};
-  int first = an_all(count, jobs);
-  free(jobs);
+// Gives the error of the call `first` to the task that waited, and forgets the others. -1: forgets all.
+static void an_call_failed(int count, an_call *calls, int first) {
   for (int i = 0; i < count; i++) if (i != first && calls[i].failure) an_release(calls[i].failure), an_drop(calls[i].object);
   if (first < 0) return;
   an_fail(calls[first].failure, calls[first].is_public, calls[first].line);
   an_failure_about = calls[first].about;
   an_failure_object = calls[first].object;
+}
+
+static void an_call_all(int count, an_call *calls, bool (*const *run)(void *)) {
+  an_job *jobs = an_get((size_t)count * sizeof *jobs);
+  for (int i = 0; i < count; i++) jobs[i] = (an_job){.run = run[i], .data = &calls[i]};
+  int first = an_all(count, jobs);
+  free(jobs);
+  an_call_failed(count, calls, first);
+}
+
+// `await first(...)`. Gives the number of the call that counts, or -1 with `an_failure` when all have failed.
+static __attribute__((unused)) int an_call_first(int count, an_call *calls, bool (*const *run)(void *)) {
+  an_job *jobs = an_get((size_t)count * sizeof *jobs);
+  for (int i = 0; i < count; i++) jobs[i] = (an_job){.run = run[i], .data = &calls[i]};
+  bool late;
+  int good = an_all_within(count, jobs, 0, &late, true);
+  free(jobs);
+  an_call_failed(count, calls, good < 0 ? an_task_now->first_failed : -1);
+  return good;
+}
+
+// `await within("2 seconds", ...)`. An answer that came at the last moment still counts: its work is done.
+static __attribute__((unused)) void an_call_within(an_call *call, bool (*const *run)(void *), int ms, const char *problem, int line) {
+  an_job job = {.run = run[0], .data = call};
+  bool late;
+  an_all_within(1, &job, ms, &late, false);
+  if (job.state == AN_JOB_FAILED) an_call_failed(1, call, 0);
+  else if (job.state != AN_JOB_OK) an_fail(an_from_c(problem), false, line);
 }
 
 // ---------- Slow work on another thread ----------

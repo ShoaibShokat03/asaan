@@ -1375,7 +1375,50 @@ static void job(const Fn *fn) {
   buf_format(&jobs, "%s(call->fn);\nreturn an_call_ended(call);\n}\n", fn_name(fn));
 }
 
+// first(f(), g()) and within("2 seconds", f()): one result
+static Value call_one_of(Node *n) {
+  int id = next_id++, count = n->item_count;
+  const Type *t = n->type;
+  bool gives = t->kind != TY_NOTHING;
+  Value *fns = mem(sizeof *fns * (size_t)count);
+  for (int i = 0; i < count; i++) {
+    job(n->items[i]->fn);
+    fns[i] = value(n->items[i]);
+    if (gives) EMIT("%s r%d_%d = {0};\n", c_type(t), id, i);
+  }
+  if (n->op == GROUP_FIRST) EMIT("int w%d = an_call_first(%d, ", id, count); else EMIT("an_call_within(");
+  EMIT("(an_call[]){");
+  for (int i = 0; i < count; i++) {
+    EMIT("{.fn = %s", fns[i].c);
+    if (gives) EMIT(", .result = &r%d_%d", id, i);
+    EMIT("}, ");
+  }
+  EMIT("}, (bool (*const[])(void *)){");
+  for (int i = 0; i < count; i++) EMIT("job%d, ", n->items[i]->fn->id);
+  EMIT("}");
+  if (n->op == GROUP_WITHIN) EMIT(", %d, \"This took longer than %s\", %d", n->ms, n->name2, place_of(n->loc.pos));
+  EMIT(");\n");
+  for (int i = count - 1; i >= 0; i--) done_with(fns[i], n->items[i]->type);
+  // Two can be ready at the same moment. Only one counts.
+  for (int i = 0; n->op == GROUP_FIRST && gives && is_counted(t) && i < count; i++) {
+    EMIT("if (w%d != %d) {\n", id, i);
+    release((Held){text_format("r%d_%d", id, i), is_text(t)});
+    EMIT("}\n");
+  }
+  if (n->fails) check_failure();
+  if (!gives) {
+    if (n->op == GROUP_FIRST) EMIT("(void)w%d;\n", id);
+    return (Value){"", PLAIN};
+  }
+  const char *name = new_name();
+  EMIT("%s %s = ", c_type(t), name);
+  for (int i = 0; i < count - 1; i++) EMIT("w%d == %d ? r%d_%d : ", id, i, id, i);
+  EMIT("r%d_%d;\n", id, count - 1);
+  return is_counted(t) ? hold(name, t) : (Value){name, PLAIN};
+}
+
 static Value call_all(Node *n) {
+  if (n->op != GROUP_ALL) return call_one_of(n);
   int id = next_id++, count = n->item_count;
   Value *fns = mem(sizeof *fns * (size_t)count);
   for (int i = 0; i < count; i++) {

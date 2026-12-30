@@ -1,0 +1,10 @@
+// expect: Two calls in one `first` cannot use the same `box`
+class Box {
+  var n: int
+}
+async fn g(b: Box): int {
+  b.n += 1
+  return b.n
+}
+let box = Box(1)
+let a = await first(g(box), g(box))

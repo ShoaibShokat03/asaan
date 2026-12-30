@@ -1,0 +1,75 @@
+class Answer {
+  from: string
+  words: [string]
+}
+
+async fn ask(from: string, ms: int): Answer {
+  await sleep(ms)
+  return Answer(from, ["hello", from])
+}
+
+async fn tryAsk(from: string, ms: int): string fails {
+  await sleep(ms)
+  if ms % 2 == 1 { fail "{from} is closed" }
+  return "answer of {from}"
+}
+
+async fn say(text: string, ms: int) {
+  await sleep(ms)
+  print(text)
+}
+
+async fn number(n: int): int {
+  await sleep(0)
+  return n
+}
+
+async fn maybe(n: int): string? {
+  await sleep(n)
+  return n > 50 ? "late" : null
+}
+
+fn main() fails {
+  // The quick one counts, and the slow one stops
+  let answer = await first(ask("slow", 3000), ask("quick", 20))
+  print("{answer.from} {answer.words}")
+  print(try await first(tryAsk("a", 300), tryAsk("b", 40)))
+
+  // An early error does not count, when another one answers
+  print(try await first(tryAsk("a", 1), tryAsk("b", 40)))
+  // Only when all fail, there is an error: the first one
+  try { print(try await first(tryAsk("a", 41), tryAsk("b", 1), tryAsk("c", 21))) } catch err { print(err.message) }
+  // One call that cannot fail is enough to need no `try`
+  print(await first(number(5), number(5), number(5)))
+
+  // Both are ready at the same moment
+  let same = await first(ask("same", 0), ask("same", 0))
+  print(same.words)
+  print(await first(maybe(5), maybe(900)) ?? "nothing")
+
+  // Calls without a result
+  await first(say("one", 900), say("two", 5))
+  await sleep(5)
+
+  // A time limit
+  try { print((try await within("60 milliseconds", ask("late", 5000))).from) } catch err { print(err.message) }
+  print((try await within("20 seconds", ask("in time", 5))).words)
+  try { print(try await within("20 seconds", tryAsk("shop", 3))) } catch err { print(err.message) }
+  print(await within("1 minute", number(7)) catch 0)
+  await within("30 milliseconds", say("never", 5000)) catch err { print(err.message) }
+  try await within("1 hour", say("said", 5))
+
+  // One inside the other
+  print(try await first(within("30 milliseconds", tryAsk("a", 4000)), tryAsk("b", 80)))
+  try { print(try await within("40 milliseconds", first(tryAsk("a", 4000), tryAsk("b", 6000)))) } catch err { print(err.message) }
+  let (x, y) = try await all(within("5 seconds", number(1)), first(number(2), number(2)))
+  print(x + y)
+
+  // In a loop, with many
+  var good = 0
+  for i in 1..300 {
+    let one = await first(tryAsk("x{i}", 1), tryAsk("y{i}", 2), tryAsk("z{i}", 4)) catch "none"
+    if one.startsWith("answer") { good += 1 }
+  }
+  print(good)
+}

@@ -693,6 +693,8 @@ The page tells the browser to run only files of your own website. So text from a
 | `new WebSocket(...)` | the same in the browser, and a [`socket`](sockets.md) on the server |
 | `fetch` to your server | a `server fn` |
 | `Promise.all` | `await all(a(), b())` |
+| `Promise.any` | `try await first(a(), b())`, see [Async](async.md#the-first-answer-wins) |
+| `AbortSignal.timeout(2000)` | `try await within("2 seconds", a())` |
 | `location.href = ...` | `goTo(...)` |
 | `console.log` | `print`. In an event, it writes to the console of the browser |
 

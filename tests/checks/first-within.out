@@ -1,0 +1,6 @@
+ok    time over in the middle of a transaction
+ok    the slower transaction of two is taken back
+ok    the database works on after many stopped questions
+ok    files
+
+4 passed, 0 failed

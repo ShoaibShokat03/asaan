@@ -4,6 +4,7 @@
 
 static struct {
   const Route *page;
+  const Node *first; // not a page, but the calls of this `first`: does one of them change something?
   bool changing; // look for what changes by itself. Else: for what is about a visitor, or does something
   Fn **seen;
   int count, cap;
@@ -12,6 +13,12 @@ static struct {
 static void look_fixed(const Node *n);
 
 static void not_fixed(const Node *n, const char *what, bool changes) {
+  if (fixed.first) {
+    if (changes || fixed.count < 0 || (n->kind != N_DB && n->kind != N_FILE && n->kind != N_QUEUE && n->kind != N_MORE)) return;
+    warn_at(fixed.first->loc, "Use `first` only for reading. To save, call one after the other.", "A call in this `first` changes something. The slower one may have saved too before it stops");
+    fixed.count = -1; // one message is enough
+    return;
+  }
   if (changes != fixed.changing) return;
   if (changes) error_at(n->loc, "Say how long the page can stay the same, after `allow public`: every \"10 minutes\". Or make it a normal `page`.", "The static page \"%s\" uses %s, which changes by itself", fixed.page->path, what);
   else error_at(n->loc, "Everybody gets the same page. Leave this out of it (also out of the layout), or make it a normal `page`.", "The static page \"%s\" cannot use %s", fixed.page->path, what);
@@ -21,6 +28,7 @@ static void look_default(const Default *d) { if (d && d->value) look_fixed(d->va
 
 static void look_fixed_fn(Fn *fn) {
   if (!fn || fn->is_event || fn->library) return;
+  if (fixed.count < 0) return;
   for (int i = 0; i < fixed.count; i++) if (fixed.seen[i] == fn) return;
   LIST_ADD(fixed.seen, fixed.count, fixed.cap, fn);
   for (int i = 0; i < fn->input_count; i++) look_default(fn->inputs[i].fallback);
@@ -99,6 +107,16 @@ static void look_fixed(const Node *n) {
   } else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "video" LANG_EXT)) not_fixed(n, "a file", true);
   else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "ai" LANG_EXT)) not_fixed(n, "an answer of the AI", true);
   else look_fixed_fn(n->fn);
+}
+
+static void check_firsts(void) {
+  memset(&fixed, 0, sizeof fixed);
+  for (int i = 0; !error_count && i < first_count; i++) {
+    fixed.first = firsts[i];
+    fixed.count = 0;
+    for (int k = 0; k < firsts[i]->item_count; k++) look_fixed(firsts[i]->items[k]);
+  }
+  firsts = NULL, first_count = first_cap = 0; // their memory ends with this program
 }
 
 static void check_static_pages(void) {

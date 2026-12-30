@@ -424,7 +424,7 @@ static bool waiting(void *data) {
   int turns = 0;
   bool late;
   an_job jobs[2] = {{ask_job, &slow, 0}, {count_up, &turns, 0}};
-  an_all_within(2, jobs, 450, &late);
+  an_all_within(2, jobs, 450, &late, false);
   CHECK(jobs[0].state == AN_JOB_OK && late && turns > 15); // others went on
   int64_t begin = an_net_ms();
   CHECK(ask(&slow, "/", &(an_fetch_options){.time_ms = 100}, NULL) == 0 && !strcmp(last_message, "The other server took too long") && an_net_ms() - begin < 250);

@@ -316,7 +316,8 @@ typedef enum {
                 // op: css, the number of the first value
   N_JSON,       // json.text(value), or json.parse<declared>(text) when `flag`
   N_FILE,       // file.read(path) and others. op: FileCall
-  N_ALL,        // all(args). items: an N_LAMBDA for each call. flag: the results are not used
+  N_ALL,        // all(args). items: an N_LAMBDA for each call. flag: the results are not used. op: GROUP_FIRST for first(args), or GROUP_WITHIN
+                // for within("2 seconds", call): then name2 is the time, and ms its milliseconds
   N_SLEEP,      // sleep(ms)
   N_HTTP,       // http.get, http.post and others; `name` says which. args in the order of HttpInput; `value` is NULL when not given. flag: the server is written in the code
   N_AUTH,       // auth.check(...) and others. op: AuthCall
@@ -363,6 +364,8 @@ typedef enum {
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
 typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
+typedef enum { GROUP_ALL, GROUP_FIRST, GROUP_WITHIN } GroupCall;
+
 typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_TRASH, DB_RESTORE, DB_DELETE_FOREVER, DB_HISTORY, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
 // The op of an N_TEXT in the SQL of a condition in normal code. WHERE_AGAIN: a is a value that was sent before.
 enum { WHERE_TEXT, WHERE_COLUMN, WHERE_FIND, WHERE_LENGTH, WHERE_LOWER, WHERE_UPPER, WHERE_DECIMAL, WHERE_SAME, WHERE_AGAIN };
@@ -433,6 +436,7 @@ struct Node {
   int type_count;
   const Constant *constant; // this value was the name of a constant
   const char *name2; // N_FOR: the second name
+  int ms;           // N_ALL
   Loc loc2;
   Var *var, *var2;
   Fn *fn;

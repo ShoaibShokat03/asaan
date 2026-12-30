@@ -1180,7 +1180,7 @@ static Js value_of(Node *n) {
       awaits = true;
       return text_format("await new Promise((done) => setTimeout(done, %s))", ms);
     }
-    case N_ALL: return cannot(n, "`all`");
+    case N_ALL: return cannot(n, n->op == GROUP_FIRST ? "`first`" : n->op == GROUP_WITHIN ? "`within`" : "`all`");
     case N_HTTP: return cannot(n, "`http`");
     case N_LIBRARY: return call_library(n);
     case N_LOG: return cannot(n, "`log`");

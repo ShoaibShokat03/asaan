@@ -313,7 +313,7 @@ static Type *check_loader(Arg *arg) {
     Node *call = n->fn->body->items[0]->a;
     bool fails = false;
     while (call->kind == N_AWAIT || call->kind == N_TRY) call = call->a;
-    arg->value = check_job(call, &fails, false);
+    arg->value = check_job(call, &fails, NULL);
     return arg->value->fn->result;
   }
   Type *t = check_needed(n, NULL);

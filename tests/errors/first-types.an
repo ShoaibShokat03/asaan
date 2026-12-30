@@ -1,0 +1,4 @@
+// expect: `first` gives one value, but these calls give `int` and `string`
+async fn f(): int { return 1 }
+async fn g(): string { return "a" }
+let a = await first(f(), g())

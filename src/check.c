@@ -109,6 +109,8 @@ static Node *secret_ok; // the value that may be a `secret` field, because it go
 static Type *check_pdf_new(Node *n);
 static Type *check_env(Node *n);
 static Type *check_all(Node *n);
+static Type *check_first(Node *n);
+static Type *check_within(Node *n);
 static Type *check_sleep(Node *n);
 static Type *check_input(Node *n);
 static Type *check_visit(Node *n);
@@ -182,7 +184,7 @@ bool builtin_name(TypeKind on, int i, const char **name, const char **usage) {
       if (!strcmp(library_at(k)->on, library_on(&type)) && library_on_value(library_at(k)) && !i--) return *name = library_at(k)->name, *usage = library_usage(library_at(k)), true;
     return false;
   }
-  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"background", "let job = background(() => work())"}, {"shared", "let total = shared(0)"}, {"input", "input(\"Your name? \")"}, {"bool", "bool(text)"}, {"string", "string(value)"}, {"round", "round(number, 2)"}, {"abs", "abs(number)"}, {"min", "min(a, b)"}, {"max", "max(a, b)"}};
+  static const char *const waiting[][2] = {{"all", "let (a, b) = try await all(f(), g())"}, {"first", "let a = try await first(f(), g())"}, {"within", "let a = try await within(\"2 seconds\", f())"}, {"sleep", "await sleep(milliseconds)"}, {"parallel", "let results = await parallel(items, work)"}, {"background", "let job = background(() => work())"}, {"shared", "let total = shared(0)"}, {"input", "input(\"Your name? \")"}, {"bool", "bool(text)"}, {"string", "string(value)"}, {"round", "round(number, 2)"}, {"abs", "abs(number)"}, {"min", "min(a, b)"}, {"max", "max(a, b)"}};
   const int waiting_count = (int)(sizeof waiting / sizeof *waiting);
   if (i >= count + PAGE_PART_COUNT && i < count + PAGE_PART_COUNT + waiting_count) {
     i -= count + PAGE_PART_COUNT;
@@ -2292,6 +2294,8 @@ static Type *check_call(Node *n) {
   }
   if (!strcmp(n->name, "toast") && program->route_count) return check_toast(n);
   if (!strcmp(n->name, "all")) return check_all(n);
+  if (!strcmp(n->name, "first")) return check_first(n);
+  if (!strcmp(n->name, "within")) return check_within(n);
   if (!strcmp(n->name, "sleep")) return check_sleep(n);
   if (!strcmp(n->name, "visit")) return check_visit(n);
   if (!strcmp(n->name, "parallel")) return check_parallel(n);
@@ -2621,8 +2625,8 @@ static bool can_change(Type *t) {
 }
 
 // Each call becomes a short function without inputs. It gets copies of the names that it uses.
-// `in_all`: each one must wait for something. Else it can be any value, as in cache.get.
-static Node *check_job(Node *call, bool *fails, bool in_all) {
+// `group` is `all`, `first` or `within`: each call must wait for something. NULL: it can be any value, as in cache.get.
+static Node *check_job(Node *call, bool *fails, const char *group) {
   Fn *fn = mem(sizeof *fn);
   Node *n = new_node(N_LAMBDA, call->loc), *body = new_node(N_BLOCK, call->loc), *line = new_node(N_EXPR, call->loc);
   *fn = (Fn){.name = "", .loc = call->loc, .is_short = true, .is_job = true, .is_line = true, .open_fails = true, .outer = current, .body = body};
@@ -2644,14 +2648,14 @@ static Node *check_job(Node *call, bool *fails, bool in_all) {
   in_try = false;
   fail_seen = false;
   awaited = call;
-  if (!in_all) {
+  if (!group) {
     fn->result = check_value(call, NULL);
   } else if (call->kind == N_AWAIT || call->kind == N_TRY || call->kind == N_CATCH) {
-    error_at(call->loc, "Write it like: try await all(f(), g())", "Write only the call here, without `try`, `await` or `catch`");
+    error_at(call->loc, text_format("Write it like: try await %s(%s)", group, !strcmp(group, "within") ? "\"2 seconds\", f()" : "f(), g()"), "Write only the call here, without `try`, `await` or `catch`");
     awaited = NULL;
     fn->result = check_value(call->kind == N_AWAIT ? call : inside_try(call), NULL);
   } else fn->result = check_value(call, NULL);
-  if (in_all && awaited && mistakes() == errors) error_at(call->loc, "Do it before or after `all`.", "This does not wait for anything, so it does not belong in `all`");
+  if (group && awaited && mistakes() == errors) error_at(call->loc, text_format("Do it before or after `%s`.", group), "This does not wait for anything, so it does not belong in `%s`", group);
   *fails |= fn->fails |= fail_seen;
   if (fn->result->kind != TY_NOTHING) line->kind = N_RETURN;
   end_names(start);
@@ -2664,6 +2668,21 @@ static Node *check_job(Node *call, bool *fails, bool in_all) {
   current = fn->outer;
   n->type = fn_type(NULL, 0, fn->result, fn->fails);
   return n;
+}
+
+// The calls take turns, so one could change an object while another is in the middle of using it.
+static void not_the_same_object(Node *n, const char *group) {
+  for (int i = 1; i < n->item_count; i++) {
+    const Fn *fn = n->items[i]->fn;
+    for (int k = 0; k < fn->capture_count; k++)
+      for (int j = 0; j < i; j++)
+        for (int m = 0; m < n->items[j]->fn->capture_count; m++)
+          if (n->items[j]->fn->captures[m] == fn->captures[k] && can_change(fn->captures[k]->type)) {
+            error_at(n->args[i].loc, "Give each call its own object, or make the calls after each other.", "Two calls in one `%s` cannot use the same `%s`, because it has `var` fields", group, fn->captures[k]->name);
+            j = i, k = fn->capture_count;
+            break;
+          }
+  }
 }
 
 // await all(f(), g())
@@ -2686,31 +2705,105 @@ static Type *check_all(Node *n) {
   *t = (Type){.kind = TY_GROUP, .id = ++group_count, .inputs = mem(sizeof *t->inputs * (size_t)n->arg_count), .input_count = n->arg_count};
   n->items = mem(sizeof *n->items * (size_t)n->arg_count);
   for (int i = 0; i < n->arg_count; i++) {
-    n->items[i] = check_job(n->args[i].value, &fails, true);
+    n->items[i] = check_job(n->args[i].value, &fails, "all");
     t->inputs[i] = n->items[i]->fn->result;
     gives |= t->inputs[i]->kind != TY_NOTHING;
     buf_format(&name, "%s%s", i ? ", " : "(", t->inputs[i]->name);
   }
   n->item_count = n->arg_count;
   t->name = text_format("%s)", name.data);
-  // The calls take turns, so one could change an object while another is in the middle of using it.
-  for (int i = 1; i < n->item_count; i++) {
-    const Fn *fn = n->items[i]->fn;
-    for (int k = 0; k < fn->capture_count; k++)
-      for (int j = 0; j < i; j++)
-        for (int m = 0; m < n->items[j]->fn->capture_count; m++)
-          if (n->items[j]->fn->captures[m] == fn->captures[k] && can_change(fn->captures[k]->type)) {
-            error_at(n->args[i].loc, "Give each call its own object, or make the calls after each other.", "Two calls in one `all` cannot use the same `%s`, because it has `var` fields", fn->captures[k]->name);
-            j = i, k = fn->capture_count;
-            break;
-          }
-  }
+  not_the_same_object(n, "all");
   n->kind = N_ALL;
+  n->op = GROUP_ALL;
   if (fails) can_fail(n, "`all`");
   if (!gives) return &type_nothing;
   if (may || has_error(t)) return t;
   error_at(n->loc, help, "`all` gives more than one value, so each needs a name");
   return &type_error;
+}
+
+static Node **firsts; // every `first` of the program, see check_firsts
+static int first_count, first_cap;
+
+// await first(f(), g()): the first good answer. It fails only when all of them fail.
+static Type *check_first(Node *n) {
+  static const char *const help = "Write it like: let rate = try await first(rateFrom(\"one\"), rateFrom(\"two\"))";
+  bool all_fail = true, right = n->arg_count > 1;
+  for (int i = 0; i < n->arg_count; i++) right &= !n->args[i].name;
+  group_place = NULL;
+  if (!right) {
+    if (awaited == n) awaited = NULL;
+    check_args_only(n);
+    error_at(n->loc, help, "`first` needs two or more calls. The first good answer counts");
+    fail_seen = true;
+    return &type_error;
+  }
+  takes_time(n, "first");
+  if (!current) return error_at(n->loc, NULL, "`first` cannot be used in a default value"), &type_error;
+  uses_task = true;
+  Type *t = NULL;
+  bool bad = false;
+  n->items = mem(sizeof *n->items * (size_t)n->arg_count);
+  for (int i = 0; i < n->arg_count; i++) {
+    bool fails = false;
+    n->items[i] = check_job(n->args[i].value, &fails, "first");
+    all_fail &= fails;
+    Type *result = n->items[i]->fn->result;
+    if (has_error(result)) bad = true;
+    else if (!t) t = result;
+    else if (t != result) error_at(n->args[i].loc, "Let all of them give the same type.", "`first` gives one value, but these calls give `%s` and `%s`", t->name, result->name), bad = true;
+  }
+  n->item_count = n->arg_count;
+  not_the_same_object(n, "first");
+  n->kind = N_ALL;
+  n->op = GROUP_FIRST;
+  if (all_fail) can_fail(n, "`first`");
+  LIST_ADD(firsts, first_count, first_cap, n);
+  return bad ? &type_error : t;
+}
+
+// The milliseconds of a time as text, such as "2 seconds". 0: it is not one.
+static int milliseconds_of(const char *text) {
+  static const struct { const char *name; int ms; } times[] = {{"millisecond", 1}, {"second", 1000}, {"minute", 60000}, {"hour", 3600000}};
+  size_t digits = strspn(text, "0123456789");
+  if (!digits || digits > 6 || text[digits] != ' ') return 0;
+  const char *unit = text + digits + 1;
+  for (size_t i = 0; i < sizeof times / sizeof *times; i++) {
+    size_t len = strlen(times[i].name);
+    if (strncmp(unit, times[i].name, len) || (unit[len] && strcmp(unit + len, "s"))) continue;
+    long long ms = (long long)atoi(text) * times[i].ms;
+    return ms > 24 * 3600000 ? 0 : (int)ms;
+  }
+  return 0;
+}
+
+// await within("2 seconds", f()): an error when it takes longer.
+static Type *check_within(Node *n) {
+  static const char *const help = "Write it like: let weather = try await within(\"2 seconds\", loadWeather())";
+  group_place = NULL;
+  if (n->arg_count != 2 || n->args[0].name || n->args[1].name) {
+    if (awaited == n) awaited = NULL;
+    check_args_only(n);
+    error_at(n->loc, help, "`within` needs a time and one call");
+    fail_seen = true;
+    return &type_error;
+  }
+  takes_time(n, "within");
+  if (!current) return error_at(n->loc, NULL, "`within` cannot be used in a default value"), &type_error;
+  const Node *time = n->args[0].value;
+  if (time->kind == N_STRING && time->item_count == 1) time = time->items[0];
+  n->ms = time->kind == N_TEXT ? milliseconds_of(time->name) : 0;
+  if (!n->ms) error_at(n->args[0].loc, "Write a number and milliseconds, seconds, minutes or hours, up to 24 hours. Like: within(\"2 seconds\", loadWeather())", time->kind == N_TEXT ? "`%s` is not a time" : "`within` needs the time as plain text", time->kind == N_TEXT ? time->name : "");
+  uses_task = true;
+  bool fails = false;
+  n->name2 = time->kind == N_TEXT ? time->name : "";
+  n->items = mem(sizeof *n->items);
+  n->items[0] = check_job(n->args[1].value, &fails, "within");
+  n->item_count = 1;
+  n->kind = N_ALL;
+  n->op = GROUP_WITHIN;
+  can_fail(n, "`within`");
+  return n->items[0]->fn->result;
 }
 
 // A line with only `await all(...)`: the results are not needed.
@@ -3921,7 +4014,7 @@ static void check_expression(Node *n) {
     group_place = inside_try(a);
     if (a->kind == N_CATCH) a->type = check_catch(a, &any_many, false); else check_value(a, a->kind == N_MANY ? NULL : &any_many);
     group_place = NULL;
-    if (inside_try(a)->kind == N_ALL) drop_group(a);
+    if (inside_try(a)->kind == N_ALL && inside_try(a)->op == GROUP_ALL) drop_group(a);
     if (does_something(a) || has_error(a->type)) return;
     const Node *inside = a;
     while (inside->kind == N_TRY || inside->kind == N_CATCH) inside = inside->a;
@@ -4890,6 +4983,7 @@ void check(Program *p, Mode mode) {
   share_captures();
   check_core_captures();
   check_static_pages();
+  check_firsts();
   check_steps();
   check_events();
   warn_translations();

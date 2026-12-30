@@ -1,0 +1,4 @@
+// expect: `within` needs the time as plain text
+async fn f(): int { return 1 }
+let n = 5
+let a = try await within("{n} seconds", f())

@@ -1,0 +1,53 @@
+// A call that is stopped in the middle of a transaction, a file or a request leaves nothing half done
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+async fn two(ms: int): int fails {
+  try await db.transaction {
+    try await db.insert<Note>(text: "one")
+    await sleep(ms)
+    try await db.insert<Note>(text: "two")
+  }
+  return 1
+}
+async fn count(): int fails { return try await db.count<Note>() }
+async fn ask(ms: int): int fails {
+  await sleep(ms)
+  return try await db.count<Note>()
+}
+
+test "time over in the middle of a transaction" {
+  let n = await within("50 milliseconds", two(3000)) catch 0
+  expect(n == 0)
+  expect(try await count() == 0)
+  expect(try await two(1) == 1)
+  expect(try await count() == 2)
+}
+
+test "the slower transaction of two is taken back" {
+  let before = try await count()
+  let n = try await first(two(2000), two(1))
+  expect(n == 1)
+  expect(try await count() == before + 2)
+}
+
+test "the database works on after many stopped questions" {
+  let rows = try await count()
+  for i in 1..40 {
+    let n = await within("3 milliseconds", ask(i % 7)) catch -1
+    expect(n == rows || n == -1)
+  }
+  expect(try await first(ask(1), ask(1), ask(2)) == rows)
+}
+
+test "files" {
+  try await file.write("first-within.txt", "abc".repeat(1000))
+  let text = try await first(file.read("first-within.txt"), file.read("first-within.txt"))
+  expect(text.length == 3000)
+  let same = try await within("10 seconds", file.read("first-within.txt"))
+  expect(same.length == 3000)
+  try await file.remove("first-within.txt")
+}

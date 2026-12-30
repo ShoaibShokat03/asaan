@@ -1,0 +1,3 @@
+// expect: `25 hours` is not a time
+async fn f(): int { return 1 }
+let a = try await within("25 hours", f())
