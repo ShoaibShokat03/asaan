@@ -11,7 +11,7 @@
 #define AN_TABLE_WORD 200    // letters of a search
 
 typedef struct { const char *name; bool plain, sortable, hideable, own; } an_table_column; // plain: a CSV file has it. own: the program says what a cell shows
-typedef struct { const char *in_address; const an_type *type; int field; } an_table_filter;
+typedef struct { const char *in_address; const an_type *type; int field; char side; } an_table_filter; // side: '>' for the lowest value, '<' for the highest one
 typedef struct {
   const char *prefix, *sort, *file, *id, *choose_name;
   const an_type *row;
@@ -19,16 +19,20 @@ typedef struct {
   const an_table_column *columns;
   const an_table_filter *filters;
   const char *const *paths; // of the buttons for the chosen rows
-  bool csv, can_search, can_sort, can_hide;
+  bool csv, can_search, can_sort, can_hide, is_list; // is_list: the program shows each row itself
 } an_table_info;
 
 typedef struct {
   an_str *text; // what is chosen, by the type of the field
   an_maybe_int number;
   an_maybe_bool yes;
+  an_maybe_float part;
+  an_maybe_dec exact;
+  an_maybe_time when;
   an_head *choice;
   an_str *chosen; // the same as text, or NULL
   an_str **options;
+  int64_t *counts; // how many rows have it
   int option_count;
   bool many;
 } an_table_chosen;
@@ -50,7 +54,7 @@ typedef struct {
 
 static void an_table_free(void *place) {
   for (an_table *t = place, *next; t; t = next) {
-    next = *((an_table **)(void *)t - 1);
+    next = *((an_table **)(void *)t - 2);
     if (t->search) an_release(t->search);
     if (t->sort) an_release(t->sort);
     for (int i = 0; i < t->info->filter_count; i++) {
@@ -58,11 +62,11 @@ static void an_table_free(void *place) {
       if (f->text) an_release(f->text);
       if (f->chosen) an_release(f->chosen);
       for (int k = 0; k < f->option_count; k++) an_release(f->options[k]);
-      free(f->options);
+      free(f->options), free(f->counts);
     }
     free(t->hidden);
     free(t->csv.data);
-    free((an_table **)(void *)t - 1);
+    free((an_table **)(void *)t - 2);
   }
 }
 
@@ -132,7 +136,13 @@ static void an_table_read_filter(an_table *t, int i) {
   const an_str *s = an_table_sent(t, f->in_address + strlen(t->info->prefix));
   if (!s || s->len > 1000) return;
   if (f->type->kind == AN_TEXT) c->text = an_copy_text(s);
-  else if (f->type->kind == AN_INT) { if (s->len > 20 || !an_web_read_text(f->type, s, &c->number.v)) return; c->number.has = true; }
+  else if (f->type->kind == AN_FLOAT) { if (s->len > 40 || !an_web_read_text(f->type, s, &c->part.v)) return; c->part.has = true; }
+  else if (f->type->kind == AN_DECIMAL) { if (s->len > 40 || !an_web_read_text(f->type, s, &c->exact.v)) return; c->exact.has = true; }
+  else if (f->type->kind == AN_TIME) {
+    if (s->len > 40 || !an_web_read_text(f->type, s, &c->when.v)) return;
+    if (f->side == '<' && s->len == 10) c->when.v += AN_TIME_DAY - 1; // the whole last day
+    c->when.has = true;
+  } else if (f->type->kind == AN_INT) { if (s->len > 20 || !an_web_read_text(f->type, s, &c->number.v)) return; c->number.has = true; }
   else if (f->type->kind == AN_BOOL) { if (!an_is_name(s, "true") && !an_is_name(s, "false")) return; c->yes = (an_maybe_bool){true, an_is_name(s, "true")}; }
   else for (int k = 0; k < f->type->field_count; k++) if (an_is_name(s, f->type->choices[k].name)) c->choice = f->type->choices[k].only;
   if (f->type->kind == AN_ENUM && !c->choice) return;
@@ -141,9 +151,9 @@ static void an_table_read_filter(an_table *t, int i) {
 }
 
 static an_table *an_table_new(an_page *p, const an_table_info *info, const char *look, const an_str *label, const an_str *empty, const an_str *const *titles, const an_str *const *labels) {
-  an_table **room = an_grow(NULL, 1, sizeof(an_table *) + sizeof(an_table) + sizeof(an_table_chosen) * (size_t)info->filter_count);
-  memset(room, 0, sizeof(an_table *) + sizeof(an_table) + sizeof(an_table_chosen) * (size_t)info->filter_count);
-  an_table *t = (an_table *)(void *)(room + 1);
+  an_table **room = an_grow(NULL, 1, 2 * sizeof(an_table *) + sizeof(an_table) + sizeof(an_table_chosen) * (size_t)info->filter_count);
+  memset(room, 0, 2 * sizeof(an_table *) + sizeof(an_table) + sizeof(an_table_chosen) * (size_t)info->filter_count);
+  an_table *t = (an_table *)(void *)(room + 2); // a `decimal` must begin at a multiple of 16
   an_web_call *c = an_web_now;
   *room = c->tables, c->tables = t, c->free_tables = an_table_free; // it ends with the visit, also after an error
   t->info = info, t->p = p, t->label = label, t->empty = empty, t->titles = titles, t->labels = labels, t->page = 1, t->size = info->size;
@@ -192,24 +202,35 @@ static void an_table_options(an_table *t, int i, an_database *b, const an_db_tab
   if (t->in_csv) return;
   an_table_chosen *f = &t->filters[i];
   const char *column = table->fields[t->info->filters[i].field].name;
-  bool is_int = t->info->filters[i].type->kind == AN_INT;
+  bool is_int = t->info->filters[i].type->kind == AN_INT, is_bool = t->info->filters[i].type->kind == AN_BOOL;
   an_db_rows rows;
   an_db_error e = {0};
   an_data_sql s = {.base = b};
-  an_data_put(&s, "select distinct "), an_data_put_name(&s, column), an_data_put(&s, " from "), an_data_put_name(&s, table->name);
-  an_data_put_where(&s, table, w);
-  an_data_put(&s, " order by "), an_data_put_name(&s, column), an_data_put(&s, " limit "), an_data_put_value(&s, an_db_int(AN_TABLE_OPTIONS + 1));
+  an_data_put(&s, "select "), an_data_put_name(&s, column), an_data_put(&s, ", count(*) from "), an_data_put_name(&s, table->name);
+  an_data_which which = *w; // all filters but this one. They stand in the order of the table, after the search
+  an_data_extra *others = an_grow(NULL, (size_t)w->extra_count + 1, sizeof *others);
+  for (int k = 0; k < w->extra_count; k++) others[k] = w->extras[k];
+  others[w->extra_count - t->info->filter_count + i].value = an_db_null();
+  which.extras = others;
+  an_data_put_where(&s, table, &which);
+  free(others);
+  an_data_put(&s, " group by "), an_data_put_name(&s, column), an_data_put(&s, " order by "), an_data_put_name(&s, column), an_data_put(&s, " limit "), an_data_put_value(&s, an_db_int(AN_TABLE_OPTIONS + 1));
   if (!an_data_go(&s, &rows, AN_TABLE_OPTIONS + 1, NULL, &e)) return an_data_fail(b, &e, line);
   f->options = an_grow(NULL, (size_t)rows.count + 1, sizeof *f->options);
+  f->counts = an_grow(NULL, (size_t)rows.count + 1, sizeof *f->counts);
   bool ok = true;
   for (int64_t r = 0; ok && r < rows.count; r++) {
     if (an_db_is_null(&rows, r, 0)) continue;
     an_str *text = NULL;
-    int64_t n = 0;
-    ok = is_int ? an_db_read_int(&rows, r, 0, &n, &e) : an_db_read_text(&rows, r, 0, &text, &e);
+    int64_t n = 0, count = 0;
+    bool yes = false;
+    ok = is_bool ? an_db_read_bool(&rows, r, 0, &yes, &e) : is_int ? an_db_read_int(&rows, r, 0, &n, &e) : an_db_read_text(&rows, r, 0, &text, &e);
     if (!ok) break;
     if (is_int) text = an_text_int(n);
+    if (is_bool) text = an_text_bool(yes);
+    ok = an_db_read_int(&rows, r, 1, &count, &e);
     if (!text->len || f->option_count == AN_TABLE_OPTIONS) { f->many |= text->len > 0; an_release(text); continue; }
+    f->counts[f->option_count] = count;
     f->options[f->option_count++] = text;
   }
   an_db_rows_free(&rows);
@@ -223,11 +244,18 @@ static void an_table_put_word(an_page *p, const char *english) {
   an_page_safe(&p->body, s, (int64_t)strlen(s));
 }
 
-static void an_table_option(an_page *p, const an_str *value, const char *shown, bool chosen) {
+// How many rows have this value, or -1 when it is not known.
+static int64_t an_table_many(const an_table_chosen *c, const char *value) {
+  for (int k = 0; k < c->option_count; k++) if (an_is_name(c->options[k], value)) return c->counts[k];
+  return 0;
+}
+
+static void an_table_option(an_page *p, const an_str *value, const char *shown, bool chosen, int64_t count) {
   an_part_put(p, "<option");
   an_ui_attribute(p, "value", value);
   an_part_put(p, chosen ? " selected>" : ">");
   if (shown) an_table_put_word(p, shown); else an_part_safe(p, value);
+  if (count >= 0) an_part_format(p, " (%lld)", (long long)count);
   an_part_put(p, "</option>");
 }
 
@@ -236,6 +264,19 @@ static void an_table_filter_field(an_table *t, int i) {
   const an_table_filter *f = &t->info->filters[i];
   const an_table_chosen *c = &t->filters[i];
   int kind = f->type->kind;
+  if (f->side == '<') return; // it stands beside the lowest value
+  if (f->side) {
+    an_part_put(p, "<fieldset class=\"an-field\"><legend class=\"an-label\">");
+    an_part_safe(p, t->titles[t->info->column_count + i]);
+    an_part_put(p, "</legend><div class=\"an-range\">");
+    for (int k = 0; k < 2; k++) {
+      an_part_format(p, "<input class=\"an-input\" type=\"%s\"%s name=\"%s\" placeholder=\"%s\" aria-label=\"%s\"", kind == AN_TIME ? "date" : "number", kind == AN_TIME || kind == AN_INT ? "" : " step=\"any\"", f[k].in_address, an_part_word(k ? "To" : "From"), an_part_word(k ? "To" : "From"));
+      if (c[k].chosen) an_ui_attribute(p, "value", c[k].chosen);
+      an_part_put(p, ">");
+    }
+    an_part_put(p, "</div></fieldset>");
+    return;
+  }
   an_part_put(p, "<label class=\"an-field\">");
   an_part_put(p, "<span class=\"an-label\">");
   an_part_safe(p, t->titles[t->info->column_count + i]);
@@ -245,7 +286,7 @@ static void an_table_filter_field(an_table *t, int i) {
     an_part_format(p, "<input class=\"an-input\" name=\"%s\" list=\"an%d\" autocomplete=\"off\"", f->in_address, list);
     if (c->chosen) an_ui_attribute(p, "value", c->chosen);
     an_part_format(p, "><datalist id=\"an%d\">", list);
-    for (int k = 0; k < c->option_count; k++) an_table_option(p, c->options[k], NULL, false);
+    for (int k = 0; k < c->option_count; k++) an_table_option(p, c->options[k], NULL, false, -1);
     an_part_put(p, "</datalist></label>");
     return;
   }
@@ -253,19 +294,19 @@ static void an_table_filter_field(an_table *t, int i) {
   an_table_put_word(p, "All"), an_part_put(p, "</option>");
   if (kind == AN_BOOL) for (int k = 1; k >= 0; k--) {
     an_part_format(p, "<option value=\"%s\"%s>", k ? "true" : "false", c->yes.has && c->yes.v == k ? " selected" : "");
-    an_table_put_word(p, k ? "Yes" : "No"), an_part_put(p, "</option>");
+    an_table_put_word(p, k ? "Yes" : "No"), an_part_format(p, " (%lld)</option>", (long long)an_table_many(c, k ? "true" : "false"));
   } else if (kind == AN_ENUM) for (int k = 0; k < f->type->field_count; k++) {
     an_str *name = an_from_c(f->type->choices[k].name);
-    an_table_option(p, name, NULL, c->choice && c->choice == f->type->choices[k].only);
+    an_table_option(p, name, NULL, c->choice && c->choice == f->type->choices[k].only, an_table_many(c, f->type->choices[k].name));
     an_release(name);
   } else {
     bool seen = false;
     for (int k = 0; k < c->option_count; k++) {
       bool chosen = c->chosen && an_part_same(c->options[k], c->chosen);
       seen |= chosen;
-      an_table_option(p, c->options[k], NULL, chosen);
+      an_table_option(p, c->options[k], NULL, chosen, c->counts[k]);
     }
-    if (c->chosen && !seen) an_table_option(p, c->chosen, NULL, true); // no row has it any more
+    if (c->chosen && !seen) an_table_option(p, c->chosen, NULL, true, 0); // no row has it any more
   }
   an_part_put(p, "</select></label>");
 }
@@ -305,7 +346,8 @@ static void an_table_tools(an_table *t) {
   for (int i = 0; i < info->filter_count; i++) an_table_filter_field(t, i);
   if (info->can_sort) { // a phone has no head with links
     bool chosen = false;
-    an_part_put(p, "<label class=\"an-field an-data-phone\"><span class=\"an-label\">");
+    an_part_put(p, "<label class=\"an-field");
+    an_part_put(p, info->is_list ? "\"><span class=\"an-label\">" : " an-data-phone\"><span class=\"an-label\">");
     an_table_put_word(p, "Order");
     an_part_format(p, "</span><select class=\"an-input\" name=\"%ssort\">", info->prefix);
     for (int i = 0; i < info->column_count; i++) for (int down = 0; info->columns[i].sortable && down < 2; down++) chosen |= an_table_sorted(t, i, down);
@@ -377,6 +419,11 @@ static void an_table_head(an_table *t) {
     an_part_put(p, "<a class=\"an-button an-plain\" download");
     an_table_href(t, "save", "csv", false);
     an_part_put(p, ">"), an_table_put_word(p, t->count > AN_TABLE_CSV ? "Save the first 10,000 as CSV" : "Save as CSV"), an_part_put(p, "</a>");
+  }
+  if (info->is_list) {
+    an_part_put(p, "</div>\n<div class=\"an-data-cards\">\n");
+    an_part_done(p);
+    return;
   }
   an_part_format(p, "</div>\n<div class=\"an-data-box\" role=\"region\" tabindex=\"0\" aria-labelledby=\"an%d-name\"><table role=\"table\"><caption class=\"an-hidden\" id=\"an%d-name\">", t->id, t->id);
   an_part_safe(p, t->label);
@@ -538,7 +585,7 @@ static void an_table_end(an_table *t) {
     an_part_close(p, "</section>\n");
     return;
   }
-  an_part_put(p, "</tbody></table>");
+  if (!t->info->is_list) an_part_put(p, "</tbody></table>");
   if (!t->count) {
     an_part_put(p, "<p class=\"an-data-none\">");
     if (t->narrowed) an_table_put_word(p, "Nothing found"); else if (t->empty) an_part_safe(p, t->empty); else an_table_put_word(p, "Nothing here yet");

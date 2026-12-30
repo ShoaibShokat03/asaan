@@ -438,6 +438,10 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-data-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; }
 .an-data-tools > .an-field { flex: 1 1 10rem; max-width: 16rem; }
 .an-data-tools > .an-data-search { flex: 3 1 14rem; max-width: 26rem; }
+.an-data-tools > fieldset.an-field { flex: 2 1 14rem; max-width: 22rem; }
+.an-data-tools > fieldset.an-field:has([type="date"]) { flex-basis: 20rem; }
+.an-data-tools > fieldset > .an-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.an-data-tools > fieldset input { min-width: 0; }
 .an-data-clear { align-self: center; padding: 8px 4px; }
 .an-data-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .an-data-count { margin: 0; margin-inline-end: auto; color: var(--t-muted); font-size: .9375rem; }
@@ -471,6 +475,7 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-data-pick { width: 1%; }
 .an-data-pick label { display: inline-flex; padding: 6px; margin: -6px; cursor: pointer; }
 .an-data-none { margin: 0; padding: 40px 20px; color: var(--t-muted); text-align: center; }
+.an-data-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 16px; }
 .an-data-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
 .an-data-pages [aria-disabled] { opacity: .45; pointer-events: none; }
 .an-data-phone { display: none; }

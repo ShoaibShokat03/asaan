@@ -1,0 +1,11 @@
+Shop Search Brand All Lipton (3) Tapal (3) Is new All Yes (1) No (5) State All open (4) sold (2) Price Made Order Name ↑ Name ↓ Price ↑ Price ↓ Search 6 rows Tea 1 Tapal, Rs 10 Tea 2 Lipton, Rs 20 Tea 3 Tapal, Rs 30 Tea 4 Lipton, Rs 40 Previous 1 / 2 Next
+Shop Search Brand All Lipton (2) Tapal (1) Is new All Yes (0) No (2) State All open (2) sold (0) Price Made Order Name ↑ Name ↓ Price ↑ Price ↓ Search Clear 2 rows Tea 2 Lipton, Rs 20 Tea 4 Lipton, Rs 40
+Shop Search Brand All Lipton (1) Tapal (1) Is new All Yes (0) No (2) State All open (2) sold (0) Price Made Order Name ↑ Name ↓ Price ↑ Price ↓ Search Clear 2 rows Tea 2 Lipton, Rs 20 Tea 3 Tapal, Rs 30
+Stock All 6 (1) Stock Order Name ↑ Name ↓ Price ↑ Price ↓ Show Clear 1 row Save as CSV Products Name Price Tea 6 60
+﻿Name,Price
+Tea 5,50
+Tea 6,60
+
+ok    filters
+
+1 passed, 0 failed

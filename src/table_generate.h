@@ -12,7 +12,7 @@ static void table_info(const DataTable *d) {
   EMIT("};\n");
   if (d->filter_count) {
     EMIT("static const an_table_filter filters%d[] = {", d->id);
-    for (int i = 0; i < d->filter_count; i++) EMIT("{\"%s\", %s, %d}, ", d->filters[i].in_address, type_ref(d->filters[i].type), d->filters[i].place);
+    for (int i = 0; i < d->filter_count; i++) EMIT("{\"%s\", %s, %d, %d}, ", d->filters[i].in_address, type_ref(d->filters[i].type), d->filters[i].place, d->filters[i].side);
     EMIT("};\n");
   }
   if (d->choose_count) {
@@ -24,7 +24,7 @@ static void table_info(const DataTable *d) {
        d->table->fields[d->table->auto_field].name, type_ref(d->class->type), d->column_count, d->id, d->size);
   if (d->filter_count) EMIT(", .filter_count = %d, .filters = filters%d", d->filter_count, d->id);
   if (d->choose_count) EMIT(", .choose_count = %d, .paths = paths%d, .choose_name = \"%s\"", d->choose_count, d->id, d->choose_name);
-  EMIT(", .csv = %s, .can_search = %s, .can_sort = %s, .can_hide = %s};\n", d->csv ? "true" : "false", d->can_search ? "true" : "false", can_sort ? "true" : "false", d->can_hide ? "true" : "false");
+  EMIT(", .csv = %s, .can_search = %s, .can_sort = %s, .can_hide = %s, .is_list = %s};\n", d->csv ? "true" : "false", d->can_search ? "true" : "false", can_sort ? "true" : "false", d->can_hide ? "true" : "false", d->show.cell ? "true" : "false");
 }
 
 // try await db.count<Product>(...): the call itself, for the values that a filter can have.
@@ -35,17 +35,18 @@ static const Node *table_db(const Node *n) {
 
 static void table_options(const DataTable *d) {
   Node *n = (Node *)table_db(d->options);
-  DbValues query_values = {0}, own = {0};
+  DbValues query_values = {0}, own = {0}, more = {0};
   int line = place_of(n->loc.pos);
   const char *base = put_base(n), *query = "NULL";
   if (n->arg_count && n->args[0].value->kind == N_SQL) query = put_query(n->args[0].value, &query_values, line);
-  const char *which = put_which(n, query, NULL, "", &own);
+  const char *extras = put_extras(n, &more, line);
+  const char *which = put_which(n, query, NULL, extras, &own);
   for (int i = 0; i < d->filter_count; i++) {
-    TypeKind kind = d->filters[i].type->kind;
-    if (kind != TY_STRING && kind != TY_INT) continue;
+    if (d->filters[i].side) continue;
     EMIT("an_table_options(grid%d, %d, %s, &table%d, %s, %d);\n", d->id, i, base, d->table->id, which, line);
     check_failure();
   }
+  end_values(&more);
   end_values(&own);
   end_values(&query_values);
 }
@@ -76,7 +77,20 @@ static Value data_table(Node *n) {
   Value rows = value(d->rows);
   EMIT("an_table_start(grid%d);\n", d->id);
   int id = next_id++;
-  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\nan_head *row%d = ((an_head **)%s->data)[i%d];\nan_table_row(grid%d, row%d);\n", id, id, rows.c, id, id, rows.c, id, d->id, id);
+  EMIT("for (int64_t i%d = 0; i%d < %s->len; i%d++) {\nan_head *row%d = ((an_head **)%s->data)[i%d];\n", id, id, rows.c, id, id, rows.c, id);
+  if (d->show.cell) {
+    int here = held_count;
+    EMIT("if (!grid%d->in_csv) {\n%s %s = row%d;\n(void)%s;\n", d->id, c_type(d->show.row->type), var_name(d->show.row), id, var_name(d->show.row));
+    if (!d->show.is_value) block(d->show.cell);
+    else {
+      Value v = value(d->show.cell);
+      EMIT("an_table_html(grid%d, %s);\n", d->id, v.c);
+    }
+    release_down_to(here);
+    held_count = here;
+    EMIT("continue;\n}\n");
+  }
+  EMIT("an_table_row(grid%d, row%d);\n", d->id, id);
   for (int i = 0; i < d->column_count; i++) {
     const TableColumn *c = &d->columns[i];
     if (!c->cell) {

@@ -155,7 +155,7 @@ static const char *put_extras(Node *n, DbValues *all, int line) {
     else if (input == EXTRA_FILTER) for (int k = 0; k + 1 < v->item_count; k += 2) {
       const char *name = put_condition_value(v->items[k + 1], &always, all, line);
       const Node *key = v->items[k];
-      buf_format(&list, "{.kind = 'f', .value = %s, .column = \"%s\"}, ", name, column_name(key->kind == N_TEXT ? key->name : key->items[0]->name)), count++;
+      buf_format(&list, "{.kind = '%c', .value = %s, .column = \"%s\"}, ", key->kind == N_TEXT && key->op ? key->op : 'f', name, column_name(key->kind == N_TEXT ? key->name : key->items[0]->name)), count++;
     } else if (input == EXTRA_AFTER) {
       const char *name = put_condition_value(v, &always, all, line);
       buf_format(&list, "{.kind = 'a', .value = %s, .column = \"%s\", .down = %s}, ", name, column_name(n->table->fields[n->table->auto_field].name), down ? "true" : "false"), count++;

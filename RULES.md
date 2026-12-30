@@ -437,6 +437,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `for item in items by item.id { }` tells the screen how to follow each item.
 - Built-in screen parts: `column`, `row`, `box`, `heading`, `text`, `button`, `link`,
   `input`, `checkbox`, `checkboxes`, `dateRange`, `image`, `form`, `dropdown`, `tooltip`, `empty`.
+- In `dataTable`, `filter` is for string, int, bool and enum fields, `between` for int, float, decimal and time. `show: (p) => card { }` makes parts in place of the table, so `columns` can be left out, and `titles`, `cells`, `hideable` and `choose` cannot be used.
 - `dataTable<Product>(columns: ["name"])` stands directly in a `page` without browser code. Only fields that are named there can be
   shown, sorted, searched, filtered or saved. A `secret` field does not compile. Rows with `owner` or `company` need `allow user`,
   or `anyUser: true` and `anyCompany: true`.

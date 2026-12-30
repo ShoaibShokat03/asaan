@@ -92,13 +92,13 @@
     load(table(e.target), address(e.target), "new")
   })
   document.addEventListener("input", (e) => {
-    const form = e.target.matches?.("input[type=search]") && e.target.closest(".an-data-tools")
+    const form = e.target.matches?.("input:is([type=search], [type=number])") && e.target.closest(".an-data-tools")
     if (!form || e.isComposing) return
     clearTimeout(form.timer)
     form.timer = setTimeout(() => form.isConnected && load(table(form), address(form), "same"), 300)
   })
   document.addEventListener("change", (e) => {
-    const el = e.target, form = el.matches?.("select, input[list]") && el.closest(".an-data-tools")
+    const el = e.target, form = el.matches?.("select, input[list], input[type=date]") && el.closest(".an-data-tools")
     if (form) return void load(table(form), address(form), "new")
     if (!el.closest?.(".an-data-pick")) return
     const t = table(el)

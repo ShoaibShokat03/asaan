@@ -608,7 +608,7 @@ static bool an_data_put_extra(an_data_sql *s, const an_data_extra *x, const char
     return true;
   }
   if (x->kind != 's') {
-    an_data_put(s, next), an_data_put_name(s, x->column), an_data_put(s, x->kind == 'f' ? " = " : x->down ? " < " : " > "), an_data_put_value(s, *v);
+    an_data_put(s, next), an_data_put_name(s, x->column), an_data_put(s, x->kind == 'f' ? " = " : x->kind == '>' ? " >= " : x->kind == '<' ? " <= " : x->down ? " < " : " > "), an_data_put_value(s, *v);
     return true;
   }
   bool word = false;

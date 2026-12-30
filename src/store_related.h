@@ -173,7 +173,7 @@ static void check_filter(Node *map, const Class *c, const Table *t) {
     const char *name = plain_text(key);
     int k = name ? field_place(c, name) : -1;
     const char *wrong = NULL;
-    for (int j = 0; name && j < i; j += 2) if (plain_text(map->items[j]) && !strcmp(plain_text(map->items[j]), name)) wrong = "The field `%s` is written twice";
+    for (int j = 0; name && j < i; j += 2) if (plain_text(map->items[j]) && !strcmp(plain_text(map->items[j]), name) && map->items[j]->op == key->op) wrong = "The field `%s` is written twice";
     if (wrong) error_at(key->loc, NULL, wrong, name);
     else if (k < 0) error_at(key->loc, did_you_mean_member(name ? name : "", c->type), "`%s` has no field called `%s`", c->name, name ? name : "");
     else if (k >= t->field_count) error_at(key->loc, "Use a condition, like: (o) => o.customer.city == city", "`%s` is not a field of the table `%s`", name, t->name);

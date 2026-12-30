@@ -1,0 +1,10 @@
+// expect: `csv` needs `columns`
+class Product {
+  id: int
+  name: string
+  stock: int
+  tags: [string]
+  secret cost: string
+}
+table products of Product { id: auto }
+page "/" () allow public { dataTable<Product>(show: (p) => card { heading(p.name) }, csv: true) }

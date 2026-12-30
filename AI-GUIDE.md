@@ -151,6 +151,7 @@ api POST "/add" (title: string) fails allow public {
 - Go to a page with values: `goTo("/shop", tag: ["red"], page: 2, flash: "Saved")`. `flash` is shown once. An object: `page "/thanks" (flash order: Order?) ...`.
 - Next and previous: `pager(page: page, size: 20, count: count)` under a list with the same `page:` and `size:`.
 - `dataTable<Product>((p) => p.stock > 0, columns: ["name", "price", "change"], titles: { price: "Price in rupees" }, cells: { change: (p) => link("Change", to: "/edit/{p.id}") }, search: ["name"], filter: ["brand"], sortable: ["name"], hideable: ["price"], sort: "-price", size: 20, choose: { "Delete": "/products/delete" }, csv: true, empty: "No products yet")`
+- Filters for a shop: `dataTable<Product>(search: ["name"], filter: ["brand", "inStock"], between: ["price", "createdAt"], sortable: ["price"], show: (p) => card { heading(p.name) })`. `between` is for numbers and `time`. With `show`, `columns` is not needed.
   directly in a `page` without `state` or events. Only `columns` is needed. `choose` posts the ids to an `api POST` with one `[int]` input. `owner` and `company` rows stay apart; `anyUser: true` and `anyCompany: true` go around it. A second table on the page needs `name: "orders"`. No `await` in a cell.
 - Test a page: `let page = try await visit("/save", send: { "name": "Tea" }, user: sara)`, then `page.status`, `page.text`, `page.html`, `page.path`. Also `json:`, `token:`, `method:`.
 - `asaan routes site.an`: all addresses and who may use them. `asaan logs site.an`: errors and slow pages.

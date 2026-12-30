@@ -33,7 +33,9 @@ The head of the table stays in sight. On a phone each row becomes a small card.
 | `titles: { price: "Price in rupees" }` | another title. `createdAt` is shown as "Created at" by itself |
 | `cells: { price: (p) => "{p.price} Rs" }` | what a cell shows. See below |
 | `search: ["name", "about"]` | a field for a word. It looks in these fields |
-| `filter: ["brand", "state"]` | the visitor chooses one value: from a `string`, `int`, `bool` or [enum](enums.md) |
+| `filter: ["brand", "state"]` | the visitor chooses one value: from a `string`, `int`, `bool` or [enum](enums.md). At each value stands how many rows it would find |
+| `between: ["price", "createdAt"]` | the lowest and the highest value, for numbers and days. See below |
+| `show: (p) => card { }` | cards or something else in place of the table. See below |
 | `sortable: ["name", "price"]` | who can be sorted by a click. Without it: all columns that the database knows |
 | `sort: "-price"` | the order at the beginning. `-` puts the biggest first |
 | `hideable: ["stock"]` | columns that the visitor can hide |
@@ -45,6 +47,58 @@ The head of the table stays in sight. On a phone each row becomes a small card.
 A condition comes first, in normal code: `dataTable<Product>((p) => p.stock > 0, columns: ["name"])`.
 
 Also `style:`, `class:` and the other [words for the look](design.md) work. The pieces for a [style](styles.md) are `tools`, `head`, `rows` and `cells`.
+
+## Filters above your own cards
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+A shop shows cards, not a table. With `show` you say what stands for each row. Search, filters, order and pages stay the same:
+
+```js website
+class Product {
+  id: int
+  name: string
+  brand: string
+  price: decimal
+  inStock: bool
+}
+table products of Product { id: auto }
+
+page "/" () allow public {
+  title("Shop")
+  description("All our products")
+  dataTable<Product>(
+    search: ["name"],
+    filter: ["brand", "inStock"],
+    between: ["price"],
+    sortable: ["name", "price"],
+    show: (p) => card {
+      heading(p.name, level: 2)
+      text("{p.brand}, Rs {p.price}")
+    }
+  )
+}
+
+async fn start() fails {
+  if (try await db.count<Product>()) > 0 { return }
+  try await db.insert<Product>(name: "Green tea", brand: "Lipton", price: 50, inStock: true)
+  try await db.insert<Product>(name: "Coffee", brand: "Nescafe", price: 80, inStock: true)
+}
+try await start()
+app.start()
+```
+
+```visit
+GET /?priceFrom=60
+200 text/html
+<option value="Nescafe">Nescafe (1)</option>
+<h2>Coffee</h2>
+```
+
+- `between: ["price"]` makes two fields. In the address they are `priceFrom` and `priceTo`. For a `time` the visitor chooses days, and the last day counts too.
+- The numbers at the choices follow the other filters: with "Lipton" chosen, you see how many of Lipton are in stock.
+- "Clear" takes all filters away.
+- Only fields that you name can be filtered. Something else in the address does nothing.
 
 ## Your own cells
 

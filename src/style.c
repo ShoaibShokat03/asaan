@@ -60,7 +60,7 @@ const ScreenPart screen_parts[] = {
   {"chart", "chart([\"May\", \"June\"], [120, 150], label: \"Sales\")", 0, 2, NULL,
    {NEEDED("names", PART_TEXTS), NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT), CHOICE("kind", "bar;line;")}},
   {"dataTable", "dataTable<Product>(columns: [\"name\", \"price\"], search: [\"name\"], size: 20)", 0, 0, NULL, // see table_check.h
-   {{"columns", PART_TEXTS, false, NULL, NULL, false}, TEXT("titles"), TEXT("cells"), TEXT("search"), TEXT("filter"), TEXT("sortable"), TEXT("hideable"), TEXT("sort"), TEXT("size"), TEXT("choose"), FLAG("csv"), TEXT("label"), TEXT("empty"), TEXT("name"), FLAG("anyUser"), FLAG("anyCompany")}},
+   {{"columns", PART_TEXTS, false, NULL, NULL, false}, TEXT("titles"), TEXT("cells"), TEXT("search"), TEXT("filter"), TEXT("between"), TEXT("show"), TEXT("sortable"), TEXT("hideable"), TEXT("sort"), TEXT("size"), TEXT("choose"), FLAG("csv"), TEXT("label"), TEXT("empty"), TEXT("name"), FLAG("anyUser"), FLAG("anyCompany")}},
   {"pager", "pager(page: page, size: 20, count: count)", 0, 0, NULL, {NEEDED("page", PART_INT), NEEDED("size", PART_INT), NEEDED("count", PART_INT), TEXT("name")}},
   // Inputs
   {"input", "input(label: \"Email\", name: \"email\", type: \"email\")", 0, 1, NULL,

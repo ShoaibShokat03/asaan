@@ -476,7 +476,7 @@ typedef struct {
   bool sortable, hideable, is_bad;
   Var *row;       // the name of the row in the cell
 } TableColumn;
-typedef struct { const char *field, *in_address; int place; Type *type; } TableFilter;
+typedef struct { const char *field, *in_address; int place; Type *type; char side; } TableFilter; // side: '>' for the lowest value, '<' for the highest one
 typedef struct { Node *label; const char *path; } TableChoice;
 typedef struct DataTable {
   int id, size;
@@ -491,6 +491,7 @@ typedef struct DataTable {
   const char *choose_name; // of the input that gets the ids
   bool csv, can_search, can_hide, needs_options;
   Node *count, *rows, *options, *label, *empty;
+  TableColumn show; // show: (p) => card { }. Then it is no table, but a list with filters above
 } DataTable;
 const char *title_of_field(const char *field); // createdAt: "Created at"
 

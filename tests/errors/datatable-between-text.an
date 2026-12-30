@@ -1,0 +1,10 @@
+// expect: `name` is `string`, so it has no lowest and highest value
+class Product {
+  id: int
+  name: string
+  stock: int
+  tags: [string]
+  secret cost: string
+}
+table products of Product { id: auto }
+page "/" () allow public { dataTable<Product>(columns: ["name"], between: ["name"]) }

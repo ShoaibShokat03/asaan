@@ -1,0 +1,44 @@
+// dataTable with between, counts and show
+enum State {
+  open
+  sold
+}
+class Product {
+  id: int
+  name: string
+  brand: string
+  price: decimal
+  stock: int
+  isNew: bool
+  state: State
+  made: time
+}
+table products of Product { id: auto }
+
+page "/" () allow public {
+  heading("Shop")
+  dataTable<Product>(
+    search: ["name"], filter: ["brand", "isNew", "state"], between: ["price", "made"], size: 4,
+    sortable: ["name", "price"], show: (p) => card {
+      heading(p.name, level: 2)
+      text("{p.brand}, Rs {p.price}")
+    }
+  )
+}
+page "/table" () allow public {
+  dataTable<Product>(columns: ["name", "price"], between: ["stock"], filter: ["stock"], csv: true)
+}
+
+async fn fill() fails {
+  for i in 1..6 { try await db.insert<Product>(name: "Tea {i}", brand: i % 2 == 0 ? "Lipton" : "Tapal", price: decimal(i) * 10, stock: i, isNew: i == 1, state: i > 4 ? State.sold : State.open, made: try time.parse("2026-0{i}-10")) }
+}
+
+test "filters" {
+  try await fill()
+  print((try await visit("/")).text)
+  print((try await visit("/?brand=Lipton&priceFrom=20&priceTo=40")).text)
+  print((try await visit("/?madeFrom=2026-02-10&madeTo=2026-03-10&priceFrom=x")).text)
+  print((try await visit("/table?stockFrom=6&state=sold")).text)
+  print((try await visit("/table?stockFrom=5&save=csv")).text)
+}
+app.start()

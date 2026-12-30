@@ -162,12 +162,12 @@ static void check_choose(DataTable *d, const Arg *arg) {
   }
 }
 
-// filter: ["brand", "done"]. The visitor chooses one value.
-static void check_table_filters(DataTable *d, const Arg *arg) {
+// filter: ["brand", "done"]. The visitor chooses one value. between: ["price"]: a lowest and a highest one.
+static void check_table_filters(DataTable *d, const Arg *arg, bool between, int room) {
   const char **fields;
   int count = 0;
   if (!table_names(arg, d->class, &fields, &count, false)) return;
-  d->filters = mem(sizeof *d->filters * (size_t)(count + 1));
+  if (!d->filters) d->filters = mem(sizeof *d->filters * (size_t)(room + 1));
   for (int i = 0; i < count; i++) {
     int k = field_place(d->class, fields[i]);
     Loc loc = arg->value->items[i]->loc;
@@ -175,15 +175,20 @@ static void check_table_filters(DataTable *d, const Arg *arg) {
     Type *t = plain(d->class->fields[k]->type);
     if (k >= d->table->field_count) { error_at(loc, "Use a field of the table itself.", "`%s` is not a field of the table `%s`, so it cannot be a filter", fields[i], d->table->name); continue; }
     if (d->table->fields[k].is_owner) { error_at(loc, "Remove it. The table shows only the rows of the visitor.", "`%s` says who owns a row, so it cannot be a filter", fields[i]); continue; }
+    if (between) {
+      if (t->kind != TY_INT && t->kind != TY_FLOAT && t->kind != TY_DECIMAL && t->kind != TY_TIME) { error_at(loc, text_format("Use it for numbers and days. For this one, write: filter: [\"%s\"]", fields[i]), "`%s` is `%s`, so it has no lowest and highest value", fields[i], t->name); continue; }
+      for (int side = 0; side < 2; side++) d->filters[d->filter_count++] = (TableFilter){fields[i], text_format("%s%s%s", d->name, fields[i], side ? "To" : "From"), k, t, side ? '<' : '>'};
+      continue;
+    }
     if (t->kind != TY_STRING && t->kind != TY_INT && t->kind != TY_BOOL && !is_simple_enum(t)) {
-      error_at(loc, "Use a field of type string, int, bool or an enum. For others, put a form above the table, and use a condition: dataTable<Product>((p) => p.price < most, ...)", "A visitor cannot choose a value of `%s` from a list, because it is `%s`", fields[i], d->class->fields[k]->type->name);
+      error_at(loc, "Use a field of type string, int, bool or an enum. For numbers and days, write: between: [\"price\"]", "A visitor cannot choose a value of `%s` from a list, because it is `%s`", fields[i], d->class->fields[k]->type->name);
       continue;
     }
     const char *in_address = fields[i];
     static const char *const ours[] = {"search", "sort", "page", "hide", "save"};
     for (size_t j = 0; j < sizeof ours / sizeof *ours; j++) if (!strcmp(ours[j], in_address)) in_address = text_format("%s_", in_address);
-    d->filters[d->filter_count++] = (TableFilter){fields[i], text_format("%s%s", d->name, in_address), k, t};
-    d->needs_options |= t->kind == TY_STRING || t->kind == TY_INT;
+    d->filters[d->filter_count++] = (TableFilter){fields[i], text_format("%s%s", d->name, in_address), k, t, 0};
+    d->needs_options = true;
   }
 }
 
@@ -219,8 +224,9 @@ static void table_extras(Node *call, const DataTable *d, const char *const *sear
   map->items = mem(sizeof *map->items * (size_t)(2 * d->filter_count + 1));
   for (int i = 0; i < d->filter_count; i++) {
     const TableFilter *f = &d->filters[i];
-    const char *part = f->type->kind == TY_STRING ? "text" : f->type->kind == TY_INT ? "number" : f->type->kind == TY_BOOL ? "yes" : "choice";
-    map->items[map->item_count++] = word_node(loc, f->field);
+    const char *part = f->type->kind == TY_STRING ? "text" : f->type->kind == TY_INT ? "number" : f->type->kind == TY_BOOL ? "yes" : f->type->kind == TY_FLOAT ? "part" : f->type->kind == TY_DECIMAL ? "exact" : f->type->kind == TY_TIME ? "when" : "choice";
+    map->items[map->item_count] = word_node(loc, f->field);
+    map->items[map->item_count++]->op = f->side;
     map->items[map->item_count++] = temp_node(loc, text_format("grid%d->filters[%d].%s", d->id, i, part), optional_of(f->type));
   }
   give_arg(call, "filter", map);
@@ -248,8 +254,8 @@ static void table_leaves(Node *n) { // after an error, so that names are not cal
 }
 
 static Type *check_data_table(Node *n) {
-  static const char *const own[] = {"", "columns", "titles", "cells", "search", "filter", "sortable", "hideable", "sort", "size", "choose", "csv", "label", "empty", "name", "anyUser", "anyCompany"};
-  enum { CONDITION, COLUMNS, TITLES, CELLS, SEARCH, FILTER, SORTABLE, HIDEABLE, SORT, SIZE, CHOOSE, CSV, LABEL, EMPTY, NAME, ANY_USER, ANY_COMPANY, OWN_COUNT };
+  static const char *const own[] = {"", "columns", "titles", "cells", "search", "filter", "sortable", "hideable", "sort", "size", "choose", "csv", "label", "empty", "name", "anyUser", "anyCompany", "between", "show"};
+  enum { CONDITION, COLUMNS, TITLES, CELLS, SEARCH, FILTER, SORTABLE, HIDEABLE, SORT, SIZE, CHOOSE, CSV, LABEL, EMPTY, NAME, ANY_USER, ANY_COMPANY, BETWEEN, SHOW, OWN_COUNT };
   Type *t = n->type_count == 1 ? n->types[0] : NULL;
   int errors = mistakes();
   if (!t || (t->kind != TY_CLASS && !has_error(t))) return error_at(n->loc, TABLE_USAGE, "`dataTable` needs the name of a class between `<` and `>`"), table_leaves(n), &type_nothing;
@@ -295,7 +301,17 @@ static Type *check_data_table(Node *n) {
 
   const char **fields = NULL, **search = NULL, **sortable = NULL, **hideable = NULL;
   int name_total = 0, search_count = 0, sortable_count = 0, hideable_count = 0;
-  if (!given[COLUMNS].value) error_at(n->loc, TABLE_USAGE, "`dataTable` needs `columns`");
+  if (given[SHOW].value) {
+    d->show.name = "show";
+    check_cell(n, d, &d->show, given[SHOW].value);
+    if (!d->show.cell) d->show.cell = new_node(N_BLOCK, n->loc); // it has an error already
+    if (d->show.is_value && d->show.cell->type->kind != TY_HTML) error_at(d->show.cell->loc, "Write it like: show: (p) => card { heading(p.name) }", "`show` needs a part, such as a card"), d->show.is_value = false;
+    static const int only[] = {TITLES, CELLS, HIDEABLE, CHOOSE};
+    for (int i = 0; i < 4; i++) if (given[only[i]].value) error_at(given[only[i]].loc, "Remove `show`, or remove this.", "`%s` is for the columns of a table, and `show` makes something else of each row", own[only[i]]);
+    if (given[CSV].value && !given[COLUMNS].value) error_at(given[CSV].loc, "Add: columns: [\"name\", \"price\"]", "`csv` needs `columns`: what the file has");
+  }
+  if (!given[COLUMNS].value && given[SHOW].value && given[SORTABLE].value) given[COLUMNS] = given[SORTABLE]; // to choose the order
+  if (!given[COLUMNS].value) { if (!given[SHOW].value) error_at(n->loc, TABLE_USAGE, "`dataTable` needs `columns`"); }
   else table_names(&given[COLUMNS], c, &fields, &name_total, true);
   d->columns = mem(sizeof *d->columns * (size_t)(name_total + 1));
   for (int i = 0; i < name_total; i++) d->columns[d->column_count++] = (TableColumn){.name = fields[i], .field = field_place(c, fields[i]), .title = word_node(n->loc, title_of_field(fields[i]))};
@@ -346,7 +362,9 @@ static Type *check_data_table(Node *n) {
   }
   if (hideable_count && hideable_count >= d->column_count) error_at(given[HIDEABLE].value->loc, "Leave one out.", "One column must always stay");
   if (given[SEARCH].value && table_names(&given[SEARCH], c, &search, &search_count, false)) d->can_search = search_count > 0;
-  if (given[FILTER].value) check_table_filters(d, &given[FILTER]);
+  int room = (given[FILTER].value ? given[FILTER].value->item_count : 0) + (given[BETWEEN].value ? 2 * given[BETWEEN].value->item_count : 0);
+  if (given[FILTER].value) check_table_filters(d, &given[FILTER], false, room);
+  if (given[BETWEEN].value) check_table_filters(d, &given[BETWEEN], true, room);
   if (given[SIZE].value) {
     const Node *size = given[SIZE].value;
     d->size = size->kind == N_INT && strlen(size->name) < 5 ? atoi(size->name) : 0;
@@ -394,16 +412,21 @@ static Type *check_data_table(Node *n) {
   Node *count = table_call(n, d, "count", condition ? condition->value : NULL);
   table_extras(count, d, search, search_count);
   d->count = check_table_call(n, d, count, &any);
-  if (d->needs_options) d->options = check_table_call(n, d, table_call(n, d, "count", condition ? condition->value : NULL), &any);
+  if (d->needs_options) { // how many rows each choice would find, together with the other filters
+    Node *options = table_call(n, d, "count", condition ? condition->value : NULL);
+    table_extras(options, d, search, search_count);
+    d->options = check_table_call(n, d, options, &any);
+  }
 
   // For all code that goes over the program.
   n->data = d;
-  n->items = mem(sizeof *n->items * (size_t)(2 * d->column_count + d->choose_count + 6));
+  n->items = mem(sizeof *n->items * (size_t)(2 * d->column_count + d->choose_count + 7));
   n->items[n->item_count++] = d->count;
   n->items[n->item_count++] = d->rows;
   if (d->options) n->items[n->item_count++] = d->options;
   n->items[n->item_count++] = d->label;
   if (d->empty) n->items[n->item_count++] = d->empty;
+  if (d->show.cell) n->items[n->item_count++] = d->show.cell;
   for (int i = 0; i < d->column_count; i++) {
     n->items[n->item_count++] = d->columns[i].title;
     if (d->columns[i].cell) n->items[n->item_count++] = d->columns[i].cell;
