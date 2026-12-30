@@ -1190,6 +1190,7 @@ static void short_js(Buf *b, const char *s) {
 
 static void form_js(Buf *b) { // the second part is only for rows, steps, drafts and others
   const char *more = strstr(form_js_text, "//= more");
+  if (!more) return; // a test of the compiler, without these files
   short_js(b, text_copy(form_js_text, (size_t)(more - form_js_text)));
   if (uses_form_more) short_js(b, form_more_js_text);
   short_js(b, more);

@@ -250,7 +250,8 @@ error: The other server was not found"
   # 2500 times `else if` in a row stops the C compiler of Apple itself on an Intel Mac.
   [ "$(uname -sm)" != "Darwin x86_64" ] || [ "$group" != run ] || { echo "run/many-else-if.an: not tested, the C compiler of this Mac cannot take it"; sed -i.old "/many-else-if/d" "$log/list"; }
   # A program that uses the whole stack on purpose cannot work with the checks of the C compiler.
-  [ -z "$ASAAN_SANITIZED" ] || { while read -r f; do grep -q '^// expect: .*called itself' "$f" || echo "$f"; done <"$log/list" >"$log/list2"; mv "$log/list2" "$log/list"; }
+  # The checks themselves need more memory than `app.memory(most:)` allows.
+  [ -z "$ASAAN_SANITIZED" ] || { while read -r f; do grep -q '^// expect: .*called itself\|^app.memory(most:' "$f" || echo "$f"; done <"$log/list" >"$log/list2"; mv "$log/list2" "$log/list"; }
   xargs -n 8 -P "${JOBS:-2}" sh ./test.sh --one <"$log/list"
   [ "$group" = samples ] && rm -f settings.json
   all=$(wc -l <"$log/list" | tr -d ' ') good=$(cat "$log/$group"-*.result | grep -c '^ok')

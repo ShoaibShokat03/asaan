@@ -229,6 +229,14 @@ fn main() {
   check('format with a mistake', (await s.ask('textDocument/formatting', doc)).result?.length === 0)
 
   // ---------- Hostile input ----------
+  // Many checks in one program: nothing of the check before may be used again, also when it stopped in the middle.
+  const tables = 'class User { id: int, name: string }\nclass Order { id: int, userId: int }\ntable users of User { id: auto }\ntable orders of Order { id: auto, userId: references User }\n'
+  for (let i = 0; i < 12; i++) {
+    change(tables + 'fn n' + i + '(user: User) fails { for o in try await user.orders() { print(o.id) } }\n')
+    await errorsNow()
+    change('server fn save(name: string) fails allow public { }\npage "/" () allow public {\n  form(save) { rows("a") { input(label: "N", name: }\n')
+    await errorsNow()
+  }
   const alive = async name => { const r = await s.ask('textDocument/hover', at('x', 0, 'x')).catch(e => e.message); check(`alive after ${name}`, typeof r === 'object', r) }
   for (const b of ['', 'null', '[]', '{', '"', '"\\', '{"a":}', '{"method":5}', '{"id":1}', '{"method":"textDocument/didOpen"}', '{"method":"textDocument/didOpen","params":{"textDocument":[]}}',
     '{"method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///%","text":"import { a } from \\"./b.an\\""}}}', '{"method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://other-pc/share/a.an","text":"import { a } from \\"./b.an\\""}}}',

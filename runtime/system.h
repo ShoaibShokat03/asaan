@@ -1089,6 +1089,10 @@ static an_str *an_ground_facts(const an_list *roots) {
     if (resident && *name) an_ground_busiest(top, name, resident * sysconf(_SC_PAGESIZE));
   }
   if (d) closedir(d);
+#elif defined __APPLE__
+  uint64_t whole = 0;
+  size_t size = sizeof whole;
+  if (!sysctlbyname("hw.memsize", &whole, &size, NULL, 0)) all = (int64_t)whole, left = (int64_t)an_apple_free_memory();
 #endif
   if (all) snprintf(line, sizeof line, "Memory: %.1f GB free of %.1f GB\n", (double)left / 1073741824, (double)all / 1073741824), an_put_c(&b, line);
   for (int i = 0; i < 8 && top[i].size; i++) snprintf(line, sizeof line, "%s%s uses %lld MB\n", i ? "" : "Programs with the most memory:\n", top[i].name, (long long)(top[i].size >> 20)), an_put_c(&b, line);

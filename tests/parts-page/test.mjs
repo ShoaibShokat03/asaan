@@ -12,7 +12,7 @@ async function open(args, work) {
   for (let i = 0; i < 900 && !ended && !/ready: http/.test(text); i++) await new Promise(r => setTimeout(r, 100))
   const site = text.match(/http:\/\/localhost:\d+/)?.[0]
   try { is(`${args[0] ?? 'no file'} opens\n${text}`, !!site, true); if (site) await work(a => fetch(site + a), () => text) } finally {
-    if (windows) spawnSync('taskkill', ['/pid', p.pid, '/t', '/f']); else p.kill('SIGINT')
+    if (windows) spawnSync('taskkill', ['/pid', p.pid, '/t', '/f']); else p.kill()
   }
 }
 const names = html => [...html.matchAll(/<hr id='part-(\w+)'>/g)].map(m => m[1])
