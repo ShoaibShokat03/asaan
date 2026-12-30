@@ -119,7 +119,11 @@ class First {
   address: string
 }
 server fn getFirst(): [First] fails allow public {
-  return (try await tutorialList()).slice(0, 6).map((e) => First(plain(e.title), plain(e.note), addressOf(e.path) ?? "/"))
+  return (try await tutorialList()).filter((e) => !e.section.startsWith("Learn the language")).slice(0, 6).map((e) => First(plain(e.title), plain(e.note), addressOf(e.path) ?? "/"))
+}
+// The lessons of the language: "basic" or "advanced".
+server fn getLessons(part: string): [First] fails allow public {
+  return (try await tutorialList()).filter((e) => e.section == "Learn the language: {part}").map((e) => First(plain(e.title), plain(e.note), addressOf(e.path) ?? "/"))
 }
 server fn getVersion(): string fails allow public {
   let news = try await load("docs/guide/whats-new.md")
@@ -198,6 +202,8 @@ const what = "Asaan is an easy and safe programming language for websites, Windo
 
 page "/" () allow public {
   load first = getFirst()
+  load basic = getLessons("basic")
+  load advanced = getLessons("advanced")
   load version = getVersion()
   load bars = getBars()
   let canTry = tryIsOn()
@@ -298,12 +304,21 @@ page "/" () allow public {
         <ul class="bars">{bars.map((bar) => html"<li class='{if bar.name == "Asaan" { "us" } else { "" }}'><span>{bar.name}</span><progress max='{bars[0].size}' value='{bar.size}'></progress><b>{bar.text}</b></li>")}</ul>
       </div></section>
       <section class="band tint"><div class="in">
-        <h2>Learn it by making things</h2>
-        <p class="lead">Each tutorial makes one real thing, step by step. You need to know nothing before the first one.</p>
+        <h2>Learn the language</h2>
+        <p class="lead">From hello world to classes, files and tests, in {basic.length + advanced.length} short lessons. Each one has a real example, such as a shop bill or a bank account. You need to know nothing before the first one.</p>
+        <div class="lessons">
+          <div><h3>Basic</h3><ol>{basic.map((step) => html"<li><a href='{step.address}'>{step.title}</a></li>")}</ol></div>
+          <div><h3>Advanced</h3><ol>{advanced.map((step) => html"<li><a href='{step.address}'>{step.title}</a></li>")}</ol></div>
+        </div>
+        <p class="go"><a href="/tutorials/learn-hello-world">Begin with hello world{sign("arrow")}</a></p>
+      </div></section>
+      <section class="band"><div class="in">
+        <h2>Then make real things</h2>
+        <p class="lead">Each tutorial makes one real thing, step by step: a website, a Windows app or a phone app.</p>
         <ol class="first">{first.map((step) => html"<li><a href='{step.address}'><b>{step.title}</b><span>{step.note}</span></a></li>")}</ol>
         <p class="go"><a href="/tutorials">All tutorials{sign("arrow")}</a></p>
       </div></section>
-      <section class="band"><div class="in"><div class="honest">
+      <section class="band tint"><div class="in"><div class="honest">
         <h2>Before you trust it</h2>
         <p>Asaan is new. Every version is tested on Windows. <a href="/more/linux">Linux and Mac</a> are tested less often, and few people have used it yet. Phone apps are the newest part. They work on Android, and not on the iPhone yet. There are very few packages, and nobody from outside has checked its security. It is good for learning and for your own projects.</p>
       </div></div></section>

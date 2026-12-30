@@ -2,7 +2,7 @@
 
 This is the complete guide to Asaan 0.9.3: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
-**New to programming?** Do the [tutorials](../tutorials/README.md) first, step by step. Come back here when you want to know more.
+**New to programming?** [Learn the language](../tutorials/learn-hello-world.md) first, step by step, from hello world to the end. Come back here when you want to know more.
 
 **Do you like to read this in your browser?** Type `asaan learn`. See [Commands](commands.md#learn).
 

@@ -50,7 +50,8 @@ Windows can warn you, because the setup is not signed yet. Then choose **More in
 
 **Tutorials, step by step**
 
-- **The basics:** [your first program in 10 minutes](docs/tutorials/1-first-program.md), a calculator, notes in a file
+- **The language, from the first line:** [hello world](docs/tutorials/learn-hello-world.md), variables, types, casting, conditions, loops, lists, and on to classes, files and tests. 35 lessons, each with a real example
+- **First programs:** [your first program in 10 minutes](docs/tutorials/1-first-program.md), a calculator, notes in a file
 - **Websites:** [your first website](docs/tutorials/4-first-website.md), [logins](docs/tutorials/9-logins.md), [a shop](docs/tutorials/7-shop.md), [a blog](docs/tutorials/32-blog.md), a chat, pictures from visitors
 - **Windows apps:** [a window with fields and buttons](docs/tutorials/50-window-with-fields.md), a calculator, [a to-do list that stays](docs/tutorials/54-to-do-list.md), a setup for other people
 - **Phone apps:** [your first phone screens](docs/tutorials/18-phone-screens.md), a quiz, a photo diary, [a whole business](docs/tutorials/30-tea-house.md) with a website, a server and an app
