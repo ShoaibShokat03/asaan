@@ -44,4 +44,24 @@ Google takes money for each document that you read, so `all` always has a limit.
 | `fire.user(ticket)` | who it is, or `null` |
 | `fire.push(phone, "Your order", "It is ready")` | a message to one phone. `phone` is its code from Firebase |
 
-It was tried with a program that acts like Firebase, and not yet with the real one. `push` was not tried at all. Changes that come live are not there yet.
+## New and changed documents: `follow`
+
+```js check
+import { Firebase, Collection } from "asaan/firebase"
+
+class Note {
+  id: string = ""
+  text: string
+  changedAt: int
+}
+
+let fire = try Firebase.open(try await file.read("firebase.json"))
+try await Collection<Note>(fire, "notes").follow("changedAt", async (note) => print(note.text), seconds: 10)
+```
+
+- Each document needs a field that gets a higher value with every change, such as the time: `time.now().toMilliseconds()`. Its name comes first.
+- `follow` asks Google every 10 seconds, so a change comes a little later. **Each question costs at least one read**: with 10 seconds, that is 8,640 a day.
+- It begins with the changes after the start, and does not end. In a website, put it into `every 5 seconds { }`, as for [Supabase](supabase.md#live-changes-follow).
+- Firestore does not say here that a document was deleted. Use a field such as `isDeleted` for that.
+
+All this was tried with a program that acts like Firebase, and not yet with the real one.

@@ -32,6 +32,14 @@ static an_str *an_sock_made(const char *data, int64_t len) {
   return s;
 }
 
+// A text of Asaan has no 0 at its end, and the system wants one
+static const char *an_sock_plain(const an_str *s, char out[256]) {
+  int64_t n = s->len < 255 ? s->len : 255;
+  memcpy(out, s->data, (size_t)n);
+  out[n] = 0;
+  return out;
+}
+
 static void an_sock_fail(const char *message, int line) { an_fail(an_from_c(message), false, line); }
 
 static int64_t an_sock_add(an_net net, int port, bool quick, const char *from, int line) {
@@ -103,6 +111,8 @@ static int64_t an_sock_connect(an_str *host, int64_t port, int64_t seconds, bool
   if (!c) return an_sock_fail(AN_FETCH_NO_MEMORY, line), 0;
   if (!an_sock_find(c, host, port, line)) return free(c), 0;
   if (!(c->close = an_on_end(an_fetch_close, c))) return free(c), an_sock_fail(AN_FETCH_NO_MEMORY, line), 0;
+  char name[256];
+  an_sock_plain(host, name);
   int64_t until = an_net_ms() + (seconds > 0 && seconds < 100000 ? seconds : 30) * 1000;
   c->tls = safe;
   bool ok = an_fetch_connect(c, false, until, &e) && (!safe || an_fetch_greet(c, until, &e));
@@ -113,7 +123,7 @@ static int64_t an_sock_connect(an_str *host, int64_t port, int64_t seconds, bool
     c->extra = c->in_len; // what came with the greeting is not decoded yet
     t->c = c;
     an_end_done(c->close, false);
-    int64_t id = an_sock_add(net, (int)port, false, host->data, line);
+    int64_t id = an_sock_add(net, (int)port, false, name, line);
     if (id) an_sock_of(id)->safe = t;
     else c->net = AN_NO_NET, an_sock_safe_free(t); // an_sock_add closed it
     return id;
@@ -121,7 +131,7 @@ static int64_t an_sock_connect(an_str *host, int64_t port, int64_t seconds, bool
   if (ok) c->net = AN_NO_NET;
   an_end_done(c->close, true);
   if (!ok) return an_sock_fail(e.message, line), 0;
-  return an_sock_add(net, (int)port, false, host->data, line);
+  return an_sock_add(net, (int)port, false, name, line);
 }
 
 static void an_sock_leave(an_sock_safe *t) {
@@ -201,9 +211,10 @@ static void an_sock_write(int64_t id, an_str *data, int line) {
 static int64_t an_sock_listen(int64_t port, an_str *address, int line) {
   const char *reason = NULL;
   int own = port < 0 || port > 65535 ? -1 : (int)port;
-  an_net s = an_net_listen(address->data, &own, &reason);
+  char place[256];
+  an_net s = an_net_listen(an_sock_plain(address, place), &own, &reason);
   if (s == AN_NO_NET) return an_sock_fail(reason, line), 0;
-  return an_sock_add(s, own, false, address->data, line);
+  return an_sock_add(s, own, false, place, line);
 }
 
 static int64_t an_sock_port(int64_t id) { return an_sock_of(id) ? an_sock_of(id)->port : 0; }
@@ -248,7 +259,7 @@ static an_str *an_sock_part(an_str *s, int64_t start, int64_t end) {
 static an_str *an_sock_answer(an_str *key) {
   unsigned char hash[20];
   char b[100], out[AN_BASE64_SIZE(20) + 2];
-  int n = snprintf(b, sizeof b, "%.40s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key->data);
+  int n = snprintf(b, sizeof b, "%.*s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key->len < 40 ? (int)key->len : 40, key->data);
   if (AN_SYS(an_cng_hash((BCRYPT_ALG_HANDLE)(ULONG_PTR)0x31, NULL, 0, (PUCHAR)b, (ULONG)n, hash, sizeof hash), -1)) return an_from_c("?"); // SHA-1
   an_to_base64(hash, sizeof hash, false, out);
   memcpy(out + AN_BASE64_SIZE(20), "=", 2);
@@ -344,8 +355,9 @@ static void an_sock_serve(int64_t id, int64_t most, an_head *fn, int line) {
 // ---------- UDP ----------
 
 static int64_t an_sock_udp(int64_t port, an_str *address, int line) {
+  char place[256];
   struct sockaddr_in at = {.sin_family = AF_INET, .sin_port = htons((unsigned short)port)};
-  if (port < 0 || port > 65535 || inet_pton(AF_INET, address->data, &at.sin_addr) != 1) return an_sock_fail("This address or port is not correct", line), 0;
+  if (port < 0 || port > 65535 || inet_pton(AF_INET, an_sock_plain(address, place), &at.sin_addr) != 1) return an_sock_fail("This address or port is not correct", line), 0;
   an_net s = an_net_new(AF_INET, SOCK_DGRAM);
   socklen_t size = sizeof at;
 #ifdef _WIN32
@@ -368,9 +380,10 @@ static void an_sock_send(int64_t id, an_str *host, int64_t port, an_str *data, i
   if (!c) return an_sock_fail(AN_FETCH_NO_MEMORY, line);
   if (!an_sock_find(c, host, port, line)) return free(c);
   if (!(c->close = an_on_end(an_fetch_close, c))) return free(c), an_sock_fail(AN_FETCH_NO_MEMORY, line);
+  char plain[256];
   struct in_addr ready;
   struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons((unsigned short)port)};
-  bool found = inet_pton(AF_INET, host->data, &ready) == 1;
+  bool found = inet_pton(AF_INET, an_sock_plain(host, plain), &ready) == 1;
   if (found) to.sin_addr = ready;
   else {
     c->wait_ms = 10000;

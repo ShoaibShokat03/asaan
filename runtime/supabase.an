@@ -4,6 +4,8 @@
 //   let products = Rows<Product>(supa(), "products")
 //   for p in try await products.all(where: { "city": "Lahore" }, limit: 20) { }
 
+import { openSocket, WebSocket } from "asaan/net"
+
 // Who signed in, and the ticket that shows it
 export class SupabaseUser {
   id: string
@@ -101,6 +103,16 @@ export class Supabase {
   }
 }
 
+// What `follow` gives
+export class Change<T> {
+  // "insert", "update" or "delete". "missed": the connection was gone for a moment, so read the rows again
+  kind: string
+  // The row as it is now. null for "delete" and "missed"
+  row: T?
+  // The column `id` of the row
+  id: string
+}
+
 // One table, with rows of the class T. Its fields have the names of the columns.
 export class Rows<T> {
   from: Supabase
@@ -140,10 +152,89 @@ export class Rows<T> {
     try this.from.check(reply.status, reply.text)
   }
 
+  // Calls `work` for each change, as long as the program runs. It connects again by itself.
+  // It fails when Supabase says no, for example because the table does not send its changes.
+  async fn follow(work: async fn(Change<T>) fails, where: {string: string} = {}) fails {
+    for name, value in where { if name.contains(",") || name.contains("=") || value.contains("\"") || value.contains("\\") { fail "This filter is not possible: {name}" } }
+    let filter = where.keys().map((name) => "{name}=eq.{quoted(where.get(name) ?? "")}").join(",")
+    var problems = 0
+    var before = false
+    while true {
+      let address = this.from.place("/realtime/v1/websocket?apikey={url.encode(this.from.key)}&vsn=1.0.0").replace("https://", "wss://").replace("http://", "ws://")
+      let line = await openSocket(address) catch err {
+        if !before { fail err.message }
+        problems += 1
+        await sleep(waiting(problems))
+        continue
+      }
+      let was = try await this.listen(line, filter, before, work)
+      if was { problems = 0 }
+      before = true
+      problems += 1
+      await sleep(waiting(problems))
+    }
+  }
+
+  // Until this connection ends. true: it worked before
+  private async fn listen(line: WebSocket, filter: string, again: bool, work: async fn(Change<T>) fails): bool fails {
+    defer line.close()
+    let topic = "realtime:asaan-{this.table}"
+    let only = if filter == "" { "" } else { ",\"filter\":{json.text(filter)}" }
+    let who = if this.from.ticket == "" { "" } else { ",\"access_token\":{json.text(this.from.ticket)}" }
+    let wish = "\{\"config\":\{\"broadcast\":\{\"self\":false},\"presence\":\{\"key\":\"\"},\"postgres_changes\":[\{\"event\":\"*\",\"schema\":\"public\",\"table\":{json.text(this.table)}{only}}]}{who}}"
+    await line.send("\{\"topic\":{json.text(topic)},\"event\":\"phx_join\",\"payload\":{wish},\"ref\":\"1\",\"join_ref\":\"1\"}") catch err { return false }
+    var beat = time.now().toMilliseconds()
+    var answered = true
+    var works = false
+    while true {
+      let left = beat + 20000 - time.now().toMilliseconds()
+      if left <= 0 { // Supabase ends a line that says nothing for 25 seconds
+        if !answered { return works }
+        answered = false
+        beat = time.now().toMilliseconds()
+        await line.send("\{\"topic\":\"phoenix\",\"event\":\"heartbeat\",\"payload\":\{},\"ref\":\"2\"}") catch err { return works }
+        continue
+      }
+      let text = await line.next(seconds: div(left + 999, 1000)) catch err {
+        if line.isOpen { continue }
+        return works
+      }
+      if text == null { return works }
+      let message = json.read(text) catch err { continue }
+      if message["topic"].text == "phoenix" { answered = true }
+      if message["topic"].text != topic { continue }
+      let event = message["event"].text ?? ""
+      let inside = message["payload"]
+      if event == "phx_error" || event == "phx_close" { return works }
+      if inside["status"].text == "error" {
+        fail "Supabase does not send the changes of `{this.table}`: {inside["response"]["reason"].text ?? inside["message"].text ?? "it gave no reason"}"
+      }
+      if event == "system" && inside["extension"].text == "postgres_changes" && inside["status"].text == "ok" && !works {
+        works = true
+        if again { try await work(Change<T>("missed", null, "")) }
+      }
+      if event != "postgres_changes" { continue }
+      let data = inside["data"]
+      let problem = data["errors"].text ?? data["errors"][0].text
+      if problem != null { fail "Supabase does not send the changes of `{this.table}`: {problem}" }
+      let kind = (data["type"].text ?? "").lower()
+      let row: T? = if kind == "delete" { null } else { try json.parse<T>(json.text(data["record"])) }
+      let id = if kind == "delete" { data["old_record"]["id"] } else { data["record"]["id"] }
+      let number = id.int
+      try await work(Change<T>(kind, row, if number != null { "{number}" } else { id.text ?? "" }))
+    }
+  }
+
   private fn place(where: {string: string}): string {
     let rules = where.keys().map((name) => "&{url.encode(name)}=eq.{url.encode(where.get(name) ?? "")}").join("")
     return this.from.place("/rest/v1/{url.encode(this.table)}?select=*{rules}")
   }
 }
+
+// Longer after each problem: 1, 2, 4 ... 30 seconds
+fn waiting(problems: int): int { return if problems > 5 { 30000 } else { [1000, 1000, 2000, 4000, 8000, 16000][problems] } }
+
+// A value of a filter
+fn quoted(value: string): string { return if value.contains(",") || value.contains("(") || value.contains(")") { "\"{value}\"" } else { value } }
 
 fn path(name: string): string { return name.split("/").map((part) => url.encode(part)).join("/") }

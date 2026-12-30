@@ -104,4 +104,4 @@ This takes as long as the slowest of the two. See [Async](async.md#two-things-at
 There are `get`, `post`, `put` and `delete`. To send an email, see [Sending email](email.md). When another company calls **your** website, see
 [Webhooks](webhooks.md).
 
-Asaan cannot connect to a WebSocket of another server. Your own website can have [sockets](sockets.md).
+To connect to a WebSocket of another server, see [openSocket](tcp.md#a-websocket-of-another-server). Your own website can have [sockets](sockets.md).

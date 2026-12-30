@@ -49,4 +49,51 @@ The fields of the class have the names of the columns.
 | `supa.saveFile("photos/1.jpg", data, type: "image/jpeg")` | keeps a file. The first part is the bucket |
 | `supa.readFile(name)`, `supa.removeFile(name)`, `supa.linkFile(name, minutes: 10)` | reads, deletes, and a link for a short time |
 
-It was tried with a program that acts like Supabase, and not yet with the real one. Changes that come live are not there yet.
+## Live changes: `follow`
+
+`products.follow(...)` calls your function each time a row changes in Supabase, no matter which program changed it. Here all open pages follow at once:
+
+```js check
+import { Supabase, Rows } from "asaan/supabase"
+
+class Product {
+  id: int
+  name: string
+  price: int
+}
+
+server fn products(): [Product] fails allow public {
+  let supa = Supabase(env("SUPABASE_URL") ?? "", env("SUPABASE_KEY") ?? "")
+  return try await Rows<Product>(supa, "products").all(order: "name")
+}
+
+socket "/changes" (message: string) allow public {
+  open { join("products") }
+  message { }
+}
+
+every 5 seconds {
+  let supa = Supabase(env("SUPABASE_URL") ?? "", env("SUPABASE_KEY") ?? "")
+  try await Rows<Product>(supa, "products").follow(async (change) => sendTo("products", "new"))
+}
+
+page "/" () allow public {
+  load all = products()
+  async fn again() {
+    all = await products() catch err { return }
+  }
+  let line = connect("/changes", onMessage: (text) => again(), onMissed: () => again())
+
+  for product in all { text("{product.name}: {product.price}") }
+}
+```
+
+- `change.kind` is `"insert"`, `"update"`, `"delete"` or `"missed"`. `change.row` is the new row, or `null`. `change.id` is its `id`.
+- `follow` does not end. When the connection breaks, it connects again and gives `"missed"`: read the rows again then.
+- It fails when Supabase says no. `every 5 seconds` starts it again, and never twice at the same time.
+- `follow(work, where: { "city": "Lahore" })` gives only these rows.
+- Keep the work short. While it runs, the next change waits.
+
+Supabase sends changes only of tables that you choose. Write this once in its SQL editor: `alter publication supabase_realtime add table products;`. With *Row Level Security*, the key must also be allowed to read the rows, or nothing comes and nobody tells you.
+
+It was tried with a program that acts like Supabase, and not yet with the real one.

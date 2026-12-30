@@ -1,0 +1,25 @@
+import { Supabase, Rows } from "asaan/supabase"
+import { Firebase, Collection } from "asaan/firebase"
+
+class Tea {
+  id: int
+  name: string
+  price: decimal = 0
+}
+class Note {
+  id: string = ""
+  text: string
+  at: int
+}
+
+async fn teas() fails {
+  let supa = Supabase("http://localhost:{env("PLACE") ?? ""}", "public-key").as("ticket-1")
+  await Rows<Tea>(supa, "teas").follow(async (change) => print("tea {change.kind} {change.id} {change.row?.name ?? "-"}"), where: { "city": "Lahore, old" }) catch err { print(err.message) }
+}
+
+async fn notes() fails {
+  let fire = Firebase("shop")
+  await Collection<Note>(fire, "notes").follow("at", async (note) => print("note {note.id} {note.text}"), seconds: 1) catch err { print(err.message) }
+}
+
+try await all(teas(), notes())

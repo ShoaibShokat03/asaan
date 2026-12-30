@@ -2,7 +2,7 @@
 
 **This needs the next version of Asaan, after 0.9.2.**
 
-"Your order is ready." One line puts a message in the page of a user, and sends it by email:
+"Your order is ready." One line puts a message in the page of a user, and sends it by email, SMS, WhatsApp or to a phone:
 
 ```js check
 import { notify, newMessages, messagesFor, messagesSeen, Bell } from "asaan/notify"
@@ -42,6 +42,10 @@ api POST "/ready" () fails allow user {
 | Write | What it does |
 |---|---|
 | `notify(userId, title:, text:, link:, email:)` | saves the message. With `email`, it is also sent there |
+| `notify(..., sms: "+923001234567")` | also as an [SMS](#sms) |
+| `notify(..., whatsapp: "+923001234567")` | also by [WhatsApp](#whatsapp) |
+| `notify(..., phone: code)` | also to an app on a [phone](#phones) |
+| `sendSms(number, text)`, `sendWhatsApp(number, title, text)` | sends only this, now. It fails when the company says no |
 | `newMessages(userId)` | how many the user did not see yet |
 | `messagesFor(userId, take: 50)` | the newest first |
 | `messagesSeen(userId)` | the user has looked at them |
@@ -51,4 +55,47 @@ api POST "/ready" () fails allow user {
 - A `link` leads only to a page of your website. For the email, set `SITE_URL`.
 - Asaan makes the table `user_messages` by itself.
 - For a bell that changes while the page is open, listen to the message `"messages of {user.id}"`. See [Live screens](live-screens.md).
-- SMS, WhatsApp and phones are not there yet.
+- Numbers start with `+` and the code of the country. Spaces and `-` are fine.
+- When a company says no, for example because the number is wrong, it is not tried again. The reason is in the [log](commands.md#what-went-wrong-logs).
+
+## SMS
+
+**Each SMS costs money.** So nothing is sent before you put the settings of a company into [`.env`](env.md). For [Twilio](https://www.twilio.com):
+
+```
+SMS_USER=AC...
+SMS_PASSWORD=...
+SMS_FROM=+15550001111
+```
+
+Most other companies work too, when they take a form over https. Write their address and the names of their fields. `TO`, `FROM`, `TEXT`, `USER` and `PASSWORD` stand for the values:
+
+```
+SMS_ADDRESS=https://sms.example.com/send
+SMS_FIELDS=api_token=PASSWORD&mobile=TO&sender=FROM&message=TEXT
+SMS_PASSWORD=...
+SMS_FROM=MyShop
+```
+
+**Do not let strangers send as many as they like.** Put `limit 5 per hour` on an `api` that sends an SMS, or somebody can empty your account.
+
+## WhatsApp
+
+You need an account for the [WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api) of Meta:
+
+```
+WHATSAPP_PHONE_ID=...
+WHATSAPP_TOKEN=...
+WHATSAPP_TEMPLATE=order_ready
+WHATSAPP_LANGUAGE=en
+```
+
+- WhatsApp takes a free text only within 24 hours after the person wrote to you. For all other messages you need a *template* that Meta has approved.
+- The template has two places: `{{1}}` is the title, and `{{2}}` is the text with the link. Without `WHATSAPP_TEMPLATE`, a free text is sent.
+- The person must have agreed to get messages.
+
+## Phones
+
+An app can get a message while it is closed. This goes through Firebase of Google. Set `FIREBASE_KEY_FILE=firebase.json`, see [Firebase](firebase.md). `phone:` is the code that the app got from Firebase.
+
+SMS, WhatsApp and phones were tried with programs that act like these companies, and not yet with the real ones.

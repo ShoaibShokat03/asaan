@@ -2,7 +2,9 @@
 //
 //   try await notify(user.id, title: "Your order is ready", text: "Order 7 can be picked up.", link: "/orders/7", email: user.email)
 //
-// The message stands in the page, and with `email` it is also sent by email. Emails are a job, so the visitor does not wait.
+// The message stands in the page. With `email`, `sms`, `whatsapp` and `phone` it is also sent there. That is a job, so the visitor does not wait.
+// SMS and WhatsApp cost money, so they only work after the owner put the settings of a company into .env.
+import { Firebase } from "asaan/firebase"
 
 export class UserMessage {
   id: int
@@ -26,13 +28,109 @@ job sendByEmail(to: string, title: string, text: string) retry 3 {
   try await email.send(to: to, subject: title, text: text)
 }
 
-export async fn notify(userId: int, title: string, text: string = "", link: string = "", email: string? = null) fails {
+job sendBySms(to: string, text: string) retry 3 { try await sendOrLog("SMS", try await askSms(to, text)) }
+
+job sendByWhatsApp(to: string, title: string, text: string) retry 3 { try await sendOrLog("WhatsApp message", try await askWhatsApp(to, title, text)) }
+
+job sendToPhone(phone: string, title: string, text: string) retry 3 {
+  let fire = try Firebase.open(try await file.read(env("FIREBASE_KEY_FILE") ?? ""))
+  try await fire.push(phone, title, text)
+}
+
+// `email`: an address. `sms` and `whatsapp`: numbers such as "+923001234567". `phone`: the code of an app from Firebase
+export async fn notify(userId: int, title: string, text: string = "", link: string = "", email: string? = null, sms: string? = null, whatsapp: string? = null, phone: string? = null) fails {
+  // What cannot work is said at once, and not later in a job
+  if sms != null { try ready("SMS", ["SMS_FROM"], sms) }
+  if whatsapp != null { try ready("WhatsApp", ["WHATSAPP_PHONE_ID", "WHATSAPP_TOKEN"], whatsapp) }
+  if phone != null && (env("FIREBASE_KEY_FILE") ?? "") == "" { fail "To send messages to phones, set FIREBASE_KEY_FILE in the file .env" }
   // A link of a message only leads to this website
   if link != "" && (!link.startsWith("/") || link.startsWith("//") || link.contains("\\")) { fail "The link of a message must be a page of this website, like \"/orders/7\"" }
   try await db.insert<UserMessage>(userId: userId, title: title.slice(0, 300), text: text, link: link, sentAt: time.now())
   messages.send("messages of {userId}", "new")
   if email != null { sendByEmail.add(email, title.slice(0, 300), if link == "" { text } else { "{text}\n\n{siteUrl()}{link}" }) }
+  let long = "{title.slice(0, 300)}{if text == "" { "" } else { ": {text}" }}{if link == "" { "" } else { " {siteUrl()}{link}" }}"
+  if sms != null { sendBySms.add(try phoneNumber(sms), long) }
+  if whatsapp != null { sendByWhatsApp.add(try phoneNumber(whatsapp), title.slice(0, 300), "{text}{if link == "" { "" } else { " {siteUrl()}{link}" }}".trim()) }
+  if phone != null { sendToPhone.add(phone, title.slice(0, 300), text) }
 }
+
+// Sends one SMS now, without a message in the page
+export async fn sendSms(to: string, text: string) fails {
+  try ready("SMS", ["SMS_FROM"], to)
+  let problem = try await askSms(try phoneNumber(to), text)
+  if problem != "" { fail problem }
+}
+
+// Sends one WhatsApp message now. With WHATSAPP_TEMPLATE, `title` and `text` go into the places {{1}} and {{2}} of the template
+export async fn sendWhatsApp(to: string, title: string, text: string = "") fails {
+  try ready("WhatsApp", ["WHATSAPP_PHONE_ID", "WHATSAPP_TOKEN"], to)
+  let problem = try await askWhatsApp(try phoneNumber(to), title, text)
+  if problem != "" { fail problem }
+}
+
+fn ready(what: string, settings: [string], number: string) fails {
+  for name in settings { if (env(name) ?? "") == "" { fail "To send {what}, set {name} in the file .env" } }
+  let _checked = try phoneNumber(number)
+}
+
+// "+92 300 123-4567" is "+923001234567"
+fn phoneNumber(text: string): string fails {
+  let number = text.replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+  if !number.matches("^\\+[1-9][0-9]\{7,14}$") { fail PublicError("Write the number with the code of the country, like +923001234567") }
+  return number
+}
+
+// These give "" when it was sent, and the reason when the company said no. They fail when nobody knows, so that a job tries again.
+async fn askSms(to: string, text: string): string fails {
+  let user = env("SMS_USER") ?? ""
+  let password = env("SMS_PASSWORD") ?? ""
+  let from = env("SMS_FROM") ?? ""
+  let twilio = "https://api.twilio.com/2010-04-01/Accounts/{url.encode(user)}/Messages.json"
+  let address = env("SMS_ADDRESS") ?? twilio
+  // Each company has other names for its fields
+  let fields = env("SMS_FIELDS") ?? "To=TO&From=FROM&Body=TEXT"
+  let body = fields.split("&").map((field) => smsField(field, { "TO": to, "FROM": from, "TEXT": text, "USER": user, "PASSWORD": password })).join("&")
+  var headers = { "Content-Type": "application/x-www-form-urlencoded" }
+  if !fields.contains("=PASSWORD") && password != "" { headers["Authorization"] = if user == "" { "Bearer {password}" } else { "Basic {base64.encode("{user}:{password}")}" } }
+  let reply = try await http.post(address, body, headers: headers)
+  return try answer(reply.status, reply.text)
+}
+
+fn smsField(field: string, values: {string: string}): string {
+  let at = field.indexOf("=") ?? field.length
+  let value = field.slice(min(at + 1, field.length))
+  return "{field.slice(0, at)}={url.encode(values.get(value) ?? value)}"
+}
+
+async fn askWhatsApp(to: string, title: string, text: string): string fails {
+  let template = env("WHATSAPP_TEMPLATE") ?? ""
+  let place = "{env("WHATSAPP_ADDRESS") ?? "https://graph.facebook.com/v27.0"}/{url.encode(env("WHATSAPP_PHONE_ID") ?? "")}/messages"
+  let inside = if template == "" {
+    "\"type\":\"text\",\"text\":\{\"body\":{json.text(if text == "" { title } else { "{title}\n{text}" })}}"
+  } else {
+    let parts = [title, text].map((one) => "\{\"type\":\"text\",\"text\":{json.text(oneLine(one))}}").join(",")
+    "\"type\":\"template\",\"template\":\{\"name\":{json.text(template)},\"language\":\{\"code\":{json.text(env("WHATSAPP_LANGUAGE") ?? "en")}},\"components\":[\{\"type\":\"body\",\"parameters\":[{parts}]}]}"
+  }
+  let body = "\{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":{json.text(to)},{inside}}"
+  let reply = try await http.post(place, body, headers: { "Content-Type": "application/json", "Authorization": "Bearer {env("WHATSAPP_TOKEN") ?? ""}" })
+  return try answer(reply.status, reply.text)
+}
+
+// A place in a template cannot be empty, and has no new lines
+fn oneLine(text: string): string {
+  let line = text.split("\n").map((one) => one.trim()).filter((one) => one != "").join(" ")
+  return if line == "" { "-" } else { line }
+}
+
+fn answer(status: int, text: string): string fails {
+  if status >= 200 && status < 300 { return "" }
+  if status == 429 || status >= 500 { fail "The company that sends the messages is busy (status {status})" }
+  let said = json.read(text) catch err { return "The company that sends the messages said no (status {status})" }
+  return "The company that sends the messages said no: {said["error"]["message"].text ?? said["message"].text ?? "status {status}"}"
+}
+
+// Trying again does not help when the company said no
+async fn sendOrLog(what: string, problem: string) fails { if problem != "" { log.error("A {what} was not sent. {problem}") } }
 
 // How many this user did not see yet
 export async fn newMessages(userId: int): int fails { return try await db.count<UserMessage>((m) => m.userId == userId && m.isNew) }

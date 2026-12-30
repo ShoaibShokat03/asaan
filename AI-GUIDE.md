@@ -68,6 +68,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.2.
 - Files: `try await file.read(path)`, `file.write(path, text)`, `file.append`, `file.list(path)`, `file.remove`, `file.makeFolder`;
   `await file.exists(path)` without `try`. JSON: `json.text(value)`, `try json.parse<T>(text)`. Settings: `env("NAME")` gives `string?`.
 - HTTPS is only settings, no code: `HTTPS_CERT` and `HTTPS_KEY` (PEM files) in `.env`, `HTTP_PORT=80` sends people from http. Try it with `asaan dev --https site.an`.
+- Messages to users (after 0.9.2, `asaan/notify`): `notify(user.id, title:, text:, link:, email:, sms:, whatsapp:, phone:)`; SMS and WhatsApp need settings in `.env`, see docs/guide/notify.md. Put a `limit` on an `api` that sends SMS.
+- Changes in Supabase (after 0.9.2): `every 5 seconds { try await Rows<Product>(supa, "products").follow(async (change) => sendTo("products", "new")) }`. A WebSocket of another server: `openSocket("wss://...")` of `asaan/net`.
 - `asaan parts site.an` (after 0.9.2) shows the person all own and ready parts of a page with their code. Do not write an own page for that.
 - To look at the saved rows and change them, the person types `asaan db site.an`: it opens the tables in their browser. Do not write an own page only for that.
 - More files: `export fn ...` in one file, `import { total } from "./shop.an"` at the top of the other. The path starts with `./` or `../`. The ending `.an` may be left out: `"./shop"`.

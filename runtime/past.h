@@ -83,10 +83,14 @@ static an_str *an_past_row(const an_db_table *t, const an_db_rows *r, int64_t ro
 
 static an_db_value an_past_value(const an_db_field *f, const an_str *s) {
   an_dec d = 0;
+  char number[400]; // a text has no 0 at its end, and strtoll needs one
+  int n = s->len < (int64_t)sizeof number ? (int)s->len : (int)sizeof number - 1;
+  memcpy(number, s->data, (size_t)n);
+  number[n] = 0;
   switch (f->type) {
     case AN_DB_BOOL: return an_db_bool(s->len == 4);
-    case AN_DB_INT: return an_db_int(strtoll(s->data, NULL, 10));
-    case AN_DB_FLOAT: return an_db_float(strtod(s->data, NULL));
+    case AN_DB_INT: return an_db_int(strtoll(number, NULL, 10));
+    case AN_DB_FLOAT: return an_db_float(strtod(number, NULL));
     case AN_DB_DECIMAL: an_db_parse_dec(s->data, s->len, true, &d); return an_db_decimal(d);
     default: return an_db_text(an_db_own(s->data, s->len));
   }

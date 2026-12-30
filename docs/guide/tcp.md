@@ -53,7 +53,30 @@ You said hello
 
 Each `read` waits as long as needed. `seconds: 10` fails when nothing comes in that time.
 
-**The text is not encrypted.** Do not send passwords over TCP to another computer. For websites, `http` does this for you.
+**The text is not encrypted.** To encrypt it, write `connect("example.com", 443, safe: true)`. The other side must know TLS, and its certificate is checked. For websites, `http` does this for you.
+
+## A WebSocket of another server
+
+Some services send news over a WebSocket. `openSocket` connects to them:
+
+```js check
+import { openSocket } from "asaan/net"
+
+let line = try await openSocket("wss://example.com/prices")
+try await line.send("tea")
+while true {
+  let text = try await line.next()
+  if text == null { break }
+  print(text)
+}
+```
+
+- `next()` gives the next message, or `null` when the other side has ended the connection. `line.reason` says why, if it told you.
+- `next(seconds: 10)` fails when nothing comes in that time. Then `line.isOpen` is still `true`, and you can ask again.
+- `sendBytes(data)` and `nextBytes()` are for [bytes](bytes.md), and `headers: { "Authorization": "..." }` for a key.
+- Write the address in your code. Never take it from a visitor.
+
+`safe: true` and `openSocket` need the next version of Asaan, after 0.9.2. For sockets of your own website, see [Sockets](sockets.md).
 
 ## Short messages: UDP
 

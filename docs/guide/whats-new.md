@@ -20,8 +20,8 @@
 - [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
 - [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
 - [`company`](companies.md): rows of one company can never be seen by another. With [`app.companyDatabases()`](companies.md#a-database-for-each-company), each company has its own database.
-- [`notify`](notify.md): a message in the page and by email.
-- [`Storage`](storage.md) for files outside your server, also for [large files](storage.md#large-files), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md).
+- [`notify`](notify.md): a message in the page, by email, SMS, WhatsApp and on a phone.
+- [`Storage`](storage.md) for files outside your server, also for [large files](storage.md#large-files), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md), also with [live changes](supabase.md#live-changes-follow). [`openSocket`](tcp.md#a-websocket-of-another-server) connects to a WebSocket of another server.
 - [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen, as WebP when the browser knows it. Programs can [read and write WebP](images.md#webp-the-same-photo-in-a-smaller-file).
 - `parallel`, `background` and `shared` for phone apps.
 - [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.

@@ -53,7 +53,7 @@ export class Firebase {
   // A message to one phone. `phone`: the token that the app got from Firebase
   async fn push(phone: string, title: string, text: string) fails {
     let body = json.text({ "message": PushMessage(phone, PushText(title, text)) })
-    let reply = try await http.post("https://fcm.googleapis.com/v1/projects/{url.encode(this.project)}/messages:send", body, headers: { "Content-Type": "application/json", "Authorization": "Bearer {try await this.serverTicket()}" })
+    let reply = try await http.post("{env("FCM_ADDRESS") ?? "https://fcm.googleapis.com"}/v1/projects/{url.encode(this.project)}/messages:send", body, headers: { "Content-Type": "application/json", "Authorization": "Bearer {try await this.serverTicket()}" })
     try check(reply.status, reply.text)
   }
 
@@ -145,6 +145,52 @@ export class Collection<T> {
       if row["document"].exists { found.add(try json.parse<T>(documentText(row["document"]))) }
     }
     return found
+  }
+
+  // Calls `work` for each document that is new or was saved again, as long as the program runs.
+  // `newest`: a field that gets a higher value with each change, such as the time. Firestore does not say when a document was removed.
+  // It asks every `seconds` seconds, and each question costs at least one document.
+  async fn follow(newest: string, work: async fn(T) fails, seconds: int = 10) fails {
+    var last = "" // the highest value so far, as Firestore writes it
+    var seen: [string] = [] // the documents that have it
+    var begun = false
+    while true {
+      let after = if last == "" { "" } else { ",\"where\":\{\"fieldFilter\":\{\"field\":\{\"fieldPath\":{json.text(newest)}},\"op\":\"GREATER_THAN_OR_EQUAL\",\"value\":{last}}}" }
+      let order = "\"orderBy\":[\{\"field\":\{\"fieldPath\":{json.text(newest)}},\"direction\":\"{if begun { "ASCENDING" } else { "DESCENDING" }}\"}]"
+      let most = if begun { seen.length + 100 } else { 1 }
+      let query = "\{\"structuredQuery\":\{\"from\":[\{\"collectionId\":{json.text(this.name)}}]{after},{order},\"limit\":{most}}}"
+      let headers = await this.headers() catch err {
+        if !begun { fail err.message }
+        await sleep(max(seconds, 1) * 1000)
+        continue
+      }
+      let reply = await http.post("{this.base()}:runQuery", query, headers: headers) catch err {
+        if !begun { fail err.message }
+        await sleep(max(seconds, 1) * 1000)
+        continue
+      }
+      if begun && (reply.status == 429 || reply.status >= 500) { // Google is busy
+        await sleep(max(seconds, 1) * 3000)
+        continue
+      }
+      try check(reply.status, reply.text)
+      var count = 0
+      for row in (try json.read(reply.text)).list {
+        let document = row["document"]
+        if !document.exists { continue }
+        count += 1
+        let id = document["name"].text ?? ""
+        let value = json.text(document["fields"][newest])
+        if value == last && seen.contains(id) { continue }
+        if value != last { seen = [] }
+        last = value
+        seen = [...seen, id]
+        if begun { try await work(try json.parse<T>(documentText(document))) }
+      }
+      if begun && count == most { continue } // there are more
+      begun = true
+      await sleep(max(seconds, 1) * 1000)
+    }
   }
 
   private fn base(): string {

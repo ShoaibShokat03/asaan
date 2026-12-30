@@ -1,0 +1,30 @@
+import { notify, newMessages, sendSms, sendWhatsApp } from "asaan/notify"
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+page "/login" () allow public { }
+
+api POST "/send" (sms: string = "", whatsapp: string = "", text: string = ""): string allow public {
+  await notify(1, title: "Order ready", text: text, link: "/orders/7", sms: if sms == "" { null } else { sms }, whatsapp: if whatsapp == "" { null } else { whatsapp }) catch err { return err.message }
+  return "ok {await newMessages(1) catch 0}"
+}
+api POST "/sms" (to: string, text: string): string allow public {
+  await sendSms(to, text) catch err { return err.message }
+  return "sent"
+}
+api POST "/whatsapp" (to: string, title: string): string allow public {
+  await sendWhatsApp(to, title) catch err { return err.message }
+  return "sent"
+}
+api POST "/push" (): string allow public {
+  await notify(1, title: "x", phone: "abc") catch err { return err.message }
+  return "ok"
+}
