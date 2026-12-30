@@ -449,7 +449,12 @@ static Var *declare(const char *name, Loc loc, Type *type, VarKind kind) {
 }
 
 // Remembers that every short function between here and the variable needs it.
+static void use_kept(Var *var); // these are in work_check.h
+static void check_step(Node *n);
+static const Node *now_step; // the step of a task that is checked now
+static const Fn *step_fn;
 static void use_var(Var *var) {
+  use_kept(var);
   if (var->window) var = var->window->this_var;
   for (Fn *fn = current; fn && fn != var->owner; fn = fn->outer) {
     bool known = false;
@@ -2355,6 +2360,7 @@ static Type *check_call(Node *n) {
   }
   if (fn) {
     if (fn->queue && current && !current->is_test) {
+      if (fn->starts) return check_args_only(n), error_at(n->loc, text_format("Start it like: let work = try await %s.start(...)", fn->name), "`%s` is a task, so it runs in the background", fn->name), &type_error;
       error_at(n->loc, text_format("Put it in the queue: %s.add(...)", fn->name), "`%s` is a job, so it runs in the background", fn->name);
       check_inputs(n, fn);
       return &type_nothing;
@@ -3289,6 +3295,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!strcmp(f->on, "mark")) uses_web = uses_std = uses_markdown = true;
   if (!strcmp(f->on, "aicore")) uses_ai = uses_std = true;
   if (!strcmp(f->on, "talker")) uses_talk = uses_ai = uses_web = uses_std = uses_http = uses_task = true;
+  if (!strcmp(f->on, "worker")) uses_work = uses_ai = uses_web = uses_std = uses_http = uses_task = true;
   if (!strcmp(f->on, "ground")) uses_system = uses_talk = uses_ai = uses_web = uses_std = uses_http = uses_task = uses_zip = uses_run = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (!strcmp(f->on, "disk")) uses_std = uses_task = uses_disk = true;
@@ -3354,7 +3361,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore") && strcmp(name, "talker") && strcmp(name, "ground")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore") && strcmp(name, "talker") && strcmp(name, "ground") && strcmp(name, "worker")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 // A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
 static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {
@@ -3534,7 +3541,9 @@ static Type *check_model(Node *n, Type *want);
 
 // int.parse, Payment.cash and other names that are not values themselves.
 // sendWelcome.add("ali@example.com")
+static Type *check_task_start(Node *n, Fn *job); // see work_check.h
 static Type *check_queue(Node *n, Fn *fn) {
+  if (fn->starts) return check_task_start(n, fn);
   if (strcmp(n->name, "add") || n->kind != N_METHOD || n->flag) {
     check_args_only(n);
     error_at(n->loc, text_format("Put it in the queue like: %s.add(...)", fn->name), "`%s` is a job. It has only `add`", fn->name);
@@ -4196,6 +4205,7 @@ static void check_return(Node *n) {
   }
   if (in_cell && current->is_page) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in a cell of a table");
   if (current->is_place) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in the { } of your own part");
+  if (now_step && current == step_fn) return error_at(n->loc, "Use `if` around the lines that you want to leave out. To stop the whole task: fail PublicError(\"...\")", "`return` cannot be used in a step");
   if (current == in_defer) error_at(n->loc, "Put `return` in the function itself.", "`return` cannot be used inside `defer`, because the function is already ending");
   if (current == in_transaction) error_at(n->loc, "Put `return` after the block. The block can give a value: let note = try await db.transaction { ... }", "`return` cannot be used inside `db.transaction`");
   if (current->is_api && n->a && n->a->kind == N_CALL && !strcmp(n->a->name, "json") && !n->a->types && !find_var("json") && !find_fn("json")) { // it would become text with JSON in it
@@ -4507,6 +4517,7 @@ static void check_statement(Node *n) {
       break;
     }
     case N_SET: check_set(n); break;
+    case N_STEP: check_step(n); break;
     case N_BLOCK: check_block(n); break; // of for (let i = 0; i < 3; i++) { }
     case N_EXPR:
       if (each_to_loop(n)) check_loop(n); else check_expression(n);
@@ -4847,6 +4858,8 @@ static const Field *left_out_of_json(Type *t) {
 }
 
 // The inputs of a job wait in the database as JSON.
+#include "work_check.h"
+
 static void check_jobs(void) {
   for (int i = 0; i < program->fn_count; i++) {
     const Fn *fn = program->fns[i];

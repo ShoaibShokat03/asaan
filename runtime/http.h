@@ -447,12 +447,14 @@ typedef struct {
   bool secure;            // came over HTTPS to this program itself
   const an_str *yes;      // from a talk, see talk.h: the yes of the person for an action
   void *shown;            // from a talk: here come the parts of `show`
+  struct an_work_step *work; // from the queue: this step of a task. See work.h
+  int64_t as;             // with `work`, or from an agent: the number of the user who this is for
   bool looks;             // from a talk with `files` or `programs`: a tool that does not ask can change nothing
 } an_http_request;
 
 static an_http_request an_http_request_of(const an_http_parser *p, const char *address) {
   const char *head = p->head.data;
-  return (an_http_request){{head, p->method_len}, {head + p->method_len + 1, p->target_len}, p->path, &p->query, {p->body.data ? p->body.data : "", p->body.len}, address, p, false, NULL, NULL, false};
+  return (an_http_request){{head, p->method_len}, {head + p->method_len + 1, p->target_len}, p->path, &p->query, {p->body.data ? p->body.data : "", p->body.len}, address, p, .secure = false};
 }
 
 // The first header with this name. False when there is none.

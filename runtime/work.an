@@ -1,0 +1,289 @@
+// Work with steps: task monthReport "Makes the monthly report" (month: int) retry 3 allow role("admin") { step "Add up" { } }
+//
+// One row of asaan_work is one piece of work. Each step is a job of the queue (see queue.h), and what it has made is saved before the
+// next one starts. So work goes on after a restart, and can wait for days until a person says yes. The parser makes the calls of the
+// functions here, see src/work_parse.h. The steps themselves run in work.h, as the person who the work is for.
+
+class Row {
+  id: int
+  name: string
+  person: int               // whose work it is. 0: this program has no logins
+  company: int
+  inputs: string
+  state: string = "running" // running, waits, done, failed or stopped
+  step: int = 0
+  kept: string = "\{}"      // what the steps have made, for the later ones
+  question: string = ""     // while it waits
+  approved: string = ""     // the question that got a yes, until the step uses it
+  approvedAt: int = 0
+  begun: bool = false       // the step has started, and nobody knows yet how it ended
+  sure: bool = false        // and it has used the yes
+  tries: int = 0
+  cuts: int = 0
+  problem: string = ""
+  result: string = ""
+  madeAt: time
+  changedAt: time
+}
+table asaan_work of Row {
+  id: auto
+  name: max 200, index
+  person: index
+  state: max 20, index
+  madeAt: now
+  changedAt: now
+}
+
+const yesTime = 600000 // a yes counts for 10 minutes, as in every action
+
+export class Work {
+  id: int
+  name: string
+  about: string
+  state: string
+  step: string     // the name of the step that comes next, or that waits or failed
+  done: int        // how many steps are done
+  steps: int
+  question: string
+  problem: string
+  result: string
+  changedAt: time
+
+  // Reads it again
+  async fn look(): Work fails { return try await workGet(this.id) }
+  async fn stop() fails { try await stopRow(this.id) }
+  // Once more from the step that failed
+  async fn again() fails { try await againRow(this.id) }
+  // Only in a test: what a person clicks in the list of ai.work()
+  async fn yes(): Work fails {
+    if !aicore.practice() { fail "Only a person can say yes, in the list of ai.work(). `yes()` is for tests" }
+    if !try await answerRow(this.id, seal(this.id, this.question), true) { fail "This work does not wait for this yes" }
+    return try await workGet(this.id)
+  }
+  async fn no(): Work fails {
+    if !aicore.practice() { fail "Only a person can say no, in the list of ai.work(). `no()` is for tests" }
+    if !try await answerRow(this.id, seal(this.id, this.question), false) { fail "This work does not wait for an answer" }
+    return try await workGet(this.id)
+  }
+}
+
+fn show(row: Row): Work {
+  let about = worker.about(row.name)
+  let steps = about.slice(math.min(3, about.length))
+  let at = if row.step < steps.length { steps[row.step] } else { "" }
+  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, row.step, steps.length, row.question, row.problem, row.result, row.changedAt)
+}
+
+// Each change is one line in ai-log
+fn note(row: Row, what: string, more: string = "") {
+  aicore.note("\{\"time\":{json.text(time.now())},\"kind\":\"task\",\"name\":{json.text(row.name)},\"work\":{row.id},\"step\":{row.step},\"what\":{json.text(what)},\"person\":{row.person},\"by\":{worker.who()},\"text\":{json.text(more)}}")
+}
+
+export async fn workGet(id: int): Work fails {
+  let row = try await db.one<Row>(id)
+  if row == null { fail PublicError("This work is not there anymore") }
+  return show(row)
+}
+
+// ---------- Start ----------
+
+export async fn workStart(name: string, inputs: [string], robot: string): Work fails {
+  let about = worker.about(name)
+  var person = worker.who()
+  if robot != "" {
+    person = worker.user(robot)
+    if person == 0 { fail "The task `{name}` works as {robot}, but there is no user with this email" }
+  }
+  if about[2] == "user" && person == 0 { fail PublicError("Somebody must be signed in to start this work") }
+  var fields: [string] = [] // `inputs` has a name, its JSON, the next name, ...
+  for i, value in inputs { if i % 2 == 1 { fields.add("{json.text(inputs[i - 1])}:{value}") } }
+  let values = "\{{fields.join(",")}}"
+  let first = await worker.visit(name, values, "\{}", -1, 0, person, "") // are the inputs right, and may this person do it?
+  if first[0] != "done" { fail PublicError(if first[0] == "no" { first[1] } else { "This work could not start" }) }
+  let id = try await add(name, person, values)
+  await worker.now()
+  return try await workGet(id)
+}
+
+async fn add(name: string, person: int, values: string): int fails {
+  let company = worker.company(person)
+  let row = try await db.transaction {
+    let made = try await db.insert<Row>(name: name, person: person, company: company, inputs: values, madeAt: time.now(), changedAt: time.now())
+    try worker.add(name, made.id, 0)
+    made
+  }
+  note(row, "started")
+  return row.id
+}
+
+export async fn workTimed(name: string, robot: string) fails {
+  let person = if robot == "" { 0 } else { worker.user(robot) }
+  if robot != "" && person == 0 { fail "The task `{name}` works as {robot}, but there is no user with this email" }
+  // The work of the last time is still there, for example because it waits for a yes. A second one would do everything twice
+  if try await db.exists<Row>((r) => r.name == name && (r.state == "running" || r.state == "waits")) { return }
+  let _id = try await add(name, person, "\{}")
+}
+
+// ---------- One step ----------
+
+export async fn workStep(name: string, id: int, step: int) fails {
+  let row = try await db.one<Row>(id)
+  if row == null || row.state != "running" || row.step != step { return } // it was stopped, or this step is already done
+  if row.begun && row.sure {
+    try await end(row, "failed", "The program ended after the yes, so it is not known if this step was done. Look first, and then try it again")
+    return
+  }
+  let cuts = if row.begun { row.cuts + 1 } else { row.cuts }
+  if cuts > 5 {
+    try await end(row, "failed", "The program ended 5 times during this step")
+    return
+  }
+  let approved = if time.now().toMilliseconds() - row.approvedAt < yesTime { row.approved } else { "" }
+  if try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, begun: true, sure: false, cuts: cuts, approved: approved) == 0 { return }
+  let back = await worker.visit(name, row.inputs, row.kept, step, id, row.person, approved)
+  let steps = worker.about(name).length - 3
+  let tries = (worker.about(name)[1].toInt() ?? 0)
+  match back[0] {
+    "done" => {
+      let last = step + 1 >= steps
+      let went = try await db.transaction {
+        let changed = try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, step: step + 1, kept: if last { "\{}" } else { back[2] }, state: if last { "done" } else { "running" }, begun: false, sure: false, approved: "", tries: 0, cuts: 0, problem: "", changedAt: time.now())
+        if changed == 1 { try worker.add(if last { "{name}$tell" } else { name }, id, step + 1) }
+        changed
+      }
+      if went == 1 { note(row, if last { "done" } else { "step done" }) }
+    }
+    "ask" => { try await end(row, "waits", back[1]) }
+    else => {
+      let problem = if back[0] == "no" { back[1] } else { "Something went wrong. The program has written the reason to its window" }
+      if back[3] == "" && back[0] != "no" && row.tries < tries {
+        try await db.update<Row>((r) => r.id == id && r.step == step, begun: false, approved: "", tries: row.tries + 1, problem: problem)
+        fail back[1] // the queue tries it again
+      }
+      if back[0] != "no" { log.error("The task {name} has stopped at a step", reason: back[1], work: id, step: step + 1) }
+      try await end(row, "failed", problem)
+    }
+  }
+}
+
+// It does not go on by itself from here
+async fn end(row: Row, state: string, text: string) fails {
+  let id = row.id
+  let step = row.step
+  let went = try await db.transaction {
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, state: state, question: if state == "waits" { text } else { "" }, problem: if state == "failed" { text } else { "" }, begun: false, sure: false, approved: "", cuts: 0, changedAt: time.now())
+    if changed == 1 { try worker.add("{row.name}$tell", id, 0) }
+    changed
+  }
+  if went == 1 { note(row, state, text) }
+}
+
+// ---------- What people do ----------
+
+// The question that somebody saw. When it has changed since, their answer does not count
+fn seal(id: int, question: string): string { return hash.sha256("{id} {question}") }
+
+async fn answerRow(id: int, seen: string, yes: bool): bool fails {
+  let row = try await db.one<Row>(id)
+  if row == null || row.state != "waits" || seal(id, row.question) != seen { return false }
+  let question = row.question
+  let went = try await db.transaction {
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "waits" && r.question == question, state: if yes { "running" } else { "stopped" }, question: "", approved: if yes { question } else { "" }, approvedAt: time.now().toMilliseconds(), problem: if yes { "" } else { "The answer was no" }, tries: 0, changedAt: time.now())
+    if changed == 1 && yes { try worker.add(row.name, id, row.step) }
+    changed
+  }
+  if went == 0 { return false }
+  note(row, if yes { "yes" } else { "no" }, question)
+  await worker.now()
+  return true
+}
+
+async fn stopRow(id: int) fails {
+  let row = try await db.one<Row>(id)
+  if row == null { return }
+  let went = try await db.update<Row>((r) => r.id == id && (r.state == "running" || r.state == "waits" || r.state == "failed"), state: "stopped", question: "", approved: "", problem: "", changedAt: time.now())
+  if went == 1 { note(row, "stopped") }
+}
+
+async fn againRow(id: int) fails {
+  let row = try await db.one<Row>(id)
+  if row == null { return }
+  let went = try await db.transaction {
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "failed", state: "running", begun: false, sure: false, approved: "", tries: 0, cuts: 0, problem: "", changedAt: time.now())
+    if changed == 1 { try worker.add(row.name, id, row.step) }
+    changed
+  }
+  if went == 1 { note(row, "again") }
+  await worker.now()
+}
+
+// ---------- ai.work() ----------
+
+// May this visitor see and answer this work? Their own, or all of a task that is for their role, and only in their company
+fn mayUse(row: Row): bool {
+  let me = worker.who()
+  let rights = worker.rights(row.name)
+  if rights == 0 || row.company != worker.company(me) { return false }
+  return rights == 2 || (me != 0 && row.person == me)
+}
+
+export async fn workList(only: int = 0): [Work] fails {
+  if only != 0 {
+    let row = try await db.one<Row>(only)
+    return if row != null && mayUse(row) { [show(row)] } else { [] }
+  }
+  let me = worker.who()
+  let company = worker.company(me)
+  var rows: [Row] = []
+  for name in worker.names() {
+    let rights = worker.rights(name)
+    if rights == 2 { rows.addAll(try await db.all<Row>((r) => r.name == name && r.company == company, sort: "-id", take: 50)) }
+    if rights == 1 && me != 0 { rows.addAll(try await db.all<Row>((r) => r.name == name && r.company == company && r.person == me, sort: "-id", take: 50)) }
+  }
+  let order = ["waits", "failed", "running", "stopped", "done"]
+  return rows.sort((r) => (order.indexOf(r.state) ?? 9) * 1000000000 - r.id).slice(0, math.min(50, rows.length)).map((r) => show(r))
+}
+
+api POST "/ai/-work" (id: int, act: string max 10, seen: string max 100 = "", back: string max 1000 = "/") fails allow public {
+  let row = try await db.one<Row>(id)
+  if row == null || !mayUse(row) { fail PublicError("This work is not there anymore") }
+  match act {
+    "yes" => { if !try await answerRow(id, seen, true) { fail PublicError("The question has changed, or somebody else was faster. Please look again") } }
+    "no" => { if !try await answerRow(id, seen, false) { fail PublicError("The question has changed, or somebody else was faster. Please look again") } }
+    "stop" => { try await stopRow(id) }
+    "again" => { try await againRow(id) }
+    else => { fail PublicError("This is not possible") }
+  }
+  goTo(if back.startsWith("/") && !back.startsWith("//") && !back.contains("\\") { back } else { "/" })
+}
+
+fn button(work: Work, act: string, text: string, back: string): html {
+  return html"""<form method="post" action="/ai/-work"><input type="hidden" name="id" value="{work.id}"><input type="hidden" name="act" value="{act}"><input type="hidden" name="seen" value="{seal(work.id, work.question)}"><input type="hidden" name="back" value="{back}"><button class="an-work-{act}">{text}</button></form>"""
+}
+
+// The parser writes AiWork(try await workList(...), ...) for ai.work(...). runtime/work.js shows changes without a new visit
+export view AiWork(list: [Work], empty: string = "There is no work.", yes: string = "Yes", no: string = "No", stop: string = "Stop", again: string = "Try again", waits: string = "Waits for you", running: string = "Works", done: string = "Done", failed: string = "Failed", stopped: string = "Stopped") {
+  let back = worker.path()
+  raw(html"""<section class="an-work" data-work="{list.length}" aria-live="polite">""")
+  if list.isEmpty() { raw(html"""<p class="an-work-empty">{empty}</p>""") }
+  for work in list {
+    let state = match work.state {
+      "waits" => waits
+      "running" => running
+      "done" => done
+      "failed" => failed
+      else => stopped
+    }
+    raw(html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>""")
+    if work.state != "done" { raw(html"""<p class="an-work-step">{work.done + 1} / {work.steps}: {work.step}</p>""") }
+    if work.result != "" { raw(html"""<p class="an-work-result">{work.result}</p>""") }
+    if work.problem != "" { raw(html"""<p class="an-work-problem">{work.problem}</p>""") }
+    if work.question != "" { raw(html"""<p class="an-work-ask">{work.question}</p>""") }
+    raw(html"""<div class="an-work-buttons">""")
+    if work.state == "waits" { raw(html"""{button(work, "yes", yes, back)}{button(work, "no", no, back)}""") }
+    if work.state == "failed" { raw(button(work, "again", again, back)) }
+    if work.state == "running" || work.state == "failed" { raw(button(work, "stop", stop, back)) }
+    raw(html"""</div></article>""")
+  }
+  raw(html"</section>")
+}

@@ -2835,12 +2835,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2936,6 +2936,7 @@ static Constant *parse_constant(void) {
 }
 
 #include "talk_parse.h"
+#include "work_parse.h"
 
 static bool calls_main(const Fn *loose) {
   const Node *n = loose->body->items[0];
@@ -2974,7 +2975,7 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || starts_task() || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
       if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
@@ -3021,6 +3022,7 @@ static void parse_file(void) {
       if (file) fatal_at(t->loc, "Move it to the main file.", "`testData` can only be in the file that is started");
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->test_data = parse_samples());
     }
+    else if (starts_task()) parse_task(exported);
     else if (is_word(t, "job") && after == T_NAME) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_job());
     else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) LIST_ADD(p->timed, p->timed_count, p->timed_cap, parse_every());
     else if (is_word(t, "change") && after == T_STRING) {

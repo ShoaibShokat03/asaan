@@ -49,6 +49,9 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   ai_text runtime/ai.h \
   talk_an runtime/talk.an \
   talk_text runtime/talk.h \
+  work_an runtime/work.an \
+  work_text runtime/work.h \
+  work_js runtime/work.js \
   system_an runtime/system.an \
   system_text runtime/system.h \
   chat_js runtime/chat.js \

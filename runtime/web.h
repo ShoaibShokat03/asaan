@@ -105,6 +105,16 @@ typedef struct {
   const char *secret; // the name of the setting
 } an_webhook;
 
+typedef struct an_work_step {
+  int step;
+  bool asks, sure, done, is_public; // sure: the yes for its question was used
+  int64_t id, size;
+  an_json kept;           // what the steps before have made: the name, and its JSON as text
+  an_json_out out;        // the same, for the next step
+  const an_str *approved; // the question that got a yes, or ""
+  an_str *question, *problem;
+} an_work_step;
+
 typedef struct { int number, limit, seconds; } an_web_limit;
 typedef struct {
   const char *method, *path; // the path can have parts such as {id}
@@ -124,6 +134,9 @@ typedef struct {
   bool is_stream; // see stream.h
   int64_t file_bytes; // the most that request.file(...) takes
   const struct an_web_socket *socket; // see socket.h, or NULL
+  const char *task;         // the steps of a task: only the queue visits them. See work.h
+  const char *const *task_steps; // their names. The last one is NULL
+  int retries;              // of a task
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   bool action, asks;        // see ai.h. asks: the person must say yes first
   bool only_talk;           // an `ai.start` without a page: only for `asaan talk`
@@ -851,11 +864,11 @@ static void an_web_read_body(an_web_call *c) {
   }
   bool files = c->route->file_bytes > 0;
   for (int i = 0; i < c->route->input_count; i++) files |= c->route->inputs[i].rules && c->route->inputs[i].rules->only;
-  if (!files && c->request->body.len > an_web_setup.max_body) {
+  if (!files && !c->request->work && c->request->body.len > an_web_setup.max_body) {
     an_web_refuse(c, 413, "The request is too big");
     return;
   }
-  if (an_view_is(first, "application/json")) {
+  if (an_view_is(first, "application/json") || c->request->work) {
     an_json_error e;
     c->has_json = an_json_parse_bytes(c->request->body.data, c->request->body.len, NULL, &c->json, &e);
     if (!c->has_json) an_web_refuse(c, 400, "The JSON is not correct in line %d: %s", e.line, e.reason);
@@ -940,6 +953,7 @@ static void an_web_answer_question(an_web_call *c, an_http_response *out) {
   out->status = 204;
 }
 
+static void (*an_web_work_over)(an_web_call *c); // set by work.h
 static void (*an_action_over)(const an_web_call *c, bool worked); // set by ai.h
 static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   if (c->ask_answer) { // the person must say yes first
@@ -1028,6 +1042,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   c.request = r;
   c.response = out;
   if (c.route && c.route->only_talk && !an_talk_here && !an_web_testing) c.route = NULL, *allowed = 0;
+  if (c.route && c.route->task && !r->work) c.route = NULL, *allowed = 0;
   an_language_choose(&c);
 #ifdef AN_DEV
   if (an_dev_answer(r, out)) return;
@@ -1104,6 +1119,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
 
   if (!c.status && !c.hook_repeated) an_web_run(&c, c.route);
   bool worked = !an_failure && !c.status;
+  if (r->work && an_web_work_over) an_web_work_over(&c);
   if (c.route->action && an_action_over && !c.status) an_action_over(&c, worked);
   int status = c.answer_status ? c.answer_status : 200;
   bool sent = false; // a page without a mistake

@@ -73,6 +73,23 @@ static void find_helpers(void) { // in the main file
   if (!*helper_title) helper_title = "Helper";
 }
 
+// ai.work() becomes AiWork(try await workList()), and ai.work(work.id, no: "Nein") becomes AiWork(try await workList(work.id), no: "Nein")
+static void work_list(int i) {
+  Loc loc = span(tokens[i].loc, tokens[i + 2].loc);
+  int at = i + 4, end = at;
+  while (tokens[at].kind == T_NEWLINE) at++;
+  if (tokens[at].kind != ')' && tokens[at + 1].kind != ':')
+    for (int deep = 0; tokens[end].kind != T_EOF && (deep || (tokens[end].kind != ',' && tokens[end].kind != ')')); end++) deep += tokens[end].kind == '(' ? 1 : tokens[end].kind == ')' ? -1 : 0;
+  bool one = end > at;
+  Token after[] = {talk_token(')', ")", loc), talk_token(',', ",", loc)};
+  talk_insert(one ? end : at, after, one || tokens[at].kind == ')' ? 1 : 2);
+  Token before[] = {talk_token(T_KEYWORD, "try", loc), talk_token(T_KEYWORD, "await", loc), talk_token(T_NAME, "workList", loc), talk_token('(', "(", loc)};
+  talk_insert(at, before, 4);
+  tokens[i].text = "AiWork", tokens[i].loc = loc;
+  ai_remove(i + 1, 2);
+  talk_import("AiWork", "work", loc), talk_import("workList", "work", loc);
+}
+
 // Runs when the tokens of a file are new. ai.chat("Tea Shop") becomes AiChat("tea-shop", "Tea Shop"), and who may open the page is remembered.
 static void simplify_chat(void) {
   if (is_own_file(file)) return;
@@ -93,6 +110,10 @@ static void simplify_chat(void) {
       }
     }
     if (!own && is_word(t, "chat") && tokens[i + 1].kind == '(' && tokens[i + 2].kind == T_STRING && !(i && tokens[i - 1].kind == '.')) fatal_at(t->loc, "The talk with an AI is written like: ai.chat()", "There is no `chat` here");
+    if (is_word(t, "Ai") && tokens[i + 1].kind == '.' && is_word(&tokens[i + 2], "work") && tokens[i + 3].kind == '(' && !(i && tokens[i - 1].kind == '.')) {
+      work_list(i);
+      continue;
+    }
     if (!is_word(t, "Ai") || tokens[i + 1].kind != '.' || !is_word(&tokens[i + 2], "chat") || tokens[i + 3].kind != '(' || (i && tokens[i - 1].kind == '.')) continue;
     Loc loc = span(t->loc, tokens[i + 2].loc);
     int at = i + 4;

@@ -9,7 +9,7 @@ static unsigned rights_of_own(int file) {
   static const struct { const char *name; unsigned rights; } own[] = {
     {"ai", MAY_INTERNET | MAY_FILES}, {"firebase", MAY_INTERNET | MAY_FILES}, {"login", MAY_INTERNET}, {"markdown", MAY_FILES}, {"net", MAY_INTERNET},
     {"notify", MAY_INTERNET | MAY_DATABASE | MAY_EMAIL}, {"redis", MAY_INTERNET}, {"storage", MAY_INTERNET | MAY_FILES}, {"supabase", MAY_INTERNET},
-    {"talk", MAY_ALL}, {"system", MAY_ALL}, {"video", MAY_FILES | MAY_PROGRAMS}, {"big", 0},
+    {"talk", MAY_ALL}, {"system", MAY_ALL}, {"work", MAY_ALL}, {"video", MAY_FILES | MAY_PROGRAMS}, {"big", 0},
   };
   if (!is_own_file(file)) return 0;
   const char *name = files[file].name + strlen(OWN_FOLDER);
@@ -22,7 +22,7 @@ static unsigned rights_of_library(const LibFn *f) {
   if (!strcmp(f->on, "zip") || !strcmp(f->on, "disk") || !strcmp(f->on, "word")) return MAY_FILES;
   if (!strcmp(f->on, "excel") || !strcmp(f->on, "pdf")) return f->flags & L_WAITS && strcmp(f->name, "from") ? MAY_FILES : 0;
   if (!strcmp(f->on, "sock") || !strcmp(f->on, "aicore")) return MAY_INTERNET;
-  if (!strcmp(f->on, "talker") || !strcmp(f->on, "ground")) return MAY_ALL;
+  if (!strcmp(f->on, "talker") || !strcmp(f->on, "ground") || !strcmp(f->on, "worker")) return MAY_ALL;
   return f->flags & L_WAITS && strcmp(f->on, "string") && strcmp(f->on, "bytes") && strcmp(f->on, "image") ? MAY_ALL : 0; // a new one
 }
 

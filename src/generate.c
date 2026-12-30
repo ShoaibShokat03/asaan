@@ -1207,7 +1207,12 @@ static void screen_files(void) {
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_table) names[count] = "table.js", short_js(&all[count++], table_js_text);
   if (uses_form) names[count] = "form.js", form_js(&all[count++]);
-  if (uses_chat) names[count] = "chat.js", short_js(&all[count++], chat_js_text);
+  if (uses_chat || uses_work) {
+    names[count] = "chat.js";
+    if (uses_chat) short_js(&all[count], chat_js_text);
+    if (uses_work) short_js(&all[count], work_js_text);
+    count++;
+  }
   if (uses_browser) {
     names[count] = "browser.js", short_js(&all[count], browser_js_text);
     if (screen_uses_word("animate")) short_js(&all[count], move_js_text);
@@ -1220,7 +1225,7 @@ static void screen_files(void) {
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat || uses_work ? "true" : "false", uses_form ? "true" : "false");
 }
 
 #include "generate_window.h"
@@ -2186,6 +2191,7 @@ static void give_back(const char *c) {
   }
 }
 
+static void task_step(Node *n);
 static void statement(Node *n) {
   debug_line(n);
   switch (n->kind) {
@@ -2222,6 +2228,7 @@ static void statement(Node *n) {
       break;
     case N_TRY_BLOCK: try_block(n); break;
     case N_BLOCK: block(n); break;
+    case N_STEP: task_step(n); break;
     case N_YIELD: yield(n); break;
     case N_WHILE: {
       Loop outer = loop;
@@ -2639,6 +2646,7 @@ static void start_program(bool is_test) {
   if (uses_ai && is_test) EMIT("an_ai_testing = true;\n");
   if (uses_ai && uses_web) EMIT("an_action_start();\n");
   if (uses_talk) EMIT("an_talk_start();\n");
+  if (uses_work) EMIT("an_work_start();\n");
   if (uses_login) start_login();
   if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }

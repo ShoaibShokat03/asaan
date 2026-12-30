@@ -34,5 +34,10 @@ static void start_login(void) {
   const Table *t = program->users;
   int role = t->class->field_count - 1;
   while (role >= 0 && (strcmp(t->class->fields[role]->name, "role") || t->class->fields[role]->type != &type_string)) role--;
+  if (uses_work) {
+    int company = -1;
+    for (int i = 0; i < t->field_count; i++) if (t->fields[i].is_company) for (int k = 0; k < t->class->field_count; k++) if (!strcmp(t->class->fields[k]->name, t->fields[i].name)) company = k;
+    EMIT("an_work_find_user = an_login_of_email, an_work_user_company = an_login_company_of, an_work_company_field = %d;\n", company);
+  }
   EMIT("an_login_start(%s, &table%d, %d, %d, %d, %d);\n", type_ref(t->class->type), t->id, t->auto_field, role, program->login_email - 1, program->login_password - 1);
 }

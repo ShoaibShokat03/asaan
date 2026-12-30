@@ -130,6 +130,7 @@ static void *an_login_token_now(int line);
 
 // Who is signed in? NULL for nobody, or with an_failure.
 static void *an_login_now(int line) {
+  if (an_web_now && an_web_now->request && (an_web_now->request->as || an_web_now->request->work)) return an_web_now->request->as ? an_login_load(an_web_now->request->as, line) : NULL; // see work.h
   if (an_web_now && an_web_now->route && an_web_now->route->by_token) return an_login_token_now(line); // never the cookie
   an_auth_error e = {0};
   an_auth_visit *v = an_login_visit();
@@ -163,6 +164,26 @@ static void an_login_next(an_web_call *c, an_view to) {
 }
 
 static an_head *an_login_number(int64_t id) { return an_login_load(id, 0); } // for `asaan talk --as`
+
+// For work.h
+static int64_t an_login_of_email(const an_str *email, int line) {
+  an_db_rows rows;
+  an_db_error e = {0};
+  int64_t id = 0;
+  an_db_value v = an_db_text((an_str *)email);
+  const an_db_table *t = an_login_users.table;
+  if (!an_data_do(&rows, NULL, &e, "select %n from %n where %n = {}", t->fields[an_login_users.id].name, t->name, t->fields[an_login_users.email].name, &v)) return an_data_fail(&an_db_main, &e, line), 0;
+  if (rows.count == 1 && !an_db_read_int(&rows, 0, 0, &id, &e)) an_data_fail(&an_db_main, &e, line);
+  an_db_rows_free(&rows);
+  return id;
+}
+static int64_t an_login_company_of(int64_t id, int field, int line) {
+  void *user = an_login_load(id, line);
+  if (an_failure || !user) return 0;
+  int64_t company = *(const int64_t *)an_login_field(user, field);
+  an_drop(user);
+  return company;
+}
 
 static void an_login_ask(an_web_call *c, int line) {
   an_login_next(c, c->request->target);
@@ -202,7 +223,7 @@ static void *an_login_need(an_web_call *c, const char *role, int line) {
   }
   const an_str *has = role ? *(an_str *const *)an_login_field(user, an_login_users.role) : NULL;
   if (role && (has->len != (int64_t)strlen(role) || memcmp(has->data, role, (size_t)has->len))) an_web_refuse(c, 403, "Your account cannot use this");
-  else if ((c->route->socket || an_web_reads_body(c)) && !an_web_from_app(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
+  else if ((c->route->socket || an_web_reads_body(c)) && !c->request->as && !an_web_from_app(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
   else return user;
   an_drop(user);
   return NULL;

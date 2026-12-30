@@ -283,6 +283,8 @@ struct Var {
   bool is_loose;  // in a window: it is a `var`, or made from one, so only the lines below it know its value
   bool is_answer; // computed price = await getPrice(size)
   const char *choices; // of an input: see Input
+  const Node *step; // made in this step of a task, and that step is over
+  bool kept;        // a later step uses it, so it is saved
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
@@ -357,6 +359,7 @@ typedef enum {
   N_YIELD,     // yield a
   N_TRY_BLOCK, // try { b } catch name { c }. flag: optimistic { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
+  N_STEP,     // step "Add up" { }, only in a task. name; b: the block; op: its number, from 0; flag: it has an `ask`
   N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a
   N_TRANSLATE // t"Hello {name}". items, like N_STRING. After check: name is the text to look for
 } NodeKind;
@@ -555,6 +558,7 @@ struct Fn {
   int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
   int queue;       // a job: its place in the list of jobs, from 1
   int retries;     // a job: how often it is tried again
+  Fn *starts;      // the job of a task: what monthReport.start(...) calls
   struct Event *event;  // event OrderPaid(order: Order): the compiler writes its body
   const char *on_event; // on OrderPaid { }: the name of the event. `id` is its number
   bool gives_json; // an api with the result `json`. Its `result` is then the finished text
@@ -859,6 +863,8 @@ typedef struct {
   bool is_hook; // webhook "/payment" (event: Payment) from stripe secret env("NAME") { }
   const char *hook_from, *hook_secret; // stripe, github, the name of a header, or NULL; the name of the setting
   const char *from; // other websites that may use it, with a space between, or *
+  const char *task;     // the steps of a task: its name. Only the queue visits this address
+  int retries;          // of a task
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_action, asks; // action order "Orders a tea" (id: int) allow user { ask "Order it?" }. asks: not with `without asking`
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
@@ -1066,7 +1072,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *work_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern int parts_from; // `asaan parts`, see parts_page.c
@@ -1127,7 +1133,7 @@ extern bool uses_fakes; // a test with `use fake clock`
 extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern const char *const text_rules[]; // the names of an_rule_kind
-extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
+extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system, uses_work;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile

@@ -233,6 +233,16 @@ static const LibFn library[] = {
   {"talker", "here", "()", "bool", "an_talk_is_here", NULL, 0, 0},
   {"talker", "halt", "(id: string)", NULL, "an_talk_halt", NULL, 0, 0},
   {"talker", "stopped", "()", "bool", "an_talk_stopped", NULL, 0, 0},
+  {"worker", "who", "()", "int", "an_work_who", NULL, 0, 0}, // only for runtime/work.an
+  {"worker", "user", "(email: string)", "int", "an_work_user", NULL, L_LINE, 0},
+  {"worker", "company", "(person: int)", "int", "an_work_company", NULL, L_LINE, 0},
+  {"worker", "rights", "(name: string)", "int", "an_work_rights", NULL, L_LINE, 0},
+  {"worker", "about", "(name: string)", "[string]", "an_work_about", NULL, L_TYPE, 0},
+  {"worker", "names", "()", "[string]", "an_work_names", NULL, L_TYPE, 0},
+  {"worker", "visit", "(name: string, inputs: string, kept: string, step: int, id: int, person: int, approved: string)", "[string]", "an_work_visit_step", NULL, L_TYPE | L_LINE | L_WAITS, 0},
+  {"worker", "add", "(job: string, id: int, step: int)", NULL, "an_work_add", NULL, L_FAILS | L_LINE, 0},
+  {"worker", "now", "()", NULL, "an_work_now", NULL, L_WAITS, 0},
+  {"worker", "path", "()", "string", "an_work_path", NULL, 0, 0},
   {"talker", "looks", "()", NULL, "an_talk_only_looks", NULL, 0, 0},
   {"ground", "act", "(what: string, root: string, name: string, toRoot: string, to: string, data: string)", "string", "an_ground_act", NULL, L_WAITS, 0}, // only for runtime/system.an
   {"ground", "look", "(what: string, root: string, name: string)", "string", "an_ground_look", NULL, L_FAILS | L_LINE | L_WAITS, 0},
@@ -367,7 +377,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "a fake") || !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "an action");
+  return !strcmp(name, "a fake") || !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "worker") || !strcmp(name, "an action");
 }
 
 const LibFn *find_library(const char *on, const char *name) {

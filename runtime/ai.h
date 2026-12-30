@@ -206,6 +206,7 @@ static an_str *an_ai_taught(const an_str *question) { // NULL: nothing fits
 static const char *an_action_holds(void) { // see an_data_may_change
   const an_web_call *c = an_web_now;
   if (!c || !c->route) return NULL;
+  if (c->request->work && c->route->task) return !c->request->work->asks || c->said_yes ? NULL : "Nothing can be changed before `ask`, because the person has not said yes. Move this after it, or into the step before";
   if (c->route->asks) return c->said_yes ? NULL : "Nothing can be changed before `ask`, because the person has not said yes. Move this after it";
   return c->request->looks ? "A tool of a helper that works with files or programs can only read. Write `action` instead of `tool`, so that the person is asked before something changes" : NULL;
 }
@@ -303,8 +304,10 @@ static void an_action_answer(an_web_call *c, int status, const char *problem, co
   an_fail(an_from_c(problem ? problem : "The person must say yes first"), true, line);
 }
 
+static bool (*an_step_asks)(const an_str *question, int line); // `ask` in a step of a task. Set by work.h
 static void an_action_ask(const an_str *own, int line) {
   an_web_call *c = an_web_now;
+  if (c && c->request && c->request->work && c->route->task && an_step_asks && an_step_asks(own, line)) return;
   if (!c || !c->route || !c->route->asks) return an_fail(an_from_c("`ask` only works in an action"), false, line);
   if (c->said_yes) return;
   an_str *question = own->len ? an_keep((an_str *)own) : an_action_question(c);
