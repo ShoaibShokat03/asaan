@@ -3051,6 +3051,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!strcmp(f->on, "mark")) uses_web = uses_std = uses_markdown = true;
   if (!strcmp(f->on, "aicore")) uses_ai = uses_std = true;
   if (!strcmp(f->on, "talker")) uses_talk = uses_ai = uses_web = uses_std = uses_http = uses_task = true;
+  if (!strcmp(f->on, "ground")) uses_system = uses_talk = uses_ai = uses_web = uses_std = uses_http = uses_task = uses_zip = uses_run = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (!strcmp(f->on, "disk")) uses_std = uses_task = uses_disk = true;
   if (!strcmp(f->c, "an_compress") || !strcmp(f->c, "an_expand_bytes")) uses_expand = true;
@@ -3115,7 +3116,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore") && strcmp(name, "talker")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore") && strcmp(name, "talker") && strcmp(name, "ground")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 // A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
 static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {

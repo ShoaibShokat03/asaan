@@ -203,9 +203,11 @@ static an_str *an_ai_taught(const an_str *question) { // NULL: nothing fits
 #ifdef AN_WEB_H
 #define AN_YES (8 + 16 + AN_HASH)
 
-static bool an_action_holds(void) { // see an_data_may_change
+static const char *an_action_holds(void) { // see an_data_may_change
   const an_web_call *c = an_web_now;
-  return c && c->route && c->route->asks && !c->said_yes;
+  if (!c || !c->route) return NULL;
+  if (c->route->asks) return c->said_yes ? NULL : "Nothing can be changed before `ask`, because the person has not said yes. Move this after it";
+  return c->request->looks ? "A tool of an `ai app` with `system` can only read. Write `action` instead of `tool`, so that the person is asked before something changes" : NULL;
 }
 
 static bool an_action_mac(const unsigned char *key, const an_web_call *c, const an_str *question, const unsigned char *ticket, unsigned char out[AN_HASH]) {

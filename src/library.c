@@ -218,6 +218,25 @@ static const LibFn library[] = {
   {"talker", "take", "(who: string, whoLimit: int, app: string, appLimit: int, limit: int, into: int, out: int)", "int", "an_talk_take", NULL, L_FAILS | L_LINE, 0},
   {"talker", "give", "(who: string, app: string, most: int, real: int)", NULL, "an_talk_give", NULL, 0, 0},
   {"talker", "ask", "(address: string, key: string, beta: string, body: string, who: string, app: string, most: int, into: int, out: int)", "string", "an_talk_ask", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"talker", "here", "()", "bool", "an_talk_is_here", NULL, 0, 0},
+  {"talker", "halt", "(id: string)", NULL, "an_talk_halt", NULL, 0, 0},
+  {"talker", "stopped", "()", "bool", "an_talk_stopped", NULL, 0, 0},
+  {"talker", "looks", "()", NULL, "an_talk_only_looks", NULL, 0, 0},
+  {"ground", "act", "(what: string, root: string, name: string, toRoot: string, to: string, data: string)", "string", "an_ground_act", NULL, L_WAITS, 0}, // only for runtime/system.an
+  {"ground", "look", "(what: string, root: string, name: string)", "string", "an_ground_look", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"ground", "part", "(root: string, name: string, from: int, most: int)", "bytes", "an_ground_part", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"ground", "zip", "(root: string, paths: [string], names: [string], toRoot: string, to: string)", "string", "an_ground_zip", NULL, L_WAITS, 0},
+  {"ground", "program", "(name: string, values: [string], root: string, folder: string, seconds: int)", "string", "an_ground_program", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"ground", "facts", "(roots: [string])", "string", "an_ground_facts", NULL, 0, 0},
+  {"ground", "text", "(data: bytes)", "string?", "an_ground_text", NULL, 0, 0},
+  {"ground", "odd", "(text: string)", "bool", "an_ground_is_odd", NULL, 0, 0},
+  {"ground", "hidden", "(name: string)", "bool", "an_ground_is_hidden", NULL, 0, 0},
+  {"ground", "anyCase", "()", "bool", "an_ground_any_case", NULL, 0, 0},
+  {"ground", "admin", "()", "bool", "an_ground_admin", NULL, 0, 0},
+  {"ground", "testing", "()", "bool", "an_ai_practice", NULL, 0, 0},
+  {"ground", "start", "()", NULL, "an_ground_start", NULL, 0, 0},
+  {"ground", "hold", "()", "bool", "an_ground_hold", NULL, 0, 0},
+  {"ground", "free", "()", NULL, "an_ground_let_go", NULL, 0, 0},
   {"sock", "connect", "(host: string, port: int, seconds: int, safe: bool)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "read", "(id: int, seconds: int)", "bytes", "an_sock_read", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "write", "(id: int, data: bytes)", NULL, "an_sock_write", NULL, L_FAILS | L_LINE | L_WAITS, 0},
@@ -336,7 +355,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "an action");
+  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "an action");
 }
 
 const LibFn *find_library(const char *on, const char *name) {

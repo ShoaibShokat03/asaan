@@ -134,6 +134,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\ai\talk.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\system.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\memory\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   foreach ($name in 'clicks', 'speed-page', 'web-check') {

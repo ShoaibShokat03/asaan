@@ -211,6 +211,7 @@ struct an_web_call {
   an_str *ask_answer;    // the question of an action, as JSON
   // For talk.h:
   void *talk;
+  void *ground;           // the lock of system.h
   an_buf said;           // in a test: what the page would get
   // For table.h:
   void *tables;

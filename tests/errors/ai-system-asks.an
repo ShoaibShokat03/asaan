@@ -1,0 +1,6 @@
+// expect: cannot have an action that does not ask
+ai app "Office" {
+  use count
+  system { files "bills" read }
+}
+action count "Counts" () allow public without asking { }

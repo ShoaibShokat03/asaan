@@ -22,15 +22,22 @@
       waiting = null
       if (on) waiting = add("wait", ""), waiting.setAttribute("aria-label", "...")
     }
-    const question = (text, buttons) => {
+    const question = (text, buttons, more, always) => {
       asked = add("ask", text)
+      if (more) { // every step of a plan for files
+        const all = document.createElement("details"), name = document.createElement("summary"), steps = document.createElement("div")
+        name.textContent = box.dataset.steps
+        steps.textContent = more
+        all.append(name, steps)
+        asked.append(all)
+      }
       const row = document.createElement("span")
       row.className = text ? "an-chat-buttons" : "an-chat-buttons an-chat-only"
       for (const [name, run] of buttons) {
         const b = document.createElement("button")
         b.type = "button"
         b.textContent = name
-        b.onclick = () => { if (!busy) run() }
+        b.onclick = () => { if (!busy || always) run() }
         row.append(b)
       }
       asked.append(row)
@@ -39,6 +46,7 @@
     }
     const event = (e) => {
       if (!("say" in e)) words = null
+      if (busy && asked) asked.remove(), asked = null // the button to stop
       if ("talk" in e) return keep(e.talk)
       if ("gone" in e) return keep("")
       wait(!("done" in e || "ask" in e || "login" in e || "problem" in e) && busy)
@@ -50,7 +58,12 @@
       else if ("show" in e) add("show", e.show)
       else if ("did" in e) add("did", e.did)
       else if ("problem" in e) add("problem", e.problem)
-      else if ("ask" in e) question(e.ask, [[box.dataset.yes, () => ask({ act: "yes:" + e.id })], [box.dataset.no, () => ask({ act: "no:" + e.id })]])
+      else if ("ask" in e) question(e.ask, [[box.dataset.yes, () => ask({ act: "yes:" + e.id })], [box.dataset.no, () => ask({ act: "no:" + e.id })]], e.more)
+      else if ("stop" in e) question("", [[box.dataset.stop, () => {
+        asked?.remove()
+        asked = null
+        fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ say: "", act: "stop", talk: kept() }) }).catch(() => { })
+      }]], "", true)
       else if ("login" in e) question("", [[box.dataset.sign, async () => {
         await ask({ act: "login:" + location.pathname + location.search })
         location.href = "/login"

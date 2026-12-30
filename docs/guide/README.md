@@ -129,8 +129,9 @@ Work with others, and in the background:
 9. [Answers from an AI](ai.md): `ai.write`, `ai.read` and `ai.choose`
 10. [Nothing happens without a yes](actions.md): `action`
 11. [Talk with your app](chat.md): `ai app`, `chat` and `asaan talk`
-11. [Supabase](supabase.md)
-12. [Firebase](firebase.md)
+12. [Work with files](ai-system.md): `system`, a plan, and `undo`
+13. [Supabase](supabase.md)
+14. [Firebase](firebase.md)
 
 ## Coming from HTML, CSS and JavaScript
 

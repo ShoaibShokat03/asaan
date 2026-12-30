@@ -30,6 +30,7 @@ static an_str *an_talk_person(void) { // for the limit of one person
 typedef struct {
   char id[AN_TALK_ID + 1];
   an_end *end;
+  bool stopped, looks;
 #ifdef _WIN32
   HANDLE file;
 #else
@@ -67,7 +68,7 @@ static void an_talk_old(void) { // talks of more than 30 days
   do {
     uint64_t a = (uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime, b = (uint64_t)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime;
     char path[80];
-    if (strlen(f.cFileName) != AN_TALK_ID || a < b || a - b < (uint64_t)AN_TALK_DAYS * 86400 * 10000000) continue;
+    if ((strlen(f.cFileName) != AN_TALK_ID && !strstr(f.cFileName, ".stop")) || strlen(f.cFileName) > 60 || a < b || a - b < (uint64_t)AN_TALK_DAYS * 86400 * 10000000) continue;
     an_talk_path(path, f.cFileName);
     DeleteFileA(path);
   } while (FindNextFileA(all, &f));
@@ -78,7 +79,7 @@ static void an_talk_old(void) { // talks of more than 30 days
   for (struct dirent *f; all && (f = readdir(all));) {
     char path[80];
     struct stat s;
-    if (strlen(f->d_name) != AN_TALK_ID) continue;
+    if ((strlen(f->d_name) != AN_TALK_ID && !strstr(f->d_name, ".stop")) || strlen(f->d_name) > 60) continue;
     an_talk_path(path, f->d_name);
     if (!stat(path, &s) && now - s.st_mtime > AN_TALK_DAYS * 86400) unlink(path);
   }
@@ -176,6 +177,42 @@ static void an_talk_keep(const an_str *lines, int line) {
   if (!ok) an_fail(an_from_c("The talk could not be saved. Is the disk full?"), false, line);
 }
 
+static void an_talk_only_looks(void) { if (an_talk_now) an_talk_now->looks = true; }
+
+// The person wrote `stop` while a plan is being done. That visit has the talk, so a file next to it says it.
+static void an_talk_halt(const an_str *id) {
+  char path[80];
+  if (an_ai_testing || id->len != AN_TALK_ID) return;
+  for (int64_t i = 0; i < id->len; i++) if (!id->data[i] || !strchr("0123456789abcdef", id->data[i])) return;
+  snprintf(path, sizeof path, "ai-log/talks/%.*s", AN_TALK_ID, id->data);
+#ifdef _WIN32
+  if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+  strcat(path, ".stop");
+  HANDLE h = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, 0, NULL);
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+#else
+  if (access(path, F_OK)) return;
+  strcat(path, ".stop");
+  int h = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+  if (h >= 0) close(h);
+#endif
+}
+
+static bool an_talk_stopped(void) { // takes the sign away, and remembers it for this visit
+  an_talk *t = an_talk_now;
+  char path[80];
+  if (!t || an_ai_testing) return false;
+  snprintf(path, sizeof path, "ai-log/talks/%s.stop", t->id);
+#ifdef _WIN32
+  if (DeleteFileA(path)) t->stopped = true;
+#else
+  if (!unlink(path)) t->stopped = true;
+#endif
+  return t->stopped;
+}
+
+static bool an_talk_is_here(void) { return an_talk_here; }
+
 static void an_talk_forget(void) {
   an_talk *t = an_talk_now;
   char path[80];
@@ -200,6 +237,8 @@ static void an_talk_forget(void) {
 static bool an_talk_words;   // the last thing in the terminal was a word of the AI, without a new line
 static char an_talk_asks[80], an_talk_is[AN_TALK_ID + 1]; // for the terminal: the question that waits, and the talk
 static bool an_talk_signs;
+static char *an_talk_more; // the whole plan, for `show`
+static int64_t an_talk_more_len;
 
 static void an_talk_print(const char *s, int64_t len) { // no codes for the terminal inside a text of others
   for (int64_t i = 0; i < len; i++) if ((unsigned char)s[i] >= 0x20 || s[i] == '\n' || s[i] == '\t') fputc(s[i], stdout);
@@ -223,7 +262,12 @@ static void an_talk_show_here(const an_json *e) {
         an_release(words);
       }
     } else if (an_is_name(name, "ask") && s) printf("\n"), an_talk_print(s->data, s->len), fputc('\n', stdout);
-    else if (an_is_name(name, "id") && s) snprintf(an_talk_asks, sizeof an_talk_asks, "%.*s", (int)s->len, s->data);
+    else if (an_is_name(name, "more") && s) {
+      free(an_talk_more);
+      an_talk_more = malloc((size_t)s->len + 1);
+      if (!an_talk_more) an_no_memory();
+      memcpy(an_talk_more, s->data, (size_t)(an_talk_more_len = s->len));
+    } else if (an_is_name(name, "id") && s) snprintf(an_talk_asks, sizeof an_talk_asks, "%.*s", (int)s->len, s->data);
     else if (an_is_name(name, "login")) an_talk_signs = true;
     else if (an_is_name(name, "problem") && s) printf("Problem: "), an_talk_print(s->data, s->len), fputc('\n', stdout);
     else if (an_is_name(name, "did") && s) printf("  ("), an_talk_print(s->data, s->len), printf(")\n");
@@ -314,7 +358,7 @@ static an_list *an_talk_call(const an_type *type, const an_str *name, an_str *in
     an_str *path = an_from_c(r->path);
     an_http_request inside = *me->request;
     inside.path = path, inside.target = an_str_view(path), inside.body = an_str_view(inputs), inside.method = an_view_of("POST");
-    inside.shown = &shown, inside.yes = yes->len ? yes : NULL;
+    inside.shown = &shown, inside.yes = yes->len ? yes : NULL, inside.looks = me->talk && ((an_talk *)me->talk)->looks;
     an_web_handle(&inside, &answer, (void *)&an_web_all);
     an_now->visit = me;
     snprintf(status, sizeof status, "%d", answer.status ? answer.status : 200);
@@ -466,6 +510,7 @@ static void an_talk_send(const char *path, const char *say, int64_t len, const c
   }
   int64_t status = 200;
   *an_talk_asks = 0, an_talk_signs = false;
+  free(an_talk_more), an_talk_more = NULL;
   if (body) an_web_visit(&(an_visit_how){.path = to, .json = body, .user = user}, &status, &text, &html, &went, 0);
   if (user) an_drop(user);
   if (an_talk_words) fputc('\n', stdout), an_talk_words = false;
@@ -485,7 +530,7 @@ static void an_talk_run(const char *name, const char *path) {
   an_talk_here = true;
   printf("%s, an AI. Write your question, `new` for a new talk, or `exit`\n", name);
   for (;;) {
-    fputs(*an_talk_asks ? "(yes / no) > " : "\n> ", stdout);
+    fputs(*an_talk_asks ? an_talk_more ? "(yes / show / no) > " : "(yes / no) > " : "\n> ", stdout);
     fflush(stdout);
     an_str *s = an_read_input(0);
     if (!s) break;
@@ -493,6 +538,7 @@ static void an_talk_run(const char *name, const char *path) {
     snprintf(id, sizeof id, "%s", an_talk_asks);
     if (!s->len) {}
     else if (*id && an_talk_word(s, "yes", "y")) an_talk_send(path, "", 0, "yes:", id);
+    else if (*id && an_talk_more && an_talk_word(s, "show", "s")) an_talk_print(an_talk_more, an_talk_more_len), fputc('\n', stdout);
     else if (*id && an_talk_word(s, "no", "n")) an_talk_send(path, "", 0, "no:", id);
     else if (an_talk_word(s, "exit", "quit")) { an_release(s); break; }
     else if (an_talk_word(s, "new", "/new")) an_talk_send(path, "", 0, "new", ""), *an_talk_is = 0;

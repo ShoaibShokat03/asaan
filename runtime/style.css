@@ -415,6 +415,10 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-chat-list > .an-chat-did { color: var(--t-muted); font-size: .9375rem; }
 .an-chat-list > .an-chat-problem { color: var(--t-danger); }
 .an-chat-list > .an-chat-ask { padding: 14px; border: 1px solid var(--t-primary-edge); border-radius: var(--an-radius); font-weight: 600; }
+.an-chat-ask { white-space: pre-wrap; }
+.an-chat-ask details { margin-top: 10px; font-weight: 400; }
+.an-chat-ask summary { min-height: 32px; cursor: pointer; color: var(--t-primary); }
+.an-chat-ask details > div { max-height: 14rem; overflow-y: auto; font-size: .875rem; }
 .an-chat-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .an-chat-ask > .an-chat-only { margin-top: 0; }
 .an-chat-buttons button, .an-chat-form button { min-height: 44px; padding: 0 18px; border: 1px solid var(--t-primary-edge); border-radius: var(--an-radius); background: none; color: var(--t-primary); font: inherit; font-weight: 600; cursor: pointer; }

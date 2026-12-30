@@ -1,0 +1,5 @@
+// expect: A helper that works with the computer cannot be for everybody
+ai app "Office" allow public {
+  use nothing
+  system { files "bills" read }
+}

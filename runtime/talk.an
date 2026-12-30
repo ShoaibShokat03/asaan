@@ -12,10 +12,31 @@ You are the helper of the app described above, and you talk with one of its user
 - Answer in the language of the person, shortly, and as plain text: no headings, no tables, no code marks.
 """
 
+const ownTools = ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts"]
+
 class Call {
   id: string
   name: string
   input: string // JSON
+}
+
+// What an `ai app` with `system { }` can do on the computer. It is in runtime/system.an, so that no other program has it
+export interface Outside {
+  async fn ready(): string fails
+  fn rules(): string
+  fn tools(): string
+  async fn run(name: string, input: string, yes: string): Answer fails
+  async fn undo(words: string): Answer? fails
+  async fn broken(): string
+}
+
+export class Answer {
+  kind: string          // ok, bad, or ask
+  text: string          // for the AI. With ask: why it asks again
+  question: string = ""
+  more: string = ""     // every step, for "Show"
+  yes: string = ""      // the ticket, only for the server
+  did: string = ""      // for the person
 }
 
 class Wait { // an action that waits for the yes, or for the login
@@ -24,6 +45,7 @@ class Wait { // an action that waits for the yes, or for the login
   question: string
   results: [string] // of the calls before it
   rest: [Call]
+  more: string = ""
 }
 
 class Reply {
@@ -38,6 +60,7 @@ class Talk {
   model: string
   limit: int
   person: int
+  outside: Outside?
   var messages: [string] = []
   var wait: Wait? = null
   var seen: [string] = []
@@ -100,16 +123,28 @@ fn load(talk: Talk, text: string): bool fails {
   return true
 }
 
-export async fn aiTalk(slug: string, title: string, rules: string, tools: string, model: string, limit: int, person: int, words: string, id: string, act: string) fails {
+export async fn aiTalk(slug: string, title: string, rules: string, tools: string, model: string, limit: int, person: int, words: string, id: string, act: string, outside: Outside? = null) fails {
+  if act == "stop" { // while another visit works on a plan
+    talker.halt(id)
+    return
+  }
   if act.startsWith("login:") { // the page asks for this before it goes to the login page
     talker.back(act.slice(6))
     return
   }
   if id == "" && words.trim() == "" { return }
   let _model = try aiModel(model) // a wrong setting is told before the talk is opened
-  let system = "{if rules == "" { "You are the helper of the app {json.text(title)}." } else { rules.trim() }}\n\n{guard.trim()}"
-  let list = try talker.tools(tools)
-  let talk = Talk(slug, "\"system\":{json.text(system)}{if list == "[]" { "" } else { ",\"tools\":{list}" }}", model, limit, person)
+  if outside != null {
+    let wrong = try await outside.ready()
+    if wrong != "" {
+      say("problem", wrong)
+      return
+    }
+  }
+  let system = "{if rules == "" { "You are the helper of the app {json.text(title)}." } else { rules.trim() }}\n\n{guard.trim()}{if outside != null { "\n\n{outside.rules()}" } else { "" }}"
+  var list = try talker.tools(tools)
+  if outside != null { list = if list == "[]" { "[{outside.tools()}]" } else { "{list.slice(0, list.length - 1)},{outside.tools()}]" } }
+  let talk = Talk(slug, "\"system\":{json.text(system)}{if list == "[]" { "" } else { ",\"tools\":{list}" }}", model, limit, person, outside)
   var text = try talker.open(id)
   if text == "busy" {
     say("problem", "The last message is still being answered. Please wait a moment.")
@@ -137,6 +172,14 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
     return
   }
   say("talk", talker.id())
+  if outside != null {
+    talker.looks()
+    let _old = talker.stopped() // a click on Stop that came too late
+    if talk.seen.isEmpty() || act == "open" {
+      let broken = await outside.broken()
+      if broken != "" { try show("did", broken) }
+    }
+  }
   var todo = act
   if act == "open" {
     for event in talk.seen { talker.say(event) }
@@ -159,7 +202,7 @@ error Told { } // a problem that the person may read
 fn ask(wait: Wait) {
   if wait.yes == "" {
     talker.say("\{\"login\":true}")
-  } else { talker.say("\{\"ask\":{json.text(wait.question)},\"id\":{json.text(wait.call.id)}}") }
+  } else { talker.say("\{\"ask\":{json.text(wait.question)},\"id\":{json.text(wait.call.id)}{if wait.more == "" { "" } else { ",\"more\":{json.text(wait.more)}" }}}") }
 }
 
 async fn answer(talk: Talk, words: string, act: string) fails {
@@ -191,6 +234,21 @@ async fn answer(talk: Talk, words: string, act: string) fails {
       for c in wait.rest { content.add(result(c.id, "Not done, because the call before it did not happen.")) }
       talk.wait = null
     } else { content = try lost(talk) }
+    let outside = talk.outside
+    if outside != null { // "undo 17" is done by the app itself, and the AI only hears of it
+      let back = try await outside.undo(words)
+      if back != null {
+        content.add(block("(The person wrote: {words.trim()}. The app did this itself. {back.text})"))
+        try keep("wait", "\{}")
+        let mine = message("user", content)
+        try keep("m", mine)
+        talk.messages.add(mine)
+        try keep("see", "\{\"me\":{json.text(words)}}")
+        try show("did", back.text)
+        say("done", "")
+        return
+      }
+    }
     let saved = content.isEmpty()
     content.add(block("(It is {time.now()} in UTC.)"))
     content.add(block(words))
@@ -221,6 +279,13 @@ async fn answer(talk: Talk, words: string, act: string) fails {
       yes = ""
       if done == null { return }
       results.add(done)
+      if talk.outside != null && talker.stopped() {
+        for c in calls { results.add(result(c.id, "Not done, because the person stopped it.")) }
+        results.add(block("(The person stopped the work here.)"))
+        try keep("m", message("user", results))
+        say("done", "")
+        return
+      }
     }
     let mine = message("user", results)
     results = []
@@ -258,6 +323,21 @@ fn lost(talk: Talk): [string] fails {
 // Null: the person must say yes or sign in, and the talk stops here
 async fn run(talk: Talk, call: Call, yes: string, results: [string], rest: [Call]): string? fails {
   if !talk.rules.contains("\"name\":{json.text(call.name)},\"description\"") { return result(call.id, "There is no such tool.", true) }
+  let outside = talk.outside
+  if outside != null && ownTools.contains(call.name) {
+    if yes != "" { say("stop", "") }
+    let done = try await outside.run(call.name, call.input, yes)
+    if done.kind == "ask" {
+      if done.text != "" { try show("did", done.text) }
+      let wait = Wait(call, done.yes, done.question, results, rest, done.more)
+      talk.wait = wait
+      try keep("wait", json.text(wait))
+      ask(wait)
+      return null
+    }
+    if done.did != "" { try show("did", done.did) }
+    return result(call.id, done.text, done.kind == "bad")
+  }
   let back = await talker.call(call.name, call.input, yes)
   let status = back[0].toInt() ?? 500
   let text = back[1]
@@ -525,9 +605,9 @@ fn called(name: string, input: string, at: int): Reply {
 // ---------- chat("Tea Shop") ----------
 
 // The parser writes AiChat("tea-shop", "Tea Shop", ...) for chat("Tea Shop", ...). The rest does runtime/chat.js
-export view AiChat(slug: string, title: string, welcome: string = "How can I help you?", placeholder: string = "Write here", send: string = "Send", yes: string = "Yes", no: string = "No", newTalk: string = "New talk", signIn: string = "Sign in to go on", note: string = "This is an AI. It can make mistakes.") {
+export view AiChat(slug: string, title: string, welcome: string = "How can I help you?", placeholder: string = "Write here", send: string = "Send", yes: string = "Yes", no: string = "No", newTalk: string = "New talk", signIn: string = "Sign in to go on", note: string = "This is an AI. It can make mistakes.", steps: string = "Show every step", stop: string = "Stop") {
   raw(html"""
-<section class="an-chat" data-chat="{slug}" data-yes="{yes}" data-no="{no}" data-sign="{signIn}" aria-label="{title}">
+<section class="an-chat" data-chat="{slug}" data-yes="{yes}" data-no="{no}" data-sign="{signIn}" data-steps="{steps}" data-stop="{stop}" aria-label="{title}">
 <div class="an-chat-top"><strong>{title}</strong><button type="button" class="an-chat-new">{newTalk}</button></div>
 <div class="an-chat-list" role="log" tabindex="0" aria-label="{title}"><p class="an-chat-ai">{welcome}</p></div>
 <form class="an-chat-form"><textarea name="say" rows="1" maxlength="4000" placeholder="{placeholder}" aria-label="{placeholder}" autocomplete="off"></textarea><button>{send}</button></form>

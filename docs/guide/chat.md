@@ -76,6 +76,7 @@ asaan talk shop.an "Tea Shop"
 | `use findTeas, order` | Only these tools and actions. `use nothing` for none. With one `ai app` you can leave it out: then it may use all |
 | `model quick` | Another model from `ai models` |
 | `limit 20 cents per user per day` | The most for one person. Without this line it is 20 cents. A visitor without a login is counted by address |
+| `system { files "D:/bills" read, change }` | [Files and programs](ai-system.md) of the computer, with a plan and `undo` |
 | `limit 2 dollars per day` | The most for this app. The limit in `ai models` counts too, for everything together |
 
 You pay for the answers, not the visitor. So keep the limits.

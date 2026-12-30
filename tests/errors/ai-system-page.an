@@ -1,0 +1,6 @@
+// expect: everybody can open the page with its chat
+ai app "Office" {
+  use nothing
+  system { files "bills" read }
+}
+page "/" () allow public { chat("Office") }
