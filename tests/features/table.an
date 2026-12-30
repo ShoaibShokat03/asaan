@@ -185,7 +185,7 @@ test "each visitor sees only the own rows" {
     let page = try await visit("/{place}")
     expect(page.text.contains("1 row "))
     expect(page.html.contains("of One"))
-    expect(page.html.contains("One</option>"))
+    expect(page.html.contains("One (1)</option>"))
     expect(!page.html.contains("Two"))
     expect(!(try await visit("/{place}?color=colorTwo&kind=kindTwo")).html.contains("of Two"))
     let file = try await visit("/{place}?save=csv")

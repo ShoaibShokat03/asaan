@@ -37,7 +37,7 @@ $worker = {
       $ok = $r.Code -eq 0 -and $r.Out -ceq $want -and $said
     } elseif ($kind -eq 'checks') {
       $r = Invoke-Asaan "test `"$f`""
-      $r.Out = $r.Out.Replace("$root\", '')
+      $r.Out = $r.Out.Replace("$root\", '').Replace("`r", '')
       $want = [IO.File]::ReadAllText(($f -replace '\.an$', '.out')).Replace("`r", '')
       $ok = $r.Code -eq [int]$want.Contains('FAIL') -and $r.Out -ceq $want -and $r.Err -eq ''
     } elseif ($kind -eq 'warnings') {

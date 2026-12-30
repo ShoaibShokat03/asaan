@@ -941,18 +941,17 @@ function stayInside(dialog) {
 // ----- The window and the browser, see src/browser_words.h -----
 
 //? windowNow {
-const visitorLooks = matchMedia("(prefers-color-scheme: dark)")
-const WINDOW = { // what the server uses, how it is now, and who says that it changed
+const WINDOW = (visitorLooks) => ({ // what the server uses, how it is now, and who says that it changed
   width: [1024, () => innerWidth, [window, "resize"]],
   height: [768, () => innerHeight, [window, "resize"]],
   isDark: [false, () => (document.documentElement.dataset.look ? document.documentElement.dataset.look === "dark" : visitorLooks.matches), [visitorLooks, "change"]],
   language: ["en", () => navigator.language || "en", [window, "languagechange"]],
   isOnline: [true, () => navigator.onLine, [window, "online", "offline"]],
   isActive: [true, () => document.visibilityState === "visible", [document, "visibilitychange"]],
-}
+})
 const windowStates = new Map()
 export function windowNow(name) {
-  const [first, read, [who, ...events]] = WINDOW[name]
+  const [first, read, [who, ...events]] = WINDOW(matchMedia("(prefers-color-scheme: dark)"))[name]
   let s = windowStates.get(name)
   if (!s) {
     windowStates.set(name, s = state(connecting ? first : read()))
