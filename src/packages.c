@@ -67,6 +67,21 @@ const char *path_problem(const char *path) {
   }
 }
 
+// ---------- What a package may use ----------
+
+static const char *const right_names[] = {"files", "internet", "settings", "database", "programs", "email"}; // the order of MAY_FILES and the others
+
+const char *rights_text(unsigned may, const char *between) {
+  Buf b = {0};
+  for (int i = 0; i < 6; i++) if (may & 1u << i) buf_format(&b, "%s%s", b.len ? between : "", right_names[i]);
+  return b.data ? b.data : "nothing";
+}
+
+unsigned right_called(const char *word) {
+  for (int i = 0; i < 6; i++) if (!strcmp(word, right_names[i])) return 1u << i;
+  return 0;
+}
+
 // ---------- asaan.json ----------
 
 static const char *text_in(const Json *j, const char *name, const char **problem) {
@@ -100,9 +115,16 @@ const char *read_project(const char *text, int len, Project *out) {
     const char *from = text_in(one, "from", &problem), *version = text_in(one, "version", &problem), *sha = text_in(one, "sha256", &problem);
     if (!problem && (!from || !*from || !version || !*version)) problem = "it needs \"from\" and \"version\"";
     if (problem) return text_format("the package `%s`: %s", one->name, problem);
-    const Json *is_auto = json_get(one, "auto");
+    const Json *is_auto = json_get(one, "auto"), *rights = json_get(one, "may");
+    unsigned may = 0;
+    if (rights && rights->kind != J_LIST) return text_format("the package `%s`: \"may\" must be a list, like: [\"files\", \"internet\"]", one->name);
+    for (const Json *r = rights ? rights->first : NULL; r; r = r->next) {
+      unsigned right = r->kind == J_TEXT ? right_called(r->text) : 0;
+      if (!right) return text_format("the package `%s`: \"may\" can have: %s", one->name, rights_text(MAY_ALL, ", "));
+      may |= right;
+    }
     if (out->need_count >= 500) return "it has too many packages";
-    LIST_ADD(out->needs, out->need_count, out->need_cap, ((Need){one->name, from, version, sha ? sha : "", is_auto && is_auto->kind == J_TRUE}));
+    LIST_ADD(out->needs, out->need_count, out->need_cap, ((Need){one->name, from, version, sha ? sha : "", is_auto && is_auto->kind == J_TRUE, rights != NULL, may}));
   }
   return NULL;
 }
@@ -163,6 +185,13 @@ static const char *package_of(int file) {
   return n ? text_copy(files[file].name + 9, n - 10) : NULL;
 }
 
+const Need *package_need(int file) {
+  const char *name = package_of(file);
+  if (!name) return NULL;
+  for (int i = 0; i < known_count; i++) if (!*known[i].folder) return find_need(&known[i].project, name);
+  return NULL;
+}
+
 const char *package_called(int file) {
   const char *name = package_of(file);
   return name ? text_format("the package `%s`", name) : files[file].name;
@@ -188,6 +217,10 @@ const char *package_main(const char *name, int file, Loc loc) {
   }
   const Need *need = find_need(&top.project, name);
   if (!need) fatal_at(loc, text_format("Get it with: " LANG " add github.com/user/%s. For your own file, write: \"./%s" LANG_EXT "\"", name, name), "The package `%s` is not in this project", name);
+  const Need *by = owner ? find_need(&top.project, owner) : NULL;
+  if (by && by->has_may && need->has_may && need->may & ~by->may) // else `shop` could use files through another package
+    fatal_at(loc, text_format("Look at the code of both. Then run: " LANG " allow %s %s", owner, rights_text(need->may & ~by->may, " ")),
+             "The package `%s` uses the package `%s`, which may use %s, but `%s` itself may not", owner, name, rights_text(need->may & ~by->may, ", "), owner);
   for (int i = 0; i < main_count; i++)
     if (!strcmp(used_packages[i], name)) return used_mains[i];
   const char *problem = check_package ? check_package(need, &help) : NULL;

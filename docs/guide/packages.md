@@ -75,7 +75,7 @@ get 1.5. When they need `money` 1 and `money` 2, that does not fit, and `asaan a
 
 ## Is a package safe?
 
-Code in a package is part of your program. It can do what your code can do. So look at who made it, and read it: it is only text.
+Code in a package is part of your program. You decide what it may use, see [below](#what-a-package-may-use). Also look at who made it, and read it: it is only text.
 
 What Asaan does for you:
 
@@ -84,10 +84,53 @@ What Asaan does for you:
 - A package can have at most 2000 files and 20 MB.
 - Downloads use only `https`. The request says nothing about you.
 - `asaan run`, `asaan build` and `asaan install` check the `sha256`. If somebody changes a version later, you get an error and not the new code.
-- `asaan add` and `asaan packages` show what the code uses: files, the internet, settings, the database. It looks for words, so it
-  can say too much. `asaan run` does not stop a package from using these.
+- A package can use files, the internet and the like only when you have allowed it.
 
 `sha256` shows that the content is still the same as on the first day. It does not show that it was good on that day.
+
+## What a package may use
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+When you get a package, Asaan asks:
+
+```text
+shop wants to use: internet
+Allow it? (yes / no)
+```
+
+With `no`, nothing is changed. With `yes`, the answer is in `asaan.json`, as `"may": ["internet"]`. The question looks for words in the code, so it can say too much. An update that wants more asks again.
+
+| Right | What it is |
+|---|---|
+| `files` | read, write and list files, also Excel, PDF, zip and pictures from a file |
+| `internet` | `http`, the AI, and JavaScript or HTML of its own in your pages |
+| `settings` | `env(...)`, so also your keys in `.env` |
+| `database` | `db` and logins |
+| `programs` | `program.run` |
+| `email` | `email.send` |
+
+`asaan run`, `asaan build` and `asaan check` look at the real calls. A package that uses more stops your program before it starts:
+
+```text
+Error: The package `shop` uses files, but it may only use: internet
+
+  Help: Look at its code first. Then run: asaan allow shop files
+```
+
+```text
+asaan allow shop files      it may also use files
+asaan allow shop nothing    takes all rights away
+asaan packages              shows what each package may use
+```
+
+Good to know:
+
+- It does not matter how the package hides the call: in a class, in a function as a value, or in another package. If `shop` uses the package `disk`, which may use files, then `shop` needs that right too.
+- **What you give to a package is your code.** In `twice(() => file.remove("a.txt"))`, the call stands in your program, so it runs with your rights. Think about it before you give away a function that can do much.
+- Nobody at the keyboard, such as on a server that builds your program? Then nothing is allowed by itself. You see the error.
+- A project from before this has no `"may"`. It goes on working, and `asaan check` shows a warning with the line to run.
+- A picture from another website in a `view` of a package needs no right. Its server can then see who looks at it.
 
 ## What a package can have
 

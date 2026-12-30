@@ -78,7 +78,8 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.3.
   Only the main file has code outside functions.
 - Packages: `asaan add github.com/user/shop`, then `import { total } from "shop"` (no `./`, no `.an`). `asaan.json` lists them, `asaan install`
   gets them again. Never edit the folder `packages`, and never write a `sha256` yourself. A package has no `page`, `api`, `job` or `table`.
-  npm packages do not work.
+  npm packages do not work. "The package `shop` uses files, but ..." means that the user has not allowed it: tell the user why it is needed, and let
+  the user run `asaan allow shop files`. Never write `"may"` yourself.
 - Background work: `job sendWelcome(email: string) retry 3 { }`, started with `sendWelcome.add(email)` without `await` or `try`.
   By itself: `job cleanUp() every "1 day" { }`. Never call a job directly, except in a `test`.
 - Events: `event OrderPaid(id: int)`, any number of `on OrderPaid { try sendBill(id) }` (each is a job, `retry 3` is possible; the inputs have the names of the event), and `OrderPaid(7)` without `try`.

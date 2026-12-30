@@ -2,6 +2,7 @@
 
 ## For the next version, after 0.9.3
 
+- [A package may only use what you allow](packages.md#what-a-package-may-use): files, internet, settings, database, programs, email. `asaan allow shop files`.
 - [Tests with `random` values](tests.md#random-values-random) find the cases that you forgot, and show the smallest one.
 - [`use fake clock`](tests.md#without-the-real-clock-files-network-and-email-use-fake), also files, network, email and random: test 31 days in less than a second.
 - [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.

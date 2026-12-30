@@ -11,6 +11,8 @@
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
+#else
+#include <unistd.h>
 #endif
 
 extern const char website_text[], accounts_text[], api_text[], program_text[], package_text[]; // made by tools/embed.c
@@ -80,6 +82,15 @@ bool replace_file(const char *path, const Buf *text) {
 #endif
   if (!ok) remove_file(next);
   return ok;
+}
+
+// Is there a person? 0: at the keyboard, 1: at the screen
+static bool has_person(int file) {
+#ifdef _WIN32
+  return _isatty(file);
+#else
+  return isatty(file);
+#endif
 }
 
 #include "packages_install.h"
@@ -152,7 +163,8 @@ bool run_tool(int argc, char **argv, int *code) {
   if (!strcmp(command, "new") && (argc == 3 || argc == 4)) *code = new_project(argv[2], argc == 4 ? argv[3] : "website");
   else if (!strcmp(command, "install") && argc >= 3 && !strcmp(argv[2], "android") && (argc == 3 || (argc == 4 && !strcmp(argv[3], "--agree")))) *code = install_android(argc == 4);
   else if (argc == 3 ? !strcmp(command, "add") || !strcmp(command, "remove") || !strcmp(command, "update") : argc == 2 && (!strcmp(command, "install") || !strcmp(command, "update") || !strcmp(command, "packages")))
-    *code = package_command(command, argc == 3 ? argv[2] : NULL);
+    *code = package_command(command, argc == 3 ? argv[2] : NULL, 0, NULL);
+  else if (!strcmp(command, "allow") && argc >= 4) *code = package_command(command, argv[2], argc - 3, argv + 3);
   else if (!strcmp(command, "dev") && argc == 3 && strcmp(argv[2], "--https")) *code = dev(argv[2], false);
   else if (!strcmp(command, "dev") && argc == 4 && (!strcmp(argv[2], "--https") || !strcmp(argv[3], "--https"))) *code = dev(argv[strcmp(argv[2], "--https") ? 2 : 3], true);
   else if (!strcmp(command, "learn") && argc == 4 && !strcmp(argv[2], "--to")) *code = learn(NULL, argv[3], 0);

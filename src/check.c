@@ -124,6 +124,8 @@ static void give_user(Node *n, const Fn *fn);
 static void check_args_only(Node *n);
 static const Type *not_for_json(Type *t);
 static Type *check_random(Node *n);
+static unsigned rights_of(const Node *n);
+static void use_rights(const Node *n, unsigned rights);
 static const char *json_help(const Type *bad, const char *help);
 static void check_statement(Node *n);
 static void check_guard(Node *guard);
@@ -3931,6 +3933,7 @@ static Type *check_value(Node *n, Type *want) {
   if (t->kind == TY_EACH) t = check_each_place(n, t);
   t = after_rules(n, t);
   n->type = t;
+  if (used_package_count) use_rights(n, rights_of(n));
   if (ruled && !t->rules && fits_rules(n, ruled)) t = ruled;
   return n->type = check_many_here(n, t, asked);
 }
@@ -5038,11 +5041,14 @@ static void check_type_names(void) {
 }
 
 #include "static_check.h"
+#include "rights_check.h"
 #include "step_check.h"
 #include "event_check.h"
 
 void check(Program *p, Mode mode) {
   program = program_now = p;
+  package_uses = NULL;
+  package_use_count = package_use_cap = 0;
   current = NULL;
   current_class = NULL;
   current_loop = NULL;
@@ -5120,6 +5126,7 @@ void check(Program *p, Mode mode) {
   check_core_captures();
   check_static_pages();
   check_firsts();
+  check_old_packages();
   check_steps();
   check_events();
   warn_translations();

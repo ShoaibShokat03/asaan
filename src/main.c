@@ -1040,7 +1040,7 @@ static int usage(void) {
        "  " LANG " build setup file" LANG_EXT "       Also make a setup for a program with windows\n"
        "  " LANG " build apk file" LANG_EXT "         Make an app for Android phones, from a program with a screen\n"
        "  " LANG " build aab file" LANG_EXT "         The same for the Play Store. It needs a key, made once with: " LANG " key\n"
-       "  " LANG " add github.com/user/shop  Get a package. Or a folder: add ../shop. Also: remove, update, packages\n"
+       "  " LANG " add github.com/user/shop  Get a package. Or a folder: add ../shop. Also: remove, update, packages, allow\n"
        "  " LANG " install android           Get the tools for phone apps. Only once\n"
        "  " LANG " install                   Get all packages that are written in asaan.json\n"
        "  " LANG " show-c file" LANG_EXT "            Show the C code that is made\n"

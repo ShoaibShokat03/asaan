@@ -330,7 +330,9 @@ static Content *fetch(const char *from, const char **version) {
 
 // What a package can do, for the person who gets it. It looks at words, so it can say too much, but not too little.
 static const char *powers_of(const Content *c) {
-  static const char *const words[][2] = {{"file", "files"}, {"image", "files"}, {"zip", "files"}, {"excel", "files"}, {"word", "files"}, {"pdf", "files"}, {"sendFile", "files"}, {"save", "files"}, {"http", "the internet"}, {"email", "email"}, {"env", "settings"},
+  static const char *const words[][2] = {{"file", "files"}, {"image", "files"}, {"zip", "files"}, {"excel", "files"}, {"word", "files"}, {"pdf", "files"}, {"sendFile", "files"}, {"save", "files"}, {"http", "the internet"}, {"email", "email"}, {"env", "settings"}, {"program", "programs"}, {"ai", "the internet"}, {"ai", "files"}, {"video", "files"}, {"video", "programs"}, {"markdown", "files"},
+    {"asaan/net", "the internet"}, {"asaan/storage", "the internet"}, {"asaan/storage", "files"}, {"asaan/redis", "the internet"}, {"asaan/login", "the internet"}, {"asaan/supabase", "the internet"},
+    {"asaan/firebase", "the internet"}, {"asaan/firebase", "files"},
     {"db", "the database"}, {"Database", "the database"}, {"auth", "logins"}, {"cookie", "cookies"}, {"visitor", "data of visitors"}, {"js", "JavaScript"}, {"script", "JavaScript"}, {"raw", "its own HTML"}};
   Buf out = {0};
   for (size_t w = 0; w < sizeof words / sizeof *words; w++) {
@@ -361,11 +363,22 @@ static const char *powers_of(const Content *c) {
   return out.data;
 }
 
+// The same as rights, for "may" in asaan.json. The compiler then looks at the real calls, see rights_check.h.
+static unsigned rights_in(const Content *c) {
+  static const struct { const char *word; unsigned right; } all[] = {{"files", MAY_FILES}, {"the internet", MAY_INTERNET}, {"JavaScript", MAY_INTERNET}, {"its own HTML", MAY_INTERNET},
+    {"settings", MAY_SETTINGS}, {"the database", MAY_DATABASE}, {"logins", MAY_DATABASE}, {"programs", MAY_PROGRAMS}, {"email", MAY_EMAIL}};
+  const char *powers = powers_of(c);
+  unsigned may = 0;
+  for (size_t i = 0; powers && i < sizeof all / sizeof *all; i++) if (strstr(powers, all[i].word)) may |= all[i].right;
+  return may;
+}
+
 // ---------- The packages of this project ----------
 
 typedef struct {
   const char *name, *from, *version, *sha256, *wanted_by; // sha256 "": take what comes
-  bool is_auto, seen, done, was_written, was_on_disk;
+  bool is_auto, seen, done, was_written, was_on_disk, has_may;
+  unsigned may;
   Content *content;
 } Pack;
 static Pack *packs;
@@ -390,7 +403,7 @@ static bool open_project(void) {
   if ((problem = read_project((const char *)data, (int)len, &project))) return wrong(NULL, PROJECT_FILE " cannot be used: %s", problem);
   for (int i = 0; i < project.need_count; i++) {
     const Need *n = &project.needs[i];
-    LIST_ADD(packs, pack_count, pack_cap, ((Pack){.name = n->name, .from = n->from, .version = n->version, .sha256 = n->sha256, .is_auto = n->is_auto, .wanted_by = "this project"}));
+    LIST_ADD(packs, pack_count, pack_cap, ((Pack){.name = n->name, .from = n->from, .version = n->version, .sha256 = n->sha256, .is_auto = n->is_auto, .has_may = n->has_may, .may = n->may, .wanted_by = "this project"}));
   }
   return true;
 }
@@ -434,7 +447,7 @@ static bool meet(int i, const Need *n, bool exact, bool *raised) {
   Pack *p = pack_called(n->name);
   if (!p) {
     if (exact) return wrong(text_format("Run: " LANG " update %s", by), "The package `%s` needs `%s`, but " PROJECT_FILE " does not have it", by, n->name);
-    LIST_ADD(packs, pack_count, pack_cap, ((Pack){.name = n->name, .from = from, .version = n->version, .sha256 = "", .is_auto = true, .seen = true, .wanted_by = by}));
+    LIST_ADD(packs, pack_count, pack_cap, ((Pack){.name = n->name, .from = from, .version = n->version, .sha256 = "", .is_auto = true, .seen = true, .has_may = true, .wanted_by = by}));
     return true;
   }
   p->seen = true;
@@ -527,6 +540,13 @@ static bool save_project(void) {
       Json *is_auto = one->first->next->next->next = mem(sizeof *is_auto);
       *is_auto = (Json){.kind = J_TRUE, .name = "auto"};
     }
+    if (sorted[i]->has_may) {
+      Json *may = mem(sizeof *may), **right = &may->first, **end = &one->first;
+      *may = (Json){.kind = J_LIST, .name = "may"};
+      for (unsigned bit = 1; bit < MAY_ALL; bit <<= 1) if (sorted[i]->may & bit) *right = json_text("", rights_text(bit, "")), right = &(*right)->next;
+      while (*end) end = &(*end)->next;
+      *end = may;
+    }
     *last = one, last = &one->next;
   }
   *top = (Json){.kind = J_OBJECT};
@@ -611,6 +631,62 @@ static bool commit(void) {
   return true;
 }
 
+// A new package, or new content, asks for what it wants to use. Only a person at the keyboard can say yes.
+static bool ask_rights(void) {
+  bool person = has_person(0) && has_person(1);
+  unsigned *all = mem(sizeof *all * (size_t)(pack_count + 1)); // what a package needs, and the packages that it uses
+  for (int i = 0; i < pack_count; i++) all[i] = packs[i].seen ? rights_in(packs[i].content) : 0;
+  for (bool more = true; more;) {
+    more = false;
+    for (int i = 0; i < pack_count; i++)
+      for (int k = 0; packs[i].seen && k < packs[i].content->project.need_count; k++) {
+        const Pack *used = pack_called(packs[i].content->project.needs[k].name);
+        unsigned both = all[i] | (used ? all[used - packs] : 0);
+        if (both != all[i]) all[i] = both, more = true;
+      }
+  }
+  for (int i = 0; i < pack_count; i++) {
+    Pack *p = &packs[i];
+    const Need *old = find_need(&project, p->name);
+    if (!p->seen || (old && (!p->has_may || !strcmp(old->sha256, p->sha256)))) continue; // an old project without "may" stays as it is
+    if (!old) p->has_may = true;
+    else p->may = old->may;
+    unsigned wants = all[i] & ~p->may;
+    if (!wants) continue;
+    printf("%s wants to use: %s%s\n", p->name, old ? "now also " : "", rights_text(wants, ", "));
+    if (!person) {
+      printf("Nobody is here to allow it. Look at its code, and run: " LANG " allow %s %s\n", p->name, rights_text(wants, " "));
+      continue;
+    }
+    char answer[20] = "";
+    printf("Allow it? (yes / no) ");
+    fflush(stdout);
+    if (!fgets(answer, sizeof answer, stdin)) *answer = 0;
+    answer[strcspn(answer, "\r\n")] = 0;
+    if (!strcmp(answer, "yes") || !strcmp(answer, "y") || !strcmp(answer, "Yes") || !strcmp(answer, "YES")) p->may |= wants;
+    else if (!old) return wrong(NULL, "The package `%s` was not allowed, so nothing was changed", p->name);
+  }
+  return true;
+}
+
+// asaan allow shop files internet. Or: asaan allow shop nothing
+static bool allow_package(const char *name, int count, char **words) {
+  Pack *p = pack_called(name);
+  if (!p) return wrong("See your packages with: " LANG " packages", "There is no package `%s` in this project", name);
+  unsigned may = p->may;
+  for (int i = 0; i < count; i++) {
+    unsigned right = right_called(words[i]);
+    if (!strcmp(words[i], "nothing") && count == 1) may = 0;
+    else if (!right) return wrong(text_format("There are: %s. To take all rights away: " LANG " allow %s nothing", rights_text(MAY_ALL, ", "), name), "There is no right `%s`", words[i]);
+    may |= right;
+  }
+  p->may = may, p->has_may = true;
+  for (int i = 0; i < pack_count; i++) packs[i].seen = true;
+  if (!save_project()) return false;
+  printf("%s may use: %s\n", name, rights_text(may, ", "));
+  return true;
+}
+
 // Says what is different now.
 static void tell_changes(void) {
   int count = 0;
@@ -668,9 +744,9 @@ static bool add_package(const char *what) {
     LIST_ADD(packs, pack_count, pack_cap, ((Pack){0}));
     p = &packs[pack_count - 1];
   }
-  *p = (Pack){.name = c->name, .from = from, .version = version, .sha256 = c->sha256, .wanted_by = "this project", .content = c};
+  *p = (Pack){.name = c->name, .from = from, .version = version, .sha256 = c->sha256, .wanted_by = "this project", .content = c, .has_may = p->has_may, .may = p->may};
   const char *name = p->name;
-  if (!resolve(false) || !commit()) return false;
+  if (!resolve(false) || !ask_rights() || !commit()) return false;
   tell_changes();
   printf("\nUse it at the top of your file: import { ... } from \"%s\"\n", name);
   return true;
@@ -709,7 +785,7 @@ static bool update_packages(const char *name) {
     if (version && read_version(version, &found) && compare_versions(&now, &found) < 0) p->version = version, p->sha256 = "";
     if (other) printf("%s %s is there too. It can work in another way, so read about it first. To take it: " LANG " add %s@%s\n", p->name, other, p->from, other);
   }
-  if (!resolve(false) || !commit()) return false;
+  if (!resolve(false) || !ask_rights() || !commit()) return false;
   tell_changes();
   return true;
 }
@@ -723,6 +799,7 @@ static bool list_packages(void) {
     const char *powers = c ? powers_of(c) : NULL;
     printf("%s %s  from %s%s\n", p->name, p->version, p->from, p->is_auto ? "  (another package needs it)" : "");
     if (powers) printf("  It uses: %s\n", powers);
+    if (p->has_may) printf("  It may use: %s\n", rights_text(p->may, ", "));
     if (kind_of(place) == IS_NOTHING) puts("  It is not installed. Run: " LANG " install");
     else if (!c || strcmp(c->sha256, p->sha256)) puts("  Its files were changed. To get the right ones, run: " LANG " install");
   }
@@ -736,9 +813,9 @@ static bool install_packages(void) {
   return true;
 }
 
-static int package_command(const char *command, const char *what) {
+static int package_command(const char *command, const char *what, int count, char **words) {
   project_top = "";
-  bool ok = open_project() && (!strcmp(command, "add") ? add_package(what) : !strcmp(command, "remove") ? remove_package(what) : !strcmp(command, "install") ? install_packages()
+  bool ok = open_project() && (!strcmp(command, "allow") ? allow_package(what, count, words) : !strcmp(command, "add") ? add_package(what) : !strcmp(command, "remove") ? remove_package(what) : !strcmp(command, "install") ? install_packages()
                                : !strcmp(command, "update") ? update_packages(what) : list_packages());
   if (ok) return 0;
   fflush(stdout);

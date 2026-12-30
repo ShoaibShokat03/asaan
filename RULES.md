@@ -299,6 +299,8 @@ fn show(id: int | string): string {
   `packages`, and `asaan.json` says the exact version and the SHA-256 of its content. Other content is refused.
 - A package has functions, classes, enums, constants, styles and views, but never pages, apis, jobs or tables. Nothing in it runs
   while it is installed. Its imports stay in its own folder. See docs/guide/packages.md.
+- A package may only use what `"may"` in `asaan.json` says: files, internet, settings, database, programs, email. `asaan add` asks a person,
+  `asaan allow shop files` adds one. The compiler looks at the real calls. What the program gives to a package runs with the rights of the program.
 - Always available: `print`, `input`, `file`, `http`, `json`, `db`, `auth`, `env`, `log`, `time`, `math`,
   `random`, `hash`, `base64`, `url`, `csv`, `zip`, `excel`, `word`, `cache`, `email`, `program`.
 - `program.args` is the list of words after the name of the program when it was started.
@@ -528,8 +530,7 @@ style card {
 - `auth.signIn` and `auth.signOut` work only in a `server fn`, or in an `api` that is not GET.
 - Planned: `env.secret("KEY")` gives a value that cannot be printed, logged or sent to the browser. Until then, use `env("KEY")`.
 - Encryption uses a trusted library such as OpenSSL, never our own.
-- Packages are locked and checked: a version with other content than in `asaan.json` does not compile. Planned: they must ask to
-  use files or the network. For now, `asaan add` only shows it.
+- Packages are locked and checked: a version with other content than in `asaan.json` does not compile. They must be allowed to use files or the internet.
 
 ## 18. Databases: SQLite, MySQL and PostgreSQL
 
