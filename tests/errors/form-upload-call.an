@@ -1,0 +1,6 @@
+// expect: Upload
+server fn save(photo: Upload only ".jpg") fails allow public { }
+page "/" () allow public {
+  state n = 0
+  button("Go {n}", onClick: () => { try { await save(null) } catch err { n = 1 } })
+}

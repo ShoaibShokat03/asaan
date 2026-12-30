@@ -1,0 +1,3 @@
+// expect: `form` needs a `server fn`, or: to: "/address"
+fn save(title: string) { }
+page "/" () allow public { form(save) { input(label: "Title", name: "title") } }

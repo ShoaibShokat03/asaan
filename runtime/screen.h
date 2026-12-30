@@ -50,6 +50,14 @@ static void an_page_safe(an_bytes *g, const char *s, int64_t len) {
 
 // ---------- A page ----------
 
+// What only some fields and forms have. The program sets it before the part, and the part clears it.
+typedef struct {
+  const an_str *message, *hint, *before, *after, *placeholder, *done;
+  const an_str *rules_; // attributes that the compiler wrote, see src/form_check.h
+  bool readOnly, showCount, clear, show;
+  int64_t maxRows;
+} an_more;
+
 typedef struct {
   an_bytes body;
   an_bytes style; // for the next part
@@ -57,6 +65,7 @@ typedef struct {
   an_bytes look;  // the classes of the next part, with `class:`
   bool styled;
   bool own_size;  // the next picture gets its size from a look or a class
+  an_more field;
 } an_page;
 
 // ---------- Style values that are not known until now ----------

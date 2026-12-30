@@ -1,0 +1,4 @@
+// expect: must look like AAA-2345
+type Plate = string like "AAA-0000"
+let p: Plate = "AB-1"
+print(p)

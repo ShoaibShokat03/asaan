@@ -86,6 +86,11 @@ static void an_try_words(an_buf *b, const an_rules *r) {
     an_put_c(b, ends == 5 ? tiny : end);
     return;
   }
+  if (r && r->text) {
+    char one[600];
+    an_rule_make(r->text, r->words, r->from, r->until, least, r->has_max ? most : 0, an_try_draw(1000000), one, sizeof one);
+    return an_put_c(b, one);
+  }
   uint64_t how = an_try_draw(11);
   if (how == 10 && !(r && (r->has_min || r->has_max))) return an_put_c(b, special[an_try_draw(sizeof special / sizeof *special - 1)]);
   if (how == 11 && most < 100000) least = most; // the longest one

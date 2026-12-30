@@ -31,6 +31,17 @@ static void an_mcp_schema(an_json_out *o, const an_type *t, const an_web_rules *
     if (exact) an_mcp_word(o, "format", "decimal");
     if (t->kind == AN_TIME) an_mcp_word(o, "format", "date-time");
     if (rules && rules->email) an_mcp_word(o, "format", "email");
+    if (rules && rules->text == AN_RULE_URL) an_mcp_word(o, "format", "uri");
+    if (rules && rules->text == AN_RULE_DATE) an_mcp_word(o, "format", "date");
+    if (rules && rules->text == AN_RULE_ONE) {
+      an_mcp_open(o, "enum", '[');
+      for (const char *p = rules->words; *p; p += strcspn(p, "\n"), p += *p == '\n') {
+        char one[200];
+        snprintf(one, sizeof one, "%.*s", (int)strcspn(p, "\n"), p);
+        an_mcp_text(o, an_from_c(one));
+      }
+      an_json_close(o, ']');
+    }
     const char *least = t->kind == AN_TEXT ? "minLength" : "minimum", *most = t->kind == AN_TEXT ? "maxLength" : "maximum";
     if (exact) rules = NULL; // minimum is not for a text
     if (rules && rules->has_min) an_json_put_name(o, least, (int64_t)strlen(least)), an_mcp_number(o, rules->min);

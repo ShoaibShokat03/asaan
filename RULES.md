@@ -358,6 +358,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   `api GET "/test" (): json allow public { return { "text": "hello", "count": 5 } }`. This is the only form:
   there is no `json(...)` function, and the `:` is always needed. The values may have different types, but `json`
   is not a type for variables or functions. Private fields stay out. Named classes stay the recommended way.
+- `form(save) { }` goes to the `server fn` `save`, always with POST. The names of its fields are the inputs of `save`: an unknown name, a needed input without a field, or a part or `type` that does not fit does not compile. Rules, `type`, `required` and enum choices come from `save`. The server checks everything again. Passwords never come back into a page.
+- The rules of an input: `min`, `max`, `length`, `step` (`int`, `decimal`), and for `string` one of `email`, `url`, `phone`, `letters`, `digits`, `like "AAA-0000"`, `date`, `time` (both with `from` and `until`), `one of [...]`. `same as other` is only for an input.
 - Inputs of an `api` can have rules after the type: `name: string min 2 max 50`, `email: string email`. The visitor
   gets all mistakes at once, and a form can show them with `mistake("name")` and `sent("name")`.
 - After `allow public`: `limit 10 per minute`, and `from "https://shop.example.com"` for scripts of another website.

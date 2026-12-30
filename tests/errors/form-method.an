@@ -1,0 +1,3 @@
+// expect: This form goes to `save`, always with POST, so it needs no `method`
+server fn save(title: string) fails allow public { }
+page "/" () allow public { form(save, method: "get") { input(label: "Title", name: "title") } }

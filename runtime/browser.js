@@ -705,15 +705,22 @@ const icon = (name, p, label) => tag("svg", `${cls(name === "arrow" || name === 
 const given = (s) => s !== undefined && s !== null // an empty text is also given
 const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
 
-const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا", From: "سے", To: "تک" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي", From: "من", To: "إلى" } }
+const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا", From: "سے", To: "تک", Clear: "صاف کریں", Show: "دکھائیں", Sent: "بھیج دیا گیا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي", From: "من", To: "إلى" } }
 const word = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
 const fromRight = (code) => ["ar", "ur", "fa", "he", "ps", "sd", "ug", "yi", "dv", "ckb"].includes(code.split("-")[0])
 
 const holder = (name, kind) => [(p) => tag(name, cls(kind, p)), ""]
 const button = (p, kinds, more, inside) => tag("button", `${cls(`an-button${kinds}`, p)}${more}`, inside)
-const flags = (p) => attr("name", p.name) + attr("required", p.required) + attr("disabled", p.disabled)
-const field = (p, inside) => tag("label", cls("an-field", p), maybeTag("span", "an-label", p.label) + inside)
-const tick = (kind, input, p) => tag("label", cls(kind, p), `<input${input}${flags(p)}${attr("checked", p.checked)}>` + tag("span", "", escape(p.label)))
+const ruled = (p) => (p.rules_ ?? "").replaceAll('="today"', () => `="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"`)
+const flags = (p) => attr("name", p.name) + attr("required", p.required) + attr("disabled", p.disabled) + attr("readonly", p.readOnly) + ruled(p) + attr("data-an-say", p.message)
+// The words and buttons around a field, and the small texts under it. parts.h writes the same.
+const side = (text) => maybeTag("span", "an-side", text)
+const sides = (p, inside) => given(p.before) || given(p.after) || p.clear || p.show ? tag("span", ' class="an-with"', side(p.before) + inside + side(p.after)
+  + (p.clear ? tag("button", ` class="an-side an-clear an-js" type="button"${attr("aria-label", word("Clear"))}`, icon("close")) : "")
+  + (p.show ? tag("button", ' class="an-side an-show an-js" type="button" aria-pressed="false"', word("Show")) : "")) : inside
+const under = (p, value) => (p.showCount ? tag("small", ' class="an-count an-js"', String([...(value ?? "")].length)) : "") + maybeTag("small", "an-hint", p.hint)
+const field = (p, inside) => tag("label", cls("an-field", p), maybeTag("span", "an-label", p.label) + sides(p, inside) + under(p, p.value))
+const tick = (kind, input, p) => tag("label", cls(kind, p), `<input${input}${flags(p)}${attr("checked", p.checked)}>` + tag("span", "", escape(p.label)) + under(p))
 const mood = (p) => either(p.kind, "info good warning bad", "info")
 const isNumber = (s) => /^[0-9.,\-+% ]+$/.test(s) && /[0-9]/.test(s)
 const number = (n) => escape(show(n))
@@ -751,7 +758,7 @@ const parts = {
   dropdown: [(p, id) => tag("div", cls("an-dropdown", p), tag("button", ` class="an-button" type="button" popovertarget="${id}"`, escape(p.title)) + tag("div", ` class="an-panel an-drop" id="${id}" popover=""`)), ".an-drop"],
   tooltip: [(p, id) => tag("div", cls("an-tooltip", p) + ` role="group" aria-describedby="${id}"${attr("tabindex", p.focus ? "0" : null)}`, tag("span", ` class="an-tip" id="${id}" role="tooltip"`, escape(p.text))), "", 1, () => 1],
   empty: [(p) => tag("div", cls("an-empty", p), (given(p.icon) ? icon(p.icon) : "") + tag("p", ' class="an-empty-title"', escape(p.title)) + maybeTag("p", "an-empty-text", p.text)), "", 1, (p) => 1 + given(p.icon) + given(p.text)],
-  form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post"))), ""],
+  form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post")) + ruled(p) + (p.rules_?.includes("data-an-form") ? attr("data-an-done", p.done ?? word("Sent")) : "")), ""],
 
   heading: [(p) => tag(`h${limit(p.level ?? 1, 1, 6)}`, cls("an-heading", p), escape(p.text))],
   text: [(p) => tag("p", cls("an-text", p), escape(p.text))],
@@ -791,17 +798,18 @@ const parts = {
   chart: [chart],
 
   input: [(p) => {
-    const type = either(p.type, "text email password search tel url number date time", "text")
-    return field(p, `<input class="an-input" type="${type}"${type === "number" ? ' step="any"' : ""}${flags(p)}${attr("placeholder", p.placeholder)}${type === "password" ? "" : attr("value", p.value)}>`)
+    const type = either(p.type, "text email password search tel url number date time color range month week datetime file hidden", "text")
+    if (type === "hidden") return `<input${cls("an-hidden-input", p)} type="hidden"${flags(p)}${attr("value", p.value)}>`
+    return field(p, `<input class="an-input" type="${type === "datetime" ? "datetime-local" : type}"${type === "number" && !p.rules_?.includes(" step=") ? ' step="any"' : ""}${flags(p)}${attr("placeholder", p.placeholder)}${type === "password" || type === "file" ? "" : attr("value", p.value)}>`)
   }],
-  textarea: [(p) => field(p, tag("textarea", ` class="an-input" rows="${limit(p.rows ?? 4, 1, 50)}"${flags(p)}${attr("placeholder", p.placeholder)}`, "\n" + escape(p.value ?? "")))],
-  select: [(p) => field(p, tag("select", ' class="an-input"' + flags(p), (p.required && (p.value ?? null) === null ? '<option value=""></option>' : "") + p.options.map((s) => tag("option", attr("selected", s === p.value), escape(s))).join("")))],
+  textarea: [(p) => field(p, tag("textarea", ` class="an-input${p.maxRows > 0 ? " an-grows" : ""}" rows="${limit(p.rows ?? 4, 1, 50)}"${p.maxRows > 0 ? ` data-an-rows="${limit(p.maxRows, 1, 200)}"` : ""}${flags(p)}${attr("placeholder", p.placeholder)}`, "\n" + escape(p.value ?? "")))],
+  select: [(p) => field(p, tag("select", ' class="an-input"' + flags(p), (given(p.placeholder) || (p.required && (p.value ?? null) === null) ? tag("option", ' value=""', escape(p.placeholder ?? "")) : "") + p.options.map((s) => tag("option", attr("selected", s === p.value), escape(s))).join("")))],
   radio: [(p, id) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
-    `<input class="an-checkbox" type="radio"${attr("name", p.name ?? id)}${attr("required", p.required)}${attr("disabled", p.disabled)}${attr("value", s)}${attr("checked", s === p.value)}>` + tag("span", "", escape(s)))).join("")))],
+    `<input class="an-checkbox" type="radio"${attr("name", p.name ?? id)}${attr("required", p.required)}${attr("disabled", p.disabled)}${attr("value", s)}${attr("checked", s === p.value)}${ruled(p)}${attr("data-an-say", p.message)}>` + tag("span", "", escape(s)))).join("")) + under(p))],
   checkboxes: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
-    `<input class="an-checkbox" type="checkbox"${flags(p)}${attr("value", s)}${attr("checked", (p.values ?? []).includes(s))}>` + tag("span", "", escape(s)))).join("")))],
+    `<input class="an-checkbox" type="checkbox"${flags(p)}${attr("value", s)}${attr("checked", (p.values ?? []).includes(s))}>` + tag("span", "", escape(s)))).join("")) + under(p))],
   dateRange: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-range"', ["From", "To"].map((side, i) => tag("label", ' class="an-field"', maybeTag("span", "an-label", word(side))
-    + `<input class="an-input" type="date"${flags({ name: given(p.name) ? p.name + side : null, required: p.required, disabled: p.disabled })}${attr("min", p.min)}${attr("max", p.max)}${attr("value", p.values ? p.values[i] : i ? p.to : p.from)}>`)).join("")))],
+    + `<input class="an-input" type="date"${flags({ name: given(p.name) ? p.name + side : null, required: p.required, disabled: p.disabled })}${attr("min", p.min)}${attr("max", p.max)}${attr("value", p.values ? p.values[i] : i ? p.to : p.from)}>`)).join("")) + under(p))],
   checkbox: [(p) => tick("an-check", ' class="an-checkbox" type="checkbox"', p)],
   switch: [(p) => tick("an-check an-switch", ' type="checkbox" role="switch"', p)],
   darkMode: [(p) => button(p, " an-dark", ` type="button"${attr("aria-label", p.label ?? word("Dark mode"))}`, icon("moon", { class: "an-moon" }) + icon("sun", { class: "an-sun" }))],
@@ -1002,6 +1010,7 @@ class Place {
     if (name === "dropdown") listen(inside, "click", (event) => { if (event.target.closest("a,button:not([popovertarget])")) inside.hidePopover() })
     if (props.onClick) listen(main(), "click", props.onClick)
     if (props.onSubmit) listen(main(), "submit", props.onSubmit)
+    if (props.onDone) listen(main(), "an-done", props.onDone)
     if (props.onKey) listen(main(), "keydown", (event) => { if (!event.isComposing) return props.onKey(event.key) })
     if ("draggable" in props) drag(main(), () => p.draggable)
     if (props.onDrop) drop(main(), props.onDrop)
@@ -1522,6 +1531,7 @@ export function server(name, inputs, result) {
     } catch { /* below */ }
     forgetPages()
     if (json !== null && typeof json === "object") {
+      if (typeof json.go === "string" && answer.ok) return goTo(json.go), new Promise(() => { }) // the page leaves
       if (Object.hasOwn(json, "ok") && answer.ok) {
         try { return result.read(json.ok) } catch { fail("Something went wrong") }
       }

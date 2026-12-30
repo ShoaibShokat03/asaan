@@ -27,6 +27,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   style_css runtime\style.css ^
   look_js runtime\look.js ^
   table_js runtime\table.js ^
+  form_js runtime\form.js ^
   docs_js runtime\docs.js ^
   docs_css runtime\docs.css ^
   browser_js runtime\browser.js ^

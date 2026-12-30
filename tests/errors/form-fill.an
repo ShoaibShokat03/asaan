@@ -1,0 +1,2 @@
+// expect: `fill` cannot be "mail"
+page "/" () allow public { form(to: "/") { input(label: "Email", name: "email", fill: "mail") } }

@@ -2,7 +2,7 @@
 
 #include <stdlib.h>
 
-#define RULE_HELP "The rules are: min 3, max 100, email. For example: name: string min 3 max 100. For a file: photo: Upload max 5 mb only \".jpg .png\""
+#define RULE_HELP "The rules are: min 3, max 100, length 8, step 5, email, url, phone, letters, digits, date, time, like \"AAA-0000\", one of [\"a\", \"b\"], same as other. For example: name: string min 3 max 100. For a file: photo: Upload max 5 mb only \".jpg .png\""
 
 static const char *file_ends(void);
 static int parse_seconds(const char *help);
@@ -15,14 +15,68 @@ static const char *rule_number(bool *minus, Loc *loc) {
   return t->text;
 }
 
+static const char *rule_text(const char *after) {
+  Token *t = peek();
+  const char *s = t->kind == T_STRING && t->part_count == 1 ? t->parts[0].text : NULL;
+  if (!s || !*s || strchr(s, '\n')) fatal_at(t->loc, RULE_HELP, "Expected a text in quotes after `%s`, but found %s", after, describe(t));
+  next();
+  return s;
+}
+
+static const char *rule_day(const char *after, int text, Loc *loc) {
+  *loc = peek()->loc;
+  const char *s = rule_text(after);
+  int64_t len = (int64_t)strlen(s);
+  if (text == AN_RULE_DATE ? strcmp(s, "today") && !an_rule_is_date(s, len) : !an_rule_is_time(s, len)) fatal_at(*loc, text == AN_RULE_DATE ? "Write it like: from \"2026-12-31\", or: from \"today\"" : "Write it like: from \"09:00\"", "This is not a %s", text == AN_RULE_DATE ? "date" : "time");
+  return s;
+}
+
+const char *const text_rules[] = {[AN_RULE_URL] = "url", [AN_RULE_PHONE] = "phone", [AN_RULE_LETTERS] = "letters", [AN_RULE_DIGITS] = "digits", [AN_RULE_LIKE] = "like", [AN_RULE_DATE] = "date", [AN_RULE_TIME] = "time", [AN_RULE_ONE] = "one"};
+
+static int text_rule(const Token *t) {
+  for (int i = 1; i <= AN_RULE_ONE; i++) if (is_word(t, text_rules[i])) return i;
+  return 0;
+}
+
 // title: string min 3 max 100, or email: string email
 static Rules *parse_rules(void) {
   Rules r = {.loc = peek()->loc};
   bool any = false;
   for (;; any = true) {
     Token *t = peek();
-    bool min = is_word(t, "min"), max = is_word(t, "max"), email = is_word(t, "email"), only = is_word(t, "only");
+    bool min = is_word(t, "min"), max = is_word(t, "max"), email = is_word(t, "email"), only = is_word(t, "only"), length = is_word(t, "length"), step = is_word(t, "step"), same = is_word(t, "same"), from = r.text >= AN_RULE_DATE && r.text <= AN_RULE_TIME && is_word(t, "from"), until = r.text >= AN_RULE_DATE && r.text <= AN_RULE_TIME && is_word(t, "until");
+    int text = text_rule(t);
+    if (text) {
+      if (r.text || r.email) fatal_at(t->loc, "Keep one of them.", "A text can have only one of the rules email, url, phone, letters, digits, like, date, time and one of");
+      next();
+      r.text = text;
+      if (text == AN_RULE_LIKE) r.words = rule_text("like");
+      if (text != AN_RULE_ONE) continue;
+      if (!take_word("of") || !take('[')) fatal_at(t->loc, "Write it like: size: string one of [\"Small\", \"Big\"]", "`one` is not used correctly");
+      Buf all = {0};
+      do buf_format(&all, "%s%s", all.len ? "\n" : "", rule_text("one of")); while (take(',') && !is(']'));
+      expect_token(']', "`,` or `]`", NULL);
+      r.words = all.data;
+      continue;
+    }
+    if (length || step || same || from || until) {
+      next();
+      if (length ? r.min || r.max : step ? r.step != NULL : same ? r.same != NULL : from ? r.from != NULL : r.until != NULL) fatal_at(t->loc, length ? "`length 8` is the same as: min 8 max 8" : NULL, "`%s` is written twice", t->text);
+      bool minus = false;
+      Loc loc;
+      if (length) r.min = r.max = rule_number(&minus, &r.min_loc), r.max_loc = r.min_loc;
+      else if (step) r.step = rule_number(&minus, &loc);
+      else if (from) r.from = rule_day("from", r.text, &loc);
+      else if (until) r.until = rule_day("until", r.text, &loc);
+      else {
+        if (!take_word("as")) fatal_at(t->loc, "Write it like: again: string same as password", "`same` is not used correctly");
+        r.same = expect_name("the name of the other input")->text;
+      }
+      if (minus || (step && strspn(r.step, "0.") == strlen(r.step))) fatal_at(t->loc, NULL, "`%s` must be more than 0", t->text);
+      continue;
+    }
     if (!min && !max && !email && !only) break;
+    if (email && r.text) fatal_at(t->loc, "Keep one of them.", "A text can have only one of the rules email, url, phone, letters, digits, like, date, time and one of");
     if (min ? r.min != NULL : email ? r.email : only && r.only) fatal_at(t->loc, NULL, "`%s` is written twice", t->text);
     next();
     if (min) r.min = rule_number(&r.min_minus, &r.min_loc);

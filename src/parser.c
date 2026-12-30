@@ -1737,6 +1737,8 @@ static void places_last(Fn *fn) {
   if (fn->is_view) fn->inputs = all;
 }
 
+static bool in_server_fn;
+
 static void parse_inputs(Fn *fn) {
   int cap = 0;
   bool can_rest = allow_rest;
@@ -1764,7 +1766,7 @@ static void parse_inputs(Fn *fn) {
       if (take(',') && !is(')')) fatal_at(dots->loc, "Move it to the end.", "`...%s` must be the last input", t->text);
       break;
     }
-    if (fn->is_api || fn->is_page) input.rules = parse_rules();
+    if (fn->is_api || fn->is_page || in_server_fn) input.rules = parse_rules();
     if (take('=')) input.fallback = parse_default(t, input.type);
     else if (!fn->is_api && !fn->is_page && !places && fn->input_count && fn->inputs[fn->input_count - 1].fallback)
       fatal_at(t->loc, "Put inputs with default values at the end.", "An input without a default value cannot come after one with a default");
@@ -1774,8 +1776,6 @@ static void parse_inputs(Fn *fn) {
   expect_token(')', "`,` or `)`", NULL);
   places_last(fn);
 }
-
-static bool in_server_fn;
 
 #include "parse_own.h"
 

@@ -1,0 +1,3 @@
+// expect: This form has no field for `age`, and `save` needs it
+server fn save(title: string, age: int) fails allow public { }
+page "/" () allow public { form(save) { input(label: "Title", name: "title") } }

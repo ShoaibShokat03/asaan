@@ -1,6 +1,151 @@
 # Forms
 
-A form lets a visitor send something to you. The form itself is [HTML](html.md), and an [`api`](api.md) receives it.
+A form lets a visitor send something to you. There are two ways:
+
+- **[A form for a `server fn`](#a-form-for-a-server-fn)**: the short way. Asaan knows the fields, checks them, and shows the mistakes.
+- **[A form in HTML](#a-form-in-html)** with an [`api`](api.md): when you want to write every part yourself.
+
+## A form for a `server fn`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Write the name of the function in `form`. The rules stand once, at the inputs of the function:
+
+```js website
+enum Size {
+  Small
+  Big
+}
+
+server fn order(name: string min 3, email: string email, count: int min 1 max 20, size: Size, note: string? max 200, news: bool) fails allow public {
+  if email == "old@example.com" { fail PublicError("This email is taken", field: "email") }
+  print("{name} orders {count}, {size}")
+  goTo("/thanks")
+}
+
+page "/" () allow public {
+  form(order) {
+    input(label: "Your name", name: "name", message: "Please write your full name")
+    input(label: "Email", name: "email", hint: "We send the bill to it")
+    input(label: "How many", name: "count")
+    select(label: "Size", name: "size", placeholder: "Choose")
+    textarea(label: "Note", name: "note", showCount: true)
+    checkbox(label: "Send me news", name: "news")
+    button("Order")
+  }
+}
+
+page "/thanks" () allow public {
+  heading("Thank you!")
+}
+```
+
+```visit
+GET /
+200 text/html
+<input type="email" name="email" required>
+type="number" name="count" required min="1" max="20" step="1"
+<option>Small</option>
+
+POST /_an/call/order name=Al&email=ali&count=2&size=Big
+400 text/html
+`name` must have at least 3 letters
+
+POST /_an/call/order name=Ali Khan&email=ali@example.com&count=2&size=Big
+303 /thanks
+```
+
+You did not write `type`, `required`, `min` or `options`. Asaan takes them from the function:
+
+| In the function | In the form |
+|---|---|
+| `name: string min 3` | needed, at least 3 letters |
+| `note: string?` | may stay empty |
+| `email: string email` | `type="email"` |
+| `count: int min 1 max 20` | `type="number"`, from 1 to 20 |
+| `day: time` | `type="date"` |
+| `size: Size`, an `enum` | the choices of `select` or `radio` |
+| `news: bool` | `checkbox` or `switch` |
+| `extras: [string]` | `checkboxes` |
+| `photo: Upload max 5 mb only ".jpg"` | `type="file"`, see [Uploads](uploads.md) |
+
+**The form and the function must fit.** A field that the function does not have, or a missing field, is a mistake before the program starts:
+
+```js
+server fn save(title: string, age: int) fails allow public {
+  print("{title} {age}")
+}
+
+page "/" () allow public {
+  form(save) {
+    input(label: "Title", name: "title")
+    button("Save")
+  }
+}
+```
+
+```error
+Error: This form has no field for `age`, and `save` needs it
+  in hello.an, line 6, column 3
+
+    6 |   form(save) {
+      |   ^^^^^^^^^^
+
+  Help: Add it: input(label: "Age", name: "age"). Or give it a normal value in `save`.
+```
+
+### What the visitor sees
+
+- A mistake stands under its field. It goes away as soon as the field is right.
+- The first wrong field gets the cursor. Everything that was typed stays there, but never a password.
+- A second click while the form is sent does nothing.
+- `fail PublicError("This email is taken", field: "email")` shows your message under that field. Without `field`, it stands below the form.
+- The messages are in English, Urdu or Arabic. See [Languages](languages.md).
+- **It works without JavaScript too.** Then the page loads again and shows the same messages.
+- The server always checks everything again. Nobody can go around the page.
+
+After the work, `goTo("/thanks")` opens another page. Without `goTo`, the same page comes back and says "Sent". Write your own words with `done`:
+
+```js website
+
+
+server fn add(text: string min 1 max 100) allow public {
+  print("New note: {text}")
+}
+
+page "/" () allow public {
+  form(add, done: "Your note is saved") {
+    input(label: "Note", name: "text")
+    button("Add")
+  }
+}
+```
+
+On a [live screen](live-screens.md), `onDone` does something after it: `form(add, onDone: () => count += 1) { }`.
+
+### Settings of a field
+
+| Write | What it does |
+|---|---|
+| `message: "Please write your name"` | your own words when the field is wrong |
+| `hint: "As in your passport"` | a small text under the field |
+| `before: "Rs"`, `after: "kg"` | words inside the field |
+| `readOnly: true` | it can be read and is sent, but not changed |
+| `showCount: true` | how many letters were written |
+| `clear: true` | a small cross that makes the field empty |
+| `show: true` | with `type: "password"`: a button that shows the password |
+| `maxRows: 10` | a `textarea` that grows while you write |
+| `focus: true` | the cursor stands here when the page opens |
+| `keyboard: "numeric"` | which keys a phone shows |
+| `fill: "email"` | the browser may fill it in, such as `name`, `email`, `new-password` |
+
+`input` also has the types `color`, `range`, `month`, `week`, `datetime`, `file` and `hidden`.
+
+More rules, such as `phone`, `url`, `like "AAA-0000"`, `date from "today"` and `same as password`, are in [Rules for inputs](server.md#rules-for-inputs).
+
+## A form in HTML
+
+The form is [HTML](html.md), and an [`api`](api.md) receives it.
 
 ```js website
 page "/" () allow public {

@@ -1,0 +1,2 @@
+// expect: `step` is for `int` and `decimal`
+api POST "/" (a: float step 0.5) allow public { }

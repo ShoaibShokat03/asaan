@@ -289,6 +289,13 @@ static void check_rules(const Input *in) {
   if (!upload && (r->only || r->max_bytes)) error_at(r->loc, NULL, "%s is only for `Upload`, but `%s` is `%s`", r->only ? "`only`" : "A size in mb or kb", in->name, in->type->name);
   bool counts = t->kind == TY_STRING || t->kind == TY_LIST;
   if (r->email && t->kind != TY_STRING) error_at(in->loc, NULL, "`email` is only for `string`, but `%s` is `%s`", in->name, in->type->name);
+  if (r->text && t->kind != TY_STRING && !(t->kind == TY_LIST && r->text == AN_RULE_ONE && t->item->kind == TY_STRING)) error_at(in->loc, r->text == AN_RULE_DATE ? "A value with the type `time` can only be a day already. For the rule, write: string date" : NULL, "`%s` is only for `string`, but `%s` is `%s`", text_rules[r->text], in->name, in->type->name);
+  if (r->same && t->kind != TY_STRING) error_at(in->loc, NULL, "`same as` is only for `string`, but `%s` is `%s`", in->name, in->type->name);
+  if (r->step) {
+    unsigned __int128 step;
+    if (t->kind != TY_INT && t->kind != TY_DECIMAL) error_at(in->loc, t->kind == TY_FLOAT ? "Use `decimal`. A `float` is never exact." : NULL, "`step` is for `int` and `decimal`, but `%s` is `%s`", in->name, in->type->name);
+    else if (!parse_decimal(r->step, &step) || (t->kind == TY_INT && strchr(r->step, '.'))) error_at(in->loc, NULL, "The `step` of an `int` must be a whole number");
+  }
   if (!r->min && !r->max) return;
   if (!counts && !is_number(t)) {
     error_at(in->loc, NULL, "`min` and `max` are for text, numbers and lists, but `%s` is `%s`", in->name, in->type->name);

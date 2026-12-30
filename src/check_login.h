@@ -583,7 +583,6 @@ static Type *check_auth(Node *n) {
   const char *extra = call == AUTH_SIGN_IN ? "goTo" : call == AUTH_SIGN_OUT ? "everywhere" : call == AUTH_TOKEN ? "days" : NULL;
   bool given = n->arg_count >= make->input_count;
   for (int i = 0; i < n->arg_count; i++) given |= extra && n->args[i].name && !strcmp(n->args[i].name, extra);
-  if (call == AUTH_SIGN_IN && given && fn && fn->is_server) error_at(n->loc, "Use goTo(\"/\") in the page, after the call.", "A `server fn` cannot go to another page");
   if (extra && !given) {
     Arg *args = mem(sizeof *args * (size_t)(n->arg_count + 1));
     for (int i = 0; i < n->arg_count; i++) args[i] = n->args[i];

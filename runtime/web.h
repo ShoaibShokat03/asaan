@@ -118,6 +118,7 @@ typedef struct {
   int limit, limit_seconds;
   const char *from; // other websites that may use it
   bool is_call; // a `server fn`, for the JavaScript of a page
+  bool is_form; // and a form goes to it too: form(save)
   const an_webhook *hook; // or NULL
   bool by_token;  // `allow token`: the cookie does not count here
   bool is_stream; // see stream.h
@@ -211,12 +212,16 @@ struct an_web_call {
   // For table.h:
   void *tables;
   void (*free_tables)(void *);
+  char form_now[128];       // the form that is being written now: the address of its `server fn`
+  an_str *form_done;     // form(save, done: "Saved")
+  bool by_form;          // this visit is a form that was sent to a `server fn`
+  bool has_form_part;    // the page needs form.js
   bool has_table, sends_file; // sends_file: this page answers with a CSV file
 };
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch, single, styled, table, chat; } an_web_look; // table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
+typedef struct { const char *home; bool can_switch, single, styled, table, chat, form; } an_web_look; // table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 static bool an_talk_here;                       // `asaan talk`: in the terminal
@@ -465,6 +470,7 @@ static bool an_web_from_app(const an_web_call *c) {
 
 static void an_web_check_call(an_web_call *c) {
   an_view home;
+  if (c->by_form) return an_form_check(c);
   if (!an_http_header(c->request, "x-an-home", &home)) an_web_refuse(c, 403, "This can only be used by the pages of this website");
   else if (!an_web_from_app(c) && !an_view_same(home, an_view_of(an_web_site_look->home))) an_web_refuse(c, 409, "This page is old");
   else if (!c->has_json) an_web_refuse(c, 400, "Send JSON");
@@ -472,6 +478,15 @@ static void an_web_check_call(an_web_call *c) {
 
 static void an_web_send_result(const an_web_call *c, an_http_response *out) {
   an_buf b = {0};
+  if (c->go_to) { // browser.js opens the page
+    an_json_out o = {0};
+    const char *reason;
+    an_flash_send(c);
+    an_json_open(&o, '{'), an_json_put_name(&o, "go", 2), an_json_put_text(&o, c->go_to), an_json_close(&o, '}');
+    an_str *json = an_json_done(&o, &reason);
+    if (json) an_http_send(out, 200, "application/json; charset=utf-8", an_str_view(json)), an_release(json);
+    return;
+  }
   an_put_c(&b, "{\"ok\":");
   if (c->answer) an_put(&b, c->answer->data, c->answer->len);
   else an_put_c(&b, "null");
@@ -530,6 +545,7 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
     an_web_put_file(b, "<link rel=\"modulepreload\" href=\"", "browser.js", "\">\n"); // app.js needs it, and the browser would see that only later
   }
   if (c->has_table || (an_web_site_look->single && an_web_site_look->table)) an_web_put_file(b, "<script defer src=\"", "table.js", "\"></script>\n");
+  if (c->has_form_part || (an_web_site_look->form && (an_web_site_look->single || c->data_text))) an_web_put_file(b, "<script defer src=\"", "form.js", "\"></script>\n");
   if (an_web_site_look->chat && (an_web_site_look->single || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-chat\""))))) an_web_put_file(b, "<script defer src=\"", "chat.js", "\"></script>\n");
   if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
@@ -644,7 +660,7 @@ static void an_web_plain_problem(an_web_call *c, int status, const char *message
 
 // First the page of the program for this status, then a simple one, and without the layout when that is broken.
 static void an_web_send_problem(an_web_call *c, an_http_response *out, int status, const char *message, int64_t len) {
-  if (c->route && c->route->is_call) {
+  if (c->route && c->route->is_call && !c->by_form) {
     an_str *text = an_new_text(len);
     if (len) memcpy(text->data, message, (size_t)len);
     an_call_fail(out, status == 401 ? AN_FAIL_SIGNED_OUT : status == 409 ? AN_FAIL_OLD_PAGE : status == 403 ? AN_FAIL_NOT_ALLOWED : status == 500 ? AN_FAIL_SERVER : c->status ? AN_FAIL_BAD_INPUT : AN_FAIL_PUBLIC, text);
@@ -826,6 +842,7 @@ static void an_web_free(an_web_call *c) {
   an_web_clear(c);
   if (c->go_to) an_release(c->go_to);
   if (c->flash) an_release(c->flash);
+  if (c->form_done) an_release(c->form_done);
   if (c->answer) an_release(c->answer);
   free(c->login);
   if (c->talk) an_web_talk_over(c->talk);
@@ -903,7 +920,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   int line = an_failure_line;
   an_str *m = an_take_failure();
   if (is_public && !strcmp(an_failure_about, "missing") && c->answer_status < 400) c->answer_status = 404; // see markdown.h
-  if (is_public && c->route->is_call) an_web_send_problem(c, out, 400, m->data, m->len); // before a mistake sets the status
+  if (is_public && c->route->is_call && !c->by_form) an_web_send_problem(c, out, 400, m->data, m->len); // before a mistake sets the status
   else if (is_public) {
     bool at_field = an_web_failed.message == m && an_web_failed.line == line;
     char field[101] = "";
@@ -1013,6 +1030,8 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     an_web_send_problem(&c, out, *allowed ? 405 : only_socket ? 400 : 404, m, (int64_t)strlen(m));
     return an_web_done(&c, out, started);
   }
+  an_view own;
+  c.by_form = c.route->is_form && !question && !an_http_header(r, "x-an-home", &own);
   c.from_other = an_web_allow_other(&c, c.route->from, out);
   if (question) {
     an_web_answer_question(&c, out);
@@ -1029,7 +1048,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   }
   if (!c.route->hook && !c.route->by_token && (c.route->socket || an_web_reads_body(&c)) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
   if (!c.status && !c.route->hook) an_web_read_body(&c);
-  if (c.route->is_call) an_web_check_call(&c);
+  if (c.route->is_call && !c.status) an_web_check_call(&c);
   if (an_web_steps && !c.status && !an_web_before(&c, out, false)) return an_web_done(&c, out, started);
   if (!c.status && c.route->hook) an_webhook_open(&c);
   if (c.route->is_stream && !c.status) an_web_hold(&c);
@@ -1052,9 +1071,10 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   else if ((c.route->is_stream || (c.talked && an_stream_started(&c))) && !c.go_to && an_stream_end(&c)) {}
   else if (an_failure) an_web_answer_failure(&c, out);
   else if (c.status == 400 && c.mistakes.count) {
-    if (c.route->is_call || !an_web_send_back(&c, out)) an_web_send_problem(&c, out, 400, c.mistake_text.data, c.mistake_text.len);
+    if ((c.route->is_call && !c.by_form) || !an_web_send_back(&c, out)) an_web_send_problem(&c, out, 400, c.mistake_text.data, c.mistake_text.len);
   } else if (c.status) an_web_send_problem(&c, out, c.status, c.problem, (int64_t)strlen(c.problem));
-  else if (c.go_to) an_web_send_go_to(&c, out);
+  else if (c.by_form) an_form_answer(&c, out);
+  else if (c.go_to && !c.route->is_call) an_web_send_go_to(&c, out);
   else if (c.route->is_call) an_web_send_result(&c, out);
   else if (c.route->is_page && c.sends_file) {
     an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("no-store"));

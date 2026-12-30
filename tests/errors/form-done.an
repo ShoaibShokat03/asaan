@@ -1,0 +1,2 @@
+// expect: `done` is only for a form that goes to a `server fn`
+page "/" () allow public { form(to: "/", done: "Yes") { input(label: "Title", name: "title") } }

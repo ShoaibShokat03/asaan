@@ -19,6 +19,50 @@ api POST "/order" (name: string min 2 max 50, email: string email, count: int mi
 | `max 50` | at most 50 letters | at most 50 | at most 50 items |
 | `email` | an email address | | |
 
+**These need the next version of Asaan, after 0.9.3:**
+
+| Rule | What it allows |
+|---|---|
+| `pin: string length 6` | exactly 6 letters |
+| `pin: string digits length 6` | only 0 to 9, such as `004512` |
+| `name: string letters` | letters of any language, without spaces |
+| `plate: string like "AAA-0000"` | `A` is any letter, `0` is any digit, everything else as it is: `ABC-1234` |
+| `phone: string phone` | a phone number: `+92 300 1234567` |
+| `site: string url` | an address with `http://` or `https://` |
+| `day: string date from "today" until "2030-12-31"` | a day, as text: `2026-12-31` |
+| `hour: string time from "09:00" until "17:30"` | a time of the day, as text: `09:30` |
+| `size: string one of ["Small", "Big"]` | only these words. Also for a list: `[string] one of [...]` |
+| `price: decimal min 0 step 0.5` | 0, 0.5, 1 and so on. Also for `int` |
+| `again: string same as password` | the same as the input `password` |
+
+```js website
+server fn book(name: string min 2, plate: string like "AAA-0000", day: string date from "2026-01-01", password: string min 8, again: string same as password) fails allow public {
+  print("{name} {plate} {day}")
+}
+
+page "/" () allow public {
+  form(book) {
+    input(label: "Name", name: "name")
+    input(label: "Number plate", name: "plate")
+    input(label: "Day", name: "day")
+    input(label: "Password", name: "password", type: "password")
+    input(label: "Password again", name: "again")
+    button("Book")
+  }
+}
+```
+
+```visit
+POST /_an/call/book name=Sara&plate=AB1&day=2025-02-30&password=longenough&again=other
+400 text/html
+`plate` must look like AAA-2345
+`day` must be a date such as 2026-12-31
+`again` must be the same as "Password"
+```
+
+A text can have only one of `email`, `url`, `phone`, `letters`, `digits`, `like`, `date`, `time` and `one of`, together with `min` and `max`. They work in a
+[type of your own](types.md#rules-for-a-type-min-max-and-email) too: `type Plate = string like "AAA-0000"`.
+
 The visitor gets **all** mistakes at once, with status 400:
 
 ```json

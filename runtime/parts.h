@@ -63,7 +63,7 @@ static const char *an_part_word(const char *english) {
   static const char *const words[][3] = {{"Menu", "مینو", "القائمة"}, {"Close", "بند کریں", "إغلاق"}, {"Dark mode", "گہرا رنگ", "الوضع الداكن"},
     {"Pages", "صفحات", "الصفحات"}, {"Previous", "پچھلا", "السابق"}, {"Next", "اگلا", "التالي"}, {"From", "سے", "من"}, {"To", "تک", "إلى"},
     {"Search", "تلاش", "بحث"}, {"Show", "دکھائیں", "إظهار"}, {"Hide", "چھپائیں", "إخفاء"}, {"Clear", "صاف کریں", "مسح"}, {"All", "سب", "الكل"}, {"Yes", "ہاں", "نعم"}, {"No", "نہیں", "لا"},
-    {"Order", "ترتیب", "الترتيب"}, {"Columns", "کالم", "الأعمدة"}, {"Choose", "چنیں", "اختيار"}, {"row", "قطار", "صف"}, {"rows", "قطاریں", "صفوف"}, {"Nothing found", "کچھ نہیں ملا", "لا توجد نتائج"},
+    {"Sent", "بھیج دیا گیا", "تم الإرسال"}, {"Order", "ترتیب", "الترتيب"}, {"Columns", "کالم", "الأعمدة"}, {"Choose", "چنیں", "اختيار"}, {"row", "قطار", "صف"}, {"rows", "قطاریں", "صفوف"}, {"Nothing found", "کچھ نہیں ملا", "لا توجد نتائج"},
     {"Nothing here yet", "ابھی یہاں کچھ نہیں", "لا يوجد شيء هنا بعد"}, {"Save as CSV", "CSV میں محفوظ کریں", "حفظ بصيغة CSV"}, {"Save the first 10,000 as CSV", "پہلی 10,000 قطاریں CSV میں محفوظ کریں", "حفظ أول 10,000 بصيغة CSV"}};
   int column = !strncmp(an_web_now->language, "ur", 2) ? 1 : !strncmp(an_web_now->language, "ar", 2) ? 2 : 0;
   for (size_t i = 0; i < sizeof words / sizeof *words; i++)
@@ -82,6 +82,16 @@ static __attribute__((format(printf, 2, 3))) void an_part_format(an_page *p, con
   vsnprintf(b, sizeof b, format, args);
   va_end(args);
   an_part_put(p, b);
+}
+
+static void an_part_put_text(an_page *p, const an_str *s) { an_grow_add(&p->body, s->data, s->len); } // it is safe already
+
+// Attributes that the compiler made from rules, such as: required min="today"
+static void an_part_rules(an_page *p, const an_str *s) {
+  char day[16];
+  const char *left = s->data, *end = s->data + s->len;
+  for (const char *next; (next = strstr(left, "=\"today\"")); left = next + 7) an_grow_add(&p->body, left, next + 2 - left), an_part_put(p, an_rule_day("today", day));
+  an_grow_add(&p->body, left, end - left);
 }
 
 static void an_part_group(an_page *p, const char *tag, const char *kind, const char *look) {
@@ -285,10 +295,34 @@ static void an_part_form(an_page *p, const char *look, const an_str *to, const a
   an_ui_start(p, "form", "an-form", look);
   if (to) an_part_address(p, "action", to);
   if (tool && tool->len) an_part_tool(p, to, tool);
+  if (p->field.rules_) an_part_rules(p, p->field.rules_);
+  if (p->field.rules_ && p->field.rules_->len && an_http_find(an_str_view(p->field.rules_), an_view_of("data-an-form"))) {
+    an_part_format(p, " data-an-done=\"");
+    if (p->field.done) an_part_safe(p, p->field.done), an_web_now->form_done = an_keep((an_str *)p->field.done);
+    else an_part_put(p, an_part_word("Sent"));
+    an_part_put(p, "\"");
+    snprintf(an_web_now->form_now, sizeof an_web_now->form_now, "%.*s", (int)to->len, to->data);
+    an_web_now->has_form_part = true;
+  }
+  p->field = (an_more){0};
   an_part_format(p, " method=\"%s\">", has_submit ? "dialog" : an_part_kind(method, " get post ", "post"));
   an_part_done(p);
 }
-static void an_part_form_end(an_page *p) { an_part_close(p, "</form>\n"); }
+// At the end stands what is wrong with the whole form, or that it worked.
+static void an_part_form_end(an_page *p) {
+  const an_web_form_note *back = an_form_back();
+  an_str *mistake = back ? an_form_mistake(NULL, NULL) : NULL;
+  if (mistake) an_part_put(p, "<p class=\"an-mistake\" role=\"alert\">"), an_part_safe(p, mistake), an_part_put(p, "</p>"), an_release(mistake);
+  if (back && an_form_worked(back)) {
+    an_part_put(p, "<p class=\"an-done\" role=\"status\">");
+    if (an_web_now->form_done) an_part_safe(p, an_web_now->form_done); else an_part_put(p, an_part_word("Sent"));
+    an_part_put(p, "</p>");
+  }
+  if (an_web_now->form_done) an_release(an_web_now->form_done);
+  an_web_now->form_done = NULL;
+  an_web_now->form_now[0] = 0;
+  an_part_close(p, "</form>\n");
+}
 
 // ---------- Content ----------
 
@@ -563,6 +597,43 @@ static void an_part_flags(an_page *p, const an_str *name, bool required, bool di
   if (name) an_ui_attribute(p, "name", name);
   if (required) an_part_put(p, " required");
   if (disabled) an_part_put(p, " disabled=\"\"");
+  if (p->field.readOnly) an_part_put(p, " readonly=\"\"");
+  if (p->field.rules_) an_part_rules(p, p->field.rules_);
+  if (p->field.message) an_ui_attribute(p, "data-an-say", p->field.message);
+  an_str *mistake = name ? an_form_mistake(name, NULL) : NULL;
+  if (mistake) an_part_put(p, " aria-invalid=\"true\""), an_release(mistake);
+}
+
+// Words and buttons around what is typed: input(label: "Price", name: "price", before: "Rs", clear: true)
+static bool an_part_has_sides(const an_page *p) { return p->field.before || p->field.after || p->field.clear || p->field.show; }
+static void an_part_side(an_page *p, const an_str *text) {
+  if (text) an_part_put(p, "<span class=\"an-side\">"), an_part_safe(p, text), an_part_put(p, "</span>");
+}
+static void an_part_sides(an_page *p) {
+  if (!an_part_has_sides(p)) return;
+  an_part_put(p, "<span class=\"an-with\">");
+  an_part_side(p, p->field.before);
+}
+static void an_part_sides_end(an_page *p) {
+  if (!an_part_has_sides(p)) return;
+  an_part_side(p, p->field.after);
+  if (p->field.clear) {
+    an_part_format(p, "<button class=\"an-side an-clear an-js\" type=\"button\" aria-label=\"%s\">", an_part_word("Clear"));
+    an_part_icon_svg(p, "close", NULL, NULL);
+    an_part_put(p, "</button>");
+  }
+  if (p->field.show) an_part_format(p, "<button class=\"an-side an-show an-js\" type=\"button\" aria-pressed=\"false\">%s</button>", an_part_word("Show"));
+  an_part_put(p, "</span>");
+}
+
+// Under a field: how much is typed, a help text, and what is wrong.
+static void an_part_under(an_page *p, const an_str *name, const an_str *value) {
+  if (p->field.showCount || p->field.clear || p->field.show || p->field.message) an_web_now->has_form_part = true;
+  if (p->field.showCount) an_part_format(p, "<small class=\"an-count an-js\">%lld</small>", value ? (long long)an_text_length(value) : 0LL);
+  if (p->field.hint) an_part_put(p, "<small class=\"an-hint\">"), an_part_safe(p, p->field.hint), an_part_put(p, "</small>");
+  an_str *mistake = name ? an_form_mistake(name, p->field.message) : NULL;
+  if (mistake) an_part_put(p, "<span class=\"an-mistake\" role=\"alert\">"), an_part_safe(p, mistake), an_part_put(p, "</span>"), an_release(mistake);
+  p->field = (an_more){0};
 }
 
 static void an_part_field(an_page *p, const char *tag, const char *look, const an_str *label) {
@@ -573,45 +644,81 @@ static void an_part_field(an_page *p, const char *tag, const char *look, const a
 
 static void an_part_input(an_page *p, const char *look, const an_str *label, const an_str *name, const an_str *type, const an_str *value, const an_str *placeholder, bool required, bool disabled, bool has_key) {
   (void)has_key;
-  const char *t = an_part_kind(type, " text email password search tel url number date time ", "text");
-  bool secret = !strcmp(t, "password");
+  const char *t = an_part_kind(type, " text email password search tel url number date time color range month week datetime file hidden ", "text");
+  char kind[16];
+  snprintf(kind, sizeof kind, "%s", t); // the word can change below
+  bool secret = !strcmp(kind, "password") || !strcmp(kind, "file"), hidden = !strcmp(kind, "hidden"), step = p->field.rules_ && an_http_find(an_str_view(p->field.rules_), an_view_of(" step="));
+  const an_str *typed = an_form_typed(name);
+  if (typed && !hidden) value = typed;
+  if (hidden) {
+    an_ui_start(p, "input", "an-hidden-input", look);
+    an_part_put(p, " type=\"hidden\"");
+    an_part_flags(p, name, false, disabled);
+    if (value) an_ui_attribute(p, "value", value);
+    p->field = (an_more){0};
+    an_part_close(p, ">\n");
+    return;
+  }
   an_part_field(p, "label", look, label);
-  an_part_format(p, "<input class=\"an-input\" type=\"%s\"%s", t, !strcmp(t, "number") ? " step=\"any\"" : "");
+  an_part_sides(p);
+  an_part_format(p, "<input class=\"an-input\" type=\"%s\"%s", !strcmp(kind, "datetime") ? "datetime-local" : kind, !strcmp(kind, "number") && !step ? " step=\"any\"" : "");
   an_part_flags(p, name, required, disabled);
   if (placeholder) an_ui_attribute(p, "placeholder", placeholder);
   if (value && !secret) an_ui_attribute(p, "value", value);
-  an_part_close(p, "></label>\n");
+  an_part_put(p, ">");
+  an_part_sides_end(p);
+  an_part_under(p, name, secret ? NULL : value);
+  an_part_close(p, "</label>\n");
 }
 
 static void an_part_textarea(an_page *p, const char *look, const an_str *label, const an_str *name, const an_str *value, const an_str *placeholder, int64_t rows, bool required, bool disabled, bool has_key) {
   (void)has_key;
   an_part_field(p, "label", look, label);
-  an_part_format(p, "<textarea class=\"an-input\" rows=\"%d\"", (int)(rows < 1 ? 1 : rows > 50 ? 50 : rows));
+  const an_str *typed = an_form_typed(name);
+  if (typed) value = typed;
+  int most = p->field.maxRows < 1 ? 0 : p->field.maxRows > 200 ? 200 : (int)p->field.maxRows;
+  an_part_sides(p);
+  an_part_format(p, "<textarea class=\"an-input%s\" rows=\"%d\"", most ? " an-grows" : "", (int)(rows < 1 ? 1 : rows > 50 ? 50 : rows));
+  if (most) an_part_format(p, " data-an-rows=\"%d\"", most), an_web_now->has_form_part = true;
   an_part_flags(p, name, required, disabled);
   if (placeholder) an_ui_attribute(p, "placeholder", placeholder);
   an_part_put(p, ">\n"); // browsers skip this first new line, and not one of the value
   if (value) an_part_safe(p, value);
-  an_part_close(p, "</textarea></label>\n");
+  an_part_put(p, "</textarea>");
+  an_part_sides_end(p);
+  an_part_under(p, name, value);
+  an_part_close(p, "</label>\n");
 }
 
 static void an_part_select(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_str *value, bool required, bool disabled) {
+  const an_str *typed = an_form_typed(name);
+  if (typed) value = typed;
   an_part_field(p, "label", look, label);
   an_part_put(p, "<select class=\"an-input\"");
   an_part_flags(p, name, required, disabled);
-  an_part_put(p, required && !value ? "><option value=\"\"></option>" : ">"); // then the visitor must choose
+  an_part_put(p, ">");
+  if (p->field.placeholder || (required && !value)) { // then the visitor must choose
+    an_part_put(p, "<option value=\"\">");
+    if (p->field.placeholder) an_part_safe(p, p->field.placeholder);
+    an_part_put(p, "</option>");
+  }
   for (int64_t i = 0; i < options->len; i++) {
     const an_str *s = an_part_texts(options)[i];
     an_part_put(p, an_part_same(s, value) ? "<option selected>" : "<option>");
     an_part_safe(p, s);
     an_part_put(p, "</option>");
   }
-  an_part_close(p, "</select></label>\n");
+  an_part_put(p, "</select>");
+  an_part_under(p, name, value);
+  an_part_close(p, "</label>\n");
 }
 
 static void an_part_radio(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_str *value, bool required, bool disabled) {
   char own[24];
   snprintf(own, sizeof own, "an%d", name ? 0 : an_part_id()); // without a name, more than one could be picked
   an_str *group = name ? NULL : an_from_c(own);
+  const an_str *typed = an_form_typed(name);
+  if (typed) value = typed;
   an_part_field(p, "fieldset", look, label);
   an_part_put(p, "<div class=\"an-options\">");
   for (int64_t i = 0; i < options->len; i++) {
@@ -624,17 +731,21 @@ static void an_part_radio(an_page *p, const char *look, const an_str *label, con
     an_part_put(p, "</span></label>");
   }
   if (group) an_release(group);
-  an_part_close(p, "</div></fieldset>\n");
+  an_part_put(p, "</div>");
+  an_part_under(p, name, NULL);
+  an_part_close(p, "</fieldset>\n");
 }
 
 // Every box has the same name, so the program gets a list with the ones that are checked.
 static void an_part_checkboxes(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_list *values, bool disabled) {
+  bool back = name && an_form_back() && !an_form_worked(an_form_back());
   an_part_field(p, "fieldset", look, label);
   an_part_put(p, "<div class=\"an-options\">");
   for (int64_t i = 0; i < options->len; i++) {
     const an_str *s = an_part_texts(options)[i];
     bool checked = false;
-    for (int64_t k = 0; values && k < values->len && !checked; k++) checked = an_part_same(s, an_part_texts(values)[k]);
+    if (back) checked = an_form_had(name, s);
+    else for (int64_t k = 0; values && k < values->len && !checked; k++) checked = an_part_same(s, an_part_texts(values)[k]);
     an_part_put(p, "<label class=\"an-check\"><input class=\"an-checkbox\" type=\"checkbox\"");
     an_part_flags(p, name, false, disabled);
     an_ui_attribute(p, "value", s);
@@ -642,33 +753,48 @@ static void an_part_checkboxes(an_page *p, const char *look, const an_str *label
     an_part_safe(p, s);
     an_part_put(p, "</span></label>");
   }
-  an_part_close(p, "</div></fieldset>\n");
+  an_part_put(p, "</div>");
+  an_part_under(p, name, NULL);
+  an_part_close(p, "</fieldset>\n");
 }
 
 // Two dates. With the name `stay`, the program gets stayFrom and stayTo.
 static void an_part_dateRange(an_page *p, const char *look, const an_str *label, const an_str *name, const an_str *from, const an_str *to, const an_list *values, const an_str *min, const an_str *max, bool required, bool disabled) {
+  an_str *mistake = NULL;
   an_part_field(p, "fieldset", look, label);
   an_part_put(p, "<div class=\"an-range\">");
   for (int i = 0; i < 2; i++) {
     const an_str *value = values ? i < values->len ? an_part_texts(values)[i] : NULL : i ? to : from;
     an_part_format(p, "<label class=\"an-field\"><span class=\"an-label\">%s</span><input class=\"an-input\" type=\"date\"", an_part_word(i ? "To" : "From"));
     if (name) an_part_put(p, " name=\""), an_part_safe(p, name), an_part_put(p, i ? "To\"" : "From\"");
+    char full[120];
+    snprintf(full, sizeof full, "%.*s%s", name ? (int)(name->len > 100 ? 100 : name->len) : 0, name ? name->data : "", i ? "To" : "From");
+    an_str *side = name ? an_from_c(full) : NULL;
+    if (side && an_form_typed(side)) value = an_form_typed(side);
+    if (side && !mistake) mistake = an_form_mistake(side, p->field.message);
+    if (side) an_release(side);
     an_part_flags(p, NULL, required, disabled);
     if (min) an_ui_attribute(p, "min", min);
     if (max) an_ui_attribute(p, "max", max);
     if (value) an_ui_attribute(p, "value", value);
     an_part_put(p, "></label>");
   }
-  an_part_close(p, "</div></fieldset>\n");
+  an_part_put(p, "</div>");
+  if (mistake) an_part_put(p, "<span class=\"an-mistake\" role=\"alert\">"), an_part_safe(p, mistake), an_part_put(p, "</span>"), an_release(mistake);
+  an_part_under(p, NULL, NULL);
+  an_part_close(p, "</fieldset>\n");
 }
 
 static void an_part_check(an_page *p, const char *kind, const char *look, const char *input, const an_str *label, const an_str *name, bool checked, bool required, bool disabled) {
+  if (name && an_form_back() && !an_form_worked(an_form_back())) checked = an_form_typed(name) != NULL;
   an_part_group(p, "label", kind, look);
   an_part_put(p, input);
   an_part_flags(p, name, required, disabled);
   an_part_put(p, checked ? " checked=\"\"><span>" : "><span>");
   an_part_safe(p, label);
-  an_part_close(p, "</span></label>\n");
+  an_part_put(p, "</span>");
+  an_part_under(p, name, NULL);
+  an_part_close(p, "</label>\n");
 }
 static void an_part_checkbox(an_page *p, const char *look, const an_str *label, const an_str *name, bool checked, bool required, bool disabled) {
   an_part_check(p, "an-check", look, "<input class=\"an-checkbox\" type=\"checkbox\"", label, name, checked, required, disabled);

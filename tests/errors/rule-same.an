@@ -1,0 +1,2 @@
+// expect: There is no other input called `b`
+api POST "/" (a: string same as b) allow public { }

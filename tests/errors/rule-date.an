@@ -1,0 +1,2 @@
+// expect: This is not a date
+api POST "/" (a: string date from "2026-13-01") allow public { }

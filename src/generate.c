@@ -1134,7 +1134,7 @@ static Value data_table(Node *n); // see table_generate.h
 // row(gap: 2) { ... } and others: a function of parts.h for the start, and one for the end.
 static Value screen_part(Node *n) {
   const ScreenPart *part = &screen_parts[n->op];
-  const char *inputs[20] = {0}, *bound = NULL;
+  const char *inputs[32] = {0}, *bound = NULL;
   Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
   for (int i = 0; i < n->arg_count; i++) {
     const Arg *a = &n->args[i];
@@ -1153,9 +1153,12 @@ static Value screen_part(Node *n) {
   for (int i = 0; !strcmp(part->name, "image") && i < n->arg_count; i++)
     own_size |= n->args[i].input == LOOK_CLASS || (n->args[i].name && strstr(n->args[i].name, "eight"));
   if (own_size) EMIT("an_ui->own_size = true;\n");
+  for (int i = 0; part->inputs[i].name; i++)
+    if (part->inputs[i].more && part->inputs[i].kind != PART_EVENT && inputs[i]) EMIT("an_ui->field.%s = %s;\n", part->inputs[i].name, inputs[i]);
   EMIT("an_part_%s(an_ui, %s", part->name, look);
   for (int i = 0; part->inputs[i].name; i++) {
     const PartInput *in = &part->inputs[i];
+    if (in->more) continue;
     if (bound && (!strcmp(in->name, "value") || !strcmp(in->name, "values") || !strcmp(in->name, "checked"))) inputs[i] = bound;
     if (in->kind == PART_EVENT || in->kind >= PART_KEY) EMIT(", %s", inputs[i] ? "true" : "false"); // does it have one?
     else if (in->kind != PART_BIND) EMIT(", %s", inputs[i] ? inputs[i] : in->normal ? in->normal : "NULL");
@@ -1182,8 +1185,8 @@ static void short_js(Buf *b, const char *s) {
 }
 
 static void screen_files(void) {
-  Buf all[9] = {0};
-  const char *names[9] = {"style.css", "app.css"};
+  Buf all[10] = {0};
+  const char *names[10] = {"style.css", "app.css"};
   int count = 2;
   bool can_switch = screen_uses("darkMode");
   uint64_t hash = 14695981039346656037u;
@@ -1191,6 +1194,7 @@ static void screen_files(void) {
   if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_table) names[count] = "table.js", short_js(&all[count++], table_js_text);
+  if (uses_form) names[count] = "form.js", short_js(&all[count++], form_js_text);
   if (uses_chat) names[count] = "chat.js", short_js(&all[count++], chat_js_text);
   if (uses_browser) {
     names[count] = "browser.js", short_js(&all[count], browser_js_text);
@@ -1204,7 +1208,7 @@ static void screen_files(void) {
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false");
 }
 
 #include "generate_window.h"
@@ -2447,7 +2451,7 @@ static void route_list(void) {
     EMIT(", visit%d", i);
     EMIT(", %d, %s", r->special, r->no_index ? "true" : "false");
     if (r->is_socket) EMIT(", .socket = &visit%d_socket", i);
-    if (r->is_call) EMIT(", .is_call = true");
+    if (r->is_call) EMIT(", .is_call = true%s", r->is_form ? ", .is_form = true" : "");
     route_options(r);
     EMIT("},");
   }

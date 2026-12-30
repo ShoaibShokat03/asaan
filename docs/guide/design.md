@@ -229,7 +229,7 @@ POST /order email=ali@example.com&size=Big&pay=Cash&extras=Card&extras=Gift pape
 
 The inputs are `input`, `textarea`, `select`, `radio`, `checkbox`, `checkboxes` and `switch`. `checkboxes` is a group where the visitor can choose more
 than one, and it gives a list. `values: ["Card"]` checks some of them from the start. After a mistake, `values: sentAll("extras")` keeps the choice. The types of `input` are `text`, `email`, `password`, `search`,
-`tel`, `url`, `number`, `date` and `time`. See [Forms](forms.md) for the server side. A page can also react while the visitor types: see
+`tel`, `url`, `number`, `date` and `time`. The shortest way is [`form(order) { }` with a `server fn`](forms.md#a-form-for-a-server-fn): Asaan then knows types and rules by itself. A page can also react while the visitor types: see
 [Live screens](live-screens.md).
 
 ## Colours and spaces

@@ -69,9 +69,17 @@ static void an_web_wrong(an_web_call *c, const char *name, const char *what) {
 static void an_web_wrong_text(an_web_call *c, const char *name, an_str *message) {
   if (c->mistake_text.len) an_put_c(&c->mistake_text, ". ");
   an_put(&c->mistake_text, message->data, message->len);
+  int64_t n = (int64_t)strlen(name);
+  if (message->len > n + 3 && message->data[0] == '`' && !memcmp(message->data + 1, name, (size_t)n) && message->data[n + 1] == '`' && message->data[n + 2] == ' ') { // at the field: This must ...
+    char b[400];
+    snprintf(b, sizeof b, "This%s", message->data + n + 2);
+    an_release(message), message = an_from_c(b);
+  }
   an_http_pairs_add(&c->mistakes, an_from_c(name), message);
   if (!c->status) c->status = 400;
 }
+
+static an_str *an_form_words(const an_web_call *c, const an_str *text);
 
 // Adds the "fields" of a JSON problem: {"error": "...", "fields": {"title": "This is missing"}}
 static void an_web_put_mistakes(an_json_out *o, const an_web_call *c) {
@@ -84,16 +92,37 @@ static void an_web_put_mistakes(an_json_out *o, const an_web_call *c) {
     if (!any) an_json_put_name(o, "fields", 6), an_json_open(o, '{');
     any = true;
     an_json_put_name(o, name->data, name->len);
-    an_json_put_text(o, c->mistakes.items[i].value);
+    an_str *say = c->by_form ? an_form_words(c, c->mistakes.items[i].value) : NULL;
+    an_json_put_text(o, say ? say : c->mistakes.items[i].value);
+    if (say) an_release(say);
   }
   if (any) an_json_close(o, '}');
+  if (!c->by_form || !any) return;
+  an_json_put_name(o, "rules", 5), an_json_open(o, '['); // of these fields, so the page may say it in its own words
+  for (int i = 0; i < c->mistakes.count; i++) {
+    an_str *say = c->mistakes.items[i].name->len ? an_form_words(c, c->mistakes.items[i].value) : NULL;
+    if (say) an_json_put_text(o, c->mistakes.items[i].name), an_release(say);
+  }
+  an_json_close(o, ']');
 }
 
 // ---------- Rules ----------
 
+static const an_json *an_web_json_value(const an_web_call *c, const char *name);
+static const an_http_pairs *an_web_pairs(const an_web_call *c);
+static an_str *an_web_next_value(const an_http_pairs *p, const char *name, int *at);
+
 static bool an_web_rules_ok(an_web_call *c, const an_web_input *in, const void *place) {
   const an_type *t = in->type;
-  char b[160];
+  char b[400];
+  if (in->rules && in->rules->same && !an_is_null(t, place)) { // both passwords
+    int at = 0;
+    const an_str *mine = *(an_str *const *)an_inside(t, place), *other = NULL;
+    const an_json *v = an_web_json_value(c, in->rules->same);
+    if (!c->has_json) other = an_web_next_value(an_web_pairs(c), in->rules->same, &at);
+    else if (v && v->kind == AN_JSON_TEXT) other = v->text;
+    if (!other || !an_same(mine, other)) return snprintf(b, sizeof b, "must be the same as \"%.100s\"", in->rules->same_title), an_web_wrong(c, in->name, b), false;
+  }
   if (!an_rules_ok(in->rules, t, place, b, sizeof b) || !an_rules_ok(t->rules, t, place, b, sizeof b)) return an_web_wrong(c, in->name, b), false;
   const an_list *l = t->kind == AN_LIST && t->item->rules && !an_is_null(t, place) ? *(an_list *const *)place : NULL;
   for (int64_t i = 0; l && i < l->len; i++)
@@ -190,6 +219,7 @@ static bool an_web_read(an_web_call *c, int input, void *place) {
   if (in->rules && in->rules->only) return an_web_read_files(c, in, place);
   bool from_path = an_web_path_value(c, in->name, &part), is_list = !from_path && !c->has_json && t->kind == AN_LIST && (t->item->kind <= AN_TEXT || t->item->kind == AN_ENUM);
   if (!an_web_has(c, input) && !(is_list && !t->maybe && an_web_pairs(c))) {
+    if (c->by_form && t->kind == AN_BOOL) return true; // a box without its mark is not sent
     if (!t->maybe) an_web_wrong(c, in->name, "is missing");
     return t->maybe;
   }
@@ -497,7 +527,7 @@ static bool an_web_form_page(const an_web_call *c, an_view *path) {
     if (!strcmp(r->method, "GET") && an_web_matches(r, an_str_view(decoded)) && (!best || an_web_better(r, best))) best = r;
   }
   if (decoded) an_release(decoded);
-  return best && best->shows_mistakes;
+  return best && (c->by_form ? best->is_page && !best->fixed : best->shows_mistakes);
 }
 
 // With more copies of the website, the next visit can come to another one. So the note goes into the memory of all.
@@ -641,6 +671,7 @@ static bool an_web_send_back(an_web_call *c, an_http_response *out) {
   an_web_form_note *n = an_web_note_new(random);
   int64_t size = 0;
   an_owner *visit = an_owner_use(NULL); // this lives longer than the visit
+  if (c->by_form) an_http_pairs_add(&n->sent, an_from_c("-form"), an_from_c(c->route->path));
   for (int i = 0; i < c->mistakes.count; i++) an_http_pairs_add(&n->mistakes, an_copy_text(c->mistakes.items[i].name), an_copy_text(c->mistakes.items[i].value));
   for (int i = 0; i < c->form.count; i++) {
     const an_http_pair *p = &c->form.items[i];
@@ -652,6 +683,8 @@ static bool an_web_send_back(an_web_call *c, an_http_response *out) {
   an_web_note_done(c, n, "asaan_form");
   return true;
 }
+
+#include "form.h"
 
 static const an_web_form_note *an_web_note_now(void) {
   static const an_web_form_note none;

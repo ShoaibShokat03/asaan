@@ -208,7 +208,7 @@ static int64_t an_samples_time(const char *name) {
 static bool an_samples_ruled(const an_type *type, const an_db_field *f, int tries, an_db_value *out, an_db_error *e) {
   const an_rules *r = type->rules;
   an_dec low = r->has_min ? r->min : r->has_max && r->max < 0 ? r->max - 100 * AN_ONE : 0, high = r->has_max ? r->max : low + 100 * AN_ONE;
-  char b[160];
+  char b[400];
   if (type->kind == AN_TEXT) {
     an_str *s = an_samples_words(an_samples.table, f, tries);
     if (r->email && !an_rules_email(s->data, s->len)) {
@@ -216,7 +216,12 @@ static bool an_samples_ruled(const an_type *type, const an_db_field *f, int trie
       snprintf(mail, sizeof mail, "person%lld@example.com", (long long)an_samples_int(1, 1000000));
       an_release(s), s = an_from_c(mail);
     }
-    while (!r->email && !an_rules_ok(r, type, &s, b, sizeof b)) { // longer or shorter, letter by letter
+    if (r->text && !an_rules_ok(r, type, &s, b, sizeof b)) {
+      char one[600];
+      an_rule_make(r->text, r->words, r->from, r->until, (int64_t)(low / AN_ONE), r->has_max ? (int64_t)(high / AN_ONE) : 0, (uint64_t)an_samples_int(1, 1000000), one, sizeof one);
+      an_release(s), s = an_from_c(one);
+    }
+    while (!r->email && !r->text && !an_rules_ok(r, type, &s, b, sizeof b)) { // longer or shorter, letter by letter
       int64_t want = (int64_t)((an_text_length(s) * AN_ONE < low ? low : high) / AN_ONE), have = 0;
       if (want > 10000) want = 10000;
       an_str *made = an_new_text(want);
@@ -228,7 +233,9 @@ static bool an_samples_ruled(const an_type *type, const an_db_field *f, int trie
   }
   if (high - low > 1000000 * AN_ONE) high = low + 1000000 * AN_ONE;
   if (type->kind == AN_INT) {
-    *out = an_db_int(an_samples_int((int64_t)(low / AN_ONE), (int64_t)(high / AN_ONE)));
+    int64_t n = an_samples_int((int64_t)(low / AN_ONE), (int64_t)(high / AN_ONE)), from = r->has_min ? (int64_t)(low / AN_ONE) : 0;
+    if (r->has_step) n = from + (n - from) / (int64_t)(r->step / AN_ONE) * (int64_t)(r->step / AN_ONE);
+    *out = an_db_int(n);
     return true;
   }
   an_dec part = (high - low) / 1000, value = low + part * an_samples_int(0, 1000);

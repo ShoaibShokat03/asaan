@@ -1,0 +1,3 @@
+// expect: The type "date" does not fit `age`, which is `int`
+server fn save(age: int) fails allow public { }
+page "/" () allow public { form(save) { input(label: "Age", name: "age", type: "date") } }

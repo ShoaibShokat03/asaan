@@ -6,25 +6,28 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *chat_js_text = "", *docs_js_text = "", *docs_css_text = "";
+const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *chat_js_text = "", *docs_js_text = "", *docs_css_text = "";
 
 // ---------- The parts ----------
 // parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.
 
-#define TEXT(name) {name, PART_TEXT, false, NULL, NULL}
-#define NEEDED(name, kind) {name, kind, true, NULL, NULL}
-#define NORMAL(name, kind, normal) {name, kind, false, normal, NULL}
-#define CHOICE(name, list) {name, PART_CHOICE, false, NULL, list}
+#define TEXT(name) {name, PART_TEXT, false, NULL, NULL, false}
+#define NEEDED(name, kind) {name, kind, true, NULL, NULL, false}
+#define NORMAL(name, kind, normal) {name, kind, false, normal, NULL, false}
+#define CHOICE(name, list) {name, PART_CHOICE, false, NULL, list, false}
 #define FLAG(name) NORMAL(name, PART_BOOL, "false")
-#define BIND {"bind", PART_BIND, false, NULL, NULL}
-#define KEY {"onKey", PART_KEY, false, NULL, NULL}
+#define MORE(name, kind) {name, kind, false, NULL, NULL, true} // see src/form_check.h and an_more in screen.h
+#define FIELD MORE("message", PART_TEXT), MORE("hint", PART_TEXT), MORE("rules_", PART_TEXT)
+#define WRITTEN MORE("before", PART_TEXT), MORE("after", PART_TEXT), MORE("readOnly", PART_BOOL), MORE("showCount", PART_BOOL), MORE("clear", PART_BOOL), {"fill", PART_TEXT, false, NULL, NULL, true}, {"keyboard", PART_TEXT, false, NULL, NULL, true}, {"focus", PART_BOOL, false, NULL, NULL, true}
+#define BIND {"bind", PART_BIND, false, NULL, NULL, false}
+#define KEY {"onKey", PART_KEY, false, NULL, NULL, false}
 #define MOODS "info;good;warning;bad;"
 
 const ScreenPart screen_parts[] = {
   // Places
   {"column", "column(gap: 2) { }", 2, 0, NULL, {{0}}},
   {"row", "row(gap: 2) { }", 2, 0, NULL, {{0}}},
-  {"box", "box(padding: 4) { }", 2, 0, NULL, {{"draggable", PART_DRAG, false, NULL, NULL}, {"onDrop", PART_DROP, false, NULL, NULL}, KEY}},
+  {"box", "box(padding: 4) { }", 2, 0, NULL, {{"draggable", PART_DRAG, false, NULL, NULL, false}, {"onDrop", PART_DROP, false, NULL, NULL, false}, KEY}},
   {"grid", "grid(columns: 3) { }", 2, 0, NULL, {NORMAL("columns", PART_INT, "3")}},
   {"section", "section(\"Our menu\") { }", 2, 1, NULL, {TEXT("title"), TEXT("text"), TEXT("id")}},
   {"card", "card(\"Tea\") { text(\"Hot and fresh\") }", 2, 1, NULL, {TEXT("title"), TEXT("image"), TEXT("label")}},
@@ -38,13 +41,13 @@ const ScreenPart screen_parts[] = {
   {"dialog", "dialog(\"Read more\") { text(\"More\") }", 2, 1, NULL, {NEEDED("button", PART_TEXT), TEXT("title")}},
   {"dropdown", "dropdown(\"Options\") { link(\"Settings\", to: \"/settings\") }", 2, 1, NULL, {NEEDED("title", PART_TEXT)}},
   {"tooltip", "tooltip(\"Remove it\") { icon(\"trash\") }", 2, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("focus")}}, // focus: made by the checker
-  {"empty", "empty(\"No orders yet\", icon: \"cart\") { link(\"Show the menu\", to: \"/menu\") }", 1, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL}}},
-  {"form", "form(to: \"/add\") { }", 2, 0, NULL, {TEXT("to"), CHOICE("method", "post;get;"), TEXT("tool"), {"onSubmit", PART_EVENT, false, NULL, NULL}}},
+  {"empty", "empty(\"No orders yet\", icon: \"cart\") { link(\"Show the menu\", to: \"/menu\") }", 1, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL, false}}},
+  {"form", "form(save) { }, with your `server fn`, or: form(to: \"/add\") { }", 2, 0, NULL, {TEXT("to"), CHOICE("method", "post;get;"), TEXT("tool"), {"onSubmit", PART_EVENT, false, NULL, NULL, false}, MORE("done", PART_TEXT), MORE("onDone", PART_EVENT), MORE("rules_", PART_TEXT)}},
   // Content
   {"heading", "heading(\"Notes\", level: 2)", 0, 1, NULL, {NEEDED("text", PART_TEXT), NORMAL("level", PART_INT, "1")}},
   {"text", "text(\"Hello\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
   {"link", "link(\"Home\", to: \"/\")", 0, 2, NULL, {NEEDED("text", PART_TEXT), NEEDED("to", PART_TEXT), CHOICE("kind", "main;button;")}},
-  {"button", "button(\"Save\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", "main;plain;danger;"), FLAG("disabled"), {"onClick", PART_EVENT, false, NULL, NULL}}},
+  {"button", "button(\"Save\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", "main;plain;danger;"), FLAG("disabled"), {"onClick", PART_EVENT, false, NULL, NULL, false}}},
   {"image", "image(\"/tea.jpg\", label: \"A cup of tea\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT), FLAG("first")}},
   {"video", "video(\"/film.mp4\", label: \"How we bake\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT)}},
   {"icon", "icon(\"cart\")", 0, 1, NULL, {NEEDED("name", PART_ICON), TEXT("label")}},
@@ -57,33 +60,33 @@ const ScreenPart screen_parts[] = {
   {"chart", "chart([\"May\", \"June\"], [120, 150], label: \"Sales\")", 0, 2, NULL,
    {NEEDED("names", PART_TEXTS), NEEDED("values", PART_NUMBERS), NEEDED("label", PART_TEXT), CHOICE("kind", "bar;line;")}},
   {"dataTable", "dataTable<Product>(columns: [\"name\", \"price\"], search: [\"name\"], size: 20)", 0, 0, NULL, // see table_check.h
-   {{"columns", PART_TEXTS, false, NULL, NULL}, TEXT("titles"), TEXT("cells"), TEXT("search"), TEXT("filter"), TEXT("sortable"), TEXT("hideable"), TEXT("sort"), TEXT("size"), TEXT("choose"), FLAG("csv"), TEXT("label"), TEXT("empty"), TEXT("name"), FLAG("anyUser"), FLAG("anyCompany")}},
+   {{"columns", PART_TEXTS, false, NULL, NULL, false}, TEXT("titles"), TEXT("cells"), TEXT("search"), TEXT("filter"), TEXT("sortable"), TEXT("hideable"), TEXT("sort"), TEXT("size"), TEXT("choose"), FLAG("csv"), TEXT("label"), TEXT("empty"), TEXT("name"), FLAG("anyUser"), FLAG("anyCompany")}},
   {"pager", "pager(page: page, size: 20, count: count)", 0, 0, NULL, {NEEDED("page", PART_INT), NEEDED("size", PART_INT), NEEDED("count", PART_INT), TEXT("name")}},
   // Inputs
   {"input", "input(label: \"Email\", name: \"email\", type: \"email\")", 0, 1, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), CHOICE("type", "text;email;password;search;tel;url;number;date;time;"), TEXT("value"), TEXT("placeholder"), FLAG("required"), FLAG("disabled"), BIND, KEY}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), CHOICE("type", "text;email;password;search;tel;url;number;date;time;color;range;month;week;datetime;file;hidden;"), TEXT("value"), TEXT("placeholder"), FLAG("required"), FLAG("disabled"), BIND, KEY, FIELD, WRITTEN, MORE("show", PART_BOOL)}},
   {"textarea", "textarea(label: \"Message\", name: \"message\")", 0, 1, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("value"), TEXT("placeholder"), NORMAL("rows", PART_INT, "4"), FLAG("required"), FLAG("disabled"), BIND, KEY}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("value"), TEXT("placeholder"), NORMAL("rows", PART_INT, "4"), FLAG("required"), FLAG("disabled"), BIND, KEY, FIELD, WRITTEN, MORE("maxRows", PART_INT)}},
   {"select", "select(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND, FIELD, MORE("placeholder", PART_TEXT)}},
   {"radio", "radio(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND, FIELD}},
   {"checkboxes", "checkboxes(label: \"With\", name: \"extras\", options: [\"Milk\", \"Sugar\"])", 0, 0, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), {"values", PART_TEXTS, false, NULL, NULL}, FLAG("disabled"), BIND}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), {"values", PART_TEXTS, false, NULL, NULL, false}, FLAG("disabled"), BIND, FIELD}},
   {"dateRange", "dateRange(label: \"Your stay\", name: \"stay\")", 0, 0, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("from"), TEXT("to"), {"values", PART_TEXTS, false, NULL, NULL}, TEXT("min"), TEXT("max"), FLAG("required"), FLAG("disabled"), BIND}},
-  {"checkbox", "checkbox(label: \"I agree\", name: \"agree\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("required"), FLAG("disabled"), BIND}},
-  {"switch", "switch(label: \"Send me news\", name: \"news\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("disabled"), BIND}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("from"), TEXT("to"), {"values", PART_TEXTS, false, NULL, NULL, false}, TEXT("min"), TEXT("max"), FLAG("required"), FLAG("disabled"), BIND, FIELD}},
+  {"checkbox", "checkbox(label: \"I agree\", name: \"agree\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("required"), FLAG("disabled"), BIND, FIELD}},
+  {"switch", "switch(label: \"Send me news\", name: \"news\")", 0, 0, NULL, {NEEDED("label", PART_TEXT), TEXT("name"), FLAG("checked"), FLAG("disabled"), BIND, FIELD}},
   // The page
   {"darkMode", "darkMode()", 0, 0, NULL, {TEXT("label")}},
   {"language", "language(\"ur\")", 0, 1, NULL, {NEEDED("code", PART_TEXT)}},
   // Only in Windows apps, see window_parts.h
   {"list", "list(names), or: list(notes, row: (note) => note.title)", 0, 1, NULL, {{0}}},
   {"item", "item(\"Ali\", text: \"Lahore\", icon: \"user\", onClick: open)", 0, 1, NULL, // only on phones
-   {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL}, TEXT("image"), {"onClick", PART_EVENT, false, NULL, NULL}}},
+   {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL, false}, TEXT("image"), {"onClick", PART_EVENT, false, NULL, NULL, false}}},
   {"divider", "menu(\"File\") { divider() }", 0, 0, "menu", {{0}}},
   // Only on phones too
-  {"stat", "stat(\"Sales\", \"1,250\", change: 12)", 0, 2, NULL, {NEEDED("label", PART_TEXT), NEEDED("value", PART_TEXT), {"change", PART_FLOAT, false, NULL, NULL}}},
+  {"stat", "stat(\"Sales\", \"1,250\", change: 12)", 0, 2, NULL, {NEEDED("label", PART_TEXT), NEEDED("value", PART_TEXT), {"change", PART_FLOAT, false, NULL, NULL, false}}},
   {"shimmer", "shimmer { item(\"Name\", text: \"City\") }", 2, 0, NULL, {{0}}},
   {"tour", "tour([[\"New\", \"Press it to write a note\"]])", 0, 1, NULL, {NEEDED("steps", PART_ROWS)}},
   {"slider", "slider(label: \"Volume\", max: 100, bind: volume)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("min", PART_INT, "0"), NORMAL("max", PART_INT, "100"), NORMAL("step", PART_INT, "1"), FLAG("disabled"), BIND}},
@@ -93,7 +96,7 @@ const ScreenPart screen_parts[] = {
   {"chips", "chips(label: \"With\", options: [\"Milk\", \"Sugar\"], bind: extras)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NEEDED("options", PART_TEXTS), FLAG("disabled"), BIND}},
   {"tags", "tags(label: \"Words\", bind: words)", 0, 0, NULL, {NEEDED("label", PART_TEXT), FLAG("disabled"), BIND}},
   {"like", "like(label: \"I like it\", bind: liked)", 0, 0, NULL, {NEEDED("label", PART_TEXT), FLAG("disabled"), BIND}},
-  {"slideTo", "slideTo(\"Slide to pay\", onClick: pay)", 0, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("disabled"), {"onClick", PART_EVENT, true, NULL, NULL}}},
+  {"slideTo", "slideTo(\"Slide to pay\", onClick: pay)", 0, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("disabled"), {"onClick", PART_EVENT, true, NULL, NULL, false}}},
   {"ring", "ring(70, label: \"Steps\")", 0, 1, NULL, {NEEDED("value", PART_FLOAT), NEEDED("label", PART_TEXT), NORMAL("max", PART_FLOAT, "100")}},
   {"counter", "counter(1250, label: \"Visitors\")", 0, 1, NULL, {NEEDED("value", PART_INT), TEXT("label")}},
   {"done", "done(\"Order sent\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
@@ -104,8 +107,8 @@ const ScreenPart screen_parts[] = {
   {"avatars", "avatars([\"Sara Khan\", \"Ali\"])", 0, 1, NULL, {NEEDED("names", PART_TEXTS)}},
   {"bubble", "bubble(\"Hello\", mine: true)", 0, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("mine")}},
   {"steps", "steps([\"Cart\", \"Address\", \"Pay\"], at: 1)", 0, 1, NULL, {NEEDED("names", PART_TEXTS), NEEDED("at", PART_INT)}},
-  {"refresh", "refresh(reload)", 0, 1, NULL, {{"onClick", PART_EVENT, true, NULL, NULL}}},
-  {"sensor", "sensor(\"steps\", bind: steps)", 0, 1, NULL, {{"kind", PART_CHOICE, true, NULL, "steps;shake;light;near;tilt;turn;compass;"}, BIND}},
+  {"refresh", "refresh(reload)", 0, 1, NULL, {{"onClick", PART_EVENT, true, NULL, NULL, false}}},
+  {"sensor", "sensor(\"steps\", bind: steps)", 0, 1, NULL, {{"kind", PART_CHOICE, true, NULL, "steps;shake;light;near;tilt;turn;compass;", false}, BIND}},
   {"shelf", "shelf { card(\"Tea\") { } }", 2, 0, NULL, {{0}}},
   {"drawer", "drawer(\"My shop\") { tab(\"Home\") { } }", 2, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text")}},
   {"sheet", "sheet(\"Filter\", bind: open) { }", 2, 1, NULL, {TEXT("title"), BIND}},
@@ -578,7 +581,7 @@ void check_screen_part(Node *n) {
   }
   const ScreenPart *part = &screen_parts[n->op];
   const char *usage = text_format("Use it like: %s", part->usage);
-  bool given[20] = {0};
+  bool given[32] = {0};
   Buf classes = {0}, css = {0};
   if (!strcmp(part->name, "tooltip") && !has_focus(n->b)) {
     Node *yes = mem(sizeof *yes);

@@ -191,6 +191,8 @@ page "/" () allow public {
 }
 ```
 
+- The best form (after 0.9.3): `form(order) { input(label: "Email", name: "email") button("Order") }` with `server fn order(email: string email, count: int min 1) fails allow public { ... goTo("/thanks") }`. Do not write `type`, `required`, `min` or enum `options`: they come from the function. Every input of the function needs a field with the same `name`. A mistake at a field: `fail PublicError("Taken", field: "email")`. Own words: `message:` at the field, `done: "Saved"` at the form. Works without JavaScript.
+- Rules after a type (after 0.9.3): `min 2 max 50`, `length 6`, `step 5`, `email`, `url`, `phone`, `letters`, `digits`, `like "AAA-0000"`, `date from "today"`, `time until "17:30"`, `one of ["a", "b"]`, `again: string same as password`.
 - `state`, `computed`, `load`, `watch`, `timer` and `fn` come first in a `page` or `view`. Call a `server fn` with `await` and `catch`.
 - Shared state, outside pages: `state cart: [Item] = []` (all pages and views use it by name), `saved state` (the browser keeps it), `page state` (only the parts of one page). Fixed first value. Not in `layout`, `api` or `server fn`.
 - `app.start(spa: true)` outside pages: links change pages without loading everything again, also without `state`.

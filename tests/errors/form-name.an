@@ -1,0 +1,3 @@
+// expect: `save` has no input called `titel`
+server fn save(title: string) fails allow public { }
+page "/" () allow public { form(save) { input(label: "Title", name: "titel") } }

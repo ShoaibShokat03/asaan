@@ -1,0 +1,2 @@
+// expect: `url` is only for `string`
+api POST "/" (a: int url) allow public { }

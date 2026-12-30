@@ -2172,11 +2172,17 @@ static int an_finish_tests(void) {
 
 // ---------- Rules: string min 3 max 100, and type Percent = int min 0 max 100 ----------
 
+#include "rules.h"
+
 typedef struct an_rules {
   bool email, has_min, has_max;
   an_dec min, max;    // for text and lists: their length
   const char *only;   // for a file: ".jpg .png", or "*"
   int64_t max_bytes;
+  int text;          // an_rule_kind
+  const char *words, *from, *until, *same, *same_title;
+  bool has_step;
+  an_dec step;
 } an_rules;
 
 static __attribute__((unused)) bool an_rules_email(const char *text, int64_t len) {
@@ -2212,12 +2218,22 @@ static __attribute__((unused)) bool an_rules_ok(const an_rules *r, const an_type
     int64_t i = 0;
     while (i < s->len && (s->data[i] == ' ' || (s->data[i] >= 9 && s->data[i] <= 13))) i++;
     if (i == s->len && ((r->has_min && r->min > 0) || r->email)) return snprintf(b, room, "is missing"), false;
+    const char *wrong = an_rule_text(r->text, r->words, r->from, r->until, s->data, s->len, b, room);
+    if (wrong && wrong != b) snprintf(b, room, "%s", wrong);
+    if (wrong) return false;
     if (r->email && !an_rules_email(s->data, s->len)) return snprintf(b, room, "must be an email address, such as name@example.com"), false;
     n = (an_dec)an_text_length(s) * AN_ONE;
     unit = "letter";
   } else if (t->kind == AN_LIST) {
     n = (an_dec)(*(an_list *const *)place)->len * AN_ONE;
     unit = "item";
+    const an_list *l = *(an_list *const *)place;
+    for (int64_t i = 0; r->text && i < l->len; i++) {
+      const an_str *one = ((an_str *const *)l->data)[i];
+      const char *wrong = an_rule_text(r->text, r->words, r->from, r->until, one->data, one->len, b, room);
+      if (wrong && wrong != b) snprintf(b, room, "%s", wrong);
+      if (wrong) return false;
+    }
   } else if (t->kind == AN_INT) n = (an_dec)*(const int64_t *)place * AN_ONE;
   else if (t->kind == AN_DECIMAL) n = *(const an_dec *)place;
   if (t->kind == AN_FLOAT) {
@@ -2225,10 +2241,17 @@ static __attribute__((unused)) bool an_rules_ok(const an_rules *r, const an_type
     low = r->has_min && !(x >= (double)r->min / 1e12); // also for a number that is no number
     high = r->has_max && !(x <= (double)r->max / 1e12);
   } else low = r->has_min && n < r->min, high = r->has_max && n > r->max;
-  if (!low && !high) return true;
+  if (!low && !high) {
+    if (!r->has_step || unit || (n - (r->has_min ? r->min : 0)) % r->step == 0) return true;
+    an_str *by = an_text_dec(r->step);
+    snprintf(b, room, "must go in steps of %.*s", (int)by->len, by->data);
+    an_release(by);
+    return false;
+  }
   an_str *wanted = an_text_dec(low ? r->min : r->max);
   bool one = wanted->len == 1 && *wanted->data == '1';
-  if (unit) snprintf(b, room, "must have at %s %.*s %s%s", low ? "least" : "most", (int)wanted->len, wanted->data, unit, one ? "" : "s");
+  if (unit && r->has_min && r->has_max && r->min == r->max) snprintf(b, room, "must have exactly %.*s %s%s", (int)wanted->len, wanted->data, unit, one ? "" : "s");
+  else if (unit) snprintf(b, room, "must have at %s %.*s %s%s", low ? "least" : "most", (int)wanted->len, wanted->data, unit, one ? "" : "s");
   else snprintf(b, room, "must be at %s %.*s", low ? "least" : "most", (int)wanted->len, wanted->data);
   an_release(wanted);
   return false;

@@ -1,0 +1,3 @@
+// expect: There is no `server fn` called `sve`
+server fn save(title: string) fails allow public { }
+page "/" () allow public { form(sve) { input(label: "Title", name: "title") } }

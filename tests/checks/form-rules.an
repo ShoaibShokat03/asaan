@@ -1,0 +1,50 @@
+// form(book) goes to a server fn, and the rules of its inputs, sent past the page
+type Plate = string like "AAA-0000"
+
+server fn book(site: string? url, phone: string phone, name: string letters min 2, pin: string digits length 6, plate: Plate, day: string date from "today", hour: string time from "09:00" until "17:30", size: string one of ["Small", "Big \"one\""], extras: [string] one of ["Tea", "Milk"], price: decimal min 0 step 0.5, count: int min 1 step 5, password: string min 8, again: string same as password) fails allow public {
+  goTo("/done?all={day}-{hour}-{size}-{price}-{count}-{plate}")
+}
+
+page "/" () allow public {
+  form(book) {
+    input(label: "Site", name: "site")
+    input(label: "Phone", name: "phone")
+    input(label: "Name", name: "name")
+    input(label: "Pin", name: "pin")
+    input(label: "Plate", name: "plate")
+    input(label: "Day", name: "day")
+    input(label: "Hour", name: "hour")
+    select(label: "Size", name: "size", placeholder: "Choose")
+    checkboxes(label: "Extras", name: "extras")
+    input(label: "Price", name: "price")
+    input(label: "Count", name: "count")
+    input(label: "Password", name: "password", type: "password")
+    input(label: "Again", name: "again")
+    button("Book")
+  }
+}
+
+api POST "/book" (day: string date from "2026-01-01", plate: Plate, password: string, again: string same as password): string allow public {
+  return "{day} {plate}"
+}
+
+page "/done" (all: string) allow public { text(all) }
+
+test "rules" {
+  let good: Plate = "ABC-1234"
+  expect(good == "ABC-1234")
+  let bad = try await visit("/book", json: { "day": "2025-12-31", "plate": "AB-1", "password": "a", "again": "b" })
+  expect(bad.text.contains("must be the same as"))
+  expect(bad.status == 400)
+  let fine = try await visit("/book", json: { "day": "2026-12-31", "plate": "abc-1234", "password": "a", "again": "a" })
+  expect(fine.status == 200)
+  let form = try await visit("/_an/call/book", send: { "site": "ftp://x", "phone": "12", "name": "Ali 1", "pin": "12345", "plate": "x", "day": "2020-01-01", "hour": "18:00", "size": "Huge", "extras": "Coffee", "price": "0.7", "count": "3", "password": "longenough", "again": "other" })
+  for part in ["site", "phone", "name", "pin", "plate", "day", "hour", "size", "extras", "price", "count", "again"] { expect(form.text.contains("`{part}` ")) }
+  let ok = try await visit("/_an/call/book", send: { "site": "https://asaan.dev/a?b=1", "phone": "+92 300 1234567", "name": "علی", "pin": "123456", "plate": "ABC-1234", "day": "2090-01-01", "hour": "17:30", "size": "Big \"one\"", "extras": "Tea", "price": "1.5", "count": "6", "password": "longenough", "again": "longenough" })
+  expect(ok.text.contains("2090-01-01-17:30-Big \"one\"-1.5-6-ABC-1234"))
+  expect((try await visit("/")).text.contains("Password"))
+}
+
+test "random plates" (p: random Plate) { expect(p.length == 8) }
+
+app.start()

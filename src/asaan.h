@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "../runtime/rules.h"
 
 // The name of the command and of the files.
 #define LANG "asaan"
@@ -499,6 +500,10 @@ typedef struct Rules {
   bool min_minus, max_minus, email;
   const char *only;      // for an Upload: ".jpg .png", or "*"
   long long max_bytes;   // for an Upload
+  int text;              // AN_RULE_URL and others, see runtime/rules.h
+  const char *words, *from, *until; // of `like` and `one of`; of `date` and `time`
+  const char *step;      // digits
+  const char *same;      // the other input: string same as password
   Loc loc, min_loc, max_loc;
 } Rules;
 
@@ -750,6 +755,7 @@ typedef struct {
   bool needed;
   const char *normal;  // when it is not given, as C code. NULL: no value
   const char *choices; // PART_CHOICE: such as "post;get;"
+  bool more;           // goes into `field` of the page, see an_more in screen.h
 } PartInput;
 
 typedef struct {
@@ -757,7 +763,7 @@ typedef struct {
   char block;         // what comes in { }: 0 nothing, 1 it can be left out, 2 needed
   int in_order;       // how many inputs can be given without their name
   const char *inside; // the part that it belongs in, or NULL
-  PartInput inputs[20];
+  PartInput inputs[32];
 } ScreenPart;
 
 extern const ScreenPart screen_parts[];
@@ -824,7 +830,7 @@ typedef struct Event { Fn *fn, **on; int count, cap, on_cap; } Event;
 
 // An `api`, a `page`, or a `server fn` that the browser can call.
 typedef struct {
-  bool is_call;
+  bool is_call, is_form; // is_form: a `server fn` that a form goes to
   const char *method, *path;
   int special; // RouteKind
   bool only_talk;       // an `ai.start` without a page
@@ -1046,7 +1052,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *table_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern int parts_from; // `asaan parts`, see parts_page.c
@@ -1106,7 +1112,8 @@ extern bool uses_parallel; // parallel(...)
 extern bool uses_fakes; // a test with `use fake clock`
 extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
-extern bool uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
+extern const char *const text_rules[]; // the names of an_rule_kind
+extern bool uses_form, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile

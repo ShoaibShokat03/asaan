@@ -25,6 +25,10 @@ static const char *rules_text(const Rules *r) {
   Buf b = {0};
   buf_text(&b, "&(const an_rules){");
   if (r->email) buf_text(&b, ".email = true, ");
+  if (r->text) buf_format(&b, ".text = %d, ", r->text);
+  const char *const texts[][2] = {{"words", r->words}, {"from", r->from}, {"until", r->until}, {"same", r->same}, {"same_title", r->same ? title_of_field(r->same) : NULL}};
+  for (int i = 0; i < 5; i++) if (texts[i][1]) buf_format(&b, ".%s = ", texts[i][0]), c_string(&b, texts[i][1]), buf_text(&b, ", ");
+  if (r->step) buf_format(&b, ".has_step = true, .step = %s, ", rule_value(r->step, false));
   if (r->only) {
     buf_text(&b, ".only = ");
     c_string(&b, r->only);

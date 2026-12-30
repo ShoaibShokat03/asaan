@@ -1,0 +1,3 @@
+// expect: `input` does not fit `news`, which is `bool`
+server fn save(news: bool) fails allow public { }
+page "/" () allow public { form(save) { input(label: "News", name: "news") } }

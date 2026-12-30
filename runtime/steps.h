@@ -49,7 +49,7 @@ static bool an_web_before(an_web_call *c, an_http_response *out, bool loose) {
     go_on = false;
     if (an_failure) an_web_answer_failure(c, out);
     else if (!c->go_to && !c->sent && !c->file && c->answer_status < 400) go_on = true;
-    else if (c->route->is_call) an_web_send_problem(c, out, 403, "This is not allowed", 19); // its JavaScript waits for a result
+    else if (c->route->is_call && !c->by_form) an_web_send_problem(c, out, 403, "This is not allowed", 19); // its JavaScript waits for a result
     else if (c->go_to) an_web_send_go_to(c, out);
     else if (!an_web_answer_own(c, out, c->answer_status ? c->answer_status : 200)) {
       const char *name = an_http_status_name(c->answer_status);

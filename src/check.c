@@ -631,10 +631,17 @@ static const char *broken_rule(const Node *v, bool minus, const Rules *r, bool i
     n = 0;
     for (const char *p = text; *p; p++) n += ((unsigned char)*p & 0xC0) != 0x80;
     n *= 1000000000000;
+    static char room[400];
+    const char *wrong = an_rule_text(r->text, r->words, r->from, r->until, text, (int64_t)strlen(text), room, sizeof room);
+    if (wrong) return text_format("%s", wrong);
     if (r->min && !text[strspn(text, " \t\r\n\v\f")] && strspn(r->min, "0") != strlen(r->min)) return "cannot be empty";
   } else {
     if (!parse_decimal(v->name, &digits)) return NULL; // there is a message already
     n = minus ? -(__int128)digits : (__int128)digits;
+  }
+  if (r->step && !is_text) {
+    unsigned __int128 step, low = 0;
+    if (parse_decimal(r->step, &step) && (!r->min || parse_decimal(r->min, &low)) && (n - (r->min_minus ? -(__int128)low : (__int128)low)) % (__int128)step) return text_format("must go in steps of %s", r->step);
   }
   for (int i = 0; i < 2; i++) {
     const char *limit = i ? r->max : r->min;
@@ -1795,6 +1802,13 @@ static bool is_in(bool page_only) {
   return fn && (fn->is_page || fn->is_api || fn->is_view);
 }
 
+// goTo("/thanks") in a `server fn`.
+static bool in_call_fn(void) {
+  const Fn *fn = current;
+  while (fn && fn->outer) fn = fn->outer;
+  return fn && fn->is_server;
+}
+
 static const Type *not_for_json(Type *t);
 
 // What goes in stylesheet(...) or script(...): code, or the plain address of a file in `public`.
@@ -1866,9 +1880,12 @@ static Type *check_page_part(Node *n) {
   return &type_nothing;
 }
 
+static void form_part(Node *n), form_part_over(const Node *n); // see form_check.h
+
 // row(gap: 2) { ... } and others. style.c knows what they can have.
 static Type *check_part(Node *n) {
   static Node part_block = {.kind = N_BLOCK}; // stands for the loop that is around it
+  form_part(n);
   check_screen_part(n);
   if (n->b) {
     Node *outer = current_loop;
@@ -1882,6 +1899,7 @@ static Type *check_part(Node *n) {
     }
     current_loop = outer;
   }
+  form_part_over(n);
   return &type_nothing;
 }
 
@@ -2133,6 +2151,7 @@ static Type *check_answer_word(Node *n, Builtin word) {
 
 static Type *check_html(Node *n);
 #include "check_view.h"
+#include "form_check.h"
 
 // div({class: "card"}, p("Hello")): is this call a tag, and not something of the program?
 static const char *only_text(const Node *n);
@@ -2325,6 +2344,7 @@ static Type *check_call(Node *n) {
     return &type_nothing;
   }
   if (fn && fn->is_view) {
+    if (form_now) form_now->not_known = true; // it can have fields
     not_in_try(n);
     if (!is_in(true)) error_at(n->loc, NULL, "The view `%s` can only be used inside a `page` or another `view`", fn->name);
     check_inputs(n, fn);
@@ -2374,7 +2394,7 @@ static Type *check_call(Node *n) {
   bool is_go_to = part >= 0 && page_parts[part].builtin == B_GO_TO;
   if (is_go_to && has_no_answer(n, "goTo", "go_to")) return check_args_only(n), &type_nothing;
   if (part >= 0 && page_parts[part].builtin >= B_META && find_var(n->name)) part = -1; // a name in a program from before these parts
-  if (part >= 0 && is_in(!is_go_to)) {
+  if (part >= 0 && (is_in(!is_go_to) || (is_go_to && in_call_fn()))) {
     n->builtin = page_parts[part].builtin;
     return check_page_part(n);
   }
@@ -4888,12 +4908,20 @@ static void check_remote(Fn *fn) {
 static void check_route(Route *r) {
   Fn *fn = r->fn;
   here = file_of(r->loc.pos);
+  for (int i = 0; i < fn->input_count; i++) { // again: string same as password
+    const char *same = fn->inputs[i].rules ? fn->inputs[i].rules->same : NULL;
+    int at = 0;
+    while (same && at < fn->input_count && (at == i || strcmp(fn->inputs[at].name, same))) at++;
+    if (same && at == fn->input_count) error_at(fn->inputs[i].loc, NULL, "There is no other input called `%s` for `same as`", same);
+    else if (same && !has_error(fn->inputs[at].type) && plain(fn->inputs[at].type)->kind != TY_STRING) error_at(fn->inputs[i].loc, NULL, "`same as` needs two inputs with the type `string`");
+  }
   if (r->is_call) {
     for (int i = 0; i <= fn->input_count; i++) {
       Type *t = i == fn->input_count ? fn->result : fn->inputs[i].type;
-      const Type *bad = has_error(t) ? NULL : not_for_json(t);
+      if (i < fn->input_count) check_rules(&fn->inputs[i]);
+      const Type *bad = has_error(t) || (i < fn->input_count && is_file(t)) ? NULL : not_for_json(t);
       if (bad) error_at(i == fn->input_count ? r->loc : fn->inputs[i].loc, json_help(bad, "A `server fn` can use values, lists, maps, classes and enums."), "`%s` cannot be sent between the browser and the server", bad->name);
-      else if (i < fn->input_count && !has_error(t) && can_come_from_json(t, fn->inputs[i].loc)) not_sent_company(t, fn->inputs[i].loc);
+      else if (i < fn->input_count && !has_error(t) && !is_file(t) && can_come_from_json(t, fn->inputs[i].loc)) not_sent_company(t, fn->inputs[i].loc);
     }
     return;
   }

@@ -1550,6 +1550,7 @@ static void use_icons(const Node *n, const ScreenPart *part) {
   for (int i = 0; i < n->arg_count; i++) {
     const PartInput *in = input_of(n, i);
     const Node *v = n->args[i].value;
+    if (in && !strcmp(in->name, "clear")) use_icon("close");
     if (!in || in->kind != PART_ICON) continue;
     if (v->kind == N_STRING && v->item_count == 1 && v->items[0]->kind == N_TEXT) use_icon(v->items[0]->name); else all_icons = true;
   }
