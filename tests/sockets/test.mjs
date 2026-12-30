@@ -23,9 +23,9 @@ try {
   await wait(Number(cores) > 1 ? 2500 : 0)
   const signIn = async (n) => { const r = await fetch(`${base}/in/${n}`, { method: 'POST', headers: { origin: base } }); if (r.status !== 200) console.log(r.status, await r.text()); return r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }
   const ali = await signIn('ali'), sara = await signIn('sara')
-  const line = (path, cookie, protocols) => { const s = new WebSocket(`ws://localhost:${port}${path}`, { headers: { cookie: cookie ?? '', origin: base }, protocols }); s.got = []; s.onmessage = (e) => s.got.push(e.data); s.onerror = () => {}; s.done = new Promise((r) => { s.onclose = (e) => { s.code = e.code; r(e.code) } }); s.ready = new Promise((r) => { s.onopen = r; s.addEventListener('close', r) }); return s }
-  const none = line('/chat', ali); await none.ready; is('no room: refused', none.readyState, 3)
-  const out = line('/chat?room=sales'); await out.ready; is('not signed in: refused', out.readyState, 3)
+  const line = (path, cookie, protocols) => { const s = new WebSocket(`ws://localhost:${port}${path}`, { headers: { cookie: cookie ?? '', origin: base }, protocols }); s.got = []; s.onmessage = (e) => s.got.push(e.data); s.onerror = () => { s.failed = true }; s.done = new Promise((r) => { s.onclose = (e) => { s.code = e.code; r(e.code) } }); s.ready = new Promise((r) => { s.onopen = r; s.addEventListener('close', r); s.addEventListener('error', r) }); /* Node 22 says only error, and no close */ return s }
+  const none = line('/chat', ali); await none.ready; is('no room: refused', none.failed, true)
+  const out = line('/chat?room=sales'); await out.ready; is('not signed in: refused', out.failed, true)
   const a = line('/chat?room=sales', ali), b = line('/chat?room=sales', sara), c = line('/chat?room=other', sara)
   await Promise.all([a.ready, b.ready, c.ready]); await wait(300)
   const rest = (s) => s.got.splice(0)
@@ -53,7 +53,7 @@ try {
   is('default input', [rest(g), rest(h)], [['{"name":"start","price":"7"}'], ['{"name":"start","price":"5"}']])
   g.send('{"name":"gold","price":9.5}'); await wait(200); is('object', rest(h), ['{"name":"gold","price":"9.5"}'])
   g.send('{"name":"gold"}'); is('wrong object', await g.done, 1008)
-  const bad2 = line('/prices?start=x'); await bad2.ready; is('wrong input: refused', bad2.readyState, 3)
+  const bad2 = line('/prices?start=x'); await bad2.ready; is('wrong input: refused', bad2.failed, true)
   a.close(); h.close(); await wait(300)
   is('nobody', await (await fetch(`${base}/tell?id=1&text=x`)).json(), 'false 0 0')
   const t = Date.now(); let opened = 0
