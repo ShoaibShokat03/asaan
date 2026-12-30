@@ -50,8 +50,6 @@ Pen
 
 `json<Type>(text)` needs no `try`: a wrong text stops the program with a message. Give a second value, or use `try json.parse<Type>(text)`, for text from outside.
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, use `json.text` and `json.parse`.
-
 ## What each type becomes
 
 | Asaan | JSON |

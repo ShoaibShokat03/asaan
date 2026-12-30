@@ -1,7 +1,5 @@
 # Pages from text files: `markdown`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 Markdown is text with a few simple signs, such as `**bold**`. It is good for a blog, for help pages, and for comments of visitors.
 
 ```text file posts/first.md

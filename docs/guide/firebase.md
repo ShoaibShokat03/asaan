@@ -1,7 +1,5 @@
 # Firebase
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 [Firebase](https://firebase.google.com) of Google has accounts, a database (Firestore) and messages for phones. This is for your own server.
 
 ```js check

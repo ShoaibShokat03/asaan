@@ -3,7 +3,7 @@
 Your pages can look good without HTML and CSS. You put ready **parts** on the page, and give them colours and spaces in Asaan. Everything works
 on phones and big screens, in light and dark mode, on paper, with the keyboard and with a screen reader.
 
-`asaan parts` [shows them all](own-parts.md#see-all-your-parts-asaan-parts) in your browser, with the code to copy. It needs the next version, after 0.9.2.
+`asaan parts` [shows them all](own-parts.md#see-all-your-parts-asaan-parts) in your browser, with the code to copy.
 
 Do you know CSS already? See [Coming from CSS](from-css.md) for the words side by side.
 
@@ -131,8 +131,7 @@ For a whole table with search, filters and pages in one line, see [`dataTable`](
 
 ### Small helpers
 
-A menu below a button, a hint, an empty list, two dates and a short message. **They need the next version of Asaan, after 0.9.2.** Until then,
-use `dialog`, `alert` and `input(type: "date")`.
+A menu below a button, a hint, an empty list, two dates and a short message.
 
 ```js website
 page "/" () allow public {

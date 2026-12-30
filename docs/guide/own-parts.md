@@ -2,8 +2,6 @@
 
 A `view` is a part that you make yourself. You write it once, and use it on every page, like `card` or `text`.
 
-**`parts`, the places, `style:` and a few fixed words need the next version of Asaan, after 0.9.2.** Until then, a `view` takes only values.
-
 ## A part with other parts inside: `parts`
 
 Write `content: parts`. Then `content()` puts them where you want:
@@ -135,8 +133,6 @@ A page opens in your browser. It shows each `view` of your program with values t
 - Only your computer can open the page.
 - A part from another file needs `export`.
 - `asaan parts` without a file shows only the ready parts.
-
-**This needs the next version of Asaan, after 0.9.2.**
 
 ## Common mistakes
 

@@ -197,8 +197,6 @@ small
 
 Without a second value, a wrong text stops the program, and the message shows the names that are possible.
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, use `match`.
-
 ## `match` for numbers and text
 
 `match` also works for other values. Then it needs an `else` at the end. See [Choices](choices.md#many-values-match).

@@ -15,7 +15,7 @@ The table goes to `build\fair\result.md`. Close other programs first: one progra
 | `-Cores 2` | how many cores all languages use in `all-cores`. Without it: 4 |
 | `-BuildOnly` | only builds |
 
-It looks for `gcc`, `g++`, `rustc`, `go` and `dotnet`, and leaves out what is not there. Asaan comes from `build\asaan.exe`. Three tests (`text-build`, `large-data`, `picture`) need the `bytes` that came after Asaan 0.9.2.
+It looks for `gcc`, `g++`, `rustc`, `go` and `dotnet`, and leaves out what is not there. Asaan comes from `build\asaan.exe`. Three tests (`text-build`, `large-data`, `picture`) need a newer Asaan than 0.9.2.
 
 ## The tests
 

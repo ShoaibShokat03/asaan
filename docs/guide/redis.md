@@ -1,7 +1,5 @@
 # Redis
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 [Redis](https://redis.io) keeps small values in memory, and many servers can share them. You need it only with two or more servers. With one server, use the [cache](cache.md) of Asaan.
 
 ```js check

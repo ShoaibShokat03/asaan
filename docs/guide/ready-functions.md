@@ -80,7 +80,7 @@ true
 true
 ```
 
-`words()` gives no empty words. `toTime()` gives a time from text such as `2026-12-31`, or `null`. **This needs the next version of Asaan, after 0.9.2.** Until then, use `text == ""`, `text.slice(0, 1)` and `text.split(" ")`.
+`words()` gives no empty words. `toTime()` gives a time from text such as `2026-12-31`, or `null`.
 
 ### Patterns
 
@@ -160,7 +160,7 @@ print(max(3, 9))
 9
 ```
 
-They are the same as `math.round` and the others. Your own function with such a name goes first. **This needs the next version of Asaan, after 0.9.2.** Until then, use `math.round`.
+They are the same as `math.round` and the others. Your own function with such a name goes first.
 
 ## Lists
 
@@ -229,7 +229,7 @@ false
 true
 ```
 
-An empty list has no average and no random item, so both can be `null`. `products.average((p) => p.price)` works like `sum`. `isEmpty()` is also for maps and sets. **This needs the next version of Asaan, after 0.9.2.** Until then, use `length == 0`, `sum()` and `random.pick(list)`.
+An empty list has no average and no random item, so both can be `null`. `products.average((p) => p.price)` works like `sum`. `isEmpty()` is also for maps and sets.
 
 ## Maps
 
@@ -257,8 +257,8 @@ Nobody can guess the next one, so they are also good for secrets.
 | `base64.encode(text)` | and `try base64.decode(text)` |
 | `hash.sha256(text)` | a short text that belongs to a long one |
 | `hash.hmac(text, key)` | the same with a key, for messages between servers |
-| `hash.sha256Bytes(data)`, `hash.hmacBytes(data, key)` | the same for [`bytes`](bytes.md). From the next version, after 0.9.2 |
-| `hash.signRsa(data, key)` | signs with a private key in PEM (RS256). From the next version, after 0.9.2 |
+| `hash.sha256Bytes(data)`, `hash.hmacBytes(data, key)` | the same for [`bytes`](bytes.md) |
+| `hash.signRsa(data, key)` | signs with a private key in PEM (RS256) |
 | `hash.same(a, b)` | compares two secrets safely |
 
 Do not use `hash.sha256` for passwords. It is too fast, so a thief can try many. Use [`auth.hash`](logins.md).

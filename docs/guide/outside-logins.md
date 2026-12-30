@@ -1,7 +1,5 @@
 # Login with Google, GitHub and others
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 Visitors can use an account that they already have. You need two short apis for each service: one sends the visitor there, and one gets the answer.
 
 ```js check

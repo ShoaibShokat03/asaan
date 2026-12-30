@@ -1,7 +1,5 @@
 # Undo a delete: `trash`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 People delete the wrong thing. With `trash`, a deleted row can come back:
 
 ```js

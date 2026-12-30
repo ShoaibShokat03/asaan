@@ -1,7 +1,5 @@
 # ZIP, Excel and Word files
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, use [CSV](ready-functions.md#csv) for tables.
-
 You need no other program for this, and Excel and Word do not have to be on the computer.
 
 ## Make data smaller: `compress`

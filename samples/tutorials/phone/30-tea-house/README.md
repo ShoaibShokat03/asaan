@@ -300,7 +300,7 @@ Sign in with the first account, and open `/staff`: it is not allowed. The server
 - Give it a picture, a color and an id, as in [Finish your app](https://asaan.devatstack.com/tutorials/23-finish-your-app).
 - Put the server online, as in [A finished program, and going online](https://asaan.devatstack.com/tutorials/8-online).
 - Add a photo to each tea, a page where the staff changes the prices, or a table number.
-- When the app gets more than five places, take a [menu at the side](https://asaan.devatstack.com/guide/phone-screens#a-menu-at-the-side). It needs the next version of Asaan.
+- When the app gets more than five places, take a [menu at the side](https://asaan.devatstack.com/guide/phone-screens#a-menu-at-the-side).
 
 ## You did it
 

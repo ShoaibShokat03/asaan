@@ -154,8 +154,6 @@ screen AddPlace(trip: Trip) {
 
 ## Step 4: a menu at the side
 
-**This step needs the next version of Asaan, after 0.9.2.** Until then, `tabs` is the way.
-
 ```text
 asaan version
 ```

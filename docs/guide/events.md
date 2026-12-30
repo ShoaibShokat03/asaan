@@ -1,7 +1,5 @@
 # Events: `event` and `on`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 One thing happens, and other things must follow. An order is paid: send the bill, tell the shop, count the points. With an `event`, the place where it happens does not need to know what follows.
 
 ```js website

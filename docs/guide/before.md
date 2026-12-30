@@ -1,7 +1,5 @@
 # Before and after each page: `before`, `after`
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, write the check at the start of each page.
-
 Sometimes the same few lines must run for many pages: check something first, or write down who came. Write them once:
 
 ```js website check

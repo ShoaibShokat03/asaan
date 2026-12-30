@@ -1,7 +1,5 @@
 # Several servers for one website
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 One server is enough for most websites. Use [all cores](settings.md#all-cores) first. When you still need more, or when the website must go on while one computer is off, run the same program on several computers, with a load balancer before them.
 
 Your code stays the same. Write this into `.env` on every server:

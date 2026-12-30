@@ -1,7 +1,5 @@
 # Supabase
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 [Supabase](https://supabase.com) is a ready server with a database, accounts and files. Asaan can use all three.
 
 ```js check

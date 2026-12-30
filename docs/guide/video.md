@@ -9,7 +9,7 @@ let picture = try await video.picture("film.mp4", second: 3)
 try await picture.save("film.jpg")
 ```
 
-**This needs the next version of Asaan, after 0.9.2**, and the free program **FFmpeg**. Install it once on the computer where your program runs:
+**This needs the free program FFmpeg.** Install it once on the computer where your program runs:
 
 | Computer | Write this in the terminal |
 |---|---|

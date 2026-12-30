@@ -1,7 +1,6 @@
 # More about styles
 
-[Design](design.md#style-a-look-with-a-name) shows a first `style`. This page has the rest. **It needs the next version of Asaan, after 0.9.2.** Until
-then, use `hover { }`, `when width < 600 { }` and [your own CSS](from-css.md#your-own-css).
+[Design](design.md#style-a-look-with-a-name) shows a first `style`. This page has the rest.
 
 ## The pieces of a ready part
 

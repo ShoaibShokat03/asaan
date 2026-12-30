@@ -4,8 +4,6 @@ Tasks, people, help, settings: soon an app has more places than fit at the botto
 
 Do [A trip app with many screens](20-moving-between-screens.md) first. It explains `drawer` for the first time.
 
-**The side menu needs the next version of Asaan, after 0.9.2.** Until then, use `tabs` in place of `drawer`, without step 3.
-
 ## Step 1: one view for each place
 
 ```js file day.an

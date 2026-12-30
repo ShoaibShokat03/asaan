@@ -76,7 +76,7 @@ while true {
 - `sendBytes(data)` and `nextBytes()` are for [bytes](bytes.md), and `headers: { "Authorization": "..." }` for a key.
 - Write the address in your code. Never take it from a visitor.
 
-`safe: true` and `openSocket` need the next version of Asaan, after 0.9.2. For sockets of your own website, see [Sockets](sockets.md).
+For sockets of your own website, see [Sockets](sockets.md).
 
 ## Short messages: UDP
 

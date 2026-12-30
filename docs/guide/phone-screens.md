@@ -115,8 +115,6 @@ screen Main() {
 
 ## A menu at the side
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, use `tabs`.
-
 For more than five places, or for actions like "Sign out", take `drawer` in place of `tabs`. The places are written in the same way:
 
 ```js check

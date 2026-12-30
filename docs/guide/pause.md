@@ -1,7 +1,5 @@
 # Closing a website for a moment: `asaan pause`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 You want to change something, and nobody may use the website meanwhile:
 
 ```text

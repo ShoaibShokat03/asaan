@@ -9,7 +9,7 @@ State on 26 December 2026, for version 0.8.7. All tests of `test.sh` ran on test
   `parallel`, `app.cores()`, C libraries, other programs, tools for AI, the debugger and the page of `asaan db`.
 - **Macs with Intel:** the same, but one very long program (2500 times `else if` in a row) cannot be built there.
 - **Encrypted connections to MySQL and PostgreSQL:** tried on Linux with both real servers. On a Mac, not yet.
-- **Versions 0.9.0 to 0.9.2** are tested on Windows only. Their new parts were not tried on Linux and macOS yet.
+- **Versions 0.9.0 to 0.9.3** are tested on Windows only. Their new parts were not tried on Linux and macOS yet.
 - **Not tested:** older Linux systems, and a real website with many visitors for a long time. For that, put Caddy or nginx in front, as below.
 
 ## What you need

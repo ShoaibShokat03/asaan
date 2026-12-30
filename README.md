@@ -86,7 +86,7 @@ language, pages that open without internet, two-step login, pictures, PDF files,
 It also has any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
 classes, and packages.
 
-In 0.9.2: phone apps with `screen`, `asaan build apk` and `aab` for Android, static pages, and easier dates and times. See
+In 0.9.3: tables with search and filters, companies with their own data, trash and history, Excel, PDF and films, messages, and faster programs. See
 [what is new](docs/guide/whats-new.md).
 
 **Not tested yet:** a real mail server with a password, and `https` with a real certificate from Let's Encrypt.
@@ -109,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
 ```
 
 This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
-`v0.9.2`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+`v0.9.3`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
 
 It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
 safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.

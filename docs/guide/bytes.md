@@ -2,8 +2,6 @@
 
 A picture, a sound, a PDF and a message of a device are not text. They are *bytes*: a row of numbers from 0 to 255. The type for them is `bytes`.
 
-**Reading one byte, changing and building bytes need the next version of Asaan, after 0.9.2.** Until then, you can read, save and count bytes. See [Files](files.md#files-that-are-not-text).
-
 ```js
 var data = Bytes()
 data.addText("Salam")

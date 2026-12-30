@@ -1,7 +1,5 @@
 # A table with search, filters and pages: `dataTable`
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, use [`search`, `filter`, `sort`](database.md) and [`pager`](design.md#next-and-previous-pager).
-
 An admin page needs a list where people can search, sort and turn pages. With `dataTable` you only say which columns there are:
 
 ```js website check

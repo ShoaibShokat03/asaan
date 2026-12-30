@@ -1,7 +1,5 @@
 # Messages for your users: `notify`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 "Your order is ready." One line puts a message in the page of a user, and sends it by email, SMS, WhatsApp or to a phone:
 
 ```js check

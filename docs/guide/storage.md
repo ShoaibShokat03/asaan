@@ -1,7 +1,5 @@
 # Files outside your server: `Storage`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 A server has a small disk, and with two servers each has its own. Then keep the files of your visitors in a storage service. This works with every service that speaks *S3*: Amazon S3, Cloudflare R2, MinIO, Backblaze and DigitalOcean.
 
 ```js check

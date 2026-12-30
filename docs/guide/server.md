@@ -42,7 +42,7 @@ An `api` answers with JSON. For something else, use one of these in the `api`:
 | `goTo("/page")` | another page of this site |
 | `sendText(text)`, `sendText(text, type: "text/calendar")` | plain text, or another kind of text. Not HTML: use a page |
 | `sendCsv(notes, name: "notes.csv")` | a list of objects as a file for Excel |
-| `sendBytes(data, name: "orders.xlsx")` | [`bytes`](bytes.md) as a file, such as [an Excel file](zip-and-excel.md#in-a-website). After 0.9.2 |
+| `sendBytes(data, name: "orders.xlsx")` | [`bytes`](bytes.md) as a file, such as [an Excel file](zip-and-excel.md#in-a-website) |
 | `sendFile("uploads", file)` | a file from a folder. See [Uploads](uploads.md#show-the-files) |
 | `status(201)` | another status number |
 | `header("Cache-Control", "max-age=60")` | a header |

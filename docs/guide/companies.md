@@ -1,7 +1,5 @@
 # Many companies in one website: `company`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 Many products are sold to companies. Each company has its own people and its own rows, and must never see those of another. Write `company` at the field, and Asaan keeps them apart:
 
 ```js check

@@ -141,8 +141,6 @@ The helpers stay until your program ends. Each one needs a few MB of memory.
 
 ## How much memory? `app.memory`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 Does a program work with a lot of data? Say how much memory it needs, and how much it may take:
 
 ```js check

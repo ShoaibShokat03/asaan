@@ -206,8 +206,6 @@ true
 - `bool(text)` knows only `true` and `false`. Spaces around the text do not matter.
 - `string(value)` is the same as `"{value}"`. [An enum](enums.md#a-choice-from-text) can be made from text too.
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, use `int.parse(text) catch 0`.
-
 ## A wrong result stops the program
 
 Asaan never gives a wrong number in silence. A result that does not fit, and a division by zero, stop the program with a

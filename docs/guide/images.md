@@ -32,8 +32,6 @@ try await picture.save("public/drawing.webp", quality: 100)
 - A side can have at most 16383 dots.
 - Of a moving WebP, Asaan reads the first picture.
 
-WebP needs the next version of Asaan, after 0.9.2.
-
 ## Good to know
 
 - A file that is broken, or is not a jpg, png or webp, gives an error that you can catch.

@@ -1,7 +1,5 @@
 # Who changed what: `history`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 The price is wrong. Who changed it, and what was it before? With `history: true`, a table remembers every change:
 
 ```js

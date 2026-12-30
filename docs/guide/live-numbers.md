@@ -1,7 +1,5 @@
 # How is my website doing? `/-numbers`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 Asaan can show the numbers of a running website: visits, slow pages, errors and memory. Write a long random text in [`.env`](env.md), with at least 20 characters:
 
 ```text

@@ -27,8 +27,6 @@ group "/admin" allow role("admin") {
 
 ## Rules for the whole group
 
-**This needs the next version of Asaan, after 0.9.2.** Until then, write `limit` and `from` on each `api`.
-
 ```js website check
 class User {
   id: int

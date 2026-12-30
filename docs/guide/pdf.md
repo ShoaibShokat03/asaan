@@ -55,7 +55,7 @@ try await doc.save("shop.pdf")
 
 ## Read a PDF file: `pdf.read`
 
-This needs the next version of Asaan, after 0.9.2. It gives the text of each page, as a list:
+It gives the text of each page, as a list:
 
 ```js
 let doc = Pdf("Bill")

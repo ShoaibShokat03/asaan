@@ -20,7 +20,7 @@ A screen is made of ready parts: text, buttons, fields, lists, charts and many m
 | `stat("Sales", "1,250", change: 12)` | a card with a large number. `change` is in percent: green when it is more, red when it is less. It can be left out |
 | `icon("star", color: "#b7791f")` | one of the [icons of Asaan](design.md) |
 | `tabs { tab("Home", icon: "home") { } }` | tabs. Directly in the screen they are [at the bottom](phone-screens.md#tabs-at-the-bottom) |
-| `drawer("Tea House") { tab("Home", icon: "home") { } }` | a menu at the side, see [A menu at the side](phone-screens.md#a-menu-at-the-side). It needs the next version of Asaan |
+| `drawer("Tea House") { tab("Home", icon: "home") { } }` | a menu at the side, see [A menu at the side](phone-screens.md#a-menu-at-the-side) |
 | `image("logo.png", label: "Our logo")` | a picture |
 | `shimmer { }` | grey shapes of the parts inside, while something is loading |
 | `tour([["Save", "Press it to save"]])` | shows a new person around, see below |

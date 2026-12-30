@@ -211,4 +211,4 @@ page 500 (message: string) allow public {
 ```
 
 You can write `page 400` (for `fail PublicError`), `403`, `404` and `500`. Without them, visitors see a simple page in your layout. `message` never has private
-details. Those are only in the window of your program. After 0.9.2 there is also `page 503`, for a website that is [paused](pause.md).
+details. Those are only in the window of your program. There is also `page 503`, for a website that is [paused](pause.md).

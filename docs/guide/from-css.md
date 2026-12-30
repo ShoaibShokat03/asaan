@@ -133,7 +133,7 @@ Welcome
 ```
 
 The fonts are `"system"`, `"serif"`, `"rounded"` and `"mono"`. They are on the computer or phone already, so nothing must be loaded. For another font,
-put its file in `public` and write `font: "/brand.woff2"`. This needs the next version of Asaan, after 0.9.2. Until then, use `@font-face` in [your own CSS](#your-own-css).
+put its file in `public` and write `font: "/brand.woff2"`.
 
 ## Borders, corners and shadows
 

@@ -1,7 +1,5 @@
 # Test data: `testData`
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 An empty website is hard to judge. Say how many rows you want, and Asaan makes them up:
 
 ```js check

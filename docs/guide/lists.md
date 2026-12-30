@@ -231,8 +231,6 @@ Error: `fruits` cannot change
 
 ## Lists of small numbers
 
-**This needs the next version of Asaan, after 0.9.2.**
-
 A normal number needs 8 bytes. For millions of small numbers, say how large they are:
 
 ```js

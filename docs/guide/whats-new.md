@@ -1,58 +1,67 @@
 # What is new
 
-## Coming next, after 0.9.2
-
-- [Several servers](many-servers.md) for one website: with `SHARED_REDIS` they share live messages, sockets, limits and changes. Your code stays the same.
-- [`int(text)`, `int(text, 0)`](numbers.md#the-short-way-inttext) and the same for `float`, `decimal`, `bool` and [enums](enums.md#a-choice-from-text): a value from text without `catch`.
-- [`json(value)` and `json<Product>(text)`](json.md#the-short-way-jsonvalue), `string(value)` and `text.toTime()`.
-- [Small functions](ready-functions.md#short-words-for-text): `isEmpty`, `isNumber`, `words`, `average`, `random`, and `round`, `abs`, `min` and `max` without `math`.
-- [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
-- [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
-- [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
-- [ZIP, Excel and Word files](zip-and-excel.md): `zip.make`, `excel.read<Product>`, `excel.write`, `word.fill`, and `compress` for smaller data.
-- [`pdf.read("bill.pdf")`](pdf.md#read-a-pdf-file-pdfread): the text of a PDF file, page by page. `pdf.from(upload.bytes)` for a file of a visitor.
-- [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
-- [`asaan parts site.an`](own-parts.md#see-all-your-parts-asaan-parts) opens a page with all parts, your own ones too, and the code to copy.
-- [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
-- [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
-- [Lists of small numbers](lists.md#lists-of-small-numbers), such as `[uint8]`, need up to 8 times less memory. Loops over many `float` numbers work on several at once.
-- [`app.memory`](parallel.md#how-much-memory-appmemory) says how much memory a program may use.
-- [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
-- [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
-- [`company`](companies.md): rows of one company can never be seen by another. With [`app.companyDatabases()`](companies.md#a-database-for-each-company), each company has its own database.
-- [`notify`](notify.md): a message in the page, by email, SMS, WhatsApp and on a phone.
-- [`Storage`](storage.md) for files outside your server, also for [large files](storage.md#large-files), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md), also with [live changes](supabase.md#live-changes-follow). [`openSocket`](tcp.md#a-websocket-of-another-server) connects to a WebSocket of another server.
-- [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen, as WebP when the browser knows it. Programs can [read and write WebP](images.md#webp-the-same-photo-in-a-smaller-file).
-- `parallel`, `background` and `shared` for phone apps.
-- [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.
-- [`asaan pause site.an "Back at 9"`](pause.md): visitors see one page, and you go on looking. `asaan resume` opens the website again, without a restart.
-- [`trash`](trash.md): deleted rows can come back.
-- [`testData { add 50 User }`](test-data.md) and `asaan testdata site.an`: rows to try your website with.
-- [`history`](history.md): who changed what in a table, and when.
-- [`event` and `on`](events.md): one thing happens, and several jobs follow.
-- [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
-- [`video`](video.md): makes films smaller, and takes a picture or the sound out of them, with the free program FFmpeg.
-- [`dataTable`](data-table.md): a table with search, filters, sorting, pages and CSV, made by the database from one line.
-- Your own SQL with [rows that have an owner](logins.md) is checked more exactly: each `select` needs its own `user_id = {user.id}` after `where`. When an old program gets this error, it could show rows of others.
-- `json.text` does not take a whole `HttpReply` any more. Write the part that you need, such as `reply.text`.
-
-## Asaan 0.9.2
+## Asaan 0.9.3
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
 
 ### New in this version
 
-- [Phone apps](phone-apps.md): write a `screen`, and see it in a phone on your computer. It has real buttons, lists, charts, tabs and more than 40 other parts.
-- [`asaan build apk`](phone-store.md#on-a-real-phone) makes an app for Android phones. `asaan install android` gets the tools with one command. [`asaan build aab`](phone-store.md#in-the-play-store) makes the file for the Play Store.
-- Phone apps can use [data on the phone](phone-saving.md#data-on-the-phone), [your server with a login](phone-backend.md#ask-your-server), [the camera and sound](phone-camera.md), [reminders](phone-reminders.md) and [sensors](phone-sensors.md#sensors).
-- [`static page`](pages.md#a-page-that-is-made-once-static-page): a page that is made once, and again when its data changes.
-- [Time and dates](time.md) are easier to read and write: `time.today`, `start.year`, and `app.zone` for your country.
-- Shorter commands: `asaan build windows`, `asaan build setup` and `asaan build apk`. Without a file they take `main.an`.
+**Websites**
+
+- [`dataTable`](data-table.md): a table with search, filters, sorting, pages and CSV, made by the database from one line.
+- [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
+- [`asaan parts site.an`](own-parts.md#see-all-your-parts-asaan-parts) opens a page with all parts, your own ones too, and the code to copy.
+- [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
+- [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
+- [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen, as WebP when the browser knows it. Programs can [read and write WebP](images.md#webp-the-same-photo-in-a-smaller-file).
+- [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
+- [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
+- [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.
+- [`asaan pause site.an "Back at 9"`](pause.md): visitors see one page, and you go on looking. `asaan resume` opens the website again, without a restart.
+
+**Data**
+
+- [`company`](companies.md): rows of one company can never be seen by another. With [`app.companyDatabases()`](companies.md#a-database-for-each-company), each company has its own database.
+- [`trash`](trash.md): deleted rows can come back.
+- [`history`](history.md): who changed what in a table, and when.
+- [`testData { add 50 User }`](test-data.md) and `asaan testdata site.an`: rows to try your website with.
+- [`event` and `on`](events.md): one thing happens, and several jobs follow.
+
+**Files and messages**
+
+- [ZIP, Excel and Word files](zip-and-excel.md): `zip.make`, `excel.read<Product>`, `excel.write`, `word.fill`, and `compress` for smaller data.
+- [`pdf.read("bill.pdf")`](pdf.md#read-a-pdf-file-pdfread): the text of a PDF file, page by page. `pdf.from(upload.bytes)` for a file of a visitor.
+- [`video`](video.md): makes films smaller, and takes a picture or the sound out of them, with the free program FFmpeg.
+- [`notify`](notify.md): a message in the page, by email, SMS, WhatsApp and on a phone.
+- [`Storage`](storage.md) for files outside your server, also for [large files](storage.md#large-files), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md), also with [live changes](supabase.md#live-changes-follow). [`openSocket`](tcp.md#a-websocket-of-another-server) connects to a WebSocket of another server.
+
+**Speed and large websites**
+
+- [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
+- [Lists of small numbers](lists.md#lists-of-small-numbers), such as `[uint8]`, need up to 8 times less memory. Loops over many `float` numbers work on several at once.
+- [`app.memory`](parallel.md#how-much-memory-appmemory) says how much memory a program may use.
+- [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
+- [Several servers](many-servers.md) for one website: with `SHARED_REDIS` they share live messages, sockets, limits and changes. Your code stays the same.
+- `parallel`, `background` and `shared` for phone apps.
+
+**The language**
+
+- [`int(text)`, `int(text, 0)`](numbers.md#the-short-way-inttext) and the same for `float`, `decimal`, `bool` and [enums](enums.md#a-choice-from-text): a value from text without `catch`.
+- [`json(value)` and `json<Product>(text)`](json.md#the-short-way-jsonvalue), `string(value)` and `text.toTime()`.
+- [Small functions](ready-functions.md#short-words-for-text): `isEmpty`, `isNumber`, `words`, `average`, `random`, and `round`, `abs`, `min` and `max` without `math`.
+- [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
+- [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
+
+**Good to know when you update**
+
+- Your own SQL with [rows that have an owner](logins.md) is checked more exactly: each `select` needs its own `user_id = {user.id}` after `where`. When an old program gets this error, it could show rows of others.
+- `json.text` does not take a whole `HttpReply` any more. Write the part that you need, such as `reply.text`.
 
 ### The language
 
 - Easy to read, and checked before it runs. A mistake shows the place, the reason and [what to write instead](mistakes.md).
 - [Types](types.md) that are mostly found by themselves, [`null` that cannot surprise you](null.md), [classes](classes.md), [enums](enums.md), [generics](generics.md) and [one of several types](one-of-several.md).
+- [Time and dates](time.md) that are easy to read and write: `time.today`, `start.year`, and `app.zone` for your country.
 - [Errors](errors.md) that you cannot forget, and [`async`](async.md) without callbacks.
 - [`parallel`](parallel.md) gives heavy work to all cores. [`Big`](numbers.md#numbers-of-any-size-big) has whole numbers of any size.
 - A program is one small, fast file. See [the numbers](../speed.md).
@@ -63,6 +72,7 @@ One setup gives you the language, the web server, the database, the design and t
 - [Live screens](live-screens.md): a page changes while it is open, and you write no JavaScript.
 - [Design](design.md) with menus, cards, tables and dark mode, ready for phones.
 - [`goTo` with values](forms.md#go-to-a-page-with-values-and-say-it-once), [a pager](design.md#next-and-previous-pager), and [installing your website on a phone](offline.md#install-the-website-on-a-phone).
+- [`static page`](pages.md#a-page-that-is-made-once-static-page): a page that is made once, and again when its data changes.
 - [Logins](logins.md) with roles, [a second step](two-step.md) and [tokens](tokens.md).
 - [Sockets](sockets.md) with rooms and users, and `connect(...)` for a page: it connects again by itself, and gets what it missed.
 - [`app.spa()`](pages.md#a-single-page-app): a page that was seen opens again at once.
@@ -85,9 +95,11 @@ One setup gives you the language, the web server, the database, the design and t
 
 ### Phone apps
 
-- [Screens](phone-apps.md) for Android phones, with the same code for the phone on your computer.
-- [A menu at the side](phone-screens.md#a-menu-at-the-side) with `drawer`, for apps with many places. It comes with the next version.
-- New [tutorials](../tutorials/README.md) for websites, Windows apps and phone apps. The ones for phones go from the first screen to a complete business. The guide has ten pages about [phone apps](phone-apps.md).
+- [Phone apps](phone-apps.md): write a `screen`, and see it in a phone on your computer. It has real buttons, lists, charts, tabs and more than 40 other parts.
+- [`asaan build apk`](phone-store.md#on-a-real-phone) makes an app for Android phones. `asaan install android` gets the tools with one command. [`asaan build aab`](phone-store.md#in-the-play-store) makes the file for the Play Store.
+- Phone apps can use [data on the phone](phone-saving.md#data-on-the-phone), [your server with a login](phone-backend.md#ask-your-server), [the camera and sound](phone-camera.md), [reminders](phone-reminders.md) and [sensors](phone-sensors.md#sensors).
+- [A menu at the side](phone-screens.md#a-menu-at-the-side) with `drawer`, for apps with many places.
+- [Tutorials](../tutorials/README.md) for websites, Windows apps and phone apps. The ones for phones go from the first screen to a complete business. The guide has ten pages about [phone apps](phone-apps.md).
 - A website, its server and the app [in one file](phone-backend.md#a-website-and-an-app-in-one-file).
 
 ### Tools
