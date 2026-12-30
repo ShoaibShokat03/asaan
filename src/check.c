@@ -5227,6 +5227,7 @@ void check(Program *p, Mode mode) {
   for (int i = 0; i < p->view_count; i++) here = file_of(p->views[i]->loc.pos), check_view(p->views[i]);
   check_tables();
   check_jobs();
+  check_tasks();
   check_routes();
   for (int i = 0; i < p->fn_count; i++) if (p->fns[i]->is_remote) check_remote(p->fns[i]);
   check_offline();

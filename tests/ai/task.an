@@ -1,0 +1,194 @@
+// `task`: steps, the yes in the middle, who may do what, and messages. Run by tests/ai/work.mjs, and as a server there
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = ""
+}
+table users of User { id: auto, email: unique, max 100 }
+class Order {
+  id: int
+  month: int
+  price: int
+}
+table orders of Order { id: auto }
+class Line {
+  id: int
+  text: string
+}
+table lines of Line { id: auto }
+
+async fn write(text: string) fails { try await db.insert<Line>(text: text) }
+async fn written(): string fails { return (try await db.all<Line>(sort: "id")).map((l) => l.text).join(", ") }
+
+async fn tellBoss(work: Work) fails { try await write("tell {work.name} {work.state}") }
+
+task monthReport "Makes the monthly report" (month: int min 1 max 12, note: string max 100 = "none") retry 2 tell tellBoss allow role("admin") {
+  step "Collect the orders" {
+    let all = try await db.all<Order>((o) => o.month == month)
+    let _unused = 3
+    try await write("collect {all.length} {user.email}")
+  }
+  step "Add up the money" {
+    var sum = 0
+    for o in all { sum = sum + o.price }
+    let total = sum
+    let best = all.map((o) => o.price).max()
+  }
+  step "Send it to the boss" {
+    let now = (try await db.all<Order>((o) => o.month == month)).map((o) => o.price).sum()
+    ask "Send month {month}, Rs {total}, best {best ?? 0}, now {now}, {note}?"
+    try await write("sent {total}")
+  }
+  step "Clean up" { try await write("clean") }
+}
+
+task mine "Works for one person" () allow user {
+  step "One" { ask "May {user.email} do it?" }
+  step "Two" { try await write("mine {user.id}") }
+}
+
+task shaky "Fails some times" (times: int) retry 2 allow user {
+  step "Try" {
+    let count = try await db.count<Line>((l) => l.text == "try")
+    try await write("try")
+    if count < times { fail "not yet" }
+  }
+}
+
+task early "Changes something too early" () allow user {
+  step "Bad" {
+    let made = try await db.insert<Line>(text: "early")
+    ask "Really {made.id}?"
+  }
+}
+
+task public_words "Says no" () allow user {
+  step "No" { fail PublicError("The shop is closed") }
+}
+
+task afterYes "Fails after the yes" () retry 5 allow user {
+  step "Ask" {
+    ask "Do it?"
+    try await write("half")
+    fail "The printer burns"
+  }
+}
+
+page "/" () allow public { heading("Shop") }
+page "/login" () allow public { heading("Sign in") }
+page "/work" () allow user { ai.work() }
+page "/work/{id}" (id: int) allow user { ai.work(id, no: "Nein", empty: "Nothing") }
+page "/begin" (month: int) allow user {
+  let work = try await monthReport.start(month: month)
+  text("number {work.id} is {work.state}")
+}
+page "/mine" () allow user { text("number {(try await mine.start()).id}") }
+page "/shaky" (times: int) allow user { text("is {(try await shaky.start(times: times)).state}") }
+page "/early" () allow user { text("is {(try await early.start()).state}") }
+page "/no" () allow user { text("is {(try await public_words.start()).state}") }
+page "/after" () allow user { text("is {(try await afterYes.start()).state}") }
+
+class People {
+  boss: User
+  ali: User
+  sara: User
+}
+async fn people(): People fails {
+  try await db.run(sql"delete from asaan_work where 1 = 1")
+  try await db.delete<User>((u) => true)
+  try await db.delete<Line>((l) => true)
+  try await db.delete<Order>((o) => true)
+  for price in [10, 20] { try await db.insert<Order>(month: 3, price: price) }
+  return People(try await db.insert<User>(email: "boss@x.pk", password: "x", role: "admin"), try await db.insert<User>(email: "ali@x.pk", password: "x"), try await db.insert<User>(email: "sara@x.pk", password: "x"))
+}
+
+fn field(html: string, name: string): string { return (html.split("name=\"{name}\" value=\"")[1]).split("\"")[0] }
+
+// What a click on a button of the first work in the list sends
+fn click(html: string, act: string): {string: string} { return { "id": field(html, "id"), "act": act, "seen": field(html, "seen"), "back": "/work" } }
+
+test "steps, the yes, and the messages" {
+  let p = try await people()
+  let page = try await visit("/begin?month=3", user: p.boss)
+  expect(page.text.contains("is waits"))
+  expect(try await written() == "collect 2 boss@x.pk, tell monthReport waits")
+  let list = try await visit("/work")
+  expect(list.text.contains("Send month 3, Rs 30, best 20, now 30, none?"))
+  expect(list.text.contains("3 / 4: Send it to the boss"))
+  let done = try await visit("/ai/-work", send: click(list.html, "yes"))
+  expect(done.text.contains("Done"))
+  expect(try await written() == "collect 2 boss@x.pk, tell monthReport waits, sent 30, clean, tell monthReport done")
+  // a second click
+  let twice = try await visit("/ai/-work", send: click(list.html, "yes"))
+  expect(twice.status == 400)
+  expect((try await db.count<Line>()) == 5)
+}
+
+test "when something changed in between, the person is asked again" {
+  let p = try await people()
+  let _start = try await visit("/begin?month=3", user: p.boss)
+  let first = (try await visit("/work")).html
+  try await db.insert<Order>(month: 3, price: 1)
+  let list = try await visit("/ai/-work", send: click(first, "yes"))
+  expect(list.text.contains("now 31"))
+  expect(!(try await written()).contains("sent"))
+  expect((try await visit("/ai/-work", send: click(first, "yes"))).status == 400) // the old question
+  let good = try await visit("/ai/-work", send: click(list.html, "yes"))
+  expect(good.text.contains("Done"))
+  expect((try await written()).contains("sent 30"))
+}
+
+test "no is no, and other people see nothing" {
+  let p = try await people()
+  let _start = try await visit("/begin?month=3", user: p.boss)
+  let code = (try await visit("/work")).html
+  expect((try await visit("/begin?month=3", user: p.ali)).status == 400) // only the boss may start it
+  let list = try await visit("/work", user: p.ali)
+  expect(list.text.contains("There is no work"))
+  expect((try await visit("/work/{field(code, "id")}")).text.contains("Nothing"))
+  for act in ["yes", "no", "stop", "again"] { expect((try await visit("/ai/-work", send: click(code, act))).status == 400) }
+  expect((try await visit("/work/{field(code, "id")}", user: p.boss)).text.contains("Nein"))
+  let no = try await visit("/ai/-work", send: click(code, "no"))
+  expect(no.text.contains("Stopped"))
+  expect(!(try await written()).contains("sent"))
+  let _mine = try await visit("/mine", user: p.ali)
+  expect((try await visit("/work")).text.contains("May ali@x.pk do it?"))
+  expect((try await visit("/work", user: p.sara)).text.contains("There is no work"))
+  expect((try await visit("/ai/-work", send: click(code, "yes"))).status == 400)
+}
+
+test "a step is tried again, and then somebody must look" {
+  let p = try await people()
+  expect((try await visit("/shaky?times=2", user: p.ali)).text.contains("is done"))
+  try await db.delete<Line>((l) => true)
+  expect((try await visit("/shaky?times=9")).text.contains("is failed"))
+  expect(try await written() == "try, try, try")
+  let list = try await visit("/work")
+  expect(list.text.contains("Something went wrong") && !list.text.contains("not yet"))
+  expect((try await visit("/no")).text.contains("is failed"))
+  expect((try await visit("/work")).text.contains("The shop is closed"))
+}
+
+test "nothing changes before the yes, and nothing happens twice after it" {
+  let p = try await people()
+  expect((try await visit("/early", user: p.ali)).text.contains("is failed"))
+  expect(try await written() == "")
+  expect((try await visit("/after")).text.contains("is waits"))
+  let list = try await visit("/work")
+  let _yes = try await visit("/ai/-work", send: click(list.html, "yes"))
+  expect(try await written() == "half") // `retry 5` does not count after a yes
+  let again = try await visit("/ai/-work", send: click(list.html, "again"))
+  expect(again.text.contains("Do it?")) // a new yes is needed
+  expect(try await written() == "half")
+}
+
+test "wrong inputs, and visitors at the hidden address" {
+  let p = try await people()
+  expect((try await visit("/begin?month=13", user: p.boss)).status == 400)
+  expect((try await visit("/tasks/monthReport", json: { "month": 3 })).status == 404)
+  expect((try await visit("/tasks/monthReport")).status == 405)
+  let ask = try await visit("/actions/monthReport", json: { "month": 3 })
+  expect(ask.status == 428)
+  expect((try await visit("/actions/monthReport", json: { "month": 3 }, user: p.ali)).status == 403)
+}

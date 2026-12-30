@@ -166,15 +166,11 @@ static void an_login_next(an_web_call *c, an_view to) {
 static an_head *an_login_number(int64_t id) { return an_login_load(id, 0); } // for `asaan talk --as`
 
 // For work.h
-static int64_t an_login_of_email(const an_str *email, int line) {
-  an_db_rows rows;
-  an_db_error e = {0};
-  int64_t id = 0;
-  an_db_value v = an_db_text((an_str *)email);
-  const an_db_table *t = an_login_users.table;
-  if (!an_data_do(&rows, NULL, &e, "select %n from %n where %n = {}", t->fields[an_login_users.id].name, t->name, t->fields[an_login_users.email].name, &v)) return an_data_fail(&an_db_main, &e, line), 0;
-  if (rows.count == 1 && !an_db_read_int(&rows, 0, 0, &id, &e)) an_data_fail(&an_db_main, &e, line);
-  an_db_rows_free(&rows);
+static void *an_login_of_email(const an_str *email, int line);
+static int64_t an_login_number_of(const an_str *email, int line) {
+  void *user = an_login_of_email(email, line);
+  int64_t id = user ? an_login_id(user) : 0;
+  if (user) an_drop(user);
   return id;
 }
 static int64_t an_login_company_of(int64_t id, int field, int line) {

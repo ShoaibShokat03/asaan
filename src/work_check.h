@@ -36,6 +36,26 @@ static void check_step(Node *n) {
   }
 }
 
+static void check_tasks(void) {
+  bool logins = false;
+  for (int i = 0; i < program->table_count; i++) logins |= !strcmp(program->tables[i]->class_name.name, "User");
+  for (int i = 0; i < program->route_count; i++) {
+    const Route *r = program->routes[i];
+    if (!r->task) continue;
+    here = file_of(r->loc.pos);
+    if (r->robot) {
+      if (!need_users(r->robot_loc)) continue;
+      const Table *t = program->users;
+      int email = -1;
+      for (int k = 0; k < t->class->field_count; k++) if (!strcmp(t->class->fields[k]->name, "email") && t->class->fields[k]->type == &type_string) email = k;
+      if (email < 0) error_at(r->robot_loc, "Add to the class User: email: string", "`as` finds the user by the email, but `User` has none");
+      else program->login_email = email + 1;
+    }
+    if (logins && !r->fn->needs_user) error_at(r->fn->allow_loc, "Write: allow user, or: allow role(\"admin\")", "This program has logins, so a task cannot be for everybody");
+    else if (r->is_timed && r->fn->needs_user && !r->robot) error_at(r->loc, "Add a user for this work, and write: as \"robot@shop.com\"", "`%s` starts by itself, so nobody is signed in. Say as which user it works", r->task);
+  }
+}
+
 // monthReport.start(month: 3)
 static Type *check_task_start(Node *n, Fn *job) {
   if (strcmp(n->name, "start") || n->kind != N_METHOD || n->flag) {

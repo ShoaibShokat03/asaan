@@ -117,6 +117,12 @@ static void work_import(Loc loc) {
   LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = WORK, .own = "Work", .loc = loc, .as_loc = loc, .file = file, .from = from}));
 }
 
+// Runs when the tokens of a file are new: a function before the task can have an input (work: Work)
+static void find_tasks(void) {
+  for (int i = 0; i + 2 < token_count; i++)
+    if (is_word(&tokens[i], "task") && tokens[i + 1].kind == T_NAME && tokens[i + 2].kind == T_STRING && (!i || tokens[i - 1].kind == T_NEWLINE || is_word(&tokens[i - 1], "export"))) return work_import(tokens[i + 1].loc);
+}
+
 static void parse_task(bool exported) {
   static const char *const help = "Write it like: task monthReport \"Makes the monthly report\" (month: int) allow role(\"admin\") { step \"Collect the orders\" { } }";
   if (group) fatal_at(peek()->loc, "Move it out of the { } of the group.", "A task cannot be in a group");
@@ -132,7 +138,7 @@ static void parse_task(bool exported) {
   WorkPart in = work_range(from, now), allow = {0}, robot = work_text("", loc), title = work_text(talk_plain(about), about->loc);
   int retries = 0, seconds = 0;
   bool asks = true;
-  const char *tell = NULL;
+  const char *tell = NULL, *robot_name = NULL;
   if (is(':')) fatal_at(peek()->loc, "Save the result in the database in the last step.", "A task does not give a value back, because it can take days");
   for (;;) {
     const Token *t = peek();
@@ -147,7 +153,7 @@ static void parse_task(bool exported) {
       next();
       const Token *who = next();
       if (!talk_plain(who) || !strchr(talk_plain(who), '@')) fatal_at(who->loc, "Write it like: as \"robot@shop.com\"", "`as` needs the email of a user of this program");
-      robot = work_text(talk_plain(who), who->loc);
+      robot = work_text(talk_plain(who), who->loc), robot_name = talk_plain(who);
     } else if (is_word(t, "tell")) {
       next();
       if (tell) fatal_at(t->loc, NULL, "`tell` is written twice");
@@ -169,13 +175,13 @@ static void parse_task(bool exported) {
   if (seconds && inputs.input_count) fatal_at(inputs.inputs[0].loc, "Remove the inputs, or remove `every`.", "A task with `every` starts by itself, so nobody gives it inputs");
   Node *steps = parse_steps(loc);
   uses_web = program->uses_env = program->uses_db = uses_ai = uses_work = true;
-  work_import(loc);
 
   const char *n = name->text;
   work_read(text_format("api POST '/tasks/%s' @ fails @ { }", n), loc, (WorkPart[]){in, allow});
   Route *r = parse_route();
   r->fn->body = steps;
-  r->task = n, r->about = talk_plain(about), r->retries = retries;
+  r->task = n, r->about = talk_plain(about), r->retries = retries, r->is_timed = seconds > 0;
+  r->robot = robot_name, r->robot_loc = robot.from->loc;
   work_add_route(r);
 
   Buf values = {0}; // "month=3" as JSON

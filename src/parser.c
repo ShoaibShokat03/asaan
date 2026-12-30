@@ -2954,6 +2954,7 @@ static void parse_file(void) {
   for (int k = 0; k < OWN_CLASSES; k++) find_own_class(k);
   simplify_own_classes();
   simplify_chat();
+  find_tasks();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");

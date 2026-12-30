@@ -865,6 +865,9 @@ typedef struct {
   const char *from; // other websites that may use it, with a space between, or *
   const char *task;     // the steps of a task: its name. Only the queue visits this address
   int retries;          // of a task
+  const char *robot;    // of a task: as "robot@shop.com", or NULL
+  Loc robot_loc;
+  bool is_timed;        // of a task: it has `every`
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_action, asks; // action order "Orders a tea" (id: int) allow user { ask "Order it?" }. asks: not with `without asking`
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`

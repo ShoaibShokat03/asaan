@@ -1,0 +1,57 @@
+// A server for tests/ai/work.mjs, which ends it in the middle of the work
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = ""
+}
+table users of User { id: auto, email: unique, max 100 }
+class Line {
+  id: int
+  text: string
+}
+table lines of Line { id: auto }
+
+async fn write(text: string) fails { try await db.insert<Line>(text: text) }
+
+task slow "Works slowly" (name: string) allow user {
+  step "First" {
+    try await write("{name} 1")
+    let code = "{name}-code"
+  }
+  step "Slow" {
+    try await write("{name} 2 begins")
+    await sleep((env("SLOW") ?? "0").toInt() ?? 0)
+    try await write("{name} 2 ends")
+  }
+  step "Third" { try await write("{name} 3 {code}") }
+}
+
+task careful "Waits for a yes" (name: string) allow user {
+  step "Ask" {
+    ask "Pay for {name}?"
+    try await write("{name} pays")
+    await sleep((env("SLOW") ?? "0").toInt() ?? 0)
+    try await write("{name} paid")
+  }
+}
+
+task clock "Runs by itself" () every "2 seconds" as "robot@x.pk" allow role("robot") {
+  step "Tick" { try await write("tick {user.email}") }
+}
+
+page "/" () allow public { heading("Shop") }
+page "/login" () allow public { heading("Sign in") }
+page "/lines" () allow public { text((try await db.all<Line>(sort: "id")).map((l) => l.text).join("|")) }
+api POST "/in" (email: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email)
+  if user != null { try await auth.signIn(user) }
+}
+page "/slow" (name: string) allow user { text("{(try await slow.start(name)).id}") }
+page "/careful" (name: string) allow user { text("{(try await careful.start(name)).id}") }
+page "/work" () allow user { ai.work() }
+
+if try await db.count<User>() == 0 {
+  try await db.insert<User>(email: "robot@x.pk", password: "x", role: "robot")
+  try await db.insert<User>(email: "ali@x.pk", password: "x")
+}
