@@ -504,6 +504,8 @@ typedef struct Rules {
   const char *words, *from, *until; // of `like` and `one of`; of `date` and `time`
   const char *step;      // digits
   const char *same;      // the other input: string same as password
+  const char *check;     // a rule of your own: string check goodPlate, with fn goodPlate(plate: string): string?
+  Loc check_loc;
   Loc loc, min_loc, max_loc;
 } Rules;
 
@@ -892,6 +894,7 @@ typedef struct { const char *path; Loc loc; } Offline; // offline "/notes"
 // Copies of a part of the tree that is not checked yet. `change` gives each written type its new one, or is NULL.
 typedef Type *(*SwapType)(Type *);
 Node *copy_node(const Node *n, SwapType change);
+bool any_node(const Node *n, bool (*test)(const Node *)); // is it true for any part of this code?
 Fn *copy_fn(const Fn *fn, SwapType change);
 int count_nodes(const Node *n);
 

@@ -1,0 +1,2 @@
+// expect: There is no `fn` called `good`
+api POST "/" (a: string check good) fails allow public { }

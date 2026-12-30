@@ -1,0 +1,3 @@
+// expect: is a list, so the visitor must be able to choose several
+server fn save(tags: [string]) fails allow public { }
+page "/" () allow public { form(save) { select(label: "Tags", name: "tags", options: ["a"]) } }

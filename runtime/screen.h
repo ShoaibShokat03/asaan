@@ -52,10 +52,11 @@ static void an_page_safe(an_bytes *g, const char *s, int64_t len) {
 
 // What only some fields and forms have. The program sets it before the part, and the part clears it.
 typedef struct {
-  const an_str *message, *hint, *before, *after, *placeholder, *done;
+  const an_str *message, *hint, *before, *after, *placeholder, *done, *valueText;
   const an_str *rules_; // attributes that the compiler wrote, see src/form_check.h
-  bool readOnly, showCount, clear, show;
+  bool readOnly, showCount, clear, show, search, many, add, packed_;
   int64_t maxRows;
+  const an_list *values;
 } an_more;
 
 typedef struct {

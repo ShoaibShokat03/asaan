@@ -44,6 +44,10 @@ static Js cannot(const Node *n, const char *what) {
 
 // ---------- Looking through code ----------
 
+static bool any(const Node *n, bool (*test)(const Node *));
+
+bool any_node(const Node *n, bool (*test)(const Node *)) { return any(n, test); }
+
 static bool any(const Node *n, bool (*test)(const Node *)) {
   if (!n) return false;
   if (test(n) || any(n->a, test) || any(n->b, test) || any(n->c, test) || any(n->by, test)) return true;

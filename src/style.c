@@ -68,7 +68,7 @@ const ScreenPart screen_parts[] = {
   {"textarea", "textarea(label: \"Message\", name: \"message\")", 0, 1, NULL,
    {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("value"), TEXT("placeholder"), NORMAL("rows", PART_INT, "4"), FLAG("required"), FLAG("disabled"), BIND, KEY, FIELD, WRITTEN, MORE("maxRows", PART_INT)}},
   {"select", "select(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND, FIELD, MORE("placeholder", PART_TEXT)}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND, FIELD, MORE("placeholder", PART_TEXT), MORE("search", PART_BOOL), MORE("many", PART_BOOL), MORE("add", PART_BOOL), MORE("values", PART_TEXTS), MORE("valueText", PART_TEXT), MORE("packed_", PART_BOOL)}},
   {"radio", "radio(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
    {NEEDED("label", PART_TEXT), TEXT("name"), NEEDED("options", PART_TEXTS), TEXT("value"), FLAG("required"), FLAG("disabled"), BIND, FIELD}},
   {"checkboxes", "checkboxes(label: \"With\", name: \"extras\", options: [\"Milk\", \"Sugar\"])", 0, 0, NULL,

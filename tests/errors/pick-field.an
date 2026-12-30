@@ -1,0 +1,6 @@
+// expect: so it must be only a field
+class P {
+  name: string
+}
+server fn find(word: string): [P] allow public { return [] }
+page "/" () allow public { select(label: "P", name: "p", options: find, text: (p) => "{p.name}!") }

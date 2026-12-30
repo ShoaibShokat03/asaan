@@ -1,0 +1,4 @@
+// expect: `select` needs `text`
+class P { id: int }
+fn all(): [P] { return [] }
+page "/" () allow public { select(label: "P", name: "p", options: all(), value: (p) => p.id) }

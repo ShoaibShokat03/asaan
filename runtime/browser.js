@@ -803,7 +803,22 @@ const parts = {
     return field(p, `<input class="an-input" type="${type === "datetime" ? "datetime-local" : type}"${type === "number" && !p.rules_?.includes(" step=") ? ' step="any"' : ""}${flags(p)}${attr("placeholder", p.placeholder)}${type === "password" || type === "file" ? "" : attr("value", p.value)}>`)
   }],
   textarea: [(p) => field(p, tag("textarea", ` class="an-input${p.maxRows > 0 ? " an-grows" : ""}" rows="${limit(p.rows ?? 4, 1, 50)}"${p.maxRows > 0 ? ` data-an-rows="${limit(p.maxRows, 1, 200)}"` : ""}${flags(p)}${attr("placeholder", p.placeholder)}`, "\n" + escape(p.value ?? "")))],
-  select: [(p) => field(p, tag("select", ' class="an-input"' + flags(p), (given(p.placeholder) || (p.required && (p.value ?? null) === null) ? tag("option", ' value=""', escape(p.placeholder ?? "")) : "") + p.options.map((s) => tag("option", attr("selected", s === p.value), escape(s))).join("")))],
+  select: [(p) => { // the same as in pick.h
+    const all = p.options.map((s) => { const [value, off, group, detail, picture, ...rest] = p.packed_ ? s.split("\x1f") : [s, "", "", "", "", s]; return { value, off: off === "true", group, detail, picture, text: rest.join("\x1f") } })
+    let found = false
+    const option = (c, picked) => tag("option", (p.packed_ ? ` value="${escape(c.value)}"` + attr("data-an-detail", c.detail || null) + attr("data-an-picture", c.picture || null) + attr("disabled", c.off) : "") + attr("selected", picked), escape(c.text))
+    const write = (c) => { const picked = p.many ? (p.values ?? []).includes(c.value) : c.value === p.value; found ||= picked; return option(c, picked) }
+    const groups = new Map(), html = []
+    for (const c of all) {
+      if (!c.group) { html.push(write(c)); continue }
+      if (!groups.has(c.group)) groups.set(c.group, html.push([]) - 1)
+      html[groups.get(c.group)].push(write(c))
+    }
+    for (const [name, i] of groups) html[i] = tag("optgroup", attr("label", name), html[i].join(""))
+    if (!p.many && !found && p.value && (p.add || p.rules_?.includes("data-an-from"))) html.push(`<option value="${escape(p.value)}" selected>${escape(p.valueText ?? p.value)}</option>`)
+    const empty = !p.many && (given(p.placeholder) || ((p.required || p.search || p.add) && (p.value ?? null) === null)) ? tag("option", ' value=""', escape(p.placeholder ?? "")) : ""
+    return field(p, tag("select", ' class="an-input"' + flags(p) + (p.many ? " multiple" : "") + (p.search || p.add ? " data-an-search" : "") + (p.many ? " data-an-many" : "") + (p.add ? " data-an-add" : "") + attr("data-an-hint", p.placeholder), empty + html.join("")))
+  }],
   radio: [(p, id) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
     `<input class="an-checkbox" type="radio"${attr("name", p.name ?? id)}${attr("required", p.required)}${attr("disabled", p.disabled)}${attr("value", s)}${attr("checked", s === p.value)}${ruled(p)}${attr("data-an-say", p.message)}>` + tag("span", "", escape(s)))).join("")) + under(p))],
   checkboxes: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',

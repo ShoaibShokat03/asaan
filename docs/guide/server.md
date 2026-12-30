@@ -77,6 +77,37 @@ The visitor gets **all** mistakes at once, with status 400:
 
 To show mistakes next to the fields of a form, see [Forms](forms.md#when-something-is-wrong).
 
+## A rule of your own: `check`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Write a function that takes the value, and gives what is wrong, or `null`:
+
+```js website
+fn goodPlate(plate: string): string? {
+  return plate.startsWith("X") ? "Plates with X are not allowed" : null
+}
+
+server fn save(plate: string min 3 check goodPlate) fails allow public {
+  print(plate)
+}
+
+page "/" () allow public {
+  form(save) {
+    input(label: "Number plate", name: "plate")
+    button("Save")
+  }
+}
+```
+
+```visit
+POST /_an/call/save plate=XYZ
+400 text/html
+Plates with X are not allowed
+```
+
+The function can be `async` and ask the database. Asaan calls it only when all other rules are right.
+
 ## Other answers
 
 An `api` answers with JSON. For something else, use one of these in the `api`:

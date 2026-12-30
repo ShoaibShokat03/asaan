@@ -199,7 +199,7 @@ static void rules_for_browser(Node *n, const Input *in, const char *type, Buf *m
   bool filled = min && strspn(min, "0") != strlen(min);
   if (t->kind == TY_STRING) needs = in->type->kind != TY_OPTIONAL && (filled || text || (all[0] && all[0]->email) || (all[1] && all[1]->email));
   if (t->kind == TY_LIST && !is_file(t)) needs = false; // a browser cannot ask for one of many boxes
-  if (needs && t->kind != TY_BOOL && strcmp(n->name, "checkboxes") && !(type && !strcmp(type, "hidden"))) add_flag(n, "required");
+  if (needs && t->kind != TY_BOOL && strcmp(n->name, "checkboxes") && t->kind != TY_LIST && !(type && !strcmp(type, "hidden"))) add_flag(n, "required");
   if (wide || (type && !strcmp(type, "hidden"))) return;
   if (t->kind == TY_STRING) {
     if (min && filled && strcmp(min, "1")) buf_format(more, " minlength=\"%s\"", min);
@@ -253,6 +253,8 @@ static void enum_options(Node *n, const Type *t, const Rules *r) {
   add_arg(n, "options", n->loc, list);
 }
 
+#include "pick_check.h"
+
 // Before a field is checked.
 static void check_field(Node *n) {
   Buf more = {0};
@@ -263,6 +265,9 @@ static void check_field(Node *n) {
   if (type && !strcmp(type, "hidden") && !find_arg(n, "label")) add_arg(n, "label", n->loc, form_text("", n->loc)), named = find_arg(n, "name");
   if (type && !strcmp(type, "file") && f && !f->route && !strstr(f->more->items[0]->name, "enctype")) f->more->items[0]->name = text_format("%s enctype=\"multipart/form-data\"", f->more->items[0]->name);
   fixed_settings(n, &more);
+  check_pick(n, &more);
+  Arg *many_arg = find_arg(n, "many");
+  bool many = !strcmp(n->name, "checkboxes") || (!strcmp(n->name, "select") && many_arg && !(many_arg->value->kind == N_BOOL && !many_arg->value->flag));
   named = find_arg(n, "name");
   static const char *const with_code[] = {"message", "showCount", "clear", "show", "maxRows"};
   for (int i = 0; i < 5; i++) if (find_arg(n, with_code[i])) uses_form = true;
@@ -288,7 +293,8 @@ static void check_field(Node *n) {
     bool list = t->kind == TY_LIST && !is_file(t), flag = !strcmp(n->name, "checkbox") || !strcmp(n->name, "switch");
     const char *wrong = NULL;
     if (!is_text_input(t) && !is_file(t) && !(list && is_text_input(t->item))) wrong = NULL, error_at(named->value->loc, "Use text, numbers, bool, time, an enum, an Upload, or a list of those.", "A form cannot fill `%s`, because it is `%s`", in->name, in->type->name);
-    else if (list != !strcmp(n->name, "checkboxes") && !(type && !strcmp(type, "hidden"))) wrong = list ? "checkboxes" : t->kind == TY_BOOL ? "checkbox" : t->kind == TY_ENUM ? "select" : "input";
+    else if (list && !strcmp(n->name, "select") && !many) { error_at(n->loc, "Write: many: true", "`%s` is a list, so the visitor must be able to choose several", in->name); continue; }
+    else if (list != many && !(type && !strcmp(type, "hidden"))) wrong = list ? "checkboxes" : t->kind == TY_BOOL ? "checkbox" : t->kind == TY_ENUM ? "select" : "input";
     else if ((t->kind == TY_BOOL) != flag && !(type && !strcmp(type, "hidden"))) wrong = flag ? t->kind == TY_ENUM ? "select" : "input" : "checkbox";
     else if (is_file(t) && strcmp(n->name, "input")) wrong = "input";
     else if (!strcmp(n->name, "textarea") && t->kind != TY_STRING) wrong = t->kind == TY_ENUM ? "select" : "input";

@@ -4905,7 +4905,59 @@ static void check_remote(Fn *fn) {
   }
 }
 
+// plate: string check goodPlate. The first lines of the `server fn` or `api` ask it, when all other rules are right.
+static void own_rules(Fn *fn) {
+  int count = 0;
+  for (int i = 0; i < fn->input_count; i++) count += fn->inputs[i].rules && fn->inputs[i].rules->check;
+  if (!count || !fn->body) return;
+  Node **items = mem(sizeof *items * (size_t)(fn->body->item_count + count * 2 + 1));
+  int at = 0;
+  for (int i = 0; i < fn->input_count; i++) {
+    const Input *in = &fn->inputs[i];
+    if (!in->rules || !in->rules->check) continue;
+    Loc loc = in->rules->check_loc;
+    const char *help = text_format("Write it like: fn %s(value: %s): string? { return value == ... ? \"This is wrong\" : null }", in->rules->check, plain(in->type)->name);
+    Fn *rule = find_fn_to_use(in->rules->check);
+    if (!rule) { error_at(loc, help, "There is no `fn` called `%s`", in->rules->check); continue; }
+    if (rule->input_count != 1 || rule->result->kind != TY_OPTIONAL || rule->result->item->kind != TY_STRING) { error_at(loc, help, "`%s` must take one value, and give a text or null: what is wrong", rule->name); continue; }
+    if (!fn->fails) { error_at(loc, text_format("Write `fails` after the inputs of `%s`.", *fn->name ? fn->name : "this api"), "`check` can refuse a value, so this must be able to fail"); continue; }
+    Node *call = new_node(N_CALL, loc), *value = new_node(N_NAME, loc), *let = new_node(N_LET, loc), *test = new_node(N_BINARY, loc), *name = new_node(N_NAME, loc), *again = new_node(N_NAME, loc), *branch = new_node(N_IF, loc), *line = new_node(N_EXPR, loc), *block = new_node(N_BLOCK, loc), *fail = new_node(N_FAIL, loc), *error = new_node(N_CALL, loc);
+    call->name = rule->name;
+    value->name = in->name;
+    give_arg(call, NULL, value);
+    Node *result = call;
+    if (rule->is_async) result = new_node(N_AWAIT, loc), result->a = call;
+    if (rule->fails) call = result, result = new_node(N_TRY, loc), result->a = call;
+    if (in->type->kind == TY_OPTIONAL && rule->inputs[0].type->kind != TY_OPTIONAL) { // an empty field is right
+      Node *empty = new_node(N_IF, loc), *there = new_node(N_BINARY, loc), *mine = new_node(N_NAME, loc), *yes = new_node(N_BLOCK, loc), *no = new_node(N_BLOCK, loc), *yes_line = new_node(N_EXPR, loc), *no_line = new_node(N_EXPR, loc);
+      mine->name = in->name;
+      there->op = T_NE, there->a = mine, there->b = new_node(N_NULL, loc);
+      yes_line->a = result, no_line->a = new_node(N_NULL, loc);
+      yes->items = mem(sizeof(Node *)), yes->items[yes->item_count++] = yes_line;
+      no->items = mem(sizeof(Node *)), no->items[no->item_count++] = no_line;
+      empty->a = there, empty->b = yes, empty->c = no;
+      result = empty;
+    }
+    let->name = name->name = again->name = text_format("%s_wrong_", in->name);
+    let->a = result;
+    let->loc2 = loc;
+    test->op = T_NE, test->a = name, test->b = new_node(N_NULL, loc);
+    error->name = "PublicError";
+    give_arg(error, NULL, again);
+    give_arg(error, "field", form_text(in->name, loc));
+    fail->a = error;
+    block->items = mem(sizeof(Node *)), block->items[block->item_count++] = fail;
+    branch->a = test, branch->b = block;
+    line->a = branch;
+    items[at++] = let, items[at++] = line;
+  }
+  for (int i = 0; i < fn->body->item_count; i++) items[at++] = fn->body->items[i];
+  fn->body->items = items;
+  fn->body->item_count = at;
+}
+
 static void check_route(Route *r) {
+  own_rules(r->fn);
   Fn *fn = r->fn;
   here = file_of(r->loc.pos);
   for (int i = 0; i < fn->input_count; i++) { // again: string same as password

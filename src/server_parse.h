@@ -2,7 +2,7 @@
 
 #include <stdlib.h>
 
-#define RULE_HELP "The rules are: min 3, max 100, length 8, step 5, email, url, phone, letters, digits, date, time, like \"AAA-0000\", one of [\"a\", \"b\"], same as other. For example: name: string min 3 max 100. For a file: photo: Upload max 5 mb only \".jpg .png\""
+#define RULE_HELP "The rules are: min 3, max 100, length 8, step 5, email, url, phone, letters, digits, date, time, like \"AAA-0000\", one of [\"a\", \"b\"], same as other, check myRule. For example: name: string min 3 max 100. For a file: photo: Upload max 5 mb only \".jpg .png\""
 
 static const char *file_ends(void);
 static int parse_seconds(const char *help);
@@ -44,7 +44,7 @@ static Rules *parse_rules(void) {
   bool any = false;
   for (;; any = true) {
     Token *t = peek();
-    bool min = is_word(t, "min"), max = is_word(t, "max"), email = is_word(t, "email"), only = is_word(t, "only"), length = is_word(t, "length"), step = is_word(t, "step"), same = is_word(t, "same"), from = r.text >= AN_RULE_DATE && r.text <= AN_RULE_TIME && is_word(t, "from"), until = r.text >= AN_RULE_DATE && r.text <= AN_RULE_TIME && is_word(t, "until");
+    bool min = is_word(t, "min"), max = is_word(t, "max"), email = is_word(t, "email"), only = is_word(t, "only"), length = is_word(t, "length"), step = is_word(t, "step"), same = is_word(t, "same"), check = is_word(t, "check"), from = r.text >= AN_RULE_DATE && r.text <= AN_RULE_TIME && is_word(t, "from"), until = r.text >= AN_RULE_DATE && r.text <= AN_RULE_TIME && is_word(t, "until");
     int text = text_rule(t);
     if (text) {
       if (r.text || r.email) fatal_at(t->loc, "Keep one of them.", "A text can have only one of the rules email, url, phone, letters, digits, like, date, time and one of");
@@ -57,6 +57,13 @@ static Rules *parse_rules(void) {
       do buf_format(&all, "%s%s", all.len ? "\n" : "", rule_text("one of")); while (take(',') && !is(']'));
       expect_token(']', "`,` or `]`", NULL);
       r.words = all.data;
+      continue;
+    }
+    if (check) {
+      if (r.check) fatal_at(t->loc, "Call both in one function.", "`check` is written twice");
+      next();
+      Token *name = expect_name("the name of a function");
+      r.check = name->text, r.check_loc = name->loc;
       continue;
     }
     if (length || step || same || from || until) {

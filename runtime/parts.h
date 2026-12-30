@@ -690,28 +690,7 @@ static void an_part_textarea(an_page *p, const char *look, const an_str *label, 
   an_part_close(p, "</label>\n");
 }
 
-static void an_part_select(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_str *value, bool required, bool disabled) {
-  const an_str *typed = an_form_typed(name);
-  if (typed) value = typed;
-  an_part_field(p, "label", look, label);
-  an_part_put(p, "<select class=\"an-input\"");
-  an_part_flags(p, name, required, disabled);
-  an_part_put(p, ">");
-  if (p->field.placeholder || (required && !value)) { // then the visitor must choose
-    an_part_put(p, "<option value=\"\">");
-    if (p->field.placeholder) an_part_safe(p, p->field.placeholder);
-    an_part_put(p, "</option>");
-  }
-  for (int64_t i = 0; i < options->len; i++) {
-    const an_str *s = an_part_texts(options)[i];
-    an_part_put(p, an_part_same(s, value) ? "<option selected>" : "<option>");
-    an_part_safe(p, s);
-    an_part_put(p, "</option>");
-  }
-  an_part_put(p, "</select>");
-  an_part_under(p, name, value);
-  an_part_close(p, "</label>\n");
-}
+#include "pick.h"
 
 static void an_part_radio(an_page *p, const char *look, const an_str *label, const an_str *name, const an_list *options, const an_str *value, bool required, bool disabled) {
   char own[24];

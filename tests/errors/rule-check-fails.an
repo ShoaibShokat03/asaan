@@ -1,0 +1,3 @@
+// expect: `check` can refuse a value
+fn good(a: string): string? { return null }
+api POST "/" (a: string check good) allow public { }

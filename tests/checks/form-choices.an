@@ -1,0 +1,61 @@
+// select with objects, several choices and a server fn, and a rule of your own
+class Product {
+  id: int
+  name: string
+  brand: string
+  price: int
+  stock: int
+}
+
+fn products(): [Product] {
+  return [
+  Product(id: 1, name: "Tea \"green\"", brand: "Lipton", price: 50, stock: 3),
+  Product(id: 2, name: "Coffee", brand: "Nescafe", price: 80, stock: 0),
+  Product(id: 3, name: "Black tea", brand: "Lipton", price: 40, stock: 5),
+  ]
+}
+
+const cities = { "Pakistan": ["Lahore", "Karachi"], "India": ["Delhi"] }
+
+server fn find(word: string, page: int): [Product] allow public {
+  let all = products().filter((p) => p.name.lower().contains(word.lower()))
+  return page > 1 ? [] : all
+}
+
+server fn citiesOf(word: string, country: string): [string] allow public {
+  return (cities[country] ?? []).filter((c) => c.lower().contains(word.lower()))
+}
+
+server fn order(productId: int, other: int, extras: [string], many: [int], country: string one of ["Pakistan", "India"], city: string, tag: string, plate: string check goodPlate) fails allow public {
+  if productId == 2 { fail PublicError("Coffee is gone", field: "productId") }
+  goTo("/done?all={productId}-{other}-{extras.length}-{many.length}-{country}-{city}-{tag}-{plate}")
+}
+
+page "/" () allow public {
+  form(order) {
+    select(label: "Product", name: "productId", options: products(), text: (p) => p.name, value: (p) => p.id, group: (p) => p.brand, detail: (q) => "Rs {q.price}", off: (p) => p.stock == 0, search: true, placeholder: "Choose")
+    select(label: "Other", name: "other", options: find, text: (p) => p.name, value: (p) => p.id, group: (p) => p.brand, search: true)
+    select(label: "Extras", name: "extras", options: ["Milk", "Sugar", "Lemon"], many: true)
+    select(label: "Many", name: "many", options: products(), text: (p) => p.name, value: (p) => p.id, many: true, values: ["1"])
+    select(label: "Country", name: "country", placeholder: "Choose")
+    select(label: "City", name: "city", options: citiesOf, search: true)
+    select(label: "Tag", name: "tag", options: ["new", "old"], add: true, chosen: "mine")
+    input(label: "Plate", name: "plate")
+    button("Order")
+  }
+}
+
+
+fn goodPlate(plate: string): string? { return plate.startsWith("X") ? "Plates with X are not allowed" : null }
+page "/done" (all: string) allow public { text(all) }
+
+test "the choices" {
+  let page = try await visit("/")
+  expect(page.text.contains("Black tea"))
+  let good = { "productId": "3", "other": "1", "extras": "Milk", "many": "2", "country": "Pakistan", "city": "Lahore", "tag": "own", "plate": "ABC" }
+  expect((try await visit("/_an/call/order", send: good)).text.contains("3-1-1-1-Pakistan-Lahore-own-ABC"))
+  let bad = { "productId": "3", "other": "1", "extras": "Milk", "many": "2", "country": "Pakistan", "city": "Lahore", "tag": "own", "plate": "XYZ" }
+  expect((try await visit("/_an/call/order", send: bad)).text.contains("Plates with X are not allowed"))
+}
+
+app.start()

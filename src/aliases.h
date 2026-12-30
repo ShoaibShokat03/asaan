@@ -67,7 +67,7 @@ static int scanned_file(const char **own) {
 
 static Rules *parse_rules(void);
 static int text_rule(const Token *t);
-static bool starts_rules(void) { return is_word(peek(), "min") || is_word(peek(), "max") || is_word(peek(), "email") || is_word(peek(), "only") || is_word(peek(), "length") || is_word(peek(), "step") || is_word(peek(), "same") || text_rule(peek()); }
+static bool starts_rules(void) { return is_word(peek(), "min") || is_word(peek(), "max") || is_word(peek(), "email") || is_word(peek(), "only") || is_word(peek(), "length") || is_word(peek(), "step") || is_word(peek(), "same") || is_word(peek(), "check") || text_rule(peek()); }
 
 static Type *alias_called(const char *name, Loc loc) {
   int from = file_with(&name), i = 0;
@@ -95,7 +95,7 @@ static Type *alias_called(const char *name, Loc loc) {
     if (type->kind != TY_INT && type->kind != TY_FLOAT && type->kind != TY_DECIMAL && type->kind != TY_STRING) fatal_at(first->loc, help, "Rules are for `int`, `float`, `decimal` and `string`, but this is `%s`", type->name);
     if (type->rules) fatal_at(first->loc, text_format("Start from `%s`, and write all rules here.", type->bare->name), "`%s` already has rules", type->name);
     if (rules->only || rules->max_bytes) fatal_at(first->loc, help, "%s is only for an `Upload`", rules->only ? "`only`" : "A size in mb or kb");
-    if (rules->same) fatal_at(first->loc, "Write it at the input: again: string same as password", "`same as` is only for an input");
+    if (rules->same || rules->check) fatal_at(first->loc, rules->same ? "Write it at the input: again: string same as password" : "Write it at the input: plate: string check goodPlate", "`%s` is only for an input", rules->same ? "same as" : "check");
     type = ruled_type(other_names[i].name, type, rules);
   }
   imported_from = outer_from;

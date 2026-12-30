@@ -143,6 +143,110 @@ On a [live screen](live-screens.md), `onDone` does something after it: `form(add
 
 More rules, such as `phone`, `url`, `like "AAA-0000"`, `date from "today"` and `same as password`, are in [Rules for inputs](server.md#rules-for-inputs).
 
+### Choices with search: `select`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+`options` can be a list of texts, as before, or a list of objects. Then say what the visitor sees, and what the server gets:
+
+```js website
+class Product {
+  id: int
+  name: string
+  brand: string
+  price: int
+  stock: int
+}
+
+fn products(): [Product] {
+  return [
+    Product(id: 1, name: "Green tea", brand: "Lipton", price: 50, stock: 3),
+    Product(id: 2, name: "Coffee", brand: "Nescafe", price: 80, stock: 0),
+  ]
+}
+
+server fn order(productId: int, extras: [string]) fails allow public {
+  print("{productId}, {extras.length} extras")
+}
+
+page "/" () allow public {
+  form(order) {
+    select(label: "Product", name: "productId", options: products(), text: (p) => p.name, value: (p) => p.id,
+      group: (p) => p.brand, detail: (p) => "Rs {p.price}", off: (p) => p.stock == 0, search: true)
+    select(label: "Extras", name: "extras", options: ["Milk", "Sugar", "Lemon"], many: true)
+    button("Order")
+  }
+}
+```
+
+```visit
+GET /
+200 text/html
+<option value="1" data-an-detail="Rs 50">Green tea</option>
+<option value="2" data-an-detail="Rs 80" disabled>Coffee</option>
+
+POST /_an/call/order productId=1&extras=Milk&extras=Lemon
+303 /
+```
+
+| Write | What it does |
+|---|---|
+| `text` | what the visitor sees. Needed for objects |
+| `value` | what is sent. Without it, the text |
+| `group`, `detail`, `picture` | a title above some choices, a second line, a small picture |
+| `off: (p) => p.stock == 0` | it is shown, but nobody can choose it |
+| `search: true` | the visitor types to find a choice |
+| `many: true` | several choices, shown as small tags. The input is a list. `values: ["1"]` are chosen from the start |
+| `add: true` | the visitor can write a choice that is not in the list |
+| `chosen: product.id` | what is chosen from the start |
+
+**Long lists come from the server.** Give the name of a `server fn`. Asaan calls it with the typed `word`, waits a moment while the visitor types, and
+asks for the next `page` when the visitor scrolls down:
+
+```js website
+class City {
+  id: int
+  name: string
+  country: string
+}
+
+fn cities(): [City] {
+  return [City(id: 1, name: "Lahore", country: "Pakistan"), City(id: 2, name: "Karachi", country: "Pakistan"), City(id: 3, name: "Delhi", country: "India")]
+}
+
+server fn findCities(word: string, country: string): [City] allow public {
+  return cities().filter((c) => c.country == country && c.name.lower().contains(word.lower()))
+}
+
+fn realCity(id: int): string? {
+  return cities().any((c) => c.id == id) ? null : "There is no such city"
+}
+
+server fn save(country: string one of ["Pakistan", "India"], cityId: int check realCity) fails allow public {
+  print("City {cityId}")
+}
+
+page "/" () allow public {
+  form(save) {
+    select(label: "Country", name: "country", placeholder: "Choose")
+    select(label: "City", name: "cityId", options: findCities, text: (c) => c.name, value: (c) => c.id, search: true)
+    button("Save")
+  }
+}
+```
+
+```visit
+POST /_an/call/save country=India&cityId=9
+400 text/html
+There is no such city
+```
+
+- `country` is another field of this form. Asaan sends it too, and empties the city when the country changes.
+- With a table, use `db.all<City>((c) => c.name.contains(word), page: page, size: 20)`.
+- Here `text` and `value` must be fields of the answer, not worked out.
+- A visitor can always send another number. So say with [`check`](server.md#a-rule-of-your-own-check) which choices are right.
+- Without JavaScript, the visitor sees a normal list. From a `server fn` with only `word` and `page`, it has the first page.
+
 ## A form in HTML
 
 The form is [HTML](html.md), and an [`api`](api.md) receives it.

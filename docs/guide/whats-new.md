@@ -3,7 +3,8 @@
 ## For the next version, after 0.9.3
 
 - [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
-- [More rules](server.md#rules-for-inputs): `length`, `digits`, `letters`, `like "AAA-0000"`, `phone`, `url`, `date`, `time`, `one of`, `step`, `same as`.
+- [`select` with search](forms.md#choices-with-search-select): objects, groups, several choices, and long lists from the server.
+- [More rules](server.md#rules-for-inputs): `length`, `digits`, `letters`, `like "AAA-0000"`, `phone`, `url`, `date`, `time`, `one of`, `step`, `same as`, and [your own with `check`](server.md#a-rule-of-your-own-check).
 - [`asaan ai setup`](editor.md#ai-tools): your AI tool knows how to write Asaan. [`asaan guide forms`](commands.md#the-guide-in-the-terminal-guide) is this guide in the terminal, short.
 - [`asaan check --fix`](commands.md#simple-mistakes-repair-themselves---fix) repairs simple mistakes, and your editor shows a light bulb.
 - [A package may only use what you allow](packages.md#what-a-package-may-use): files, internet, settings, database, programs, email. `asaan allow shop files`.
