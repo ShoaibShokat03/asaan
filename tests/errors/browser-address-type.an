@@ -1,0 +1,7 @@
+// expect: The type of `tab` is not known here
+page "/" () allow public {
+  state w = ""
+  address state tab = w
+  text(tab)
+}
+app.start()

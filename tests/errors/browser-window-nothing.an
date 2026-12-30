@@ -1,0 +1,6 @@
+// expect: `window` has nothing called `size`
+page "/" () allow public {
+  state w = ""
+  text("{window.size}")
+}
+app.start()

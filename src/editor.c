@@ -29,6 +29,7 @@ static const char *const parts[][3] = {
   {"db", "transaction", "try await db.transaction { ... }"}, {"db", "backup", "try await db.backup(\"backups/monday.db\")"}, {"db", "version", "try await db.version()"}, {"db", "status", "await db.status()"},
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},
   {"sound", "play", "sound.play(\"done.mp3\")"}, {"sound", "stop", "sound.stop()"},
+  {"window", "width", "window.width: how wide the window is, on a website"}, {"window", "height", "window.height"}, {"window", "isDark", "window.isDark: the visitor sees dark colors"}, {"window", "language", "window.language, such as \"ur-PK\""}, {"window", "isOnline", "window.isOnline: the internet is there"}, {"window", "isActive", "window.isActive: the page is in front"},
   {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
   {"markdown", "read", "try await markdown.read(\"posts/first.md\")"}, {"markdown", "all", "try await markdown.all(\"posts\")"}, {"markdown", "toHtml", "markdown.toHtml(text)"},
   {"ai", "start", "ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\", limit: \"2 dollars per day\")"}, {"ai", "models", "ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"))"}, {"ai", "chat", "page \"/\" () allow public { ai.chat() }"},
@@ -400,6 +401,7 @@ static About about_name(Program *p, const char *name, int file) {
   for (int i = 0; room_name(i, &built, &usage); i++) if (!strcmp(built, name)) return (About){.text = usage};
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (!strcmp(part->name, name) && find_screen_part(name) >= 0) return (About){.text = part->usage};
+  if (browser_word_name(name)) return (About){.text = browser_word_name(name)};
   if (!strcmp(name, "toast")) return (About){.text = "toast(\"Saved\"), in an event: a short message"};
   return (About){0};
 }
@@ -543,7 +545,7 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "offline fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "socket", "group", "before", "after", "every", "timer", "shortcut", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "offline fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "socket", "group", "before", "after", "every", "timer", "shortcut", "address state", "onLeavePage", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
                                       "db", "auth", "file", "markdown", "video", "ai", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
@@ -576,6 +578,8 @@ static void suggest_names(Program *p) {
   for (const ScreenPart *part = screen_parts; part->name; part++)
     if (find_screen_part(part->name) >= 0) suggest(part->name, part->usage, FUNCTION);
   suggest("toast", "toast(\"Saved\"), in an event: a short message", FUNCTION);
+  const char *word;
+  for (int i = 0; browser_word_at(i, &word, &usage); i++) if (!strchr(word, '.')) suggest(word, usage, FUNCTION);
   suggest("visit", "try await visit(\"/shop\"), in a test", FUNCTION);
   for (size_t i = 0; i < sizeof types / sizeof *types; i++) suggest(types[i], "type", TYPE);
   for (int i = 0; library_group(i); i++) suggest(library_group(i), "ready functions", VARIABLE);

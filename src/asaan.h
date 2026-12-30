@@ -398,9 +398,9 @@ typedef enum {
   M_SET_ADD, M_SET_REMOVE
 } Method;
 
-enum { SHARED_ALL = 1, SHARED_SAVED, SHARED_PAGE }; // state, saved state, page state
+enum { SHARED_ALL = 1, SHARED_SAVED, SHARED_PAGE, SHARED_ADDRESS }; // state, saved state, page state
 typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
-enum { WATCH_MOUNT = 1, WATCH_DESTROY, WATCH_SHORTCUT }; // op of N_WATCH
+enum { WATCH_MOUNT = 1, WATCH_DESTROY, WATCH_SHORTCUT, WATCH_LEAVE }; // op of N_WATCH
 typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP, FOR_EACH } ForKind; // FOR_EACH: a calls a function with `yield`. b: the most values to take, or NULL
 
 typedef struct {
@@ -525,6 +525,7 @@ typedef struct {
   Var *var;
   Rules *rules;
   bool is_flash; // page "/thanks" (flash order: Order?)
+  bool of_state; // address state tab = "all": made by the parser
   bool is_rest; // ...numbers: int. `type` is then [int]
   const char *choices; // of a view: kind: "small" | "big". Then it is "small;big;", and `type` is string
   bool is_look; // of a view that is used with `style` or `class`: made by the checker. It gets the classes
@@ -962,6 +963,7 @@ typedef struct {
   int database_count, database_cap;
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
+  bool no_js; // app.start(ownJavaScript: false), see own_js.h
   struct { const Fn *page; const char *names[8]; int count; } page_tables; // two tables on one page need their own names in the address
   bool company_bases; // app.companyDatabases(): the tables of companies are in COMPANY_BASE
   Loc company_bases_loc;
@@ -1031,6 +1033,8 @@ extern Class pdf_class;   // what `Pdf("title")` makes
 extern Class database_class, status_class; // Database(...), and what its `status` gives
 extern Class change_class; // a line of db.history
 extern Class visit_class; // what `visit` gives in a test
+bool browser_word_at(int i, const char **name, const char **usage); // see browser_words.h
+const char *browser_word_name(const char *name);
 extern Class place_class; // what phone.place() gives
 extern Class run_class;   // what `program.run` gives
 extern Class json_class;  // what `json.read` gives

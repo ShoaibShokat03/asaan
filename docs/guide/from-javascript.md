@@ -691,6 +691,9 @@ The page tells the browser to run only files of your own website. So text from a
 | `setTimeout` | `await sleep(1000)` |
 | `setInterval` | [`timer 1000 { }`](keys-and-timers.md#every-second-timer), or `sleep` in a `while` |
 | `keydown`, dragging | [`onKey`, `draggable` and `onDrop`](keys-and-timers.md) |
+| `navigator.clipboard`, `window.print()`, `Notification` | [`copy`, `printPage`, `notify`](browser.md) |
+| `window.innerWidth`, `matchMedia`, `navigator.onLine` | [`window.width`, `window.isDark`, `window.isOnline`](browser.md#the-window) |
+| `URLSearchParams` with `history.pushState` | [`address state`](browser.md#a-value-in-the-address-address-state) |
 | `mousemove`, `scroll`, `IntersectionObserver` and others | [`onMove`, `onScroll`, `onSeen` and others](events.md) |
 | `document.getElementById("search").focus()` | [`as: search`](events.md#work-with-one-part-as), and `search.focus()` |
 | `new WebSocket(...)` | the same in the browser, and a [`socket`](sockets.md) on the server |

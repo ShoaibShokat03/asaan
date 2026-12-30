@@ -738,7 +738,7 @@ let iconPaths = {}
 export const icons = (all) => { iconPaths = all } // the ones that this program uses
 const icon = (name, p, label) => tag("svg", `${cls(name === "arrow" || name === "back" ? "an-icon an-turn" : "an-icon", p)} viewBox="0 0 24 24"${label ? ` role="img"${attr("aria-label", label)}` : ' aria-hidden="true"'}`, `<path d="${escape(iconPaths[name] ?? "")}"/>`)
 const given = (s) => s !== undefined && s !== null // an empty text is also given
-const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
+const picture = (kind, p, src, label) => `<img${cls(kind, p)}${attr("src", safeAddress(src) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]*$/.test(src) ? src : "#")}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
 
 const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا", From: "سے", To: "تک", Clear: "صاف کریں", Show: "دکھائیں", Sent: "بھیج دیا گیا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي", From: "من", To: "إلى" } }
 Object.assign(ourWords.ur, { "changes are not sent yet": "تبدیلیاں ابھی نہیں بھیجی گئیں", "change is not sent yet": "تبدیلی ابھی نہیں بھیجی گئی", "Send again": "دوبارہ بھیجیں", Remove: "ہٹا دیں", "Somebody else changed this too": "کسی اور نے بھی اسے بدلا ہے", "Somebody else removed this": "کسی اور نے اسے ہٹا دیا ہے", Yours: "آپ کا", Now: "اب", "Keep mine": "میرا رکھیں", "Keep the other": "دوسرا رکھیں" }) //? offline
@@ -936,6 +936,224 @@ function stayInside(dialog) {
     const all = [...dialog.querySelectorAll("a[href],button,input,select,textarea,summary,[tabindex='0']")].filter((el) => !el.disabled && el.checkVisibility()), next = all.at(e.shiftKey ? -1 : 0)
     if (document.activeElement === all.at(e.shiftKey ? 0 : -1)) e.preventDefault(), next.focus()
   })
+}
+
+// ----- The window and the browser, see src/browser_words.h -----
+
+//? windowNow {
+const visitorLooks = matchMedia("(prefers-color-scheme: dark)")
+const WINDOW = { // what the server uses, how it is now, and who says that it changed
+  width: [1024, () => innerWidth, [window, "resize"]],
+  height: [768, () => innerHeight, [window, "resize"]],
+  isDark: [false, () => (document.documentElement.dataset.look ? document.documentElement.dataset.look === "dark" : visitorLooks.matches), [visitorLooks, "change"]],
+  language: ["en", () => navigator.language || "en", [window, "languagechange"]],
+  isOnline: [true, () => navigator.onLine, [window, "online", "offline"]],
+  isActive: [true, () => document.visibilityState === "visible", [document, "visibilitychange"]],
+}
+const windowStates = new Map()
+export function windowNow(name) {
+  const [first, read, [who, ...events]] = WINDOW[name]
+  let s = windowStates.get(name)
+  if (!s) {
+    windowStates.set(name, s = state(connecting ? first : read()))
+    const look = () => { s.v = read() }
+    for (const event of events) who.addEventListener(event, look)
+    if (name === "isDark") new MutationObserver(look).observe(document.documentElement, { attributeFilter: ["data-look"] })
+  }
+  if (connecting) { // it must be as in the HTML of the server, and right after that it changes
+    s.value = first
+    queueMicrotask(() => { s.v = read() })
+  }
+  return s.v
+}
+//? }
+
+// address state tab = "all": the value is in the address, and the back button brings the one before.
+const addressStates = new Map()
+let addressTime = 0
+export function addressState(name, s, first, t) {
+  const mine = { s, first, t }
+  if (!addressStates.size) window.addEventListener("popstate", alone)
+  addressStates.set(name, mine)
+  owner?.things.push({ end() { if (addressStates.get(name) === mine) addressStates.delete(name); if (!addressStates.size) window.removeEventListener("popstate", alone) } })
+  watch(() => s.v, () => {
+    const url = new URL(location.href), given = url.searchParams
+    const sent = [t.write(s.value)].flat().filter(given2).map(String), old = given.getAll(name), normal = alike(s.value, first)
+    if (normal ? !old.length : JSON.stringify(old) === JSON.stringify(sent)) return
+    if (old.length === 1 && sent.length === 1 && !normal) given.set(name, sent[0])
+    else {
+      given.delete(name)
+      if (!normal) for (const one of sent) given.append(name, one)
+    }
+    // Each letter in a search box is not a place to go back to.
+    if (Date.now() - addressTime < 1000) history.replaceState(history.state, "", url.href)
+    else history.pushState({ visit: (visit = Date.now()) }, "", url.href)
+    addressTime = Date.now()
+    shownPath = location.pathname + location.search
+  })
+}
+const given2 = (one) => one !== null && one !== undefined
+function addressBack() {
+  if (!addressStates.size) return false
+  const was = new URL(shownPath, location.href), now = new URL(location.href), values = []
+  for (const [name, { s, first }] of addressStates) {
+    const text = now.searchParams.get(name), kind = typeof first
+    if (text !== null && !/^(string|number|boolean)$/.test(kind)) return false
+    values.push([s, text === null ? first : kind === "string" ? text : kind === "number" ? Number(text) : text === "true"])
+    was.searchParams.delete(name), now.searchParams.delete(name)
+  }
+  if (was.pathname !== now.pathname || String(was.searchParams) !== String(now.searchParams)) return false
+  shownPath = location.pathname + location.search
+  visit = history.state?.visit ?? 0
+  for (const [s, v] of values) s.v = v
+  return true
+}
+// Without other pages to go to, nobody else listens.
+function alone() {
+  return //? $pages
+  if (!addressBack()) location.reload()
+}
+
+// onLeavePage { }: also when the tab is closed. Then a `server fn` still gets its call, but nobody waits for the answer.
+let leaving = false
+export function onLeave(work) {
+  let done = false
+  const run = () => {
+    if (done) return
+    done = true
+    try { Promise.resolve(quietly(work)).catch(problem) } catch (e) { problem(e) }
+  }
+  const back = () => { done = leaving = false }, hide = () => { leaving = true; run() }
+  addEventListener("pagehide", hide)
+  addEventListener("pageshow", back)
+  owner?.things.push({ end() { removeEventListener("pagehide", hide); removeEventListener("pageshow", back); run() } })
+}
+
+const ownAddress = (to) => { if (!safeAddress(to) || to[0] !== "/" || new URL(to, location.href).origin !== location.origin) stop(`"${to}" is not an address of this app, such as "/notes"`); return to }
+export function openTab(to) { window.open(ownAddress(to), "_blank", "noopener") }
+export function goBack() {
+  if (history.length > 1 && (history.state?.visit || document.referrer.startsWith(location.origin + "/"))) history.back()
+  else goTo("/")
+}
+export function copy(text) {
+  const old = () => { // on a page without https
+    const el = document.createElement("textarea"), before = document.activeElement
+    el.value = text
+    el.style.cssText = "position:fixed;opacity:0"
+    ;(document.querySelector("[popover]:popover-open") ?? document.body).append(el)
+    el.select()
+    const good = document.execCommand("copy")
+    el.remove()
+    before?.focus()
+    if (!good) throw new Error("The browser did not allow to copy")
+  }
+  navigator.clipboard ? navigator.clipboard.writeText(text).catch(old).catch(problem) : old()
+}
+export function share(text) {
+  const no = () => { copy(text); toast(ourWord("Copied")) }
+  navigator.share ? navigator.share({ text }).catch((e) => { if (e.name !== "AbortError") no() }) : no()
+}
+export function printPage(title) {
+  const before = document.title
+  if (title) document.title = title // also the name of the PDF
+  window.print()
+  document.title = before
+}
+export function download(name, text) {
+  const a = document.createElement("a"), url = text === undefined ? ownAddress(name) : URL.createObjectURL(new Blob([/\.csv$/i.test(name) ? "\ufeff" + text : text], { type: "text/plain;charset=utf-8" })) // Excel needs the mark
+  a.href = url
+  a.download = name.split("/").at(-1)
+  a.hidden = true
+  document.body.append(a)
+  a.click()
+  a.remove()
+  if (text !== undefined) setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
+export async function notify(title, text = "") {
+  const no = () => toast(text ? title + ": " + text : title)
+  try {
+    if (!("Notification" in window)) return no()
+    if ((Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission) !== "granted") return no()
+    try { new Notification(title, { body: text }) } catch { // phones show it only for a page that works without internet
+      const worker = await navigator.serviceWorker?.getRegistration()
+      worker ? await worker.showNotification(title, { body: text }) : no()
+    }
+  } catch { no() }
+}
+export function speak(text) {
+  if (!window.speechSynthesis) return
+  speechSynthesis.cancel()
+  if (!text) return
+  const said = new SpeechSynthesisUtterance(text)
+  said.lang = document.documentElement.lang
+  speechSynthesis.speak(said)
+}
+let playing = null
+export function playSound(address) {
+  stopSound()
+  playing = new Audio(address.startsWith("data:audio/") ? address : ownAddress(address[0] === "/" ? address : "/" + address))
+  playing.play().catch((e) => { if (e.name !== "AbortError") problem(e) })
+}
+export function stopSound() { playing?.pause(); playing = null }
+export function buzz() { navigator.vibrate?.(60) }
+export const place = () => new Promise((done) => {
+  if (!navigator.geolocation) return done(null)
+  navigator.geolocation.getCurrentPosition(({ coords: c }) => done({ latitude: c.latitude, longitude: c.longitude, within: Math.round(c.accuracy) }), () => done(null), { enableHighAccuracy: true, timeout: 25000 })
+})
+// A phone opens its camera, and a computer lets the person choose a picture. The place of the photo is not in it any more.
+export const camera = () => new Promise((done) => {
+  const el = document.createElement("input")
+  el.type = "file"
+  el.accept = "image/*"
+  el.setAttribute("capture", "environment")
+  el.hidden = true
+  const end = (v) => { el.remove(); done(v) }
+  el.addEventListener("cancel", () => end(null))
+  el.addEventListener("change", async () => {
+    try {
+      const photo = await createImageBitmap(el.files[0]), small = Math.min(1, 1600 / Math.max(photo.width, photo.height)), paper = document.createElement("canvas")
+      paper.width = Math.round(photo.width * small)
+      paper.height = Math.round(photo.height * small)
+      paper.getContext("2d").drawImage(photo, 0, 0, paper.width, paper.height)
+      end(paper.toDataURL("image/jpeg", 0.85))
+    } catch { end(null) }
+  })
+  document.body.append(el)
+  el.click()
+})
+// A box with a button stays until the person stops, or for two minutes.
+export async function record() {
+  let sound
+  try { sound = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { return null }
+  const box = document.createElement("div"), button = document.createElement("button"), pieces = []
+  box.className = "an-toasts"
+  box.popover = "manual"
+  button.className = "an-toast"
+  button.textContent = ourWord("Stop recording")
+  box.append(button)
+  document.body.append(box)
+  box.showPopover()
+  button.focus()
+  try {
+    const recorder = new MediaRecorder(sound, { audioBitsPerSecond: 24000 })
+    recorder.addEventListener("dataavailable", (e) => pieces.push(e.data))
+    await new Promise((done, bad) => {
+      recorder.addEventListener("stop", done)
+      recorder.addEventListener("error", bad)
+      const stopNow = () => { if (recorder.state !== "inactive") recorder.stop() }
+      button.addEventListener("click", stopNow)
+      setTimeout(stopNow, 120000)
+      recorder.start()
+    })
+    return await new Promise((done) => {
+      const reader = new FileReader()
+      reader.onload = () => done(reader.result)
+      reader.readAsDataURL(new Blob(pieces, { type: recorder.mimeType.split(";")[0] }))
+    })
+  } catch { return null } finally {
+    for (const track of sound.getTracks()) track.stop()
+    box.remove()
+  }
 }
 
 // ----- A part with a name: input("Search", as: search), and then search.focus() -----
@@ -2036,6 +2254,7 @@ async function post(name, body) {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(60000),
+      keepalive: leaving && body.length < 60000, // the browser ends it also when the page is gone
     })
     json = JSON.parse(await answer.text())
   } catch { /* the caller sees it */ }
@@ -2293,6 +2512,7 @@ if (typeof document !== "undefined" && document.getElementById("an-data")) {
   visit = history.state?.visit ?? 0
   window.addEventListener("popstate", () => {
     if (replaced) return
+    if (addressBack()) return //? addressState
     if (location.pathname + location.search === shownPath) { // only the part after # changed, and the browser scrolls
       visit = history.state?.visit ?? 0
       if (!visit) history.replaceState({ ...history.state, visit: (visit = Date.now()) }, "")

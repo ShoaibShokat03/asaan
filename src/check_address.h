@@ -83,6 +83,12 @@ static bool check_go_to(Node *n) {
     if (!a->name) return check_args_only(n), false;
     for (int k = 1; k < i; k++) if (!strcmp(n->args[k].name, a->name)) error_at(a->loc, "Remove one of them. For more values, write a list: tag: [\"red\", \"blue\"]", "`%s` is given twice", a->name);
     if (!strcmp(a->name, "permanent")) { check_as(a->value, &type_bool); continue; }
+    if (!strcmp(a->name, "newTab")) {
+      check_as(a->value, &type_bool);
+      if (a->value->kind != N_BOOL || !a->value->flag) error_at(a->value->loc, "Write: newTab: true", "`newTab` can only be true");
+      else if (!in_event()) error_at(a->loc, "Use it in an event, like: button(\"Help\", onClick: () => goTo(\"/help\", newTab: true))", "Only the browser can open a new tab");
+      continue;
+    }
     if (!strcmp(a->name, "flash")) { check_flash(n, a, r); continue; }
     named = true;
     const Input *in = r ? input_of_route(r, a->name) : NULL;

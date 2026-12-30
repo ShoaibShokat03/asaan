@@ -1,0 +1,6 @@
+// expect: has nothing called `loud`
+page "/" () allow public {
+  state w = ""
+  button("A", onClick: () => sound.loud())
+}
+app.start()

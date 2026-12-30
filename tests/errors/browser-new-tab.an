@@ -1,0 +1,6 @@
+// expect: can only be true
+page "/" () allow public {
+  state w = ""
+  button("A", onClick: () => goTo("/", newTab: false))
+}
+app.start()

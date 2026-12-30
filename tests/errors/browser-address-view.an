@@ -1,0 +1,7 @@
+// expect: can only be used directly in a `page`
+view Tabs() {
+  address state tab = "all"
+  text(tab)
+}
+page "/" () allow public { Tabs() }
+app.start()

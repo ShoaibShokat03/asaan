@@ -875,9 +875,12 @@ static Js go_to(Node *n) {
   many(nodes, n->arg_count, values, false);
   Js to = values[0];
   Buf b = {0};
+  bool tab = false;
   for (int i = 1; i < n->arg_count; i++)
-    if (strcmp(n->args[i].name, "permanent")) buf_format(&b, "%s[%s, %s, %s]", b.len ? ", " : "", quoted(n->args[i].name), type_name(nodes[i]->type, nodes[i]->loc), values[i]);
+    if (!strcmp(n->args[i].name, "newTab")) tab = true;
+    else if (strcmp(n->args[i].name, "permanent")) buf_format(&b, "%s[%s, %s, %s]", b.len ? ", " : "", quoted(n->args[i].name), type_name(nodes[i]->type, nodes[i]->loc), values[i]);
   if (b.len) to = text_format("an.addressWith(%s, [%s])", to, b.data);
+  if (tab) return text_format("an.openTab(%s)", to);
   return text_format("%s.goTo(%s)", owner && owner->is_page ? "p" : "at.page", to);
 }
 
@@ -1199,6 +1202,13 @@ static Js value_of(Node *n) {
     case N_LOG: return cannot(n, "`log`");
     case N_SERVER:
       if (!strcmp(n->name, "line_send")) return text_format("%s.send(%s)", safe_name(n->items[0]->name), value(n->items[1]));
+      if (!strncmp(n->name, "browser", 7)) { // see browser_words.h
+        bool waits = n->name[7] == '_';
+        Js v[2] = {"", ""};
+        many(n->items, n->item_count, v, false);
+        awaits |= waits;
+        return text_format("%san.%s(%s%s%s)", waits ? "await " : "", strchr(n->name, ' ') + 1, v[0], n->item_count > 1 ? ", " : "", v[1]);
+      }
       if (!strncmp(n->name, "part_get ", 9)) return text_format("%s.%s", safe_name(n->items[0]->name), n->name + 9);
       if (!strncmp(n->name, "part_do ", 8)) return text_format("%s.%s(%s)", safe_name(n->items[0]->name), n->name + 8, n->item_count > 1 ? value(n->items[1]) : "");
       if (!strcmp(n->name, "line_close")) return text_format("%s.close()", safe_name(n->items[0]->name));
@@ -1801,7 +1811,7 @@ static void live_line(Node *n) {
   if (n->kind == N_LET && n->var && n->var->part) { LINE("const %s = an.partName(%s)", name, quoted(n->name)); return; }
   if (n->kind == N_LOCAL_FN) function(n->fn, text_format("function %s", safe_name(n->fn->name)));
   else if (n->kind == N_WATCH && n->op == WATCH_SHORTCUT) LINE("an.shortcut(%s, %s)", quoted(n->a->items[0]->name), event(n->b));
-  else if (n->kind == N_WATCH && n->op) LINE("an.%s(%s)", n->op == WATCH_MOUNT ? "onMount" : "onDestroy", event(n->b));
+  else if (n->kind == N_WATCH && n->op) LINE("an.%s(%s)", n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_LEAVE ? "onLeave" : "onDestroy", event(n->b));
   else if (n->kind == N_WATCH) {
     Js what = later(n->a, "()");
     LINE("an.%s(%s, %s)", n->flag ? "timer" : "watch", what, event(n->b));
@@ -1813,7 +1823,11 @@ static void live_line(Node *n) {
     leave(before);
     LINE("const %s = an.asked(async () => %s)", name, braces(&b));
   } else if (n->op == LET_COMPUTED) LINE("const %s = an.computed(%s)", name, later(n->a, "()"));
-  else if (n->shared) {
+  else if (n->shared == SHARED_ADDRESS) {
+    send(n->var, n->loc, true);
+    for (int i = 0; i < owner->input_count; i++)
+      if (owner->inputs[i].of_state && !strcmp(owner->inputs[i].name, n->name)) LINE("an.addressState(%s, %s, %s, %s)", quoted(n->name), name, value(owner->inputs[i].fallback->value), type_name(n->var->type, n->loc));
+  } else if (n->shared) {
     if (any(n->a, runs_code)) error_at(n->a->loc, "Start with a value such as 0, \"\", [] or null, and change it in an event or in onMount.", "A `state` outside the pages must start with a fixed value");
     Js v = later(n->a, "()"), t = n->shared == SHARED_SAVED ? type_name(n->var->type, n->loc) : "null";
     if (*hot_js_text && n->shared != SHARED_SAVED && can_keep(n->var->type, 0)) {

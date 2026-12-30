@@ -1199,7 +1199,7 @@ static void form_js(Buf *b) { // the second part is only for rows, steps, drafts
 // Can the visitor go from one page to another without loading everything again?
 static bool can_travel(const char *app) {
   int count = 0;
-  bool more = program->single_page || strstr(app, "an.goTo(") || strstr(app, "an.shared(") || strstr(app, "an.hotShared(");
+  bool more = program->single_page || strstr(app, "an.goTo(") || strstr(app, "an.goBack(") || strstr(app, "an.shared(") || strstr(app, "an.hotShared(");
   for (int i = 0; i < program->route_count; i++) {
     const Fn *fn = program->routes[i]->fn;
     if (!fn->is_page || program->routes[i]->special) continue;
@@ -2010,7 +2010,9 @@ static Value value(Node *n) {
     case N_TEXT: return constant_text(n->name);
     case N_STRING: return text(n);
     case N_TRANSLATE: return translated(n);
-    case N_TEMP: return (Value){n->c ? inside(n->c->name, n->c->type) : n->name, is_counted(n->type) ? STABLE : PLAIN};
+    case N_TEMP:
+      if (n->a && n->name2) return value(n->a); // window.language
+      return (Value){n->c ? inside(n->c->name, n->c->type) : n->name, is_counted(n->type) ? STABLE : PLAIN};
     case N_NAME: return read_name(n, false);
     case N_FIELD: return in_trial() && waiting(n) ? (Value){waiting(n), PLAIN} : n->method ? builtin_method(n) : read_field(n, false);
     case N_INDEX: return read_index(n, false);
