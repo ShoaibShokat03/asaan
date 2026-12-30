@@ -17,6 +17,9 @@ static uint64_t an_memory_free(void) {
   if (!GlobalMemoryStatusEx(&all)) return 0;
   return all.ullAvailPhys < all.ullAvailVirtual ? all.ullAvailPhys : all.ullAvailVirtual;
 #else
+#ifdef __APPLE__
+  return an_apple_free_memory();
+#endif
   uint64_t kb = 0;
   char line[200];
   FILE *f = fopen("/proc/meminfo", "r"); // with what files hold, which the system gives back when it is needed
@@ -75,9 +78,7 @@ static void an_memory_limit(uint64_t most) {
   limit.ProcessMemoryLimit = (SIZE_T)most;
   if (job && SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof limit)) AssignProcessToJobObject(job, GetCurrentProcess());
 #else
-  struct rlimit limit;
-  if (getrlimit(RLIMIT_DATA, &limit)) return;
-  if (limit.rlim_max == RLIM_INFINITY || most < limit.rlim_max) limit.rlim_cur = most, setrlimit(RLIMIT_DATA, &limit);
+  an_memory_top = most; // see blocks.h
 #endif
 }
 

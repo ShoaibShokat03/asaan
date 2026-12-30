@@ -23,6 +23,9 @@ static const struct { const char *name, *code; } examples[] = {
   {"dropdown", "dropdown(\"Options\") {\n  link(\"Settings\", to: \"/\")\n}"},
   {"empty", "empty(\"No orders yet\", icon: \"cart\") {\n  link(\"Show the menu\", to: \"/\")\n}"},
   {"form", "form(to: \"/\") {\n  input(label: \"Name\", name: \"name\")\n  button(\"Send\")\n}"},
+  {"step", "form(to: \"/\") {\n  step(\"Your name\") { input(label: \"Name\", name: \"name\") }\n  step(\"Address\") { input(label: \"City\", name: \"city\") }\n  button(\"Send\")\n}"},
+  {"showWhen", "form(to: \"/\") {\n  select(label: \"Kind\", name: \"kind\", options: [\"person\", \"company\"])\n  showWhen(\"kind\", is: \"company\") { input(label: \"Company\", name: \"company\") }\n  button(\"Send\")\n}"},
+  {"rows", NULL}, // a server fn
   {"image", NULL}, {"video", NULL}, {"tab", NULL}, {"dataTable", NULL}, {"language", NULL}, // these need a file, a table, or the page
   {"pager", "pager(page: 2, size: 20, count: 90)"},
   {"avatar", "avatar(\"Sara Khan\")"},
@@ -146,7 +149,7 @@ static void ready_part(Buf *b, const ScreenPart *part) {
   bool rows = false;
   start_part(b, part->name);
   if (code) indent(b, code);
-  else buf_text(b, "  text(\"This part needs a file or a table of your own, so it is not shown here.\", color: \"#777777\")\n");
+  else buf_text(b, "  text(\"This part needs a file, a table or a function of your own, so it is not shown here.\", color: \"#777777\")\n");
   html_code(b, code ? code : part->usage);
   for (const PartInput *in = part->inputs; in->name; in++) {
     buf_text(b, rows ? ", [" : "  table([\"Setting\", \"What you give\", \"Without it\"], [[");

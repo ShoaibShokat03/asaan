@@ -63,7 +63,7 @@ function start(args, env) {
   const p = spawn(compiler, args, { cwd: folder, env: { ...process.env, ASAAN_NO_BROWSER: '1', ...env } }), one = { p, text: '', ended: false }
   p.stdout.on('data', d => one.text += d), p.stderr.on('data', d => one.text += d), p.on('exit', () => one.ended = true)
   one.until = async (look, seconds = 60) => { for (let i = 0; i < seconds * 10 && !one.ended && !look(); i++) await sleep(100); return !!look() }
-  one.stop = async () => { if (windows) spawnSync('taskkill', ['/pid', p.pid, '/t', '/f']); else p.kill('SIGINT'); await one.until(() => false, 10) }
+  one.stop = async () => { if (windows) spawnSync('taskkill', ['/pid', p.pid, '/t', '/f']); else p.kill(); await one.until(() => false, 10) }
   return one
 }
 const running = []

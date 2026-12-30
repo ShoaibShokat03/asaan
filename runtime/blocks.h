@@ -4,6 +4,51 @@
 #ifndef AN_BLOCKS_H
 #define AN_BLOCKS_H
 
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+// Free now, with what the system can take back at once. 0: it does not say.
+static __attribute__((unused)) uint64_t an_apple_free_memory(void) {
+  vm_statistics64_data_t all;
+  mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+  if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&all, &count) != KERN_SUCCESS) return 0;
+  return ((uint64_t)all.free_count + all.inactive_count + all.purgeable_count) * (uint64_t)sysconf(_SC_PAGESIZE);
+}
+#endif
+
+// app.memory(most: "64 mb") on Linux and a Mac. The limits of the system count addresses that nobody uses, such as the
+// stacks of tasks, or do nothing. So we look at the memory that this program really uses, but only when it could be too much.
+#ifdef _WIN32
+#define an_memory_full(more) false // Windows has a real limit, see memory.h
+#else
+static uint64_t an_memory_top, an_memory_seen, an_memory_since; // the limit or 0, used at the last look, asked for since then
+static uint64_t an_memory_now(void) {
+#ifdef __APPLE__
+  task_vm_info_data_t own;
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&own, &count) == KERN_SUCCESS ? (uint64_t)own.phys_footprint : 0;
+#else
+  unsigned long long all = 0, here = 0, files = 0; // in pages. files: programs and others, which other programs can share
+  char text[128];
+  int file = open("/proc/self/statm", O_RDONLY | O_CLOEXEC);
+  ssize_t got = file < 0 ? 0 : read(file, text, sizeof text - 1);
+  if (file >= 0) close(file);
+  text[got > 0 ? got : 0] = 0;
+  return sscanf(text, "%llu %llu %llu", &all, &here, &files) == 3 && here > files ? (here - files) * (uint64_t)sysconf(_SC_PAGESIZE) : 0;
+#endif
+}
+static __attribute__((noinline)) bool an_memory_look(uint64_t more) {
+  uint64_t since = __atomic_add_fetch(&an_memory_since, more, __ATOMIC_RELAXED);
+  if (__atomic_load_n(&an_memory_seen, __ATOMIC_RELAXED) + since <= an_memory_top) return false;
+  uint64_t now = an_memory_now();
+  bool full = now + more > an_memory_top;
+  __atomic_store_n(&an_memory_seen, now, __ATOMIC_RELAXED);
+  __atomic_store_n(&an_memory_since, full ? 0 : more, __ATOMIC_RELAXED);
+  return full;
+}
+static inline bool an_memory_full(uint64_t more) { return an_memory_top && an_memory_look(more); }
+#endif
+
 #ifdef AN_SYSTEM_MEMORY // for tests that count every block and find writes past its end
 #define an_piece_new(size) malloc(size)
 #define an_piece_zero(count, size) calloc(count, size)
@@ -59,7 +104,7 @@ static __attribute__((noinline)) void *an_piece_more(size_t steps) {
   if (an_blocks.used == all) return NULL;
   if (an_blocks.used == an_blocks.ready) {
     size_t more = an_blocks.step ? an_blocks.step : page;
-    if (!an_blocks_use(an_blocks.base + an_blocks.ready, more)) return NULL;
+    if (an_memory_full(more) || !an_blocks_use(an_blocks.base + an_blocks.ready, more)) return NULL;
     an_blocks.ready += more;
     if (an_blocks.ready >= 16 * more && more < 16 * page) more *= 2; // a small program stays small
     an_blocks.step = more < all - an_blocks.ready ? more : all - an_blocks.ready;
@@ -75,13 +120,13 @@ static __attribute__((noinline)) void *an_piece_more(size_t steps) {
 
 static inline void *an_piece_new(size_t size) {
   size_t steps = size ? (size + 15) / 16 : 1;
-  if (size > AN_PIECE_MOST || !an_on_main()) return malloc(size);
+  if (size > AN_PIECE_MOST || !an_on_main()) return an_memory_full(size) ? NULL : malloc(size);
   an_piece *p = an_blocks.sizes[steps].free;
   if (p) return an_blocks.sizes[steps].free = p->next, p;
   char *at = an_blocks.sizes[steps].at;
   if (at != an_blocks.sizes[steps].end) return an_blocks.sizes[steps].at = at + steps * 16, at;
   void *more = an_piece_more(steps);
-  return more ? more : malloc(size);
+  return more ? more : an_memory_full(size) ? NULL : malloc(size);
 }
 
 static inline void an_piece_free(void *memory) {
@@ -100,14 +145,14 @@ static inline void an_piece_free(void *memory) {
 static void *an_piece_zero(size_t count, size_t size) {
   size_t all;
   if (__builtin_mul_overflow(count, size, &all)) return NULL;
-  if (all > AN_PIECE_MOST) return calloc(count, size);
+  if (all > AN_PIECE_MOST) return an_memory_full(all) ? NULL : calloc(count, size);
   void *p = an_piece_new(all);
   return p ? memset(p, 0, all) : NULL;
 }
 
 static void *an_piece_again(void *old, size_t size) {
   if (!old) return an_piece_new(size);
-  if (!an_is_piece(old)) return realloc(old, size ? size : 1);
+  if (!an_is_piece(old)) return an_memory_full(size) ? NULL : realloc(old, size ? size : 1);
   size_t room = (size_t)an_page_sizes[an_piece_page(old)] * 16;
   if (size <= room && size * 2 > room) return old;
   void *p = an_piece_new(size);

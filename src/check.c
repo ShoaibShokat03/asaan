@@ -5153,6 +5153,10 @@ static void check_type_names(void) {
 void check(Program *p, Mode mode) {
   program = program_now = p;
   package_uses = NULL;
+  models = NULL;
+  model_count = model_cap = 0;
+  in_loop_told = NULL, asked_as = NULL;
+  form_now = NULL, rows_now = NULL, when_depth = 0;
   package_use_count = package_use_cap = 0;
   current = NULL;
   current_class = NULL;

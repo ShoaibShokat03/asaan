@@ -21,8 +21,9 @@ async fn problem(work: async fn() fails) { await work() catch err { print(err.me
 await problem(async () => try await video.convert("song.mp3", to: "a.mp4"))
 await problem(async () => try await video.convert("film.mov", to: "a.avi"))
 await problem(async () => try await video.convert("film.mov", to: "FILM.mp4", start: 20.0))
-await problem(async () => try await video.convert("phone.mp4", to: "./Phone.MP4"))
-await problem(async () => try await video.convert("phone.mp4", to: "Phone.MP4"))
+let other = await file.exists("Phone.MP4") ? "Phone.MP4" : "phone.mp4" // on Linux these are two files
+await problem(async () => try await video.convert("phone.mp4", to: "./{other}"))
+await problem(async () => try await video.convert("phone.mp4", to: other))
 await problem(async () => try await video.convert("film.mov", to: "bad.mp4", onProgress: (percent) => { }))
 await problem(async () => try await video.sound("silent.mp4", to: "a.mp3"))
 await problem(async () => { let _v = try await video.read("list.mp4") })

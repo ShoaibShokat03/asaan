@@ -62,7 +62,7 @@ const want = ['Salam é!', 'The other side took too long true', '300000', '20000
 const got = out.trim().split(/\r?\n/)
 for (let i = 0; i < Math.max(want.length, got.length); i++) is(`line ${i + 1}`, got[i], want[i])
 is('what the server saw', seen.join(', '), 'header yes, pong there?, end, header yes')
-if (process.platform === 'win32') (await import('node:child_process')).spawnSync('taskkill', ['/pid', site.pid, '/t', '/f']); else site.kill('SIGINT')
+if (process.platform === 'win32') (await import('node:child_process')).spawnSync('taskkill', ['/pid', site.pid, '/t', '/f']); else site.kill()
 server.close()
 console.log(`${good} good, ${bad} bad`)
 process.exit(bad ? 1 : 0)

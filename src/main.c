@@ -1099,7 +1099,8 @@ int main(int argc, char **argv) {
 #endif
   }
   bool is_parts = !strcmp(argv[1], "parts") && argc < 4;
-  if (is_parts && argc == 2) argv = (char *[]){argv[0], "parts", "", NULL}, argc = 3; // only the ready parts
+  char *only_parts[] = {argv[0], "parts", "", NULL}; // the ready parts, without a program
+  if (is_parts && argc == 2) argv = only_parts, argc = 3;
   if (argc < 3) return usage();
   if (!strcmp(argv[1], "build")) argv = easy_build(&argc, argv);
   if (!strcmp(argv[1], "db")) {

@@ -2168,8 +2168,6 @@ static int an_finish_tests(void) {
   return an_failed_tests ? 1 : result;
 }
 
-#endif
-
 // ---------- Rules: string min 3 max 100, and type Percent = int min 0 max 100 ----------
 
 #include "rules.h"
@@ -2266,3 +2264,5 @@ static __attribute__((unused)) void an_rules_need(const an_type *t, const void *
 }
 
 // ---------- The program ----------
+
+#endif

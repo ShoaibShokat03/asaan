@@ -272,11 +272,17 @@ static int an_zip_by_name(const void *a, const void *b) {
   return c ? c : x->len < y->len ? -1 : x->len > y->len;
 }
 
+static int an_zip_in_order(const void *a, const void *b) { // the same on every computer, also for A.txt and a.txt
+  const an_str *x = *(an_str *const *)a, *y = *(an_str *const *)b;
+  int c = an_zip_by_name(a, b);
+  return c ? c : memcmp(x->data, y->data, (size_t)x->len);
+}
+
 // Two files with one name: the second would quietly take the place of the first. On Windows, A.txt and a.txt are one file too.
 static const an_str *an_zip_twice(an_str *const *names, int count) {
   an_str **sorted = an_get((size_t)(count + 1) * sizeof *sorted), *twice = NULL;
   if (count) memcpy(sorted, names, (size_t)count * sizeof *sorted);
-  qsort(sorted, (size_t)count, sizeof *sorted, an_zip_by_name);
+  qsort(sorted, (size_t)count, sizeof *sorted, an_zip_in_order);
   for (int i = 1; !twice && i < count; i++) if (!an_zip_by_name(&sorted[i - 1], &sorted[i])) twice = sorted[i];
   free(sorted);
   return twice;
