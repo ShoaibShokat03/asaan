@@ -8,6 +8,7 @@ static Loc ai_models_loc;
 static struct { Loc loc, model_loc; int count; long long limit; const char *model; } ai_one; // the `model:` and `limit:` of `ai.start`, for a program without `ai.models`
 static int asks_seen;       // `ask` in the action that is read now, also deep inside
 static bool in_action;
+static void agent_run(int i); // see agent_parse.h
 
 static void ai_start(void) {
   ai_uses = NULL;
@@ -28,6 +29,7 @@ static void ai_remove(int i, int count) {
 static void simplify_ai(int i) {
   Token *name = &tokens[i + 2];
   bool read = is_word(name, "read"), choose = is_word(name, "choose");
+  if (is_word(name, "run") && tokens[i + 3].kind == '(') return agent_run(i);
   if (is_word(name, "start") || is_word(name, "models")) { // settings of the whole program
     int level = 0;
     for (int k = 0; k < i; k++) level += tokens[k].kind == '{' ? 1 : tokens[k].kind == '}' ? -1 : 0;

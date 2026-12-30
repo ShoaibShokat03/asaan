@@ -6,10 +6,10 @@
 typedef struct { const char *name, *task, *use; Loc loc; Node *tools; } Agent;
 static Agent *agents;
 static int agent_count, agent_cap;
-static const char **agent_names; // of the main file, known before the first ai.run is read
-static int agent_name_count, agent_name_cap;
+static Name *agent_runs; // the names in ai.run
+static int agent_run_count, agent_run_cap;
 
-static void agent_parse_start(void) { agents = NULL, agent_names = NULL, agent_count = agent_cap = agent_name_count = agent_name_cap = 0; }
+static void agent_parse_start(void) { agents = NULL, agent_runs = NULL, agent_count = agent_cap = agent_run_count = agent_run_cap = 0; }
 
 static const char *agent_task(const char *name) { // "Tea Buyer" is agent_tea_buyer
   char *slug = text_copy(talk_slug(name), strlen(talk_slug(name)));
@@ -23,31 +23,26 @@ static void agent_import(const char *name, Loc loc) { // from the main file
   LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = name, .own = name, .loc = loc, .as_loc = loc, .file = file, .from = 0}));
 }
 
-// Runs when the tokens of a file are new. ai.run("Buyer", "Look at mint first") becomes agent_buyer$start("Look at mint first")
+// In the main file, when its tokens are new: a function before the agent can have an input (work: Work)
 static void find_agents(void) {
-  if (is_own_file(file)) return;
-  for (int turn = 0; turn < 2; turn++)
-    for (int i = 0; i + 4 < token_count; i++) {
-      if (!is_word(&tokens[i], "Ai") || tokens[i + 1].kind != '.' || tokens[i + 3].kind != '(' || (i && tokens[i - 1].kind == '.')) continue;
-      int at = i + 4;
-      while (tokens[at].kind == T_NEWLINE) at++;
-      const char *name = talk_plain(&tokens[at]);
-      if (!turn && !file && is_word(&tokens[i + 2], "agent") && name) {
-        LIST_ADD(agent_names, agent_name_count, agent_name_cap, name);
-        work_import(tokens[i].loc);
-      }
-      if (!turn || !is_word(&tokens[i + 2], "run")) continue;
-      Loc loc = span(tokens[i].loc, tokens[i + 2].loc);
-      if (!name) fatal_at(tokens[at].loc, "Write it like: let work = try await ai.run(\"Buyer\")", "`ai.run` needs the name of an `ai.agent` as plain text");
-      bool found = false;
-      for (int k = 0; k < agent_name_count; k++) found |= !strcmp(agent_names[k], name);
-      if (!found) fatal_at(tokens[at].loc, text_format("Add to the main file: ai.agent(\"%s\", goal: \"...\", use: [], steps: 10, limit: \"1 dollar per day\", allow: user)", name), "There is no `ai.agent(\"%s\")`", name);
-      const char *start = text_format("%s$start", agent_task(name));
-      ai_remove(at, tokens[at + 1].kind == ',' ? 2 : 1);
-      tokens[i].text = start, tokens[i].loc = loc;
-      ai_remove(i + 1, 2);
-      agent_import(start, loc);
-    }
+  if (file) return;
+  for (int i = 0; i + 4 < token_count; i++)
+    if (is_word(&tokens[i], "Ai") && tokens[i + 1].kind == '.' && is_word(&tokens[i + 2], "agent") && tokens[i + 3].kind == '(' && (!i || tokens[i - 1].kind == T_NEWLINE)) return work_import(tokens[i].loc);
+}
+
+// The token i is `Ai`. ai.run("Buyer", "Look at mint first") becomes agent_buyer$start("Look at mint first"), also inside a text
+static void agent_run(int i) {
+  int at = i + 4;
+  while (tokens[at].kind == T_NEWLINE) at++;
+  const char *name = talk_plain(&tokens[at]);
+  Loc loc = span(tokens[i].loc, tokens[i + 2].loc);
+  if (!name) fatal_at(tokens[at].loc, "Write it like: let work = try await ai.run(\"Buyer\")", "`ai.run` needs the name of an `ai.agent` as plain text");
+  LIST_ADD(agent_runs, agent_run_count, agent_run_cap, ((Name){.name = name, .loc = tokens[at].loc}));
+  const char *start = text_format("%s$start", agent_task(name));
+  ai_remove(at, tokens[at + 1].kind == ',' ? 2 : 1);
+  tokens[i].text = start, tokens[i].loc = loc;
+  ai_remove(i + 1, 2);
+  agent_import(start, loc);
 }
 
 static void parse_agent(void) {
@@ -158,6 +153,11 @@ static void parse_agent(void) {
 
 // After all files are read
 static void agent_finish(void) {
+  for (int k = 0; k < agent_run_count; k++) {
+    bool found = false;
+    for (int i = 0; i < agent_count; i++) found |= !strcmp(agents[i].name, agent_runs[k].name);
+    if (!found) fatal_at(agent_runs[k].loc, text_format("Add to the main file: ai.agent(\"%s\", goal: \"...\", use: [], steps: 10, limit: \"1 dollar per day\", allow: user)", agent_runs[k].name), "There is no `ai.agent(\"%s\")`", agent_runs[k].name);
+  }
   for (int i = 0; i < agent_count; i++) {
     const Agent *a = &agents[i];
     for (const char *c = a->use; *c;) {
