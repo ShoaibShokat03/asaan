@@ -1,5 +1,2 @@
 // expect: A whole disk cannot be given
-ai app "Office" {
-  use nothing
-  system { files "D:/" read, change }
-}
+ai.start(files: [folder("D:/", change: true)])

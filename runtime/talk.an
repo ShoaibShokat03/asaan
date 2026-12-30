@@ -1,4 +1,4 @@
-// A talk with `ai app "Tea Shop" { }`, on a page with chat("Tea Shop") or in the terminal with `asaan talk`.
+// A talk with the helper of `ai.start(...)`, on a page with ai.chat() or in the terminal with `asaan talk`.
 // One visit is one message of the person, with all steps until the AI is done or needs a yes. The talk is kept on the server
 // and only grows at its end: the service checks that nothing before its own thoughts was changed.
 import { aiModel, aiLimit, aiPrices, aiLine } from "asaan/ai"
@@ -20,7 +20,7 @@ class Call {
   input: string // JSON
 }
 
-// What an `ai app` with `system { }` can do on the computer. It is in runtime/system.an, so that no other program has it
+// What a helper with `files`, `programs` or `computer` can do on the computer. It is in runtime/system.an, so that no other program has it
 export interface Outside {
   async fn ready(): string fails
   fn rules(): string
@@ -56,7 +56,7 @@ class Reply {
 
 class Talk {
   slug: string
-  rules: string    // the JSON of `system` and of the tools
+  rules: string    // the JSON of the rules and of the tools
   model: string
   limit: int
   person: int
@@ -402,7 +402,7 @@ class Part {
 
 async fn claude(talk: Talk, messages: [string], model: string): Reply fails {
   let key = env("ANTHROPIC_API_KEY") ?? ""
-  if key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in `ai models`" }
+  if key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in place of claude(...)" }
   let address = env("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"
   let spare = model.startsWith("claude-opus-5") || model.startsWith("claude-sonnet-5") || model.startsWith("claude-fable-5")
   let rest = "{talk.rules},\"messages\":[{messages.join(",")}],\"stream\":true,\"cache_control\":\{\"type\":\"ephemeral\"},\"output_config\":\{\"effort\":\"low\"}{if spare { ",\"fallbacks\":\"default\"" } else { "" }}}"
@@ -602,9 +602,9 @@ fn called(name: string, input: string, at: int): Reply {
   return Reply(message("assistant", ["\{\"type\":\"tool_use\",\"id\":\"{call.id}\",\"name\":{json.text(name)},\"input\":{input}}"]), "", [call])
 }
 
-// ---------- chat("Tea Shop") ----------
+// ---------- ai.chat() ----------
 
-// The parser writes AiChat("tea-shop", "Tea Shop", ...) for chat("Tea Shop", ...). The rest does runtime/chat.js
+// The parser writes AiChat("tea-shop", "Tea Shop", ...) for ai.chat("Tea Shop", ...). The rest does runtime/chat.js
 export view AiChat(slug: string, title: string, welcome: string = "How can I help you?", placeholder: string = "Write here", send: string = "Send", yes: string = "Yes", no: string = "No", newTalk: string = "New talk", signIn: string = "Sign in to go on", note: string = "This is an AI. It can make mistakes.", steps: string = "Show every step", stop: string = "Stop") {
   raw(html"""
 <section class="an-chat" data-chat="{slug}" data-yes="{yes}" data-no="{no}" data-sign="{signIn}" data-steps="{steps}" data-stop="{stop}" aria-label="{title}">

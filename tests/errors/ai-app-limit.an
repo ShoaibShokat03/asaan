@@ -1,6 +1,3 @@
 // expect: The limit is not correct
-ai models { smart: practice() }
-ai app "Shop" {
-  limit 20 rupees per day
-}
-page "/" () allow public { chat("Shop") }
+ai.start(limit: "20 rupees per day")
+page "/" () allow public { ai.chat() }

@@ -1,0 +1,2 @@
+// expect: The models are written with `ai.models`
+ai models { smart: practice() }

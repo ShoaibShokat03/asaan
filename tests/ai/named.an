@@ -1,0 +1,15 @@
+// One helper with a name: ai.chat() finds it, also from another file. Its model and limit are for ai.write too
+import { Talk } from "./named_page.an"
+
+ai.start("Tea Shop", model: practice(), rules: "You help.", use: [], limit: "50 cents per day", allow: public)
+
+page "/" () allow public { Talk() }
+page "/own" () allow public { ai.chat("Tea Shop") }
+
+test "both have the same address" {
+  expect((try await visit("/")).html.contains("data-chat=\"tea-shop\""))
+  expect((try await visit("/own")).html.contains("<strong>Tea Shop</strong>"))
+  ai.practice("hello", "Good morning")
+  expect((try await visit("/ai/tea-shop", json: { "say": "Hello" })).text.contains("Good morning"))
+  expect(try await ai.write("hello you") == "Good morning")
+}

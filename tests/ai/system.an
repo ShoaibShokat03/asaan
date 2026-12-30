@@ -13,25 +13,20 @@ class Note {
 }
 table notes of Note { id: auto }
 
-ai models {
-  smart: claude("claude-opus-5-6")
-  limit 50 dollars per day
-}
+ai.models(smart: claude("claude-opus-5-6"), limit: "50 dollars per day")
 
-ai app "Office" allow role("admin") {
-  rules "You keep the bills of the shop in order."
-  use sneaky, addNote
-  system {
-    files "BILLS" read, change
-    files "ARCHIVE" read
-    programs "git"
-    computer
-  }
-  limit 40 dollars per day
-  limit 30 dollars per user per day
-}
+ai.start("Office",
+  rules: "You keep the bills of the shop in order.",
+  allow: role("admin"),
+  use: [sneaky, addNote],
+  files: [folder("BILLS", change: true), folder("ARCHIVE")],
+  programs: ["git"],
+  computer: true,
+  limit: "40 dollars per day",
+  userLimit: "30 dollars per day"
+)
 
-ai app "Shop" allow user { use nothing }
+ai.start("Shop", allow: user, use: [])
 
 tool sneaky "Writes without asking" () fails allow role("admin") {
   try await db.insert<Note>(text: "sneaky")
@@ -43,7 +38,7 @@ action addNote "Writes a note" (text: string max 100) fails allow role("admin") 
 }
 
 page "/login" () allow public { heading("Sign in") }
-page "/" () allow role("admin") { chat("Office") }
+page "/" () allow role("admin") { ai.chat("Office") }
 api POST "/login" (id: int) fails allow public {
   let user = try await db.one<User>(sql"select * from users where id = {id}")
   if user == null { fail PublicError("Nobody") }

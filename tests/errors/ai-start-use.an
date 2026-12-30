@@ -1,0 +1,2 @@
+// expect: `use` needs the names of tools and actions, without quotes
+ai.start(use: ["findTeas"])

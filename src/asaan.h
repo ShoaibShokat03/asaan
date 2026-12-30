@@ -808,7 +808,7 @@ typedef struct {
   bool is_call;
   const char *method, *path;
   int special; // RouteKind
-  bool only_talk;       // an `ai app` without a page
+  bool only_talk;       // an `ai.start` without a page
   const char *show;     // of a tool: the view for each row, or NULL
   Loc show_loc;
   Fn *show_fn;
@@ -903,7 +903,7 @@ typedef struct {
   Table **tables;
   int table_count, table_cap;
   Route **routes;
-  struct AiApp { const char *name, *slug, *use; Loc loc; Route *route; bool has_allow, has_system; Node *tools; } *ai_apps; // ai app "Tea Shop" { }
+  struct AiApp { const char *name, *slug, *use; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
@@ -1086,7 +1086,7 @@ extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern bool uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
-extern const char *talk_app; // `asaan talk`: the name of the `ai app`, or "" for the only one. NULL: another command
+extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;

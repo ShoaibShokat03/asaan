@@ -130,7 +130,7 @@ typedef struct {
   const struct an_web_socket *socket; // see socket.h, or NULL
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   bool action, asks;        // see ai.h. asks: the person must say yes first
-  bool only_talk;           // an `ai app` without a page: only for `asaan talk`
+  bool only_talk;           // an `ai.start` without a page: only for `asaan talk`
   uint64_t needed;          // of a tool: a bit for each input that must be given
   bool needs_user;          // this and the next two are only for the documents, see docs.h
   const char *role;
@@ -206,7 +206,7 @@ struct an_web_call {
   bool paused;           // see pause.h
   // For ai.h:
   bool said_yes;
-  bool talked;           // this is the address of an `ai app`
+  bool talked;           // this is the address of an `ai.start`
   int ask_status;
   an_str *ask_answer;    // the question of an action, as JSON
   // For talk.h:

@@ -14,11 +14,11 @@ enum Mood {
   angry
 }
 
-ai models {
-  smart: claude("claude-opus-5-6")
-  quick: claude("claude-haiku-5-5")
-  limit 1 dollar per day
-}
+ai.models(
+  smart: claude("claude-opus-5-6"),
+  quick: claude("claude-haiku-5-5"),
+  limit: "1 dollar per day"
+)
 
 async fn one(i: int): string { return await ai.write("fast {i}") catch err { return if err.message.contains("limit") { "limit" } else { err.message } } }
 

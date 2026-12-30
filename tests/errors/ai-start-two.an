@@ -1,0 +1,3 @@
+// expect: This program has more than one `ai.start`, so each one needs a name
+ai.start(rules: "You help")
+ai.start("Office", rules: "You help too")

@@ -1,0 +1,3 @@
+// expect: There is no `chat` here
+ai.start()
+page "/" () allow public { chat("Shop") }

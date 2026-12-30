@@ -1,7 +1,6 @@
 // expect: `TeaCard` must have one input of the type `Tea`
-ai models { smart: practice() }
 class Tea { name: string }
 view TeaCard(name: string) { text(name) }
 tool find "Finds" (): [Tea] allow public show TeaCard { return [] }
-ai app "Shop" { }
-page "/" () allow public { chat("Shop") }
+ai.start()
+page "/" () allow public { ai.chat() }

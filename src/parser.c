@@ -2970,8 +2970,8 @@ static void parse_file(void) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
-    else if (starts_ai_models()) parse_ai_models();
-    else if (starts_ai_app()) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_ai_app());
+    else if (check_ai_words(), starts_ai_call("models")) parse_ai_models();
+    else if (starts_ai_call("start")) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group();

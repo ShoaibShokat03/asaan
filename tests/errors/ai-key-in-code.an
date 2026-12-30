@@ -1,2 +1,2 @@
 // expect: This is a key, and a key must never be in the code
-ai models { smart: claude("sk-ant-123") }
+ai.start(model: claude("sk-ant-123"))

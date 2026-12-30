@@ -1,0 +1,2 @@
+// expect: `files` needs folders
+ai.start(files: ["D:/bills"])

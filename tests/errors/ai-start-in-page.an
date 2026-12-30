@@ -1,0 +1,4 @@
+// expect: `ai.start` is a setting of the whole program
+page "/" () allow public {
+  ai.start(rules: "You help")
+}

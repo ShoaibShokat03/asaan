@@ -1,0 +1,2 @@
+// expect: `ai.chat` needs an `ai.start`
+page "/" () allow public { ai.chat() }

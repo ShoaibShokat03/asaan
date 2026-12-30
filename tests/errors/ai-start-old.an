@@ -1,0 +1,2 @@
+// expect: A helper is made with `ai.start`
+ai app "Shop" { rules "You help" }

@@ -1,0 +1,2 @@
+// For named.an
+export view Talk() { ai.chat() }

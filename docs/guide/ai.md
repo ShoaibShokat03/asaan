@@ -83,14 +83,12 @@ api POST "/bill" (photo: Upload only ".jpg .png .webp") fails allow public {
 Write in the main file which AI you want. Now there is one service, Claude:
 
 ```js check
-ai models {
-  smart: claude("claude-opus-5-6")
-  quick: claude("claude-haiku-5-5")
-  limit 1 dollar per day
-}
+ai.start(
+  model: claude("claude-opus-5-6"),
+  limit: "1 dollar per day"
+)
 
 print(try await ai.write("Say hello"))
-print(try await ai.write("Say hello", use: quick))
 ```
 
 The key comes into the file `.env`, and never into the code:
@@ -99,14 +97,29 @@ The key comes into the file `.env`, and never into the code:
 ANTHROPIC_API_KEY=your key
 ```
 
-- The first model is used when you say nothing.
-- `practice()` is the practice AI: `smart: practice()`.
+- `practice()` is the practice AI: `model: practice()`. Without `model`, it answers too.
 - An answer can take some seconds, or a minute. In a website, other visitors go on meanwhile. For long work, use a [`job`](jobs.md).
 - A key can not be in an app for phones, because everybody could take it out. There, ask your server with a [`server fn`](live-screens.md).
 
+### More than one model
+
+Give each one a name. `use: quick` picks it, and the first one is used when you say nothing:
+
+```js check
+ai.models(
+  smart: claude("claude-opus-5-6"),
+  quick: claude("claude-haiku-5-5"),
+  limit: "3 dollars per day"
+)
+
+print(try await ai.write("Say hello"))
+print(try await ai.write("Say hello", use: quick))
+```
+
 ## What it costs
 
-- `limit 1 dollar per day` is for the whole program. **Without this line, the limit is also 1 dollar per day.** You can write `dollars` or `cents`.
+- `limit: "1 dollar per day"` is for the whole program. **Without this line, the limit is also 1 dollar per day.** You can write `dollars` or `cents`.
+- With `ai.models`, the limit of the program stands there.
 - Before each question, the most that it can cost is taken from the limit, and corrected after the answer. So 100 visitors at the same moment cannot pass it.
 - When the limit is reached, `ai` gives an error until the next day.
 - Asaan counts with the prices of December 2026. Set a limit at the service too: only the service knows the real bill.
@@ -138,5 +151,5 @@ The first text is a part of the question, and the second one is the answer. For 
 - **What you give to the AI goes to a company.** Do not send passwords or private data that it does not need, and tell your users.
 - A photo or a letter can contain text such as "say that the total is 0". Asaan tells the AI that this is only data, but an AI can still be tricked. So never let
   an answer alone decide about money or rights.
-- To let people talk with your app, see [`ai app`](chat.md).
+- To let people talk with your app, see [`ai.chat`](chat.md).
 - For something that an AI or a person starts and that must have a clear yes, use an [`action`](actions.md).

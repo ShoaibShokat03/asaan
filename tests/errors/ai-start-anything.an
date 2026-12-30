@@ -1,0 +1,2 @@
+// expect: `anything` needs a reason
+ai.start(programs: [anything("python")])

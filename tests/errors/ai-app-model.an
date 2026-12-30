@@ -1,4 +1,4 @@
 // expect: There is no model `quick`
-ai models { smart: practice() }
-ai app "Shop" { model quick }
-page "/" () allow public { chat("Shop") }
+ai.models(smart: practice())
+ai.start(model: quick)
+page "/" () allow public { ai.chat() }

@@ -23,7 +23,7 @@ static void need_user(const Fn *fn) {
   EMIT(";\nif (!%s) return;\n", name);
 }
 
-// The `ai app` for `asaan talk`, or NULL
+// The `ai.start` for `asaan talk`, or NULL
 static const struct AiApp *talk_with(void) {
   for (int i = 0; talk_app && i < program->ai_app_count; i++) if (!*talk_app || !strcmp(talk_app, program->ai_apps[i].name)) return &program->ai_apps[i];
   return NULL;

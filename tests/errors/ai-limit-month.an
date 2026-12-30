@@ -1,5 +1,5 @@
 // expect: The limit is for one day
-ai models {
-  smart: practice()
-  limit 5 dollars per month
-}
+ai.models(
+  smart: practice(),
+  limit: "5 dollars per month"
+)

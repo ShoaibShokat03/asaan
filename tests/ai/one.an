@@ -1,0 +1,43 @@
+// One helper without a name, as in the first example of the guide: asaan test one.an
+ai.start(
+  model: claude("claude-opus-5-6"),
+  rules: "You help customers of a tea shop.",
+  limit: "2 dollars per day",
+)
+
+app.start(
+  port: 3000,
+  name: "Tea House"
+)
+
+class Tea {
+  id: int
+  name: string
+}
+table teas of Tea { id: auto }
+
+tool findTeas "Finds teas by a word" (word: string max 50): [Tea] fails allow public show TeaCard {
+  return try await db.all<Tea>(search: word, in: ["name"])
+}
+
+view TeaCard(tea: Tea) { card(tea.name) { text("Hot") } }
+
+page "/" () allow public { ai.chat() }
+page "/hello" () allow public {
+  ai.chat(
+    welcome: "What tea do you like?"
+  )
+}
+
+test "the helper has the address /ai/chat and uses all tools" {
+  try await db.insert<Tea>(name: "Mint tea")
+  let a = try await visit("/ai/chat", json: { "say": "find mint" })
+  expect(a.text.contains("Mint tea"))
+}
+
+test "the chat has the name of the app" {
+  let page = try await visit("/")
+  expect(page.html.contains("<strong>Tea House</strong>"))
+  expect(page.html.contains("data-chat=\"chat\""))
+  expect((try await visit("/hello")).html.contains("What tea do you like?"))
+}

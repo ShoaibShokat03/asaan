@@ -1,4 +1,4 @@
-// The talk of a person with `ai app`. For runtime/talk.an, which has the order of things. Here is what touches the outside:
+// The talk of a person with the helper of `ai.start`. For runtime/talk.an, which has the order of things. Here is what touches the outside:
 // the kept talk (one file with a lock), the words one by one, the tools with the rights of this person, and the terminal.
 #ifndef AN_TALK_H
 #define AN_TALK_H

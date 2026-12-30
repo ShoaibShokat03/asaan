@@ -1,10 +1,11 @@
-// Part of parser.c: ai.write, ai.read<Bill>, `ai models` and `action`. What they do is in runtime/ai.an and runtime/ai.h.
+// Part of parser.c: ai.write, ai.read<Bill>, `ai.models(...)` and `action`. `ai.start(...)` is in talk_parse.h. What they do is in runtime/ai.an and runtime/ai.h.
 #include <stdlib.h>
 
 static struct { const char *name; Loc loc; } *ai_uses; // use: smart
 static int ai_use_count, ai_use_cap;
 static Buf ai_models;       // what aiModels() in runtime/ai.an gives
 static Loc ai_models_loc;
+static struct { Loc loc, model_loc; int count; long long limit; const char *model; } ai_one; // the `model:` and `limit:` of `ai.start`, for a program without `ai.models`
 static int asks_seen;       // `ask` in the action that is read now, also deep inside
 static bool in_action;
 
@@ -13,6 +14,7 @@ static void ai_start(void) {
   ai_use_count = ai_use_cap = asks_seen = 0;
   ai_models = (Buf){0};
   ai_models_loc = (Loc){0};
+  memset(&ai_one, 0, sizeof ai_one);
   in_action = false;
 }
 
@@ -26,6 +28,12 @@ static void ai_remove(int i, int count) {
 static void simplify_ai(int i) {
   Token *name = &tokens[i + 2];
   bool read = is_word(name, "read"), choose = is_word(name, "choose");
+  if (is_word(name, "start") || is_word(name, "models")) { // settings of the whole program
+    int level = 0;
+    for (int k = 0; k < i; k++) level += tokens[k].kind == '{' ? 1 : tokens[k].kind == '}' ? -1 : 0;
+    if (level > 0) fatal_at(name->loc, "Write it in the main file, outside all functions and pages.", "`ai.%s` is a setting of the whole program", name->text);
+    if (i && tokens[i - 1].kind != T_NEWLINE) fatal_at(name->loc, "Write it on its own line, without `let` and without anything before it.", "`ai.%s` gives no value", name->text);
+  }
   if (!read && !choose && !is_word(name, "write") && !is_word(name, "practice")) return;
   if (read || choose) {
     static const char *const helps[] = {"Write it like: let mood = try await ai.choose<Mood>(message)", "Write it like: let bill = try await ai.read<Bill>(photo)"};
@@ -50,59 +58,96 @@ static void simplify_ai(int i) {
   }
 }
 
-static bool starts_ai_models(void) { return is_word(peek(), "ai") && is_word(peek_after(), "models") && tokens[now + 2].kind == '{'; }
+// ai.models( or ai.start( outside all functions. `Ai`: this file has nothing own with the name `ai`
+static bool starts_ai_call(const char *name) { return is_word(peek(), "Ai") && peek_after()->kind == '.' && is_word(&tokens[now + 2], name) && tokens[now + 3].kind == '('; }
 
-// ai models { smart: claude("claude-opus-5-6")  limit 1 dollar per day }
+// "20 cents per day". Gives millionths of a dollar
+static long long parse_ai_money(const char *name) {
+  const char *help = text_format("Write it like: %s: \"20 cents per day\", or: %s: \"2 dollars per day\"", name, name);
+  const Token *t = next();
+  const char *text = t->kind == T_STRING && t->part_count == 1 ? t->parts[0].text : NULL;
+  if (!text) fatal_at(t->loc, help, "`%s` needs a plain text", name);
+  double limit = 0;
+  char unit[12] = "", per[12] = "", day[12] = "", more[2] = "";
+  while (*text == ' ') text++;
+  int n = isdigit((unsigned char)*text) ? sscanf(text, "%lf %11s %11s %11s %1s", &limit, unit, per, day, more) : 0;
+  bool dollars = !strcmp(unit, "dollar") || !strcmp(unit, "dollars"), cents = !strcmp(unit, "cent") || !strcmp(unit, "cents");
+  if (n < 2 || (!dollars && !cents)) fatal_at(t->loc, help, "The limit is not correct");
+  if (n > 3 && !strcmp(per, "per") && !strcmp(day, "user")) fatal_at(t->loc, "Write it like: userLimit: \"20 cents per day\"", "The limit for one person has its own name");
+  if (n != 4 || strcmp(per, "per") || strcmp(day, "day")) fatal_at(t->loc, help, "The limit is for one day");
+  limit *= dollars ? 1e6 : 1e4;
+  if (!(limit > 0) || limit > 1e11) fatal_at(t->loc, help, "The limit must be more than 0, and at most 100000 dollars");
+  return (long long)limit;
+}
+
+static bool starts_ai_service(void) { return is(T_NAME) && peek_after()->kind == '('; }
+
+// claude("claude-opus-5-6") or practice(). Gives "claude claude-opus-5-6"
+static const char *parse_ai_service(void) {
+  static const char *const help = "Write it like: claude(\"claude-opus-5-6\")";
+  const Token *service = expect_name("the service");
+  bool claude = is_word(service, "claude");
+  if (!claude && !is_word(service, "practice")) fatal_at(service->loc, "Now there are: claude(\"claude-opus-5-6\"), and practice() to try a program without a key.", "The service `%s` is not known", service->text);
+  expect_token('(', "`(`", help);
+  const char *model = "practice";
+  if (claude) {
+    const Token *text = next();
+    model = text->kind == T_STRING && text->part_count == 1 && text->parts[0].text ? text->parts[0].text : "";
+    if (!strncmp(model, "sk-", 3)) fatal_at(text->loc, "Write it into the file .env: ANTHROPIC_API_KEY=... Here comes only the name of the model. Make a new key if others have seen this one.", "This is a key, and a key must never be in the code");
+    if (!*model || strpbrk(model, " \n\t")) fatal_at(text->loc, help, "`claude` needs the name of the model, such as \"claude-opus-5-6\"");
+  }
+  expect_token(')', "`)`", help);
+  return text_format("%s %s", service->text, model);
+}
+
+// After one setting. False at the end of the brackets
+static bool ai_next_setting(void) {
+  skip_newlines();
+  if (is(T_NAME) && peek_after()->kind == ':') fatal_at(peek()->loc, "Write a `,` at the end of the line before it.", "There is no `,` before `%s`", peek()->text);
+  if (!take(',')) return false;
+  skip_newlines();
+  return !is(')');
+}
+
+// ai.models(smart: claude("claude-opus-5-6"), quick: claude("claude-haiku-5-5"), limit: "3 dollars per day")
 static void parse_ai_models(void) {
-  static const char *const help = "Write it like: ai models { smart: claude(\"claude-opus-5-6\") }", *const limit_help = "Write it like: limit 1 dollar per day";
-  Loc start = peek()->loc;
-  if (file) fatal_at(start, "Move it to the main file.", "`ai models` can only be in the file that is started");
-  if (ai_models_loc.len) fatal_at(start, "Put all models in one.", "A program can have only one `ai models`");
+  static const char *const help = "Write it like: ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"))";
+  Loc start = span(peek()->loc, tokens[now + 2].loc);
+  if (file) fatal_at(start, "Move it to the main file.", "`ai.models` can only be in the file that is started");
+  if (ai_models_loc.len) fatal_at(start, "Put all models in one.", "A program can have only one `ai.models`");
   ai_models_loc = start;
   next(), next(), next();
+  Loc open = next()->loc;
   Buf models = {0};
-  double limit = 0;
-  int count = 0;
-  for (skip_newlines(); !is('}'); skip_newlines()) {
-    Token *name = expect_name("the name of a model");
-    if (is_word(name, "limit") && !is(':')) {
-      Token *number = next(), *unit = next();
-      bool dollars = is_word(unit, "dollar") || is_word(unit, "dollars"), cents = is_word(unit, "cent") || is_word(unit, "cents");
-      if (limit > 0) fatal_at(name->loc, NULL, "`limit` is written twice");
-      if ((number->kind != T_INT && number->kind != T_FLOAT) || (!dollars && !cents)) fatal_at(number->loc, limit_help, "The limit is not correct");
-      if (!take_word("per") || !take_word("day")) fatal_at(peek()->loc, limit_help, "The limit is for one day");
-      limit = strtod(number->text, NULL) * (dollars ? 1 : 0.01);
-      if (!(limit > 0) || limit > 100000) fatal_at(number->loc, limit_help, "The limit must be more than 0, and at most 100000 dollars");
+  long long limit = 0;
+  skip_newlines();
+  for (bool more = !is(')'); more; more = ai_next_setting()) {
+    if (!is(T_NAME) || peek_after()->kind != ':') fatal_at(peek()->loc, help, "Give each model a name");
+    const Token *name = next();
+    next();
+    skip_newlines();
+    if (is_word(name, "limit") && !starts_ai_service()) {
+      if (limit) fatal_at(name->loc, NULL, "`limit` is written twice");
+      limit = parse_ai_money("limit");
       continue;
     }
-    expect_token(':', "`:`", help);
-    Token *service = expect_name("the service");
-    bool claude = is_word(service, "claude");
-    if (!claude && !is_word(service, "practice")) fatal_at(service->loc, "Now there are: claude(\"claude-opus-5-6\"), and practice() to try a program without a key.", "The service `%s` is not known", service->text);
-    expect_token('(', "`(`", help);
-    const char *model = "practice";
-    if (claude) {
-      Token *text = next();
-      model = text->kind == T_STRING && text->part_count == 1 && text->parts[0].text ? text->parts[0].text : "";
-      if (!strncmp(model, "sk-", 3)) fatal_at(text->loc, "Write it into the file .env: ANTHROPIC_API_KEY=... Here comes only the name of the model. Make a new key if others have seen this one.", "This is a key, and a key must never be in the code");
-      if (!*model || strpbrk(model, " \n\t")) fatal_at(text->loc, help, "`claude` needs the name of the model, such as \"claude-opus-5-6\"");
-    }
-    expect_token(')', "`)`", help);
     if (strstr(text_format("\n%s", models.data ? models.data : ""), text_format("\n%s ", name->text))) fatal_at(name->loc, "Give it another name.", "There are two models called `%s`", name->text);
-    buf_format(&models, "%s %s %s\n", name->text, service->text, model);
-    count++;
-    if (!is(T_NEWLINE) && !is('}')) fatal_at(peek()->loc, "Write each model on its own line.", "Expected a new line, but found %s", describe(peek()));
+    buf_format(&models, "%s %s\n", name->text, parse_ai_service());
   }
-  next();
-  if (!count) fatal_at(start, help, "`ai models` has no model");
-  buf_format(&ai_models, "limit %.0f\n%s", (limit > 0 ? limit : 1) * 1e6, models.data);
+  expect_close(')', "`)`", open);
+  if (!models.len) fatal_at(start, help, "`ai.models` has no model");
+  buf_format(&ai_models, "limit %lld\n%s", limit ? limit : 1000000LL, models.data);
 }
 
 // After all files are read
 static void ai_finish(void) {
+  if (ai_one.model && ai_models.data) fatal_at(ai_one.model_loc, "Put this model there too, and write only its name here, like: model: smart", "This program has `ai.models`, so all its models stand there");
+  if (ai_one.model && ai_one.count > 1) fatal_at(ai_one.model_loc, "Write them once: ai.models(smart: claude(\"claude-opus-5-6\")). Then: model: smart", "With more than one `ai.start`, the models stand in `ai.models`");
+  if (ai_one.count == 1 && !ai_models.data && (ai_one.model || ai_one.limit)) // one number to think about: it counts for ai.write too
+    buf_format(&ai_models, "limit %lld\n%s%s%s", ai_one.limit ? ai_one.limit : 1000000LL, ai_one.model ? "main " : "", ai_one.model ? ai_one.model : "", ai_one.model ? "\n" : "");
   for (int i = 0; i < ai_use_count; i++)
     if (!ai_models.data || !strstr(ai_models.data, text_format("\n%s ", ai_uses[i].name)))
-      fatal_at(ai_uses[i].loc, text_format("Add it to `ai models { }`, like: %s: claude(\"claude-opus-5-6\")", ai_uses[i].name), "There is no model `%s`", ai_uses[i].name);
+      fatal_at(ai_uses[i].loc, text_format("Add it to `ai.models`, like: ai.models(%s: claude(\"claude-opus-5-6\"))", ai_uses[i].name), "There is no model `%s`", ai_uses[i].name);
   if (!ai_models.data) return;
   for (int i = 0; i < program->fn_count; i++) {
     Fn *fn = program->fns[i];

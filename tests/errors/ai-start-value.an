@@ -1,0 +1,2 @@
+// expect: `ai.start` gives no value
+let helper = ai.start(rules: "You help")

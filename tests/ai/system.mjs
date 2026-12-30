@@ -1,4 +1,4 @@
-// `system { }` of an `ai app`: 42 bills are sorted and put back, and all ways out of the folder are closed.
+// `files` and `programs` of `ai.start`: 42 bills are sorted and put back, and all ways out of the folder are closed.
 // A stand-in for the service makes the calls that a tricked AI could make. node tests/ai/system.mjs
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), root = path.resolve(here, '../..'), windows = process.platform === 'win32'
@@ -7,7 +7,7 @@ let good = 0, bad = 0
 const check = (name, ok, more = '') => { if (process.env.STEPS) console.log(Math.round(performance.now() / 1000), name); ok ? good++ : (bad++, console.log(`FAIL ${name} ${typeof more === 'string' ? more : JSON.stringify(more)}`)) }
 
 const wait = ms => new Promise(r => setTimeout(r, ms)), slash = p => p.replaceAll('\\', '/')
-// Not in the folder for temporary files: on Windows that is inside AppData, which `system` never opens
+// Not in the folder for temporary files: on Windows that is inside AppData, which is never opened
 const place = fs.realpathSync.native(fs.mkdtempSync(path.join(root, 'build', 'test-system-'))), app = path.join(place, 'app'), bills = path.join(place, 'bills'), archive = path.join(place, 'archive'), secret = path.join(place, 'secret')
 const B = slash(bills), A = slash(archive)
 
@@ -211,7 +211,7 @@ check('the page is closed in the middle', half === 42 || !!left, [half, r]); awa
 // ---------- Long texts, and `asaan test` ----------
 fs.writeFileSync(path.join(bills, 'long.txt'), 'ا'.repeat(15000) + 'END'); const part = (await one('read_files', { paths: [`${B}/long.txt`] })).content
 check('a long file in parts', /More with from: 12000/.test(part) && /END/.test((await one('read_files', { paths: [`${B}/long.txt`], from: 12000 })).content), part.slice(-100)); fs.unlinkSync(path.join(bills, 'long.txt'))
-fs.writeFileSync(path.join(app, 'try.an'), `ai app "Home" { use nothing\n system {\n files ${JSON.stringify(B)} read, change\n }\n}
+fs.writeFileSync(path.join(app, 'try.an'), `ai.start("Home", files: [folder(${JSON.stringify(B)}, change: true)])
 test "a plan" {
   ai.practice("clean", ${JSON.stringify('change_files ' + JSON.stringify({ steps: [{ do: 'delete', path: F }] })).replaceAll('{', '\\{')})
   let a = try await visit("/ai/home", json: { "say": "clean" })
@@ -225,16 +225,16 @@ test "a plan" {
 
 // ---------- In the terminal ----------
 await kill()
-fs.writeFileSync(path.join(app, 'small.an'), `ai models { smart: claude("claude-opus-5-6") }\nai app "Home" { use nothing\n system {\n files ${JSON.stringify(B)} read, change\n }\n}`)
+fs.writeFileSync(path.join(app, 'small.an'), `ai.start(model: claude("claude-opus-5-6"), files: [folder(${JSON.stringify(B)}, change: true)])`)
 next = [change(sort.slice(0, 2))]; const t = await run(asaan, ['talk', 'small.an'], 'sort it\nshow\nyes\nundo\nexit\n')
 check('asaan talk', t.text.includes('(yes / show / no) > ') && t.text.includes(`Move ${B}/${names[0]} to`) && t.text.includes('Done: make 2 folders, move 2 files.') && t.text.includes('is taken back') && tree() === all, t.text)
 
 // ---------- What the compiler refuses ----------
 next = []
-const wrong = [['allow public {\n system { files "x" read }\n}', /everybody/], ['{\n system { programs "powershell" }\n}', /anything/], ['{\n system { programs "C:/x/Python3.12.exe" }\n}', /anything/], ['{\n system { files "D:/" read }\n}', /whole disk/], ['{\n system { files "../x" read }\n}', /cannot be used/], ['{\n system { }\n}', /empty/], ['{\n system { files "x" change }\n}', /read/], ['{\n system { files "x" }\n}', /read/]]
-await Promise.all(wrong.map(async ([code, words], i) => { fs.writeFileSync(path.join(app, `w${i}.an`), `ai app "A" ${code}`); const e = await run(asaan, ['check', `w${i}.an`]); check(`compile error ${i}`, e.code !== 0 && words.test(e.text), e.text) }))
+const wrong = [['allow: public, files: [folder("x")]', /everybody/], ['programs: ["powershell"]', /anything/], ['programs: ["C:/x/Python3.12.exe"]', /anything/], ['files: [folder("D:/")]', /whole disk/], ['files: [folder("../x")]', /cannot be used/], ['files: [folder("x", read: true)]', /only `change`/], ['files: ["x"]', /needs folders/], ['computer: 1', /true or false/]]
+await Promise.all(wrong.map(async ([code, words], i) => { fs.writeFileSync(path.join(app, `w${i}.an`), `ai.start(${code})`); const e = await run(asaan, ['check', `w${i}.an`]); check(`compile error ${i}`, e.code !== 0 && words.test(e.text), e.text) }))
 const roots = [slash(place), slash(app), slash(path.join(app, 'ai-log')), windows ? 'C:/Windows/Temp' : '/usr/share', windows ? 'C:/Users' : '/etc', 'missing']
-for (let k = 0; k < roots.length; k += 3) await Promise.all(roots.slice(k, k + 3).map(async (f, n) => { const i = k + n; fs.writeFileSync(path.join(app, `r${i}.an`), `ai app "A" {\n use nothing\n system { files ${JSON.stringify(f)} read }\n}`); const e = await run(asaan, ['talk', `r${i}.an`], 'hi\nexit\n'); check(`the folder ${f}`, /cannot be used/.test(e.text), e.text) }))
+for (let k = 0; k < roots.length; k += 3) await Promise.all(roots.slice(k, k + 3).map(async (f, n) => { const i = k + n; fs.writeFileSync(path.join(app, `r${i}.an`), `ai.start(files: [folder(${JSON.stringify(f)})])`); const e = await run(asaan, ['talk', `r${i}.an`], 'hi\nexit\n'); check(`the folder ${f}`, /cannot be used/.test(e.text), e.text) }))
 
 server.close(); server.closeAllConnections()
 if (process.env.SHOW) console.log(log)

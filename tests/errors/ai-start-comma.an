@@ -1,0 +1,5 @@
+// expect: There is no `,` before `limit`
+ai.start(
+  rules: "You help"
+  limit: "2 dollars per day"
+)

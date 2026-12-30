@@ -1,10 +1,9 @@
 // expect: Say who may talk with `Shop`, with `allow`
-ai models { smart: practice() }
 class User {
   id: int
   email: string
 }
 table users of User { id: auto }
-ai app "Shop" { }
-page "/" () allow public { chat("Shop") }
-page "/me" () allow user { chat("Shop") }
+ai.start("Shop")
+page "/" () allow public { ai.chat("Shop") }
+page "/me" () allow user { ai.chat("Shop") }

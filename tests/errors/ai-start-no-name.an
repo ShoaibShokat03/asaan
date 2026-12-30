@@ -1,0 +1,3 @@
+// expect: Your `ai.start` has no name
+ai.start(rules: "You help")
+page "/" () allow public { ai.chat("Shop") }

@@ -21,26 +21,27 @@ class Order {
 }
 table orders of Order { id: auto }
 
-ai models {
-  smart: claude("claude-opus-5-6")
-  limit 5 dollars per day
-}
+ai.models(
+  smart: claude("claude-opus-5-6"),
+  limit: "5 dollars per day"
+)
 
-ai app "Tea Shop" {
-  rules "You help customers of a tea shop. {env("MORE") ?? ""}"
-  use findTeas, order
-  limit 2 dollars per user per day
-}
+ai.start("Tea Shop",
+  rules: "You help customers of a tea shop. {env("MORE") ?? ""}",
+  use: [findTeas, order],
+  userLimit: "2 dollars per day"
+)
 
-ai app "Office" allow role("admin") {
-  rules """
+ai.start("Office",
+  rules: """
     You help the "office".
-    """
-  use findTeas
-  limit 1 dollar per day
-}
+    """,
+  use: [findTeas],
+  limit: "1 dollar per day",
+  allow: role("admin")
+)
 
-ai app "Only here" { use findTeas }
+ai.start("Only here", use: [findTeas])
 
 tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
   return try await db.all<Product>(search: word, in: ["name"])
@@ -56,8 +57,8 @@ action order "Orders a tea" (id: int, count: int min 1) fails allow user {
 view ProductCard(product: Product) { card(product.name) { text("Rs {product.price}") } }
 
 page "/login" () allow public { heading("Sign in") }
-page "/" () allow public { chat("Tea Shop") }
-page "/office" () allow role("admin") { chat("Office", yes: "Do it") }
+page "/" () allow public { ai.chat("Tea Shop") }
+page "/office" () allow role("admin") { ai.chat("Office", yes: "Do it") }
 
 api POST "/login" (id: int) fails allow public {
   let user = try await db.one<User>(sql"select * from users where id = {id}")

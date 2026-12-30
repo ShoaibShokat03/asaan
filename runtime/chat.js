@@ -1,4 +1,4 @@
-// chat("Tea Shop"): sends what the person writes, and shows the answer while it comes. Texts of the AI are only text here,
+// ai.chat(): sends what the person writes, and shows the answer while it comes. Texts of the AI are only text here,
 // never HTML. The number of the talk stays in this tab, and the talk itself is on the server.
 (() => {
   const start = (box) => {

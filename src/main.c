@@ -1024,7 +1024,7 @@ static int usage(void) {
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " profile file" LANG_EXT "           Run it, and show which lines take the time and the memory\n"
        "  " LANG " testdata file" LANG_EXT "          Fill its tables with made-up rows, from: testData { add 50 User }\n"
-       "  " LANG " talk file" LANG_EXT "              Talk with its `ai app` here in the terminal. As a user: talk file" LANG_EXT " --as 1\n"
+       "  " LANG " talk file" LANG_EXT "              Talk with its AI helper here in the terminal. As a user: talk file" LANG_EXT " --as 1\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " check file" LANG_EXT " --web       Look for what makes its pages slow or hard to use. With --fix, pictures get their size\n"
@@ -1178,7 +1178,7 @@ int main(int argc, char **argv) {
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), show_events(last_program), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (fills_tables && !last_program->test_data) stop("This program has no test data. Write in it: testData { add 50 User }, with the name of a class that has a table", "");
-  if (is_talk && !last_program->ai_app_count) stop("This program has nobody to talk with. Write in it: ai app \"My helper\" { rules \"You help with ...\" }", "");
+  if (is_talk && !last_program->ai_app_count) stop("This program has nobody to talk with. Write in it: ai.start(rules: \"You help with ...\")", "");
   if (is_talk && (*talk_app || last_program->ai_app_count > 1)) {
     const char *names = "";
     bool found = false;

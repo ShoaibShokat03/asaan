@@ -1,6 +1,3 @@
-// expect: `rule` does not belong here
-ai models { smart: practice() }
-ai app "Shop" {
-  rule "Be nice"
-}
-page "/" () allow public { chat("Shop") }
+// expect: `ai.start` has nothing called `rule`
+ai.start(rule: "Be nice")
+page "/" () allow public { ai.chat() }

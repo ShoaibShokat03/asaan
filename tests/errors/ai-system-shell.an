@@ -1,5 +1,2 @@
 // expect: `powershell` can do anything on this computer
-ai app "Office" {
-  use nothing
-  system { programs "git", "powershell" }
-}
+ai.start(programs: ["git", "powershell"])

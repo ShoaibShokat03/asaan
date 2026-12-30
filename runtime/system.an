@@ -1,4 +1,4 @@
-// `system { }` in an `ai app`: files in the allowed folders, named programs, and facts about the computer.
+// `files`, `programs` and `computer` of `ai.start`: files in the allowed folders, named programs, and facts about the computer.
 // The AI only says what it wants. Here each step is checked, shown to the person as one plan, kept with the size and time of
 // each file, and done exactly like that after the yes. Before the first change, the whole plan is on the disk in ai-log/undo.
 import { Outside, Answer } from "asaan/talk"

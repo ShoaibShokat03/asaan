@@ -20,18 +20,15 @@ class Order {
 }
 table orders of Order { id: auto }
 
-ai models { smart: practice() }
+ai.models(smart: practice())
 
-ai app "Teacher" {
-  rules "You teach children to count."
-  use nothing
-}
+ai.start("Teacher", rules: "You teach children to count.", use: [])
 
-ai app "Tea Shop" {
-  rules "You help customers of a tea shop. Answer shortly."
-  use findTeas, order
-  limit 20 cents per user per day
-}
+ai.start("Tea Shop",
+  rules: "You help customers of a tea shop. Answer shortly.",
+  use: [findTeas, order],
+  userLimit: "20 cents per day"
+)
 
 tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
   return try await db.all<Product>(search: word, in: ["name"])
@@ -47,8 +44,8 @@ action order "Orders a tea" (id: int, count: int min 1) fails allow user {
 view ProductCard(product: Product) { card(product.name) { text("Rs {product.price}") } }
 
 page "/login" () allow public { heading("Sign in") }
-page "/" () allow public { chat("Tea Shop") }
-page "/teacher" () allow user { chat("Teacher", welcome: "Hello <b>child</b>") }
+page "/" () allow public { ai.chat("Tea Shop") }
+page "/teacher" () allow user { ai.chat("Teacher", welcome: "Hello <b>child</b>") }
 
 fn found(text: string, name: string): string {
   var last = ""

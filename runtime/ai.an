@@ -1,4 +1,4 @@
-// Answers of an AI: ai.write, ai.read<Bill> and ai.choose<Mood>. Which AI it is, says `ai models` in the main file.
+// Answers of an AI: ai.write, ai.read<Bill> and ai.choose<Mood>. Which AI it is, says `ai.start` or `ai.models` in the main file.
 // Without that, the practice AI answers: it needs no key, costs nothing, and knows nothing.
 
 export class Ai {
@@ -66,7 +66,7 @@ class Line { // of the log. Never the question, the answer or the picture
   milliseconds: int
 }
 
-// The compiler writes `ai models` in here: "limit 1000000", and "smart claude claude-opus-5-6"
+// The compiler writes the models in here: "limit 1000000", and "smart claude claude-opus-5-6"
 fn aiModels(): string { return "limit 1000000" }
 
 // For runtime/talk.an
@@ -87,7 +87,7 @@ fn choose(use: string): Model fails {
   if aicore.practice() || models.isEmpty() { return Model("practice", "practice", "practice") }
   if use == "" { return models[0] }
   let found = models.find((m) => m.name == use)
-  if found == null { fail "There is no model `{use}` in `ai models`" }
+  if found == null { fail "There is no model `{use}` in `ai.models`" }
   return found
 }
 
@@ -173,7 +173,7 @@ async fn photo(picture: Picture): string fails {
 
 async fn claude(model: Model, job: Job, from: string | bytes | Picture): string fails {
   let key = env("ANTHROPIC_API_KEY") ?? ""
-  if key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in `ai models`" }
+  if key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in place of claude(...)" }
   let address = env("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"
   let content = (try await parts(job, from)).join(",")
   let format = if job.shape == "" { "" } else { ",\"format\":\{\"type\":\"json_schema\",\"schema\":{job.shape}}" }
@@ -185,7 +185,7 @@ async fn claude(model: Model, job: Job, from: string | bytes | Picture): string 
   let most = int(dollars(model.model, div(body.length, 2) + 5000, job.most) * 1000000.0) + 1
   let limit = (aiModels().lines()[0].words()[1]).toInt() ?? 0
   for turn in 1..3 {
-    if !try aicore.begin(most, limit) { fail "The AI has reached its limit for today: {float(limit) / 1000000.0} dollars. Change it in `ai models`, like: limit 5 dollars per day" }
+    if !try aicore.begin(most, limit) { fail "The AI has reached its limit for today: {float(limit) / 1000000.0} dollars. Change it in your program, like: limit: \"5 dollars per day\"" }
     let start = time.now()
     let reply = await http.post("{address}/v1/messages", body, headers: headers, timeoutMs: 600000) catch err {
       note(model, job, "no answer", 0, 0, 0.0, start) // the most stays counted: it may have been worked on

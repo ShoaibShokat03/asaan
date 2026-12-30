@@ -1,0 +1,3 @@
+// expect: This program has `ai.models`, so all its models stand there
+ai.models(smart: practice())
+ai.start(model: claude("claude-opus-5-6"))

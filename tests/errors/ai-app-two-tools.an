@@ -1,6 +1,5 @@
-// expect: Say which tools `Shop` may use, because this program has more than one `ai app`
-ai models { smart: practice() }
+// expect: Say which tools `Shop` may use, because this program has more than one `ai.start`
 tool find "Finds" (word: string): [string] allow public { return [word] }
-ai app "Shop" { }
-ai app "Office" { use find }
-page "/" () allow public { chat("Shop") }
+ai.start("Shop", rules: "Shop")
+ai.start("Office", use: [find])
+page "/" () allow public { ai.chat("Shop") }

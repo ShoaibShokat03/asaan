@@ -3,8 +3,8 @@
 ## For the next version, after 0.9.3
 
 - [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
-- [`ai app`](chat.md) and `chat("Tea Shop")`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
-- [`system`](ai-system.md) in an `ai app`: the AI sorts files in the folders that you name. You see the plan first, and `undo 17` brings everything back.
+- [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
+- [`files: [folder("D:/bills", change: true)]`](ai-system.md): the AI sorts files in the folders that you name. You see the plan first, and `undo 17` brings everything back.
 - [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
 
 ## Asaan 0.9.3

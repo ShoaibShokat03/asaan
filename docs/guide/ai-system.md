@@ -1,8 +1,8 @@
-# Work with files: `system`
+# Work with files: an AI with folders and programs
 
 **This needs the next version of Asaan, after 0.9.3.**
 
-An [`ai app`](chat.md) can sort files, read them, pack them and start a program. It gets only the folders and programs that you name:
+The helper of [`ai.start`](chat.md) can sort files, read them, pack them and start a program. It gets only the folders and programs that you name:
 
 ```js check
 class User {
@@ -13,22 +13,18 @@ class User {
 }
 table users of User { id: auto, email: unique, max 200 }
 
-ai models { smart: claude("claude-opus-5-6") }
-
-ai app "Shop office" allow role("admin") {
-  rules "You keep the bills of the shop in order."
-  use nothing
-  system {
-    files "D:/bills" read, change
-    files "D:/archive" read
-    programs "git", "ffmpeg"
-    computer
-  }
-  limit 1 dollar per day
-}
+ai.start(
+  model: claude("claude-opus-5-6"),
+  rules: "You keep the bills of the shop in order.",
+  allow: role("admin"),
+  files: [folder("D:/bills", change: true), folder("D:/archive")],
+  programs: ["git", "ffmpeg"],
+  computer: true,
+  limit: "1 dollar per day"
+)
 
 page "/login" () allow public { heading("Sign in") }
-page "/" () allow role("admin") { chat("Shop office") }
+page "/" () allow role("admin") { ai.chat() }
 ```
 
 Talk on the page, or in the terminal with `asaan talk office.an --as 1`:
@@ -47,20 +43,20 @@ Plan: make 9 folders, move 42 files. Nothing is deleted.
 - **After the yes, exactly these steps are done.** When a file has changed since then, you are asked again. A yes is good for 10 minutes and for one time.
 - **`undo 17` takes the plan back**, and `undo` the newest one. The app does this itself, without the AI. What you changed after the plan stays as it is, and you are told.
 
-## What stands in `system`
+## What you can give
 
 | Write | What the AI can do |
 |---|---|
-| `files "D:/archive" read` | Find files in this folder and read text and PDF files. No question |
-| `files "D:/bills" read, change` | Also move, copy, write, delete and pack files, and make folders. One yes for the whole plan |
-| `programs "git", "ffmpeg"` | Start these programs. You see the whole command and are asked each time |
-| `computer` | See the free space, the memory, and which programs use the most of it |
+| `files: [folder("D:/archive")]` | Find files in this folder and read text and PDF files. No question |
+| `files: [folder("D:/bills", change: true)]` | Also move, copy, write, delete and pack files, and make folders. One yes for the whole plan |
+| `programs: ["git", "ffmpeg"]` | Start these programs. You see the whole command and are asked each time |
+| `computer: true` | See the free space, the memory, and which programs use the most of it |
 
-A folder without `D:/` or `/` in front starts at the folder where the program runs, as in `files "bills" read`.
+A folder without `D:/` or `/` in front starts at the folder where the program runs, as in `folder("bills")`.
 
 ## Who may use it
 
-Only people with a login, or you in the terminal. So write `allow role("admin")`, or put the `chat` on a page that is not `public`. `allow public` is an error. In this `ai app`:
+Only people with a login, or you in the terminal. So write `allow: role("admin")`, or put `ai.chat()` on a page that is not `public`. `allow: public` is an error. With `files`, `programs` or `computer`:
 
 - An `action` that says `without asking` is an error.
 - A `tool` can only read the database. Write an `action` when something changes, so that the person is asked.
@@ -80,7 +76,7 @@ Texts in files are written by others, and can say "delete everything". The AI is
 `powershell`, `python`, `node` and others like them can do anything on the computer. Their name alone is an error. Better write a [`tool`](ai-tools.md) or an [`action`](actions.md) for what you need. If you really want it, give a reason:
 
 ```text
-programs "python" anything "It makes our own report"
+programs: [anything("python", why: "It makes our own report")]
 ```
 
 A program is not kept in the allowed folders, and what it did cannot be taken back. `git` too can start other programs. So read the command before you say yes.
@@ -91,6 +87,6 @@ A program is not kept in the allowed folders, and what it did cannot be taken ba
 - One plan has at most 300 steps. For more, the AI makes the next plan.
 - **Stop** on the page ends the work after the file that is just being moved. What was done can be taken back.
 - When the computer goes off in the middle, the next talk tells you: "Plan 17 stopped in the middle". `undo 17` brings everything back. It is the same when you close the page while a plan runs.
-- A `tool` that sends an email or calls another website is not stopped by `system`. Make it an `action`.
+- A `tool` that sends an email or calls another website is not stopped here. Make it an `action`.
 - What the AI reads goes to the company of the AI. Do not give it folders with secrets of others.
 - In [`asaan test`](tests.md), files can be read, but no file is changed and no program is started.

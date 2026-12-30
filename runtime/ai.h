@@ -24,7 +24,7 @@ typedef struct {
   unsigned char key[AN_HASH]; // signs each question, see an_action_ask
   int64_t day, spent;         // in millionths of a dollar
   an_ai_used used[AN_AI_USED]; // each yes counts once
-  struct { uint64_t key; int64_t spent; } purses[AN_AI_PURSES]; // of today: what each person and each `ai app` has used
+  struct { uint64_t key; int64_t spent; } purses[AN_AI_PURSES]; // of today: what each person and each helper has used
 } an_ai_state;
 
 static bool an_ai_testing; // `asaan test`: the practice AI, no files, and no money
@@ -207,7 +207,7 @@ static const char *an_action_holds(void) { // see an_data_may_change
   const an_web_call *c = an_web_now;
   if (!c || !c->route) return NULL;
   if (c->route->asks) return c->said_yes ? NULL : "Nothing can be changed before `ask`, because the person has not said yes. Move this after it";
-  return c->request->looks ? "A tool of an `ai app` with `system` can only read. Write `action` instead of `tool`, so that the person is asked before something changes" : NULL;
+  return c->request->looks ? "A tool of a helper that works with files or programs can only read. Write `action` instead of `tool`, so that the person is asked before something changes" : NULL;
 }
 
 static bool an_action_mac(const unsigned char *key, const an_web_call *c, const an_str *question, const unsigned char *ticket, unsigned char out[AN_HASH]) {
