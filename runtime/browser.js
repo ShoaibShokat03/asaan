@@ -491,21 +491,21 @@ export const lower = (s) => changeCase(s, false)
 // ---------- Lists, maps and choices ----------
 // A list or map never changes: each change gives a new one, so older copies keep their values.
 
-const place = (list, i) => {
+const placeIn = (list, i) => {
   if (i >= 0 && i < list.length) return i
   stop(list.length ? `Position ${i} is not in this list. Its positions are 0 to ${list.length - 1}` : `Position ${i} is not in this list, because it is empty`)
 }
-export const at = (list, i) => list[place(list, i)]
+export const at = (list, i) => list[placeIn(list, i)]
 export const get = (from, key) => (from instanceof Map ? from.get(key) : from[key]) ?? null
 export const add = (list, item) => (list instanceof Set ? new Set(list).add(item) : [...list, item])
 export function put(from, key, value) {
   if (from instanceof Map) return new Map(from).set(key, value)
   const list = from.slice()
-  list[place(from, key)] = value
+  list[placeIn(from, key)] = value
   return list
 }
 export function remove(from, key) {
-  if (Array.isArray(from)) return place(from, key), from.filter((_, i) => i !== key)
+  if (Array.isArray(from)) return placeIn(from, key), from.filter((_, i) => i !== key)
   if (!from.has(key)) return from
   const map = from instanceof Set ? new Set(from) : new Map(from)
   map.delete(key)
@@ -634,8 +634,8 @@ const readColor = (s) => {
   if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s)) return null
   return s.length === 4 ? [1, 2, 3].map((i) => Number("0x" + s[i]) * 17) : [1, 3, 5].map((i) => Number("0x" + s.slice(i, i + 2)))
 }
-const part = (c) => { const x = c / 255; return x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878) }
-const light = ([r, g, b]) => 0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b)
+const lightPart = (c) => { const x = c / 255; return x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878) }
+const light = ([r, g, b]) => 0.2126 * lightPart(r) + 0.7152 * lightPart(g) + 0.0722 * lightPart(b)
 const hex = (c) => "#" + c.map((n) => n.toString(16).padStart(2, "0")).join("")
 function darkColor(c, job) {
   let n = c
@@ -665,24 +665,47 @@ const inRange = (from, to, css, whole) => (n) => (typeof n === "number" && n >= 
 const moves = (after) => Object.fromEntries(["fade", "up", "down", "start", "end", "grow"].map((name) => [name, `an-${name} ${after}`]))
 const corner = (block, inline) => `absolute|z-index:1|inset-block:${block}|inset-inline:${inline}`
 const ends = { start: "flex-start", center: "center", end: "flex-end" }
-const styleWords = {
-  padding: pixels("padding"), paddingX: pixels("padding-inline"), paddingY: pixels("padding-block"), margin: pixels("margin"), gap: pixels("gap"),
-  radius: pixels("border-radius"), width: pixels("width"), minWidth: pixels("min-width"), maxWidth: pixels("max-width"),
-  height: pixels("height"), minHeight: pixels("min-height"), maxHeight: pixels("max-height"), fontSize: pixels("font-size"),
-  color: colored("color", "ink"), background: colored("background-color", "behind"), border: colored("border", "edge", "1px solid "),
+const styleWords = { //= pieces
+  padding: pixels("padding"),
+  paddingX: pixels("padding-inline"),
+  paddingY: pixels("padding-block"),
+  margin: pixels("margin"),
+  gap: pixels("gap"),
+  radius: pixels("border-radius"),
+  width: pixels("width"),
+  minWidth: pixels("min-width"),
+  maxWidth: pixels("max-width"),
+  height: pixels("height"),
+  minHeight: pixels("min-height"),
+  maxHeight: pixels("max-height"),
+  fontSize: pixels("font-size"),
+  color: colored("color", "ink"),
+  background: colored("background-color", "behind"),
+  border: colored("border", "edge", "1px solid "),
   fill: (s) => { const c = readColor(s); return c ? [["background-color", hex(c)], ["border-color", hex(c)], ["color", light(c) > 0.179 ? "#000000" : "#ffffff"]] : [] },
   shadow: (n) => ([0, 1, 2, 3].includes(n) ? [["box-shadow", `var(--an-shadow-${n})`]] : []),
-  align: oneOf("align-items", { ...ends, stretch: "stretch" }), justify: oneOf("justify-content", { ...ends, between: "space-between" }),
-  textAlign: oneOf("text-align", { start: "start", center: "center", end: "end" }), weight: oneOf("font-weight", { normal: "400", medium: "500", bold: "700" }),
-  lineHeight: inRange(0.5, 10, (n) => [["line-height", n]]), letterSpacing: inRange(-10, 100, (_, n) => [["letter-spacing", `calc(var(--an-spacing,1)*${digits(n, 10)}em)`]]),
+  align: oneOf("align-items", { ...ends, stretch: "stretch" }),
+  justify: oneOf("justify-content", { ...ends, between: "space-between" }),
+  textAlign: oneOf("text-align", { start: "start", center: "center", end: "end" }),
+  weight: oneOf("font-weight", { normal: "400", medium: "500", bold: "700" }),
+  lineHeight: inRange(0.5, 10, (n) => [["line-height", n]]),
+  letterSpacing: inRange(-10, 100, (_, n) => [["letter-spacing", `calc(var(--an-spacing,1)*${digits(n, 10)}em)`]]),
   lines: inRange(1, 100, (n) => [["-webkit-line-clamp", n], ["display", "-webkit-box"], ["-webkit-box-orient", "vertical"], ["overflow", "hidden"]], true),
-  opacity: inRange(0, 100, (_, n) => [["opacity", digits(n, 10)]]), time: inRange(0, 10000, (n) => [["--an-time", n + "ms"]], true),
+  opacity: inRange(0, 100, (_, n) => [["opacity", digits(n, 10)]]),
+  time: inRange(0, 10000, (n) => [["--an-time", n + "ms"]], true),
   backgroundTo: (s) => { const c = readColor(s); return c ? [["background-image", `linear-gradient(transparent,${bothColors(c, "behind")})`]] : [] },
-  borderTop: colored("border-top", "edge", "1px solid "), borderBottom: colored("border-bottom", "edge", "1px solid "),
-  borderStart: colored("border-inline-start", "edge", "1px solid "), borderEnd: colored("border-inline-end", "edge", "1px solid "),
-  radiusTopStart: pixels("border-start-start-radius"), radiusTopEnd: pixels("border-start-end-radius"), radiusBottomStart: pixels("border-end-start-radius"), radiusBottomEnd: pixels("border-end-end-radius"),
-  underline: oneOf("text-decoration", { true: "underline", false: "none" }), italic: oneOf("font-style", { true: "italic", false: "normal" }),
-  grow: oneOf("flex", { true: "1 1 0|min-width:0", false: "none" }), sticky: oneOf("position", { true: "sticky|top:0|z-index:10", false: "static" }),
+  borderTop: colored("border-top", "edge", "1px solid "),
+  borderBottom: colored("border-bottom", "edge", "1px solid "),
+  borderStart: colored("border-inline-start", "edge", "1px solid "),
+  borderEnd: colored("border-inline-end", "edge", "1px solid "),
+  radiusTopStart: pixels("border-start-start-radius"),
+  radiusTopEnd: pixels("border-start-end-radius"),
+  radiusBottomStart: pixels("border-end-start-radius"),
+  radiusBottomEnd: pixels("border-end-end-radius"),
+  underline: oneOf("text-decoration", { true: "underline", false: "none" }),
+  italic: oneOf("font-style", { true: "italic", false: "normal" }),
+  grow: oneOf("flex", { true: "1 1 0|min-width:0", false: "none" }),
+  sticky: oneOf("position", { true: "sticky|top:0|z-index:10", false: "static" }),
   over: oneOf("position", { topStart: corner("8px auto", "8px auto"), topEnd: corner("8px auto", "auto 8px"), bottomStart: corner("auto 8px", "8px auto"), bottomEnd: corner("auto 8px", "auto 8px"),
     center: "absolute|z-index:1|inset:0|margin:auto|width:fit-content|height:fit-content", all: "absolute|z-index:1|inset:0" }),
   animate: oneOf("animation", { ...moves("var(--an-time,.35s) ease-out backwards"), shake: "an-shake var(--an-time,.35s) ease-in-out" }),
@@ -715,7 +738,7 @@ const given = (s) => s !== undefined && s !== null // an empty text is also give
 const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
 
 const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا", From: "سے", To: "تک", Clear: "صاف کریں", Show: "دکھائیں", Sent: "بھیج دیا گیا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي", From: "من", To: "إلى" } }
-const word = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
+const ourWord = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
 const fromRight = (code) => ["ar", "ur", "fa", "he", "ps", "sd", "ug", "yi", "dv", "ckb"].includes(code.split("-")[0])
 
 const holder = (name, kind) => [(p) => tag(name, cls(kind, p)), ""]
@@ -725,8 +748,8 @@ const flags = (p) => attr("name", p.name) + attr("required", p.required) + attr(
 // The words and buttons around a field, and the small texts under it. parts.h writes the same.
 const side = (text) => maybeTag("span", "an-side", text)
 const sides = (p, inside) => given(p.before) || given(p.after) || p.clear || p.show ? tag("span", ' class="an-with"', side(p.before) + inside + side(p.after)
-  + (p.clear ? tag("button", ` class="an-side an-clear an-js" type="button"${attr("aria-label", word("Clear"))}`, icon("close")) : "")
-  + (p.show ? tag("button", ' class="an-side an-show an-js" type="button" aria-pressed="false"', word("Show")) : "")) : inside
+  + (p.clear ? tag("button", ` class="an-side an-clear an-js" type="button"${attr("aria-label", ourWord("Clear"))}`, icon("close")) : "")
+  + (p.show ? tag("button", ' class="an-side an-show an-js" type="button" aria-pressed="false"', ourWord("Show")) : "")) : inside
 const under = (p, value) => (p.showCount ? tag("small", ' class="an-count an-js"', String([...(value ?? "")].length)) : "") + maybeTag("small", "an-hint", p.hint)
 const field = (p, inside) => tag("label", cls("an-field", p), maybeTag("span", "an-label", p.label) + sides(p, inside) + under(p, p.value))
 const tick = (kind, input, p) => tag("label", cls(kind, p), `<input${input}${flags(p)}${attr("checked", p.checked)}>` + tag("span", "", escape(p.label)) + under(p))
@@ -747,8 +770,12 @@ function chart(p) {
   return tag("figure", cls("an-chart", p), caption + tag("table", "", v.map((n, i) => tag("tr", "", tag("th", ' scope="row"', escape(names[i])) + tag("td", "", bar(n)) + tag("td", "", number(n)))).join("")))
 }
 
-const parts = {
-  column: holder("div", "an-column"), row: holder("div", "an-row"), box: [(p) => tag("div", cls("an-box", p) + ("draggable" in p ? ' draggable="true"' : "") + ("onKey" in p ? ' tabindex="0"' : "")), ""], footer: holder("footer", "an-footer"), tabs: holder("div", "an-tabs"),
+const parts = { //= pieces
+  column: holder("div", "an-column"),
+  row: holder("div", "an-row"),
+  box: [(p) => tag("div", cls("an-box", p) + ("draggable" in p ? ' draggable="true"' : "") + ("onKey" in p ? ' tabindex="0"' : "")), ""],
+  footer: holder("footer", "an-footer"),
+  tabs: holder("div", "an-tabs"),
   grid: [(p) => tag("div", cls(`an-grid an-n${limit(p.columns ?? 3, 1, 6)}`, p)), ""],
   section: [(p) => {
     const head = maybeTag("h2", "an-heading", p.title) + maybeTag("p", "an-text", p.text)
@@ -757,17 +784,17 @@ const parts = {
   card: [(p) => tag("article", cls("an-card", p), (given(p.image) ? picture("an-image an-cover", null, p.image, p.label ?? "") : "") + maybeTag("h3", "an-heading", p.title)), "", 1, (p) => (given(p.image) ? 1 : 0) + ((p.title ?? null) === null ? 0 : 1)],
   hero: [(p) => tag("section", cls("an-hero", p), (given(p.image) ? picture("an-image", null, p.image, p.label ?? "") : "") + tag("div", ' class="an-hero-text"', tag("h1", ' class="an-heading"', escape(p.title)) + maybeTag("p", "an-text", p.text) + tag("div", ' class="an-row"'))), ".an-hero-text>.an-row"],
   menu: [(p, id) => tag("header", cls("an-menu", p), tag("a", ' class="an-brand"' + link("href", p.to ?? "/"), escape(p.name))
-    + tag("button", ` class="an-button an-menu-button" type="button" popovertarget="${id}"${attr("aria-label", word("Menu"))}`, icon("menu"))
-    + tag("nav", ` id="${id}" popover=""${attr("aria-label", word("Menu"))}`)), "nav"],
+    + tag("button", ` class="an-button an-menu-button" type="button" popovertarget="${id}"${attr("aria-label", ourWord("Menu"))}`, icon("menu"))
+    + tag("nav", ` id="${id}" popover=""${attr("aria-label", ourWord("Menu"))}`)), "nav"],
   tab: [(p, id, place) => `<input class="an-tab" type="radio" name="${place.group}" id="${id}"${place.first ? ' checked=""' : ""}>` + tag("label", ` for="${id}"`, escape(p.title)) + tag("div", cls("an-panel", p)), "", 3],
   accordion: [(p) => tag("details", cls("an-accordion", p) + attr("open", p.open), tag("summary", "", tag("span", "", escape(p.title)) + icon("plus")) + tag("div", ' class="an-panel"')), ".an-panel"],
   dialog: [(p, id) => button(p, "", ` type="button" popovertarget="${id}"`, escape(p.button))
     + tag("dialog", ` class="an-dialog" id="${id}" popover="" aria-labelledby="${id}-title"`, tag("div", ' class="an-dialog-head"', tag("h2", ` class="an-heading" id="${id}-title"`, escape(p.title ?? p.button))
-      + tag("button", ` class="an-button an-close" type="button" popovertarget="${id}" popovertargetaction="hide"${attr("aria-label", word("Close"))}`, icon("close"))) + tag("div", ' class="an-panel"')), ".an-panel", 2],
+      + tag("button", ` class="an-button an-close" type="button" popovertarget="${id}" popovertargetaction="hide"${attr("aria-label", ourWord("Close"))}`, icon("close"))) + tag("div", ' class="an-panel"')), ".an-panel", 2],
   dropdown: [(p, id) => tag("div", cls("an-dropdown", p), tag("button", ` class="an-button" type="button" popovertarget="${id}"`, escape(p.title)) + tag("div", ` class="an-panel an-drop" id="${id}" popover=""`)), ".an-drop"],
   tooltip: [(p, id) => tag("div", cls("an-tooltip", p) + ` role="group" aria-describedby="${id}"${attr("tabindex", p.focus ? "0" : null)}`, tag("span", ` class="an-tip" id="${id}" role="tooltip"`, escape(p.text))), "", 1, () => 1],
   empty: [(p) => tag("div", cls("an-empty", p), (given(p.icon) ? icon(p.icon) : "") + tag("p", ' class="an-empty-title"', escape(p.title)) + maybeTag("p", "an-empty-text", p.text)), "", 1, (p) => 1 + given(p.icon) + given(p.text)],
-  form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post")) + ruled(p) + (p.rules_?.includes("data-an-form") ? attr("data-an-done", p.done ?? word("Sent")) : "")), ""],
+  form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post")) + ruled(p) + (p.rules_?.includes("data-an-form") ? attr("data-an-done", p.done ?? ourWord("Sent")) : "")), ""],
 
   showWhen: [(p) => tag("fieldset", cls("an-when", p) + attr("data-an-when", p.field) + attr("data-an-is", p.is)), ""],
   step: [(p) => tag("section", cls("an-step", p), tag("h2", ' class="an-heading"', escape(p.title)) + maybeTag("p", "an-text", p.text)), "", 1, (p) => 1 + given(p.text)],
@@ -793,8 +820,8 @@ const parts = {
     const name = p.name || "page", size = Math.max(p.size, 1), last = p.count > 0 ? Math.floor((p.count - 1) / size) + 1 : 1, now = Math.max(p.page, 1)
     const code = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
     const kept = [...new URLSearchParams(location.search)].filter(([k]) => k !== name).map(([k, v]) => `${code(k)}=${code(v)}&`).join("")
-    const turn = (page, on, text, rel) => on ? tag("a", ` class="an-button" rel="${rel}"${link("href", `${/^[/][/\\]/.test(location.pathname) ? "" : location.pathname}?${kept}${name}=${page}`)}`, word(text)) : tag("span", ' class="an-button" aria-disabled="true"', word(text))
-    return tag("nav", cls("an-pager", p) + attr("hidden", last < 2 && now < 2) + attr("aria-label", word("Pages")), turn(Math.min(now - 1, last), now > 1, "Previous", "prev") + " " + tag("span", "", `${now} / ${last}`) + " " + turn(now + 1, now < last, "Next", "next") + " ")
+    const turn = (page, on, text, rel) => on ? tag("a", ` class="an-button" rel="${rel}"${link("href", `${/^[/][/\\]/.test(location.pathname) ? "" : location.pathname}?${kept}${name}=${page}`)}`, ourWord(text)) : tag("span", ' class="an-button" aria-disabled="true"', ourWord(text))
+    return tag("nav", cls("an-pager", p) + attr("hidden", last < 2 && now < 2) + attr("aria-label", ourWord("Pages")), turn(Math.min(now - 1, last), now > 1, "Previous", "prev") + " " + tag("span", "", `${now} / ${last}`) + " " + turn(now + 1, now < last, "Next", "next") + " ")
   }],
   loading: [(p) => tag("span", cls("an-loading", p) + ' role="status"', escape(p.text))],
   progress: [(p) => {
@@ -835,11 +862,11 @@ const parts = {
     `<input class="an-checkbox" type="radio"${attr("name", p.name ?? id)}${attr("required", p.required)}${attr("disabled", p.disabled)}${attr("value", s)}${attr("checked", s === p.value)}${ruled(p)}${attr("data-an-say", p.message)}>` + tag("span", "", escape(s)))).join("")) + under(p))],
   checkboxes: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-options"', p.options.map((s) => tag("label", ' class="an-check"',
     `<input class="an-checkbox" type="checkbox"${flags(p)}${attr("value", s)}${attr("checked", (p.values ?? []).includes(s))}>` + tag("span", "", escape(s)))).join("")) + under(p))],
-  dateRange: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-range"', ["From", "To"].map((side, i) => tag("label", ' class="an-field"', maybeTag("span", "an-label", word(side))
+  dateRange: [(p) => tag("fieldset", cls("an-field", p), maybeTag("legend", "an-label", p.label) + tag("div", ' class="an-range"', ["From", "To"].map((side, i) => tag("label", ' class="an-field"', maybeTag("span", "an-label", ourWord(side))
     + `<input class="an-input" type="date"${flags({ name: given(p.name) ? p.name + side : null, required: p.required, disabled: p.disabled })}${attr("min", p.min)}${attr("max", p.max)}${attr("value", p.values ? p.values[i] : i ? p.to : p.from)}>`)).join("")) + under(p))],
   checkbox: [(p) => tick("an-check", ' class="an-checkbox" type="checkbox"', p)],
   switch: [(p) => tick("an-check an-switch", ' type="checkbox" role="switch"', p)],
-  darkMode: [(p) => button(p, " an-dark", ` type="button"${attr("aria-label", p.label ?? word("Dark mode"))}`, icon("moon", { class: "an-moon" }) + icon("sun", { class: "an-sun" }))],
+  darkMode: [(p) => button(p, " an-dark", ` type="button"${attr("aria-label", p.label ?? ourWord("Dark mode"))}`, icon("moon", { class: "an-moon" }) + icon("sun", { class: "an-sun" }))],
 }
 
 const parse = (html) => {
@@ -1015,6 +1042,7 @@ class Place {
     }
     let showBound = null
     each(draw, use)
+    //? css {
     for (const [word, value] of Object.entries(props.css ?? {})) {
       let had = []
       each(value, (v) => {
@@ -1024,6 +1052,8 @@ class Place {
         had = now
       })
     }
+    //? }
+    //? attributes {
     if (props.attributes) {
       let had = []
       each(props.attributes, (now) => {
@@ -1033,15 +1063,16 @@ class Place {
         had = names
       })
     }
+    //? }
     if (fill && inside) fill(new Place(this.page, inside, this.found ? inside.childNodes[count] ?? null : null, this.found))
     if (name === "dropdown") listen(inside, "click", (event) => { if (event.target.closest("a,button:not([popovertarget])")) inside.hidePopover() })
     if (props.onClick) listen(main(), "click", props.onClick)
-    if (props.onSubmit) listen(main(), "submit", props.onSubmit)
-    if (props.onDone) listen(main(), "an-done", props.onDone)
-    if (props.onKey) listen(main(), "keydown", (event) => { if (!event.isComposing) return props.onKey(event.key) })
-    if ("draggable" in props) drag(main(), () => p.draggable)
-    if (props.onDrop) drop(main(), props.onDrop)
-    if (props.bind) showBound = this.bind(name, main(), props.bind)
+    if (props.onSubmit) listen(main(), "submit", props.onSubmit) //? onSubmit
+    if (props.onDone) listen(main(), "an-done", props.onDone) //? onDone
+    if (props.onKey) listen(main(), "keydown", (event) => { if (!event.isComposing) return props.onKey(event.key) }) //? onKey
+    if ("draggable" in props) drag(main(), () => p.draggable) //? draggable
+    if (props.onDrop) drop(main(), props.onDrop) //? onDrop
+    if (props.bind) showBound = this.bind(name, main(), props.bind) //? bind
   }
 
   // `bind` is [read, write]. Until the scripts were ready, the visitor may already have typed
@@ -1320,12 +1351,12 @@ class Page {
     let line = null, later = 0, fails = 0
     const text = () => JSON.stringify(states())
     const close = () => { clearTimeout(later); line?.abort(); line = null }
-    const soon = (ms) => { clearTimeout(later); later = setTimeout(open, ms) }
+    const soon = (ms) => { clearTimeout(later); later = setTimeout(start, ms) }
     const again = () => { // a page of an older version, or the visitor may not see it any more
       if ([...this.root.querySelectorAll(CONTROLS)].some((el) => el === document.activeElement && typedIn(el))) return soon(10000)
-      travel(new URL(location.href), false)
+      open(new URL(location.href), false)
     }
-    const open = async () => {
+    const start = async () => {
       close()
       if (this.ended) return
       const mine = line = new AbortController()
@@ -1352,9 +1383,9 @@ class Page {
     }
     const seen = () => { // a page that nobody looks at does not need a line for ever
       if (document.hidden) later = setTimeout(() => { if (document.hidden) close() }, 60000)
-      else if (!line) open()
+      else if (!line) start()
     }
-    const online = () => { fails = 0; open() }
+    const online = () => { fails = 0; start() }
     this.ask = () => soon(80)
     watch(text, this.ask) // not for each letter in a search box
     this.after(() => {
@@ -1396,6 +1427,12 @@ export function page(id, build) {
   pages.set(id, build)
   connect()
 }
+// The code of these pages is in files of their own: page-3.js. It comes when the visitor goes there.
+export function apart(...ids) {
+  for (const id of ids) pages.set(id, null)
+  connect()
+}
+const getPage = (id) => import(new URL(`page-${id}.js`, home).href)
 
 // A `layout` with parts that change. They stay when the visitor goes to another page, and only what the server gave gets its new value.
 class Around extends Page {
@@ -1449,7 +1486,7 @@ function begin(make, build, clear) {
 const pageRoot = () => document.getElementById("an") ?? around?.content?.querySelector("#an")
 
 function connect() {
-  connectAround()
+  connectAround() //? around
   if (arrived?.page === 0) { // app.singlePage(), and this page has nothing that changes
     current = new Page(arrived, pageRoot())
     arrived = null
@@ -1457,6 +1494,7 @@ function connect() {
     return
   }
   const build = arrived && pages.get(arrived.page)
+  if (arrived && build === null) return void getPage(arrived.page).catch(problem) //? apart
   if (!build) return
   const data = arrived, root = pageRoot()
   arrived = null
@@ -1472,6 +1510,12 @@ let trip = 0, visit = 0, shownPath = ""
 let replaced = false // `asaan dev`: a newer version works in this page now
 const scrolls = new Map()
 
+// Without another page to go to, $pages is not there, and the browser opens it.
+function open(url, push) {
+  return travel(url, push) //? $pages
+  push ? location.assign(url.href) : location.reload()
+}
+
 // goTo("/shop", page: 2): each value is [name, type, value]. A list is written as tag=red&tag=blue.
 export function addressWith(to, values) {
   const [path, end] = to.split(/(?=#)/), all = new URLSearchParams()
@@ -1485,7 +1529,7 @@ export function addressWith(to, values) {
 
 export function goTo(to) {
   if (!safeAddress(to) || to[0] !== "/" || new URL(to, location.href).origin !== location.origin) stop("goTo can only open a page of this app, such as goTo(\"/notes\")")
-  travel(new URL(to, location.href), true)
+  open(new URL(to, location.href), true)
 }
 
 // Pages that were seen come from here at once, and the server is asked behind the visitor's back if they are still right.
@@ -1519,7 +1563,7 @@ async function askAgain(key, url, mine, old) {
   document.title = page.next.title
   changeBody(page.next.body, false)
   arrivedAround = readAround(page.next)
-  connectAround()
+  connectAround() //? around
   document.dispatchEvent(new Event("an-show"))
 }
 
@@ -1553,6 +1597,7 @@ async function travel(url, push) {
     // A page with scripts of its own must start from the beginning.
     if (!scriptsStay(next, data.home)) throw new Error("has scripts")
     await loadStyles(next)
+    if (pages.get(data.page) === null) await getPage(data.page) //? apart
     if (mine !== trip) return
     arrived = data
     arrivedAround = readAround(next)
@@ -1671,7 +1716,7 @@ export function server(name, inputs, result) {
     inputs.forEach(([input, t], i) => { body[input] = t.write(values[i]) })
     const text = JSON.stringify(body)
     let answer, json = null
-    forgetPages() // it can change any page
+    forgetPages() // it can change any page //? $pages
     try {
       answer = await fetch(new URL("/_an/call/" + name, home).href, {
         method: "POST",
@@ -1684,7 +1729,7 @@ export function server(name, inputs, result) {
       })
       json = JSON.parse(await answer.text())
     } catch { /* below */ }
-    forgetPages()
+    forgetPages() //? $pages
     if (json !== null && typeof json === "object") {
       if (typeof json.go === "string" && answer.ok) return goTo(json.go), new Promise(() => { }) // the page leaves
       if (Object.hasOwn(json, "ok") && answer.ok) {
@@ -1805,6 +1850,7 @@ if (typeof document !== "undefined" && document.getElementById("an-data")) {
   arrivedAround = readAround(document)
   shownPath = location.pathname + location.search
   if (arrived.page === 0) connect()
+  //? $pages {
   document.addEventListener("click", (e) => { // a link to a page of this app does not load everything again
     const a = e.target.closest?.("a[href]"), to = a?.getAttribute("href")
     if (replaced || !to || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.hasAttribute("target") || a.hasAttribute("download") || !/^\/(?![/\\])/.test(to)) return
@@ -1822,4 +1868,5 @@ if (typeof document !== "undefined" && document.getElementById("an-data")) {
     travel(new URL(location.href), false)
     visit = history.state?.visit ?? 0
   })
+  //? }
 }

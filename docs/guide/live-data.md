@@ -78,12 +78,14 @@ page "/" () allow public {
 
 ## Who sees what
 
-After each change, the page runs again on the server for each visitor, from `allow` to the last line before its first part. So everybody gets only what a new visit would show them now:
+After each change, the page runs again on the server, from `allow` to the last line before its first part. So everybody gets only what a new visit would show them now:
 
 - `allow user`, `allow role(...)`, `owner` and `company` count each time. After signing out, nothing more comes.
 - When somebody may not see the page any more, their browser opens it again, and shows what a new visit shows, such as the login.
 - Fields with `private` or `secret` are never sent.
 - What a `db.transaction` takes back is never shown.
+
+It runs for each visitor. Only when Asaan is sure that a page shows the same to everybody, it runs once for all of them: `allow public`, no `cookie`, `request` or `auth`, no `before`, and no companies. So a public page can have thousands of visitors. You do not have to do anything for this.
 
 Because these lines run again, they cannot save, send an email or ask an AI. That does not compile:
 

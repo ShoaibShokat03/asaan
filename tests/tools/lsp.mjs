@@ -230,9 +230,9 @@ fn main() {
 
   // ---------- Hostile input ----------
   // Many checks in one program: nothing of the check before may be used again, also when it stopped in the middle.
-  const shop = 'class User { id: int, name: string }\nclass Order { id: int, userId: int }\ntable users of User { id: auto }\ntable orders of Order { id: auto, userId: references User }\n'
+  const tables = 'class User { id: int, name: string }\nclass Order { id: int, userId: int }\ntable users of User { id: auto }\ntable orders of Order { id: auto, userId: references User }\n'
   for (let i = 0; i < 12; i++) {
-    change(shop + 'fn n' + i + '(user: User) fails { for o in try await user.orders() { print(o.id) } }\n')
+    change(tables + 'fn n' + i + '(user: User) fails { for o in try await user.orders() { print(o.id) } }\n')
     await errorsNow()
     change('server fn save(name: string) fails allow public { }\npage "/" () allow public {\n  form(save) { rows("a") { input(label: "N", name: }\n')
     await errorsNow()

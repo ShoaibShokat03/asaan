@@ -51,7 +51,7 @@ fs.writeFileSync(path.join(work, "package.json"), '{"type":"module"}')
 fs.writeFileSync(path.join(work, "app.js"), await get(href))
 const home = html.match(/"home":"([^"]+)"/)[1]
 fs.writeFileSync(path.join(work, "browser.js"), (await get(home + "browser.js")).replaceAll("import.meta.url", JSON.stringify(site + home + "browser.js")))
-fs.writeFileSync(path.join(work, "library.js"), fs.readFileSync(path.join(root, "runtime/library.js")))
+fs.writeFileSync(path.join(work, "library.js"), await get(home + "library.js"))
 const page = new Page(html), at = new URL(site)
 const location = { href: at.href, pathname: "/", search: "", hash: "", origin: at.origin }
 Object.assign(globalThis, { document: page, location, window: { scrollY: 0, scrollTo() {}, addEventListener() {} }, DOMParser: class { parseFromString(s) { return new Page(s) } },

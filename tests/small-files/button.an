@@ -1,0 +1,7 @@
+page "/" () allow public {
+  state count = 0
+  title("One")
+  heading("Count")
+  button("Count: {count}", onClick: () => { count += 1 })
+}
+app.start(port: 3436)

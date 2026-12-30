@@ -1,0 +1,109 @@
+// Which pages may have one run for all visitors? "yes" or "no" in the address is what tests/live-data/shared.mjs wants
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+
+class Order {
+  id: int
+  text: string
+  day: time = time.now()
+}
+table orders of Order { id: auto }
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+class Box {
+  total: int
+  fn more(): int { return this.total + 1 }
+}
+
+fn half(x: int): int { return div(x, 2) }
+fn chance(): int { return random.int(1, 9) }
+fn deep(): int { return 1 + chance() }
+async fn newest(): [Order] fails { return try await db.all<Order>(sort: "-id", take: 5) }
+
+page "/login" () allow public { text("Sign in") }
+
+page "/yes/all" () allow public {
+  live v = try await db.all<Order>()
+  text("{v.length}")
+}
+page "/yes/inputs/{id}" (id: int, q: string = "") allow public {
+  live v = try await db.all<Order>((o) => o.id > id && o.text.contains(q.trim()))
+  text("{v.length}")
+}
+page "/yes/state" () allow public {
+  state least = "1"
+  live v = try await db.count<Order>((o) => o.id >= int(least, 0))
+  input(label: "Least", bind: least)
+  text("{v}")
+}
+page "/yes/fn" () allow public {
+  live v = try await newest()
+  let h = half(8)
+  live n = Box(try await db.count<Order>()).more() + h
+  text("{v.length} {n}")
+}
+page "/yes/time" () allow public {
+  live v = try await db.all<Order>((o) => o.day < time.now())
+  text("{v.length}")
+}
+page "/yes/anyone" () allow public {
+  live v = try await db.count<Note>(anyUser: true)
+  text("{v}")
+}
+page "/no/user" () allow user {
+  live v = try await db.all<Order>()
+  text("{v.length}")
+}
+page "/no/owner" () allow user {
+  live v = try await db.all<Note>()
+  text("{v.length}")
+}
+page "/no/cookie" () allow public {
+  live v = try await db.count<Order>() + (cookie.get("a") ?? "").length
+  text("{v}")
+}
+page "/no/random-in-fn" () allow public {
+  let d = deep()
+  live v = try await db.count<Order>() + d
+  text("{v}")
+}
+page "/no/address" () allow public {
+  let a = request.header("x-real-ip") ?? ""
+  live v = try await db.count<Order>() + a.length
+  text("{v}")
+}
+page "/no/header" () allow public {
+  let a = request.header("x-name") ?? ""
+  live v = try await db.all<Order>((o) => o.text == a)
+  text("{v.length}")
+}
+page "/no/who" () allow public {
+  let u = try await auth.user()
+  live v = try await db.count<Order>() + (u == null ? 0 : 1)
+  text("{v}")
+}
+page "/no/random" () allow public {
+  live v = try await db.count<Order>() + random.int(1, 9)
+  text("{v}")
+}
+page "/no/cache" () allow public {
+  live v = try await cache.get("n", minutes: 5, async () => try await db.count<Order>())
+  text("{v}")
+}
+page "/no/website" () allow public {
+  live v = (await http.get("http://localhost:1/") catch null)?.status ?? 0
+  text("{v}")
+}

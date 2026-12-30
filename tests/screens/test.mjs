@@ -26,13 +26,35 @@ const quiet = { warnings: [], errors: [] }
 console.warn = (...a) => quiet.warnings.push(a.join(" "))
 console.error = (...a) => quiet.errors.push(a.map(String).join(" "))
 
+// The files as visitors get them: only what the program uses. {} for an app of this test.
+const served = new Map()
+async function servedFiles(home, app) {
+  if (!served.has(home)) {
+    const files = {}
+    for (const server of [SERVER, COUNTER, NOTES, STYLED, LAYOUT]) {
+      const get = async (name) => { const answer = await realFetch(server + home + name).catch(() => null); if (answer?.ok) files[name] = await answer.text() }
+      await get("app.js")
+      if (!files["app.js"]) continue
+      await get("browser.js")
+      await get("library.js")
+      for (const n of /an\.apart\((.*)\)/.exec(files["app.js"])?.[1].split(", ") ?? []) await get(`page-${n}.js`)
+      break
+    }
+    served.set(home, files)
+  }
+  const files = served.get(home)
+  return files["app.js"] === app ? files : {}
+}
+
 async function open(html, app, path = "/", before) {
   const dir = join(work, String(++copies))
   const { mkdirSync } = await import("node:fs")
   mkdirSync(dir)
-  let code = source.replaceAll("import.meta.url", JSON.stringify(SITE + (/"home":"([^"]+)"/.exec(html)?.[1] ?? HOME) + "browser.js"))
+  const home = /"home":"([^"]+)"/.exec(html)?.[1] ?? HOME, own = home === HOME ? {} : await servedFiles(home, app)
+  const code = (own["browser.js"] ?? source).replaceAll("import.meta.url", JSON.stringify(SITE + home + "browser.js")).replace("import(new URL(`page-${id}.js`, home).href)", "import(`./page-${id}.js`)")
+  for (const [name, text] of Object.entries(own)) writeFileSync(join(dir, name), text)
   writeFileSync(join(dir, "browser.js"), code)
-  writeFileSync(join(dir, "library.js"), library)
+  if (!own["library.js"]) writeFileSync(join(dir, "library.js"), library)
   writeFileSync(join(dir, "app.js"), app)
   writeFileSync(join(dir, "package.json"), '{"type":"module"}')
   const page = new Page(html), events = {}

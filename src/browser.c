@@ -33,7 +33,7 @@ static void statement(Node *n);
 static void block(Node *n);
 static void parts(Node *block, int from);
 
-#define LINE(...) (buf_format(out, "%*s", depth * 2, ""), buf_format(out, __VA_ARGS__), buf_text(out, "\n"))
+#define LINE(...) ({ const char *line_ = text_format(__VA_ARGS__); buf_format(out, "%*s%s\n", depth * 2, "", line_); }) // a value in it can write lines of its own first
 
 static Type *plain(Type *t) { return t->kind == TY_OPTIONAL ? t->item : t; }
 

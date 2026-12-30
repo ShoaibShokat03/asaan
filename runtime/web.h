@@ -240,7 +240,7 @@ struct an_web_call {
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch, single, styled, table, chat, form; } an_web_look; // table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
+typedef struct { const char *home; bool can_switch, single, styled, table, chat, form; const int *apart; } an_web_look; // apart: these pages have a file page-3.js, and 0 at the end. table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 static bool an_talk_here;                       // `asaan talk`: in the terminal
@@ -578,6 +578,11 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
   if (c->data_text) {
     an_web_put_file(b, "<script type=\"module\" src=\"", "app.js", "\"></script>\n");
     an_web_put_file(b, "<link rel=\"modulepreload\" href=\"", "browser.js", "\">\n"); // app.js needs it, and the browser would see that only later
+    for (const int *n = an_web_site_look->apart; n && *n; n++) {
+      char name[24], data[24];
+      snprintf(name, sizeof name, "page-%d.js", *n), snprintf(data, sizeof data, "{\"page\":%d,", *n);
+      if (!strncmp(c->data_text->data, data, strlen(data))) an_web_put_file(b, "<link rel=\"modulepreload\" href=\"", name, "\">\n");
+    }
   }
   if (c->has_table || (an_web_site_look->single && an_web_site_look->table)) an_web_put_file(b, "<script defer src=\"", "table.js", "\"></script>\n");
   if (c->has_form_part || (an_web_site_look->form && (an_web_site_look->single || c->data_text))) an_web_put_file(b, "<script defer src=\"", "form.js", "\"></script>\n");

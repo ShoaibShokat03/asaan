@@ -17,7 +17,7 @@ static const char *const an_offline_script =
   "  const language = await self.cookieStore?.get(\"an-lang\")\n"
   "  const page = await fetch(path, { credentials: \"omit\", cache: \"no-store\", headers: language ? { \"Accept-Language\": language.value } : {} })\n"
   "  if (!page.ok || page.redirected) throw new Error(path + \" cannot be kept\")\n"
-  "  const files = [], find = /<(?:link rel=\"stylesheet\" href|script[^>]* src)=\"(\\/[^\"\\/\\\\][^\"]*)\"/g\n"
+  "  const files = [], find = /<(?:link rel=\"(?:stylesheet|modulepreload)\" href|script[^>]* src)=\"(\\/[^\"\\/\\\\][^\"]*)\"/g\n"
   "  for (const [, file] of (await page.clone().text()).matchAll(find)) files.push(file.replaceAll(\"&amp;\", \"&\"))\n"
   "  for (const file of files) {\n" // it can grow
   "    let answer = file.startsWith(\"/_an/\") ? await cache.match(file) : null\n"
