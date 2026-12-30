@@ -1156,6 +1156,11 @@ export async function record() {
   }
 }
 
+// What a function of `use browser library` gave.
+export function fromLibrary(t, value, name) {
+  try { return t.read(value ?? null) } catch { stop(`\`${name}\` of the browser library gave a value of another type`) }
+}
+
 // ----- A part with a name: input("Search", as: search), and then search.focus() -----
 
 export const partName = (name) => new PartName(name)

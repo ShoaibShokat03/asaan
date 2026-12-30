@@ -1,0 +1,6 @@
+// expect: runs in the browser
+use browser library "./lib/small.js" { fn go(a: int): int }
+page "/" () allow public {
+  text("{go(1)}")
+}
+app.start()

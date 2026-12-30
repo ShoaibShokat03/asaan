@@ -95,6 +95,7 @@ The first steps:
    - [Events](events.md): mouse, finger, keys and scrolling, and work with one part
    - [The window and the browser](browser.md): size, address, copy, print, place, camera and sound
    - [Without JavaScript of your own](without-javascript.md)
+   - [JavaScript libraries](browser-libraries.md): `use browser library`
    - [Data that stays new](live-data.md): `live`
 9. [Security](security.md)
 10. [Putting a website online](online.md)

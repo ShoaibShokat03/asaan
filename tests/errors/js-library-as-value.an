@@ -1,0 +1,10 @@
+// expect: is not a value
+use browser library "./lib/small.js" { fn go(a: int): int }
+page "/" () allow public {
+  state w = 1
+  button("A", onClick: () => {
+    let f = go
+    w = f(1)
+  })
+}
+app.start()

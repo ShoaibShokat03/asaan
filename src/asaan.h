@@ -291,6 +291,8 @@ struct Var {
 // The value of an input or field that was not given. It becomes a small function, so that a
 // long value is not written again at every call.
 typedef struct Default Default;
+typedef struct JsLibrary { Loc loc; const char *name, *text; int number; bool used; } JsLibrary; // use browser library "./map.js" { }
+extern Type type_part;
 struct Default {
   Node *value;
   Type *type;
@@ -566,6 +568,7 @@ struct Fn {
   bool is_window;  // window Main() { }. `is_view` is then true too
   bool is_screen;  // screen Main() { }, for a phone. `is_window` is then true too
   unsigned char side; // SIDE_APP, SIDE_SERVER or both: who uses it. Only when a program has both, see sides.h
+  const struct JsLibrary *js_library; // see js_library.h
   bool is_remote;  // a `server fn`, in the app: it has no code here, and asks the server
   Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
   bool asks;       // made for `check goodPlate`: form.js asks it while the visitor writes
@@ -963,6 +966,8 @@ typedef struct {
   int database_count, database_cap;
   Loc theme_loc; // len 0: there is no theme
   bool single_page; // app.spa()
+  struct JsLibrary **js_libraries;
+  int js_library_count, js_library_cap;
   bool no_js; // app.start(ownJavaScript: false), see own_js.h
   struct { const Fn *page; const char *names[8]; int count; } page_tables; // two tables on one page need their own names in the address
   bool company_bases; // app.companyDatabases(): the tables of companies are in COMPANY_BASE
