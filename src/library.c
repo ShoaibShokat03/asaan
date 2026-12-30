@@ -197,7 +197,7 @@ static const LibFn library[] = {
   // Only for the built-in file runtime/net.an, see is_group_here
   {"mark", "html", "(text: string)", "html", "an_mark_html", NULL, 0, 0}, // only for runtime/markdown.an
   {"mark", "missing", "()", NULL, "an_mark_missing", NULL, L_FAILS | L_LINE, 0},
-  {"sock", "connect", "(host: string, port: int, seconds: int)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
+  {"sock", "connect", "(host: string, port: int, seconds: int, safe: bool)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "read", "(id: int, seconds: int)", "bytes", "an_sock_read", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "write", "(id: int, data: bytes)", NULL, "an_sock_write", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "listen", "(port: int, address: string)", "int", "an_sock_listen", NULL, L_FAILS | L_LINE, 0},
@@ -211,6 +211,9 @@ static const LibFn library[] = {
   {"sock", "close", "(id: int)", NULL, "an_sock_close", NULL, 0, 0},
   {"sock", "lineEnd", "(data: bytes, from: int)", "int?", "an_sock_line_end", NULL, 0, 0},
   {"sock", "part", "(data: bytes, start: int, end: int)", "bytes", "an_sock_part", NULL, 0, 0},
+  {"sock", "key", "()", "string", "an_sock_key", NULL, 0, 0},
+  {"sock", "answer", "(key: string)", "string", "an_sock_answer", NULL, 0, 0},
+  {"sock", "frame", "(kind: int, data: bytes)", "bytes", "an_sock_frame", NULL, 0, 0},
   {"sock", "joined", "(a: bytes, b: bytes)", "bytes", "an_sock_joined", NULL, 0, 0},
 
   // Only for runtime/storage.an: large files in parts

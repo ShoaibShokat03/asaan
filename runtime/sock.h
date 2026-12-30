@@ -7,8 +7,17 @@
 
 #define AN_SOCK_MOST 10000
 
+// An encrypted connection. Whoever uses it last frees it, because it can be closed while a task waits for it.
+typedef struct {
+  an_fetch_conn *c;
+  int users;
+  bool closed, reading, writing;
+  bool broken, lost; // while reading, and while writing
+} an_sock_safe;
+
 typedef struct {
   an_net net;
+  an_sock_safe *safe; // NULL: not encrypted
   uint32_t turn; // how often this place was used: an old number does not reach a newer connection
   bool open, quick; // quick: UDP
   int port;
@@ -42,6 +51,11 @@ static int64_t an_sock_add(an_net net, int port, bool quick, const char *from, i
   return (int64_t)s->turn << 20 | at;
 }
 
+static void an_sock_safe_free(an_sock_safe *t) {
+  an_fetch_close(t->c);
+  free(t);
+}
+
 // NULL when it is closed. The place can move while a task waits, so it is asked for again after each wait.
 static an_sock *an_sock_of(int64_t id) {
   int64_t at = id & 0xFFFFF;
@@ -55,7 +69,10 @@ static void an_sock_close(int64_t id) {
   s->open = false;
   for (int i = 0; i < an_loop.net_count; i++) // a task that waits for it goes on, and sees that it is closed
     if (an_loop.nets[i]->net == s->net) an_wake(an_loop.nets[i]);
-  an_net_close(s->net);
+  if (!s->safe) return an_net_close(s->net);
+  s->safe->closed = true;
+  shutdown(s->net, 2); // nothing more in both directions. The number of the socket stays taken until nobody uses it
+  if (!s->safe->users) an_sock_safe_free(s->safe);
 }
 
 static int64_t an_sock_until(int64_t seconds) { return seconds > 0 && seconds < 1000000000 ? an_net_ms() + seconds * 1000 : INT64_MAX; }
@@ -79,19 +96,78 @@ static bool an_sock_find(an_fetch_conn *c, const an_str *host, int64_t port, int
   return true;
 }
 
-static int64_t an_sock_connect(an_str *host, int64_t port, int64_t seconds, int line) {
+static int64_t an_sock_connect(an_str *host, int64_t port, int64_t seconds, bool safe, int line) {
   if (!an_net_start()) return an_sock_fail("The network does not work on this computer", line), 0;
   an_fetch_conn *c = calloc(1, sizeof *c);
   an_fetch_error e = {0};
   if (!c) return an_sock_fail(AN_FETCH_NO_MEMORY, line), 0;
   if (!an_sock_find(c, host, port, line)) return free(c), 0;
   if (!(c->close = an_on_end(an_fetch_close, c))) return free(c), an_sock_fail(AN_FETCH_NO_MEMORY, line), 0;
-  bool ok = an_fetch_connect(c, false, an_net_ms() + (seconds > 0 && seconds < 100000 ? seconds : 30) * 1000, &e);
+  int64_t until = an_net_ms() + (seconds > 0 && seconds < 100000 ? seconds : 30) * 1000;
+  c->tls = safe;
+  bool ok = an_fetch_connect(c, false, until, &e) && (!safe || an_fetch_greet(c, until, &e));
   an_net net = c->net;
+  if (ok && safe) {
+    an_sock_safe *t = calloc(1, sizeof *t);
+    if (!t) return an_end_done(c->close, true), an_sock_fail(AN_FETCH_NO_MEMORY, line), 0;
+    c->extra = c->in_len; // what came with the greeting is not decoded yet
+    t->c = c;
+    an_end_done(c->close, false);
+    int64_t id = an_sock_add(net, (int)port, false, host->data, line);
+    if (id) an_sock_of(id)->safe = t;
+    else c->net = AN_NO_NET, an_sock_safe_free(t); // an_sock_add closed it
+    return id;
+  }
   if (ok) c->net = AN_NO_NET;
   an_end_done(c->close, true);
   if (!ok) return an_sock_fail(e.message, line), 0;
   return an_sock_add(net, (int)port, false, host->data, line);
+}
+
+static void an_sock_leave(an_sock_safe *t) {
+  if (!--t->users && t->closed) an_sock_safe_free(t);
+}
+static void an_sock_read_end(void *data) { ((an_sock_safe *)data)->reading = false, an_sock_leave(data); }
+static void an_sock_write_end(void *data) { ((an_sock_safe *)data)->writing = false, an_sock_leave(data); }
+
+static an_str *an_sock_read_safe(an_sock_safe *t, int64_t until, int line) {
+  if (t->reading) return an_sock_fail("Another task already reads from this connection", line), NULL;
+  if (t->broken) return an_sock_fail("The connection broke", line), NULL;
+  an_end *end = an_on_end(an_sock_read_end, t);
+  if (!end) return an_sock_fail(AN_FETCH_NO_MEMORY, line), NULL;
+  t->users++;
+  t->reading = t->broken = true; // when this task is stopped while it waits, half a record can be lost
+  int n = an_fetch_read(t->c, until);
+  t->broken = n < 0 && n != -2;
+  if (n == -2) t->c->extra = t->c->in_len; // the start of a record. The rest comes later
+  bool closed = t->closed;
+  an_str *data = n >= 0 && !closed ? an_sock_made(t->c->plain, n) : NULL;
+  an_end_done(end, true);
+  if (!data) an_sock_fail(closed ? "This connection is closed" : n == -2 ? "The other side took too long" : "The connection broke", line);
+  return data;
+}
+
+static void an_sock_write_safe(int64_t id, an_str *data, int line) {
+  an_sock *s;
+  while ((s = an_sock_of(id)) && s->safe->writing) an_sleep(5); // two messages at the same time would mix
+  if (!s) return an_sock_fail("This connection is closed", line);
+  an_sock_safe *t = s->safe;
+  an_end *end = t->lost ? NULL : an_on_end(an_sock_write_end, t);
+  if (!end) return an_sock_fail(t->lost ? "The connection broke" : AN_FETCH_NO_MEMORY, line);
+  t->users++;
+  t->writing = true;
+  bool ok = false;
+  t->lost = true; // when this task is stopped in the middle, half a message is out
+  for (int64_t at = 0;;) {
+    int64_t n = data->len - at > 65536 ? 65536 : data->len - at;
+    if ((ok = !n) || !an_fetch_send(t->c, data->data + at, n, an_net_ms() + 30000)) break;
+    at += n;
+    an_give_way();
+  }
+  bool closed = t->closed;
+  t->lost = !ok;
+  an_end_done(end, true);
+  if (!ok) an_sock_fail(closed ? "This connection is closed" : "The connection broke", line);
 }
 
 // Some bytes, as soon as there are any. Empty: the other side has ended the connection.
@@ -101,6 +177,7 @@ static an_str *an_sock_read(int64_t id, int64_t seconds, int line) {
   for (;;) {
     an_sock *s = an_sock_of(id);
     if (!s) return an_sock_fail("This connection is closed", line), NULL;
+    if (s->safe) return an_sock_read_safe(s->safe, until, line);
     int n = an_net_read(s->net, b, sizeof b);
     if (n >= 0) return an_sock_made(b, n);
     if (n != AN_NET_LATER) return an_sock_fail("The connection broke", line), NULL;
@@ -109,6 +186,7 @@ static an_str *an_sock_read(int64_t id, int64_t seconds, int line) {
 }
 
 static void an_sock_write(int64_t id, an_str *data, int line) {
+  if (an_sock_of(id) && an_sock_of(id)->safe) return an_sock_write_safe(id, data, line);
   int64_t until = an_net_ms() + 30000, at = 0;
   while (at < data->len) {
     an_sock *s = an_sock_of(id);
@@ -162,6 +240,48 @@ static an_maybe_int an_sock_line_end(an_str *s, int64_t from) {
 static an_str *an_sock_part(an_str *s, int64_t start, int64_t end) {
   if (start == 0 && end < s->len && end > 0 && s->data[end - 1] == '\r') end--;
   return an_sock_made(s->data + start, end - start);
+}
+
+// ---------- WebSockets, for openSocket in net.an ----------
+
+// What the other side must answer to this key. It shows that it knows WebSockets, and is no secret.
+static an_str *an_sock_answer(an_str *key) {
+  unsigned char hash[20];
+  char b[100], out[AN_BASE64_SIZE(20) + 2];
+  int n = snprintf(b, sizeof b, "%.40s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key->data);
+  if (AN_SYS(an_cng_hash((BCRYPT_ALG_HANDLE)(ULONG_PTR)0x31, NULL, 0, (PUCHAR)b, (ULONG)n, hash, sizeof hash), -1)) return an_from_c("?"); // SHA-1
+  an_to_base64(hash, sizeof hash, false, out);
+  memcpy(out + AN_BASE64_SIZE(20), "=", 2);
+  return an_from_c(out);
+}
+
+static an_str *an_sock_key(void) {
+  unsigned char b[16];
+  char out[AN_BASE64_SIZE(16) + 3];
+  if (!an_random(b, sizeof b)) an_stop(0, "This computer has no random numbers");
+  an_to_base64(b, sizeof b, false, out);
+  memcpy(out + AN_BASE64_SIZE(16), "==", 3);
+  return an_from_c(out);
+}
+
+// One message to a server: 1 text, 2 bytes, 8 the end, 9 and 10 "are you there?". What goes to a server is always mixed with a random key.
+static an_str *an_sock_frame(int64_t kind, an_str *data) {
+  unsigned char head[14], key[4];
+  int n = 2;
+  if (!an_random(key, 4)) an_stop(0, "This computer has no random numbers");
+  head[0] = (unsigned char)(0x80 | (kind & 15));
+  if (data->len < 126) head[1] = (unsigned char)(0x80 | data->len);
+  else {
+    int bytes = data->len < 65536 ? 2 : 8;
+    head[1] = bytes == 2 ? 0x80 | 126 : 0x80 | 127;
+    for (int i = bytes - 1; i >= 0; i--) head[n++] = (unsigned char)((uint64_t)data->len >> 8 * i);
+  }
+  memcpy(head + n, key, 4);
+  n += 4;
+  an_str *out = an_new_text(n + data->len);
+  memcpy(out->data, head, (size_t)n);
+  for (int64_t i = 0; i < data->len; i++) out->data[n + i] = (char)(data->data[i] ^ key[i & 3]);
+  return out;
 }
 
 // ---------- A server ----------

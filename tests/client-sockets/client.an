@@ -1,0 +1,25 @@
+import { openSocket, connect } from "asaan/net"
+let port = (env("PLAIN_PORT") ?? "").toInt() ?? 0
+let line = try await openSocket("ws://localhost:{port}/x", headers: { "X-Test": "yes" })
+try await line.send("hello")
+print(try await line.next(seconds: 5) ?? "end")
+await line.next(seconds: 1) catch err { print("{err.message} {line.isOpen}") }
+try await line.send("long")
+print((try await line.next(seconds: 5) ?? "").length)
+try await line.send("x".repeat(200000))
+print(try await line.next(seconds: 5) ?? "end")
+try await line.send("bye")
+print(try await line.next(seconds: 5) ?? "end")
+print("{line.reason} {line.isOpen}")
+let wrong = try await openSocket("ws://localhost:{port}/x", headers: { "X-Test": "yes" })
+try await wrong.send("rubbish")
+await wrong.next(seconds: 5) catch err { print("{err.message} {wrong.isOpen}") }
+await openSocket("ws://localhost:{port}/no") catch err { print(err.message) }
+await connect("localhost", (env("SAFE_PORT") ?? "").toInt() ?? 0, safe: true) catch err { print(err.message) }
+if env("REAL_SERVER") != null {
+  let web = try await connect("example.com", 443, safe: true)
+  try await web.write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+  print(try await web.readLine(seconds: 10) ?? "")
+  let text = try await web.readAll(seconds: 10)
+  print(text.contains("Example Domain"))
+}

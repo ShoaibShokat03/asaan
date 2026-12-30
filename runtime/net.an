@@ -71,9 +71,9 @@ export class Connection {
   fn close() { sock.close(this.id) }
 }
 
-// let connection = try await connect("example.com", 80)
-export async fn connect(host: string, port: int, seconds: int = 30): Connection fails {
-  return Connection(try await sock.connect(host, port, seconds), host)
+// let connection = try await connect("example.com", 80). With `safe: true` it is encrypted, and the certificate of the other side is checked
+export async fn connect(host: string, port: int, seconds: int = 30, safe: bool = false): Connection fails {
+  return Connection(try await sock.connect(host, port, seconds, safe), host)
 }
 
 export class Server {
@@ -130,4 +130,150 @@ export class Udp {
 export fn openUdp(port: int = 0, address: string = "127.0.0.1"): Udp fails {
   let id = try sock.openUdp(port, address)
   return Udp(id, sock.port(id))
+}
+
+// A WebSocket of another server: text messages in both directions
+export class WebSocket {
+  private line: Connection
+  private var data: bytes = Bytes()  // what came, and was not used yet
+  private var parts: bytes = Bytes() // the first parts of a long message
+  private var isText: bool = true
+  private var most: int = 10000000
+  // Still open? After `next(seconds:)` failed because nothing came, it is
+  var isOpen: bool = true
+  // Why the other side ended it, when it says so
+  var reason: string = ""
+
+  async fn send(text: string) fails { try await this.put(1, text.toBytes()) }
+
+  async fn sendBytes(data: bytes) fails { try await this.put(2, data) }
+
+  // The next message. null when the other side has ended the connection
+  async fn next(seconds: int = 0): string? fails {
+    let data = try await this.nextBytes(seconds)
+    return if data == null { null } else { try data.toText() }
+  }
+
+  async fn nextBytes(seconds: int = 0): bytes? fails {
+    let end = if seconds > 0 { time.now().toMilliseconds() + seconds * 1000 } else { 0 }
+    while this.isOpen {
+      let size = this.frameSize() catch err {
+        this.stop()
+        fail err.message
+      }
+      if size != null && this.data.length >= size {
+        let done = try await this.useFrame(size)
+        if done {
+          let message = this.parts
+          this.parts = Bytes()
+          return message
+        }
+        continue
+      }
+      let left = if end == 0 { 0 } else { div(end - time.now().toMilliseconds() + 999, 1000) }
+      if end != 0 && left <= 0 { fail "The other side took too long" }
+      let more = await this.line.readBytes(left) catch err {
+        if err.message != "The other side took too long" { this.stop() }
+        fail err.message
+      }
+      if more.length == 0 {
+        this.stop()
+        return null
+      }
+      this.data.addBytes(more)
+    }
+    return null
+  }
+
+  fn close() { this.stop() }
+
+  private fn stop() {
+    this.isOpen = false
+    this.line.close()
+  }
+
+  private async fn put(kind: int, data: bytes) fails {
+    if !this.isOpen { fail "This connection is closed" }
+    await this.line.writeBytes(sock.frame(kind, data)) catch err {
+      this.stop()
+      fail err.message
+    }
+  }
+
+  // How long the first frame is, with its head. null: more must come first
+  private fn frameSize(): int? fails {
+    if this.data.length < 2 { return null }
+    if this.data[1] > 127 || this.data[0] % 128 > 15 { fail "The other server does not follow the rules of WebSockets" }
+    let short = this.data[1]
+    let head = if short < 126 { 2 } else if short == 126 { 4 } else { 10 }
+    if this.data.length < head { return null }
+    var size = if short < 126 { short } else { 0 }
+    var i = 2
+    while i < head {
+      size = size * 256 + this.data[i]
+      i += 1
+      if size > this.most { fail "This message is too long" }
+    }
+    if size + this.parts.length > this.most { fail "This message is too long" }
+    return head + size
+  }
+
+  // true: a whole message is in `parts`
+  private async fn useFrame(size: int): bool fails {
+    let first = this.data[0]
+    let short = this.data[1]
+    let head = if short < 126 { 2 } else if short == 126 { 4 } else { 10 }
+    let inside = this.data.slice(head, size)
+    this.data = this.data.slice(size, this.data.length)
+    let kind = first % 16
+    if kind == 8 {
+      this.reason = if inside.length > 2 { inside.slice(2, inside.length).toText() catch "" } else { "" }
+      await this.put(8, if inside.length >= 2 { inside.slice(0, 2) } else { Bytes() }) catch err { }
+      this.stop()
+      return false
+    }
+    if kind == 9 { try await this.put(10, inside) }
+    if kind > 7 { return false }
+    if kind > 0 { this.isText = kind == 1 }
+    this.parts.addBytes(inside)
+    return first > 127
+  }
+}
+
+// Asks for the WebSocket. Gives the answer to its key, or the first line when the other server says no
+async fn greet(line: Connection, words: string, seconds: int): string fails {
+  try await line.write(words)
+  let first = try await line.readLine(seconds, most: 10000) ?? ""
+  var answer = ""
+  while true {
+    let next = try await line.readLine(seconds, most: 20000) ?? ""
+    if next == "" { return if first.startsWith("HTTP/1.1 101") { answer } else { first } }
+    if next.lower().startsWith("sec-websocket-accept:") { answer = next.slice(21).trim() }
+  }
+}
+
+// let line = try await openSocket("wss://example.com/live"). An address with ws:// is not encrypted
+export async fn openSocket(address: string, headers: {string: string} = {}, seconds: int = 30): WebSocket fails {
+  let safe = address.startsWith("wss://")
+  if !safe && !address.startsWith("ws://") { fail "The address of a WebSocket starts with wss://" }
+  let rest = address.slice(if safe { 6 } else { 5 })
+  let end = rest.indexOf("/") ?? rest.length
+  let place = rest.slice(0, end)
+  let host = place.split(":").first() ?? ""
+  let port = if place.contains(":") { place.split(":")[1].toInt() ?? 0 } else if safe { 443 } else { 80 }
+  let path = if end == rest.length { "/" } else { rest.slice(end) }
+  let key = sock.key()
+  var words = "GET {path} HTTP/1.1\r\nHost: {place}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n"
+  for name, value in headers { words = "{words}{name}: {value}\r\n" }
+  if "{path}{headers.values().join("")}{headers.keys().join("")}".contains("\n") || path.contains(" ") { fail "The address or a header of this WebSocket is not correct" }
+  let line = try await connect(host, port, seconds: seconds, safe: safe)
+  let first = await greet(line, "{words}\r\n", seconds) catch err {
+    line.close()
+    fail err.message
+  }
+  if first != sock.answer(key) {
+    line.close()
+    fail "The other server did not open the WebSocket: {if first == "" { "it gave no correct answer" } else { first }}"
+  }
+  return WebSocket(line)
 }

@@ -1,0 +1,1 @@
+page "/" () allow public { text("Hello") }

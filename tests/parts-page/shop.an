@@ -39,7 +39,7 @@ view Count(start: int) {
 view Work(data: bytes) { text("{data.length}") }
 view Remove(name: string, onRemove: fn()) { button("Remove {name}", onClick: () => onRemove()) }
 
-layout (content: html) {
+layout(content: html) {
   text("THE LAYOUT")
   raw(content)
 }
