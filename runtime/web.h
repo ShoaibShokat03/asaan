@@ -129,6 +129,7 @@ typedef struct {
   int64_t file_bytes; // the most that request.file(...) takes
   const struct an_web_socket *socket; // see socket.h, or NULL
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
+  bool action, asks;        // see ai.h. asks: the person must say yes first
   uint64_t needed;          // of a tool: a bit for each input that must be given
   bool needs_user;          // this and the next two are only for the documents, see docs.h
   const char *role;
@@ -202,6 +203,10 @@ struct an_web_call {
   bool guarded;          // a `before` ran
   bool ending;           // `after` runs
   bool paused;           // see pause.h
+  // For ai.h:
+  bool said_yes;
+  int ask_status;
+  an_str *ask_answer;    // the question of an action, as JSON
   // For table.h:
   void *tables;
   void (*free_tables)(void *);
@@ -581,6 +586,8 @@ static bool an_web_run_special(an_web_call *c, int special) {
 }
 
 static void an_web_clear(an_web_call *c) {
+  if (c->ask_answer) an_release(c->ask_answer);
+  c->ask_answer = NULL;
   an_site_head_free(&c->head);
   free(c->body.data);
   c->body = (an_buf){0};
@@ -871,7 +878,14 @@ static void an_web_answer_question(an_web_call *c, an_http_response *out) {
   out->status = 204;
 }
 
+static void (*an_action_over)(const an_web_call *c, bool worked); // set by ai.h
 static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
+  if (c->ask_answer) { // the person must say yes first
+    an_release(an_take_failure());
+    an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("no-store"));
+    an_http_send(out, c->ask_status, "application/json; charset=utf-8", an_str_view(c->ask_answer));
+    return;
+  }
   bool is_public = an_failure_public;
   int line = an_failure_line;
   an_str *m = an_take_failure();
@@ -1017,6 +1031,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
 
   if (!c.status && !c.hook_repeated) an_web_run(&c, c.route);
   bool worked = !an_failure && !c.status;
+  if (c.route->action && an_action_over && !c.status) an_action_over(&c, worked);
   int status = c.answer_status ? c.answer_status : 200;
   bool sent = false; // a page without a mistake
   if (c.route->socket && an_stream_started(&c)) {} // it has said everything

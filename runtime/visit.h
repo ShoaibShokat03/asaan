@@ -10,6 +10,7 @@ typedef struct {
   const an_map *form;          // or NULL
   const an_str *json, *token;  // or NULL
   an_head *user;               // or NULL
+  const an_str *yes;           // or NULL. For an action, see ai.h
 } an_visit_how;
 
 static an_http_pairs an_visit_cookies;
@@ -140,6 +141,7 @@ static void an_web_visit(const an_visit_how *v, int64_t *status, an_str **text, 
     an_put_c(&b, " HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\n");
     an_put_c(&b, v->json && !turn ? "Accept: application/json\r\n" : "Accept: text/html\r\n");
     if (v->token) an_visit_put(&b, "Authorization: Bearer ", v->token);
+    if (v->yes) an_visit_put(&b, "Asaan-Yes: ", v->yes);
     if (sends && !turn) {
       char size[80];
       snprintf(size, sizeof size, "Content-Length: %lld\r\nContent-Type: ", (long long)body.len);

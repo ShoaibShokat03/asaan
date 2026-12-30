@@ -71,6 +71,7 @@ static void route_options(const Route *r) {
     unsigned long long needed = 0;
     for (int i = 0; i < r->fn->input_count && i < 64; i++) if (!r->fn->inputs[i].fallback && r->fn->inputs[i].type->kind != TY_OPTIONAL) needed |= 1ull << i;
     if (r->tool) EMIT(", .tool = \"%s\", .about = ", r->tool), c_string(out, r->about);
+    if (r->is_action) EMIT(", .action = true, .asks = %s", r->asks ? "true" : "false");
     EMIT(", .needed = %lluu", needed);
   }
   if (!r->is_hook) return;

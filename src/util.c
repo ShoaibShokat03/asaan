@@ -238,7 +238,7 @@ bool uses_reply_bytes; // reply.bytes of http
 bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit, uses_calls;
 bool uses_table, uses_window, uses_c, uses_run, uses_parallel, uses_sock, uses_disk, uses_markdown, uses_samples, is_debug, is_profile;
 bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads;
-bool uses_expand, uses_zip, uses_excel, uses_word, uses_pdf_read;
+bool uses_expand, uses_zip, uses_excel, uses_word, uses_pdf_read, uses_ai;
 
 static void check_utf8(int start, int end) {
   const unsigned char *s = (const unsigned char *)source.text;
@@ -279,7 +279,7 @@ static bool compile_side(const char *path, const char *text, int len, Mode mode,
   phone_words = has_two_sides = false;
   uses_reply_bytes = uses_web = uses_std = uses_json = uses_library = uses_task = uses_http = uses_login = uses_ask = uses_flash = uses_visit = uses_calls = false;
   uses_table = uses_window = uses_c = uses_run = uses_parallel = uses_sock = uses_disk = uses_markdown = uses_samples = uses_args = uses_cache = uses_email = uses_image = uses_pdf = shrinks_uploads = false;
-  uses_expand = uses_zip = uses_excel = uses_word = uses_pdf_read = false;
+  uses_expand = uses_zip = uses_excel = uses_word = uses_pdf_read = uses_ai = false;
   if (is_debug) uses_task = uses_std = uses_library = true;
   last_program = NULL;
   files = NULL;

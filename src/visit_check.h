@@ -14,11 +14,11 @@ static void start_visit_class(void) {
   visit_class.type->class = &visit_class;
 }
 
-#define VISIT_HELP "Write it like: let page = try await visit(\"/add\", send: { \"text\": \"Milk\" }). It can have: send, json, user, token and method"
+#define VISIT_HELP "Write it like: let page = try await visit(\"/add\", send: { \"text\": \"Milk\" }). It can have: send, json, user, token, method, and for an action: yes"
 
 static Type *check_visit(Node *n) {
-  enum { PATH, METHOD, SEND, JSON, TOKEN, USER, COUNT }; // the same order as in generate_more.h
-  static const char *const parts[] = {NULL, "method", "send", "json", "token", "user"};
+  enum { PATH, METHOD, SEND, JSON, TOKEN, USER, YES, COUNT }; // the same order as in generate_more.h
+  static const char *const parts[] = {NULL, "method", "send", "json", "token", "user", "yes"};
   takes_time(n, "visit");
   bool right = n->arg_count && !n->args[0].name;
   Arg *inputs = mem(sizeof *inputs * COUNT);
@@ -49,6 +49,7 @@ static Type *check_visit(Node *n) {
     else if (!has_error(t) && not_for_json(t)) error_at(inputs[JSON].value->loc, NULL, "`%s` cannot be sent as JSON", not_for_json(t)->name);
   }
   if (inputs[TOKEN].value) check_arg(n, TOKEN, &type_string);
+  if (inputs[YES].value) check_arg(n, YES, &type_string);
   if (inputs[USER].value) {
     if (program->users) check_arg(n, USER, program->users->class->type);
     else check_value(inputs[USER].value, NULL), error_at(inputs[USER].loc, "See the guide about logins.", "This program has no table of users");

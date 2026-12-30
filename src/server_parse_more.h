@@ -96,30 +96,35 @@ static Fn *parse_job(void) {
 }
 
 // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
+// action order "Orders a tea" (id: int, count: int min 1) allow user { ask "Order {count}?" }: the person says yes first
 static Route *parse_tool(void) {
-  static const char *const help = "Write it like: tool findNotes \"Finds notes by a word\" (word: string): [Note] allow token { }";
+  bool action = is_word(peek(), "action"), asks = action;
+  const char *const help = action ? "Write it like: action order \"Orders a tea\" (id: int, count: int min 1) allow user { }" : "Write it like: tool findNotes \"Finds notes by a word\" (word: string): [Note] allow token { }";
   Route *r = mem(sizeof *r);
   Fn *fn = r->fn = mem(sizeof *fn);
   r->loc = fn->loc = next()->loc;
-  Token *name = expect_name("the name of the tool"), *about = next();
+  Token *name = expect_name(action ? "the name of the action" : "the name of the tool"), *about = next();
   r->method = "POST";
   r->path_loc = name->loc;
   r->tool = name->text;
-  r->path = text_format("/mcp/%s", name->text);
-  if (about->kind != T_STRING || about->part_count != 1 || !about->parts[0].text || !*about->parts[0].text) fatal_at(about->loc, help, "A tool needs a text that says what it does, so that an AI knows when to use it");
+  r->path = text_format(action ? "/actions/%s" : "/mcp/%s", name->text);
+  if (about->kind != T_STRING || about->part_count != 1 || !about->parts[0].text || !*about->parts[0].text) fatal_at(about->loc, help, "%s needs a text that says what it does, so that an AI knows when to use it", action ? "An action" : "A tool");
   r->about = about->parts[0].text;
-  fn->name = text_format("tool %s", name->text);
+  fn->name = text_format(action ? "action %s" : "tool %s", name->text);
   fn->is_api = true;
   fn->result = &type_nothing;
   if (!is('(')) expect_token('(', "`(`", help);
   parse_inputs(fn);
   parse_answer_type(r);
-  if (fn->gives_stream) fatal_at(r->loc, "Give a list, or a text.", "A tool gives its whole answer at once");
+  if (fn->gives_stream) fatal_at(r->loc, "Give a list, or a text.", "%s gives its whole answer at once", action ? "An action" : "A tool");
   fn->fails = take_word("fails");
   parse_allow(fn);
   parse_route_options(r);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, help, "`fails` comes before `allow`");
-  fn->body = parse_block();
+  if (action && is_word(peek(), "without") && is_word(peek_after(), "asking")) next(), next(), asks = false;
+  r->is_action = action, r->asks = asks;
+  if (action) fn->fails = uses_ai = true, parse_action_body(r, asks); // it can always fail: the person can say no
+  else fn->body = parse_block();
   uses_web = true;
   return r;
 }

@@ -1,0 +1,27 @@
+enum Mood {
+  happy
+  angry
+}
+class Item {
+  name: string
+  count: int
+}
+class Bill {
+  shop: string
+  total: decimal
+  day: time?
+  items: [Item]
+}
+
+ai.practice("thank", "Thank you, Ali!")
+let name = "Ali"
+print(try await ai.write("Thank {name} for the order", most: 50 words))
+print(try await ai.write("Something else"))
+print(try await ai.choose<Mood>("I am so ANGRY with you"))
+let bill = try await ai.read<Bill>("Bill of Lahore Tea")
+print("{bill.shop} {bill.total} {bill.items[0].name} {bill.day?.year ?? 0}")
+ai.practice("karachi", "\{\"shop\":\"Karachi Tea\",\"total\":95.50,\"day\":null,\"items\":[\{\"name\":\"Mint tea\",\"count\":2}]}")
+let second = try await ai.read<Bill>("Bill from Karachi")
+print("{second.shop} {second.total} {second.items[0].count} {try await ai.choose<Mood>("happy")}")
+let many = try await ai.read<[Item]>("two teas", about: "All items")
+print(many.length)

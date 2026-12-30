@@ -64,7 +64,7 @@ static void an_mcp_list(an_json_out *o, const an_web_site *site) {
   an_mcp_open(o, "tools", '[');
   for (int i = 0; i < site->count; i++) {
     const an_web_route *r = &site->routes[i];
-    if (!r->tool) continue;
+    if (!r->tool || r->asks) continue; // an AI cannot say yes for the person
     an_json_open(o, '{');
     an_mcp_word(o, "name", r->tool);
     an_mcp_word(o, "description", r->about);
@@ -90,7 +90,7 @@ static bool an_mcp_call(const an_http_request *r, an_http_response *out, const a
   const an_json *name = params ? an_json_find(params, "name", 4) : NULL, *inputs = params ? an_json_find(params, "arguments", 9) : NULL;
   const an_web_route *found = NULL;
   for (int i = 0; name && name->kind == AN_JSON_TEXT && i < site->count; i++)
-    if (site->routes[i].tool && an_is_name(name->text, site->routes[i].tool)) found = &site->routes[i];
+    if (site->routes[i].tool && !site->routes[i].asks && an_is_name(name->text, site->routes[i].tool)) found = &site->routes[i];
   if (!found) return false;
   const char *reason = NULL;
   an_str *path = an_from_c(found->path), *body = inputs && inputs->kind == AN_JSON_OBJECT ? an_json_text(inputs, &reason) : an_from_c("{}");
@@ -141,7 +141,7 @@ static bool an_mcp_handle(const an_http_request *r, an_http_response *out, const
   bool any = false;
   an_web_call c = {0};
   for (int i = 0; i < site->count; i++) {
-    any |= site->routes[i].tool != NULL;
+    any |= site->routes[i].tool && !site->routes[i].asks;
     if (!strcmp(site->routes[i].path, "/mcp") && !strcmp(site->routes[i].method, "POST")) return false; // the program has its own
   }
   if (!any) return false;

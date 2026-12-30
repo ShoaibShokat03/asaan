@@ -197,6 +197,13 @@ static const LibFn library[] = {
   // Only for the built-in file runtime/net.an, see is_group_here
   {"mark", "html", "(text: string)", "html", "an_mark_html", NULL, 0, 0}, // only for runtime/markdown.an
   {"mark", "missing", "()", NULL, "an_mark_missing", NULL, L_FAILS | L_LINE, 0},
+  {"an action", "ask", "(text: string)", NULL, "an_action_ask", NULL, L_FAILS | L_LINE, 0}, // made by the parser, see ai_parse.h
+  {"aicore", "begin", "(most: int, limit: int)", "bool", "an_ai_begin", NULL, L_FAILS | L_LINE, 0}, // only for runtime/ai.an
+  {"aicore", "end", "(most: int, real: int)", NULL, "an_ai_end", NULL, 0, 0},
+  {"aicore", "note", "(line: string)", NULL, "an_ai_note", NULL, 0, 0},
+  {"aicore", "practice", "()", "bool", "an_ai_practice", NULL, 0, 0},
+  {"aicore", "teach", "(word: string, answer: string)", NULL, "an_ai_teach", NULL, 0, 0},
+  {"aicore", "taught", "(question: string)", "string?", "an_ai_taught", NULL, 0, 0},
   {"sock", "connect", "(host: string, port: int, seconds: int, safe: bool)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "read", "(id: int, seconds: int)", "bytes", "an_sock_read", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "write", "(id: int, data: bytes)", NULL, "an_sock_write", NULL, L_FAILS | L_LINE | L_WAITS, 0},
@@ -315,7 +322,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark");
+  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "an action");
 }
 
 const LibFn *find_library(const char *on, const char *name) {

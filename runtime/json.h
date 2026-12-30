@@ -628,5 +628,73 @@ static an_str *an_json_text(const an_json *v, const char **reason) {
   return an_json_done(&o, reason);
 }
 
+// json.shape<Bill>(): a JSON Schema as the AI services want it. Every field is needed, and one that may be missing can be null.
+// The compiler refuses types that do not fit, see not_for_shape in check.c.
+static void an_json_shape_word(an_json_out *o, const char *name, const char *value) {
+  an_json_put_name(o, name, (int64_t)strlen(name));
+  an_str *s = an_from_c(value);
+  an_json_put_text(o, s);
+  an_release(s);
+}
+
+static void an_json_shape_of(an_json_out *o, const an_type *t, bool maybe) {
+  static const char *const names[] = {[AN_BOOL] = "boolean", [AN_INT] = "integer", [AN_FLOAT] = "number", [AN_DECIMAL] = "number", [AN_TIME] = "string", [AN_TEXT] = "string"};
+  an_json_open(o, '{');
+  if (maybe) {
+    an_json_put_name(o, "anyOf", 5);
+    an_json_open(o, '[');
+    an_json_shape_of(o, t, false);
+    an_json_open(o, '{');
+    an_json_shape_word(o, "type", "null");
+    an_json_close(o, '}');
+    an_json_close(o, ']');
+  } else if (t->kind <= AN_TEXT) {
+    an_json_shape_word(o, "type", names[t->kind]);
+    if (t->kind == AN_TIME) an_json_shape_word(o, "format", "date-time");
+  } else if (t->kind == AN_LIST) {
+    an_json_shape_word(o, "type", "array");
+    an_json_put_name(o, "items", 5);
+    an_json_shape_of(o, t->item, t->item->maybe);
+  } else if (t->kind == AN_ENUM) {
+    an_json_shape_word(o, "type", "string");
+    an_json_put_name(o, "enum", 4);
+    an_json_open(o, '[');
+    for (int i = 0; i < t->field_count; i++) {
+      an_str *s = an_from_c(t->choices[i].name);
+      an_json_put_text(o, s);
+      an_release(s);
+    }
+    an_json_close(o, ']');
+  } else {
+    an_json_shape_word(o, "type", "object");
+    an_json_put_name(o, "properties", 10);
+    an_json_open(o, '{');
+    for (int i = 0; i < t->field_count; i++) if (!t->fields[i].is_private) {
+      an_json_put_name(o, t->fields[i].name, (int64_t)strlen(t->fields[i].name));
+      an_json_shape_of(o, t->fields[i].type, t->fields[i].type->maybe);
+    }
+    an_json_close(o, '}');
+    an_json_put_name(o, "required", 8);
+    an_json_open(o, '[');
+    for (int i = 0; i < t->field_count; i++) if (!t->fields[i].is_private) {
+      an_str *s = an_from_c(t->fields[i].name);
+      an_json_put_text(o, s);
+      an_release(s);
+    }
+    an_json_close(o, ']');
+    an_json_put_name(o, "additionalProperties", 20);
+    an_json_put_bool(o, false);
+  }
+  an_json_close(o, '}');
+}
+
+static an_str *an_json_shape(const an_type *t) {
+  an_json_out o = {0};
+  const char *reason;
+  an_json_shape_of(&o, t, t->maybe);
+  an_str *text = an_json_done(&o, &reason);
+  return text ? text : an_from_c("{}");
+}
+
 #pragma GCC diagnostic pop
 #endif

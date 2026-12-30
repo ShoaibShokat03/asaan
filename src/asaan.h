@@ -818,6 +818,7 @@ typedef struct {
   const char *hook_from, *hook_secret; // stripe, github, the name of a header, or NULL; the name of the setting
   const char *from; // other websites that may use it, with a space between, or *
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
+  bool is_action, asks; // action order "Orders a tea" (id: int) allow user { ask "Order it?" }. asks: not with `without asking`
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
   Fn *open, *close; // the other parts, or NULL
   const Group *group; // that it is in, or NULL
@@ -1078,7 +1079,7 @@ extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
-extern bool uses_sock, uses_disk, uses_table, uses_markdown; // asaan/net, large files of asaan/storage, and markdown.read
+extern bool uses_sock, uses_disk, uses_table, uses_markdown, uses_ai; // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name

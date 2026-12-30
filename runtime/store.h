@@ -274,7 +274,12 @@ static bool an_data_writes(const an_query *q) {
 }
 
 // A transaction protects one database. So inside it, nothing else can be changed: that could not be undone.
+static bool (*an_data_holds)(void); // set by ai.h: an action, before the person said yes
+static bool an_data_own;            // the next command is not of the program, but of the login
 static bool an_data_may_change(an_database *b, an_db_error *e) {
+  bool own = an_data_own;
+  an_data_own = false;
+  if (!own && an_data_holds && an_data_holds()) return an_db_fail(e, AN_DB_BAD_USE, "Nothing can be changed before `ask`, because the person has not said yes. Move this after it");
   if (b->company) return true; // see an_company_commit
   AN_EACH_DATABASE(other) {
     an_data_seat *open = other == b ? NULL : an_data_open(other);
@@ -307,6 +312,7 @@ static bool an_data_command(an_database *b, const an_query *q, an_db_rows *rows,
   if (an_data_seen) an_data_seen(b, q);
   bool writes = an_data_writes(q);
   if (writes && !an_data_may_change(b, e)) return false;
+  an_data_own = false;
   an_data_seat *seat = an_data_take(b, writes);
   if (writes) an_data_touch(seat, q->pieces[0]->data);
 #ifdef AN_DEV

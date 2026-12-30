@@ -53,7 +53,7 @@ static Type *type_for_value(Node *n, Type *all) {
 // ---------- The type itself ----------
 
 static bool can_be_member(const Type *t) {
-  return t->kind == TY_BOOL || is_number(t) || t->kind == TY_STRING || t->kind == TY_ENUM || t->kind == TY_CLASS || t->kind == TY_LIST;
+  return t->kind == TY_BOOL || is_number(t) || t->kind == TY_STRING || t->kind == TY_BYTES || t->kind == TY_ENUM || t->kind == TY_CLASS || t->kind == TY_LIST;
 }
 
 // Are the types right, and can they be told apart? A wrong union becomes the error type, so it has one message.
@@ -64,7 +64,7 @@ static void check_union(Type *t, Loc loc) {
     Type *a = t->inputs[i];
     if (has_error(a)) { t->kind = TY_ERROR; return; }
     if (!can_be_member(a)) {
-      help = "The types can be int, float, decimal, bool, string, enums, classes, and lists of those.";
+      help = "The types can be int, float, decimal, bool, string, bytes, enums, classes, and lists of those.";
       message = text_format("`%s` cannot be one of the types in `%s`", a->name, t->name);
     }
     for (int k = 0; k < i && !message; k++) {

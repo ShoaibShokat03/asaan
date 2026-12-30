@@ -144,11 +144,17 @@ static bool starts_unsafe(void); // see unsafe_parse.h
 static Node *parse_unsafe(void);
 
 // `markdown` and `video` are classes in runtime/, which are imported by themselves
-static struct { const char *word, *class; bool here; } own_classes[] = {{"markdown", "Markdown", false}, {"video", "Video", false}}; // here: this file uses it, see find_own_classes
+static struct { const char *word, *class; bool here; } own_classes[] = {{"markdown", "Markdown", false}, {"video", "Video", false}, {"ai", "Ai", false}}; // here: this file uses it, see find_own_classes
 #define OWN_CLASSES (int)(sizeof own_classes / sizeof *own_classes)
+#define OWN_AI (OWN_CLASSES - 1)
+#include "ai_parse.h"
+
 static void simplify_own_classes(void) {
   for (int k = 0; k < OWN_CLASSES; k++) for (int i = 0; own_classes[k].here && i < token_count; i++)
-    if (tokens[i].kind == T_NAME && !strcmp(tokens[i].text, own_classes[k].word) && tokens[i + 1].kind == '.' && (!i || (tokens[i - 1].kind != '.' && tokens[i - 1].kind != T_SAFE))) tokens[i].text = own_classes[k].class;
+    if (tokens[i].kind == T_NAME && !strcmp(tokens[i].text, own_classes[k].word) && tokens[i + 1].kind == '.' && (!i || (tokens[i - 1].kind != '.' && tokens[i - 1].kind != T_SAFE))) {
+      tokens[i].text = own_classes[k].class;
+      if (k == OWN_AI) simplify_ai(i);
+    }
 }
 static bool own_json, own_picture, own_pdf; // this file makes its own type with the name `Json` or `Picture`
 
@@ -861,7 +867,7 @@ static Node *parse_postfix(Node *n) {
         n->kind = N_METHOD;
       } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "db") && is_typed_call(name)) {
         fatal_at(peek()->loc, text_format("Write it like: db.%s<Note>(...)", name->text), "`db.%s` needs the name of a class between `<` and `>`", name->text);
-      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "json") && is_word(name, "parse")) {
+      } else if (is('<') && base->kind == N_NAME && !strcmp(base->name, "json") && (is_word(name, "parse") || is_word(name, "shape"))) {
         next();
         n->declared = parse_type();
         if (!is('>') || peek_after()->kind != '(') fatal_at(peek()->loc, "Write it like: try json.parse<Settings>(text)", "Expected `>` and `(`, but found %s", describe(peek()));
@@ -1495,6 +1501,7 @@ static Node *parse_statement(void) {
     if (!is(T_NEWLINE) && !is('}') && !is(T_EOF)) n->a = parse_value();
     return n;
   }
+  if (starts_ask()) return parse_ask();
   if (is_word(t, "fail")) {
     n = node(N_FAIL, next()->loc);
     if (is(T_NEWLINE) || is('}') || is(T_EOF)) fatal_at(t->loc, "Write it like: fail \"The name is empty\"", "`fail` needs a message");
@@ -2751,12 +2758,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2815,6 +2822,7 @@ static void find_own_class(int k) {
   if (is_own_file(file) || makes_type(tokens, token_count, class)) return;
   for (int i = 0; i < token_count; i++) { // its own `markdown`? But video("/film.mp4") is the part of a page
     bool part = tokens[i + 1].kind == '(' && !(i && (is_word(&tokens[i - 1], "fn") || is_word(&tokens[i - 1], "view")));
+    if (k == OWN_AI && is_word(&tokens[i], word) && is_word(&tokens[i + 1], "models")) continue;
     if (is_word(&tokens[i], word) && tokens[i + 1].kind != '.' && !part && (!i || tokens[i - 1].kind != '.')) return;
   }
   bool here = false;
@@ -2828,7 +2836,9 @@ static void find_own_class(int k) {
   for (int i = 0; i < program->import_count; i++) if (program->imports[i].file == file && !strcmp(program->imports[i].name, class)) return;
   if (!here) return;
   int from = find_file(text_format("%s%s%s", OWN_FOLDER, word, LANG_EXT), loc);
+  static const char *const more[] = {"aiRead", "aiChoose"};
   LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = class, .own = class, .loc = loc, .as_loc = loc, .file = file, .from = from}));
+  for (int i = 0; k == OWN_AI && i < 2; i++) LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = more[i], .own = more[i], .loc = loc, .as_loc = loc, .file = file, .from = from}));
 }
 
 #include "unsafe_parse.h"
@@ -2956,6 +2966,8 @@ static void parse_file(void) {
     else if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
+    else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
+    else if (starts_ai_models()) parse_ai_models();
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group();
@@ -3039,7 +3051,9 @@ Program *parse(void) {
   pending = NULL; // the memory of the last program is gone
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
+  ai_start();
   for (file = 0; file < file_count; file++) parse_file();
+  ai_finish();
   join_events();
   choose_side();
   for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0, p->uses_history |= p->tables[i]->history != 0;

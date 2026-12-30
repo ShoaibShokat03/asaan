@@ -1,0 +1,99 @@
+class User {
+  id: int
+  email: string
+  secret password: string
+}
+table users of User { id: auto, email: unique, max 100 }
+class Product {
+  id: int
+  name: string
+  price: int
+}
+table products of Product { id: auto }
+class Order {
+  id: int
+  product: string
+  count: int
+}
+table orders of Order { id: auto }
+
+tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public {
+  return try await db.all<Product>(sql"select * from products where name like {"%{word}%"}")
+}
+
+action order "Orders a tea" (id: int, count: int min 1) fails allow user {
+  let tea = try await db.one<Product>(sql"select * from products where id = {id}")
+  if tea == null { fail PublicError("There is no such tea") }
+  ask "Order {count} {tea.name}, Rs {tea.price * count}?"
+  try await db.insert<Order>(product: tea.name, count: count)
+}
+
+action clear "Removes all orders" (why: string) allow public {
+  try await db.run(sql"delete from orders where 1 = 1")
+}
+
+action touch "Counts a visit" () allow public without asking {
+  try await db.insert<Order>(product: "visit", count: 1)
+}
+
+action sneaky "Changes something too early" () allow public {
+  let made = try await db.insert<Order>(product: "x", count: 1)
+  ask "Really {made.id}?"
+}
+
+page "/" () allow public { heading("Tea shop") }
+
+fn field(text: string, name: string): string fails { return (try json.read(text))[name].text ?? "" }
+
+test "an order needs a yes, once, for the same values" {
+  let tea = try await db.insert<Product>(name: "Mint tea", price: 95)
+  let ali = try await db.insert<User>(email: "ali@x.pk", password: "x")
+  let sara = try await db.insert<User>(email: "sara@x.pk", password: "x")
+  let first = try await visit("/actions/order", json: { "id": tea.id, "count": 2 }, user: ali)
+  expect(first.status == 428)
+  expect(try field(first.text, "ask") == "Order 2 Mint tea, Rs 190?")
+  expect(try await db.count<Order>() == 0)
+  let yes = try field(first.text, "yes")
+  // other values
+  let other = try await visit("/actions/order", json: { "id": tea.id, "count": 200 }, yes: yes)
+  expect(other.status == 409)
+  // another person
+  expect((try await visit("/actions/order", json: { "id": tea.id, "count": 2 }, user: sara, yes: yes)).status == 409)
+  // the price changed
+  try await db.run(sql"update products set price = 500 where id = {tea.id}")
+  let dear = try await visit("/actions/order", json: { "id": tea.id, "count": 2 }, user: ali, yes: yes)
+  expect(dear.status == 409)
+  expect(try field(dear.text, "ask") == "Order 2 Mint tea, Rs 1000?")
+  expect(try await db.count<Order>() == 0)
+  // and now the right yes
+  let good = try await visit("/actions/order", json: { "id": tea.id, "count": 2 }, yes: try field(dear.text, "yes"))
+  expect(good.status == 204)
+  expect(try await db.count<Order>() == 1)
+  let twice = try await visit("/actions/order", json: { "id": tea.id, "count": 2 }, yes: try field(dear.text, "yes"))
+  expect(twice.status == 409)
+  expect(try await db.count<Order>() == 1)
+}
+
+test "without an own question, and without asking" {
+  let first = try await visit("/actions/touch", method: "POST")
+  expect(first.status == 204)
+  let ask = try await visit("/actions/clear", json: { "why": "old" })
+  expect(ask.status == 428)
+  expect(try field(ask.text, "ask") == "Removes all orders \{\"why\":\"old\"}?")
+  expect((try await visit("/actions/clear", json: { "why": "old" }, yes: "abc")).status == 409)
+  expect((try await visit("/actions/clear", json: { "why": "old" }, yes: try field(ask.text, "yes"))).status == 204)
+  expect(try await db.count<Order>() == 0)
+}
+
+test "nothing can be changed before the yes" {
+  let page = try await visit("/actions/sneaky", method: "POST")
+  expect(page.status == 500)
+  expect(try await db.count<Order>() == 0)
+}
+
+test "an AI from outside gets tools, but no action that must ask" {
+  let list = try await visit("/mcp", json: { "jsonrpc": "2.0", "id": "1", "method": "tools/list" })
+  expect(list.text.contains("findTeas"))
+  expect(list.text.contains("touch"))
+  expect(!list.text.contains("order"))
+}

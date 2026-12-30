@@ -1474,6 +1474,11 @@ static Value call_http(Node *n) {
 }
 
 static Value call_json(Node *n) {
+  if (n->op == 1) {
+    const char *shape = new_name();
+    EMIT("an_str *%s = an_json_shape(%s);\n", shape, type_ref(n->declared));
+    return hold(shape, n->type);
+  }
   Node *input = n->args[0].value;
   Value v = value(input);
   const char *name = new_name();
@@ -2527,6 +2532,8 @@ static void start_program(bool is_test) {
     return;
   }
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
+  if (uses_ai && is_test) EMIT("an_ai_testing = true;\n");
+  if (uses_ai && uses_web) EMIT("an_action_start();\n");
   if (uses_login) start_login();
   if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }

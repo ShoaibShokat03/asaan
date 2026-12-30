@@ -2522,7 +2522,43 @@ static bool can_come_from_json(Type *t, Loc loc) {
 
 static Type *check_json_read(Node *n);
 
+// What an AI cannot promise to give back. NULL when all of the type can be asked for. See an_json_shape in json.h
+static const char *not_for_shape(Type *t) {
+  if (has_error(t)) return NULL;
+  if (t->visiting) return text_format("`%s` has itself inside", t->name);
+  if (t->kind == TY_MAP || t->kind == TY_SET) return text_format("`%s` can have any names", t->name);
+  if (is_union(t)) return text_format("`%s` is one of several types", t->name);
+  if (t->kind == TY_ENUM) for (int i = 0; i < t->choices->choice_count; i++) if (t->choices->choices[i].make.input_count) return text_format("the choice `%s` of `%s` has values", t->choices->choices[i].name, t->name);
+  const char *why = NULL;
+  t->visiting = true;
+  if (t->item) why = not_for_shape(t->item);
+  if (t->kind == TY_CLASS) for (int i = 0; !why && i < t->class->field_count; i++) if (!t->class->fields[i]->is_private && !t->class->fields[i]->is_secret) why = not_for_shape(t->class->fields[i]->type);
+  t->visiting = false;
+  return why;
+}
+
+// json.shape<Bill>(): how the JSON of this type looks, as a JSON Schema. For asaan/ai
+static Type *check_json_shape(Node *n) {
+  Type *t = n->declared;
+  if (n->kind != N_METHOD || n->flag || !t || n->arg_count) {
+    check_args_only(n);
+    error_at(n->loc, NULL, "Write it like: json.shape<Bill>()");
+    return &type_string;
+  }
+  uses_json = true;
+  n->kind = N_JSON;
+  n->op = 1;
+  n->a = NULL;
+  const Type *bad = has_error(t) ? NULL : not_for_json(t);
+  const char *why = bad || has_error(t) ? NULL : not_for_shape(t);
+  if (bad) error_at(n->loc, json_help(bad, "Use values, lists, classes and enums."), "`%s` cannot be made from JSON", bad->name);
+  else if (t->kind == TY_NULL || t->kind == TY_NOTHING) error_at(n->loc, NULL, "There is no type here");
+  else if (why) error_at(n->loc, "Use a class, a list of a class, or an enum with plain choices.", "An AI cannot give back a `%s`: %s", t->name, why);
+  return &type_string;
+}
+
 static Type *check_json(Node *n) {
+  if (!strcmp(n->name, "shape")) return check_json_shape(n);
   bool parse = !strcmp(n->name, "parse"), text = !strcmp(n->name, "text");
   bool one = n->kind == N_METHOD && !n->flag && n->arg_count == 1 && !n->args[0].name;
   if (!strcmp(n->name, "read")) return check_json_read(n);
@@ -3003,6 +3039,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   uses_library = true;
   if (f->flags & L_STD) uses_std = true;
   if (!strcmp(f->on, "mark")) uses_web = uses_std = uses_markdown = true;
+  if (!strcmp(f->on, "aicore")) uses_ai = uses_std = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (!strcmp(f->on, "disk")) uses_std = uses_task = uses_disk = true;
   if (!strcmp(f->c, "an_compress") || !strcmp(f->c, "an_expand_bytes")) uses_expand = true;
@@ -3067,7 +3104,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 // A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
 static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {
