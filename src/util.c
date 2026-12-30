@@ -102,6 +102,7 @@ Buf error_text, warning_text;
 int error_count, warning_count;
 Problem *problems;
 int problem_count;
+bool closest_is_alone;
 static int problem_cap;
 Program *last_program;
 static jmp_buf stop;
@@ -169,7 +170,7 @@ static void report(Buf *out, const char *word, Loc loc, const char *help, const 
   if (error_note && out != &warning_text) buf_format(&message, " %s", error_note);
   if (message.data) message.data = (char *)words_for_phone(message.data);
   help = words_for_phone(help);
-  LIST_ADD(problems, problem_count, problem_cap, ((Problem){loc, message.data ? message.data : "", help, out == &warning_text}));
+  LIST_ADD(problems, problem_count, problem_cap, ((Problem){loc, message.data ? message.data : "", help, out == &warning_text, closest_is_alone}));
   int line = line_of(loc.pos);
   const SourceFile *f = &files[file_of(loc.pos)];
   int start = f->lines[line - 1], end = start;

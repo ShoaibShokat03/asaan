@@ -88,7 +88,16 @@ extern Buf error_text;
 extern int error_count;
 extern const char *error_note; // comes after every message, such as "(in firstOr<int>)", or NULL
 // The same errors and warnings one by one, for editors.
-typedef struct { Loc loc; const char *message, *help; bool is_warning; } Problem;
+typedef struct { Loc loc; const char *message, *help; bool is_warning, only_one; } Problem; // only_one: no other name is as close as the one in "Did you mean"
+typedef struct { Loc loc; const char *text; bool sure; } CodeRepair; // put `text` in the place of `loc`
+typedef struct { const char *code, *part, *topic, *why; } Mistake; // part: these words are in the message
+bool repair_of(const Problem *p, CodeRepair *r); // repair.c
+const Mistake *mistake_of(const char *message); // or NULL
+const Mistake *mistake_called(const char *code);
+extern bool closest_is_alone; // of the last search with `closer`
+// The guide inside the program, made by tools/embed.c. The last one has no name.
+typedef struct { const char *name, *title, *note, *group, *text; } GuidePage;
+extern const GuidePage guide_pages[];
 extern Problem *problems;
 extern int problem_count;
 

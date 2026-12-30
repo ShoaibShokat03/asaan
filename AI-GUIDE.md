@@ -3,6 +3,8 @@
 Give this page to an AI tool (Claude, ChatGPT, Copilot) before you ask it to write Asaan code.
 Asaan is a typed language for websites. Files end in `.an`. Version 0.9.3.
 
+With a terminal (after 0.9.3): `asaan guide forms` shows one topic, `asaan guide "send email"` searches, `asaan check --fix main.an` repairs simple mistakes, and `asaan ai setup` writes a short `AGENTS.md`.
+
 ## Rules that are different from JavaScript and PHP
 
 - Code runs from top to bottom. No `;`. Use `print(...)`, not `echo` or `console.log`.

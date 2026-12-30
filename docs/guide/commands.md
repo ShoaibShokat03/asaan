@@ -14,6 +14,9 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan new shop` | Makes a folder with a new website |
 | `asaan test hello.an` | Runs the [tests](tests.md) in it |
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
+| `asaan check --fix hello.an` | Also [repairs](#simple-mistakes-repair-themselves---fix) the simple mistakes |
+| `asaan guide lists` | Shows [this guide in the terminal](#the-guide-in-the-terminal-guide), short |
+| `asaan ai setup` | Writes the file that tells [AI tools](editor.md#ai-tools) how to write Asaan |
 | `asaan routes site.an` | Shows all addresses of a website, and [who may use them](#all-addresses-routes) |
 | `asaan logs site.an` | Shows the [errors and slow pages](#what-went-wrong-logs) of a website |
 | `asaan testdata site.an` | Adds the rows of `testData { }` to the database. See [Test data](test-data.md) |
@@ -86,6 +89,20 @@ a key in it, so do not give that address to anybody.
 It runs until you press **Ctrl+C** or close the window. If the port is taken, Asaan takes the next free one and shows you the address. Type `asaan learn` a
 second time, and the same website opens again.
 
+## The guide in the terminal: `guide`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+```text
+asaan guide                         all topics
+asaan guide lists                   one topic, short
+asaan guide lists "an empty list"   one part of it
+asaan guide lists --all             the whole page
+asaan guide "send email"            looks for the right part
+```
+
+It is this guide, for exactly your version of Asaan, and it works without internet.
+
 ## Run
 
 `asaan run` checks the file, makes a program from it, and starts it. The first run after an update takes some seconds longer. After you
@@ -130,6 +147,22 @@ No errors found
 
 With warnings, the program still runs. Start a name with `_` to keep it without a warning. `asaan build` shows the same warnings.
 `asaan run` does not.
+
+### Simple mistakes repair themselves: `--fix`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+```text
+asaan check --fix shop.an
+
+  shop.an, line 3: prnt -> print
+  shop.an, line 5: ; removed
+2 mistakes repaired
+```
+
+It repairs only what is sure: a wrong letter when no other name is as close, a missing `await`, and words and signs of JavaScript, PHP and Python that mean the same here, such as `True`, `elif`, `===` and `console.log`. All other mistakes are shown as always. It never adds or removes an `allow`, a `catch` or a check. Files in `packages` are not touched.
+
+In your editor, the light bulb next to a mistake does the same.
 
 ### Is my website easy to use? `--web`
 

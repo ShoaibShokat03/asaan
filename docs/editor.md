@@ -19,6 +19,13 @@ An editor needs only the program `asaan`. There are three ways to use it, from s
 | `endLine`, `endColumn` | Just after the last character |
 | `message`, `help` | Plain text. `help` is `null` when there is none |
 
+Two more parts are there when they are known (they need the next version, after 0.9.3):
+
+| Part | Meaning |
+|---|---|
+| `code` | A fixed code of a common mistake, such as `A104`. `asaan guide A104` explains it |
+| `repair` | `line`, `column`, `endLine`, `endColumn`, the `old` text, the `new` text, and `sure`. When `sure` is `false`, ask the person first |
+
 `warnings` has the same parts as `errors`, for example for a name that is never used. A program with only warnings can run,
 so `ok` is `true`. When there are errors, `warnings` is empty.
 
@@ -41,6 +48,7 @@ plain text on stderr. There are at most 20 errors. A mistake such as an open bra
 | `textDocument/hover` | The type or first line of a name, and the `//` comment above it, as Markdown |
 | `textDocument/definition` | One place, or `null`. Also in imported files |
 | `textDocument/completion` | A list. Ask again after a `.`: it then gives only fields and functions of that value |
+| `textDocument/codeAction` | The repairs of the mistakes in this part of the file, for the light bulb (after 0.9.3) |
 | `textDocument/formatting` | One change for the whole text, or an empty list |
 
 - Lines and characters are counted from 0, in UTF-16, as JavaScript does.

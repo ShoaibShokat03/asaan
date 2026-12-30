@@ -86,7 +86,10 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   api_text templates/api.an \
   accounts_text samples/12-private-notes.an \
   package_text templates/package.an \
+  agents_text templates/agents.md \
   program_text templates/program.an
+# The guide, for asaan guide
+build/embed --guide build/guide_text.c docs/guide/README.md
 # shellcheck disable=SC2086
-"$CC" $FLAGS -o build/asaan src/*.c build/runtime_text.c -lm -ldl $LINK
+"$CC" $FLAGS -o build/asaan src/*.c build/runtime_text.c build/guide_text.c -lm -ldl $LINK
 echo "Built build/asaan"

@@ -2,6 +2,8 @@
 
 ## For the next version, after 0.9.3
 
+- [`asaan ai setup`](editor.md#ai-tools): your AI tool knows how to write Asaan. [`asaan guide forms`](commands.md#the-guide-in-the-terminal-guide) is this guide in the terminal, short.
+- [`asaan check --fix`](commands.md#simple-mistakes-repair-themselves---fix) repairs simple mistakes, and your editor shows a light bulb.
 - [A package may only use what you allow](packages.md#what-a-package-may-use): files, internet, settings, database, programs, email. `asaan allow shop files`.
 - [Tests with `random` values](tests.md#random-values-random) find the cases that you forgot, and show the smallest one.
 - [`use fake clock`](tests.md#without-the-real-clock-files-network-and-email-use-fake), also files, network, email and random: test 31 days in less than a second.

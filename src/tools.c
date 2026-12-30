@@ -53,9 +53,11 @@ static int new_project(const char *name, const char *kind) {
     write_new(name, PROJECT_FILE, text_format("{\n  \"name\": \"%s\",\n  \"version\": \"1.0.0\",\n  \"packages\": {}\n}\n", name));
     write_new(name, "README.md", text_format("# %s\n\n```js\nimport { greeting } from \"%s\"\n\nprint(greeting(\"Ali\"))\n```\n", name, name));
     write_new(name, ".gitignore", "packages/\n*.exe\n");
+    new_agents(text_format("%s/", name));
     printf("Made the folder %s\n\nTry its tests:\n  cd %s\n  " LANG " test %s" LANG_EXT "\n\nUse it in another program on this computer:\n  " LANG " add ../%s\n", name, name, name, name);
     return 0;
   }
+  new_agents(text_format("%s/", name));
   write_new(name, "main" LANG_EXT, program ? program_text : api ? api_text : login ? text_format("// A website with %s", accounts_text + strlen("// Sample 12: ")) : website_text);
   write_new(name, ".gitignore", "# Private settings, saved data and finished programs\n.env\nai-log/\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n*.exe\n"
 #ifndef _WIN32
@@ -76,7 +78,7 @@ bool replace_file(const char *path, const Buf *text) {
   bool ok = fwrite(text->data, 1, text->len, f) == text->len;
   ok = !fclose(f) && ok;
 #ifdef _WIN32
-  ok = ok && ReplaceFileW(wide(path), wide(next), NULL, REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL);
+  ok = ok && (file_exists(path) ? ReplaceFileW(wide(path), wide(next), NULL, REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL) : MoveFileW(wide(next), wide(path)));
 #else
   ok = ok && !rename(next, path);
 #endif
@@ -140,6 +142,20 @@ static void json_problems(Buf *b, bool warnings) {
     buf_json(b, p->message, strlen(p->message));
     buf_text(b, ",\"help\":");
     if (p->help) buf_json(b, p->help, strlen(p->help)); else buf_text(b, "null");
+    const Mistake *m = mistake_of(p->message);
+    if (m) buf_format(b, ",\"code\":\"%s\"", m->code);
+    CodeRepair r;
+    if (repair_of(p, &r)) {
+      buf_text(b, ",\"repair\":{\"line\":");
+      Buf place = {0};
+      json_place(&place, r.loc.pos, "line", "column");
+      json_place(&place, r.loc.pos + r.loc.len, "endLine", "endColumn");
+      buf_format(b, "%s,\"old\":", place.data + strlen(",\"line\":"));
+      buf_json(b, source.text + r.loc.pos, (size_t)r.loc.len);
+      buf_text(b, ",\"new\":");
+      buf_json(b, r.text, strlen(r.text));
+      buf_format(b, ",\"sure\":%s}", r.sure ? "true" : "false");
+    }
     buf_text(b, "}");
   }
 }
@@ -179,6 +195,10 @@ bool run_tool(int argc, char **argv, int *code) {
   else if (!strcmp(command, "format") && argc >= 4 && !strcmp(argv[2], "--check")) *code = format_files(argc - 3, argv + 3, true);
   else if (!strcmp(command, "format") && argc >= 4 && !strcmp(argv[argc - 1], "--check")) *code = format_files(argc - 3, argv + 2, true);
   else if (!strcmp(command, "format") && argc >= 3 && strcmp(argv[2], "--check")) *code = format_files(argc - 2, argv + 2, false);
+  else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[2], "--fix")) *code = check_and_fix(argv[3]);
+  else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[3], "--fix")) *code = check_and_fix(argv[2]);
+  else if (!strcmp(command, "guide")) *code = guide(argc - 2, argv + 2);
+  else if (!strcmp(command, "ai") && argc == 3 && !strcmp(argv[2], "setup")) *code = ai_setup();
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[2], "--json")) *code = check_json(argv[3]);
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[3], "--json")) *code = check_json(argv[2]);
   else return false;

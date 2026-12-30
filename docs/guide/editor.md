@@ -60,5 +60,12 @@ Do you make an editor yourself? `asaan check --json main.an` gives all mistakes 
 
 ## AI tools
 
-A tool such as Claude or ChatGPT does not know Asaan well by itself. Give it the file [AI-GUIDE.md](../../AI-GUIDE.md) first. Then let it run
-`asaan check`, and read the messages. They say how to fix the mistake.
+A tool such as Claude, Copilot or ChatGPT does not know Asaan well by itself. Tell it once, in the folder of your project:
+
+```text
+asaan ai setup
+```
+
+This writes the short file `AGENTS.md`. Many AI tools read it by themselves, and `CLAUDE.md` points Claude Code to it. It says which rules are different, and that the tool looks things up with [`asaan guide`](commands.md#the-guide-in-the-terminal-guide), then runs `asaan check` and `asaan test` after each change. A file that you have changed is never overwritten. A new project from `asaan new` has it from the start. **`ai setup` and `guide` need the next version of Asaan, after 0.9.3.**
+
+Is the AI in a chat, without your files? Then give it the file [AI-GUIDE.md](../../AI-GUIDE.md) first.

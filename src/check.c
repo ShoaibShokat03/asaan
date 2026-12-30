@@ -316,24 +316,28 @@ static void end_names(int count) {
 // ---------- "Did you mean" ----------
 
 static int distance(const char *a, const char *b) {
-  int la = (int)strlen(a), lb = (int)strlen(b), row[32];
+  int la = (int)strlen(a), lb = (int)strlen(b), row[32], above[32] = {0}; // above: two rows back, for two letters that changed places
   if (la > 30 || lb > 30) return 99;
   for (int j = 0; j <= lb; j++) row[j] = j;
   for (int i = 1; i <= la; i++) {
-    int corner = row[0];
+    int corner = row[0], older[32];
+    memcpy(older, row, sizeof older);
     row[0] = i;
     for (int j = 1; j <= lb; j++) {
       int change = corner + (a[i - 1] != b[j - 1]), best = row[j] < row[j - 1] ? row[j] + 1 : row[j - 1] + 1;
       corner = row[j];
       row[j] = change < best ? change : best;
+      if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] && above[j - 2] + 1 < row[j]) row[j] = above[j - 2] + 1;
     }
+    memcpy(above, older, sizeof above);
   }
   return row[lb];
 }
 
 void closer(const char *name, const char *candidate, const char **best, int *best_distance) {
   int d = distance(name, candidate);
-  if (d < *best_distance) *best = candidate, *best_distance = d;
+  if (*best && d == *best_distance && strcmp(*best, candidate)) closest_is_alone = false;
+  if (d < *best_distance) *best = candidate, *best_distance = d, closest_is_alone = true;
 }
 
 static const Fn *top_level; // set while the lines directly inside this function are checked

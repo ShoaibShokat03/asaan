@@ -148,6 +148,18 @@ exports.activate = context => {
         })
       }
     }, '.'),
+    vscode.languages.registerCodeActionsProvider(on, { // the light bulb: repairs of simple mistakes
+      async provideCodeActions(doc, where) {
+        const list = await server?.request('textDocument/codeAction', { textDocument: { uri: doc.uri.toString() }, range: { start: where.start, end: where.end }, context: { diagnostics: [] } }).catch(() => []) // an older asaan does not know it
+        return (list || []).map(a => {
+          const action = new vscode.CodeAction(a.title, vscode.CodeActionKind.QuickFix)
+          action.isPreferred = a.isPreferred
+          action.edit = new vscode.WorkspaceEdit()
+          for (const [uri, edits] of Object.entries(a.edit.changes)) action.edit.set(vscode.Uri.parse(uri), edits.map(e => new vscode.TextEdit(range(e.range), e.newText)))
+          return action
+        })
+      }
+    }),
     vscode.languages.registerDocumentFormattingEditProvider(on, {
       async provideDocumentFormattingEdits(doc) {
         const list = await server?.request('textDocument/formatting', { textDocument: { uri: doc.uri.toString() }, options: {} })

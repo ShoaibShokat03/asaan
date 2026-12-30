@@ -219,6 +219,10 @@ fn main() {
   change(ugly)
   const edits = (await s.ask('textDocument/formatting', doc)).result
   check('format', edits?.length === 1 && edits[0].newText === 'fn main() {\n  print("a")\n}\n' && edits[0].range.end.line === 2 && edits[0].range.end.character === 1, edits)
+  change('// é😀\nprnt("😀"); let a = 1')
+  const fixes = (await s.ask('textDocument/codeAction', { ...doc, range: { start: { line: 1, character: 0 }, end: { line: 1, character: 20 } } })).result
+  check('light bulb', fixes?.length === 1 && fixes[0].title === 'Remove `;`' && fixes[0].kind === 'quickfix' && fixes[0].isPreferred === false && fixes[0].edit.changes[uri][0].range.start.character === 10 && fixes[0].edit.changes[uri][0].newText === '', fixes)
+  check('no light bulb on another line', (await s.ask('textDocument/codeAction', { ...doc, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } })).result?.length === 0)
   change('fn main( {')
   check('format with a mistake', (await s.ask('textDocument/formatting', doc)).result?.length === 0)
 
@@ -273,12 +277,13 @@ const vscode = {
   Range, Hover: class { constructor(c, r) { this.contents = c; this.range = r } }, MarkdownString: class { constructor(v) { this.value = v } },
   Location: class { constructor(u, r) { this.uri = u; this.range = r } }, CompletionItem: class { constructor(l, k) { this.label = l; this.kind = k } },
   TextEdit: class { constructor(r, t) { this.range = r; this.newText = t } }, Diagnostic: class { constructor(r, m) { this.range = r; this.message = m } },
+  CodeAction: class { constructor(t, k) { this.title = t; this.kind = k } }, CodeActionKind: { QuickFix: 'quickfix' }, WorkspaceEdit: class { set(u, e) { this.uri = u; this.edits = e } },
   DiagnosticSeverity: { Error: 0 }, Uri: { parse: u => ({ toString: () => u }) }, window: { showWarningMessage: m => warnings.push(m) },
   workspace: { getConfiguration: () => ({ get: () => program }), textDocuments: [extensionDoc], onDidOpenTextDocument: on('open'), onDidChangeTextDocument: on('change'), onDidSaveTextDocument: on('save'), onDidCloseTextDocument: on('close') },
   languages: {
     createDiagnosticCollection: () => ({ set: (u, d) => shown.set(u.toString(), d), delete: u => shown.delete(u.toString()) }),
     registerHoverProvider: (_, p) => providers.hover = p, registerDefinitionProvider: (_, p) => providers.definition = p,
-    registerCompletionItemProvider: (_, p) => providers.completion = p, registerDocumentFormattingEditProvider: (_, p) => providers.format = p
+    registerCompletionItemProvider: (_, p) => providers.completion = p, registerDocumentFormattingEditProvider: (_, p) => providers.format = p, registerCodeActionsProvider: (_, p) => providers.actions = p
   }
 }
 const load = Module._load
@@ -295,6 +300,10 @@ try {
   const items = await providers.completion.provideCompletionItems(extensionDoc, at('first.)', 6, extensionDoc.body).position)
   check('extension suggestions', items.some(i => i.label === 'visits' && i.kind === 4), items)
   check('extension errors', shown.get(uri)?.length >= 1, [...shown])
+  extensionDoc.body = 'prnt(1)'
+  events.change({ document: extensionDoc })
+  const bulb = await providers.actions.provideCodeActions(extensionDoc, { start: { line: 0, character: 1 }, end: { line: 0, character: 1 } })
+  check('extension light bulb', bulb.length === 1 && bulb[0].title === 'Write `print`' && bulb[0].isPreferred && bulb[0].edit.edits[0].newText === 'print', bulb)
   extensionDoc.body = 'print( 1 )'
   events.change({ document: extensionDoc })
   check('extension format', (await providers.format.provideDocumentFormattingEdits(extensionDoc))[0]?.newText === 'print(1)\n')

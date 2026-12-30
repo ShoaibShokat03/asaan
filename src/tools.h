@@ -38,6 +38,10 @@ void take_local_packages(void); // for `asaan dev`: packages that come from a fo
 int local_package_folders(const char ***list);
 int dev(const char *path, bool https);
 int language_server(void);
+int check_and_fix(const char *path); // repair.c
+int guide(int count, char **words);  // guide.c
+int ai_setup(void);
+void new_agents(const char *folder); // with a slash at the end
 int learn(const char *word, const char *to, int port); // word and to can be NULL. port 0: the usual one
 int free_port(int from); // 0: none
 int learn_serve(const char *home, const char *page, int port); // ends only when it cannot start, or runs already

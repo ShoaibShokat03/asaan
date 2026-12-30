@@ -322,6 +322,33 @@ static void format_document(const Json *id, const Document *d) {
   answer(id, b.data);
 }
 
+// The light bulb: the repairs of the mistakes in this part of the open file.
+static void code_actions(const Json *id, const Document *d, const Json *range) {
+  int from = place_in(d->text, d->len, json_get(range, "start")), to = place_in(d->text, d->len, json_get(range, "end"));
+  if (from < 0 || to < 0) return refuse(id, -32602, "The position is not correct");
+  compile_document(d);
+  from += files[0].start, to += files[0].start;
+  Buf b = {0};
+  buf_text(&b, "[");
+  for (int i = 0; i < problem_count; i++) {
+    const Problem *p = &problems[i];
+    CodeRepair r;
+    if (file_of(p->loc.pos) || p->loc.pos > to || p->loc.pos + p->loc.len < from || !repair_of(p, &r)) continue;
+    const char *title = !*r.text ? text_format("Remove `%.*s`", r.loc.len, source.text + r.loc.pos) : r.loc.len + strlen(r.text) < 60 ? text_format("Write `%s`", r.text) : "Repair this";
+    buf_text(&b, b.len > 1 ? ",{\"title\":" : "{\"title\":");
+    buf_json(&b, title, strlen(title));
+    buf_format(&b, ",\"kind\":\"quickfix\",\"isPreferred\":%s,\"edit\":{\"changes\":{", r.sure ? "true" : "false");
+    buf_json(&b, d->uri, strlen(d->uri));
+    buf_text(&b, ":[{\"range\":");
+    put_range(&b, r.loc);
+    buf_text(&b, ",\"newText\":");
+    buf_json(&b, r.text, strlen(r.text));
+    buf_text(&b, "}]}}}");
+  }
+  buf_text(&b, "]");
+  answer(id, b.data);
+}
+
 // ---------- Messages ----------
 
 static void set_text(Document *d, const Json *text) {
@@ -379,7 +406,7 @@ static void handle(const Json *m) {
   const char *name = method->text;
   if (!strcmp(name, "initialize"))
     return answer(id, "{\"capabilities\":{\"positionEncoding\":\"utf-16\",\"textDocumentSync\":{\"openClose\":true,\"change\":1,\"save\":true},\"hoverProvider\":true,"
-                      "\"definitionProvider\":true,\"documentFormattingProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]}},"
+                      "\"definitionProvider\":true,\"documentFormattingProvider\":true,\"codeActionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]}},"
                       "\"serverInfo\":{\"name\":\"" LANG "\",\"version\":\"" LANG_VERSION "\"}}");
   if (!strcmp(name, "shutdown")) return asked_to_stop = true, answer(id, "null");
   if (!strcmp(name, "exit")) { finished = true; return; }
@@ -398,9 +425,11 @@ static void handle(const Json *m) {
   if (!id) return; // other news that we do not need
   bool is_hover = !strcmp(name, "textDocument/hover"), is_definition = !strcmp(name, "textDocument/definition"), is_completion = !strcmp(name, "textDocument/completion");
   bool is_format = !strcmp(name, "textDocument/formatting");
-  if (!is_hover && !is_definition && !is_completion && !is_format) return refuse(id, -32601, "This is not supported");
+  bool is_action = !strcmp(name, "textDocument/codeAction");
+  if (!is_hover && !is_definition && !is_completion && !is_format && !is_action) return refuse(id, -32601, "This is not supported");
   if (!d) return refuse(id, -32602, "This file is not open");
   if (is_format) return format_document(id, d);
+  if (is_action) return code_actions(id, d, json_get(params, "range"));
   int pos = place_in(d->text, d->len, json_get(params, "position"));
   if (pos < 0) return refuse(id, -32602, "The position is not correct");
   if (is_completion) return completion(id, d, pos);
