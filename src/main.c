@@ -57,8 +57,8 @@ static const char *setting(const char *name) {
 
 static bool move_folder(const char *from, const char *to) { return MoveFileW(wide(from), wide(to)); }
 
-// Removes the folders in `base` that were not used for a week. Each one holds only these two files.
-static void remove_old_folders(const char *base) {
+// Calls `use` for each folder in `base`, with the seconds since it was used. A folder without a runtime.h was never finished.
+static void each_kept(const char *base, void (*use)(const char *folder, int64_t age)) {
   WIN32_FIND_DATAW found;
   FILETIME now;
   GetSystemTimeAsFileTime(&now);
@@ -67,17 +67,25 @@ static void remove_old_folders(const char *base) {
   do {
     const char *folder = text_format("%s/%s", base, narrow(found.cFileName));
     WIN32_FILE_ATTRIBUTE_DATA info;
-    if (found.cFileName[0] == '.' || !GetFileAttributesExW(wide(text_format("%s/runtime.h", folder)), GetFileExInfoStandard, &info)) continue;
+    if (found.cFileName[0] == '.' || !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+    if (!GetFileAttributesExW(wide(text_format("%s/runtime.h", folder)), GetFileExInfoStandard, &info)) info.ftLastWriteTime = found.ftLastWriteTime;
     uint64_t last = (uint64_t)info.ftLastWriteTime.dwHighDateTime << 32 | info.ftLastWriteTime.dwLowDateTime, today = (uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime;
-    if (today < last + UINT64_C(7) * 24 * 3600 * 10000000) continue;
-    const char *made = text_format("%s/runtime.h.gch", folder);
-    remove_file(made);
-    if (file_exists(made)) continue; // another run is using it
-    remove_file(text_format("%s/runtime.o", folder));
-    remove_file(text_format("%s/runtime.h", folder));
-    remove_folder(folder);
+    use(folder, ((int64_t)today - (int64_t)last) / 10000000);
   } while (FindNextFileW(h, &found));
   FindClose(h);
+}
+
+static void remove_kept(const char *folder) {
+  WIN32_FIND_DATAW found;
+  const char *made = text_format("%s/runtime.h.gch", folder);
+  remove_file(made);
+  if (file_exists(made)) return; // another run is using it
+  HANDLE h = FindFirstFileW(wide(text_format("%s/*", folder)), &found);
+  if (h == INVALID_HANDLE_VALUE) return;
+  do if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) remove_file(text_format("%s/%s", folder, narrow(found.cFileName))); // also what a stopped gcc left
+  while (FindNextFileW(h, &found));
+  FindClose(h);
+  remove_folder(folder);
 }
 
 static void mark_used(const char *path) {
@@ -284,18 +292,25 @@ static int process_id(void) { return (int)getpid(); }
 static const char *setting(const char *name) { return getenv(name); }
 static bool move_folder(const char *from, const char *to) { return !rename(from, to); }
 
-// Removes the folders in `base` that were not used for a week. Each one holds only these two files.
-static void remove_old_folders(const char *base) {
+// Calls `use` for each folder in `base`, with the seconds since it was used. A folder without a runtime.h was never finished.
+static void each_kept(const char *base, void (*use)(const char *folder, int64_t age)) {
   DIR *all = opendir(base);
   for (struct dirent *d; all && (d = readdir(all));) {
-    const char *folder = text_format("%s/%s", base, d->d_name), *header = text_format("%s/runtime.h", folder);
-    struct stat info;
-    if (d->d_name[0] == '.' || lstat(header, &info) || time(NULL) < info.st_mtime + 7 * 24 * 3600) continue;
-    remove_file(text_format("%s/runtime.h.gch", folder));
-    remove_file(header);
-    remove_folder(folder);
+    const char *folder = text_format("%s/%s", base, d->d_name);
+    struct stat info, header;
+    if (d->d_name[0] == '.' || lstat(folder, &info) || !S_ISDIR(info.st_mode)) continue;
+    if (!lstat(text_format("%s/runtime.h", folder), &header)) info = header;
+    use(folder, (int64_t)time(NULL) - (int64_t)info.st_mtime);
   }
   if (all) closedir(all);
+}
+
+static void remove_kept(const char *folder) {
+  DIR *all = opendir(folder);
+  for (struct dirent *d; all && (d = readdir(all));)
+    if (strcmp(d->d_name, ".") && strcmp(d->d_name, "..")) remove_file(text_format("%s/%s", folder, d->d_name)); // also what a stopped compiler left
+  if (all) closedir(all);
+  remove_folder(folder);
 }
 static void mark_used(const char *path) { utimes(path, NULL); }
 
@@ -664,6 +679,34 @@ static bool make_split_runtime(const char *compiler, const char **parts, int cou
   return ok;
 }
 #endif
+
+// Each folder has about 60 MB. A new version of Asaan never uses the old ones again, so only the newest ones stay.
+enum { KEPT_FOLDERS = 24, HOUR = 3600, WEEK = 7 * 24 * HOUR };
+typedef struct { const char *folder; int64_t age; } Kept;
+static Kept *all_kept;
+static int kept_count, kept_cap;
+
+static void add_kept(const char *folder, int64_t age) {
+  if (kept_count == kept_cap) {
+    Kept *more = mem(sizeof *more * (size_t)(kept_cap = kept_cap * 2 + 64));
+    if (kept_count) memcpy(more, all_kept, sizeof *more * (size_t)kept_count);
+    all_kept = more;
+  }
+  all_kept[kept_count++] = (Kept){folder, age};
+}
+
+static int newest_first(const void *a, const void *b) {
+  int64_t x = ((const Kept *)a)->age, y = ((const Kept *)b)->age;
+  return (x > y) - (x < y);
+}
+
+static void remove_old_folders(const char *base) {
+  kept_count = 0;
+  each_kept(base, add_kept);
+  if (kept_count) qsort(all_kept, (size_t)kept_count, sizeof *all_kept, newest_first);
+  for (int i = 0; i < kept_count; i++) // one that was used in the last hour may be in use now
+    if (all_kept[i].age >= WEEK || (i >= KEPT_FOLDERS && all_kept[i].age >= HOUR)) remove_kept(all_kept[i].folder);
+}
 
 static const char *ready_runtime(const char *compiler, const char **parts, int count) {
   const char *top = cache_folder(), *stamp = text_format("2 %s", stamp_of(compiler)); // the number changes with how it is kept

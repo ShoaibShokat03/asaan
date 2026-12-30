@@ -35,6 +35,24 @@ New-Item -ItemType Directory $ancient | Out-Null
 Remove-Item $kept[0].FullName -Recurse -Force
 Start-One 6 | Wait-Process; Test-One 6 'made again'
 if (Test-Path $ancient) { 'FAIL cache: the old one is still there'; $bad++ }
+# Only the newest 24 stay, but never one of the last hour is removed. Half-made ones count too, with what gcc left in them.
+function Add-Old([string]$name, [int]$minutes, [string]$file = 'runtime.h') {
+  $folder = New-Item -ItemType Directory "$top\Asaan\runtime\$name"
+  [IO.File]::WriteAllText("$folder\$file", 'old'); (Get-Item "$folder\$file").LastWriteTime = (Get-Date).AddMinutes(-$minutes)
+  $folder.LastWriteTime = (Get-Date).AddMinutes(-$minutes)
+}
+function Make-New([int]$n) {
+  Get-ChildItem "$top\Asaan\runtime" | Where-Object { Test-Path "$($_.FullName)\runtime.o" } | Remove-Item -Recurse -Force
+  Start-One $n | Wait-Process; Test-One $n 'made with many others'
+  @(Get-ChildItem "$top\Asaan\runtime" | ForEach-Object Name | Where-Object { $_ -match '^(old|half|now)' } | Sort-Object)
+}
+1..30 | ForEach-Object { Add-Old ('old{0:d2}' -f $_) (100 + $_) }
+Add-Old 'half-1' 500 'ccabc.s'
+$left = Make-New 8
+if ("$left" -ne "$(1..23 | ForEach-Object { 'old{0:d2}' -f $_ })") { "FAIL cache: these are left: $left"; $bad++ }
+1..30 | ForEach-Object { Add-Old ('now{0:d2}' -f $_) 20 }
+$left = Make-New 9
+if ("$left" -ne "$(1..30 | ForEach-Object { 'now{0:d2}' -f $_ })") { "FAIL cache: these are left of the last hour: $left"; $bad++ }
 $env:LOCALAPPDATA = "$top\missing\folder"
 Start-One 7 | Wait-Process; Test-One 7 'no folder to keep it in'
 $env:LOCALAPPDATA = $old
