@@ -1,0 +1,61 @@
+// Two companies in one program: the work, the list and the yes of one are never for the other
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User { id: auto, companyId: company, email: unique, max 100 }
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+}
+table invoices of Invoice { id: auto, companyId: company }
+
+task send "Sends the invoices" () allow role("admin") {
+  step "Collect" { let all = (try await db.all<Invoice>()).map((i) => i.text).join(" ") }
+  step "Send" {
+    ask "Send {all}?"
+    try await db.insert<Invoice>(text: "sent {all}")
+  }
+}
+page "/login" () allow public { }
+page "/" () allow public { heading("x") }
+page "/send" () allow user { text("{(try await send.start()).id}") }
+page "/work" () allow user { ai.work() }
+page "/one/{id}" (id: int) allow user { ai.work(id) }
+page "/add" (text: string) allow user { try await db.insert<Invoice>(text: text) }
+page "/invoices" () allow user { for i in try await db.all<Invoice>() { text(i.text) } }
+
+fn field(html: string, name: string): string { return (html.split("name=\"{name}\" value=\"")[1]).split("\"")[0] }
+
+test "one company does not see or answer the work of another" {
+  let one = try await db.insert<Company>(name: "One")
+  let two = try await db.insert<Company>(name: "Two")
+  let a = try await db.insert<User>(companyId: one.id, email: "a@x.pk", passwordHash: "x", role: "admin")
+  let a2 = try await db.insert<User>(companyId: one.id, email: "a2@x.pk", passwordHash: "x", role: "admin")
+  let b = try await db.insert<User>(companyId: two.id, email: "b@x.pk", passwordHash: "x", role: "admin")
+  let _x = try await visit("/add?text=secretOfOne", user: a)
+  let _y = try await visit("/add?text=secretOfTwo", user: b)
+  let started = try await visit("/send", user: a)
+  expect(started.status == 200)
+  let mine = try await visit("/work", user: a2) // another admin of the same company
+  expect(mine.text.contains("Send secretOfOne?"))
+  expect(!mine.text.contains("secretOfTwo"))
+  let id = field(mine.html, "id")
+  let click = { "id": id, "act": "yes", "seen": field(mine.html, "seen"), "back": "/work" }
+  expect(!(try await visit("/work", user: b)).text.contains("secretOfOne"))
+  expect(!(try await visit("/one/{id}", user: b)).text.contains("secretOfOne"))
+  expect((try await visit("/ai/-work", send: click, user: b)).status == 400)
+  expect((try await visit("/ai/-work", send: { "id": id, "act": "stop" }, user: b)).status == 400)
+  expect((try await visit("/ai/-work", send: click, user: a2)).text.contains("Done"))
+  expect((try await visit("/invoices", user: a)).text.contains("sent secretOfOne"))
+  expect(!(try await visit("/invoices", user: b)).text.contains("sent"))
+}

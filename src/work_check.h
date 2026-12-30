@@ -57,6 +57,10 @@ static void check_tasks(void) {
       if (!t) error_at(r->when_loc, "Write the name of a class with a table, like: when row Order", "There is no table of `%s`", r->when_row);
       else if (t->base_name.name) error_at(r->when_loc, NULL, "`when row` only works for a table in the main database");
     }
+    if (!r->turns && (r->when_row || r->when_file)) {
+      const Input *in = &r->fn->inputs[0];
+      if (in->type != (r->when_row ? &type_int : &type_string)) error_at(in->loc, r->when_row ? "Write: (id: int)" : "Write: (path: string)", r->when_row ? "This input is the id of the new row, so it must be `int`" : "This input is the path of the new file, so it must be `string`");
+    }
     if (logins && !r->fn->needs_user) error_at(r->fn->allow_loc, "Write: allow user, or: allow role(\"admin\")", "This program has logins, so a task cannot be for everybody");
     else if (r->is_timed && r->fn->needs_user && !r->robot) error_at(r->loc, "Add a user for this work, and write: as \"robot@shop.com\"", "`%s` starts by itself, so nobody is signed in. Say as which user it works", r->task);
   }

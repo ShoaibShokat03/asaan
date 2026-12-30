@@ -543,7 +543,7 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "socket", "group", "before", "after", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "task", "step", "when row", "when file", "tell", "retry", "socket", "group", "before", "after", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
                                       "db", "auth", "file", "markdown", "video", "ai", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
@@ -551,7 +551,7 @@ static void suggest_names(Program *p) {
     for (int i = seen_count - 1; i >= 0; i--)
       if (seen[i]->loc.pos < wanted) suggest(seen[i]->name, type_name(seen[i]->type), VARIABLE);
     for (int i = 0; i < p->fn_count; i++)
-      if (!p->fns[i]->is_loose && !p->fns[i]->copy && !p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && (as = name_here(p, p->fns[i]->name, p->fns[i]->loc))) suggest(as, about_fn(p->fns[i]), FUNCTION);
+      if (!p->fns[i]->is_loose && !p->fns[i]->copy && !p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && !strchr(p->fns[i]->name, '$') && (as = name_here(p, p->fns[i]->name, p->fns[i]->loc))) suggest(as, about_fn(p->fns[i]), FUNCTION);
     for (int i = 0; i < p->constant_count; i++)
       if ((as = name_here(p, p->constants[i]->name, p->constants[i]->loc))) suggest(as, about_constant(p->constants[i], NULL), VARIABLE);
     for (int i = 0; i < p->generic_fn_count; i++)

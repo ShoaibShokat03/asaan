@@ -194,7 +194,7 @@ static Route *parse_task(bool exported) {
   Route *r = parse_route();
   r->fn->body = steps;
   r->task = n, r->about = talk_plain(about), r->retries = retries, r->is_timed = seconds || when_row || when_folder;
-  r->when_row = when_row, r->when_loc = when;
+  r->when_row = when_row, r->when_file = when_folder, r->when_loc = when;
   r->robot = robot_name, r->robot_loc = robot.from->loc;
   work_add_route(r);
 

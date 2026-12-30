@@ -867,6 +867,7 @@ typedef struct {
   int retries;          // of a task
   int turns;            // of an agent
   const char *when_row; // of a task: when row Order
+  bool when_file;
   Loc when_loc;
   const char *robot;    // of a task: as "robot@shop.com", or NULL
   Loc robot_loc;

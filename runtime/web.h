@@ -581,7 +581,7 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
   }
   if (c->has_table || (an_web_site_look->single && an_web_site_look->table)) an_web_put_file(b, "<script defer src=\"", "table.js", "\"></script>\n");
   if (c->has_form_part || (an_web_site_look->form && (an_web_site_look->single || c->data_text))) an_web_put_file(b, "<script defer src=\"", "form.js", "\"></script>\n");
-  if (an_web_site_look->chat && (an_web_site_look->single || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-chat\""))))) an_web_put_file(b, "<script defer src=\"", "chat.js", "\"></script>\n");
+  if (an_web_site_look->chat && (an_web_site_look->single || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-chat\""))) || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-work\""))))) an_web_put_file(b, "<script defer src=\"", "chat.js", "\"></script>\n");
   if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
 }

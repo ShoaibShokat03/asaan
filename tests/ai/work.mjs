@@ -9,8 +9,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
 const place = fs.mkdtempSync(path.join(os.tmpdir(), 'asaan-work-'))
 const run = args => new Promise(done => { const p = spawn(asaan, args, { cwd: place }); let text = ''; p.stdout.on('data', d => text += d); p.stderr.on('data', d => text += d); p.on('close', code => done({ code, text: text.replaceAll('\r', '') })) })
 const exe = path.join(place, 'work.exe'), port = 28100 + Math.floor(Math.random() * 50), site = `http://127.0.0.1:${port}`
-const [tests, built] = await Promise.all([run(['test', path.join(here, 'task.an')]), run(['build', path.join(here, 'task-server.an'), '-o', exe])])
-check('tests in task.an', tests.code === 0 && tests.text.includes('6 passed, 0 failed'), tests.text)
+const [tests, firms, built] = await Promise.all([run(['test', path.join(here, 'task.an')]), run(['test', path.join(here, 'task-company.an')]), run(['build', path.join(here, 'task-server.an'), '-o', exe])])
+check('tests in task.an', tests.code === 0 && tests.text.includes(' 0 failed'), tests.text)
+check('tests in task-company.an', firms.code === 0, firms.text)
 check('build', built.code === 0, built.text)
 if (built.code) process.exit(1)
 

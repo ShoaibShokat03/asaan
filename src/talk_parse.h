@@ -385,6 +385,11 @@ static void talk_finish(void) {
       c += strlen(name);
       c += *c == ' ';
     }
+    for (int k = 0; app->use && k < program->route_count; k++) // who can start a long work can also look at it and stop it
+      if (program->routes[k]->task && strstr(text_format(" %s ", app->use), text_format(" %s ", program->routes[k]->task))) {
+        app->use = text_format("%s show_work stop_work", app->use);
+        break;
+      }
     app->tools->items[0]->name = app->use ? app->use : all.data ? all.data : "";
     for (int k = 0; app->has_system && k < program->route_count; k++) {
       static const char *const own[] = {"find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts"};

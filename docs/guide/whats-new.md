@@ -21,6 +21,8 @@
 - [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
 - [`files: [folder("D:/bills", change: true)]`](ai-system.md): the AI sorts files in the folders that you name. You see the plan first, and `undo 17` brings everything back.
 - [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
+- [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
+- [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
 
 ## Asaan 0.9.3
 

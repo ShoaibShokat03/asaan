@@ -75,6 +75,7 @@ task afterYes "Fails after the yes" () retry 5 allow user {
   }
 }
 
+ai.start(rules: "You help.", use: [monthReport], allow: user)
 page "/" () allow public { heading("Shop") }
 page "/login" () allow public { heading("Sign in") }
 page "/work" () allow user { ai.work() }
@@ -191,4 +192,22 @@ test "wrong inputs, and visitors at the hidden address" {
   let ask = try await visit("/actions/monthReport", json: { "month": 3 })
   expect(ask.status == 428)
   expect((try await visit("/actions/monthReport", json: { "month": 3 }, user: p.ali)).status == 403)
+}
+
+test "a talk can start, show and stop the work" {
+  let p = try await people()
+  ai.practice("make the report", "monthReport \{\"month\": 3}")
+  let first = try await visit("/ai/chat", json: { "say": "Please make the report" }, user: p.boss)
+  expect(first.text.contains("Makes the monthly report"))
+  expect((try await db.count<Line>()) == 0)
+  let _start = try await visit("/begin?month=3", user: p.boss)
+  ai.practice("how far", "show_work \{}")
+  let look = try await visit("/ai/chat", json: { "say": "how far is it?" }, user: p.boss)
+  expect(look.status == 200)
+  let id = field((try await visit("/work", user: p.boss)).html, "id").toInt() ?? 0
+  // other people can not stop it, and see nothing
+  let other = try await visit("/actions/stop_work", json: { "id": id }, user: p.sara)
+  expect(other.status == 400 && other.text.contains("no such work"))
+  let ask = try await visit("/actions/stop_work", json: { "id": id }, user: p.boss)
+  expect(ask.status == 428 && ask.text.contains("Stop this work: Makes the monthly report?"))
 }

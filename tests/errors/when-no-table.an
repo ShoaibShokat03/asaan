@@ -1,0 +1,2 @@
+// expect: There is no table of `Order`
+task look "Looks" (id: int) when row Order allow public { step "One" { print(id) } }

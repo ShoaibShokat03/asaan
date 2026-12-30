@@ -1,0 +1,2 @@
+// expect: `decimal` converts text and numbers, but this is `bool`
+action pay "Pays" (sum: int) allow public { ask "Pay {sum}?" amount true }

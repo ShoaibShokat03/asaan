@@ -323,16 +323,26 @@ api POST "/ai/-work" (id: int, act: string max 10, seen: string max 100 = "", ba
   goTo(if back.startsWith("/") && !back.startsWith("//") && !back.contains("\\") { back } else { "/" })
 }
 
+// For a talk: how far is my work?
+tool show_work "Shows the long work of this person: what works now, waits for a yes in the list of the app, failed, or is done" (): [Work] fails allow public { return try await workList() }
+action stop_work "Stops a long work. The number comes from show_work" (id: int) fails allow public {
+  let row = try await db.one<Row>(id)
+  if row == null || !mayUse(row) || row.state == "done" || row.state == "stopped" { fail PublicError("There is no such work to stop") }
+  ask "Stop this work: {show(row).about}?"
+  try await stopRow(id)
+}
+
 fn button(work: Work, act: string, text: string, back: string): html {
   return html"""<form method="post" action="/ai/-work"><input type="hidden" name="id" value="{work.id}"><input type="hidden" name="act" value="{act}"><input type="hidden" name="seen" value="{seal(work.id, work.question)}"><input type="hidden" name="back" value="{back}"><button class="an-work-{act}">{text}</button></form>"""
 }
 
+fn line(name: string, text: string): html { return if text == "" { html"" } else { html"""<p class="an-work-{name}">{text}</p>""" } }
+
 // The parser writes AiWork(try await workList(...), ...) for ai.work(...). runtime/work.js shows changes without a new visit
 export view AiWork(list: [Work], empty: string = "There is no work.", yes: string = "Yes", no: string = "No", stop: string = "Stop", again: string = "Try again", waits: string = "Waits for you", running: string = "Works", done: string = "Done", failed: string = "Failed", stopped: string = "Stopped") {
   let back = worker.path()
-  raw(html"""<section class="an-work" data-work="{list.length}" aria-live="polite">""")
-  if list.isEmpty() { raw(html"""<p class="an-work-empty">{empty}</p>""") }
-  for work in list {
+  let none = html""
+  let all = list.map((work) => {
     let state = match work.state {
       "waits" => waits
       "running" => running
@@ -340,21 +350,16 @@ export view AiWork(list: [Work], empty: string = "There is no work.", yes: strin
       "failed" => failed
       else => stopped
     }
-    raw(html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>""")
-    if work.state != "done" && work.steps > 1 { raw(html"""<p class="an-work-step">{work.done + 1} / {work.steps}: {work.step}</p>""") }
-    if !work.did.isEmpty() {
-      raw(html"""<ul class="an-work-did">""")
-      for one in work.did { raw(html"""<li>{one}</li>""") }
-      raw(html"</ul>")
-    }
-    if work.result != "" { raw(html"""<p class="an-work-result">{work.result}</p>""") }
-    if work.problem != "" { raw(html"""<p class="an-work-problem">{work.problem}</p>""") }
-    if work.question != "" { raw(html"""<p class="an-work-ask">{work.question}</p>""") }
-    raw(html"""<div class="an-work-buttons">""")
-    if work.state == "waits" { raw(html"""{button(work, "yes", yes, back)}{button(work, "no", no, back)}""") }
-    if work.state == "failed" { raw(button(work, "again", again, back)) }
-    if work.state == "running" || work.state == "failed" || (work.state == "waits" && worker.turns(work.name) > 0) { raw(button(work, "stop", stop, back)) }
-    raw(html"""</div></article>""")
-  }
-  raw(html"</section>")
+    let turns = worker.turns(work.name) > 0
+    let now = if work.state == "done" || work.steps < 2 { "" } else if turns { "{work.done} / {work.steps}" } else { "{work.done + 1} / {work.steps}: {work.step}" }
+    let did = work.did.map((d) => html"<li>{d}</li>")
+    let buttons = [
+      if work.state == "waits" { button(work, "yes", yes, back) } else { none },
+      if work.state == "waits" { button(work, "no", no, back) } else { none },
+      if work.state == "failed" { button(work, "again", again, back) } else { none },
+      if work.state == "running" || work.state == "failed" || (work.state == "waits" && turns) { button(work, "stop", stop, back) } else { none },
+    ]
+    return html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>{line("step", now)}{if did.isEmpty() { none } else { html"""<ul class="an-work-did">{did}</ul>""" }}{line("result", work.result)}{line("problem", work.problem)}{line("ask", work.question)}<div class="an-work-buttons">{buttons}</div></article>"""
+  })
+  raw(html"""<section class="an-work" aria-live="polite">{if list.isEmpty() { line("empty", empty) } else { none }}{all}</section>""")
 }

@@ -1,0 +1,6 @@
+// expect: This input is the id of the new row, so it must be `int`
+class Order { 
+  id: int
+}
+table orders of Order { id: auto }
+task look "Looks" (id: bool) when row Order allow public { step "One" { print(id) } }

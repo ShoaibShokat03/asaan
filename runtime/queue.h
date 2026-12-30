@@ -130,6 +130,7 @@ static void an_queue_finish(an_queue_work *w, bool now) {
       fprintf(stderr, "  in %s, line %d\n", file, line);
     }
     if (again && now) fprintf(stderr, "  It is tried again when the program starts\n");
+    else if (again && job->retries >= 1000) fprintf(stderr, "  It is tried again in %s\n", text); // a step of a task, which counts itself
     else if (again) fprintf(stderr, "  It is tried again in %s (%lld of %d)\n", text, (long long)w->tries, job->retries);
     else if (!w->timed) fprintf(stderr, "  It is not tried again. It stays in the table asaan_jobs, with id %lld\n", (long long)w->id);
   }

@@ -1,0 +1,6 @@
+// expect: `when` gives this task one input
+class Order { 
+  id: int
+}
+table orders of Order { id: auto }
+task look "Looks" () when row Order allow public { step "One" { print(1) } }
