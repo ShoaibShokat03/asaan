@@ -1038,6 +1038,8 @@ static int usage(void) {
        "  " LANG " routes file" LANG_EXT "            All addresses of a website, and who may use them\n"
        "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
        "  " LANG " pause file" LANG_EXT " \"Back at 9\"  Visitors see only this text, until: " LANG " resume file" LANG_EXT "\n"
+       "  " LANG " map file" LANG_EXT "               The whole project in a few lines, with file and line. Or where one name is used: map file" LANG_EXT " total\n"
+       "  " LANG " mcp                       For AI tools: they check, test, format and read the guide by themselves\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
        "  " LANG " build windows file" LANG_EXT "     The same: an .exe for Windows\n"
@@ -1134,8 +1136,10 @@ int main(int argc, char **argv) {
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   if (!strcmp(command, "profile")) command = "run", is_debug = is_profile = true;
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
-  bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes");
-  if (is_routes) is_check = true;
+  bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes"), is_map = !strcmp(command, "map");
+  const char *map_name = is_map && argc == 4 ? argv[3] : NULL;
+  if (map_name) argc--;
+  if (is_routes || is_map) is_check = true;
   if (!is_run && !is_test && !is_build && !is_check && !is_show) return usage();
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
@@ -1146,7 +1150,7 @@ int main(int argc, char **argv) {
     argc = 3;
   }
   bool with_setup = false, for_android = false, for_store = false, is_web = false, repairs = false;
-  while (is_check && !is_routes && argc > 3) {
+  while (is_check && !is_routes && !is_map && argc > 3) {
     if (!strcmp(argv[argc - 1], "--web")) is_web = true;
     else if (!strcmp(argv[argc - 1], "--fix")) repairs = true;
     else return usage();
@@ -1179,6 +1183,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (is_routes) return show_routes(last_program);
+  if (is_map) return show_map(last_program, map_name);
   if (is_web) {
     if (!last_program->route_count) stop("This program has no pages. --web is for a website", "");
     warning_count = 0, warning_text = (Buf){0};

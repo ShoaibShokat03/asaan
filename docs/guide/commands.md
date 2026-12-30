@@ -18,6 +18,8 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan guide lists` | Shows [this guide in the terminal](#the-guide-in-the-terminal-guide), short |
 | `asaan ai setup` | Writes the file that tells [AI tools](editor.md#ai-tools) how to write Asaan |
 | `asaan routes site.an` | Shows all addresses of a website, and [who may use them](#all-addresses-routes) |
+| `asaan map site.an` | Shows [the whole project in a few lines](#the-whole-project-in-a-few-lines-map), and where a name is used |
+| `asaan mcp` | For [AI tools](editor.md#the-ai-tool-uses-asaan-itself-asaan-mcp): they check, test and look things up by themselves |
 | `asaan logs site.an` | Shows the [errors and slow pages](#what-went-wrong-logs) of a website |
 | `asaan testdata site.an` | Adds the rows of `testData { }` to the database. See [Test data](test-data.md) |
 | `asaan pause site.an "Back at 9"` | Visitors see only this text, until `asaan resume site.an`. See [Closing a website for a moment](pause.md) |
@@ -213,6 +215,37 @@ GET     /             page  everybody        site.an, line 8
 GET     /notes        page  signed-in users  site.an, line 12
 DELETE  /notes/{id}   api   role "admin"     site.an, line 20
 ```
+
+## The whole project in a few lines: `map`
+
+`asaan map shop.an` shows what is in each file, with its line. So you, or your AI tool, do not have to read every file:
+
+```text
+shop.an
+  5     page "/login" ()  allow public
+  6     page "/orders" (word: string = ...)  allow user
+  10    action pay(id: int) fails  allow user  "Pays an order"
+
+data.an
+  8     export class Order { id: int, userId: int, total: decimal }
+  14    export table orders of Order, userId: owner
+```
+
+Before you change something, ask where it is used: a function, a class, a table, or one field.
+
+```text
+asaan map shop.an Order.total
+
+data.an:11  Order.total: decimal
+  Used in 2 lines:
+  data.an:12  in export class Order
+  parts/bills.an:3  in export fn sendBill
+```
+
+- The code must have no mistakes. If it has some, they are shown first.
+- Parts of the files in `packages` are left out.
+
+**This needs the next version of Asaan, after 0.9.3.**
 
 ## What went wrong: `logs`
 

@@ -546,6 +546,9 @@ style card {
 - Encryption uses a trusted library such as OpenSSL, never our own.
 - Packages are locked and checked: a version with other content than in `asaan.json` does not compile. They must be allowed to use files or the internet.
 
+- `asaan mcp` gives an AI tool only what the commands `check`, `check --fix`, `test`, `format`, `guide` and `map` give, only for `.an` files in its folder,
+  and without values from `.env`. What it is asked can come from a text of a stranger, so nothing in it is an order or an option.
+
 ## 18. Databases: SQLite, MySQL and PostgreSQL
 
 All three are supported, and the same program works on each. The address picks one:

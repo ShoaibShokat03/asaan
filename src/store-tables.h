@@ -117,11 +117,13 @@ static void check_tables(void) {
     Table *t = program->tables[i];
     here = file_of(t->loc.pos);
     for (int k = 0; t->class && k < t->field_count; k++) {
-      const Table *found = NULL;
+      const Table *found = NULL, *meant = NULL; // meant: `references User` with the name of the class
       if (!t->fields[k].references) continue;
-      for (int j = 0; j < program->table_count; j++)
+      for (int j = 0; j < program->table_count; j++) {
         if (!strcmp(program->tables[j]->name, t->fields[k].references)) found = program->tables[j];
-      if (!found || (!is_table_here(found) && !t->fields[k].is_owner)) error_at(t->fields[k].references_loc, found ? text_format("It is in %s. Write `export` before it there, and add it to an `import` here.", files[file_of(found->loc.pos)].name) : NULL, "There is no table called `%s`", t->fields[k].references);
+        if (!strcmp(program->tables[j]->class_name.name, t->fields[k].references)) meant = program->tables[j];
+      }
+      if (!found || (!is_table_here(found) && !t->fields[k].is_owner)) error_at(t->fields[k].references_loc, found ? text_format("It is in %s. Write `export` before it there, and add it to an `import` here.", files[file_of(found->loc.pos)].name) : meant ? text_format("Write the name of the table and not of the class: references %s", meant->name) : NULL, "There is no table called `%s`", t->fields[k].references);
       else if (found->base != t->base) error_at(t->fields[k].references_loc, t->fields[k].is_owner ? "Write sql\"user_id = {user.id}\" yourself for this table." : "Remove `references` here.", "`%s` is in `%s` and `%s` is in `%s`, and a database only knows its own tables", t->name, database_name(t->base), found->name, database_name(found->base));
     }
   }

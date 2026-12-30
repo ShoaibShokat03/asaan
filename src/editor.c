@@ -69,6 +69,7 @@ static Node *marked;       // the part a.marker
 static Var **scope, **seen;
 static int scope_count, scope_cap, seen_count;
 static bool has_scope;
+static void (*every_use)(Loc at, Loc made); // not one place, but all: see editor_uses
 
 static bool holds(Loc loc, int pos) { return loc.pos <= pos && pos <= loc.pos + loc.len; }
 
@@ -88,10 +89,11 @@ static void end_scope(Loc loc, int start) {
 }
 
 static void found_at(Loc at, Loc made, const char *text) {
+  if (every_use) { every_use(at, made); return; }
   if (holds(at, wanted) && !found.text) found = (About){.text = text, .at = at, .made = made};
 }
 
-static bool asked(Loc at) { return holds(at, wanted) && !found.text; }
+static bool asked(Loc at) { return every_use ? at.len > 0 : holds(at, wanted) && !found.text; }
 
 static const char *type_name(const Type *t) { return t ? t->name : "?"; }
 
@@ -361,6 +363,12 @@ static void walk_all(Program *p, int pos) {
   for (int i = 0; i < p->timed_count; i++) walk_fn(p->timed[i]);
   for (int i = 0; i < p->test_count; i++) walk_fn(p->tests[i]);
   if (loose) walk_fn(loose);
+}
+
+void editor_uses(Program *p, void (*use)(Loc at, Loc made)) {
+  every_use = use;
+  walk_all(p, -1);
+  every_use = NULL;
 }
 
 // ---------- The word under the mouse ----------

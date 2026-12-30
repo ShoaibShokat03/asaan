@@ -7,7 +7,7 @@
 #include "json_read.h"
 
 // The port is fixed, because a website may only call its own computer at an address that is written in its code: see website/pages/try.an.
-enum { RUN_PORT = 27225, RUN_REQUEST = 200000, RUN_OUTPUT = 20000, RUN_SECONDS = 10, RUN_FIRST_SECONDS = 40 }; // the first program after an update takes longer to make
+enum { RUN_PORT = 27225, RUN_REQUEST = 200000, RUN_OUTPUT = 20000, RUN_ROOM = 200000, RUN_SECONDS = 10, RUN_FIRST_SECONDS = 40 }; // the first program after an update takes longer to make
 
 static Socket runner = NO_SOCKET;
 static char run_key[33];
@@ -56,18 +56,22 @@ static void set_env(const char *name, const char *value) { // NULL takes it away
 
 // ---------- One program ----------
 
-typedef struct { char text[RUN_OUTPUT + 1]; int len, code; const char *stopped; } Ran;
+typedef struct { char text[RUN_ROOM + 1]; int len, code, most; const char *stopped; } Ran;
 
 static bool take(Ran *r, const char *data, int n) { // false: it wrote too much
-  int room = RUN_OUTPUT - r->len;
+  int room = r->most - r->len;
   memcpy(r->text + r->len, data, (size_t)(n < room ? n : room));
   r->len += n < room ? n : room;
   if (n > room) r->stopped = "It was stopped, because it wrote too much.";
   return n <= room;
 }
 
+// `words` ends with NULL. No word has a " or ends with \, so they need no signs on Windows.
 #ifdef _WIN32
-static void run_program(const char *folder, const char *work, int seconds, Ran *r) {
+static void run_program(const char *folder, const char *const *words, int seconds, Ran *r) {
+  Buf line = {0};
+  buf_text(&line, LANG);
+  for (; *words; words++) buf_format(&line, " \"%s\"", *words);
   wchar_t own[4096];
   SECURITY_ATTRIBUTES shared = {sizeof shared, NULL, TRUE};
   HANDLE from, to, none = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &shared, OPEN_EXISTING, 0, NULL), job = CreateJobObjectW(NULL, NULL);
@@ -79,7 +83,7 @@ static void run_program(const char *folder, const char *work, int seconds, Ran *
   SetHandleInformation(from, HANDLE_FLAG_INHERIT, 0);
   STARTUPINFOW info = {.cb = sizeof info, .dwFlags = STARTF_USESTDHANDLES, .hStdInput = none, .hStdOutput = to, .hStdError = to};
   PROCESS_INFORMATION made;
-  bool ok = CreateProcessW(own, wide(text_format("asaan %s main" LANG_EXT, work)), NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, wide(folder), &info, &made);
+  bool ok = CreateProcessW(own, wide(line.data), NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, wide(folder), &info, &made);
   CloseHandle(to), CloseHandle(none);
   if (!ok) r->stopped = "It could not start.";
   else if (!AssignProcessToJobObject(job, made.hProcess)) TerminateProcess(made.hProcess, 1), r->stopped = "It could not start."; // then we could not stop what it starts
@@ -123,9 +127,10 @@ static void remove_all(const wchar_t *folder) {
 }
 static void remove_run(const char *folder) { remove_all(wide(folder)); }
 #else
-static void run_program(const char *folder, const char *work, int seconds, Ran *r) {
-  int ends[2];
-  const char *own = text_format("%s/" LANG, own_folder());
+static void run_program(const char *folder, const char *const *words, int seconds, Ran *r) {
+  int ends[2], count = 1;
+  const char *own = text_format("%s/" LANG, own_folder()), *all[12] = {own};
+  for (; *words && count < 11; words++) all[count++] = *words;
   r->code = 1;
   if (pipe(ends)) { r->stopped = "It could not start."; return; }
   fflush(stdout);
@@ -138,7 +143,7 @@ static void run_program(const char *folder, const char *work, int seconds, Ran *
     for (int i = 3; i < 256; i++) close(i);
     signal(SIGINT, SIG_DFL), signal(SIGTERM, SIG_DFL), signal(SIGHUP, SIG_DFL), signal(SIGPIPE, SIG_DFL);
     if (chdir(folder)) _exit(1);
-    execl(own, own, work, "main" LANG_EXT, (char *)NULL);
+    execv(own, (char *const *)all);
     _exit(1);
   }
   close(ends[1]);
@@ -177,6 +182,15 @@ static void remove_run(const char *folder) {
   if (child > 0) waitpid(child, NULL, 0);
 }
 #endif
+
+// For `asaan mcp`: one of our own commands.
+int run_self(const char *folder, const char *const *words, int seconds, const char **text, int *len, const char **stopped) {
+  static Ran r;
+  r.len = r.code = 0, r.stopped = NULL, r.most = RUN_ROOM;
+  run_program(folder, words, seconds, &r);
+  *text = r.text, *len = r.len, *stopped = r.stopped;
+  return r.stopped ? 1 : r.code;
+}
 
 // ---------- One request ----------
 
@@ -256,9 +270,9 @@ static void run_request(Socket s) {
   bool written = f && fwrite(code->text, 1, code->len, f) == code->len;
   if (f) written = !fclose(f) && written;
   static Ran r;
-  r = (Ran){0};
+  r.len = r.code = 0, r.stopped = NULL, r.most = RUN_OUTPUT;
   if (!written) r.stopped = "The code could not be saved.", r.code = 1;
-  else run_program(folder, format ? "format" : "run", has_run ? RUN_SECONDS : RUN_FIRST_SECONDS, &r);
+  else run_program(folder, (const char *const[]){format ? "format" : "run", "main" LANG_EXT, NULL}, has_run ? RUN_SECONDS : RUN_FIRST_SECONDS, &r);
   has_run |= !format && !r.code;
   bool good = !r.code && !r.stopped;
   if (good && format) {

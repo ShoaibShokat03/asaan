@@ -205,6 +205,7 @@ bool run_tool(int argc, char **argv, int *code) {
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[2], "--fix")) *code = check_and_fix(argv[3]);
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[3], "--fix")) *code = check_and_fix(argv[2]);
   else if (!strcmp(command, "guide")) *code = guide(argc - 2, argv + 2);
+  else if (!strcmp(command, "mcp") && argc == 2) *code = mcp_server();
   else if (!strcmp(command, "ai") && argc == 3 && !strcmp(argv[2], "setup")) *code = ai_setup();
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[2], "--json")) *code = check_json(argv[3]);
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[3], "--json")) *code = check_json(argv[2]);

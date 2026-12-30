@@ -38,6 +38,9 @@ void take_local_packages(void); // for `asaan dev`: packages that come from a fo
 int local_package_folders(const char ***list);
 int dev(const char *path, bool https);
 int language_server(void);
+int mcp_server(void); // mcp_server.c
+int run_self(const char *folder, const char *const *words, int seconds, const char **text, int *len, const char **stopped); // learn_run.h. `words` ends with NULL
+int show_map(Program *p, const char *name); // map.c. name: NULL for all
 int check_and_fix(const char *path); // repair.c
 int guide(int count, char **words);  // guide.c
 int ai_setup(void);
