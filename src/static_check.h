@@ -5,6 +5,7 @@
 static struct {
   const Route *page;
   const Node *first; // not a page, but the calls of this `first`: does one of them change something?
+  const Node *live; // not a page, but the lines before the first part of a page with this `live` line
   bool changing; // look for what changes by itself. Else: for what is about a visitor, or does something
   Fn **seen;
   int count, cap;
@@ -13,6 +14,12 @@ static struct {
 static void look_fixed(const Node *n);
 
 static void not_fixed(const Node *n, const char *what, bool changes) {
+  if (fixed.live) {
+    bool ai = !strcmp(what, "an answer of the AI");
+    if (!ai && (changes || (n->kind != N_DB && n->kind != N_FILE && n->kind != N_QUEUE && n->kind != N_MORE))) return;
+    error_at(n->loc, "Put it in a `server fn`, and call that in `onMount` or in an event.", ai ? "This would ask the AI again after each change, because the page has `live`" : "This would be done again after each change, because the page has `live`");
+    return;
+  }
   if (fixed.first) {
     if (changes || fixed.count < 0 || (n->kind != N_DB && n->kind != N_FILE && n->kind != N_QUEUE && n->kind != N_MORE)) return;
     warn_at(fixed.first->loc, "Use `first` only for reading. To save, call one after the other.", "A call in this `first` changes something. The slower one may have saved too before it stops");
@@ -133,4 +140,63 @@ static void check_static_pages(void) {
       for (int k = 0; k < program->route_count; k++) if (program->routes[k]->special == ROUTE_LAYOUT) look_fixed_fn(program->routes[k]->fn);
     }
   }
+}
+
+// ---------- live orders = try await db.all<Order>() ----------
+
+static const Fn *live_page;
+
+static bool reads_user(const Node *n) {
+  if (!n) return false;
+  if (n->kind == N_NAME && n->var && n->var == live_page->user_var) return true;
+  bool found = reads_user(n->a) || reads_user(n->b) || reads_user(n->c);
+  for (int i = 0; i < n->item_count && !found; i++) found = reads_user(n->items[i]);
+  for (int i = 0; i < n->arg_count && !found; i++) found = reads_user(n->args[i].value);
+  return found;
+}
+
+static bool can_follow(const Type *t) {
+  if (t->kind == TY_OPTIONAL || t->kind == TY_LIST) t = t->item;
+  if (t->kind == TY_ENUM) return true;
+  return t->kind == TY_INT || t->kind == TY_FLOAT || t->kind == TY_DECIMAL || t->kind == TY_BOOL || t->kind == TY_STRING || t->kind == TY_TIME;
+}
+
+// Which `state` does a `live` line use, also through a `let` or `computed` before it?
+static void look_live(const Node *n) {
+  if (!n) return;
+  for (int i = 0; n->kind == N_NAME && n->var && i < live_page->body->item_count; i++) {
+    const Node *made = live_page->body->items[i];
+    if (made->kind != N_LET || made->var != n->var || n->var->followed) continue;
+    if (made->op == LET_STATE) {
+      if (!can_follow(n->var->type)) error_at(n->loc, "Use a number, a text, a time, true or false, a choice of an enum, or a list of these.", "A `live` line cannot follow `%s`, because it is a `%s`", n->name, n->var->type->name);
+      if (reads_user(made->a)) error_at(made->loc, "Use `user` in the `live` line itself.", "A visitor can change `%s` in their browser, so it cannot say who they are", n->name);
+      n->var->followed = true;
+    } else if (made->op == LET_COMPUTED && made->b) error_at(n->loc, "Ask for it in the `live` line itself.", "A `live` line cannot follow a `computed` with `await`");
+    else look_live(made->a);
+  }
+  look_live(n->a), look_live(n->b), look_live(n->c), look_live(n->by), look_live(n->company), look_live(n->link);
+  for (int i = 0; i < n->item_count; i++) look_live(n->items[i]);
+  for (int i = 0; i < n->arg_count; i++) look_live(n->args[i].value);
+  for (int i = 0; i < n->arm_count; i++) look_live(n->arms[i].test), look_live(n->arms[i].guard), look_live(n->arms[i].body);
+}
+
+static void check_live_pages(void) {
+  memset(&fixed, 0, sizeof fixed);
+  if (error_count) return;
+  for (int i = 0; i < program->route_count; i++) {
+    const Fn *fn = program->routes[i]->fn;
+    int count = 0, first = fn->is_page && !program->routes[i]->special ? first_part(fn) : 0;
+    live_page = fn;
+    fixed.live = NULL;
+    for (int k = 0; k < first; k++) {
+      const Node *n = fn->body->items[k];
+      if (!n->is_live) continue;
+      if (!fixed.live) fixed.live = n;
+      if (++count == 17) error_at(n->loc, "Put values together in a class, and get them with one function.", "A page can have at most 16 `live` lines");
+      look_live(n->a);
+    }
+    fixed.count = 0;
+    for (int k = 0; fixed.live && k < first; k++) look_fixed(fn->body->items[k]);
+  }
+  fixed.live = NULL;
 }

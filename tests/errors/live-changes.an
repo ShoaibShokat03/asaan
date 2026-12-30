@@ -1,0 +1,12 @@
+// expect: This would be done again after each change, because the page has `live`
+class Visit {
+  id: int
+  page: string
+}
+table visits of Visit { id: auto }
+async fn seen() fails { try await db.insert<Visit>(page: "/") }
+page "/" () allow public {
+  await seen() catch err { }
+  live count = try await db.count<Visit>()
+  text("{count}")
+}

@@ -269,6 +269,8 @@ struct Var {
   bool follows; // the screen follows it, so JavaScript reads it as name.v
   bool here;    // the JavaScript that is written now has it already
   bool sent;    // the browser needs the value that the server worked out
+  bool live;    // `live`: the open page follows what is saved
+  bool followed; // a `state` that a `live` line uses
   const char *js; // how JavaScript reads it. NULL: by its name
   const Fn *made; // of `fn add() { }` inside a function
   const Table *inserted; // it is the new row of a `db.insert` outside a transaction
@@ -464,6 +466,7 @@ struct Node {
   Method method;
   const LibFn *lib;
   const char *look; // a screen part: its CSS classes, or NULL
+  bool is_live;     // N_LET with LET_LOAD: `live`
   char shared;      // N_LET with LET_STATE, written outside the pages: SHARED_...
   struct DataTable *data; // the part `dataTable`, and the calls of the database that it makes
 };

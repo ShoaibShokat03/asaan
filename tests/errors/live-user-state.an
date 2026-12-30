@@ -1,0 +1,18 @@
+// expect: A visitor can change `mine` in their browser, so it cannot say who they are
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+class Note {
+  id: int
+  writer: int
+}
+table notes of Note { id: auto }
+page "/login" () allow public { }
+page "/" () allow user {
+  state mine = user.id
+  live notes = try await db.all<Note>((n) => n.writer == mine)
+  text("{notes.length}")
+}

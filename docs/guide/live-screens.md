@@ -32,6 +32,7 @@ Each visitor has their own values, and they start again when the page is loaded 
 | `state x = 0` | a value that can change |
 | `computed y = x * 2` | worked out from other values. You cannot set it |
 | `load z = getTasks()` | the server gets it before the page is sent. Then it acts like `state` |
+| [`live z = try await db.all<Task>()`](live-data.md) | the same, and every open page follows what others save |
 | `computed z = await getPrice(x)` | the browser asks the server, and asks again when `x` changes |
 | `watch x { }` | runs each time `x` changes |
 | `onMount { }`, `onDestroy { }` | runs when the page or view comes, and when it goes |
@@ -393,7 +394,7 @@ GET /
 Save
 ```
 
-After saving, the page asks for the list again. Then it also shows what other people added.
+After saving, the page asks for the list again. Then it also shows what other people added. To see that at once, without asking, use [`live`](live-data.md).
 
 ## Time
 

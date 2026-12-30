@@ -91,7 +91,7 @@ static const PartInput *input_of(const Node *n, int i) {
 }
 
 static bool needs_browser(const Node *n) {
-  if ((n->kind == N_LET && (n->op == LET_STATE || (n->op == LET_COMPUTED && n->b))) || n->kind == N_WATCH || (n->kind == N_TEMP && n->name2)) return true;
+  if ((n->kind == N_LET && (n->op == LET_STATE || (n->op == LET_COMPUTED && n->b) || n->is_live)) || n->kind == N_WATCH || (n->kind == N_TEMP && n->name2)) return true;
   if (n->kind != N_CALL) return false;
   if (n->fn && n->fn->is_view) return n->fn->is_live;
   for (int i = 0; i < n->arg_count; i++) {
@@ -409,7 +409,7 @@ static Js short_function(Fn *fn) {
 static void send(Var *var, Loc loc, bool changes) {
   if (var->sent) return;
   var->sent = true;
-  buf_format(head, "  const %s = p.%s(%s, %s)\n", safe_name(var->name), changes ? "load" : "get", quoted(var->name), type_name(var->type, loc));
+  buf_format(head, "  const %s = p.%s(%s, %s)\n", safe_name(var->name), var->live ? "live" : changes ? "load" : "get", quoted(var->name), type_name(var->type, loc));
 }
 
 static Js var_name(Var *var, const Node *n) {
@@ -1849,15 +1849,25 @@ static void view_code(Fn *fn) {
 static void page_code(Fn *fn) {
   Buf b, sent = {0};
   int first = first_part(fn);
+  bool live = false;
   owner = fn;
   head = &sent;
   Outer before = enter(&b);
   for (int i = 0; i < first; i++) {
     Node *n = fn->body->items[i];
+    live |= n->is_live;
     if (is_live_line(n)) live_line(n);
     // Other lines only run on the server. A value that follows a `state` must follow it here too.
     else if (n->kind == N_LET && any(n->a, can_change)) show_let(n);
     else if (n->kind == N_LET_GROUP && is_many(n->a->type) && any(n->a, can_change)) show_let_group(n);
+  }
+  if (live) {
+    Buf states = {0};
+    for (int i = 0; i < first; i++) {
+      const Node *n = fn->body->items[i];
+      if (n->kind == N_LET && n->var && n->var->followed) buf_format(&states, "%s%s: %s.write(%s.v)", states.len ? ", " : "", quoted(n->name), type_name(n->var->type, n->loc), safe_name(n->name));
+    }
+    LINE("p.follow(() => ({%s}))", states.len ? text_format(" %s ", states.data) : "");
   }
   LINE("p.show(%s)", first < fn->body->item_count ? text_format("(at) => {\n%s%*s}", ({ Buf in; Outer o = enter(&in); parts(fn->body, first); leave(o); in.len ? in.data : ""; }), depth * 2, "") : "(at) => { }");
   leave(before);

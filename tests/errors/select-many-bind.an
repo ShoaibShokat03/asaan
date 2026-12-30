@@ -1,0 +1,5 @@
+// expect: `bind` is for one choice, so it does not work together with `many`
+page "/" () allow public {
+  state size = "Small"
+  select(label: "Size", options: ["Small", "Big"], many: true, bind: size)
+}

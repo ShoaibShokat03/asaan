@@ -1,0 +1,6 @@
+// expect: `live` is for something that takes time
+fn five(): int { return 5 }
+page "/" () allow public {
+  live n = five()
+  text("{n}")
+}

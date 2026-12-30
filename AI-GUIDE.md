@@ -200,6 +200,7 @@ page "/" () allow public {
 - `state`, `computed`, `load`, `watch`, `timer` and `fn` come first in a `page` or `view`. Call a `server fn` with `await` and `catch`.
 - Shared state, outside pages: `state cart: [Item] = []` (all pages and views use it by name), `saved state` (the browser keeps it), `page state` (only the parts of one page). Fixed first value. Not in `layout`, `api` or `server fn`.
 - `app.start(spa: true)` outside pages: links change pages without loading everything again, also without `state`.
+- `live orders = try await db.all<Order>(sort: "-id")` at the top of a `page`: as `load`, and every open page follows each change of these tables. Rights count again each time. It may use a `state` (for what somebody wants to see, never for what they may see). Lines before the first part run again, so they cannot save, email or ask an AI.
 - `computed price = await getPrice(size)` asks a `server fn` and is null until the answer. Use `isLoading(price)`, `errorOf(price)` (`""` when well) and `reload(price)`. No `catch`.
 - `optimistic { likes += 1  await like() } catch err { }` (one statement a line) in an `async fn` puts changes before the first `await` back when it fails.
 - `onMount { }` and `onDestroy { }` in a page or view, with the first lines.

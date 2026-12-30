@@ -18,6 +18,7 @@
 typedef struct an_database an_database;
 #define AN_DATA_TABLES 256
 static void (*an_data_told)(int place); // set by servers.h
+static void (*an_data_followed)(void);  // set by live.h: something was saved
 static int64_t an_data_own_versions[AN_DATA_TABLES + 1], *an_data_versions = an_data_own_versions; // with app.cores(), all copies share them
 
 typedef struct {
@@ -153,11 +154,14 @@ static void an_data_touch(an_data_seat *s, const char *sql) {
 
 // After the change is saved, and not before.
 static void an_data_tell(an_data_seat *s) {
+  bool any = s->changed_all;
+  for (int i = 0; an_data_followed && !any && i < AN_DATA_TABLES; i++) any = s->changed[i];
   for (int i = 0; i < AN_DATA_TABLES; i++) if (s->changed[i]) __atomic_add_fetch(&an_data_versions[i], 1, __ATOMIC_SEQ_CST), s->changed[i] = an_data_told ? 2 : 0;
   if (s->changed_all) __atomic_add_fetch(&an_data_versions[AN_DATA_TABLES], 1, __ATOMIC_SEQ_CST);
   for (int i = 0; an_data_told && i < AN_DATA_TABLES; i++) if (s->changed[i]) an_data_told(i), s->changed[i] = 0;
   if (s->changed_all && an_data_told) an_data_told(AN_DATA_TABLES);
   s->changed_all = false;
+  if (any && an_data_followed) an_data_followed();
 }
 
 static void an_data_connect(void *data) {

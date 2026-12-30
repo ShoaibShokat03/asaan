@@ -2158,7 +2158,16 @@ static void for_each(Node *n) {
 
 // Gives a value to the JavaScript of this page.
 static void send(Var *var) {
-  if (var->sent) EMIT("an_live_send(\"%s\", %s, &%s, %d);\n", var->name, type_ref(var->type), var_name(var), place_of(var->loc.pos));
+  if (var->live) EMIT("an_live_follow(\"%s\", %s, &%s, %d);\n", var->name, type_ref(var->type), var_name(var), place_of(var->loc.pos));
+  else if (var->sent) EMIT("an_live_send(\"%s\", %s, &%s, %d);\n", var->name, type_ref(var->type), var_name(var), place_of(var->loc.pos));
+}
+
+// The browser says what a `state` is now, when it asks for the `live` values that use it.
+static void follow_state(const Var *var) {
+  const char *now = new_name(), *name = var_name(var);
+  EMIT("%s %s = {0};\nif (an_live_state(\"%s\", %s, &%s)) {\n", c_type(var->type), now, var->name, type_ref(var->type), now);
+  if (is_counted(var->type)) release((Held){name, is_text(var->type)});
+  EMIT("%s = %s;\n}\n", name, now);
 }
 
 // return c
@@ -2181,8 +2190,10 @@ static void statement(Node *n) {
   switch (n->kind) {
     case N_LET: {
       if (n->var->window) break; // see window_code
+      if (n->is_live) EMIT("an_live_reads(true);\n");
       const char *c = take(value(n->a), n->a->type);
       declare(n->var, c);
+      if (n->var->followed) follow_state(n->var);
       send(n->var);
       break;
     }
@@ -2316,7 +2327,15 @@ static void statement(Node *n) {
 
 static void lines_of(Node *n, int from) {
   bool page = current && current->is_live && n == current->body;
+  bool live = false;
+  for (int i = 0; page && i < n->item_count; i++) live |= n->items[i]->is_live;
   for (int i = from; i < n->item_count; i++) {
+    if (live && i == first_part(current)) { // the parts are not needed to follow a change
+      EMIT("if (an_live_only()) {\n");
+      leave_from_body();
+      leave_with_nothing();
+      EMIT("}\n");
+    }
     if (n->items[i]->kind == N_DEFER) {
       defer(n, i); // with the lines after it
       return;

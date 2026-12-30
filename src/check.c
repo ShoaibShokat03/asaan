@@ -4282,7 +4282,7 @@ static void check_live_name(Node *n) {
     check_asked(n);
     return;
   }
-  static const char *const kinds[] = {"let", "state", "computed", "load"};
+  const char *kinds[] = {"let", "state", "computed", n->is_live ? "live" : "load"};
   Type *t;
   Var from = {0};
   if (current->is_window) made_from = &from;
@@ -4291,11 +4291,12 @@ static void check_live_name(Node *n) {
   if (n->op == LET_LOAD) {
     Handler outer = handler;
     bool seen = fail_seen;
-    if (current->is_view && !current->is_window) error_at(n->loc, "Load it in the page, and give it to the view.", "`load` can only be used in a `page`");
+    if (current->is_view && !current->is_window) error_at(n->loc, "Load it in the page, and give it to the view.", "`%s` can only be used in a `page`", kinds[LET_LOAD]);
+    if (n->is_live && program->window_count) error_at(n->loc, text_format("Write: load %s = ... and ask again in a `timer`.", n->name), "`live` works in a website, and not in a window yet");
     if (n->a->kind == N_CALL || n->a->kind == N_METHOD) awaited = n->a;
     handler = BY_TRY;
     t = check_needed(n->a, n->declared);
-    if (awaited) error_at(n->a->loc, "Use `let` or `state` for a value that is ready at once.", "`load` is for something that takes time");
+    if (awaited) error_at(n->a->loc, "Use `let` or `state` for a value that is ready at once.", "`%s` is for something that takes time", kinds[LET_LOAD]);
     awaited = NULL;
     handler = outer;
     fail_seen = seen;
@@ -4311,6 +4312,7 @@ static void check_live_name(Node *n) {
   if (plain(t)->kind == TY_FN) error_at(n->a->loc, NULL, "`%s` cannot hold a function", kinds[n->op]);
   n->var = declare(n->name, n->loc, t, n->op == LET_COMPUTED ? VAR_COMPUTED : VAR_STATE);
   n->var->follows = true;
+  n->var->live = n->is_live;
   n->var->needs = from.needs, n->var->need_count = from.need_count;
   if (current->is_window) keep_in_window(n->var);
   if (n->shared) n->var->used = true; // it can be only for another page
@@ -4446,7 +4448,7 @@ static void check_statement(Node *n) {
   if (n->kind == N_LET && !n->op && is_in(true) && top_level == current && !in_event() && is_connect(n->a)) return check_connect(n);
   if ((n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH) {
     if (!is_in(true) || top_level != current) {
-      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->op == LET_LOAD ? "load" : "computed";
+      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->is_live ? "live" : n->op == LET_LOAD ? "load" : "computed";
       fatal_at(n->loc, "Move it out of the { }, to the top of the page.", "`%s` can only be used directly inside a `page` or `view`", what);
     }
   }
@@ -5228,6 +5230,7 @@ void check(Program *p, Mode mode) {
   share_captures();
   check_core_captures();
   check_static_pages();
+  check_live_pages();
   check_firsts();
   check_old_packages();
   check_steps();

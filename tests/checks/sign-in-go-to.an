@@ -1,4 +1,4 @@
-// expect: A `server fn` cannot go to another page
+// A `server fn` can sign in and go to another page
 class User {
   id: int
   email: string
@@ -11,3 +11,12 @@ server fn enter(email: string) fails allow public {
   try await auth.signIn(found, goTo: "/")
 }
 page "/" () allow public { text("a") }
+page "/login" () allow public { }
+
+test "nobody" {
+  let answer = try await visit("/")
+  expect(answer.status == 200)
+  var message = ""
+  await enter("x") catch err { message = err.message }
+  expect(message == "No")
+}

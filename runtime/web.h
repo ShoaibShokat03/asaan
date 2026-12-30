@@ -164,6 +164,9 @@ struct an_web_call {
   int live;              // the number of a page with JavaScript, or 0
   an_json_out data;      // the values that its JavaScript needs
   an_str *data_text;     // the same, when they are ready to send
+  struct { const char *name; int64_t from, to; } lives[16]; // see live.h
+  int live_count;
+  struct an_live_run *rerun; // the page runs only for its `live` values
   int tabs[8], tab_depth; // the ids of the `tabs` around this place. Negative: it has a first tab
   an_str *content;    // for `layout`: the page itself
   const char *message; // for `page 404`
@@ -940,6 +943,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 #include "steps.h"
 #include "mcp.h"
 #include "docs.h"
+#include "live.h"
 #include "static_page.h"
 #include "numbers.h"
 
@@ -1049,6 +1053,13 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   if (!c.route->hook && !c.route->by_token && (c.route->socket || an_web_reads_body(&c)) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
   if (!c.status && !c.route->hook) an_web_read_body(&c);
   if (c.route->is_call && !c.status) an_web_check_call(&c);
+  an_view follows;
+  if (c.route->is_page && !c.status && get && an_http_header(r, "x-an-live", &follows)) {
+    if (an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
+    else an_live_serve(&c, follows);
+    if (c.status) an_web_send_problem(&c, out, c.status, c.problem, (int64_t)strlen(c.problem));
+    return an_web_done(&c, out, started);
+  }
   if (an_web_steps && !c.status && !an_web_before(&c, out, false)) return an_web_done(&c, out, started);
   if (!c.status && c.route->hook) an_webhook_open(&c);
   if (c.route->is_stream && !c.status) an_web_hold(&c);
@@ -1081,7 +1092,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
     an_web_answer_own(&c, out, status);
   } else if (c.route->is_page) {
     const char *reason = NULL;
-    if (c.live) an_json_close(&c.data, '}'), an_json_close(&c.data, '}'), c.data_text = an_json_done(&c.data, &reason), c.live = 0;
+    if (c.live) an_live_close_data(&c), c.data_text = an_json_done(&c.data, &reason), c.live = 0;
     if (reason) an_web_send_mistake(&c, out, 0, reason, (int64_t)strlen(reason));
     else if (an_web_put_layout(&c)) an_web_send_page(&c, out, status), sent = true;
     else an_web_send_problem(&c, out, 500, "Something went wrong", 20);

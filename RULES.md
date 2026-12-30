@@ -413,6 +413,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 | `state x = 0` | When it changes, the parts of the screen using it update |
 | `computed y = x * 2` | Updates by itself when `x` changes |
 | `load z = getData()` | Gets data on the server before the page is sent. Then acts like `state` |
+| `live z = try await db.all<Order>()` | As `load`, and the open page follows each change of the tables that it reads. It can use a `state` |
 | `watch x { }` | Runs code when `x` changes |
 | `computed p = await getPrice(x)` | Asks a `server fn` in the browser, again when `x` changes. `null` until the answer |
 | `onMount { }`, `onDestroy { }` | Runs when the page or view comes on the screen, and when it goes |
@@ -430,6 +431,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   `when width < 600`) and another style to start from (`style sale from card { }`).
 - `animate` and `appear` move a part when it comes. People who switched off movement see none.
 - `toast("Saved")` shows a short message, only in an event.
+- `live` runs the lines before the first part again for each open page, with `allow`, `owner` and `company`. So these lines cannot save, email or ask an AI.
+  A `state` that it uses comes from the browser: never use it for what somebody may see. Only at the top of a `page`, 16 at most.
 - `computed` cannot change state, and waits only for one `server fn`. `load` waits by itself. If it fails, the page shows the
   error page, unless you write `catch`.
 - While an async event is running, the same event is ignored, so a double click is safe.

@@ -1,0 +1,10 @@
+// expect: `live` can only be used in a `page`
+class Note {
+  id: int
+}
+table notes of Note { id: auto }
+view Notes() {
+  live notes = try await db.all<Note>()
+  text("{notes.length}")
+}
+page "/" () allow public { Notes() }

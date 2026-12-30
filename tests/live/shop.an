@@ -1,0 +1,105 @@
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+
+class User {
+  id: int
+  companyId: int
+  email: string
+  role: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+}
+
+class Order {
+  id: int
+  companyId: int
+  text: string
+  total: int
+  secret note: string
+}
+table orders of Order {
+  id: auto
+  companyId: company
+}
+
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table notes of Note {
+  id: auto
+  userId: owner
+}
+
+page "/login" () allow public { text("Sign in") }
+
+api POST "/start" () fails allow public {
+  for i in 1..2 {
+    let c = try await db.insert<Company>(name: "c{i}")
+    for k in 1..2 { try await db.insert<User>(companyId: c.id, email: "u{i}{k}@x.com", role: k == 1 ? "admin" : "user", passwordHash: "x") }
+  }
+}
+
+api POST "/in" (id: int) fails allow public {
+  let u = try await db.one<User>(id, anyCompany: true)
+  if u == null { fail "nobody" }
+  try await auth.signIn(u, goTo: "/")
+}
+
+api POST "/out" () fails allow user { try await auth.signOut() }
+
+api POST "/order" (text: string, total: int) fails allow user {
+  try await db.insert<Order>(text: text, total: total, note: "SECRET")
+}
+
+api POST "/note" (text: string) fails allow user { try await db.insert<Note>(text: text) }
+
+api POST "/undone" () fails allow user {
+  try await db.transaction {
+    try await db.insert<Order>(text: "UNDONE", total: 1, note: "")
+    await sleep(700)
+    fail "taken back"
+  }
+}
+
+api POST "/role" (id: int, role: string) fails allow public { try await db.update<User>(id, role: role, anyCompany: true) }
+
+page "/" () allow user {
+  state least = "0"
+  live orders = try await db.all<Order>((o) => o.total >= int(least, 0), sort: "id")
+  heading("{orders.length} orders of {user.email}")
+  input(label: "Least", bind: least)
+  for o in orders by o.id { text("{o.text}: {o.total}") }
+}
+
+page "/notes" () allow user {
+  live notes = try await db.all<Note>(sort: "id")
+  for n in notes by n.id { text(n.text) }
+}
+
+page "/admin" () allow role("admin") {
+  live all = try await db.count<Order>()
+  text("{all}")
+}
+
+class Tick {
+  id: int
+  text: string
+}
+table ticks of Tick { id: auto }
+
+page "/many" () allow public {
+  live count = try await db.count<Tick>()
+  live last = try await db.all<Tick>(sort: "-id", take: 20)
+  text("{count}")
+  for t in last by t.id { text(t.text) }
+}
+
+api POST "/tick" () fails allow public { try await db.insert<Tick>(text: "tick") }

@@ -1,0 +1,14 @@
+// expect: A `live` line cannot follow `wanted`, because it is a `Wanted`
+class Wanted {
+  room: string
+}
+class Note {
+  id: int
+  room: string
+}
+table notes of Note { id: auto }
+page "/" () allow public {
+  state wanted = Wanted(room: "a")
+  live notes = try await db.all<Note>((n) => n.room == wanted.room)
+  text("{notes.length}")
+}

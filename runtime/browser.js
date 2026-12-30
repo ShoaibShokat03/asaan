@@ -1302,6 +1302,74 @@ class Page {
   // A value that the server sent along: an input of the page, `user`, or the result of `load`.
   get(name, t) { return t.read(this.data.values[name]) }
   load(name, t) { return new State(this.get(name, t)) }
+  // live orders = ...: the server says what is new, as long as the page is open. See runtime/live.h.
+  live(name, t) {
+    const s = this.load(name, t)
+    ;(this.lives ??= new Map()).set(name, { s, t })
+    return s
+  }
+  // `states` gives what a `live` line uses. When that changes, the page asks again.
+  follow(states) {
+    const address = location.href.split("#")[0]
+    let line = null, later = 0, fails = 0
+    const text = () => JSON.stringify(states())
+    const close = () => { clearTimeout(later); line?.abort(); line = null }
+    const soon = (ms) => { clearTimeout(later); later = setTimeout(open, ms) }
+    const again = () => { // a page of an older version, or the visitor may not see it any more
+      if ([...this.root.querySelectorAll(CONTROLS)].some((el) => el === document.activeElement && typedIn(el))) return soon(10000)
+      travel(new URL(location.href), false)
+    }
+    const open = async () => {
+      close()
+      if (this.ended) return
+      const mine = line = new AbortController()
+      let over = false
+      try {
+        const ask = encodeURIComponent('{"tag":' + JSON.stringify(this.data.live ?? "") + ',"home":' + JSON.stringify(home.pathname) + ',"states":' + quietly(text) + "}")
+        const answer = await fetch(address, { headers: { "x-an-live": ask, accept: "text/html" }, credentials: "same-origin", cache: "no-store", signal: mine.signal })
+        if (!answer.ok || !answer.headers.get("content-type")?.startsWith("application/x-ndjson")) throw answer.status
+        const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader()
+        let rest = ""
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (mine !== line) return
+          if (done) break
+          fails = 0
+          const lines = (rest + value).split("\n")
+          rest = lines.pop()
+          for (const one of lines) if (one) over = this.heard(JSON.parse(one)) || over
+          if (over) return again()
+        }
+      } catch { /* no connection, or the visitor left */ }
+      if (mine === line) soon(Math.min(30000, 500 * 2 ** fails++) * (0.5 + Math.random()))
+    }
+    const seen = () => { // a page that nobody looks at does not need a line for ever
+      if (document.hidden) later = setTimeout(() => { if (document.hidden) close() }, 60000)
+      else if (!line) open()
+    }
+    const online = () => { fails = 0; open() }
+    watch(text, () => soon(80)) // not for each letter in a search box
+    this.after(() => {
+      document.addEventListener("visibilitychange", seen)
+      window.addEventListener("online", online)
+      this.scope.things.push({ end() { close(); document.removeEventListener("visibilitychange", seen); window.removeEventListener("online", online) } })
+      soon(0)
+    })
+  }
+  // True: this page is over. A row is new, or it is at a place in the list that is already here.
+  heard({ tag, values, end, old }) {
+    if (end || old) return true
+    const ready = []
+    for (const [name, now] of Object.entries(values)) {
+      const { s, t } = this.lives.get(name), had = this.data.values[name]
+      const raw = now.rows ? now.rows.flatMap((r) => (Array.isArray(r) ? had.slice(r[0], r[0] + r[1]) : [r.row])) : now.all
+      this.data.values[name] = raw
+      ready.push([s, t.read(raw)])
+    }
+    this.data.live = tag
+    for (const [s, v] of ready) s.v = v
+    return false
+  }
   show(fill) { fill(new Place(this, this.root, this.found ? this.root.firstChild : null, this.found)) }
   // Does nothing when the visitor already went to another page.
   goTo(to) { if (!this.ended) goTo(to) }

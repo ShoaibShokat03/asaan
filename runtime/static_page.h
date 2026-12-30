@@ -84,30 +84,34 @@ static an_kept *an_kept_find(const an_bytes *key, uint64_t hash) {
 // ---------- Which tables a page reads ----------
 
 // Notes every word of a command that could be the name of a table. That can be too many, but never too few.
-static void an_kept_word(struct an_kept_visit *v, const an_database *b, const char *s, size_t len) {
+static void an_kept_word(unsigned char *reads, bool *moves, const an_database *b, const char *s, size_t len) {
   static const char *const moving[] = {"now", "current_timestamp", "current_date", "current_time", "localtime", "localtimestamp", "curdate", "curtime", "sysdate",
     "getdate", "utc_timestamp", "unix_timestamp", "clock_timestamp", "random", "rand", "uuid", "gen_random_uuid", "randomblob"};
-  v->reads[an_data_place(b, s, len)] = 1;
-  for (size_t i = 0; i < sizeof moving / sizeof *moving && !v->moves; i++) v->moves = strlen(moving[i]) == len && !_strnicmp(moving[i], s, len);
+  reads[an_data_place(b, s, len)] = 1;
+  for (size_t i = 0; i < sizeof moving / sizeof *moving && !*moves; i++) *moves = strlen(moving[i]) == len && !_strnicmp(moving[i], s, len);
 }
 
 static bool an_kept_letter(char c) { return an_db_is_letter(c) || c == '_' || (c >= '0' && c <= '9') || (unsigned char)c >= 0x80; }
 
-static void an_kept_seen(const an_database *b, const an_query *q) {
-  struct an_kept_visit *v = an_web_now ? an_web_now->keeping : NULL;
-  if (!v) return;
-  v->reads[AN_DATA_TABLES] = 1; // a change that could be in any table
+static void an_kept_tables(unsigned char *reads, bool *moves, const an_database *b, const an_query *q) {
   for (int i = 0; i <= q->count; i++) {
     const char *p = q->pieces[i]->data, *end = p + q->pieces[i]->len;
     while (p < end) {
       char close = *p == '"' || *p == '`' ? *p : *p == '[' ? ']' : 0;
       const char *start = p, *stop = close ? memchr(p + 1, close, (size_t)(end - p - 1)) : NULL;
-      if (stop) an_kept_word(v, b, p + 1, (size_t)(stop - p - 1)); // a name with a space. Its parts are looked at too
+      if (stop) an_kept_word(reads, moves, b, p + 1, (size_t)(stop - p - 1)); // a name with a space. Its parts are looked at too
       if (!an_kept_letter(*p)) { p++; continue; }
       while (p < end && an_kept_letter(*p)) p++;
-      an_kept_word(v, b, start, (size_t)(p - start));
+      an_kept_word(reads, moves, b, start, (size_t)(p - start));
     }
   }
+}
+
+static void an_kept_seen(const an_database *b, const an_query *q) {
+  an_web_call *c = an_web_now;
+  bool moves = false;
+  if (c && c->keeping) c->keeping->reads[AN_DATA_TABLES] = 1, an_kept_tables(c->keeping->reads, &c->keeping->moves, b, q); // [AN_DATA_TABLES]: a change that could be in any table
+  if (c && c->rerun && c->rerun->reading) an_kept_tables(c->rerun->reads, &moves, b, q);
 }
 
 // ---------- Sending ----------
@@ -297,6 +301,6 @@ static void an_server_remake(const an_str *path, int line) {
   an_servers_changed(&an_servers.remade[place]);
 }
 
-__attribute__((constructor)) static void an_kept_listen(void) { an_data_seen = an_kept_seen; }
+__attribute__((constructor)) static void an_kept_listen(void) { an_data_seen = an_kept_seen, an_data_followed = an_live_saved; }
 
 #endif

@@ -1,0 +1,20 @@
+// What a page with `live` and `bind` shows to a new visitor. What it follows: tests/live/test.mjs
+class Order {
+  id: int
+  size: string
+}
+table orders of Order { id: auto }
+
+page "/" () allow public {
+  state size = "Small"
+  live orders = try await db.all<Order>((o) => o.size == size)
+  heading("{orders.length} {size}")
+  select(label: "Size", options: ["Small", "Big"], bind: size)
+}
+
+test "the first values" {
+  try await db.insert<Order>(size: "Small")
+  try await db.insert<Order>(size: "Big")
+  let page = try await visit("/")
+  expect(page.text.contains("1 Small"))
+}

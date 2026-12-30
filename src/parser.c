@@ -111,7 +111,7 @@ int planned_stage(const char *word) {
 static _Noreturn void not_built(const Token *t) { fatal_at(t->loc, help_for_planned(t->text), "`%s` does not exist yet", t->text); }
 
 static void check_stage(const Token *t) {
-  static const char *const screen[] = {"state", "computed", "load", "watch"};
+  static const char *const screen[] = {"state", "computed", "load", "live", "watch"};
   for (size_t i = 0; i < sizeof screen / sizeof *screen; i++)
     if (t->kind == T_NAME && !strcmp(screen[i], t->text) && t[1].kind == T_NAME)
       fatal_at(t->loc, "Write it like: page \"/\" () allow public { state count = 0 }", "`%s` can only be used directly inside a `page` or `view`", t->text);
@@ -1159,6 +1159,7 @@ static Node *parse_let(void) {
   n->flag = is_word(word, "var");
   for (int i = LET_STATE; i <= LET_LOAD; i++)
     if (is_word(word, kinds[i])) n->op = i;
+  if (is_word(word, "live")) n->op = LET_LOAD, n->is_live = true;
   if (take(':')) n->declared = parse_type();
   if (is(',')) fatal_at(peek()->loc, "For a function that gives several values, write: let (a, b) = ... For other values, write a line for each name.", "`let` makes one name");
   expect_token('=', "`=` and a value", "Every name needs a value from the start, like: let count = 0");
@@ -1381,7 +1382,7 @@ static Fn *parse_fn(bool has_body);
 static Node *parse_screen_statement(void) {
   Token *t = peek();
   int after = peek_after()->kind;
-  if (after == T_NAME && (is_word(t, "state") || is_word(t, "computed") || is_word(t, "load"))) return parse_let();
+  if (after == T_NAME && (is_word(t, "state") || is_word(t, "computed") || is_word(t, "load") || is_word(t, "live"))) return parse_let();
   bool is_timer = is_word(t, "timer") && (after == T_INT || after == T_NAME);
   if (is_timer || (after == T_NAME && is_word(t, "watch"))) {
     Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);

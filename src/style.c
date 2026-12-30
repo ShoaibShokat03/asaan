@@ -615,7 +615,9 @@ void check_screen_part(Node *n) {
     if (at >= 0) {
       a->input = at;
       given[at] = true;
-      check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 ? list_of(&type_string) : &type_string);
+      check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 && strcmp(part->name, "select") ? list_of(&type_string) : &type_string);
+      for (int k = 0; part->inputs[at].kind == PART_BIND && !strcmp(part->name, "select") && k < n->arg_count; k++)
+        if (n->args[k].name && !strcmp(n->args[k].name, "many")) error_at(a->loc, "For several choices that follow a `state`, use `checkboxes`.", "`bind` is for one choice, so it does not work together with `many`");
     } else if (!strcmp(a->name, "style") && (a->value = split_styles(a->value))->kind == N_IF) {
       style_choice(a->value, &n->op, 1, false);
       check_as(a->value, &type_string);
