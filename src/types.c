@@ -67,6 +67,11 @@ Type *optional_of(Type *item) {
   return find_or_add((Type){.kind = TY_OPTIONAL, .name = text_format(item->kind == TY_FN && !item->is_parts ? "(%s)?" : is_union(item) ? "%s | null" : "%s?", item->name), .item = item});
 }
 
+// Never looked up again: two types with the same rules are still two types.
+Type *ruled_type(const char *name, Type *bare, const struct Rules *rules) { return add_type((Type){.kind = bare->kind, .name = name, .bare = bare, .rules = rules}, hash_text(name) % TABLE_SIZE); }
+
+Type *without_rules(Type *t) { return !t ? t : t->rules ? t->bare : t->kind == TY_OPTIONAL && t->item->rules ? optional_of(t->item->bare) : t; }
+
 #include "union.h"
 
 static Type *any_fn_type(Type **inputs, int input_count, Type *result, bool fails, bool is_async) {
@@ -125,11 +130,12 @@ bool is_same_class(const Class *c, const Class *wanted) {
 
 // Can it be used as `to` without changing how it is stored?
 static bool same_shape(const Type *from, const Type *to) {
-  if (from == to) return true;
+  if (from == to || (from->rules && from->bare == to)) return true;
   if (to->kind == TY_OPTIONAL && is_counted(to)) return same_shape(from->kind == TY_OPTIONAL ? from->item : from, to->item);
   if (from->kind != to->kind) return false;
   switch (to->kind) {
     case TY_CLASS: return is_same_class(from->class, to->class);
+    case TY_OPTIONAL: return from->item->rules && from->item->bare == to->item;
     // Safe, because lists and maps act like separate copies.
     case TY_LIST: return from->small == to->small && same_shape(from->item, to->item);
     case TY_MAP: return from->key == to->key && same_shape(from->item, to->item);

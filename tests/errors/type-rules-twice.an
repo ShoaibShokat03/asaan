@@ -1,0 +1,4 @@
+// expect: already has rules
+type Percent = int min 0 max 100
+type Small = Percent max 10
+let y: Small = 1

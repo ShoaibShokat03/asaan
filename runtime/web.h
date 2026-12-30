@@ -95,12 +95,7 @@ static an_str *an_html(int n, an_str *const *pieces, const char *places, an_str 
 #include "pages.h"
 
 typedef struct an_web_call an_web_call;
-typedef struct {
-  bool email, has_min, has_max;
-  an_dec min, max;    // for text and lists: their length
-  const char *only;   // for a file: ".jpg .png", or "*"
-  int64_t max_bytes;
-} an_web_rules;
+typedef an_rules an_web_rules;
 typedef struct { const char *name; const an_type *type; const an_web_rules *rules; } an_web_input;
 
 typedef enum { AN_WEBHOOK_ANY, AN_WEBHOOK_STRIPE, AN_WEBHOOK_GITHUB } an_webhook_kind;

@@ -2,6 +2,7 @@
 
 ## For the next version, after 0.9.3
 
+- [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.
 - [`first(...)`](async.md#the-first-answer-wins) gives the quickest good answer, and [`within("2 seconds", ...)`](async.md#a-time-limit) is a time limit for any call.
 - [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
 - [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.

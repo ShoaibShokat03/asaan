@@ -1,0 +1,4 @@
+// expect: can fail, and that is not handled here
+type Percent = int min 0 max 100
+let p = Percent.from(5)
+print(p)

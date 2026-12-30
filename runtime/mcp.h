@@ -22,6 +22,7 @@ static void an_mcp_number(an_json_out *o, an_dec d) { an_json_put_own(o, an_text
 static bool an_mcp_exact; // for the documents: a decimal is a text in the JSON, such as "2.50"
 static void an_mcp_schema(an_json_out *o, const an_type *t, const an_web_rules *rules, int depth) {
   static const char *const names[] = {[AN_BOOL] = "boolean", [AN_INT] = "integer", [AN_FLOAT] = "number", [AN_DECIMAL] = "number", [AN_TIME] = "string", [AN_TEXT] = "string"};
+  if (!rules) rules = t->rules;
   an_json_open(o, '{');
   if (depth > 6 || t->is_union) {} // anything
   else if (t->kind <= AN_TEXT) {

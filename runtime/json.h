@@ -651,6 +651,15 @@ static void an_json_shape_of(an_json_out *o, const an_type *t, bool maybe) {
   } else if (t->kind <= AN_TEXT) {
     an_json_shape_word(o, "type", names[t->kind]);
     if (t->kind == AN_TIME) an_json_shape_word(o, "format", "date-time");
+    if (t->rules) { // as words, because not every AI service knows `minimum` and `maxLength`
+      an_str *low = t->rules->has_min ? an_text_dec(t->rules->min) : NULL, *high = t->rules->has_max ? an_text_dec(t->rules->max) : NULL;
+      char b[200];
+      snprintf(b, sizeof b, "%s%s%.*s%s%s%.*s%s", t->rules->email ? "an email address" : "", low ? t->rules->email ? ", at least " : "at least " : "", low ? (int)low->len : 0, low ? low->data : "",
+        high ? low || t->rules->email ? ", " : "" : "", high ? "at most " : "", high ? (int)high->len : 0, high ? high->data : "", t->kind == AN_TEXT && (low || high) ? " letters" : "");
+      an_json_shape_word(o, "description", b);
+      if (low) an_release(low);
+      if (high) an_release(high);
+    }
   } else if (t->kind == AN_LIST) {
     an_json_shape_word(o, "type", "array");
     an_json_put_name(o, "items", 5);

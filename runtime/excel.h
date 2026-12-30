@@ -409,7 +409,7 @@ static bool an_excel_wrong(const an_excel *b, const char *field, const char *mus
   else {
     int64_t n = is->len > 60 ? 60 : is->len;
     while (n && !an_utf8_ok(is->data, n)) n--;
-    an_put_c(&m, "` must be "), an_put_c(&m, must), an_put_c(&m, ", but it is `"), an_put(&m, is->data, n), an_put_c(&m, "`");
+    an_put_c(&m, !strncmp(must, "must ", 5) || !strncmp(must, "is ", 3) ? "` " : "` must be "), an_put_c(&m, must), an_put_c(&m, ", but it is `"), an_put(&m, is->data, n), an_put_c(&m, "`");
   }
   an_fail_as("badInput", an_buf_text(&m), line);
   return false;
@@ -424,6 +424,8 @@ static void *an_excel_object(const an_excel *b, const an_type *t, const int *col
     an_str *s = c ? an_excel_shown(b, c) : NULL;
     if (s && f->type->kind != AN_TEXT) s = an_excel_trimmed(s);
     const char *must = s && s->len ? c->kind == AN_CELL_WRONG ? "a value" : an_excel_read_field(b, c, f->type, s, place) : NULL;
+    char rule[160];
+    if (!must && s && s->len && !an_rules_ok(f->type->rules, f->type, place, rule, sizeof rule)) must = rule; // type Percent = int max 100
     bool ok = !must || an_excel_wrong(b, f->name, must, s, line);
     if ((!s || !s->len) && !(t->missing && t->missing(object, i)) && !f->type->maybe) { // an empty cell
       if (columns[i] < 0) {
@@ -433,8 +435,10 @@ static void *an_excel_object(const an_excel *b, const an_type *t, const int *col
         an_release(name);
         an_std_failed(&e, line);
         ok = false;
-      } else if (f->type->kind == AN_TEXT) *(an_str **)place = an_new_text(0);
-      else ok = an_excel_wrong(b, f->name, NULL, NULL, line);
+      } else if (f->type->kind == AN_TEXT) {
+        *(an_str **)place = an_new_text(0);
+        if (!an_rules_ok(f->type->rules, f->type, place, rule, sizeof rule)) ok = an_excel_wrong(b, f->name, NULL, NULL, line);
+      } else ok = an_excel_wrong(b, f->name, NULL, NULL, line);
     }
     if (s) an_release(s);
     if (!ok) return an_drop(object), NULL;

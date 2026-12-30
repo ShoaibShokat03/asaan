@@ -1,0 +1,3 @@
+// expect: Rules are for
+type Yes = bool min 1
+let y: Yes = true

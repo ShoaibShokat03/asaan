@@ -242,11 +242,13 @@ static void *an_read_object(const an_type *t, const an_json *v, const an_step *s
 static bool an_is_name(const an_str *s, const char *name) { return (int64_t)strlen(name) == s->len && !memcmp(name, s->data, (size_t)s->len); }
 
 static bool an_read_key(const an_type *t, const an_str *name, an_key *key) {
+  char b[160];
   key->i = 0;
+  if (t->rules && t->kind == AN_TEXT && !an_rules_ok(t->rules, t, &name, b, sizeof b)) return false;
   if (t->kind == AN_TEXT) return key->s = an_keep((an_str *)name), true;
   if (t->kind == AN_INT) {
     key->i = an_parse_int(name, 0);
-    if (!an_failure) return true;
+    if (!an_failure) return an_rules_ok(t->rules, t, &key->i, b, sizeof b);
     an_release(an_take_failure());
     return false;
   }
@@ -364,6 +366,11 @@ static void *an_read_choice(const an_type *t, const an_json *v, const an_step *s
 }
 
 // `place` is empty, and gets a value that the caller owns. False after an_fail.
+static bool an_read_ruled(const an_type *t, const void *place, const an_step *step, int line) {
+  char b[160] = " ";
+  return !t->rules || an_rules_ok(t->rules, t, place, b + 1, sizeof b - 1) || an_read_failed(step, b, NULL, line);
+}
+
 static bool an_read_value(const an_type *t, const an_json *v, void *place, const an_step *step, int line) {
   static const char *const wanted[] = {" must be true or false", " must be a whole number", " must be a number", " must be a number", " must be a time such as 2026-12-31T09:30:00Z", " must be text", " must be a list", " must be an object", " must be an object"};
   if (v->kind == AN_JSON_NULL && t->maybe) return true;
@@ -390,7 +397,11 @@ static bool an_read_value(const an_type *t, const an_json *v, void *place, const
       }
       break;
     case AN_TIME: ok = v->kind == AN_JSON_TEXT && an_time_read(v->text->data, v->text->len, inside); break;
-    case AN_TEXT: return an_json_to_text(v, inside) || an_read_failed(step, wanted[AN_TEXT], an_json_kind_name(v), line);
+    case AN_TEXT:
+      if (!an_json_to_text(v, inside)) return an_read_failed(step, wanted[AN_TEXT], an_json_kind_name(v), line);
+      if (an_read_ruled(t, place, step, line)) return true;
+      an_release(*(an_str **)inside);
+      return *(an_str **)inside = NULL, false;
     case AN_LIST: {
       if (v->kind != AN_JSON_LIST) break;
       an_list *l = made = an_new_list(t, v->count);
@@ -417,7 +428,7 @@ static bool an_read_value(const an_type *t, const an_json *v, void *place, const
   if (made) return *(void **)place = made, true;
   if (ok) {
     if (t->maybe) *(bool *)place = true;
-    return true;
+    return an_read_ruled(t, place, step, line);
   }
   bool number = v->kind == AN_JSON_INT || v->kind == AN_JSON_FLOAT, wants = t->kind >= AN_INT && t->kind <= AN_DECIMAL;
   return an_read_failed(step, wanted[t->is_set ? AN_LIST : t->kind], number && wants ? "a number that does not fit" : an_json_kind_name(v), line);

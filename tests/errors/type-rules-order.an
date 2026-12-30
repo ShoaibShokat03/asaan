@@ -1,0 +1,2 @@
+// expect: `min` is more than `max`
+type Odd = int min 5 max 1

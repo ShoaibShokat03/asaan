@@ -1,0 +1,89 @@
+type Percent = int min 0 max 100
+type Price = decimal min 0.01 max 9999.99
+type Name = string min 2 max 10
+type Mail = string email
+type Share = float min 0 max 1
+type Below = int min -20 max -5
+
+const half = 50
+
+class Order {
+  name: Name
+  percent: Percent = 10
+  var price: Price
+  mail: Mail?
+}
+
+enum Cut {
+  none
+  part(percent: Percent)
+}
+
+fn discount(price: int, percent: Percent): int {
+  return price - div(price * percent, 100)
+}
+fn plain(n: int): int { return n }
+fn maybe(n: int?): int { return n ?? -1 }
+fn same<T>(value: T): T { return value }
+fn check(n: int): Percent fails { return try Percent.from(n) }
+
+fn main() fails {
+  print(discount(500, 20))
+  print(discount(500, half))
+  let p: Percent = 40
+  let sum = p + p + p
+  print("{p} {sum} {-p} {plain(p)} {maybe(p)}")
+  print(p > 30 && p == 40 && p != 400 && 100 >= p)
+  let cold: Below = -7
+  print(cold)
+
+  // While the program runs
+  print(try Percent.from(sum - 100))
+  try { print(try Percent.from(sum)) } catch err { print("{err.message} ({err.kind})") }
+  try { print(try Percent.from(-1)) } catch err { print(err.message) }
+  try { print(try Name.from("a")) } catch err { print(err.message) }
+  try { print(try Name.from("  ")) } catch err { print(err.message) }
+  try { print(try Name.from("a very long name")) } catch err { print(err.message) }
+  try { print(try Mail.from("ali.example.com")) } catch err { print(err.message) }
+  try { print(try Price.from(0.001)) } catch err { print(err.message) }
+  try { print(try Share.from(1.5)) } catch err { print(err.message) }
+  print(try Name.from("Čaj {1 + 1}"))
+  print(Percent.from(500) catch 0)
+  print(try check(7))
+
+  // Parts of other values
+  let vip = p > 10
+  let chosen: Percent = if vip { 30 } else { 5 }
+  let list: [Percent] = [1, 2, chosen]
+  print("{list} {list.sum()} {list.first() ?? 0}")
+  let numbers: [int] = list
+  print(numbers.length)
+  let other: Percent? = null
+  print(other ?? 3)
+  let map: {string: Percent} = {"a": 5}
+  print(map["a"] ?? 0)
+  print(same(p))
+  print(list.map((x) => x * 60))
+  for x in list { print(discount(1000, x)) }
+
+  let order = Order("Tea", 15, 2.5, null)
+  order.price = 3.25
+  print("{order.name} {order.percent} {order.price} {order.mail ?? "no mail"}")
+  let cut = Cut.part(25)
+  match cut {
+    none => print("none")
+    part(percent) => print(discount(100, percent))
+  }
+
+  // From outside
+  let text = json.text(order)
+  print(text)
+  print((try json.parse<Order>(text)).percent)
+  let bad = ["\{\"name\": \"Tea\", \"percent\": 101, \"price\": 2\}", "\{\"name\": \"T\", \"price\": 2\}", "\{\"name\": \"Tea\", \"price\": 0\}", "\{\"name\": \"Tea\", \"price\": 1, \"mail\": \"x\"\}"]
+  for b in bad {
+    try { print((try json.parse<Order>(b)).name) } catch err { print(err.message) }
+  }
+  try { print(try json.parse<[Percent]>("[1, 200]")) } catch err { print(err.message) }
+  try { print(try json.parse<{Name: int}>("\{\"x\": 1\}")) } catch err { print(err.message) }
+  print(json.shape<Order>())
+}

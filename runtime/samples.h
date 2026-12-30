@@ -204,6 +204,38 @@ static int64_t an_samples_time(const char *name) {
   return (today + day) * 86400000 + an_samples_int(0, 24 * 60 - 1) * 60000;
 }
 
+// type Percent = int min 0 max 100
+static bool an_samples_ruled(const an_type *type, const an_db_field *f, int tries, an_db_value *out, an_db_error *e) {
+  const an_rules *r = type->rules;
+  an_dec low = r->has_min ? r->min : r->has_max && r->max < 0 ? r->max - 100 * AN_ONE : 0, high = r->has_max ? r->max : low + 100 * AN_ONE;
+  char b[160];
+  if (type->kind == AN_TEXT) {
+    an_str *s = an_samples_words(an_samples.table, f, tries);
+    if (r->email && !an_rules_email(s->data, s->len)) {
+      char mail[60];
+      snprintf(mail, sizeof mail, "person%lld@example.com", (long long)an_samples_int(1, 1000000));
+      an_release(s), s = an_from_c(mail);
+    }
+    while (!r->email && !an_rules_ok(r, type, &s, b, sizeof b)) { // longer or shorter, letter by letter
+      int64_t want = (int64_t)((an_text_length(s) * AN_ONE < low ? low : high) / AN_ONE), have = 0;
+      if (want > 10000) want = 10000;
+      an_str *made = an_new_text(want);
+      for (; have < want; have++) made->data[have] = have < s->len && (unsigned char)s->data[have] < 128 && s->data[have] != ' ' ? s->data[have] : (char)('a' + have % 26);
+      an_release(s), s = made;
+    }
+    if (!an_rules_ok(r, type, &s, b, sizeof b)) return an_release(s), an_db_fail(e, AN_DB_BAD_USE, "Asaan cannot make up a value for `%s`. Write it yourself", f->name);
+    return *out = an_db_text(s), true;
+  }
+  if (high - low > 1000000 * AN_ONE) high = low + 1000000 * AN_ONE;
+  if (type->kind == AN_INT) {
+    *out = an_db_int(an_samples_int((int64_t)(low / AN_ONE), (int64_t)(high / AN_ONE)));
+    return true;
+  }
+  an_dec part = (high - low) / 1000, value = low + part * an_samples_int(0, 1000);
+  *out = type->kind == AN_FLOAT ? an_db_float((double)value / 1e12) : an_db_decimal(value);
+  return true;
+}
+
 static bool an_samples_value(int k, int tries, an_db_value *out, an_db_error *e) {
   const an_db_table *t = an_samples.table;
   const an_db_field *f = &t->fields[k];
@@ -216,6 +248,7 @@ static bool an_samples_value(int k, int tries, an_db_value *out, an_db_error *e)
     return f->nullable || an_db_fail(e, AN_DB_BAD_USE, "Each row of `%s` needs a row of `%s` in `%s`, and there is none yet. Add some first, in a line above this one", t->name, f->references, f->name);
   }
   if (empty) return true;
+  if (type->rules) return an_samples_ruled(type, f, tries, out, e);
   switch (type->kind) {
     case AN_BOOL: *out = an_db_bool(!an_samples_is(f->name, "admin blocked banned deleted disabled hidden spam") && an_samples_int(0, 1)); return true;
     case AN_INT: *out = an_db_int(an_samples_whole(f->name, tries)); return true;

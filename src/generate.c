@@ -1999,6 +1999,14 @@ static Value value(Node *n) {
     case N_WITH: return changed_copy(n);
     case N_CHOICE: return new_choice(n);
     case N_LAMBDA: return new_function(n);
+    case N_RULED: {
+      const char *type = type_ref(n->declared), *checked = new_name();
+      Value v = value(n->a);
+      EMIT("%s %s = %s;\nan_rules_need(%s, &%s, %d);\n", c_type(n->type), checked, take(v, n->a->type), type, checked, place_of(n->loc.pos));
+      Value made = hold(checked, n->type);
+      check_failure();
+      return made;
+    }
     case N_FN_VALUE: return (Value){text_format("((an_head *)&g%s)", own_name(n->fn)), PLAIN};
     case N_SUPER: return call_fn(n, fn_name(n->fn), n->fn, (Value){var_name(n->var), STABLE}, n->var->type);
     case N_METHOD: {
@@ -2461,7 +2469,7 @@ static void step_list(void) {
 static void connect_values(Default *const *connect) {
   for (int i = 0; i < 7; i++) {
     const Default *d = connect[i];
-    if (!d) EMIT(", NULL"); else EMIT(d->type == &type_int ? ", an_db_int_text(d%d())" : ", d%d()", d->id);
+    if (!d) EMIT(", NULL"); else EMIT(d->type->kind == TY_INT ? ", an_db_int_text(d%d())" : ", d%d()", d->id);
   }
   EMIT(");\n");
 }
@@ -2537,7 +2545,7 @@ static void start_program(bool is_test) {
     const Default *d = program->app[i].value;
     EMIT("an_app_set(\"%s\", ", program->app[i].name);
     if (d->type == &type_bool) EMIT("an_from_c(d%d() ? \"on\" : \"off\"));\n", d->id);
-    else EMIT(d->type == &type_int ? "an_db_int_text(d%d()));\n" : "d%d());\n", d->id);
+    else EMIT(d->type->kind == TY_INT ? "an_db_int_text(d%d()));\n" : "d%d());\n", d->id);
   }
   if (program->app_install) {
     EMIT("an_install_icon = ");
@@ -2725,6 +2733,7 @@ static void field_list(const char *name, const char *owner, const Class *c, cons
 }
 
 // Writes what the runtime needs to know about a type.
+static const char *rules_text(const Rules *r);
 static void describe_type(Type *t, Buf *structs) {
   static const char *const kinds[] = {[TY_BOOL] = "AN_BOOL", [TY_INT] = "AN_INT", [TY_FLOAT] = "AN_FLOAT", [TY_DECIMAL] = "AN_DECIMAL", [TY_TIME] = "AN_TIME", [TY_STRING] = "AN_TEXT", [TY_HTML] = "AN_TEXT", [TY_BYTES] = "AN_TEXT", [TY_LIST] = "AN_LIST", [TY_MAP] = "AN_MAP", [TY_SET] = "AN_MAP", [TY_CLASS] = "AN_OBJECT", [TY_ENUM] = "AN_ENUM", [TY_FN] = "AN_FN"};
   int id = t->id;
@@ -2734,6 +2743,7 @@ static void describe_type(Type *t, Buf *structs) {
   c_string(&b, in->name);
   buf_format(&b, ", .kind = %s, .maybe = %s, .size = sizeof(%s)", kinds[in->kind], t == in ? "false" : "true", c_type(t));
   if (is_counted(in) && loops(in)) buf_text(&b, ", .loops = true");
+  if (in->rules) buf_format(&b, ", .rules = %s", rules_text(in->rules));
   if (in->key) buf_format(&b, ", .key = %s", type_ref(in->key));
   if (in->kind == TY_SET) buf_format(&b, ", .is_set = true, .key = %s, .item = %s", type_ref(in->item), type_ref(&type_bool));
   else if (in->small) buf_format(&b, ", .item = &an_small[%d]", in->small);

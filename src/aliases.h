@@ -65,6 +65,9 @@ static int scanned_file(const char **own) {
   return !strcmp(name, "Error") || !strcmp(name, "HttpReply") || !strcmp(name, "Upload") ? 0 : file;
 }
 
+static Rules *parse_rules(void);
+static bool starts_rules(void) { return is_word(peek(), "min") || is_word(peek(), "max") || is_word(peek(), "email") || is_word(peek(), "only"); }
+
 static Type *alias_called(const char *name, Loc loc) {
   int from = file_with(&name), i = 0;
   if (from < 0) return NULL; // `Json`
@@ -84,6 +87,15 @@ static Type *alias_called(const char *name, Loc loc) {
   param_count = 0;
   imported_from = name;
   Type *type = parse_type();
+  if (starts_rules()) { // type Percent = int min 0 max 100
+    static const char *const help = "Write it like: type Percent = int min 0 max 100, or: type Name = string min 1 max 50";
+    Token *first = peek();
+    const Rules *rules = parse_rules();
+    if (type->kind != TY_INT && type->kind != TY_FLOAT && type->kind != TY_DECIMAL && type->kind != TY_STRING) fatal_at(first->loc, help, "Rules are for `int`, `float`, `decimal` and `string`, but this is `%s`", type->name);
+    if (type->rules) fatal_at(first->loc, text_format("Start from `%s`, and write all rules here.", type->bare->name), "`%s` already has rules", type->name);
+    if (rules->only || rules->max_bytes) fatal_at(first->loc, help, "%s is only for an `Upload`", rules->only ? "`only`" : "A size in mb or kb");
+    type = ruled_type(other_names[i].name, type, rules);
+  }
   imported_from = outer_from;
   tokens = outer_tokens;
   token_count = outer_count;
@@ -100,6 +112,8 @@ static Alias *parse_alias(void) {
   *alias = (Alias){.name = name->text, .loc = name->loc};
   next(); // =
   if (!alias_called(name->text, name->loc)) fatal_at(name->loc, "Choose another name.", "`%s` cannot be the name of a type", name->text);
+  alias->type = alias_called(name->text, name->loc);
   parse_type(); // the same type again, to go on after it
+  if (starts_rules()) parse_rules();
   return alias;
 }

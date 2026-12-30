@@ -115,6 +115,80 @@ show(5)
 
 It only makes the code easier to read. A `UserId` is still an `int`.
 
+## Rules for a type: `min`, `max` and `email`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Write the rule once, and Asaan checks it everywhere:
+
+```js
+type Percent = int min 0 max 100
+
+fn discount(price: int, percent: Percent): int {
+  return price - div(price * percent, 100)
+}
+
+print(discount(500, 20))
+```
+
+```output
+400
+```
+
+A wrong number in your code does not even start:
+
+```js
+type Percent = int min 0 max 100
+
+let sale: Percent = 120
+print(sale)
+```
+
+```error
+Error: This must be at most 100, because it is `Percent`
+  in hello.an, line 3, column 21
+
+    3 | let sale: Percent = 120
+      |                     ^^^
+```
+
+The rules are for `int`, `float`, `decimal` and `string`. For text, `min` and `max` count the letters, and `email` wants an email address:
+
+```js check
+type Price = decimal min 0.01
+type Name = string min 2 max 50
+type Mail = string email
+
+class Customer {
+  name: Name
+  mail: Mail
+}
+```
+
+Values from outside are checked for you: a form, JSON, a row of the database, an Excel file and the answer of an AI. The person or the program that sent a wrong value is told what is wrong.
+
+For a value that is only known while the program runs, write `Percent.from(...)`. It can fail, so it needs `try` or `catch`:
+
+```js
+type Percent = int min 0 max 100
+
+for number in [40, 140] {
+  try {
+    let percent = try Percent.from(number)
+    print("{percent} is fine")
+  } catch err {
+    print("{number}: {err.message}")
+  }
+}
+```
+
+```output
+40 is fine
+140: This must be at most 100
+```
+
+A `Percent` can be used as an `int` everywhere. After a calculation it is a plain `int` again, because `percent + 1` can be more than 100. To keep it as a `Percent`, write `try Percent.from(percent + 1)`.
+
 ## Names from other languages
 
 `int`, `float` and `bool` are the same as in many languages. `text`, `str`, `boolean`, `number`, `void`, `array` and `any`

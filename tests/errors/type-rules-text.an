@@ -1,0 +1,3 @@
+// expect: must have at least 2 letters
+type Name = string min 2
+let n: Name = "a"

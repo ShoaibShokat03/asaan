@@ -1,0 +1,3 @@
+// expect: so it cannot be one of several types
+type Percent = int min 0 max 100
+let y: Percent | string = 1

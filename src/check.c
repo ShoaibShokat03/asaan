@@ -578,6 +578,102 @@ static void may_be_null(const Node *n) {
 #include "check_union.h"
 
 // Makes sure `n` can be used as `want`, and changes its type when needed.
+// ---------- type Percent = int min 0 max 100 ----------
+
+static Type *check_needed(Node *n, Type *want);
+static void require(Node *n, Type *want);
+static void can_fail(Node *n, const char *what);
+
+static bool is_email(const char *text, int64_t len) {
+  const char *p = text, *end = p + len, *at = memchr(p, '@', (size_t)len);
+  if (!at || at == p || at - p > 64 || len > 254 || *p == '.' || at[-1] == '.') return false;
+  for (const char *q = p; q < at; q++) {
+    char low = (char)(*q >= 'A' && *q <= 'Z' ? *q + 32 : *q);
+    if (!((low >= 'a' && low <= 'z') || (*q >= '0' && *q <= '9') || (*q && strchr(".!#$%&'*+/=?^_`{|}~-", *q))) || (*q == '.' && q[1] == '.')) return false;
+  }
+  int parts = 0;
+  for (const char *start = at + 1, *q = start;; q++) {
+    if (q == end || *q == '.') {
+      if (q == start || q - start > 63 || *start == '-' || q[-1] == '-') return false;
+      parts++;
+      if (q == end) return parts > 1;
+      start = q + 1;
+      continue;
+    }
+    char low = (char)(*q >= 'A' && *q <= 'Z' ? *q + 32 : *q);
+    if (!((low >= 'a' && low <= 'z') || (*q >= '0' && *q <= '9') || *q == '-')) return false;
+  }
+}
+
+
+// Is it written in the code? Then the compiler can check the rules.
+static const Node *written_value(const Node *n, bool *minus) {
+  *minus = false;
+  while (n->kind == N_CONVERT || n->kind == N_NEGATE) *minus ^= n->kind == N_NEGATE, n = n->a;
+  if (n->kind == N_STRING && !*minus) return !n->item_count ? n : n->item_count == 1 && n->items[0]->kind == N_TEXT ? n->items[0] : NULL;
+  return n->kind == N_INT || n->kind == N_FLOAT || (n->kind == N_TEXT && !*minus) ? n : NULL;
+}
+
+// What the value must be, or NULL when it follows the rules.
+static const char *broken_rule(const Node *v, bool minus, const Rules *r, bool is_text) {
+  unsigned __int128 digits = 0;
+  __int128 n;
+  const char *text = v->kind == N_TEXT ? v->name : "";
+  if (is_text) {
+    if (r->email && !is_email(text, (int64_t)strlen(text))) return "must be an email address, such as name@example.com";
+    n = 0;
+    for (const char *p = text; *p; p++) n += ((unsigned char)*p & 0xC0) != 0x80;
+    n *= 1000000000000;
+    if (r->min && !text[strspn(text, " \t\r\n\v\f")] && strspn(r->min, "0") != strlen(r->min)) return "cannot be empty";
+  } else {
+    if (!parse_decimal(v->name, &digits)) return NULL; // there is a message already
+    n = minus ? -(__int128)digits : (__int128)digits;
+  }
+  for (int i = 0; i < 2; i++) {
+    const char *limit = i ? r->max : r->min;
+    unsigned __int128 d;
+    if (!limit || !parse_decimal(limit, &d)) continue;
+    __int128 most = (i ? r->max_minus : r->min_minus) ? -(__int128)d : (__int128)d;
+    if (i ? n > most : n < most) return text_format(is_text ? "must have at %s %s%s letters" : "must be at %s %s%s", i ? "most" : "least", (i ? r->max_minus : r->min_minus) ? "-" : "", limit);
+  }
+  return NULL;
+}
+
+// A number or text in the code, where a type with rules is wanted. False: it is not written there.
+static bool fits_rules(Node *n, Type *ruled) {
+  bool minus;
+  const Node *v = written_value(n, &minus);
+  if (!v || !n->type || n->type->kind != ruled->kind) return false;
+  const char *problem = broken_rule(v, minus, ruled->rules, ruled->kind == TY_STRING);
+  if (problem) error_at(n->loc, NULL, "This %s, because it is `%s`", problem, ruled->name);
+  return true;
+}
+
+// order.percent ?? -1: the other value may also be one that breaks the rules. Then all of it is a plain number.
+static Type *or_bare(const Node *n, Type *t) {
+  bool minus;
+  Type *ruled = plain(t);
+  const Node *v = ruled && ruled->rules ? written_value(n, &minus) : NULL;
+  return v && (v->kind == N_TEXT || v->kind == N_STRING) == (ruled->kind == TY_STRING) && !broken_rule(v, minus, ruled->rules, ruled->kind == TY_STRING) ? t : without_rules(t);
+}
+
+// After a calculation it is a plain number again: Percent + Percent can be more than 100.
+static Type *after_rules(const Node *n, Type *t) {
+  if (without_rules(t) == t) return t;
+  if (n->kind == N_BINARY || n->kind == N_NEGATE || (n->kind == N_CALL && n->builtin) || (n->kind == N_DB && n->op != DB_ONE)) return without_rules(t);
+  bool holds = n->kind == N_LIBRARY && n->lib && (!strcmp(n->lib->on, "list") || !strcmp(n->lib->on, "map") || !strcmp(n->lib->on, "set")) && strcmp(n->lib->name, "sum") && strcmp(n->lib->name, "average");
+  return n->kind == N_LIBRARY && !holds ? without_rules(t) : t;
+}
+
+// Percent.from(n)
+static Type *check_ruled(Node *n) {
+  Type *want = n->declared->bare;
+  check_needed(n->a, want);
+  require(n->a, want);
+  can_fail(n, text_format("`%s.from`", n->declared->name));
+  return n->declared;
+}
+
 static void require(Node *n, Type *want) {
   Type *is = n->type;
   if (is == want || has_error(is) || has_error(want)) return;
@@ -588,6 +684,16 @@ static void require(Node *n, Type *want) {
     return;
   }
   const char *help = NULL;
+  Type *ruled = plain(want);
+  if (ruled->rules && fits_rules(n, ruled)) {
+    n->type = ruled;
+    require(n, want);
+    return;
+  }
+  if (ruled->rules && fits_type(is, ruled->bare)) {
+    error_at(n->loc, text_format("Check it first, because it can be any `%s`: try %s.from(%s)", ruled->bare->name, ruled->name, source_of(n)), "This must be `%s`, but it is `%s`", want->name, is->name);
+    return;
+  }
   if (is->kind == TY_NULL) {
     error_at(n->loc, is_union(want) ? text_format("Add `null` to its type: %s | null", want->name) : text_format("Only a type with `?` can be null, like `%s?`.", want->name), "This must be `%s`, so it cannot be `null`", want->name);
     return;
@@ -737,7 +843,7 @@ static void change_written(Node *n, Type *type) {
 // The type that written numbers get when the code around them does not decide it.
 static Type *written_type(Node *n, Type *want) {
   Type *simple = is_union(plain(want)) ? type_for_value(n, plain(want)) : plain(want);
-  if (!is_written_number(n) || (simple && (simple->kind == TY_FLOAT || simple->kind == TY_DECIMAL))) return simple ? simple : want;
+  if (!is_written_number(n) || (simple && (simple->rules || simple->kind == TY_FLOAT || simple->kind == TY_DECIMAL))) return simple ? simple : want;
   return has_point(n) ? &type_float : &type_int;
 }
 
@@ -774,10 +880,10 @@ static void check_pair(Node *n, Type *want) {
     check_needed(n->a, both);
     check_needed(n->b, both);
   } else if (a) {
-    Type *t = check_needed(n->b, want);
+    Type *t = without_rules(check_needed(n->b, want));
     check_needed(n->a, t);
   } else {
-    Type *t = check_needed(n->a, want);
+    Type *t = without_rules(check_needed(n->a, want));
     Fn *sign = find_sign(t, n->op);
     check_needed(n->b, sign ? sign->inputs[0].type : b || !want ? t : want);
   }
@@ -894,6 +1000,10 @@ static Type *check_binary(Node *n, Type *want) {
   bool asking = is_asking;
   is_asking = equality && (n->a->kind == N_NULL || n->b->kind == N_NULL);
   check_pair(n, compares ? NULL : want);
+  for (int i = 0; i < 2; i++) {
+    Node *side = i ? n->b : n->a;
+    if (without_rules(side->type) != side->type) require(side, without_rules(side->type));
+  }
   is_asking = asking;
   whole = outer;
   if (equality) {
@@ -987,7 +1097,7 @@ static Type *check_default(Node *n, Type *want) {
     check_needed(n->b, t);
     return t->kind == TY_NULL ? &type_error : t;
   }
-  Type *other = check_needed(n->b, t->item);
+  Type *other = check_needed(n->b, want && plain(want)->rules ? t->item : or_bare(n->b, t->item));
   safe_in_both(before);
   if (is_union(plain(want)) && goes_into(t, optional_of(want)) && goes_into(other, optional_of(want))) t = optional_of(want);
   Type *result = other->kind == TY_OPTIONAL || other->kind == TY_NULL ? shared_type(t, other) : shared_type(t->item, other);
@@ -1067,7 +1177,7 @@ static Type *join_blocks(Node *n, Node **blocks, int count, Type *want, const ch
 static Type *hint(Type *want, Node *first) {
   Node *end = part_end(first);
   if (!want && end && is_written_number(end)) return NULL; // the other parts may decide its type
-  return want ? want : first->type->kind == TY_NEVER || first->type->kind == TY_NULL ? NULL : first->type;
+  return want ? want : first->type->kind == TY_NEVER || first->type->kind == TY_NULL ? NULL : without_rules(first->type);
 }
 
 // Joins what is known after the two ways through an `if`.
@@ -1647,7 +1757,7 @@ static Type *check_catch(Node *n, Type *want, bool as_value) {
     check_value(n->b, NULL);
     return t;
   }
-  Type *other = check_needed(n->b, want && want != &any_many ? want : t), *both = shared_type(t, other);
+  Type *other = check_needed(n->b, want && want != &any_many ? want : or_bare(n->b, t)), *both = shared_type(t, other);
   safe_in_both(after);
   if (is_union(plain(want)) && goes_into(t, want) && goes_into(other, want)) both = want;
   if (!both) {
@@ -3727,6 +3837,8 @@ static Type *check_name(Node *n, Type *want) {
 
 static Type *check_value(Node *n, Type *want) {
   const Type *asked = want;
+  Type *ruled = want && plain(want)->rules ? plain(want) : NULL;
+  if (ruled && n->kind != N_IF && n->kind != N_MATCH && n->kind != N_TRY && n->kind != N_AWAIT && n->kind != N_CATCH && n->kind != N_DEFAULT) want = without_rules(want);
   if (want == &any_many && n->kind != N_TRY && n->kind != N_AWAIT && n->kind != N_CATCH && n->kind != N_MANY) want = NULL;
   Type *t = &type_error, *simple = plain(want);
   if (is_union(simple)) simple = type_for_value(n, simple);
@@ -3799,6 +3911,7 @@ static Type *check_value(Node *n, Type *want) {
       }
       break;
     case N_IS: t = check_is(n); break;
+    case N_RULED: t = check_ruled(n); break;
     case N_WITH: t = check_with(n); break;
     case N_BINARY: t = check_binary(n, simple); break;
     case N_DEFAULT: t = check_default(n, simple); break;
@@ -3809,6 +3922,9 @@ static Type *check_value(Node *n, Type *want) {
     default: break;
   }
   if (t->kind == TY_EACH) t = check_each_place(n, t);
+  t = after_rules(n, t);
+  n->type = t;
+  if (ruled && !t->rules && fits_rules(n, ruled)) t = ruled;
   return n->type = check_many_here(n, t, asked);
 }
 
@@ -4890,6 +5006,10 @@ static void check_type_names(void) {
     else if (!strcmp(t->name, "PublicError")) error_at(t->loc, "It has no fields of its own, only `message` and `kind`. For more, make your own `error`.", "`PublicError` can only be used with `fail`");
     else error_at(t->loc, import_help(t->name) ? import_help(t->name) : help_for_type(t->name) ? help_for_type(t->name) : best ? text_format("Did you mean `%s`?", best) : "Types are int, float, decimal, bool, string, time, a list like [int], a map like {string: int}, and your own classes.", "`%s` is not a type", t->name);
     t->kind = TY_ERROR;
+  }
+  for (int i = 0; i < p->alias_count; i++) {
+    const Alias *a = p->aliases[i];
+    if (a->type->rules && !strcmp(a->type->name, a->name)) check_rules(&(Input){.name = a->name, .loc = a->loc, .type = a->type->bare, .rules = (Rules *)a->type->rules});
   }
   for (int i = 0; each_type(i); i++) {
     Type *t = each_type(i);

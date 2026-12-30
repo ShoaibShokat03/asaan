@@ -1,0 +1,47 @@
+// type Percent = int min 0 max 100, in forms, JSON and the database
+type Percent = int min 1 max 100
+type Mail = string email max 40
+
+class Offer {
+  id: int
+  percent: Percent
+  mail: Mail
+}
+table offers of Offer { id: auto }
+
+testData { add 20 Offer }
+
+page "/" (p: Percent = 5) allow public { text("{p}") }
+api POST "/offer" (percent: Percent, mail: Mail): string fails allow public {
+  let made = try await db.insert<Offer>(percent: percent, mail: mail)
+  return "{made.percent}"
+}
+api POST "/many" (all: [Percent]): string allow public { return "{all.sum()}" }
+
+test "a page and a form" {
+  expect((try await visit("/?p=7")).text.contains("7"))
+  expect((try await visit("/?p=101")).status == 400)
+  expect((try await visit("/offer", send: { "percent": "20", "mail": "a@example.com" })).text.contains("20"))
+  let bad = try await visit("/offer", send: { "percent": "0", "mail": "a@example.com" })
+  expect(bad.status == 400 && bad.text.contains("at least 1"))
+  expect((try await visit("/offer", send: { "percent": "5", "mail": "nobody" })).status == 400)
+}
+
+test "JSON" {
+  expect((try await visit("/many", json: { "all": [1, 2] })).text.contains("3"))
+  expect((try await visit("/many", json: { "all": [1, 200] })).status == 400)
+}
+
+test "the database" {
+  try await db.run(sql"insert into offers (percent, mail) values (500, 'x')")
+  let all = await db.all<Offer>() catch []
+  expect(all.length == 0)
+  let sum: int = try await db.sum<Offer>("percent")
+  expect(sum >= 500)
+}
+
+test "made up rows follow the rules" {
+  try await db.run(sql"delete from offers where percent > 100")
+  try await testData()
+  expect((try await db.all<Offer>()).length >= 20)
+}

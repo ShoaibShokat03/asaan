@@ -55,6 +55,7 @@ You must write them for function inputs, function results and class fields.
 - Dividing by zero is an error, for every number type.
 - `1_000_000` is the same number as `1000000`.
 - `type UserId = int` outside functions gives a type another name. It is not a new type: a `UserId` is still an `int`.
+- `type Percent = int min 0 max 100` is a type of its own (also `float`, `decimal`, and `string` with `min`, `max`, `email`). A `Percent` fits where an `int` is wanted, not the other way round. A number or text in the code is checked by the compiler. Other values need `try Percent.from(value)`. After a calculation it is an `int` again. Values from forms, JSON, the database, Excel and an AI are checked. Not in `string | int` types. (After 0.9.3.)
 - `bytes` is not text. `data.length` counts bytes, `"Salam".toBytes()` makes bytes from text, and `try data.toText()` makes text
   and fails when it is not real text. Read and save them with `file.readBytes` and `file.writeBytes`. They cannot be shown,
   and they cannot go into JSON, the database or the browser.

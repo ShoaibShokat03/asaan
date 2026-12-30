@@ -1138,6 +1138,7 @@ static Js value_of(Node *n) {
     }
     case N_LAMBDA: return short_function(n->fn);
     case N_FN_VALUE: return fn_name(n->fn);
+    case N_RULED: return cannot(n, text_format("`%s.from`", n->declared->name));
     case N_CONVERT:
       if (is_null(n)) return "null";
       if (is_union(plain(n->type)) && plain(n->type) != plain(n->a->type)) {

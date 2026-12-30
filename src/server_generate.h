@@ -21,10 +21,9 @@ static const char *rule_value(const char *digits, bool minus) {
   return text_format("%sAN_DEC(0x%llxu, 0x%llxu)", minus ? "-" : "", (unsigned long long)(d >> 64), (unsigned long long)d);
 }
 
-static const char *input_rules(const Rules *r) {
-  if (!r) return "";
+static const char *rules_text(const Rules *r) {
   Buf b = {0};
-  buf_text(&b, ", &(const an_web_rules){");
+  buf_text(&b, "&(const an_rules){");
   if (r->email) buf_text(&b, ".email = true, ");
   if (r->only) {
     buf_text(&b, ".only = ");
@@ -36,6 +35,8 @@ static const char *input_rules(const Rules *r) {
   buf_text(&b, "}");
   return b.data;
 }
+
+static const char *input_rules(const Rules *r) { return r ? text_format(", %s", rules_text(r)) : ""; }
 
 static bool has_docs(void) { // app.start(apiDocs: "/docs")
   for (int i = 0; i < program->app_count; i++) if (!strcmp(program->app[i].name, "API_DOCS")) return true;

@@ -1,0 +1,4 @@
+// expect: This must be at most 100, because it is `Percent`
+type Percent = int min 0 max 100
+let p: Percent = 120
+print(p)

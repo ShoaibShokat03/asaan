@@ -1,0 +1,5 @@
+// expect: This must be `Percent`, but it is `int`
+type Percent = int min 0 max 100
+let n = 5
+let p: Percent = n
+print(p)

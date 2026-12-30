@@ -31,7 +31,7 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.3.
 - Any number of inputs, only as the last input of a `fn`: `fn sum(...numbers: int): int`. Call it `sum(1, 2)` or `sum(1, ...list)`.
 - Several results, 2 to 5: `fn minMax(list: [int]): (int, int) { return (1, 9) }`, then `let (low, high) = minMax(list)`, `_` skips one. Also kept: `let list: [(string, int)] = [("tea", 3)]`, `for (name, price) in list { }`. Not in an `api` or table.
   With errors: `let (a, b) = try f()` or `f() catch (0, 0)`. Not a type for fields, lists, inputs or `api`: make a class.
-- `Set([1, 2])` with the type `Set<int>`: `add`, `has`, `length`. `for i in 0..100 step 5 { }`. `1_000_000`. `type UserId = int`.
+- `Set([1, 2])` with the type `Set<int>`: `add`, `has`, `length`. `for i in 0..100 step 5 { }`. `1_000_000`. `type UserId = int`. The next version, after 0.9.3: `type Percent = int min 0 max 100`, `type Name = string min 2 max 50`, `type Mail = string email`; checked for written values and for forms, JSON and the database; for other values `try Percent.from(n)`; `percent + 1` is an `int` again.
 - In a class: `get area: int { return ... }` (read as `box.area`), `static fn make(): Box { }` (called as `Box.make()`).
 - Your own functions on ready types, at the top of a file: `fn string.shout(): string { return "{this.upper()}!" }`, `fn [int].total(): int { }`.
   Called as `name.shout()`. From another file: `export fn`, then `import { shout } from "./text.an"`.

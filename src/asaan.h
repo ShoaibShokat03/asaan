@@ -173,7 +173,7 @@ typedef struct {
 } CLibrary;
 
 // type UserId = int
-typedef struct { const char *name; Loc loc; bool is_exported; } Alias;
+typedef struct { const char *name; Loc loc; bool is_exported; Type *type; } Alias;
 
 typedef enum {
   TY_ERROR, TY_NOTHING, TY_NEVER, TY_NULL, TY_BOOL, TY_INT, TY_FLOAT, TY_DECIMAL, TY_TIME,
@@ -204,6 +204,8 @@ struct Type {
   int file;         // of a named type
   const char *base; // Page<string>: "Page"
   int id;           // used by the generator
+  const struct Rules *rules; // type Percent = int min 0 max 100: a type of its own, kept in memory like `bare`
+  Type *bare;
   int small;        // [uint16]: a list that keeps its numbers in the size of this CType. Its items are `int` or `float` for the program
 };
 
@@ -215,6 +217,8 @@ Type *small_list(int kind, const char *name);
 Type *map_of(Type *key, Type *item);
 Type *set_of(Type *item);
 Type *optional_of(Type *item);
+Type *ruled_type(const char *name, Type *bare, const struct Rules *rules);
+Type *without_rules(Type *t); // Percent: int, Percent?: int?. All others stay the same
 Type *each_of(Type *item);
 Type *union_of(Type **members, int count); // int | string. `null` in it makes it optional
 bool is_union(const Type *t); // not for int | string | null: that is an optional one
@@ -301,6 +305,7 @@ typedef enum {
   N_DEFAULT,    // a ?? b
   N_LAMBDA,     // fn
   N_FN_VALUE,   // fn, used as a value
+  N_RULED,      // Percent.from(a). declared: the type
   N_CALL_VALUE, // a(args), where a is any value
   N_NEW,        // class(args)
   N_CHOICE,     // enum.name(args)
@@ -480,7 +485,7 @@ typedef struct DataTable {
 const char *title_of_field(const char *field); // createdAt: "Created at"
 
 // What an input of an api or page must be: title: string min 3 max 100
-typedef struct {
+typedef struct Rules {
   const char *min, *max; // digits, or NULL
   bool min_minus, max_minus, email;
   const char *only;      // for an Upload: ".jpg .png", or "*"

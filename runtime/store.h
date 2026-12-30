@@ -415,6 +415,11 @@ static bool an_data_from_json(const an_type *t, void *place, const an_str *text,
   return false;
 }
 
+static bool an_data_ruled(const an_type *t, const void *place, const char *name, an_db_error *e) {
+  char b[160];
+  return !t->rules || an_rules_ok(t->rules, t, place, b, sizeof b) || an_db_fail(e, AN_DB_BAD_USE, "Column `%s` %s, because it is `%s`", name, b, t->name);
+}
+
 static bool an_data_read(const an_type *t, void *place, const char *name, const an_db_rows *r, int64_t row, int column, an_db_error *e) {
   if (t->maybe && an_db_is_null(r, row, column)) return true; // the memory is already empty
   void *inside = (void *)an_inside(t, place);
@@ -428,7 +433,11 @@ static bool an_data_read(const an_type *t, void *place, const char *name, const 
       ok = an_db_read_int(r, row, column, inside, e);
       if (ok && !an_time_ok(*(int64_t *)inside)) ok = an_db_fail(e, AN_DB_BAD_USE, "Column `%s` has a time that is out of range", name);
       break;
-    case AN_TEXT: return an_db_read_text(r, row, column, inside, e);
+    case AN_TEXT:
+      if (!an_db_read_text(r, row, column, inside, e)) return false;
+      if (an_data_ruled(t, place, name, e)) return true;
+      an_release(*(an_str **)inside);
+      return *(an_str **)inside = NULL, false;
     default: {
       an_str *text;
       if (!an_db_read_text(r, row, column, &text, e)) return false;
@@ -438,7 +447,7 @@ static bool an_data_read(const an_type *t, void *place, const char *name, const 
     }
   }
   if (ok && t->maybe) *(bool *)place = true;
-  return ok;
+  return ok && an_data_ruled(t, place, name, e);
 }
 
 // The columns are found once for all rows. NULL when one is missing.

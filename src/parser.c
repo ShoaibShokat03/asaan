@@ -310,6 +310,8 @@ static Type *parse_union(Type *first) {
     if (take('?')) t = optional_of(t);
     LIST_ADD(members, count, cap, t);
   }
+  for (int i = 0; i < count; i++)
+    if (without_rules(members[i]) != members[i]) fatal_at(loc, text_format("Write the type without rules here: %s", without_rules(members[i])->name), "`%s` has rules, so it cannot be one of several types", members[i]->name);
   Type *t = union_of(members, count), *all = t->kind == TY_OPTIONAL ? t->item : t;
   if (is_union(all) && !all->loc.len) all->loc = loc;
   return t;
@@ -882,6 +884,13 @@ static Node *parse_postfix(Node *n) {
       } else if (is('<') && base->kind == N_NAME && strcmp(base->name, "db") && planned_stage(base->name)) fatal_at(start, help_for_planned(base->name), "`%s` does not exist yet", base->name);
       if (n->kind == N_METHOD) parse_args(n);
       else n->loc = span(start, name->loc);
+      if (n->kind == N_METHOD && base->kind == N_NAME && is_word(name, "from") && base->name[0] >= 'A' && base->name[0] <= 'Z') {
+        Type *ruled = alias_called(base->name, base->loc);
+        if (ruled && ruled->rules) {
+          if (n->arg_count != 1 || n->args[0].name) fatal_at(n->loc, text_format("Write it like: let value = try %s.from(value)", base->name), "`%s.from` needs one value", base->name);
+          n->kind = N_RULED, n->declared = ruled, n->a = n->args[0].value, n->arg_count = 0;
+        }
+      }
     } else if (is('[')) {
       next();
       Node *base = n;

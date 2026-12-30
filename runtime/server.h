@@ -91,62 +91,14 @@ static void an_web_put_mistakes(an_json_out *o, const an_web_call *c) {
 
 // ---------- Rules ----------
 
-static bool an_web_email_ok(const an_str *s) {
-  const char *p = s->data, *end = p + s->len, *at = memchr(p, '@', (size_t)s->len);
-  if (!at || at == p || at - p > 64 || s->len > 254 || *p == '.' || at[-1] == '.') return false;
-  for (const char *q = p; q < at; q++) {
-    char low = an_lower(*q);
-    if (!((low >= 'a' && low <= 'z') || (*q >= '0' && *q <= '9') || (*q && strchr(".!#$%&'*+/=?^_`{|}~-", *q))) || (*q == '.' && q[1] == '.')) return false;
-  }
-  int parts = 0;
-  for (const char *start = at + 1, *q = start;; q++) {
-    if (q == end || *q == '.') {
-      if (q == start || q - start > 63 || *start == '-' || q[-1] == '-') return false;
-      parts++;
-      if (q == end) return parts > 1;
-      start = q + 1;
-      continue;
-    }
-    char low = an_lower(*q);
-    if (!((low >= 'a' && low <= 'z') || (*q >= '0' && *q <= '9') || *q == '-')) return false;
-  }
-}
-
 static bool an_web_rules_ok(an_web_call *c, const an_web_input *in, const void *place) {
-  const an_web_rules *r = in->rules;
   const an_type *t = in->type;
-  const char *unit = NULL;
   char b[160];
-  an_dec n = 0;
-  bool low, high;
-  if (!r || an_is_null(t, place)) return true;
-  place = an_inside(t, place);
-  if (t->kind == AN_TEXT) {
-    const an_str *s = *(an_str *const *)place;
-    int64_t i = 0;
-    while (i < s->len && (s->data[i] == ' ' || (s->data[i] >= 9 && s->data[i] <= 13))) i++;
-    if (i == s->len && ((r->has_min && r->min > 0) || r->email)) return an_web_wrong(c, in->name, "is missing"), false;
-    if (r->email && !an_web_email_ok(s)) return an_web_wrong(c, in->name, "must be an email address, such as name@example.com"), false;
-    n = (an_dec)an_text_length(s) * AN_ONE;
-    unit = "letter";
-  } else if (t->kind == AN_LIST) {
-    n = (an_dec)(*(an_list *const *)place)->len * AN_ONE;
-    unit = "item";
-  } else if (t->kind == AN_INT) n = (an_dec)*(const int64_t *)place * AN_ONE;
-  else if (t->kind == AN_DECIMAL) n = *(const an_dec *)place;
-  if (t->kind == AN_FLOAT) {
-    double x = *(const double *)place;
-    low = r->has_min && x < (double)r->min / 1e12;
-    high = r->has_max && x > (double)r->max / 1e12;
-  } else low = r->has_min && n < r->min, high = r->has_max && n > r->max;
-  if (!low && !high) return true;
-  an_str *wanted = an_text_dec(low ? r->min : r->max);
-  bool one = wanted->len == 1 && *wanted->data == '1';
-  if (unit) snprintf(b, sizeof b, "must have at %s %.*s %s%s", low ? "least" : "most", (int)wanted->len, wanted->data, unit, one ? "" : "s");
-  else snprintf(b, sizeof b, "must be at %s %.*s", low ? "least" : "most", (int)wanted->len, wanted->data);
-  an_release(wanted);
-  an_web_wrong(c, in->name, b);
-  return false;
+  if (!an_rules_ok(in->rules, t, place, b, sizeof b) || !an_rules_ok(t->rules, t, place, b, sizeof b)) return an_web_wrong(c, in->name, b), false;
+  const an_list *l = t->kind == AN_LIST && t->item->rules && !an_is_null(t, place) ? *(an_list *const *)place : NULL;
+  for (int64_t i = 0; l && i < l->len; i++)
+    if (!an_rules_ok(t->item->rules, t->item, (const char *)l->data + (size_t)i * t->item->size, b, sizeof b)) return an_web_wrong(c, in->name, b), false;
+  return true;
 }
 
 // ---------- Reading inputs ----------
