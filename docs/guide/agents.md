@@ -62,6 +62,7 @@ Every day it looks at the stock and buys what is missing. Below Rs 5000 it buys 
 | `every`, `when` | when it starts by itself: `every: "1 day"`, `when: row(Order)`, `when: file("D:/bills/new")` |
 | `as` | with whose rights it works then |
 | `rules` | more about how it should work |
+| `knows` | [folders with documents](ai-companies.md#what-the-ai-knows-knows) that it can search |
 | `tell` | your function for messages: `tell: tellBoss` |
 | `model` | a model from [`ai.models`](ai.md) |
 

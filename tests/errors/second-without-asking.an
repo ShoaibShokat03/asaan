@@ -1,0 +1,10 @@
+// expect: An action that a second person must approve always asks the first person too
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "x"
+}
+table users of User { id: auto }
+action pay "Pays" (sum: int) allow user approve by role("boss") without asking { print(sum) }
+page "/login" () allow public { }

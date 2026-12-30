@@ -762,6 +762,7 @@ static Type *check_needed(Node *n, Type *want) {
 static bool leaves(const Node *n) {
   switch (n->kind) {
     case N_RETURN: case N_BREAK: case N_CONTINUE: case N_FAIL: return true;
+    case N_STEP: return leaves(n->b);
     case N_EXPR: return (n->a->kind == N_IF || n->a->kind == N_MATCH) && leaves(n->a);
     case N_IF: return n->c && leaves(n->b) && leaves(n->c);
     case N_MATCH:
@@ -4205,7 +4206,7 @@ static void check_return(Node *n) {
   }
   if (in_cell && current->is_page) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in a cell of a table");
   if (current->is_place) return error_at(n->loc, "Use `if` around the parts that you want to leave out.", "`return` cannot be in the { } of your own part");
-  if (now_step && current == step_fn) return error_at(n->loc, "Use `if` around the lines that you want to leave out. To stop the whole task: fail PublicError(\"...\")", "`return` cannot be used in a step");
+  if (now_step && current == step_fn && !now_step->is_live) return error_at(n->loc, "Use `if` around the lines that you want to leave out. To stop the whole task: fail PublicError(\"...\")", "`return` cannot be used in a step");
   if (current == in_defer) error_at(n->loc, "Put `return` in the function itself.", "`return` cannot be used inside `defer`, because the function is already ending");
   if (current == in_transaction) error_at(n->loc, "Put `return` after the block. The block can give a value: let note = try await db.transaction { ... }", "`return` cannot be used inside `db.transaction`");
   if (current->is_api && n->a && n->a->kind == N_CALL && !strcmp(n->a->name, "json") && !n->a->types && !find_var("json") && !find_fn("json")) { // it would become text with JSON in it

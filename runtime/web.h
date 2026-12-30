@@ -112,7 +112,8 @@ typedef struct an_work_step {
   int64_t id, size;
   an_json kept;           // what the steps before have made: the name, and its JSON as text
   an_json_out out;        // the same, for the next step
-  const an_str *approved; // the question that got a yes, or ""
+  const an_str *approved; // the question that got a yes, or "". With `amount` also the sum, on the next line
+  an_str *sum;            // of the question that waits, or NULL
   an_str *question, *problem;
 } an_work_step;
 
@@ -138,10 +139,12 @@ typedef struct {
   const char *task;         // the steps of a task: only the queue visits them. See work.h
   const char *const *task_steps; // their names. The last one is NULL
   int retries;              // of a task
+  const char *second, *second_above; // approve by role("boss") above 50000: the role, and the sum or ""
+  bool is_second;           // the hidden task of an action with `approve`
   int turns;                // of an agent: how often it may ask the AI
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   bool action, asks;        // see ai.h. asks: the person must say yes first
-  bool only_talk;           // an `ai.start` without a page: only for `asaan talk`
+  bool only_talk;           // an `ai.start` without a page: only for `asaan talk`. Or a tool that only the AI of this program has, see knows.an
   uint64_t needed;          // of a tool: a bit for each input that must be given
   bool needs_user;          // this and the next two are only for the documents, see docs.h
   const char *role;
@@ -223,6 +226,7 @@ struct an_web_call {
   bool said_yes;
   bool talked;           // this is the address of an `ai.start`
   int ask_status;
+  an_str *asked_sum;     // `amount` of the question that got a yes, or NULL
   an_str *ask_answer;    // the question of an action, as JSON
   // For talk.h:
   void *talk;
@@ -656,6 +660,8 @@ static void an_web_clear(an_web_call *c) {
   free(c->said.data);
   c->said = (an_buf){0};
   c->ask_answer = NULL;
+  if (c->asked_sum) an_release(c->asked_sum);
+  c->asked_sum = NULL;
   an_site_head_free(&c->head);
   free(c->body.data);
   c->body = (an_buf){0};
@@ -1048,7 +1054,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   an_web_call c = an_web_find(&asked, site, allowed);
   c.request = r;
   c.response = out;
-  if (c.route && c.route->only_talk && !an_talk_here && !an_web_testing) c.route = NULL, *allowed = 0;
+  if (c.route && c.route->only_talk && !r->shown && !an_talk_here && !(an_web_testing && !c.route->tool)) c.route = NULL, *allowed = 0;
   if (c.route && c.route->task && !r->work) c.route = NULL, *allowed = 0;
   an_language_choose(&c);
 #ifdef AN_DEV

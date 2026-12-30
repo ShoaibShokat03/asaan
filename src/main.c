@@ -996,6 +996,7 @@ const char *ready_website(const char *home) {
 
 #include "routes.h"
 #include "pause.h"
+#include "ai_log.h"
 #include "c_header.h"
 
 // asaan build apk shop.an, asaan build windows, asaan build setup: easier to remember than --android and --installer.
@@ -1038,6 +1039,8 @@ static int usage(void) {
        "  " LANG " routes file" LANG_EXT "            All addresses of a website, and who may use them\n"
        "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
        "  " LANG " pause file" LANG_EXT " \"Back at 9\"  Visitors see only this text, until: " LANG " resume file" LANG_EXT "\n"
+       "  " LANG " ai log file" LANG_EXT "            Was the log of the AI changed by somebody?\n"
+       "  " LANG " ai stop file" LANG_EXT " \"Why\"     Stop all AI of a website, until: " LANG " ai go file" LANG_EXT "\n"
        "  " LANG " map file" LANG_EXT "               The whole project in a few lines, with file and line. Or where one name is used: map file" LANG_EXT " total\n"
        "  " LANG " mcp                       For AI tools: they check, test, format and read the guide by themselves\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
@@ -1094,6 +1097,9 @@ int main(int argc, char **argv) {
   if (!strcmp(argv[1], "logs") && argc < 4) return show_logs(argc == 3 ? argv[2] : NULL);
   if (!strcmp(argv[1], "pause") && (argc == 3 || argc == 4)) return pause_site(argv[2], argc == 4 ? argv[3] : NULL);
   if (!strcmp(argv[1], "resume") && argc == 3) return resume_site(argv[2]);
+  if (!strcmp(argv[1], "ai") && argc >= 4 && !strcmp(argv[2], "stop") && argc < 6) return stop_ai(argv[3], argc == 5 ? argv[4] : NULL);
+  if (!strcmp(argv[1], "ai") && argc == 4 && !strcmp(argv[2], "go")) return start_ai(argv[3]);
+  if (!strcmp(argv[1], "ai") && (argc == 4 || argc == 5) && !strcmp(argv[2], "log")) return check_ai_log(argv[3], argc == 5 ? argv[4] : NULL);
   if (argc == 2 && !strcmp(argv[1], "key")) {
 #ifdef _WIN32
     return make_store_key();

@@ -36,7 +36,37 @@ static void check_step(Node *n) {
   }
 }
 
+static void check_ai_shares(void) {
+  if (program->knows_loc.len) {
+    here = file_of(program->knows_loc.pos);
+    const Field *role = need_users(program->knows_loc) ? find_field(program->users->class, "role") : NULL;
+    if (program->knows_role && program->users && (!role || role->type != &type_string || role->is_secret)) error_at(program->knows_loc, "Add to the class User: role: string = \"user\"", "`role(...)` in `knows` needs a field `role` of type `string` in `User`");
+  }
+  Loc loc = program->ai_shares_loc;
+  if (!program->ai_shares[0] && !program->ai_shares[1]) return;
+  here = file_of(loc.pos);
+  if (!need_users(loc)) return;
+  const Table *t = program->users;
+  bool company = false, department = false;
+  for (int i = 0; i < t->field_count; i++) company |= t->fields[i].is_company;
+  for (int i = 0; i < t->class->field_count; i++) {
+    const Field *f = t->class->fields[i];
+    department |= (!strcmp(f->name, "department") && f->type == &type_string) || (!strcmp(f->name, "departmentId") && f->type == &type_int);
+  }
+  if (program->ai_shares[0] && !company) error_at(loc, "Give each user a company: table users of User { id: auto, companyId: company }", "`companyLimit` needs to know the company of each `User`");
+  if (program->ai_shares[1] && !department) error_at(loc, "Add to the class User: department: string", "`departmentLimit` needs a field `department` of type `string` in `User`");
+}
+
 static void check_tasks(void) {
+  check_ai_shares();
+  for (int i = 0; i < program->route_count; i++) {
+    const Route *r = program->routes[i];
+    if (!r->second || r->is_second) continue;
+    here = file_of(r->loc.pos);
+    if (!need_users(r->second_loc)) continue;
+    const Field *role = find_field(program->users->class, "role");
+    if (!role || role->type != &type_string || role->is_secret) error_at(r->second_loc, "Add to the class User: role: string = \"user\"", "`approve by role(...)` needs a field `role` of type `string` in `User`");
+  }
   bool logins = false;
   for (int i = 0; i < program->table_count; i++) logins |= !strcmp(program->tables[i]->class_name.name, "User");
   for (int i = 0; i < program->route_count; i++) {

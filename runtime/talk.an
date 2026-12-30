@@ -1,7 +1,7 @@
 // A talk with the helper of `ai.start(...)`, on a page with ai.chat() or in the terminal with `asaan talk`.
 // One visit is one message of the person, with all steps until the AI is done or needs a yes. The talk is kept on the server
 // and only grows at its end: the service checks that nothing before its own thoughts was changed.
-import { aiModel, aiLimit, aiPrices, aiLine } from "asaan/ai"
+import { aiShares, aiRuns, aiModel, aiLimit, aiPrices, aiLine } from "asaan/ai"
 
 const guard = """
 You are the helper of the app described above, and you talk with one of its users. You are an AI, and say so when somebody asks.
@@ -324,6 +324,7 @@ fn lost(talk: Talk): [string] fails {
 
 // Null: the person must say yes or sign in, and the talk stops here
 async fn run(talk: Talk, call: Call, yes: string, results: [string], rest: [Call]): string? fails {
+  aiRuns() catch err { fail Told(err.message) }
   if !talk.rules.contains("\"name\":{json.text(call.name)},\"description\"") { return result(call.id, "There is no such tool.", true) }
   let outside = talk.outside
   if outside != null && ownTools.contains(call.name) {
@@ -363,6 +364,11 @@ async fn run(talk: Talk, call: Call, yes: string, results: [string], rest: [Call
     }
     if yes != "" { return result(call.id, data["problem"].text ?? "Not done", true) }
   }
+  if status == 202 { // see workSecond in work.an
+    let said = (try json.read(text))["waits"].text ?? "This waits for a second person."
+    try show("did", said)
+    return result(call.id, said)
+  }
   if status >= 400 { return result(call.id, "It did not work (status {status}): {text.slice(0, 1000)}", true) }
   if back[2] != "" { try show("show", back[2]) }
   if yes != "" { try show("did", "Done") }
@@ -379,6 +385,7 @@ export fn short(text: string): string {
 }
 
 export async fn think(talk: Talk, extra: string): Reply fails {
+  aiRuns() catch err { fail Told(err.message) }
   let model = try aiModel(talk.model)
   var all = talk.messages.map((m) => m)
   if extra != "" { all.add(extra) }
@@ -413,9 +420,11 @@ async fn claude(talk: Talk, messages: [string], model: string): Reply fails {
   let into = int(prices[0] * 1.25 * float(div(rest.length, 3) + 500)) + 1 // millionths of a dollar. A new place in the cache costs a quarter more
   let out = math.max(int(prices[1]), 1)
   let who = "{talk.slug} {talker.person()}"
-  let app = "app {talk.slug}"
+  let app = "app {talk.slug}{try aiShares()}"
   for turn in 1..3 {
     let tokens = try talker.take(who, talk.person, app, talk.limit, aiLimit(), into, out)
+    if tokens == -4 { fail Told("Your company has used its AI money for today. It is back tomorrow.") }
+    if tokens == -5 { fail Told("Your department has used its AI money for today. It is back tomorrow.") }
     if tokens == -3 { fail Told("You have asked a lot today. Please come back tomorrow.") }
     if tokens < 0 { fail Told("The helper has worked a lot today, and is back tomorrow.") }
     let most = into + tokens * out
@@ -532,7 +541,7 @@ fn practise(talk: Talk, messages: [string]): Reply fails {
     let text = first["content"].text ?? ""
     let next = if talk.alone { talker.taught(parts.map((p) => p["content"].text ?? "").join(" ")) } else { null } // ai.practice("Mint", "buy \{\"id\": 1}")
     if next != null { return try useTaught(talk, next, messages.length) }
-    return spoken(if first["is_error"].bool == true { "That did not work. {text}" } else if text == "Done" { "It is done." } else if text == "[]" { "I found nothing." } else if text.startsWith("The person said no") { "All right, nothing was done." } else { "Here is what I found." })
+    return spoken(if first["is_error"].bool == true { "That did not work. {text}" } else if text == "Done" { "It is done." } else if text == "[]" { "I found nothing." } else if text.startsWith("The person said no") { "All right, nothing was done." } else if text.startsWith("This is not done yet") { text } else { "Here is what I found." })
   }
   let tools = (try json.read("\{{talk.rules}}"))["tools"].list
   let taught = talker.taught(words)

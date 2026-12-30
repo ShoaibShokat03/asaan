@@ -62,6 +62,8 @@ Everything else gets status 409, and nothing happens.
 
 With several servers, the same server must get both calls. If another one gets the yes, it asks again.
 
+For big sums, [a second person](ai-companies.md#a-second-person-approve-by) can be needed too: `approve by role("boss") above 50000`.
+
 ## AI assistants from outside
 
 A program such as Claude can use the [tools](ai-tools.md) of your website. It gets an `action` only when that says `without asking`: an AI must never say yes for a person.
@@ -69,7 +71,7 @@ A program such as Claude can use the [tools](ai-tools.md) of your website. It ge
 ## The log
 
 The folder `ai-log` has a file for each day. Each step of an action is a line: asked, yes, refused, done or failed, with the person and the values. Values
-with a name such as `password` or `token` are written as `hidden`.
+with a name such as `password` or `token` are written as `hidden`. [`asaan ai log`](ai-companies.md#the-log-asaan-ai-log) shows if somebody changed it.
 
 ## Tests
 

@@ -103,6 +103,14 @@ static bool has_person(int file) {
 }
 
 #include "packages_install.h"
+
+void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]) {
+  Sha sha = {0};
+  for (int i = 0; i < count; i++) if (sizes[i]) sha_add(&sha, parts[i], sizes[i]);
+  const char *text = sha_text(&sha);
+  unsigned byte;
+  for (int i = 0; i < 32; i++) sscanf(text + 2 * i, "%2x", &byte), out[i] = (unsigned char)byte;
+}
 #include "android_install.h"
 
 static int format_files(int count, char **paths, bool only_check) {

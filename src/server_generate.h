@@ -76,7 +76,9 @@ static void route_options(const Route *r) {
     for (int i = 0; i < r->fn->body->item_count; i++) c_string(out, r->fn->body->items[i]->name), EMIT(", ");
     EMIT("NULL}");
     if (r->turns) EMIT(", .turns = %d", r->turns);
+    if (r->is_second) EMIT(", .is_second = true");
   }
+  if (r->second) EMIT(", .second = "), c_string(out, r->second), EMIT(", .second_above = \"%s\"", r->second_above ? r->second_above : "");
   if (docs && r->fn->needs_user) EMIT(", .needs_user = true");
   if (docs && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);
   if (docs && !r->fn->is_page && !r->fn->gives_json && !r->fn->gives_stream && r->fn->result->kind != TY_NOTHING) EMIT(", .result = %s", type_ref(r->fn->result));
@@ -204,7 +206,9 @@ static void task_step(Node *n) {
   release_down_to(start);
   held_count = start;
   debug.count = names;
-  EMIT("an_step_done();\n}\nreturn;\n}\n");
+  const bool gives = current->result->kind != TY_NOTHING;
+  EMIT("an_step_done();\n}\nreturn%s;\n}\n", gives ? text_format(" (%s){0}", c_type(current->result)) : "");
+  if (gives) EMIT("return (%s){0};\n", c_type(current->result)); // the hidden task of an action, and nobody reads its answer
 }
 
 static void queue_list(void) {

@@ -173,6 +173,29 @@ static int64_t an_login_number_of(const an_str *email, int line) {
   if (user) an_drop(user);
   return id;
 }
+// For ai.h: the company and the department of the person of this visit
+static int an_login_company = -1, an_login_department = -1; // fields of the class User
+static int an_login_share(char kind, an_buf *out, int line) {
+  int field = kind == 'c' ? an_login_company : an_login_department;
+  void *user = field >= 0 && an_web_now ? an_login_now(line) : NULL;
+  if (an_failure || !user) return 0;
+  const an_type *t = an_login_users.type;
+  char text[60];
+  if (kind == 'd' && an_login_company >= 0) snprintf(text, sizeof text, "%lld ", (long long)*(const int64_t *)an_login_field(user, an_login_company)), an_put_c(out, text);
+  if (kind == 'd' && t->fields[field].type->kind == AN_TEXT) {
+    const an_str *name = *(an_str *const *)an_login_field(user, field);
+    an_put(out, name->data, name->len);
+  } else snprintf(text, sizeof text, "%lld", (long long)*(const int64_t *)an_login_field(user, field)), an_put_c(out, text);
+  an_drop(user);
+  return 1;
+}
+static an_str *an_login_role_of(int64_t id, int line) {
+  void *user = an_login_users.role >= 0 ? an_login_load(id, line) : NULL;
+  if (an_failure || !user) return an_from_c("");
+  an_str *role = an_keep(*(an_str *const *)an_login_field(user, an_login_users.role));
+  an_drop(user);
+  return role;
+}
 static int64_t an_login_company_of(int64_t id, int field, int line) {
   void *user = an_login_load(id, line);
   if (an_failure || !user) return 0;

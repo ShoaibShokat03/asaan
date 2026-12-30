@@ -1,0 +1,10 @@
+// expect: Nothing in this task asks, so there is nothing to approve
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "x"
+}
+table users of User { id: auto }
+task pay "Pays" (sum: int) allow user approve by role("boss") { step "One" { print(sum) } }
+page "/login" () allow public { }

@@ -25,7 +25,10 @@ typedef struct {
   int64_t day, spent;         // in millionths of a dollar
   an_ai_used used[AN_AI_USED]; // each yes counts once
   struct { uint64_t key; int64_t spent; } purses[AN_AI_PURSES]; // of today: what each person and each helper has used
+  int64_t log_count, log_size, log_day; // of the last line in the log, see an_ai_note
+  char log_last[72];                    // its check value
 } an_ai_state;
+#define AN_AI_OLD_STATE offsetof(an_ai_state, log_count) // of a program before the log had check values
 
 static bool an_ai_testing; // `asaan test`: the practice AI, no files, and no money
 static an_ai_state an_ai_test_state;
@@ -94,7 +97,7 @@ static bool an_ai_open(an_ai_door *d) {
     return *d->state->mark || an_ai_fresh(d->state);
   }
   int64_t len = -1;
-  d->state = malloc(sizeof *d->state);
+  d->state = calloc(1, sizeof *d->state);
   if (!d->state) return false;
 #ifdef _WIN32
   DWORD n = 0;
@@ -111,31 +114,154 @@ static bool an_ai_open(an_ai_door *d) {
   if (flock(d->file, LOCK_EX)) return close(d->file), free(d->state), d->state = NULL, false;
   len = pread(d->file, d->state, sizeof *d->state, 0);
 #endif
-  if (len == 0 ? an_ai_fresh(d->state) : len == (int64_t)sizeof *d->state && !memcmp(d->state->mark, "asaanai", 8)) return true;
+  if (len == 0 ? an_ai_fresh(d->state) : (len == (int64_t)sizeof *d->state || len == (int64_t)AN_AI_OLD_STATE) && !memcmp(d->state->mark, "asaanai", 8)) return true;
   an_ai_close(d, false);
   return false;
 }
 
 #define AN_AI_CLOSED "The folder `ai-log` cannot be used, so nothing was done. The program must be able to write there. If the file ai-log/state is damaged, remove it"
 
+// ---------- companyLimit and departmentLimit ----------
+
+static int (*an_ai_field_of)(char kind, an_buf *out, int line); // set by login.h: the company or department of the person of now
+
+// The limits of this person: "company 7" and a tab and the limit, and then the same for the department. Without a person: nothing
+static an_str *an_ai_shares(int64_t company, int64_t department, int line) {
+  an_buf b = {0};
+  char number[32];
+  const struct { char kind; const char *name; int64_t limit; } both[] = {{'c', "\ncompany ", company}, {'d', "\ndepartment ", department}};
+  for (int i = 0; i < 2 && !an_failure; i++) {
+    if (!both[i].limit || !an_ai_field_of) continue;
+    an_buf one = {0};
+    if (an_ai_field_of(both[i].kind, &one, line)) {
+      for (int64_t k = 0; k < one.len; k++) if ((unsigned char)one.data[k] < ' ') one.data[k] = ' ';
+      snprintf(number, sizeof number, "\t%lld", (long long)both[i].limit);
+      an_put_c(&b, both[i].name), an_put(&b, one.data ? one.data : "", one.len), an_put_c(&b, number);
+    }
+    free(one.data);
+  }
+  return an_buf_text(&b);
+}
+
+// Goes over the shares in a text. With `left`: how much of each can still be used. Else adds to each of them
+static void an_ai_share(an_ai_state *s, const an_str *shares, int64_t more, int64_t left[2]) {
+  for (int64_t i = 0, end; i < shares->len; i = end) {
+    end = i + 1;
+    while (end < shares->len && shares->data[end] != '\n') end++;
+    if (shares->data[i] != '\n') continue;
+    int64_t tab = end - 1;
+    while (tab > i && shares->data[tab] != '\t') tab--;
+    if (tab == i) continue;
+    an_str *name = an_new_text(tab - i - 1);
+    memcpy(name->data, shares->data + i + 1, (size_t)(tab - i - 1));
+    int64_t *purse = an_ai_purse(s, name);
+    int64_t limit = 0;
+    for (int64_t k = tab + 1; k < end; k++) limit = limit * 10 + (shares->data[k] - '0'); // a text has no 0 at its end
+    if (left) left[name->data[0] == 'd'] = limit - *purse;
+    else if ((*purse += more) < 0) *purse = 0;
+    an_release(name);
+  }
+}
+
+// ---------- asaan ai stop, and ai.stop("...") ----------
+
+#define AN_AI_STOP_FILE "app.ai-stop"
+static bool an_ai_stop_table; // this program uses ai.stop, see halt.an
+
+// Why no AI may work now. NULL: it may
+static an_str *an_ai_halted(int line) {
+  char text[1000];
+  FILE *f = an_ai_testing ? NULL : fopen(AN_AI_STOP_FILE, "rb");
+  if (!f && !an_ai_testing && errno != ENOENT) return an_from_c("The file app.ai-stop cannot be read"); // it is there
+  if (f) {
+    size_t n = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[n] = 0;
+    char *from = strncmp(text, "\xEF\xBB\xBF", 3) ? text : text + 3;
+    from[strcspn(from, "\r\n")] = 0;
+    return an_from_c(*from && an_utf8_ok(from, (int64_t)strlen(from)) ? from : "The owner of this program has stopped the AI");
+  }
+#ifdef AN_STORE_H
+  if (an_ai_stop_table) {
+    an_db_error e = {0};
+    an_db_rows rows;
+    an_str *reason = NULL;
+    if (!an_data_do(&rows, NULL, &e, "select reason from asaan_ai_stop limit 1")) return an_data_fail(&an_db_main, &e, line), NULL;
+    if (rows.count && !an_db_read_text(&rows, 0, 0, &reason, &e)) an_data_fail(&an_db_main, &e, line);
+    an_db_rows_free(&rows);
+    return reason;
+  }
+#endif
+  (void)line;
+  return NULL;
+}
+
+// ---------- The money ----------
+
 // Takes the most that an answer can cost, before it is asked. So 100 askers at the same moment cannot pass the limit.
-static bool an_ai_begin(int64_t most, int64_t limit, int line) {
+// 0: taken. 1: the limit of the program is reached, 2: that of the company, 3: that of the department
+static int64_t an_ai_begin(int64_t most, int64_t limit, const an_str *shares, int line) {
   an_ai_door d;
-  if (an_ai_testing) return true;
-  if (!an_ai_open(&d)) return an_fail(an_from_c(AN_AI_CLOSED), false, line), false;
+  if (an_ai_testing) return 0;
+  if (!an_ai_open(&d)) return an_fail(an_from_c(AN_AI_CLOSED), false, line), 1;
   an_ai_today(d.state);
-  bool ok = most >= 0 && d.state->spent + most <= limit;
-  if (ok) d.state->spent += most;
-  an_ai_close(&d, ok);
+  int64_t left[2] = {INT64_MAX, INT64_MAX};
+  an_ai_share(d.state, shares, 0, left);
+  int reached = most < 0 || d.state->spent + most > limit ? 1 : most > left[0] ? 2 : most > left[1] ? 3 : 0;
+  if (!reached) d.state->spent += most, an_ai_share(d.state, shares, most, NULL);
+  an_ai_close(&d, !reached);
+  return reached;
+}
+
+static void an_ai_end(int64_t most, int64_t real, const an_str *shares) {
+  an_ai_door d;
+  if (an_ai_testing || !an_ai_open(&d)) return; // then the most counts
+  if (d.state->day == an_ai_day()) d.state->spent += real - most, an_ai_share(d.state, shares, real - most, NULL);
+  if (d.state->spent < 0) d.state->spent = 0;
+  an_ai_close(&d, true);
+}
+
+// ---------- The log ----------
+// Each line ends with its number and a check value, which is made from the line, the check value of the line before it, and the secret
+// key in ai-log/state. So a line that was changed, removed or put in is found: `asaan ai log shop.an`, see src/ai_log.c.
+
+static bool an_ai_check(const an_ai_state *s, const char *last, const char *line, size_t len, char out[65]) {
+  unsigned char key[AN_HASH], sum[AN_HASH];
+  char *all = malloc(len + 64);
+  if (!all) an_no_memory();
+  memcpy(all, last, 64), memcpy(all + 64, line, len);
+  bool ok = an_hmac(s->key, sizeof s->key, "log", 3, key) && an_hmac(key, sizeof key, all, len + 64, sum);
+  free(all);
+  for (int i = 0; ok && i < AN_HASH; i++) snprintf(out + 2 * i, 3, "%02x", sum[i]);
   return ok;
 }
 
-static void an_ai_end(int64_t most, int64_t real) {
-  an_ai_door d;
-  if (an_ai_testing || !an_ai_open(&d)) return; // then the most counts
-  if (d.state->day == an_ai_day()) d.state->spent += real - most;
-  if (d.state->spent < 0) d.state->spent = 0;
-  an_ai_close(&d, true);
+static void an_ai_log_name(char out[40], int64_t day) { snprintf(out, 40, "ai-log/%04d-%02d-%02d.jsonl", (int)(day / 10000), (int)(day / 100 % 100), (int)(day % 100)); }
+
+// The program ended after a line was written, and before its number was kept. Then this line counts as the last one
+static void an_ai_log_last(an_ai_state *s) {
+  char name[40], check[65];
+  if (!s->log_day) return;
+  an_ai_log_name(name, s->log_day);
+  FILE *f = fopen(name, "rb");
+  if (!f) return;
+  fseek(f, 0, SEEK_END);
+  long size = ftell(f), from = (long)s->log_size;
+  if (size > from && size - from < 4 << 20) {
+    size_t n = (size_t)(size - from);
+    char *text = malloc(n + 1), *mark = NULL, number[60];
+    if (!text) an_no_memory();
+    fseek(f, from, SEEK_SET);
+    n = fread(text, 1, n, f), text[n] = 0;
+    text[strcspn(text, "\n")] = 0;
+    for (char *c = text; (c = strstr(c, ",\"check\":\"")); c++) mark = c;
+    snprintf(number, sizeof number, ",\"n\":%lld", (long long)s->log_count + 1);
+    size_t len = mark ? (size_t)(mark - text) : 0, k = strlen(number);
+    if (len > k && !memcmp(mark - k, number, k) && strlen(mark) >= 74 && an_ai_check(s, s->log_last, text, len, check) && !memcmp(check, mark + 10, 64))
+      s->log_count++, memcpy(s->log_last, check, 65), s->log_size = from + (long)strlen(text) + 1;
+    free(text);
+  }
+  fclose(f);
 }
 
 // One line of JSON in the file of today
@@ -147,12 +273,73 @@ static void an_ai_note(const an_str *line) {
     fputs("Warning: the folder `ai-log` cannot be used, so a line of the log is missing\n", stderr);
     return;
   }
+  an_ai_state *s = d.state;
+  if (!s->log_day) memset(s->log_last, '0', 64);
+  an_ai_log_last(s);
   int64_t day = an_ai_day();
-  snprintf(name, sizeof name, "ai-log/%04d-%02d-%02d.jsonl", (int)(day / 10000), (int)(day / 100 % 100), (int)(day % 100));
-  FILE *f = fopen(name, "ab");
-  if (!f || fwrite(line->data, 1, (size_t)line->len, f) != (size_t)line->len || fputc('\n', f) == EOF) fprintf(stderr, "Warning: %s cannot be written\n", name);
-  if (f) fclose(f);
-  an_ai_close(&d, false);
+  an_ai_log_name(name, day);
+  char check[65] = "", number[60];
+  an_buf b = {0};
+  snprintf(number, sizeof number, ",\"n\":%lld", (long long)s->log_count + 1);
+  an_put(&b, line->data, line->len - 1), an_put_c(&b, number); // without its last }
+  bool ok = an_ai_check(s, s->log_last, b.data, (size_t)b.len, check);
+  an_put_c(&b, ",\"check\":\""), an_put_c(&b, check), an_put_c(&b, "\"}\n");
+  FILE *f = ok ? fopen(name, "ab+") : NULL;
+  if (f) { // a power cut can leave half a line
+    fseek(f, -1, SEEK_END);
+    int last = ftell(f) >= 0 ? fgetc(f) : EOF;
+    fseek(f, 0, SEEK_END);
+    if (last != EOF && last != '\n') fputc('\n', f);
+    ok = fwrite(b.data, 1, (size_t)b.len, f) == (size_t)b.len;
+    long size = ftell(f);
+    ok = !fclose(f) && ok;
+    if (ok) s->log_count++, s->log_day = day, s->log_size = size, memcpy(s->log_last, check, 65);
+  } else ok = false;
+  if (!ok) fprintf(stderr, "Warning: %s cannot be written\n", name);
+  free(b.data);
+  an_ai_close(&d, ok);
+}
+
+static an_str *an_ai_role(void) {
+  an_str *role = NULL;
+#ifdef AN_WEB_H
+  if (an_docs_who) an_docs_who(&role);
+#endif
+  return role ? role : an_from_c("");
+}
+
+// "folder", or "file" with its size and time. Empty: it is not there, hidden, or a link
+static an_str *an_ai_mark(const an_str *path) {
+  char text[80] = "";
+  int64_t from = path->len;
+  while (from && path->data[from - 1] != '/' && path->data[from - 1] != '\\') from--;
+  if (from < path->len && (path->data[from] == '.' || path->data[from] == '~')) return an_from_c("");
+  an_std_error e = {0};
+#ifdef _WIN32
+  wchar_t *name = an_file_name(path, false, &e);
+  WIN32_FILE_ATTRIBUTE_DATA f;
+  if (name && GetFileAttributesExW(name, GetFileExInfoStandard, &f) && !(f.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_HIDDEN))) {
+    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) snprintf(text, sizeof text, "folder");
+    else snprintf(text, sizeof text, "file %llu %llu", (unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow, (unsigned long long)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime);
+  }
+#else
+  char *name = an_file_name(path, false, &e);
+  struct stat f;
+  if (name && !lstat(name, &f)) {
+    if (S_ISDIR(f.st_mode)) snprintf(text, sizeof text, "folder");
+    else if (S_ISREG(f.st_mode)) snprintf(text, sizeof text, "file %lld %lld", (long long)f.st_size, (long long)f.st_mtime);
+  }
+#endif
+  free(name);
+  return an_from_c(text);
+}
+
+static int64_t an_ai_who(void) {
+#ifdef AN_WEB_H
+  return an_web_who && an_web_now ? an_web_who() : 0;
+#else
+  return 0;
+#endif
 }
 
 static bool an_ai_practice(void) { return an_ai_testing; }
@@ -318,7 +505,12 @@ static void an_action_answer(an_web_call *c, int status, const char *problem, co
 static bool (*an_step_asks)(const an_str *question, int line); // `ask` in a step of a task. Set by work.h
 static void an_action_ask(const an_str *own, int line) {
   an_web_call *c = an_web_now;
-  if (c && c->request && c->request->work && c->route->task && an_step_asks && an_step_asks(own, line)) return;
+  if (c && c->request && c->request->work && c->route->task && an_step_asks) {
+    an_str *asked = own->len ? an_keep((an_str *)own) : an_action_question(c);
+    bool over = an_step_asks(asked, line);
+    an_release(asked);
+    if (over) return;
+  }
   if (!c || !c->route || !c->route->asks) return an_fail(an_from_c("`ask` only works in an action"), false, line);
   if (c->said_yes) return;
   an_str *question = own->len ? an_keep((an_str *)own) : an_action_question(c);
@@ -348,6 +540,7 @@ static void an_action_ask(const an_str *own, int line) {
       memcpy(d.state->used[place].id, ticket + 8, 16);
       d.state->used[place].until = until;
       c->said_yes = true;
+      if (an_action_sum) c->asked_sum = an_keep(an_action_sum);
       an_ai_close(&d, true);
       an_action_note(c, "yes", question);
       an_release(question);

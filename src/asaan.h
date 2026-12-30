@@ -469,7 +469,7 @@ struct Node {
   Method method;
   const LibFn *lib;
   const char *look; // a screen part: its CSS classes, or NULL
-  bool is_live;     // N_LET with LET_LOAD: `live`
+  bool is_live;     // N_LET with LET_LOAD: `live`. N_STEP: it is the code of an action, so it can have `return`
   int island;       // a line of the `layout` that changes in the browser: its number, from 1
   char shared;      // N_LET with LET_STATE, written outside the pages: SHARED_...
   struct DataTable *data; // the part `dataTable`, and the calls of the database that it makes
@@ -851,7 +851,7 @@ typedef struct {
   bool is_call, is_form; // is_form: a `server fn` that a form goes to
   const char *method, *path;
   int special; // RouteKind
-  bool only_talk;       // an `ai.start` without a page
+  bool only_talk;       // an `ai.start` without a page, or a tool of `knows`
   const char *show;     // of a tool: the view for each row, or NULL
   Loc show_loc;
   Fn *show_fn;
@@ -872,6 +872,10 @@ typedef struct {
   Loc when_loc;
   const char *robot;    // of a task: as "robot@shop.com", or NULL
   Loc robot_loc;
+  const char *second;       // approve by role("boss") above 50000: who must say yes too. Of an action and of a task
+  const char *second_above; // or NULL: always
+  Loc second_loc;
+  bool is_second;       // the hidden task of such an action
   bool is_timed;        // of a task: it has `every`
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_action, asks; // action order "Orders a tea" (id: int) allow user { ask "Order it?" }. asks: not with `without asking`
@@ -956,7 +960,10 @@ typedef struct {
   Table **tables;
   int table_count, table_cap;
   Route **routes;
-  struct AiApp { const char *name, *slug, *use; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
+  long long ai_shares[2]; // companyLimit and departmentLimit, in millionths of a dollar
+  bool knows_role;
+  Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
+  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
@@ -1144,7 +1151,8 @@ extern bool uses_fakes; // a test with `use fake clock`
 extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern const char *const text_rules[]; // the names of an_rule_kind
-extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system, uses_work;
+void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]); // SHA-256 of all parts, one after the other. See tools.c
+extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system, uses_work, uses_ai_stop;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile

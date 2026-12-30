@@ -5,6 +5,7 @@
 // run. So a power cut costs at most one answer of the AI, and never does an action twice: a mark is saved before each action.
 import { Told, Talk, Call, think, result, message, block, short } from "asaan/talk"
 import { Row, note } from "asaan/work"
+import { aiRuns } from "asaan/ai"
 
 const agentGuard = """
 You work alone, in the background, until your goal is reached. You are an AI, and nobody reads along.
@@ -87,6 +88,7 @@ export async fn agentTurn(name: string, title: string, goal: string, rules: stri
 async fn act(talk: Talk, row: Row, mind: Mind, call: Call, approved: string, above: decimal): string? fails {
   if !talk.rules.contains("\"name\":{json.text(call.name)},\"description\"") { return result(call.id, "There is no such tool.", true) }
   if mind.mark == call.id { return result(call.id, "The program ended here, so it is not known if this was done. Look first with your tools.", true) }
+  aiRuns() catch err { fail PublicError(err.message) }
   let kind = worker.kind(call.name) // tool, asks or acts
   if kind == "acts" { // an action `without asking`
     mind.mark = call.id
@@ -109,6 +111,10 @@ async fn act(talk: Talk, row: Row, mind: Mind, call: Call, approved: string, abo
     if !try await save(row.id, mind) { return null }
     if question != approved { note(row, "yes by itself", question) }
     back = await talker.call(call.name, call.input, ticket)
+    if back[0] == "202" { // see workSecond in work.an
+      try await did(row.id, "Asked a second person: {question}")
+      return result(call.id, (try json.read(back[1]))["waits"].text ?? "This waits for a second person.")
+    }
     if (back[0].toInt() ?? 500) < 400 { try await did(row.id, question) }
   } else if kind == "acts" && (back[0].toInt() ?? 500) < 400 { try await did(row.id, "{call.name} {call.input}") }
   let status = back[0].toInt() ?? 500

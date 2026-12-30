@@ -66,12 +66,22 @@ class Line { // of the log. Never the question, the answer or the picture
   milliseconds: int
 }
 
-// The compiler writes the models in here: "limit 1000000", and "smart claude claude-opus-5-6"
-fn aiModels(): string { return "limit 1000000" }
+// The compiler writes the models in here: "limit 1000000 company 0 department 0", and "smart claude claude-opus-5-6"
+fn aiModels(): string { return "limit 1000000 company 0 department 0" }
 
 // For runtime/talk.an
 export fn aiModel(use: string): Model fails { return try choose(use) }
 export fn aiLimit(): int { return (aiModels().lines()[0].words()[1]).toInt() ?? 0 }
+// The limits of the company and the department of this person, see an_ai_shares in ai.h
+export fn aiShares(): string fails {
+  let words = aiModels().lines()[0].words() // limit 1000000 company 20000000 department 5000000
+  return try aicore.shares(words[3].toInt() ?? 0, words[5].toInt() ?? 0)
+}
+// Fails while the AI is stopped, see halt.an
+export fn aiRuns() fails {
+  let why = try aicore.halted()
+  if why != null { fail "The AI is stopped: {why}" }
+}
 export fn aiPrices(model: string): [float] { return price(model) }
 export fn aiLine(kind: string, name: string, model: string, step: string, into: int, out: int, cost: float, start: time) {
   aicore.note(json.text(Line(time.now(), kind, name, model, step, into, out, cost, time.now().toMilliseconds() - start.toMilliseconds())))
@@ -94,6 +104,7 @@ fn choose(use: string): Model fails {
 fn inside(text: string): string fails { return json.text((try json.read(text))["answer"]) }
 
 async fn answer(job: Job, from: string | bytes | Picture, use: string): string fails {
+  try aiRuns()
   let model = try choose(use)
   if model.service == "practice" { return try practise(job, from) }
   return try await claude(model, job, from)
@@ -184,20 +195,24 @@ async fn claude(model: Model, job: Job, from: string | bytes | Picture): string 
   // The most that this can cost: a page of a PDF or a picture is less than its base64 text
   let most = int(dollars(model.model, div(body.length, 2) + 5000, job.most) * 1000000.0) + 1
   let limit = (aiModels().lines()[0].words()[1]).toInt() ?? 0
+  let shares = try aiShares()
   for turn in 1..3 {
-    if !try aicore.begin(most, limit) { fail "The AI has reached its limit for today: {float(limit) / 1000000.0} dollars. Change it in your program, like: limit: \"5 dollars per day\"" }
+    let reached = try aicore.begin(most, limit, shares)
+    if reached == 2 { fail PublicError("Your company has used its AI money for today. It is back tomorrow.") }
+    if reached == 3 { fail PublicError("Your department has used its AI money for today. It is back tomorrow.") }
+    if reached != 0 { fail "The AI has reached its limit for today: {float(limit) / 1000000.0} dollars. Change it in your program, like: limit: \"5 dollars per day\"" }
     let start = time.now()
     let reply = await http.post("{address}/v1/messages", body, headers: headers, timeoutMs: 600000) catch err {
       note(model, job, "no answer", 0, 0, 0.0, start) // the most stays counted: it may have been worked on
       fail "The AI cannot be reached: {err.message}"
     }
     let data = json.read(reply.text) catch _ {
-      aicore.end(most, 0)
+      aicore.end(most, 0, shares)
       note(model, job, "status {reply.status}", 0, 0, 0.0, start)
       fail "The AI gave an answer that cannot be read, with status {reply.status}"
     }
     if reply.status != 200 {
-      aicore.end(most, 0)
+      aicore.end(most, 0, shares)
       note(model, job, "status {reply.status}", 0, 0, 0.0, start)
       let busy = reply.status == 429 || reply.status >= 500
       if busy && turn < 3 {
@@ -210,7 +225,7 @@ async fn claude(model: Model, job: Job, from: string | bytes | Picture): string 
     let into = (data["usage"]["input_tokens"].int ?? 0) + (data["usage"]["cache_creation_input_tokens"].int ?? 0) + (data["usage"]["cache_read_input_tokens"].int ?? 0)
     let out = data["usage"]["output_tokens"].int ?? 0
     let cost = dollars(data["model"].text ?? model.model, into, out)
-    aicore.end(most, int(cost * 1000000.0) + 1)
+    aicore.end(most, int(cost * 1000000.0) + 1, shares)
     let why = data["stop_reason"].text ?? ""
     note(model, job, if why == "end_turn" { "done" } else { why }, into, out, cost, start)
     if why == "schema_enforcement_failed" && turn < 3 { continue }

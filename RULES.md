@@ -382,6 +382,11 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   for a person. After a yes, a step that was cut off is never repeated by itself. `every`, `when row X` and `when file "folder"` start it, and need `as "email"` in a program with logins.
 - `ai.agent("Name", goal:, use:, steps:, limit:, allow:)` is a `task` where the AI finds the steps. `use`, `steps`, `limit` and `allow` are
   needed. Its tools only read. An action always asks a person, except up to `askAbove`, counted over the whole day, when the action says `ask "..." amount sum`.
+- `approve by role("x") above N` in an `action` or `task` needs an `ask ... amount sum`. Above N, another person with that role says yes too,
+  never the one who asked, and only of the same company. The sum is checked again when the work is done.
+- `knows: [folder("x", allow: ...)]` gives the AI a tool that only reads. Nobody else can call it, and a folder is searched only with the rights of the person.
+- `companyLimit` and `departmentLimit` are taken before the AI is asked, and what is left is given back.
+- `ai-log` is a chain: each line has a check value made from the one before. `ai.stop` stops all AI, the rest of the program goes on.
 - `ai.work()` is the one list of all this work. A person sees their own, or all of a role that they have, and only of their company.
 - `event Name(inputs)` and `on Name { ... }`: `Name(...)` puts each `on` in the queue as a job. `on Name now { ... }` runs at once.
   An event that can start itself again is refused.

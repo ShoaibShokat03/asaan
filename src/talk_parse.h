@@ -114,6 +114,17 @@ static void simplify_chat(void) {
       work_list(i);
       continue;
     }
+    if (is_word(t, "Ai") && tokens[i + 1].kind == '.' && tokens[i + 3].kind == '(' && !(i && tokens[i - 1].kind == '.')) { // see halt.an
+      static const char *const words[][2] = {{"stop", "aiStop"}, {"go", "aiGo"}, {"stopped", "aiStopped"}};
+      for (int k = 0; k < 3; k++) if (is_word(&tokens[i + 2], words[k][0])) {
+        if (!k && tokens[i + 4].kind == ')') fatal_at(span(t->loc, tokens[i + 2].loc), "Write it like: try await ai.stop(\"We look at a mistake\")", "`ai.stop` needs the reason, which people will read");
+        tokens[i].text = words[k][1], tokens[i].loc = span(t->loc, tokens[i + 2].loc);
+        ai_remove(i + 1, 2);
+        talk_import(words[k][1], "halt", tokens[i].loc);
+        uses_ai_stop = true;
+        break;
+      }
+    }
     if (!is_word(t, "Ai") || tokens[i + 1].kind != '.' || !is_word(&tokens[i + 2], "chat") || tokens[i + 3].kind != '(' || (i && tokens[i - 1].kind == '.')) continue;
     Loc loc = span(t->loc, tokens[i + 2].loc);
     int at = i + 4;
@@ -214,6 +225,60 @@ static void parse_ai_files(Buf *all) {
   }
 }
 
+// knows: [folder("handbook"), folder("salaries", allow: role("boss"))]. Makes a tool that only this AI has, and gives its name
+typedef struct { const Token *from; int count; } WorkPart; // what stands for @ in the text of work_read
+static void work_read(const char *text, Loc loc, const WorkPart *parts);
+static WorkPart work_text(const char *text, Loc loc);
+static const char *parse_ai_knows(const char *name, Loc loc) {
+  static const char *const help = "Write it like: knows: [folder(\"handbook\"), folder(\"salaries\", allow: role(\"boss\"))]";
+  Buf all = {0}, names = {0};
+  TALK_LIST("knows", help);
+  bool more = !is(']') || !next();
+  while (more) {
+    const Token *word = next();
+    if (!is_word(word, "folder") || !is('(')) fatal_at(word->loc, help, "`knows` needs folders");
+    next();
+    skip_newlines();
+    const Token *t = next();
+    const char *path = talk_plain(t), *who = "";
+    if (!path || !*path) fatal_at(t->loc, help, "`folder` needs a folder as plain text");
+    if (strpbrk(path, "\n\r\t") || strstr(path, "..")) fatal_at(t->loc, "Write the path from the folder of the program, like \"handbook\", or the whole path.", "This folder cannot be used");
+    if (!strcmp(path, ".") || !strcmp(path, "./") || (strlen(path) < 4 && (!strcmp(path, "/") || strchr(path, ':')))) fatal_at(t->loc, "Make a folder for these documents, like \"handbook\".", "Give only the folder with the documents");
+    size_t n = strlen(path);
+    while (n > 1 && (path[n - 1] == '/' || path[n - 1] == '\\')) n--;
+    path = text_copy(path, n);
+    skip_newlines();
+    if (take(',')) {
+      skip_newlines();
+      if (!is(')')) {
+        if (!is_word(peek(), "allow") || peek_after()->kind != ':') fatal_at(peek()->loc, help, "`folder` in `knows` has only `allow`");
+        program->knows_loc = peek()->loc;
+        next(), next();
+        const Token *rule = next();
+        if (is_word(rule, "user")) who = "user";
+        else if (is_word(rule, "role") && take('(') && talk_plain(peek())) who = text_format("role %s", talk_plain(next())), program->knows_role = true, expect_token(')', "`)`", help);
+        else fatal_at(rule->loc, help, "Say who may know it, with `user` or `role(...)`");
+      }
+    }
+    skip_newlines(), take(','), skip_newlines();
+    expect_token(')', "`)`", help);
+    buf_format(&all, "%s\t%s\n", path, who), *who ? (void)0 : buf_format(&names, "%s%s", names.len ? ", " : "", path);
+    more = talk_next_item(help);
+  }
+  if (!all.len) fatal_at(loc, help, "`knows` has no folder");
+  const char *slug = talk_slug(name);
+  char *tool = (char *)text_format("look_up_%s", slug);
+  for (char *c = tool; *c; c++) if (*c == '-') *c = '_';
+  for (int i = 0; i < program->route_count; i++) if (program->routes[i]->tool && !strcmp(program->routes[i]->tool, tool)) fatal_at(loc, "Give one of them another name.", "There are two tools `%s`", tool);
+  WorkPart parts[] = {work_text(text_format("Searches the documents of this app%s%s. Use it before you answer a question about rules or facts of the app, and say from which document the answer comes", names.len ? ", also: " : "", names.len ? names.data : ""), loc), work_text(all.data, loc)};
+  work_read(text_format("tool %s @ ( words : string max 300 ) : [ string ] fails allow public { return try await knowsFind ( @ , words ) }", tool), loc, parts);
+  talk_import("knowsFind", "knows", loc);
+  Route *r = parse_tool();
+  r->only_talk = true;
+  add_route(r);
+  return tool;
+}
+
 // programs: ["git", anything("python", why: "It makes our own report")]
 static void parse_ai_programs(Buf *all) {
   static const char *const help = "Write it like: programs: [\"git\", \"ffmpeg\"]";
@@ -280,7 +345,7 @@ static Route *parse_ai_app(void) {
   bool no_name = !name;
   if (no_name) name = helper_title;
   Token rules = talk_token(T_STRING, "", loc);
-  const char *model = "", *use = NULL;
+  const char *model = "", *use = NULL, *knows = NULL;
   int allow = 0, allow_end = 0;
   long long all = 0, each = 0;
   unsigned seen = 0;
@@ -292,9 +357,18 @@ static Route *parse_ai_app(void) {
     next(), next();
     skip_newlines();
     size_t k = 0;
+    if (parse_ai_share(word)) {
+      if (ai_models.data || program->ai_app_count) fatal_at(word->loc, text_format("Write it there, like: ai.models(smart: claude(\"claude-opus-5-6\"), %s: \"20 dollars per day\")", word->text), "This limit counts for the whole program, so it stands in `ai.models`");
+      continue;
+    }
     while (k < sizeof words / sizeof *words && !is_word(word, words[k])) k++;
-    if (is_word(word, "knows") || is_word(word, "voice") || is_word(word, "modes")) fatal_at(word->loc, "It comes in a later version. For now, write a `tool` that gives the AI what it needs.", "`%s` is not possible yet", word->text);
-    if (k == sizeof words / sizeof *words) fatal_at(word->loc, "It has: model, rules, limit, userLimit, use, allow, files, programs and computer.", "`ai.start` has nothing called `%s`", word->text);
+    if (is_word(word, "knows")) {
+      if (knows) fatal_at(word->loc, "Put all folders into one list.", "`knows` is written twice");
+      knows = parse_ai_knows(name ? name : helper_title, word->loc);
+      continue;
+    }
+    if (is_word(word, "voice") || is_word(word, "modes")) fatal_at(word->loc, "It comes in a later version. For now, write a `tool` that gives the AI what it needs.", "`%s` is not possible yet", word->text);
+    if (k == sizeof words / sizeof *words) fatal_at(word->loc, "It has: model, rules, limit, userLimit, departmentLimit, companyLimit, use, knows, allow, files, programs and computer.", "`ai.start` has nothing called `%s`", word->text);
     if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
     seen |= 1u << k;
     switch (k) {
@@ -366,7 +440,7 @@ static Route *parse_ai_app(void) {
   r->limit = 60, r->limit_seconds = 60;
   const Node *call = r->fn->body->items[0];
   while (call->kind != N_CALL) call = call->a;
-  LIST_ADD(program->ai_apps, program->ai_app_count, program->ai_app_cap, ((struct AiApp){.name = name, .slug = slug, .use = use, .loc = start, .route = r, .no_name = no_name, .has_allow = has_allow, .has_system = ground != NULL, .tools = call->args[3].value}));
+  LIST_ADD(program->ai_apps, program->ai_app_count, program->ai_app_cap, ((struct AiApp){.name = name, .slug = slug, .use = use, .knows = knows, .loc = start, .route = r, .no_name = no_name, .has_allow = has_allow, .has_system = ground != NULL, .tools = call->args[3].value}));
   uses_ai = true;
   if (talk_app) uses_ask = true;
   return r;
@@ -375,7 +449,7 @@ static Route *parse_ai_app(void) {
 // After all files are read: the tools of each `ai.start`, and who may talk with it
 static void talk_finish(void) {
   Buf all = {0};
-  for (int i = 0; i < program->route_count; i++) if (program->routes[i]->tool) buf_format(&all, "%s%s", all.len ? " " : "", program->routes[i]->tool);
+  for (int i = 0; i < program->route_count; i++) if (program->routes[i]->tool && !program->routes[i]->only_talk) buf_format(&all, "%s%s", all.len ? " " : "", program->routes[i]->tool);
   for (int i = 0; i < program->ai_app_count; i++) {
     struct AiApp *app = &program->ai_apps[i];
     if (!app->use && all.len && program->ai_app_count > 1) fatal_at(app->loc, text_format("Add those that it may use, like: use: [%.*s]. Or write: use: []", (int)strcspn(all.data, " "), all.data), "Say which tools `%s` may use, because this program has more than one `ai.start`", app->name);
@@ -390,7 +464,8 @@ static void talk_finish(void) {
         app->use = text_format("%s show_work stop_work", app->use);
         break;
       }
-    app->tools->items[0]->name = app->use ? app->use : all.data ? all.data : "";
+    const char *names = app->use ? app->use : all.data ? all.data : "";
+    app->tools->items[0]->name = app->knows ? text_format("%s%s%s", names, *names ? " " : "", app->knows) : names;
     for (int k = 0; app->has_system && k < program->route_count; k++) {
       static const char *const own[] = {"find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts"};
       const Route *r = program->routes[k];

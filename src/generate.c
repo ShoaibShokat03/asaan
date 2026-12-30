@@ -2497,7 +2497,8 @@ static void visit(const Route *r, int id) {
   if (!fn->is_page) {
     EMIT("if (an_failure) return;\n");
     if (r->is_call) EMIT("an_browser_line = %d;\n", place_of(r->loc.pos));
-    if (fn->gives_json) EMIT("call->answer = an_keep(answer);\n");
+    if (r->is_second) gives = false;
+    if (fn->gives_json && gives) EMIT("call->answer = an_keep(answer);\n");
     else if (gives) EMIT("an_web_answer(call, %s, &answer);\n", type_ref(fn->result));
     else EMIT("an_web_answer(call, NULL, NULL);\n");
     if (r->show_fn) {
@@ -2674,6 +2675,7 @@ static void start_program(bool is_test) {
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_ai && is_test) EMIT("an_ai_testing = true;\n");
   if (uses_ai && uses_web) EMIT("an_action_start();\n");
+  if (uses_ai_stop) EMIT("an_ai_stop_table = true;\n");
   if (uses_talk) EMIT("an_talk_start();\n");
   if (uses_work) {
     EMIT("an_work_start();\n");

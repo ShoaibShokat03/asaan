@@ -95,6 +95,20 @@ static Fn *parse_job(void) {
   return fn;
 }
 
+typedef struct { const char *role, *above, *tell; Loc loc; } Second; // see work_parse.h
+typedef struct { Token *inputs, *result, *allow, *body; int input_count, result_count, allow_count, body_count; } ActionParts;
+static bool parse_second(Second *s);
+static void second_task(Route *r, const Second *s, const ActionParts *parts);
+static void take_second(Route *r, Second *s) {
+  r->second = s->role, r->second_above = s->above, r->second_loc = s->loc;
+  if (take_word("tell")) s->tell = expect_name("the name of a function, like: tell askBoss")->text;
+}
+static Token *copy_tokens(int from, int to, int *count) {
+  Token *copy = mem(sizeof *copy * (size_t)(to - from + 1));
+  memcpy(copy, tokens + from, sizeof *copy * (size_t)(to - from));
+  return *count = to - from, copy;
+}
+
 // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
 // action order "Orders a tea" (id: int, count: int min 1) allow user { ask "Order {count}?" }: the person says yes first
 static Route *parse_tool(void) {
@@ -114,12 +128,22 @@ static Route *parse_tool(void) {
   fn->is_api = true;
   fn->result = &type_nothing;
   if (!is('(')) expect_token('(', "`(`", help);
+  ActionParts parts = {0};
+  Second second = {0};
+  int from = now;
   parse_inputs(fn);
+  parts.inputs = copy_tokens(from, now, &parts.input_count), from = now;
   parse_answer_type(r);
+  parts.result = copy_tokens(from, now, &parts.result_count);
   if (fn->gives_stream) fatal_at(r->loc, "Give a list, or a text.", "%s gives its whole answer at once", action ? "An action" : "A tool");
   fn->fails = take_word("fails");
+  from = now;
   parse_allow(fn);
+  parts.allow = copy_tokens(from, now, &parts.allow_count);
+  if (action && parse_second(&second)) take_second(r, &second);
   parse_route_options(r);
+  if (action && !second.role && parse_second(&second)) take_second(r, &second);
+  if (!action && is_word(peek(), "approve")) fatal_at(peek()->loc, "Only an `action` changes something, so only an `action` or a `task` can wait for a second person.", "A tool only reads, so nobody has to approve it");
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, help, "`fails` comes before `allow`");
   if (take_word("show")) {
     r->show_loc = peek()->loc;
@@ -127,9 +151,16 @@ static Route *parse_tool(void) {
     parse_route_options(r);
   }
   if (action && is_word(peek(), "without") && is_word(peek_after(), "asking")) next(), next(), asks = false;
+  if (second.role && !asks) fatal_at(second.loc, "Remove `without asking`.", "An action that a second person must approve always asks the first person too");
+  if (action && second.role) {
+    int end = now, deep = 0;
+    do deep += tokens[end].kind == '{' ? 1 : tokens[end].kind == '}' ? -1 : 0; while (tokens[end++].kind != T_EOF && deep);
+    parts.body = copy_tokens(now, end, &parts.body_count);
+  }
   r->is_action = action, r->asks = asks;
   if (action) fn->fails = uses_ai = true, parse_action_body(r, asks); // it can always fail: the person can say no
   else fn->body = parse_block();
+  if (second.role) second_task(r, &second, &parts);
   uses_web = true;
   return r;
 }

@@ -1,0 +1,220 @@
+// `approve by role("boss") above 50000`: a second person says yes too. Who may, who may not, and what happens when things change
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret password: string
+  role: string = "clerk"
+}
+table users of User { id: auto, companyId: company, email: unique, max 100 }
+class Bill {
+  id: int
+  companyId: int
+  name: string
+  price: decimal
+  paid: int = 0
+}
+table bills of Bill { id: auto, companyId: company }
+class Line {
+  id: int
+  text: string
+}
+table lines of Line { id: auto }
+
+async fn tellBoss(work: Work) fails { try await db.insert<Line>(text: "{work.name} {work.state} {work.waitsFor} {work.question}") }
+
+action pay "Pays a bill" (id: int, note: string max 100 = "x") : Bill fails allow role("clerk") approve by role("boss") above 50000 tell tellBoss {
+  let bill = try await db.one<Bill>(id)
+  if bill == null { fail PublicError("There is no such bill") }
+  if bill.paid > 0 { fail PublicError("This bill is paid") }
+  ask "Pay {bill.name}?" amount bill.price
+  try await db.update<Bill>((b) => b.id == id, paid: bill.paid + 1)
+  return (try await db.one<Bill>(id)) ?? bill
+}
+
+action wipe "Removes all bills" () allow user approve by role("boss") { try await db.delete<Bill>((b) => b.id > 0) }
+
+task bonus "Pays a bonus" (sum: int) allow user approve by role("boss") above 1000 {
+  step "Look" { let text = "bonus {sum}" }
+  step "Pay" {
+    ask "Pay the {text}?" amount sum
+    try await db.insert<Line>(text: "{text} for {user.email}")
+  }
+}
+
+ai.start("Helper", rules: "You help.", use: [pay], allow: user)
+ai.agent("Payer", goal: "Pay the bills", use: [pay], steps: 5, limit: "1 dollar per day", askAbove: 1000000, allow: role("clerk"))
+
+page "/login" () allow public { }
+page "/begin" () allow role("clerk") { text("{(try await ai.run("Payer")).state}") }
+page "/work" () allow user { ai.work() }
+page "/bonus" (sum: int, by: int) allow user {
+  let work = try await bonus.start(sum)
+  text("[{work.waitsFor}]")
+  let after = await work.yes(by: by) catch err {
+    text("no: {err.message}")
+    return
+  }
+  text(after.state)
+}
+
+fn field(text: string, name: string): string fails { return (try json.read(text))[name].text ?? "" }
+fn inside(html: string, name: string): string { return (html.split("name=\"{name}\" value=\"")[1]).split("\"")[0] }
+
+class People {
+  clerk: User
+  other: User
+  boss: User
+  boss2: User
+  stranger: User
+}
+async fn people(): People fails { // the tests share one database
+  try await db.run(sql"delete from asaan_work where 1 = 1", anyCompany: true)
+  try await db.run(sql"delete from lines where 1 = 1", anyCompany: true)
+  try await db.run(sql"delete from bills where 1 = 1", anyCompany: true)
+  try await db.run(sql"delete from users where 1 = 1", anyCompany: true)
+  try await db.run(sql"delete from companies where 1 = 1", anyCompany: true)
+  let one = try await db.insert<Company>(name: "One")
+  let two = try await db.insert<Company>(name: "Two")
+  return People(
+    try await db.insert<User>(companyId: one.id, email: "clerk@x.pk", password: "x"),
+    try await db.insert<User>(companyId: one.id, email: "other@x.pk", password: "x"),
+    try await db.insert<User>(companyId: one.id, email: "boss@x.pk", password: "x", role: "boss"),
+    try await db.insert<User>(companyId: one.id, email: "boss2@x.pk", password: "x", role: "boss"),
+    try await db.insert<User>(companyId: two.id, email: "boss@y.pk", password: "x", role: "boss"),
+  )
+}
+async fn add(who: User, name: string, price: decimal): Bill fails { return try await db.insert<Bill>(companyId: who.companyId, name: name, price: price) }
+async fn paid(id: int): int fails { return (try await db.one<Bill>(id, anyCompany: true))?.paid ?? -1 }
+
+test "a small sum needs one person, a big one two" {
+  let all = try await people()
+  let small = try await add(all.clerk, "tea", 50000)
+  let ask1 = try await visit("/actions/pay", json: { "id": small.id }, user: all.clerk)
+  expect(ask1.status == 428)
+  let done = try await visit("/actions/pay", json: { "id": small.id }, user: all.clerk, yes: try field(ask1.text, "yes"))
+  expect(done.status == 200)
+  expect(try await paid(small.id) == 1)
+  let big = try await add(all.clerk, "land", 50000.01)
+  let ask2 = try await visit("/actions/pay", json: { "id": big.id }, user: all.clerk)
+  expect(ask2.status == 428)
+  let waits = try await visit("/actions/pay", json: { "id": big.id }, user: all.clerk, yes: try field(ask2.text, "yes"))
+  expect(waits.status == 202)
+  expect(waits.text.contains("role boss"))
+  expect(try await paid(big.id) == 0)
+  expect((try await db.all<Line>()).map((l) => l.text).join(",") == "pay$second waits boss Pay land?")
+
+  // The one who asked cannot say yes, and neither can a colleague or the boss of another company
+  let mine = try await visit("/work", user: all.clerk)
+  expect(mine.text.contains("Waits for a second person"))
+  expect(!mine.html.contains("value=\"yes\""))
+  expect(mine.html.contains("value=\"stop\""))
+  let list = try await visit("/work", user: all.boss)
+  expect(list.text.contains("Pay land? (50000.01)"))
+  expect(!list.html.contains("value=\"stop\""))
+  let id = inside(list.html, "id")
+  let click = { "id": id, "act": "yes", "seen": inside(list.html, "seen"), "back": "/work" }
+  for who in [all.clerk, all.other, all.stranger] { expect((try await visit("/ai/-work", send: click, user: who)).status == 400) }
+  expect(!(try await visit("/work", user: all.stranger)).text.contains("land"))
+  expect((try await visit("/ai/-work", send: { "id": id, "act": "stop" }, user: all.boss)).status == 400)
+  expect((try await visit("/ai/-work", send: { "id": id, "act": "yes", "seen": "wrong" }, user: all.boss)).status == 400)
+  expect(try await paid(big.id) == 0)
+  let yes = try await visit("/ai/-work", send: click, user: all.boss)
+  expect(yes.status == 200)
+  expect(try await paid(big.id) == 1)
+  expect((try await visit("/ai/-work", send: click, user: all.boss2)).status == 400) // too late
+  expect(try await paid(big.id) == 1)
+}
+
+test "a boss cannot approve what they asked for themselves" {
+  let all = try await people()
+  let bill = try await add(all.boss, "car", 90000)
+  expect((try await visit("/actions/pay", json: { "id": bill.id }, user: all.boss)).status == 403) // the role is clerk
+  let first = try await visit("/actions/wipe", method: "POST", user: all.boss)
+  expect((try await visit("/actions/wipe", method: "POST", user: all.boss, yes: try field(first.text, "yes"))).status == 202)
+  let list = try await visit("/work", user: all.boss)
+  expect(!list.html.contains("value=\"yes\""))
+  expect((try await visit("/ai/-work", send: { "id": inside(list.html, "id"), "act": "yes", "seen": inside(list.html, "seen") }, user: all.boss)).status == 400)
+  expect(try await db.count<Bill>(anyCompany: true) == 1)
+  let other = try await visit("/work", user: all.boss2)
+  expect(other.text.contains("Removes all bills"))
+  let _yes = try await visit("/ai/-work", send: { "id": inside(other.html, "id"), "act": "yes", "seen": inside(other.html, "seen") }, user: all.boss2)
+  expect(try await db.count<Bill>(anyCompany: true) == 0)
+}
+
+test "the sum changes, and the second person must look again" {
+  let all = try await people()
+  let bill = try await add(all.clerk, "land", 60000)
+  let ask3 = try await visit("/actions/pay", json: { "id": bill.id }, user: all.clerk)
+  expect(ask3.status == 428)
+  let _waits = try await visit("/actions/pay", json: { "id": bill.id }, user: all.clerk, yes: try field(ask3.text, "yes"))
+  let list = try await visit("/work", user: all.boss)
+  let click = { "id": inside(list.html, "id"), "act": "yes", "seen": inside(list.html, "seen"), "back": "/work" }
+  try await db.run(sql"update bills set price = 990000 where id = {bill.id}") // the question has the same words
+  let again = try await visit("/ai/-work", send: click, user: all.boss)
+  expect(try await paid(bill.id) == 0)
+  expect(again.text.contains("990000"))
+  expect((try await visit("/ai/-work", send: click, user: all.boss)).status == 400)
+  let _no = try await visit("/ai/-work", send: { "id": inside(again.html, "id"), "act": "no", "seen": inside(again.html, "seen") }, user: all.boss)
+  expect(try await paid(bill.id) == 0)
+  expect((try await visit("/work", user: all.clerk)).text.contains("The answer was no"))
+}
+
+test "the first person loses the role before the second one says yes" {
+  let all = try await people()
+  let bill = try await add(all.clerk, "land", 60000)
+  let ask4 = try await visit("/actions/pay", json: { "id": bill.id }, user: all.clerk)
+  expect(ask4.status == 428)
+  let _waits = try await visit("/actions/pay", json: { "id": bill.id }, user: all.clerk, yes: try field(ask4.text, "yes"))
+  try await db.update<User>((u) => u.id == all.clerk.id, role: "guest")
+  let list = try await visit("/work", user: all.boss)
+  let _yes = try await visit("/ai/-work", send: { "id": inside(list.html, "id"), "act": "yes", "seen": inside(list.html, "seen") }, user: all.boss)
+  expect(try await paid(bill.id) == 0)
+}
+
+test "a task, and yes() in a test" {
+  let all = try await people()
+  let one = try await visit("/bonus?sum=1000&by=0", user: all.clerk)
+  expect(one.text == "[] done")
+  for by in [0, all.clerk.id, all.other.id, all.stranger.id] {
+    let two = try await visit("/bonus?sum=-1001&by={by}", user: all.clerk)
+    expect(two.text.startsWith("[boss] no:"))
+  }
+  expect((try await visit("/bonus?sum=-1001&by={all.boss.id}", user: all.clerk)).text == "[boss] done")
+  expect((try await db.all<Line>()).map((l) => l.text).join(",") == "bonus 1000 for clerk@x.pk,bonus -1001 for clerk@x.pk")
+}
+
+fn found(text: string, name: string): string { // the last one with this name
+  var last = ""
+  for line in text.lines() {
+    let data = json.read(line) catch _ { continue }
+    last = data[name].text ?? last
+  }
+  return last
+}
+
+test "in a talk, and with an agent that may decide more alone" {
+  let all = try await people()
+  let bill = try await add(all.clerk, "land", 60000)
+  ai.practice("pay it", "pay \{\"id\": {bill.id}}")
+  let a = try await visit("/ai/helper", json: { "say": "pay it" }, user: all.clerk)
+  expect(found(a.text, "ask") == "Pay land?")
+  let b = try await visit("/ai/helper", json: { "act": "yes:{found(a.text, "id")}", "talk": found(a.text, "talk") }, user: all.clerk)
+  expect(found(b.text, "did").contains("A second person with the role boss"))
+  expect(found(b.text, "say").startsWith("This is not done yet"))
+  expect(try await paid(bill.id) == 0)
+
+  let other = try await add(all.clerk, "house", 70000)
+  ai.practice("must say yes first", "It waits for a boss.")
+  ai.practice("Your goal: Pay", "pay \{\"id\": {other.id}}")
+  expect((try await visit("/begin", user: all.clerk)).text == "done")
+  expect(try await paid(other.id) == 0)
+  expect((try await visit("/work", user: all.clerk)).text.contains("Asked a second person: Pay house?"))
+  let list = try await visit("/work", user: all.boss)
+  expect(list.text.contains("Pay house?") && list.text.contains("Pay land?") && !list.text.contains("Pay the bills"))
+}

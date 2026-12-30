@@ -1,0 +1,3 @@
+// expect: `knows` has no folder
+ai.start(knows: [])
+page "/" () allow public { ai.chat() }

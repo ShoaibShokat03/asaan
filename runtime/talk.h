@@ -381,9 +381,10 @@ static int64_t an_talk_take(const an_str *who, int64_t who_limit, const an_str *
   an_ai_state *s = d.state;
   an_ai_today(s);
   int64_t *mine = an_ai_purse(s, who), *all = an_ai_purse(s, app);
-  int64_t left[3] = {limit - s->spent, app_limit - *all, who_limit - *mine}, tokens = 8000;
+  int64_t left[5] = {limit - s->spent, app_limit - *all, who_limit - *mine, INT64_MAX, INT64_MAX}, tokens = 8000; // the company and the department: see an_ai_shares
+  an_ai_share(s, app, 0, left + 3);
   int short_of = 0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 5; i++) {
     int64_t can = (left[i] - into) / (out > 0 ? out : 1);
     if (can < tokens) tokens = can, short_of = i;
   }
@@ -391,6 +392,7 @@ static int64_t an_talk_take(const an_str *who, int64_t who_limit, const an_str *
   else {
     int64_t most = into + tokens * out;
     s->spent += most, *mine += most, *all += most;
+    an_ai_share(s, app, most, NULL);
   }
   an_ai_close(&d, tokens > 0);
   return tokens;
@@ -402,6 +404,7 @@ static void an_talk_give(const an_str *who, const an_str *app, int64_t most, int
   if (d.state->day == an_ai_day()) {
     int64_t *all[] = {&d.state->spent, an_ai_purse(d.state, who), an_ai_purse(d.state, app)};
     for (int i = 0; i < 3; i++) if ((*all[i] += real - most) < 0) *all[i] = 0;
+    an_ai_share(d.state, app, real - most, NULL);
   }
   an_ai_close(&d, true);
 }

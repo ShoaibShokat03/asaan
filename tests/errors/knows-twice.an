@@ -1,0 +1,3 @@
+// expect: `knows` is written twice
+ai.start(knows: [folder("a")], knows: [folder("b")])
+page "/" () allow public { ai.chat() }

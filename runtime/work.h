@@ -10,6 +10,7 @@
 static int an_work_company_field = -1; // of the class User: its company
 static int64_t (*an_work_find_user)(const an_str *email, int line); // these two are set by login.h
 static int64_t (*an_work_user_company)(int64_t id, int field, int line);
+static an_str *(*an_work_user_role)(int64_t id, int line);
 
 static void an_work_add(const an_str *name, int64_t id, int64_t step, int line);
 static void an_work_now(void);
@@ -59,10 +60,16 @@ static void an_step_keep(const char *name, const an_type *t, const void *place, 
 static void an_step_done(void) { if (!an_failure) an_work_here()->done = true; }
 
 // `ask` in a step. The yes came some time ago, and is in the row. It counts once, and only for exactly this question
+static bool an_work_same(const an_str *approved, const an_str *question) {
+  int64_t n = question->len;
+  if (!approved->len || approved->len < n || memcmp(approved->data, question->data, (size_t)n)) return false;
+  if (!an_action_sum) return approved->len == n;
+  return approved->len == n + 1 + an_action_sum->len && approved->data[n] == '\n' && !memcmp(approved->data + n + 1, an_action_sum->data, (size_t)an_action_sum->len);
+}
 static bool an_work_ask(const an_str *question, int line) {
   an_work_step *w = an_work_here();
   if (!w) return false;
-  if (w->approved->len && w->approved->len == question->len && !memcmp(w->approved->data, question->data, (size_t)question->len)) {
+  if (an_work_same(w->approved, question)) {
     an_db_error e = {0};
     int64_t changed = 0;
     an_db_value id = an_db_int(w->id), old = an_db_text(w->approved);
@@ -74,6 +81,7 @@ static bool an_work_ask(const an_str *question, int line) {
     }
   }
   w->question = an_keep((an_str *)question);
+  if (an_action_sum) w->sum = an_keep(an_action_sum);
   an_web_now->ask_answer = an_from_c("{}"), an_web_now->ask_status = 428;
   an_fail(an_from_c("The person must say yes first"), true, line);
   return true;
@@ -88,9 +96,9 @@ static void an_work_over(an_web_call *c) { // after the code of the step, before
   else w->is_public = true, w->problem = c->status == 401 ? an_from_c("The account that this work is for is not there anymore") : c->mistake_text.len ? an_view_text((an_view){c->mistake_text.data, c->mistake_text.len}) : an_from_c(c->problem);
 }
 
-// Gives: done, ask, no or bad; the question or the problem; what is kept; and "sure" when the yes was used
+// Gives: done, ask, no or bad; the question or the problem; what is kept; "sure" when the yes was used; and the sum of the question
 static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_str *inputs, an_str *kept, int64_t step, int64_t id, int64_t person, an_str *approved, int line) {
-  an_list *out = an_new_list(type, 4);
+  an_list *out = an_new_list(type, 5);
   const an_web_route *r = an_work_route(name->data, name->len);
   an_work_step w = {.task = r ? r->task : "", .step = (int)step, .id = id, .approved = approved};
   an_json_error wrong;
@@ -117,6 +125,7 @@ static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_s
     an_http_response_free(&answer);
     an_json_free(&w.kept);
     an_release(path);
+    if (r->is_second && step >= 0 && !w.question && !w.problem) w.done = true; // it can end with `return`
     if (w.question) state = "ask";
     else if (!w.problem && w.more) state = "more";
     else if (!w.problem && (w.done || step < 0)) state = "done";
@@ -124,9 +133,9 @@ static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_s
     if (!w.question && !w.problem && !w.done && step >= 0) w.problem = an_from_c("This task has fewer steps than when the work started");
   }
   const char *reason = NULL;
-  an_str *first = an_from_c(state), *more = w.question ? w.question : w.problem ? w.problem : an_from_c(""), *all = r && w.out.bytes.len ? an_json_done(&w.out, &reason) : an_from_c("{}"), *sure = an_from_c(w.sure ? "sure" : "");
+  an_str *first = an_from_c(state), *more = w.question ? w.question : w.problem ? w.problem : an_from_c(""), *all = r && w.out.bytes.len ? an_json_done(&w.out, &reason) : an_from_c("{}"), *sure = an_from_c(w.sure ? "sure" : ""), *sum = w.sum ? w.sum : an_from_c("");
   if (!all) all = an_from_c("{}");
-  an_list_add(&out, &first), an_list_add(&out, &more), an_list_add(&out, &all), an_list_add(&out, &sure);
+  an_list_add(&out, &first), an_list_add(&out, &more), an_list_add(&out, &all), an_list_add(&out, &sure), an_list_add(&out, &sum);
   (void)line;
   return out;
 }
@@ -145,6 +154,29 @@ static an_str *an_work_kind(const an_str *name) {
   (void)name;
 #endif
   return an_from_c(!r || !r->action ? "tool" : r->asks ? "asks" : "acts");
+}
+
+// The role that must say yes too, and from which sum on. Of an action, or of a task
+static an_list *an_work_second(const an_type *type, const an_str *name) {
+  an_list *out = an_new_list(type, 2);
+  const an_web_route *r = an_work_route(name->data, name->len);
+#ifdef AN_TALK_H
+  if (!r) r = an_talk_tool(name->data, name->len);
+#else
+  for (int i = 0; !r && i < an_web_all.count; i++) if (an_web_all.routes[i].tool && (int64_t)strlen(an_web_all.routes[i].tool) == name->len && !memcmp(an_web_all.routes[i].tool, name->data, (size_t)name->len)) r = &an_web_all.routes[i];
+#endif
+  an_str *role = an_from_c(r && r->second ? r->second : ""), *above = an_from_c(r && r->second_above ? r->second_above : "");
+  an_list_add(&out, &role), an_list_add(&out, &above);
+  return out;
+}
+static an_str *an_work_role(int64_t person, int line) { return person && an_work_user_role ? an_work_user_role(person, line) : an_from_c(""); }
+static an_str *an_work_sum(void) { return an_web_now && an_web_now->asked_sum ? an_keep(an_web_now->asked_sum) : an_from_c(""); }
+
+// The action does nothing now, because a second person must say yes: status 202
+static void an_work_waits(an_str *answer, int line) {
+  if (!an_web_now) return;
+  an_web_now->ask_answer = an_keep(answer), an_web_now->ask_status = 202;
+  an_fail(an_from_c("A second person must say yes first"), true, line);
 }
 
 static int64_t an_work_turns(const an_str *name) {

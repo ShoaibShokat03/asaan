@@ -2835,12 +2835,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[], agent_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[], agent_an[], halt_an[], knows_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}, {"halt", halt_an}, {"knows", knows_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2935,6 +2935,8 @@ static Constant *parse_constant(void) {
   return c;
 }
 
+// First the route, and then its place: an action with `approve` and an `ai.start` with `knows` add another one while they are read
+static void add_route(Route *r) { LIST_ADD(program->routes, program->route_count, program->route_cap, r); }
 #include "talk_parse.h"
 #include "work_parse.h"
 #include "agent_parse.h"
@@ -3050,11 +3052,11 @@ static void parse_file(void) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
     else if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
-    else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
-    else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
+    else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
+    else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
     else if (check_ai_words(), starts_ai_call("models")) parse_ai_models();
     else if (starts_ai_call("agent")) parse_agent();
-    else if (starts_ai_call("start")) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_ai_app());
+    else if (starts_ai_call("start")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group();

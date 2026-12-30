@@ -1,0 +1,10 @@
+// expect: `above` needs a sum to look at
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "x"
+}
+table users of User { id: auto }
+action pay "Pays" (sum: int) allow user approve by role("boss") above 100 { print(sum) }
+page "/login" () allow public { }

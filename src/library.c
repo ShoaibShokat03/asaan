@@ -211,9 +211,14 @@ static const LibFn library[] = {
   {"mark", "missing", "()", NULL, "an_mark_missing", NULL, L_FAILS | L_LINE, 0},
   {"an action", "ask", "(text: string)", NULL, "an_action_ask", NULL, L_FAILS | L_LINE, 0}, // made by the parser, see ai_parse.h
   {"an action", "askSum", "(text: string, sum: decimal)", NULL, "an_action_ask_sum", NULL, L_FAILS | L_LINE, 0},
-  {"aicore", "begin", "(most: int, limit: int)", "bool", "an_ai_begin", NULL, L_FAILS | L_LINE, 0}, // only for runtime/ai.an
-  {"aicore", "end", "(most: int, real: int)", NULL, "an_ai_end", NULL, 0, 0},
+  {"aicore", "begin", "(most: int, limit: int, shares: string)", "int", "an_ai_begin", NULL, L_FAILS | L_LINE, 0}, // only for runtime/ai.an
+  {"aicore", "end", "(most: int, real: int, shares: string)", NULL, "an_ai_end", NULL, 0, 0},
+  {"aicore", "shares", "(company: int, department: int)", "string", "an_ai_shares", NULL, L_FAILS | L_LINE, 0},
+  {"aicore", "halted", "()", "string?", "an_ai_halted", NULL, L_FAILS | L_LINE, 0},
   {"aicore", "note", "(line: string)", NULL, "an_ai_note", NULL, 0, 0},
+  {"aicore", "role", "()", "string", "an_ai_role", NULL, 0, 0},
+  {"aicore", "mark", "(path: string)", "string", "an_ai_mark", NULL, L_STD, 0},
+  {"aicore", "who", "()", "int", "an_ai_who", NULL, 0, 0},
   {"aicore", "practice", "()", "bool", "an_ai_practice", NULL, 0, 0},
   {"aicore", "teach", "(word: string, answer: string)", NULL, "an_ai_teach", NULL, 0, 0},
   {"aicore", "taught", "(question: string)", "string?", "an_ai_taught", NULL, 0, 0},
@@ -241,6 +246,10 @@ static const LibFn library[] = {
   {"worker", "about", "(name: string)", "[string]", "an_work_about", NULL, L_TYPE, 0},
   {"worker", "names", "()", "[string]", "an_work_names", NULL, L_TYPE, 0},
   {"worker", "visit", "(name: string, inputs: string, kept: string, step: int, id: int, person: int, approved: string)", "[string]", "an_work_visit_step", NULL, L_TYPE | L_LINE | L_WAITS, 0},
+  {"worker", "second", "(tool: string)", "[string]", "an_work_second", NULL, L_TYPE, 0},
+  {"worker", "role", "(person: int)", "string", "an_work_role", NULL, L_LINE, 0},
+  {"worker", "sum", "()", "string", "an_work_sum", NULL, 0, 0},
+  {"worker", "waits", "(answer: string)", NULL, "an_work_waits", NULL, L_FAILS | L_LINE, 0},
   {"worker", "add", "(job: string, id: int, step: int)", NULL, "an_work_add", NULL, L_FAILS | L_LINE, 0},
   {"worker", "now", "()", NULL, "an_work_now", NULL, L_WAITS, 0},
   {"worker", "id", "()", "int", "an_work_id", NULL, 0, 0},

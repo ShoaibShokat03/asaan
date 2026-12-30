@@ -5,7 +5,6 @@
 // And a job, which runs one step and then adds the next one. The rest is in runtime/work.an.
 
 typedef struct { Token *list; int count, cap; Loc loc; } WorkCode;
-typedef struct { const Token *from; int count; } WorkPart; // what stands for @ in the text below
 
 static bool starts_task(void) { return is_word(peek(), "task") && peek_after()->kind == T_NAME && tokens[now + 2].kind == T_STRING; }
 
@@ -62,7 +61,6 @@ static void work_add_fn(Fn *fn, bool exported) {
   fn->is_exported = exported;
   LIST_ADD(p->fns, p->fn_count, p->fn_cap, fn);
 }
-static void work_add_route(Route *r) { LIST_ADD(program->routes, program->route_count, program->route_cap, r); }
 
 // Before `ask`, a step may only read what the question needs. As in an action
 static void work_check_ask(const Node *body, Loc loc) {
@@ -74,6 +72,29 @@ static void work_check_ask(const Node *body, Loc loc) {
     const Node *n = body->items[i];
     if (n->kind != N_LET && n->kind != N_IF && !(n->kind == N_EXPR && n->a && n->a->kind == N_IF)) fatal_at(n->loc, "Before `ask`, only read what the question needs, with `let` and `if`. Put this line after it, or in the step before.", "This would happen before the person says yes");
   }
+}
+
+// approve by role("boss") above 50000 tell askBoss
+static bool parse_second(Second *s) {
+  static const char *const help = "Write it like: approve by role(\"boss\"), or with a sum: approve by role(\"boss\") above 50000";
+  if (!is_word(peek(), "approve")) return false;
+  if (s->role) fatal_at(peek()->loc, NULL, "`approve` is written twice");
+  s->loc = next()->loc;
+  if (!take_word("by")) fatal_at(peek()->loc, help, "Expected `by` after `approve`, but found %s", describe(peek()));
+  const Token *role = next();
+  if (!is_word(role, "role") || !is('(')) fatal_at(role->loc, help, "`approve by` needs a role");
+  next();
+  const Token *name = next();
+  s->role = talk_plain(name);
+  if (!s->role || !*s->role) fatal_at(name->loc, help, "`role` needs the name of the role as plain text");
+  expect_token(')', "`)`", help);
+  s->loc = span(s->loc, name->loc);
+  if (take_word("above")) {
+    const Token *t = next();
+    if ((t->kind != T_INT && t->kind != T_FLOAT) || strspn(t->text, "0123456789.") != strlen(t->text)) fatal_at(t->loc, help, "`above` needs a number");
+    s->above = t->text;
+  }
+  return true;
 }
 
 static Node *parse_steps(Loc name) {
@@ -139,6 +160,7 @@ static Route *parse_task(bool exported) {
   WorkPart in = work_range(from, now), allow = {0}, robot = work_text("", loc), title = work_text(talk_plain(about), about->loc);
   int retries = 0, seconds = 0;
   bool asks = true;
+  Second second = {0};
   const char *tell = NULL, *robot_name = NULL, *when_row = NULL, *when_folder = NULL;
   Loc when = loc;
   if (is(':')) fatal_at(peek()->loc, "Save the result in the database in the last step.", "A task does not give a value back, because it can take days");
@@ -169,7 +191,8 @@ static Route *parse_task(bool exported) {
       next();
       if (tell) fatal_at(t->loc, NULL, "`tell` is written twice");
       tell = expect_name("the name of a function, like: tell tellBoss")->text;
-    } else if (is_word(t, "allow")) {
+    } else if (is_word(t, "approve")) parse_second(&second);
+    else if (is_word(t, "allow")) {
       if (allow.count) fatal_at(t->loc, NULL, "`allow` is written twice");
       int start = now;
       Fn fn = {.name = name->text, .is_api = true};
@@ -187,6 +210,16 @@ static Route *parse_task(bool exported) {
   if ((when_row || when_folder) && inputs.input_count != 1) fatal_at(when, when_row ? "Write one input, the id of the new row: (id: int)" : "Write one input, the path of the new file: (path: string)", "`when` gives this task one input");
   if (seconds && inputs.input_count && !inputs.inputs[0].fallback) fatal_at(inputs.inputs[0].loc, "Remove the inputs, or remove `every`.", "A task with `every` starts by itself, so nobody gives it inputs");
   Node *steps = parse_steps(loc);
+  if (second.role) {
+    int asking = 0;
+    for (int i = 0; i < steps->item_count; i++) for (int k = 0; steps->items[i]->flag && k < steps->items[i]->b->item_count; k++) {
+      const Node *line = steps->items[i]->b->items[k];
+      if (!is_ask(line)) continue;
+      asking++;
+      if (second.above && !asks_with_sum(line)) fatal_at(line->loc, "Write the sum behind the question, like: ask \"Pay {sum} to {name}?\" amount sum", "`above` needs a sum to look at in each question of this task");
+    }
+    if (!asking) fatal_at(second.loc, "Write `ask` in the step that needs the yes, like: ask \"Pay {sum} to {name}?\" amount sum", "Nothing in this task asks, so there is nothing to approve");
+  }
   uses_web = program->uses_env = program->uses_db = uses_ai = uses_work = true;
 
   const char *n = name->text;
@@ -194,9 +227,10 @@ static Route *parse_task(bool exported) {
   Route *r = parse_route();
   r->fn->body = steps;
   r->task = n, r->about = talk_plain(about), r->retries = retries, r->is_timed = seconds || when_row || when_folder;
+  r->second = second.role, r->second_above = second.above, r->second_loc = second.loc;
   r->when_row = when_row, r->when_file = when_folder, r->when_loc = when;
   r->robot = robot_name, r->robot_loc = robot.from->loc;
-  work_add_route(r);
+  add_route(r);
 
   Buf values = {0}; // "month=3" as JSON
   for (int i = 0; i < inputs.input_count; i++) buf_format(&values, "%s'%s' , json . text ( %s )", i ? " , " : "", inputs.inputs[i].name, inputs.inputs[i].name);
@@ -238,6 +272,51 @@ static Route *parse_task(bool exported) {
   Buf given = {0};
   for (int i = 0; i < inputs.input_count; i++) buf_format(&given, "%s%s : %s", i ? " , " : "", inputs.inputs[i].name, inputs.inputs[i].name);
   work_read(text_format("action %s @ @ : " WORK " fails @ %s { return try await %s$start ( %s ) }", n, asks ? "" : "without asking", n, given.data ? given.data : ""), loc, (WorkPart[]){title, in, allow});
-  work_add_route(parse_tool());
+  add_route(parse_tool());
   return r;
+}
+
+// action pay "Pays a bill" (id: int) allow user approve by role("boss") above 50000 tell askBoss { ... }
+// After the yes of the person, the action does nothing more itself. The same code is also a hidden task with one step, which asks
+// the second person and then does it, with the rights of the first one.
+static void second_task(Route *action, const Second *s, const ActionParts *parts) {
+  Loc loc = action->path_loc;
+  const char *n = text_format("%s$second", action->tool);
+  WorkPart in = {parts->inputs, parts->input_count}, result = {parts->result, parts->result_count}, allow = {parts->allow, parts->allow_count}, body = {parts->body, parts->body_count};
+  if (action->fn->needs_token) fatal_at(s->loc, "Write: allow user, or: allow role(\"clerk\")", "The second person must be somebody else than the first one, so `allow token` is not possible here");
+  if (!action->fn->needs_user) fatal_at(s->loc, "Write: allow user, or: allow role(\"clerk\")", "The second person must be somebody else than the first one, so the first one must be signed in");
+  uses_web = program->uses_env = program->uses_db = uses_ai = uses_work = true;
+
+  // In the action, right after its question
+  Buf values = {0};
+  for (int i = 0; i < action->fn->input_count; i++) buf_format(&values, "%s'%s' , json . text ( %s )", i ? " , " : "", action->fn->inputs[i].name, action->fn->inputs[i].name);
+  work_read(text_format("{ try await workSecond ( '%s' , [ %s ] ) \n } ", n, values.data ? values.data : ""), loc, NULL);
+  Node *call = parse_block()->items[0], *block = action->fn->body;
+  Node **items = mem(sizeof *items * (size_t)(block->item_count + 1));
+  int at = 0;
+  while (!is_ask(block->items[at])) at++;
+  for (int i = 0; i <= block->item_count; i++) items[i] = i <= at ? block->items[i] : i == at + 1 ? call : block->items[i - 1];
+  block->items = items, block->item_count++;
+
+  work_read(text_format("api POST '/tasks/%s' @ @ fails @ { }", n), loc, (WorkPart[]){in, result, allow});
+  Route *r = parse_route();
+  work_read("@", loc, &body);
+  Route same = {.loc = action->loc, .fn = r->fn};
+  parse_action_body(&same, true);
+  Node *step = node(N_STEP, loc), *steps = node(N_BLOCK, loc);
+  step->name = action->about, step->b = r->fn->body, step->flag = step->is_live = true;
+  steps->items = mem(sizeof *steps->items), steps->items[0] = step, steps->item_count = 1;
+  r->fn->body = steps;
+  r->task = n, r->about = action->about, r->is_second = true;
+  r->second = s->role, r->second_above = s->above, r->second_loc = s->loc;
+  add_route(r);
+  work_read(text_format("job %s ( id : int , step : int ) { try await workStep ( '%s' , id , step ) }", n, n), loc, NULL);
+  Fn *job = parse_job();
+  job->retries = 1000;
+  work_add_fn(job, false);
+  if (s->tell) {
+    work_read(text_format("job %s$tell ( id : int ) retry 5 { try await %s ( try await workGet ( id ) ) }", n, s->tell), loc, NULL);
+    work_add_fn(parse_job(), false);
+  }
+  work_import(loc), work_import_one("workSecond", loc);
 }

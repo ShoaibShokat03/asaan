@@ -14,6 +14,8 @@ export class Row {
   step: int = 0
   kept: string = "\{}"      // what the steps have made, for the later ones
   question: string = ""     // while it waits
+  sum: string = ""          // of the question, from `amount`
+  approver: string = ""     // the role that must say yes, and not the person whose work it is
   approved: string = ""     // the question that got a yes, until the step uses it
   approvedAt: int = 0
   begun: bool = false       // the step has started, and nobody knows yet how it ended
@@ -62,6 +64,10 @@ export class Work {
   result: string
   did: [string]    // what an agent has done
   changedAt: time
+  sum: string      // of the question, when it has one
+  waitsFor: string // the role of the second person who must say yes, or ""
+  canAnswer: bool  // may this visitor say yes or no to it?
+  isMine: bool     // may this visitor stop it?
 
   // Reads it again
   async fn look(): Work fails { return try await workGet(this.id) }
@@ -69,16 +75,25 @@ export class Work {
   // Once more from the step that failed
   async fn again() fails { try await againRow(this.id) }
   // Only in a test: what a person clicks in the list of ai.work()
-  async fn yes(): Work fails {
+  async fn yes(by: int = 0): Work fails {
     if !aicore.practice() { fail "Only a person can say yes, in the list of ai.work(). `yes()` is for tests" }
-    if !try await answerRow(this.id, seal(this.id, this.question), true) { fail "This work does not wait for this yes" }
+    try await mayTest(this.id, by)
+    if !try await answerRow(this.id, seal(this.id, this.question, this.sum), true) { fail "This work does not wait for this yes" }
     return try await workGet(this.id)
   }
-  async fn no(): Work fails {
+  async fn no(by: int = 0): Work fails {
     if !aicore.practice() { fail "Only a person can say no, in the list of ai.work(). `no()` is for tests" }
-    if !try await answerRow(this.id, seal(this.id, this.question), false) { fail "This work does not wait for an answer" }
+    try await mayTest(this.id, by)
+    if !try await answerRow(this.id, seal(this.id, this.question, this.sum), false) { fail "This work does not wait for an answer" }
     return try await workGet(this.id)
   }
+}
+
+async fn mayTest(id: int, by: int) fails {
+  let row = try await db.one<Row>(id)
+  if row == null || row.approver == "" { return }
+  if by == 0 { fail "This work waits for a second person. Say who answers, like: work.yes(by: boss.id)" }
+  if !isSecond(row, by) { fail "This person may not answer. It must be somebody else than the one who asked, with the role {row.approver}, in the same company" }
 }
 
 fn show(row: Row): Work {
@@ -87,7 +102,7 @@ fn show(row: Row): Work {
   let at = if row.step < steps.length { steps[row.step] } else { "" }
   let turns = worker.turns(row.name)
   let done = if turns > 0 { row.turns } else { row.step }
-  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, done, if turns > 0 { turns } else { steps.length }, row.question, row.problem, row.result, row.did.lines().filter((l) => l != ""), row.changedAt)
+  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, done, if turns > 0 { turns } else { steps.length }, row.question, row.problem, row.result, row.did.lines().filter((l) => l != ""), row.changedAt, row.sum, row.approver, mayAnswer(row), mayUse(row))
 }
 
 // Each change is one line in ai-log
@@ -121,6 +136,23 @@ export async fn workStart(name: string, inputs: [string], robot: string): Work f
   return try await workGet(id)
 }
 
+// The parser puts this behind the `ask` of an action with `approve`: the person has said yes, and now a second person must
+export async fn workSecond(name: string, inputs: [string]) fails {
+  let second = worker.second(name)
+  if !needsSecond(second, worker.sum()) { return }
+  let work = try await workStart(name, inputs, "")
+  if work.state == "failed" || work.state == "stopped" { fail PublicError(work.problem) }
+  try worker.waits("\{\"waits\":{json.text("This is not done yet. A second person with the role {second[0]} must say yes first.")},\"for\":{json.text(second[0])},\"work\":{work.id}}")
+}
+
+fn needsSecond(second: [string], sum: string): bool {
+  if second[0] == "" { return false }
+  if second[1] == "" || sum == "" { return true }
+  let all = decimal(sum)
+  let above = decimal(second[1])
+  return all > above || all < 0 - above // a big sum that goes the other way counts too
+}
+
 async fn add(name: string, person: int, values: string): int fails {
   let company = worker.company(person)
   let row = try await db.transaction {
@@ -135,6 +167,7 @@ async fn add(name: string, person: int, values: string): int fails {
 export async fn workTimed(name: string, robot: string) fails {
   let person = if robot == "" { 0 } else { worker.user(robot) }
   if robot != "" && person == 0 { fail "The task `{name}` works as {robot}, but there is no user with this email" }
+  if worker.turns(name) > 0 && try aicore.halted() != null { return } // an agent while all AI is stopped: the next time is soon enough
   // The work of the last time is still there, for example because it waits for a yes. A second one would do everything twice
   if try await db.exists<Row>((r) => r.name == name && (r.state == "running" || r.state == "waits")) { return }
   let _id = try await add(name, person, "\{}")
@@ -218,7 +251,7 @@ export async fn workStep(name: string, id: int, step: int) fails {
         if try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, begun: false, tries: 0, cuts: 0, problem: "", changedAt: time.now()) == 1 { try worker.add(name, id, step) }
       }
     }
-    "ask" => { try await end(row, "waits", back[1]) }
+    "ask" => { try await end(row, "waits", back[1], back[4], if needsSecond(worker.second(name), back[4]) { worker.second(name)[0] } else { "" }) }
     else => {
       let problem = if back[0] == "no" { back[1] } else { "Something went wrong. The program has written the reason to its window" }
       if back[3] == "" && back[0] != "no" && row.tries < tries {
@@ -232,11 +265,11 @@ export async fn workStep(name: string, id: int, step: int) fails {
 }
 
 // It does not go on by itself from here
-async fn end(row: Row, state: string, text: string) fails {
+async fn end(row: Row, state: string, text: string, sum: string = "", approver: string = "") fails {
   let id = row.id
   let step = row.step
   let went = try await db.transaction {
-    let changed = try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, state: state, question: if state == "waits" { text } else { "" }, problem: if state == "failed" { text } else { "" }, begun: false, sure: false, approved: "", cuts: 0, changedAt: time.now())
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, state: state, question: if state == "waits" { text } else { "" }, sum: sum, approver: approver, problem: if state == "failed" { text } else { "" }, begun: false, sure: false, approved: "", cuts: 0, changedAt: time.now())
     if changed == 1 { try worker.add("{row.name}$tell", id, 0) }
     changed
   }
@@ -246,15 +279,15 @@ async fn end(row: Row, state: string, text: string) fails {
 // ---------- What people do ----------
 
 // The question that somebody saw. When it has changed since, their answer does not count
-fn seal(id: int, question: string): string { return hash.sha256("{id} {question}") }
+fn seal(id: int, question: string, sum: string): string { return hash.sha256("{id} {question}\n{sum}") }
 
 async fn answerRow(id: int, seen: string, yes: bool): bool fails {
   let row = try await db.one<Row>(id)
-  if row == null || row.state != "waits" || seal(id, row.question) != seen { return false }
+  if row == null || row.state != "waits" || seal(id, row.question, row.sum) != seen { return false }
   let question = row.question
   let on = yes || worker.turns(row.name) > 0 // an agent hears the no, and goes on with the rest
   let went = try await db.transaction {
-    let changed = try await db.update<Row>((r) => r.id == id && r.state == "waits" && r.question == question, state: if on { "running" } else { "stopped" }, question: "", approved: if yes { question } else { "" }, refused: if on && !yes { question } else { "" }, approvedAt: time.now().toMilliseconds(), problem: if on { "" } else { "The answer was no" }, tries: 0, changedAt: time.now())
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "waits" && r.question == question, state: if on { "running" } else { "stopped" }, question: "", approver: "", approved: if !yes { "" } else if row.sum == "" { question } else { "{question}\n{row.sum}" }, refused: if on && !yes { question } else { "" }, approvedAt: time.now().toMilliseconds(), problem: if on { "" } else { "The answer was no" }, tries: 0, changedAt: time.now())
     if changed == 1 && on { try worker.add(row.name, id, row.step) }
     changed
   }
@@ -267,7 +300,7 @@ async fn answerRow(id: int, seen: string, yes: bool): bool fails {
 async fn stopRow(id: int) fails {
   let row = try await db.one<Row>(id)
   if row == null { return }
-  let went = try await db.update<Row>((r) => r.id == id && (r.state == "running" || r.state == "waits" || r.state == "failed"), state: "stopped", question: "", approved: "", problem: "", changedAt: time.now())
+  let went = try await db.update<Row>((r) => r.id == id && (r.state == "running" || r.state == "waits" || r.state == "failed"), state: "stopped", question: "", approver: "", approved: "", problem: "", changedAt: time.now())
   if went == 1 { note(row, "stopped") }
 }
 
@@ -293,10 +326,14 @@ fn mayUse(row: Row): bool {
   return rights == 2 || (me != 0 && row.person == me)
 }
 
+// May this person say yes as the second one?
+fn isSecond(row: Row, person: int): bool { return person != 0 && person != row.person && row.company == worker.company(person) && worker.role(person) == row.approver }
+fn mayAnswer(row: Row): bool { return row.state == "waits" && (if row.approver == "" { mayUse(row) } else { isSecond(row, worker.who()) }) }
+
 export async fn workList(only: int = 0): [Work] fails {
   if only != 0 {
     let row = try await db.one<Row>(only)
-    return if row != null && mayUse(row) { [show(row)] } else { [] }
+    return if row != null && (mayUse(row) || mayAnswer(row)) { [show(row)] } else { [] }
   }
   let me = worker.who()
   let company = worker.company(me)
@@ -306,13 +343,17 @@ export async fn workList(only: int = 0): [Work] fails {
     if rights == 2 { rows.addAll(try await db.all<Row>((r) => r.name == name && r.company == company, sort: "-id", take: 50)) }
     if rights == 1 && me != 0 { rows.addAll(try await db.all<Row>((r) => r.name == name && r.company == company && r.person == me, sort: "-id", take: 50)) }
   }
+  let role = worker.role(me)
+  if role != "" {
+    for row in try await db.all<Row>((r) => r.approver == role && r.state == "waits" && r.company == company && r.person != me, sort: "-id", take: 50) { if !rows.any((r) => r.id == row.id) { rows.add(row) } }
+  }
   let order = ["waits", "failed", "running", "stopped", "done"]
   return rows.sort((r) => (order.indexOf(r.state) ?? 9) * 1000000000 - r.id).slice(0, math.min(50, rows.length)).map((r) => show(r))
 }
 
 api POST "/ai/-work" (id: int, act: string max 10, seen: string max 100 = "", back: string max 1000 = "/") fails allow public {
   let row = try await db.one<Row>(id)
-  if row == null || !mayUse(row) { fail PublicError("This work is not there anymore") }
+  if row == null || !(if act == "yes" || act == "no" { mayAnswer(row) || (mayUse(row) && row.approver == "") } else { mayUse(row) }) { fail PublicError("This work is not there anymore") }
   match act {
     "yes" => { if !try await answerRow(id, seen, true) { fail PublicError("The question has changed, or somebody else was faster. Please look again") } }
     "no" => { if !try await answerRow(id, seen, false) { fail PublicError("The question has changed, or somebody else was faster. Please look again") } }
@@ -333,18 +374,18 @@ action stop_work "Stops a long work. The number comes from show_work" (id: int) 
 }
 
 fn button(work: Work, act: string, text: string, back: string): html {
-  return html"""<form method="post" action="/ai/-work"><input type="hidden" name="id" value="{work.id}"><input type="hidden" name="act" value="{act}"><input type="hidden" name="seen" value="{seal(work.id, work.question)}"><input type="hidden" name="back" value="{back}"><button class="an-work-{act}">{text}</button></form>"""
+  return html"""<form method="post" action="/ai/-work"><input type="hidden" name="id" value="{work.id}"><input type="hidden" name="act" value="{act}"><input type="hidden" name="seen" value="{seal(work.id, work.question, work.sum)}"><input type="hidden" name="back" value="{back}"><button class="an-work-{act}">{text}</button></form>"""
 }
 
 fn line(name: string, text: string): html { return if text == "" { html"" } else { html"""<p class="an-work-{name}">{text}</p>""" } }
 
 // The parser writes AiWork(try await workList(...), ...) for ai.work(...). runtime/work.js shows changes without a new visit
-export view AiWork(list: [Work], empty: string = "There is no work.", yes: string = "Yes", no: string = "No", stop: string = "Stop", again: string = "Try again", waits: string = "Waits for you", running: string = "Works", done: string = "Done", failed: string = "Failed", stopped: string = "Stopped") {
+export view AiWork(list: [Work], empty: string = "There is no work.", yes: string = "Yes", no: string = "No", stop: string = "Stop", again: string = "Try again", waits: string = "Waits for you", second: string = "Waits for a second person", running: string = "Works", done: string = "Done", failed: string = "Failed", stopped: string = "Stopped") {
   let back = worker.path()
   let none = html""
   let all = list.map((work) => {
     let state = match work.state {
-      "waits" => waits
+      "waits" => if work.canAnswer { waits } else { second }
       "running" => running
       "done" => done
       "failed" => failed
@@ -354,12 +395,12 @@ export view AiWork(list: [Work], empty: string = "There is no work.", yes: strin
     let now = if work.state == "done" || work.steps < 2 { "" } else if turns { "{work.done} / {work.steps}" } else { "{work.done + 1} / {work.steps}: {work.step}" }
     let did = work.did.map((d) => html"<li>{d}</li>")
     let buttons = [
-      if work.state == "waits" { button(work, "yes", yes, back) } else { none },
-      if work.state == "waits" { button(work, "no", no, back) } else { none },
+      if work.canAnswer { button(work, "yes", yes, back) } else { none },
+      if work.canAnswer { button(work, "no", no, back) } else { none },
       if work.state == "failed" { button(work, "again", again, back) } else { none },
-      if work.state == "running" || work.state == "failed" || (work.state == "waits" && turns) { button(work, "stop", stop, back) } else { none },
+      if work.isMine && (work.state == "running" || work.state == "failed" || (work.state == "waits" && (turns || !work.canAnswer))) { button(work, "stop", stop, back) } else { none },
     ]
-    return html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>{line("step", now)}{if did.isEmpty() { none } else { html"""<ul class="an-work-did">{did}</ul>""" }}{line("result", work.result)}{line("problem", work.problem)}{line("ask", work.question)}<div class="an-work-buttons">{buttons}</div></article>"""
+    return html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>{line("step", now)}{if did.isEmpty() { none } else { html"""<ul class="an-work-did">{did}</ul>""" }}{line("result", work.result)}{line("problem", work.problem)}{line("ask", if work.sum == "" || work.question.contains(work.sum) { work.question } else { "{work.question} ({work.sum})" })}<div class="an-work-buttons">{buttons}</div></article>"""
   })
   raw(html"""<section class="an-work" aria-live="polite">{if list.isEmpty() { line("empty", empty) } else { none }}{all}</section>""")
 }

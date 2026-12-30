@@ -146,6 +146,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\ai\agent.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\company.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\helper\tools.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\memory\test.mjs

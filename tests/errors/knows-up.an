@@ -1,0 +1,3 @@
+// expect: This folder cannot be used
+ai.start(knows: [folder("../other")])
+page "/" () allow public { ai.chat() }

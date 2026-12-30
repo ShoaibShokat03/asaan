@@ -25,6 +25,7 @@
 - [`asaan mcp`](editor.md#the-ai-tool-uses-asaan-itself-asaan-mcp): your AI tool checks, tests and looks things up by itself.
 - [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
 - [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
+- [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
 
 ## Asaan 0.9.3
 

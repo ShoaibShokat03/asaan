@@ -5,7 +5,7 @@ static struct { const char *name; Loc loc; } *ai_uses; // use: smart
 static int ai_use_count, ai_use_cap;
 static Buf ai_models;       // what aiModels() in runtime/ai.an gives
 static Loc ai_models_loc;
-static struct { Loc loc, model_loc; int count; long long limit; const char *model; } ai_one; // the `model:` and `limit:` of `ai.start`, for a program without `ai.models`
+static struct { Loc loc, model_loc; int count; long long limit, shares[2]; Loc shares_loc; const char *model; } ai_one; // the `model:` and `limit:` of `ai.start`, for a program without `ai.models`
 static int asks_seen;       // `ask` in the action that is read now, also deep inside
 static bool in_action;
 static void agent_run(int i); // see agent_parse.h
@@ -111,6 +111,16 @@ static bool ai_next_setting(void) {
   return !is(')');
 }
 
+// companyLimit: "20 dollars per day", departmentLimit: "5 dollars per day". They count for all that the AI does in the program
+static bool parse_ai_share(const Token *name) {
+  int i = is_word(name, "companyLimit") ? 0 : is_word(name, "departmentLimit") ? 1 : -1;
+  if (i < 0) return false;
+  if (ai_one.shares[i]) fatal_at(name->loc, NULL, "`%s` is written twice", name->text);
+  ai_one.shares[i] = parse_ai_money(name->text), ai_one.shares_loc = name->loc;
+  return true;
+}
+static const char *ai_limits(long long limit) { return text_format("limit %lld company %lld department %lld\n", limit ? limit : 1000000LL, ai_one.shares[0], ai_one.shares[1]); }
+
 // ai.models(smart: claude("claude-opus-5-6"), quick: claude("claude-haiku-5-5"), limit: "3 dollars per day")
 static void parse_ai_models(void) {
   static const char *const help = "Write it like: ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"))";
@@ -133,20 +143,23 @@ static void parse_ai_models(void) {
       limit = parse_ai_money("limit");
       continue;
     }
+    if (!starts_ai_service() && parse_ai_share(name)) continue;
     if (strstr(text_format("\n%s", models.data ? models.data : ""), text_format("\n%s ", name->text))) fatal_at(name->loc, "Give it another name.", "There are two models called `%s`", name->text);
     buf_format(&models, "%s %s\n", name->text, parse_ai_service());
   }
   expect_close(')', "`)`", open);
   if (!models.len) fatal_at(start, help, "`ai.models` has no model");
-  buf_format(&ai_models, "limit %lld\n%s", limit ? limit : 1000000LL, models.data);
+  buf_format(&ai_models, "%s%s", ai_limits(limit), models.data);
 }
 
 // After all files are read
 static void ai_finish(void) {
   if (ai_one.model && ai_models.data) fatal_at(ai_one.model_loc, "Put this model there too, and write only its name here, like: model: smart", "This program has `ai.models`, so all its models stand there");
   if (ai_one.model && ai_one.count > 1) fatal_at(ai_one.model_loc, "Write them once: ai.models(smart: claude(\"claude-opus-5-6\")). Then: model: smart", "With more than one `ai.start`, the models stand in `ai.models`");
-  if (ai_one.count == 1 && !ai_models.data && (ai_one.model || ai_one.limit)) // one number to think about: it counts for ai.write too
-    buf_format(&ai_models, "limit %lld\n%s%s%s", ai_one.limit ? ai_one.limit : 1000000LL, ai_one.model ? "main " : "", ai_one.model ? ai_one.model : "", ai_one.model ? "\n" : "");
+  program->ai_shares[0] = ai_one.shares[0], program->ai_shares[1] = ai_one.shares[1], program->ai_shares_loc = ai_one.shares_loc;
+  if (ai_one.count > 1) ai_one.limit = 0;
+  if (ai_one.count && !ai_models.data && (ai_one.model || ai_one.limit || ai_one.shares[0] || ai_one.shares[1])) // one number to think about: it counts for ai.write too
+    buf_format(&ai_models, "%s%s%s%s", ai_limits(ai_one.limit), ai_one.model ? "main " : "", ai_one.model ? ai_one.model : "", ai_one.model ? "\n" : "");
   for (int i = 0; i < ai_use_count; i++)
     if (!ai_models.data || !strstr(ai_models.data, text_format("\n%s ", ai_uses[i].name)))
       fatal_at(ai_uses[i].loc, text_format("Add it to `ai.models`, like: ai.models(%s: claude(\"claude-opus-5-6\"))", ai_uses[i].name), "There is no model `%s`", ai_uses[i].name);
@@ -196,6 +209,8 @@ static Node *parse_ask(void) {
 
 static bool is_ask(const Node *n) { return n->kind == N_EXPR && n->a && n->a->kind == N_TRY && n->a->a->kind == N_METHOD && n->a->a->a && n->a->a->a->kind == N_NAME && !strcmp(n->a->a->a->name, "an action"); }
 
+static bool asks_with_sum(const Node *n) { return !strcmp(n->a->a->name, "askSum"); }
+
 static void parse_action_body(Route *r, bool asks) {
   Fn *fn = r->fn;
   in_action = true;
@@ -206,6 +221,7 @@ static void parse_action_body(Route *r, bool asks) {
   for (int i = 0; i < fn->body->item_count && at < 0; i++) if (is_ask(fn->body->items[i])) at = i;
   if (asks_seen > 1) fatal_at(r->loc, "Ask one question about everything that will happen.", "An action has only one `ask`");
   if (asks_seen && !asks) fatal_at(r->loc, "Remove `ask`, or remove `without asking`.", "This action says `without asking`, but it asks");
+  if (r->second_above && (at < 0 || !asks_with_sum(fn->body->items[at]))) fatal_at(r->second_loc, "Write the sum behind the question, like: ask \"Pay {sum} to {name}?\" amount sum", "`above` needs a sum to look at");
   if (asks_seen && at < 0) fatal_at(r->loc, "Write `ask` directly in the action, and not inside `if` or a loop. Before it, read what the question needs.", "`ask` must always be reached");
   if (!asks) return;
   if (at < 0) { // the question is made from the sentence and the inputs

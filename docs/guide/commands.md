@@ -23,6 +23,8 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan logs site.an` | Shows the [errors and slow pages](#what-went-wrong-logs) of a website |
 | `asaan testdata site.an` | Adds the rows of `testData { }` to the database. See [Test data](test-data.md) |
 | `asaan pause site.an "Back at 9"` | Visitors see only this text, until `asaan resume site.an`. See [Closing a website for a moment](pause.md) |
+| `asaan ai log site.an` | Shows if somebody changed [the log of the AI](ai-companies.md#the-log-asaan-ai-log) |
+| `asaan ai stop site.an "Why"` | Stops all AI of the website, until `asaan ai go site.an` |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |
 | `asaan build windows shop.an` | The same as `asaan build shop.an`: an `.exe` for Windows |

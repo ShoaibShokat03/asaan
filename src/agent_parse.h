@@ -60,7 +60,7 @@ static void parse_agent(void) {
   const char *task = agent_task(name);
   for (int i = 0; i < agent_count; i++) if (!strcmp(agents[i].task, task)) fatal_at(title->loc, "Give it another name.", "There are two agents `%s`", name);
   Token goal = {0}, rules = talk_token(T_STRING, "", loc);
-  const char *use = NULL, *model = "", *above = "0";
+  const char *use = NULL, *knows = NULL, *model = "", *above = "0";
   long long money = 0, steps = 0;
   unsigned seen = 0;
   WorkPart parts[SETTINGS] = {0};
@@ -69,10 +69,15 @@ static void parse_agent(void) {
     if (word->kind != T_NAME || peek_after()->kind != ':') fatal_at(word->loc, help, "Write each setting of `ai.agent` with its name");
     next(), next();
     skip_newlines();
+    if (is_word(word, "knows")) {
+      if (knows) fatal_at(word->loc, "Put all folders into one list.", "`knows` is written twice");
+      knows = parse_ai_knows(text_format("agent %s", name), word->loc);
+      continue;
+    }
     size_t k = 0;
     while (k < SETTINGS && !is_word(word, words[k])) k++;
     if (is_word(word, "files") || is_word(word, "programs") || is_word(word, "computer")) fatal_at(word->loc, "Write a `tool` or an `action` that does exactly what it needs, and put it into `use`.", "An agent works alone, so it cannot use `%s`", word->text);
-    if (k == SETTINGS) fatal_at(word->loc, "It has: goal, rules, use, steps, limit, allow, every, when, as, tell, askAbove and model.", "`ai.agent` has nothing called `%s`", word->text);
+    if (k == SETTINGS) fatal_at(word->loc, "It has: goal, rules, use, knows, steps, limit, allow, every, when, as, tell, askAbove and model.", "`ai.agent` has nothing called `%s`", word->text);
     if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
     seen |= 1u << k;
     int from = now;
@@ -129,6 +134,7 @@ static void parse_agent(void) {
     {ALLOW, "Say who may start the agent and see its work", "Write it like: allow: role(\"admin\")"}};
   for (int i = 0; i < 5; i++) if (!(seen & 1u << needed[i].setting)) fatal_at(loc, needed[i].help, "%s", needed[i].message);
 
+  if (knows) use = text_format("%s%s%s", use, *use ? " " : "", knows);
   Token texts[] = {talk_token(T_STRING, task, loc), *title, goal, rules, talk_token(T_STRING, " ", loc), talk_token(T_STRING, model, loc), talk_token(T_STRING, text_format("%s: %s", name, talk_plain(&goal)), loc)};
   Token *all = mem(sizeof texts);
   memcpy(all, texts, sizeof texts);
