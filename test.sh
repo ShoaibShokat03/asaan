@@ -137,10 +137,10 @@ for group; do
       continue ;;
     website) # a whole website with everything: pages, forms, users, sockets, files, jobs, emails, webhooks
       command -v node >/dev/null || { echo "website: not tested, Node.js is missing"; bad=1; continue; }
-      for test in test job-stops data shared; do
+      for test in test job-stops data shared small-files; do
         script="tests/live/$test.mjs"
-        case $test in data) script=tests/live-data/test.mjs ;; shared) script=tests/live-data/shared.mjs ;; esac
-        limit 400 node --no-warnings "$script" >"$log/live-$test.txt" 2>&1 </dev/null
+        case $test in data) script=tests/live-data/test.mjs ;; shared) script=tests/live-data/shared.mjs ;; small-files) script=tests/small-files/test.mjs ;; esac
+        limit 400 node --no-warnings --expose-internals "$script" >"$log/live-$test.txt" 2>&1 </dev/null
         code=$?
         if [ $code = 0 ]; then echo "website/$test: ok, $(tail -n 1 "$log/live-$test.txt")"; continue; fi
         bad=1

@@ -1090,6 +1090,9 @@ void generate(Program *program, Mode mode, Buf *out);
 void browser(Program *program);
 extern bool uses_browser;           // is there a page that needs JavaScript?
 extern bool uses_library_js;        // does the browser need library.js?
+typedef struct { int number; Buf text; } JsPage;
+void small_js(Buf *out, const char *text, const char *app, const char *an, const char *more, const char *words, Buf *needs);
+int split_js(Buf *out, const char *app, JsPage **pages); // small_js.c
 extern const char *browser_js_text, *library_js_text; // runtime/browser.js and library.js
 extern const char *move_js_text; // runtime/move.js
 extern const char *hot_js_text; // runtime/hot.js with `asaan dev`, or ""

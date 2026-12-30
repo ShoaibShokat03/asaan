@@ -1176,7 +1176,7 @@ static Value screen_part(Node *n) {
 }
 
 // The files for the browser. Their address changes when they change, so browsers can keep them.
-// browser.js without the spaces and comments at the start of lines. It has no text over many lines.
+// Without the spaces and comments at the start of lines. The file has no text over many lines.
 static void short_js(Buf *b, const char *s) {
   while (*s) {
     size_t n = strcspn(s, "\n");
@@ -1196,9 +1196,25 @@ static void form_js(Buf *b) { // the second part is only for rows, steps, drafts
   short_js(b, more);
 }
 
+// Can the visitor go from one page to another without loading everything again?
+static bool can_travel(const char *app) {
+  int count = 0;
+  bool more = program->single_page || strstr(app, "an.goTo(") || strstr(app, "an.shared(") || strstr(app, "an.hotShared(");
+  for (int i = 0; i < program->route_count; i++) {
+    const Fn *fn = program->routes[i]->fn;
+    if (!fn->is_page || program->routes[i]->special) continue;
+    count++;
+    more |= fn->input_count > 0; // the same page at another address
+  }
+  return more || count > 1;
+}
+
 static void screen_files(void) {
-  Buf all[10] = {0};
-  const char *names[10] = {"style.css", "app.css"};
+  int most = 10 + program->route_count;
+  Buf *all = mem((size_t)most * sizeof *all);
+  const char **names = mem((size_t)most * sizeof *names);
+  const char *apart = "0";
+  names[0] = "style.css", names[1] = "app.css";
   int count = 2;
   bool can_switch = screen_uses("darkMode");
   uint64_t hash = 14695981039346656037u;
@@ -1209,18 +1225,30 @@ static void screen_files(void) {
   if (uses_form) names[count] = "form.js", form_js(&all[count++]);
   if (uses_chat) names[count] = "chat.js", short_js(&all[count++], chat_js_text);
   if (uses_browser) {
-    names[count] = "browser.js", short_js(&all[count], browser_js_text);
-    if (screen_uses_word("animate")) short_js(&all[count], move_js_text);
-    short_js(&all[count++], hot_js_text);
-    if (uses_library_js) names[count] = "library.js", short_js(&all[count++], library_js_text);
-    names[count] = "app.js", buf_text(&all[count++], app_js());
+    const char *app = app_js();
+    Buf text = {0}, needs = {0};
+    buf_text(&text, browser_js_text), buf_text(&text, "\n");
+    if (screen_uses_word("animate")) buf_text(&text, move_js_text), buf_text(&text, "\n");
+    buf_text(&text, hot_js_text);
+    if (uses_library_js) names[count] = "library.js", small_js(&all[count++], library_js_text, app, "lib", "", "", &needs);
+    int main_file = count++;
+    names[main_file] = "app.js";
+    JsPage *pages = NULL;
+    int page_count = split_js(&all[main_file], app, &pages);
+    if (page_count) buf_text(&needs, " apart"), apart = "";
+    for (int i = 0; i < page_count; i++) {
+      names[count] = text_format("page-%d.js", pages[i].number), all[count++] = pages[i].text;
+      apart = text_format("%s%d, ", apart, pages[i].number);
+    }
+    if (page_count) apart = text_format("%s0", apart);
+    names[count] = "browser.js", small_js(&all[count++], text.data, app, "an", needs.data ? needs.data : "", text_format("%s%s", can_travel(app) ? "$pages " : "", page_count ? "apart" : ""), &needs);
   }
   for (int i = 0; i < count; i++)
     for (size_t k = 0; k < all[i].len; k++) hash = (hash ^ (unsigned char)all[i].data[k]) * 1099511628211u;
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s, (const int[]){%s}};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false", apart);
 }
 
 #include "generate_window.h"

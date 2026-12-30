@@ -664,8 +664,9 @@ GET /
 ## What Asaan sends to the browser
 
 - **A page without `state`, `bind` or an event** is plain HTML and CSS. It needs no JavaScript.
-- **A page with them** gets the same finished HTML first, so the visitor sees it at once. Then two JavaScript files come: `browser.js`, which is the
-  same on every page, and `app.js`, with the functions of your pages.
+- **A page with them** gets the same finished HTML first, so the visitor sees it at once. Then two JavaScript files come: `browser.js`, with only the
+  parts of Asaan that your program uses, and `app.js`, with the functions of your pages. A website with one button gets less than 10 KB.
+- **A page with much code of its own** gets a file of its own, such as `page-3.js`. It comes only when a visitor opens that page.
 - **For this page:** `button("Add", onClick: () => count += 1)` becomes a normal `<button>`, and `count += 1` becomes JavaScript that also changes the
   heading.
 - **Your own `js"..."`** becomes its own file, only on the pages that use it.
