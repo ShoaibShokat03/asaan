@@ -1,0 +1,2 @@
+// expect: A task needs at least one step
+task report "Makes a report" () allow public { }

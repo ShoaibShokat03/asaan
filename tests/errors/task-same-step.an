@@ -1,0 +1,5 @@
+// expect: This task has two steps `One`
+task report "Makes a report" () allow public {
+  step "One" { print(1) }
+  step "One" { print(2) }
+}

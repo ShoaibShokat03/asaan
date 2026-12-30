@@ -1,0 +1,4 @@
+// expect: A task has only steps in its { }, but here is `print`
+task report "Makes a report" () allow public {
+  print("hello")
+}

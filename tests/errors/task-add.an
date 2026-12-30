@@ -1,0 +1,3 @@
+// expect: `report` is a task. It has only `start`
+task report "Makes a report" () allow public { step "One" { print(1) } }
+page "/" () allow public { report.add() }

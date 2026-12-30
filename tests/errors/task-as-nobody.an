@@ -1,0 +1,2 @@
+// expect: This needs a class called `User` with a table, to know who can sign in
+task report "Makes a report" () as "robot@shop.com" allow public { step "One" { print(1) } }

@@ -1,0 +1,7 @@
+// expect: This would happen before the person says yes
+task report "Makes a report" () allow public {
+  step "One" {
+    print("too early")
+    ask "Go on?"
+  }
+}
