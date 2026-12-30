@@ -387,6 +387,10 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `knows: [folder("x", allow: ...)]` gives the AI a tool that only reads. Nobody else can call it, and a folder is searched only with the rights of the person.
 - `companyLimit` and `departmentLimit` are taken before the AI is asked, and what is left is given back.
 - `ai-log` is a chain: each line has a check value made from the one before. `ai.stop` stops all AI, the rest of the program goes on.
+- `ai.computer(...)` is a program of its own, without pages. It calls the server with `computers: true`, and does only what stands in its own file. An order begins only
+  after the server knows that it has arrived, so nothing is done twice. A yes has a ticket for each computer, and the work stops at the first problem.
+- `ai.log(keep:)` removes whole days, and writes a line with the check value of the last one, so the chain stays whole.
+- `ai-log/rules` has the source of all `ai.*` settings, tools, actions and tasks, with a number and a line in the log.
 - `ai.work()` is the one list of all this work. A person sees their own, or all of a role that they have, and only of their company.
 - `event Name(inputs)` and `on Name { ... }`: `Name(...)` puts each `on` in the queue as a job. `on Name now { ... }` runs at once.
   An event that can start itself again is refused.
@@ -463,11 +467,15 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   The website then works as with `app.start(spa: true)`. Between such parts, show the page with `raw(content)` alone.
 - `goTo("/path")` opens another page.
 - `onKey: (key) => { ... }` runs for each key in an input, with names such as `"Enter"` and `"Escape"`.
+- Every part of a page can have events, see `src/events.h`. The function takes the first values, or none. `onChange` needs `bind`, and the `state` has the new value already. `wait` and `most` are milliseconds, for `onChange`, `onMove`, `onScroll` and `onKey`. `only: true` keeps the events of this part from the parts around it.
+- `shortcut "Ctrl+Shift+P" { }` stands at the top of a page, layout or view.
+- `as: name` gives a part a name in its page or view. `name.focus()` and others are for events only. It cannot stand in a loop.
 - `box(draggable: item.id, onDrop: (id) => move(id))` can be dragged, and gets the `id` of what is dropped on it.
 - `timer 1000 { ... }` in a page or view runs every 1000 milliseconds while the page is open.
 - `translate "ur" { "Welcome" => "خوش آمدید" }` holds the words of one language, and `t"Welcome"` shows the one for the language of the
   page. A text without a translation is shown as it is written.
 - `offline "/notes"` keeps that page in the browser, so it also opens without internet.
+- `offline fn` is a `server fn` that needs `fails`, a table, and no result. The browser keeps the change until the server has it. The server does each change once, in one transaction. When an input is a row of a table, the server first compares it with the row that the visitor saw.
 
 ## 15b. Windows apps
 

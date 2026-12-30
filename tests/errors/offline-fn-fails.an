@@ -1,0 +1,4 @@
+// expect: needs `fails`
+offline fn save(text: string) allow public { }
+page "/" () allow public { text("Hello") }
+app.start()

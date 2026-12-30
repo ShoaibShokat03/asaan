@@ -31,7 +31,7 @@ static const char *const parts[][3] = {
   {"sound", "play", "sound.play(\"done.mp3\")"}, {"sound", "stop", "sound.stop()"},
   {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
   {"markdown", "read", "try await markdown.read(\"posts/first.md\")"}, {"markdown", "all", "try await markdown.all(\"posts\")"}, {"markdown", "toHtml", "markdown.toHtml(text)"},
-  {"ai", "start", "ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\", limit: \"2 dollars per day\")"}, {"ai", "models", "ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"))"}, {"ai", "chat", "page \"/\" () allow public { ai.chat() }"},
+  {"ai", "computers", "ai.computers(\"Office\")"}, {"ai", "computer", "ai.computer(\"Shop PC\", server: \"https://office.example.com\", files: [folder(\"C:/export\")])"}, {"ai", "log", "ai.log(to: \"https://logs.example.com/in\", key: env(\"LOG_KEY\"), keep: \"2 years\")"}, {"ai", "stop", "try await ai.stop(\"We look at a mistake\")"}, {"ai", "go", "try await ai.go()"}, {"ai", "stopped", "try await ai.stopped()"}, {"ai", "start", "ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\", limit: \"2 dollars per day\")"}, {"ai", "models", "ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"))"}, {"ai", "chat", "page \"/\" () allow public { ai.chat() }"},
   {"ai", "write", "let text = try await ai.write(\"Thank {name} for the order\", most: 50 words)"}, {"ai", "read", "let bill = try await ai.read<Bill>(photo)"}, {"ai", "choose", "let mood = try await ai.choose<Mood>(message)"}, {"ai", "practice", "ai.practice(\"thank\", \"Thank you!\")"},
   {"video", "read", "let film = try await video.read(\"film.mp4\")"}, {"video", "convert", "try await video.convert(\"film.mov\", to: \"film.mp4\", height: 720)"}, {"video", "picture", "let picture = try await video.picture(\"film.mp4\", second: 3.0)"}, {"video", "sound", "try await video.sound(\"film.mp4\", to: \"song.mp3\")"},
   {"file", "append", "try await file.append(path, text)"}, {"file", "exists", "await file.exists(path)"},
@@ -551,7 +551,7 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "task", "step", "approve by role(\"boss\") above", "when row", "when file", "tell", "retry", "socket", "group", "before", "after", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "offline fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "task", "step", "approve by role(\"boss\") above", "when row", "when file", "tell", "retry", "socket", "group", "before", "after", "every", "timer", "shortcut", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
                                       "db", "auth", "file", "markdown", "video", "ai", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
@@ -573,6 +573,7 @@ static void suggest_names(Program *p) {
   }
   for (int i = 0; p && i < p->view_count; i++)
     if ((as = name_here(p, p->views[i]->name, p->views[i]->loc))) suggest(as, about_view(p->views[i]), FUNCTION);
+  for (int i = 0; event_name(i); i++) suggest(event_name(i), "an event of a part: () => { }", FUNCTION);
   const char *name, *usage;
   for (int i = 0; builtin_name(TY_NOTHING, i, &name, &usage); i++) suggest(name, usage, FUNCTION);
   const char *group;

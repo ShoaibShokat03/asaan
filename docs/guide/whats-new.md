@@ -4,6 +4,10 @@
 
 - [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
 - [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
+- [Events for every part](events.md): `onHover`, `onMove`, `onSwipe`, `onSeen`, `onReorder`, `onChange` with `wait: 300`, and `shortcut "Ctrl+S" { }` for the whole page.
+- [`as: search`](events.md#work-with-one-part-as) gives a part a name: `search.focus()`, `film.play()`, `help.open()`.
+- [`offline fn`](offline.md#changes-made-without-internet-offline-fn): a change made without internet is kept in the browser, sent later, and saved only once. When two people changed the same row, the person chooses.
+- [Smaller pages](from-javascript.md#what-asaan-sends-to-the-browser): the browser gets only what a page uses. A page with one button needs less than 10 KB of JavaScript.
 - [A `layout` can change too](layout.md#a-menu-a-search-box-or-a-cart): a menu, a search box or a cart with `state`, and it stays on the next page.
 - [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
 - [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.
@@ -26,6 +30,7 @@
 - [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
 - [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
 - [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
+- [AI for a large company](ai-enterprise.md): the AI works on other computers, `LoginWith` with the login of your company, the log goes to your log system, and `asaan ai rules` shows what the AI was allowed on any day.
 
 ## Asaan 0.9.3
 

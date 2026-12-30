@@ -1,0 +1,7 @@
+// expect: not a value
+page "/" () allow public {
+  state w = ""
+  input("A", bind: w, as: field)
+  button("B", onClick: () => { print("{field}") })
+}
+app.start()

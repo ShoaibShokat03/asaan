@@ -1,0 +1,2 @@
+// expect: Say where the server is
+ai.computer("PC", computer: true)

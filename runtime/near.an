@@ -1,0 +1,119 @@
+// ai.computer("Shop PC", server: "https://office.example.com", files: [...]): the small program on another computer. It calls the
+// server of the company, takes one order after the other, and does only what is allowed in its own code: the server cannot give
+// itself more. The other half is far.an. The checks, the plan, `undo` and the log are those of system.an.
+import { Outside, Answer } from "asaan/talk"
+import { aiSystem } from "asaan/system"
+
+const keyFile = "ai-log/computer-key"
+
+class Next {
+  id: int
+  tool: string = ""
+  input: string = ""
+  yes: string = ""
+}
+
+class Say {
+  key: string
+  rules: string = ""
+  took: int = 0
+  first: bool = false
+  done: int = 0
+  answer: string = ""
+}
+
+// Twelve letters that a person can copy. Also in far.an
+fn codeOf(key: string): string {
+  let letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+  var code = ""
+  for i, b in hash.sha256Bytes("code {key}".toBytes()) { if i < 12 { code = "{code}{letters.slice(b % 32, b % 32 + 1)}" } }
+  return "{code.slice(0, 4)}-{code.slice(4, 8)}-{code.slice(8)}"
+}
+
+fn allowed(words: string): string {
+  return words.lines().filter((l) => l != "").map((l) => {
+    let rest = l.slice(math.min((l.indexOf(" ") ?? l.length) + 1, l.length))
+    return if l.startsWith("change ") { "Read and change files in {rest}" } else if l.startsWith("read ") { "Read files in {rest}" } else if l.startsWith("program ") { "Start the program {rest.split("\t")[0]}" } else { "Free space, memory and programs (computer_facts)" }
+  }).join("\n")
+}
+
+async fn keyOf(): string fails {
+  let old = (await file.read(keyFile) catch "").trim()
+  if old.length >= 40 { return old }
+  let new = random.text(43)
+  try await file.makeFolder("ai-log")
+  try await file.write(keyFile, new)
+  return new
+}
+
+async fn work(system: Outside, next: Next): Answer {
+  return await system.run(next.tool, next.input, next.yes) catch err { return Answer("bad", err.message) }
+}
+
+export async fn computerWork(title: string, server: string, words: string) fails {
+  var place = server.trim()
+  while place.endsWith("/") { place = place.slice(0, place.length - 1) }
+  let near = ["http://localhost", "http://127.0.0.1"].any((n) => place == n || place.startsWith("{n}:"))
+  if !near && !place.startsWith("https://") { fail "`server` of ai.computer needs an address with https://, because orders for this computer come from there" }
+  let system = aiSystem("computer", words)
+  let wrong = try await system.ready()
+  if wrong != "" { fail wrong.replace("This helper", "This program") }
+  let key = try await keyOf()
+  let address = "{place}/ai/-computer"
+  let broken = await system.broken()
+  let rules = "{allowed(words)}{if broken == "" { "" } else { "\n{broken}" }}"
+  var state = ""
+  var done = 0
+  var answer = ""
+  print("{title} works for {place}. Press Ctrl+C to stop it.")
+  while true {
+    let start = time.now().toMilliseconds()
+    let reply = await http.post(address, Say(key, rules, first: state != "on", done: done, answer: answer), timeoutMs: 40000) catch err {
+      if state != "away" { print("The server does not answer. It tries again: {err.message}") }
+      state = "away"
+      await sleep(3000)
+      continue
+    }
+    if reply.status == 401 {
+      if state != "unknown" { print("The server does not know this computer. Add it there, in the list of ai.computers(), with this code:\n\n  {codeOf(key)}\n") }
+      state = "unknown"
+      done = 0 // an answer for a server that has removed this computer
+      answer = ""
+      await sleep(3000)
+      continue
+    }
+    if reply.status != 200 {
+      if state != "wrong" { print("The server answers with status {reply.status}. It tries again.") }
+      state = "wrong"
+      if reply.status == 400 || reply.status == 413 { // it does not take this answer, now or later
+        answer = json.text(Answer("bad", "The answer was too long for the server"))
+      }
+      await sleep(3000)
+      continue
+    }
+    let known = state == "on" // the first answer comes at once, only to say hello
+    if !known {
+      print("Connected")
+      await sleep(1) // a wait writes the line at once, also into a file
+    }
+    state = "on"
+    done = 0
+    answer = ""
+    let next = json.parse<Next>(reply.text) catch Next(0)
+    if next.id == 0 {
+      if !known { continue }
+      if time.now().toMilliseconds() - start < 1000 { await sleep(1000) } // a second program with the same key
+      continue
+    }
+    // It begins only when the server knows that the order is here
+    let took = await http.post(address, Say(key, took: next.id), timeoutMs: 20000) catch _ { continue }
+    if took.status >= 300 { continue }
+    let stop = aicore.halted() catch "the folder ai-log cannot be used"
+    if stop != null { answer = json.text(Answer("bad", "The AI is stopped on this computer: {stop}")) } else {
+      print("{time.now()} {next.tool}{if next.yes == "" { "" } else { " (after a yes)" }}")
+      await sleep(1)
+      answer = json.text(await work(system, next))
+    }
+    done = next.id
+  }
+}

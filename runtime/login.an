@@ -14,6 +14,10 @@ export class LoginPerson {
   emailIsSure: bool // the service has checked that this address belongs to the person. Join it with an old account only when this is true
   name: string
   picture: string
+  groups: [string] = [] // of the company login, when the service sends them
+
+  // Is this person in the group? Capital letters do not matter
+  fn isIn(group: string): bool { return this.groups.any((g) => g.lower() == group.lower()) }
 }
 
 export class LoginWith {
@@ -21,6 +25,7 @@ export class LoginWith {
   id: string?
   secret: string?
   back: string    // the address of the api that calls finish, such as "/login/google/done"
+  company: [string] = [] // the service is the login of our own company, with addresses that end like this: ["shop.com"]. Nobody else gets in
 
   // Sends the visitor to the service
   async fn start() fails {
@@ -30,8 +35,9 @@ export class LoginWith {
     let until = time.now().addMinutes(10).toMilliseconds()
     cookie.set(this.cookieName(), "{word}.{proof}.{until}.{hash.sha256(this.service)}")
     let sign = if places.login.contains("?") { "&" } else { "?" }
+    if !this.company.isEmpty() { try this.mine() }
     let mark = hash.sha256Bytes(proof.toBytes()).toBase64().replace("+", "-").replace("/", "_").replace("=", "")
-    visitor.goOutside("{places.login}{sign}response_type=code&client_id={url.encode(try this.needed(this.id, "id"))}&redirect_uri={url.encode(this.address())}&scope={url.encode(places.scope)}&state={word}&code_challenge={mark}&code_challenge_method=S256")
+    visitor.goOutside("{places.login}{sign}response_type=code&client_id={url.encode(try this.needed(this.id, "id"))}&redirect_uri={url.encode(this.address())}&scope={url.encode(places.scope)}&state={word}&code_challenge={mark}&code_challenge_method=S256{if this.company.isEmpty() { "" } else { "&nonce={hash.sha256("nonce {proof}")}" }}")
   }
 
   // Asks the service who it was. It fails when this browser did not start here.
@@ -45,12 +51,15 @@ export class LoginWith {
     let places = try await this.places()
     let form = "grant_type=authorization_code&code={url.encode(code)}&redirect_uri={url.encode(this.address())}&client_id={url.encode(try this.needed(this.id, "id"))}&client_secret={url.encode(try this.needed(this.secret, "secret"))}&code_verifier={kept[1]}"
     let reply = try await http.post(places.token, form, headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" })
-    let ticket = (try json.read(reply.text))["access_token"].text ?? ""
+    let given = json.read(reply.text) catch _ { fail "{this.service} gave a wrong answer (status {reply.status})" }
+    let ticket = given["access_token"].text ?? ""
     if reply.status != 200 || ticket == "" { fail "{this.service} did not accept the login (status {reply.status}). Check the id, the secret and the address {this.address()}" }
+    if !this.company.isEmpty() { try this.mine() }
     let who = try await this.ask(places.person, ticket)
     let id = who["sub"].text ?? who["id"].text ?? (if isThere(who["id"].int) { "{who["id"].int ?? 0}" } else { "" })
     if id == "" { fail "{this.service} did not say who signed in" }
     var email = who["email"].text ?? ""
+    if !this.company.isEmpty() { return try this.worker(given["id_token"].text ?? "", places.owner, hash.sha256("nonce {kept[1]}"), who, id) }
     var sure = false
     if this.service == "github" {
       email = ""
@@ -65,6 +74,41 @@ export class LoginWith {
       sure = email != "" && ((who["email_verified"].bool ?? false) || who["email_verified"].text == "true")
     }
     return LoginPerson(service: this.service, id: id, email: email.lower(), emailIsSure: sure, name: who["name"].text ?? who["login"].text ?? "", picture: who["picture"].text ?? who["avatar_url"].text ?? "")
+  }
+
+  // Is this service one that belongs to one company? At the others, everybody can make an account
+  private fn mine() fails {
+    let place = this.service.lower()
+    if !place.startsWith("https://") && !place.startsWith("http://localhost:") || ["/common", "/organizations", "/consumers", "accounts.google.com"].any((w) => place.contains(w)) {
+      fail "`company` of LoginWith needs the address of your own company at the service, like: https://login.microsoftonline.com/the-id-of-your-company/v2.0"
+    }
+    if this.company.any((c) => c.trim() == "" || c.contains("@") || !c.contains(".")) { fail "`company` needs the ends of your addresses, like: [\"shop.com\"]" }
+  }
+
+  // The card (ID token) came straight from the service over https, so its signature is not needed (OpenID Connect Core, 3.1.3.7).
+  // It says for which program and which login it is
+  private fn worker(card: string, owner: string, nonce: string, who: Json, id: string): LoginPerson fails {
+    let parts = card.split(".")
+    if parts.length != 3 { fail "{this.service} gave no ID token. Is `openid` allowed for this app there?" }
+    var middle = parts[1].replace("-", "+").replace("_", "/")
+    while middle.length % 4 != 0 { middle = "{middle}=" }
+    let says = try json.read(try (try base64.toBytes(middle)).toText())
+    let mine = this.id ?? ""
+    let all = says["aud"].list.map((a) => a.text ?? "")
+    let forUs = says["aud"].text == mine || (all.contains(mine) && (all.length == 1 || says["azp"].text == mine))
+    let now = div(time.now().toMilliseconds(), 1000)
+    if mine == "" || !forUs || owner == "" || says["iss"].text != owner || (says["exp"].int ?? 0) < now - 60 || !hash.same(says["nonce"].text ?? "", nonce) || says["sub"].text != id {
+      fail PublicError("This login is not for this program. Please try again")
+    }
+    let email = (says["email"].text ?? who["email"].text ?? says["preferred_username"].text ?? "").lower().trim()
+    let ends = email.split("@")
+    if ends.length != 2 || ends[0] == "" || !this.company.any((c) => c.lower() == ends[1]) { fail PublicError("This account does not belong to the company") }
+    if says["email_verified"].bool == false || who["email_verified"].bool == false { fail PublicError("Please confirm your email address there first") }
+    // Microsoft sends no list when somebody is in more than 200 groups. An empty list would look like "in no group"
+    if says["_claim_names"]["groups"].exists || says["hasgroups"].bool == true { fail "{this.service} did not send the groups of this person, because there are too many. Send only the groups of this app" }
+    var groups: [string] = []
+    for list in [says["groups"], says["roles"], who["groups"]] { for g in list.list { if g.text != null && !groups.contains(g.text ?? "") { groups.add(g.text ?? "") } } }
+    return LoginPerson(service: this.service, id: id, email: email, emailIsSure: true, name: who["name"].text ?? says["name"].text ?? "", picture: who["picture"].text ?? "", groups: groups)
   }
 
   private async fn ask(address: string, ticket: string): Json fails {
@@ -89,16 +133,17 @@ export class LoginWith {
   }
 
   private async fn places(): Places fails {
-    if this.service == "google" { return Places("https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://openidconnect.googleapis.com/v1/userinfo", "openid email profile") }
-    if this.service == "github" { return Places("https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", "https://api.github.com/user", "read:user user:email") }
-    if this.service == "microsoft" { return Places("https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "https://login.microsoftonline.com/common/oauth2/v2.0/token", "https://graph.microsoft.com/oidc/userinfo", "openid email profile") }
-    if this.service == "facebook" { return Places("https://www.facebook.com/v21.0/dialog/oauth", "https://graph.facebook.com/v21.0/oauth/access_token", "https://graph.facebook.com/me?fields=id,name,email", "email public_profile") }
+    if this.service == "google" { return Places("https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://openidconnect.googleapis.com/v1/userinfo", "openid email profile", "") }
+    if this.service == "github" { return Places("https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", "https://api.github.com/user", "read:user user:email", "") }
+    if this.service == "microsoft" { return Places("https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "https://login.microsoftonline.com/common/oauth2/v2.0/token", "https://graph.microsoft.com/oidc/userinfo", "openid email profile", "") }
+    if this.service == "facebook" { return Places("https://www.facebook.com/v21.0/dialog/oauth", "https://graph.facebook.com/v21.0/oauth/access_token", "https://graph.facebook.com/me?fields=id,name,email", "email public_profile", "") }
     if !this.service.startsWith("https://") && !this.service.startsWith("http://localhost:") { fail "`{this.service}` is not a service that Asaan knows. It knows google, github, microsoft and facebook. For any other with OpenID Connect, write its https address" }
     let start = if this.service.endsWith("/") { this.service.slice(0, this.service.length - 1) } else { this.service }
     let reply = try await http.get("{start}/.well-known/openid-configuration")
     if reply.status != 200 { fail "{this.service} has no page for OpenID Connect (status {reply.status})" }
     let all = try json.read(reply.text)
-    let found = Places(all["authorization_endpoint"].text ?? "", all["token_endpoint"].text ?? "", all["userinfo_endpoint"].text ?? "", "openid email profile")
+    let found = Places(all["authorization_endpoint"].text ?? "", all["token_endpoint"].text ?? "", all["userinfo_endpoint"].text ?? "", "openid email profile", all["issuer"].text ?? "")
+    if !this.company.isEmpty() && found.owner.lower() != start.lower() && found.owner.lower() != "{start.lower()}/" { fail "{this.service} says that it is {found.owner}. Write exactly this address" }
     for place in [found.login, found.token, found.person] {
       if !place.startsWith("https://") && !(place.startsWith("http://localhost:") && this.service.startsWith("http://localhost:")) { fail "{this.service} gave an address that is not safe" }
     }
@@ -113,4 +158,5 @@ class Places {
   token: string
   person: string
   scope: string
+  owner: string // the name of the service in its ID tokens
 }

@@ -1,0 +1,32 @@
+// The server for tests/ai/computers.mjs
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret password: string
+  role: string = "clerk"
+}
+table users of User { id: auto, companyId: company, email: unique, max 100 }
+
+ai.start("Office", model: practice(), use: [], computers: true, allow: role("boss"))
+
+page "/" () allow public { heading("Office") }
+page "/login" () allow public { heading("Sign in") }
+page "/computers" () allow user { ai.computers("Office") }
+api POST "/in" (email: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email, anyCompany: true)
+  if user != null { try await auth.signIn(user) }
+}
+api POST "/teach" (word: string, answer: string) allow public { ai.practice(word, answer) }
+
+if try await db.count<Company>() == 0 {
+  for n in 1..2 {
+    let firm = try await db.insert<Company>(name: "Firm {n}")
+    for role in ["boss", "clerk"] { try await db.insert<User>(companyId: firm.id, email: "{role}{n}@x.pk", password: "x", role: role) }
+  }
+}

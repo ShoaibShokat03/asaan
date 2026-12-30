@@ -1,0 +1,6 @@
+// expect: needs `bind`
+page "/" () allow public {
+  state w = ""
+  input("A", name: "a", onChange: () => { w = "" })
+}
+app.start()

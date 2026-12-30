@@ -55,9 +55,10 @@ page "/" () allow user {
   ai.chat()
   ai.work()
 }
-page "/stop" () allow role("boss") {
-  button("Stop the AI", () => stopIt())
-  button("Start it again", () => startIt())
+page "/stop" () allow role("boss") { StopAndGo() }
+view StopAndGo() {
+  button("Stop the AI", onClick: async () => { await stopIt() catch _ { return } })
+  button("Start it again", onClick: async () => { await startIt() catch _ { return } })
 }
 server fn stopIt() fails allow role("boss") { try await ai.stop("We look at a mistake") }
 server fn startIt() fails allow role("boss") { try await ai.go() }

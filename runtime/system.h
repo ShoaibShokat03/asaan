@@ -918,6 +918,9 @@ typedef struct {
 #endif
 } an_ground_lock;
 
+static void *an_ground_alone; // in a program without visits, see near.an
+static void **an_ground_here(void) { return an_web_now ? &an_web_now->ground : &an_ground_alone; }
+
 static void an_ground_unlock(void *data) {
   an_ground_lock *l = data;
 #ifdef _WIN32
@@ -925,16 +928,16 @@ static void an_ground_unlock(void *data) {
 #else
   close(l->file);
 #endif
-  if (an_web_now && an_web_now->ground == l) an_web_now->ground = NULL;
+  if (*an_ground_here() == l) *an_ground_here() = NULL;
   free(l);
 }
 
 static void an_ground_let_go(void) {
-  if (an_web_now && an_web_now->ground) an_end_done(((an_ground_lock *)an_web_now->ground)->end, true);
+  if (*an_ground_here()) an_end_done(((an_ground_lock *)*an_ground_here())->end, true);
 }
 
 static bool an_ground_hold(void) {
-  if (!an_web_now || an_web_now->ground) return an_web_now != NULL;
+  if (*an_ground_here()) return true;
   an_ground_lock *l = calloc(1, sizeof *l);
   if (!l) an_no_memory();
 #ifdef _WIN32
@@ -947,7 +950,7 @@ static bool an_ground_hold(void) {
 #endif
   l->end = an_on_end(an_ground_unlock, l);
   if (!l->end) return an_ground_unlock(l), false;
-  an_web_now->ground = l;
+  *an_ground_here() = l;
   return true;
 }
 

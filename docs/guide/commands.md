@@ -24,6 +24,8 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan testdata site.an` | Adds the rows of `testData { }` to the database. See [Test data](test-data.md) |
 | `asaan pause site.an "Back at 9"` | Visitors see only this text, until `asaan resume site.an`. See [Closing a website for a moment](pause.md) |
 | `asaan ai log site.an` | Shows if somebody changed [the log of the AI](ai-companies.md#the-log-asaan-ai-log) |
+| `asaan ai export site.an log.csv` | Writes this log as a table. Some days: `--from 2027-01-01 --to 2027-01-31` |
+| `asaan ai rules site.an` | Shows [what the AI was allowed](ai-enterprise.md#what-was-the-ai-allowed-on-3-may) since when. With a day, or two numbers for what changed |
 | `asaan ai stop site.an "Why"` | Stops all AI of the website, until `asaan ai go site.an` |
 | `asaan build hello.an` | Makes a finished program, `hello.exe` |
 | `asaan build hello.an -o shop.exe` | The same, with another name |

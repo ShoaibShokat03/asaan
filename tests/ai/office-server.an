@@ -1,0 +1,32 @@
+// A server for tests/ai/office.mjs: the login of the company, the log that goes to its log system, and rules with versions
+import { LoginWith } from "asaan/login"
+
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "clerk"
+}
+table users of User { id: auto, email: unique, max 100 }
+
+ai.log(to: env("LOG_TO") ?? "", key: env("LOG_KEY"), keep: "30 days", talks: "3 days")
+ai.models(smart: claude("claude-opus-5-6"), limit: "5 dollars per day")
+action pay "Pays a bill" (id: int) allow role("boss") { ask "Pay bill {id}?" }
+ai.start("Office", model: smart, rules: "You help the office.", use: [pay], allow: user)
+
+fn office(): LoginWith {
+  return LoginWith(env("SSO") ?? "", id: env("SSO_ID"), secret: env("SSO_SECRET"), back: "/login/office/done", company: ["shop.com"])
+}
+api GET "/login/office" () fails allow public { try await office().start() }
+api GET "/login/office/done" (code: string = "", state: string = "") fails allow public {
+  let person = try await office().finish(code, state)
+  let role = if person.isIn("Bosses") { "boss" } else { "clerk" }
+  var account = try await db.one<User>((u) => u.email == person.email)
+  if account == null { account = try await db.insert<User>(email: person.email, password: "", role: role) }
+  if account != null {
+    try await db.update<User>((u) => u.id == account.id, role: role)
+    try await auth.signIn(account, goTo: "/")
+  }
+}
+page "/login" () allow public { heading("Sign in") }
+page "/" () allow user { text("{user.email} {user.role}") }

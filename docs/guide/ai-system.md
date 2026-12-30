@@ -81,6 +81,10 @@ programs: [anything("python", why: "It makes our own report")]
 
 A program is not kept in the allowed folders, and what it did cannot be taken back. `git` too can start other programs. So read the command before you say yes.
 
+## On other computers
+
+With `computers: true`, the AI works on other computers, each with its own small program. See [AI for a large company](ai-enterprise.md#the-ai-works-on-other-computers).
+
 ## Good to know
 
 - Old files are kept in `ai-log/undo` for 30 days, and at most 1 GB. The newest stay. When a plan would need more, it is refused.

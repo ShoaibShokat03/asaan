@@ -1392,10 +1392,11 @@ static Node *parse_screen_statement(void) {
     *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
     return n;
   }
-  bool mounts = is_word(t, "onMount");
-  if (after == '{' && (mounts || is_word(t, "onDestroy"))) {
+  bool mounts = is_word(t, "onMount"), keys = is_word(t, "shortcut") && after == T_STRING;
+  if (keys || (after == '{' && (mounts || is_word(t, "onDestroy")))) {
     Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
-    n->op = mounts ? WATCH_MOUNT : WATCH_DESTROY;
+    n->op = keys ? WATCH_SHORTCUT : mounts ? WATCH_MOUNT : WATCH_DESTROY;
+    if (keys) n->a = parse_value();
     run->fn = mem(sizeof *run->fn);
     *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
     return n;
@@ -1507,6 +1508,7 @@ static Node *parse_statement(void) {
     } while (take(','));
     return n;
   }
+  if (is_word(t, "shortcut") && peek_after()->kind == T_STRING) fatal_at(t->loc, "Move it out of the { }, to the top of the page.", "`shortcut` can only be used directly inside a `page`, `layout` or `view`");
   if (is_word(t, "timer") && peek_after()->kind == T_INT) fatal_at(t->loc, "Move it into a page or view. For work on the server, use: every 1 minute { }", "`timer` can only be used directly inside a `page` or `view`");
   if (is_word(t, "let") || is_word(t, "var")) return parse_let();
   if (is_word(t, "while")) {
@@ -2215,14 +2217,20 @@ static Route *parse_route(void) {
 }
 
 // server fn addNote(text: string) fails allow public { }
+// offline fn save(note: Note) fails allow user { }: the same, and the change is sent later when there is no internet
 static Route *parse_server_fn(void) {
   Route *r = mem(sizeof *r);
   Token *word = next();
+  bool offline = is_word(word, "offline");
   in_server_fn = true;
   Fn *fn = r->fn = parse_fn(false);
   in_server_fn = false;
   *r = (Route){.is_call = true, .method = "POST", .path = "", .loc = word->loc, .path_loc = fn->loc, .fn = fn};
   fn->is_server = fn->is_async = true;
+  fn->is_offline = offline;
+  program->offline_fn_count += offline;
+  if (offline && fn->result != &type_nothing) fatal_at(fn->loc, "Remove the type after `:`. The page can show the new value at once, before the server has it.", "An `offline fn` gives nothing back, because the server may get the change hours later");
+  if (offline && !fn->fails) fatal_at(fn->loc, text_format("Write it like: offline fn %s(note: Note) fails allow user { }", fn->name), "An `offline fn` needs `fails`, because the server can refuse the change");
   if (fn->result->kind == TY_EACH) fatal_at(fn->loc, text_format("Give a list: [%s]", fn->result->item->name), "A `server fn` cannot give its values one by one");
   parse_allow(fn);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: server fn save(text: string) fails allow public { }", "`fails` comes before `allow`");
@@ -2835,12 +2843,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[], agent_an[], halt_an[], knows_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[], agent_an[], halt_an[], knows_an[], far_an[], near_an[], logs_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}, {"halt", halt_an}, {"knows", knows_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}, {"halt", halt_an}, {"knows", knows_an}, {"far", far_an}, {"near", near_an}, {"logs", logs_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2946,6 +2954,22 @@ static bool calls_main(const Fn *loose) {
   return n->kind == N_EXPR && n->a->kind == N_CALL && !strcmp(n->a->name, "main");
 }
 
+// What says what the AI may do is kept as it is written, see an_ai_rules in runtime/ai.h
+static bool is_ai_rule(void) {
+  if (is_own_file(file)) return false;
+  int at = now;
+  if (is_word(&tokens[at], "export")) at++;
+  const Token *t = &tokens[at];
+  if ((is_word(t, "tool") || is_word(t, "action") || is_word(t, "task")) && t[1].kind == T_NAME && t[2].kind == T_STRING) return true;
+  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "start") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
+}
+static void keep_ai_rule(int from, int to) {
+  const char *text = source.text + from;
+  for (int i = 0; i < to - from; i++) if (text[i] != '\r') buf_format(&program->ai_rules, "%c", text[i]);
+  while (program->ai_rules.len && strchr(" \n\t", program->ai_rules.data[program->ai_rules.len - 1])) program->ai_rules.data[--program->ai_rules.len] = 0;
+  buf_text(&program->ai_rules, "\n\n");
+}
+
 static void parse_file(void) {
   Program *p = program;
   static Fn *loose; // code outside functions becomes `main`
@@ -2976,6 +3000,8 @@ static void parse_file(void) {
     }
     if (is('}')) fatal_at(t->loc, "Remove it, or add the missing `{` before it.", "This `}` has no matching `{`");
     only_imports = false;
+    int rules = is_ai_rule() ? t->loc.pos : -1;
+    if (starts_ai_call("computer")) parse_ai_computer(), t = peek();
     bool exported = is_word(t, "export");
     if (exported) {
       next();
@@ -3056,6 +3082,7 @@ static void parse_file(void) {
     else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
     else if (check_ai_words(), starts_ai_call("models")) parse_ai_models();
     else if (starts_ai_call("agent")) parse_agent();
+    else if (starts_ai_call("log")) parse_ai_log();
     else if (starts_ai_call("start")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
@@ -3067,7 +3094,7 @@ static void parse_file(void) {
       LIST_ADD(p->events, p->event_count, p->event_cap, e);
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, e->fn);
     } else if (starts_on()) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_on());
-    else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
+    else if ((is_word(t, "server") || is_word(t, "offline")) && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
       ask_routes(p->routes[p->route_count - 1]);
@@ -3082,11 +3109,12 @@ static void parse_file(void) {
       operators = 0;
       add_line(loose->body, &loose_cap, parse_statement());
     }
+    if (rules >= 0) keep_ai_rule(rules, peek()->loc.pos);
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
       else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
       else if (is_view_word(t)) p->views[p->view_count - 1]->is_exported = true;
-      else if (is_word(t, "server") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
+      else if (is_word(t, "server") || is_word(t, "offline") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
     }
     if (!is(T_NEWLINE) && !is(T_EOF)) {
       const char *help = help_for_word(peek());

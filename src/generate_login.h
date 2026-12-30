@@ -37,7 +37,7 @@ static void start_login(void) {
   int company = -1, department = -1;
   for (int k = 0; k < t->class->field_count; k++) if (!strcmp(t->class->fields[k]->name, "department") || !strcmp(t->class->fields[k]->name, "departmentId")) department = k;
   for (int i = 0; i < t->field_count; i++) if (t->fields[i].is_company) for (int k = 0; k < t->class->field_count; k++) if (!strcmp(t->class->fields[k]->name, t->fields[i].name)) company = k;
-  if (program->ai_shares[0] || program->ai_shares[1]) EMIT("an_ai_field_of = an_login_share, an_login_company = %d, an_login_department = %d;\n", company, department);
+  if (uses_ai) EMIT("an_ai_field_of = an_login_share, an_login_company = %d, an_login_department = %d;\n", company, department);
   if (uses_work) {
     EMIT("an_work_find_user = an_login_number_of, an_work_user_company = an_login_company_of, an_work_user_role = an_login_role_of, an_work_company_field = %d;\n", company);
   }

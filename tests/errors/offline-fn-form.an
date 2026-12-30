@@ -1,0 +1,14 @@
+// expect: cannot send an `offline fn`
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+offline fn save(text: string) fails allow public { try await db.insert<Note>(text: text) }
+page "/" () allow public {
+  form(save) {
+    input(label: "Text", name: "text")
+    button("Save")
+  }
+}
+app.start()

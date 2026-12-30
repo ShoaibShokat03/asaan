@@ -12,7 +12,7 @@ You are the helper of the app described above, and you talk with one of its user
 - Answer in the language of the person, shortly, and as plain text: no headings, no tables, no code marks.
 """
 
-const ownTools = ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts"]
+const ownTools = ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts", "list_computers"]
 
 export class Call {
   id: string

@@ -286,6 +286,7 @@ struct Var {
   const Node *step; // made in this step of a task, and that step is over
   bool kept;        // a later step uses it, so it is saved
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
+  const char *part; // input(..., as: search): the kind of part that has this name, see part_names.h
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
 
@@ -360,7 +361,7 @@ typedef enum {
   N_TRY_BLOCK, // try { b } catch name { c }. flag: optimistic { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
   N_STEP,     // step "Add up" { }, only in a task. name; b: the block; op: its number, from 0; flag: it has an `ask`
-  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a
+  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a; shortcut "Ctrl+S" { }, with a
   N_TRANSLATE // t"Hello {name}". items, like N_STRING. After check: name is the text to look for
 } NodeKind;
 
@@ -402,7 +403,7 @@ typedef enum {
 
 enum { SHARED_ALL = 1, SHARED_SAVED, SHARED_PAGE }; // state, saved state, page state
 typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
-enum { WATCH_MOUNT = 1, WATCH_DESTROY }; // op of N_WATCH
+enum { WATCH_MOUNT = 1, WATCH_DESTROY, WATCH_SHORTCUT }; // op of N_WATCH
 typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP, FOR_EACH } ForKind; // FOR_EACH: a calls a function with `yield`. b: the most values to take, or NULL
 
 typedef struct {
@@ -572,6 +573,7 @@ struct Fn {
   Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
   bool asks;       // made for `check goodPlate`: form.js asks it while the visitor writes
   bool is_server;  // server fn: the browser can call it
+  bool is_offline; // offline fn: the same, and the browser keeps the change when there is no internet
   bool is_local;   // inside a page or view. `captures` are extra inputs
   bool is_event;   // a short function that runs in the browser
   bool is_place;   // what is in the { } of a view: Panel("Orders") { }. A short function, and `is_view` is true too
@@ -799,7 +801,7 @@ int color_number(const char *text); // "#0a5c4c" as 0x0a5c4c, or -1
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
-enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4 }; // LOOK_LATER: not known before the program runs
+enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4, LOOK_EVENT = -5 }; // LOOK_LATER: not known before the program runs
 
 // style card { padding: 4  hover { }  when width < 600 { } }
 typedef struct {
@@ -851,6 +853,7 @@ typedef struct {
   bool is_call, is_form; // is_form: a `server fn` that a form goes to
   const char *method, *path;
   int special; // RouteKind
+  bool has_computers;   // an `ai.start` with `computers: true`
   bool only_talk;       // an `ai.start` without a page, or a tool of `knows`
   const char *show;     // of a tool: the view for each row, or NULL
   Loc show_loc;
@@ -882,6 +885,8 @@ typedef struct {
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
   Fn *open, *close; // the other parts, or NULL
   const Group *group; // that it is in, or NULL
+  Fn *row_now; // of an `offline fn` with a row of a table: gives that row as it is now, see offline_check.h
+  int row_input;
 } Route;
 bool step_covers(const Step *step, const Route *route);
 
@@ -961,7 +966,9 @@ typedef struct {
   int table_count, table_cap;
   Route **routes;
   long long ai_shares[2]; // companyLimit and departmentLimit, in millionths of a dollar
-  bool knows_role;
+  bool knows_role, has_ai_log;
+  int talk_days; // ai.log(talks: "90 days")
+  Buf ai_rules;  // the source of all that says what the AI may do, see an_ai_rules in runtime/ai.h
   Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
   struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
@@ -1003,7 +1010,7 @@ typedef struct {
   bool uses_db, uses_env, uses_trash, uses_history;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
-  int hook_count;
+  int hook_count, offline_fn_count;
   Step **steps; // before and after, in the order in which they run
   int step_count, step_cap, group_limits;
   Event **events;
@@ -1124,6 +1131,10 @@ const char *icon_name(int i);             // NULL after the last one
 const char *icon_path(const char *name); // NULL: there is no such icon
 
 // For the screen parts, made by check.c.
+int inputs_of_event(const Node *f);
+const char *event_name(int i); // see events.h
+bool event_fits(int i, const char *part);
+void check_shortcut(const Node *text);
 void check_event(Node *n, Type *want);
 Type *input_type_of(const char *fn, const char *input, int at); // of a function with this name, or NULL
 Type *asked_type(const Node *n, const char *name); // what the first function that gets this name takes, or NULL

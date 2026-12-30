@@ -214,6 +214,8 @@ struct an_web_call {
   an_str *hook_message;  // see webhook.h
   int64_t hook_until;
   bool hook_taken, hook_repeated;
+  an_str *offline_row;   // see offline_fn.h
+  bool offline_conflict;
   struct an_kept_visit *keeping; // see static_page.h
   struct an_socket *socket; // see socket.h
   // For steps.h:
@@ -244,7 +246,7 @@ struct an_web_call {
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch, single, styled, table, chat, form; const int *apart; } an_web_look; // apart: these pages have a file page-3.js, and 0 at the end. table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
+typedef struct { const char *home; bool can_switch, single, styled, table, chat, form; const int *apart; bool offline; } an_web_look; // apart: these pages have a file page-3.js, and 0 at the end. table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
 static bool an_talk_here;                       // `asaan talk`: in the terminal
@@ -344,6 +346,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 #include "server_rows.h"
 #include "queue.h"
 #include "webhook.h"
+#include "offline_fn.h"
 
 // ---------- What a program does during a visit ----------
 
@@ -516,6 +519,7 @@ static void an_web_check_call(an_web_call *c) {
 }
 
 static void an_web_send_result(const an_web_call *c, an_http_response *out) {
+  if (an_offline_send(c, out)) return;
   an_buf b = {0};
   if (c->go_to) { // browser.js opens the page
     an_json_out o = {0};
@@ -560,6 +564,12 @@ static void an_web_put_main(an_web_call *c, bool alone) {
   an_flash_show(c, &b);
   an_put_c(&b, alone ? "<main id=\"an\"" : "<div id=\"an\""); // a layout has its own <main>
   if (c->translated) an_put_c(&b, " data-language=\""), an_put_c(&b, c->language), an_put_c(&b, "\""); // for browser.js
+  if (an_web_site_look->offline) {
+    char who[33];
+    an_offline_who(c, who);
+    an_put_c(&b, " data-who=\""), an_put_c(&b, who), an_put_c(&b, "\"");
+    if (an_web_who) c->head.personal = true; // another one for the next visitor
+  }
   an_put_c(&b, c->data_text ? " tabindex=\"-1\">\n" : ">\n");
   an_put(&b, c->body.data, c->body.len);
   an_put_c(&b, alone ? "</main>\n" : "</div>\n");
@@ -656,6 +666,7 @@ static bool an_web_run_special(an_web_call *c, int special) {
 }
 
 static void an_web_clear(an_web_call *c) {
+  if (c->offline_row) an_release(c->offline_row), c->offline_row = NULL;
   if (c->ask_answer) an_release(c->ask_answer);
   free(c->said.data);
   c->said = (an_buf){0};
@@ -1284,7 +1295,6 @@ static void an_web_serve(const an_web_route *routes, int count) {
 #include "visit.h"
 
 // Who changes something, and where: for the history of a table.
-static int64_t (*an_web_who)(void); // set by login.h
 static int64_t an_web_who_changes(char *place, size_t room) {
   an_web_call *c = an_web_now;
   if (!c) return an_now && an_now->work ? snprintf(place, room, "job %s", an_now->work) : 0, 0;

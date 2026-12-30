@@ -1,0 +1,3 @@
+// expect: `keep` needs a time
+ai.log(keep: "2 weeks")
+page "/" () allow public { }

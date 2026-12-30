@@ -7,7 +7,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 
 #define AN_TALK_ID 32
-#define AN_TALK_DAYS 30
+static int an_talk_days = 30; // ai.log(talks: "90 days")
 #define AN_TALK_MOST (4 << 20) // of one kept talk
 
 static int64_t an_talk_who(void) { return an_web_who && an_web_now ? an_web_who() : 0; }
@@ -40,7 +40,7 @@ typedef struct {
 typedef struct an_talk_tested { struct an_talk_tested *next; char id[AN_TALK_ID + 1]; an_buf text; } an_talk_tested;
 static an_talk_tested *an_talk_tests;
 
-#define an_talk_now ((an_talk *)an_web_now->talk)
+#define an_talk_now (an_web_now ? (an_talk *)an_web_now->talk : NULL) // none in a program without visits, see near.an
 
 static void an_talk_path(char out[80], const char *id) { snprintf(out, 80, "ai-log/talks/%s", id); }
 
@@ -58,7 +58,7 @@ static void an_talk_close(void *data) {
 
 static void an_talk_over(void *talk) { an_end_done(((an_talk *)talk)->end, true); } // the visit is over
 
-static void an_talk_old(void) { // talks of more than 30 days
+static void an_talk_old(void) { // talks of more than 30 days, or what ai.log says
 #ifdef _WIN32
   WIN32_FIND_DATAA f;
   FILETIME now;
@@ -68,7 +68,7 @@ static void an_talk_old(void) { // talks of more than 30 days
   do {
     uint64_t a = (uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime, b = (uint64_t)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime;
     char path[80];
-    if ((strlen(f.cFileName) != AN_TALK_ID && !strstr(f.cFileName, ".stop")) || strlen(f.cFileName) > 60 || a < b || a - b < (uint64_t)AN_TALK_DAYS * 86400 * 10000000) continue;
+    if ((strlen(f.cFileName) != AN_TALK_ID && !strstr(f.cFileName, ".stop")) || strlen(f.cFileName) > 60 || a < b || a - b < (uint64_t)an_talk_days * 86400 * 10000000) continue;
     an_talk_path(path, f.cFileName);
     DeleteFileA(path);
   } while (FindNextFileA(all, &f));
@@ -81,7 +81,7 @@ static void an_talk_old(void) { // talks of more than 30 days
     struct stat s;
     if ((strlen(f->d_name) != AN_TALK_ID && !strstr(f->d_name, ".stop")) || strlen(f->d_name) > 60) continue;
     an_talk_path(path, f->d_name);
-    if (!stat(path, &s) && now - s.st_mtime > AN_TALK_DAYS * 86400) unlink(path);
+    if (!stat(path, &s) && now - s.st_mtime > (time_t)an_talk_days * 86400) unlink(path);
   }
   if (all) closedir(all);
 #endif

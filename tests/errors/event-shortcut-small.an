@@ -1,0 +1,7 @@
+// expect: Write the letter large
+page "/" () allow public {
+  state w = ""
+  shortcut "Ctrl+s" { w = "" }
+  text(w)
+}
+app.start()

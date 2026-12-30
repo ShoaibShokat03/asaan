@@ -1,0 +1,6 @@
+// expect: can only be used directly inside
+page "/" () allow public {
+  state w = ""
+  if w == "" { shortcut "Escape" { w = "" } }
+}
+app.start()

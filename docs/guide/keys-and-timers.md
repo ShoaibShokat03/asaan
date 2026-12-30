@@ -18,6 +18,8 @@ page "/" () allow public {
 
 `key` is the name of the key, such as `"Enter"`, `"Escape"`, `"ArrowUp"` or `"a"`.
 
+For keys of the whole page, such as Ctrl+S, and for all other events, see [Events](events.md).
+
 ## Dragging: `draggable` and `onDrop`
 
 ```js website check

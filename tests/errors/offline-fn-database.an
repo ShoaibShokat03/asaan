@@ -1,0 +1,4 @@
+// expect: saves in the database
+offline fn save(text: string) fails allow public { }
+page "/" () allow public { text("Hello") }
+app.start()

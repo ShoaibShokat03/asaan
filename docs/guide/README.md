@@ -92,6 +92,7 @@ The first steps:
    - [Login with Google, GitHub and others](outside-logins.md)
    - [Many companies in one website](companies.md): `company`
 8. [Live screens](live-screens.md): pages that change while they are open
+   - [Events](events.md): mouse, finger, keys and scrolling, and work with one part
    - [Data that stays new](live-data.md): `live`
 9. [Security](security.md)
 10. [Putting a website online](online.md)
@@ -135,8 +136,9 @@ Work with others, and in the background:
 13. [Work with steps](tasks.md): `task`, and the list `ai.work`
 14. [An AI with a goal](agents.md): `ai.agent`
 15. [AI for a company](ai-companies.md): a second person, limits, documents, the log and a stop for all
-16. [Supabase](supabase.md)
-17. [Firebase](firebase.md)
+16. [AI for a large company](ai-enterprise.md): other computers, the login of the company, and rules with versions
+17. [Supabase](supabase.md)
+18. [Firebase](firebase.md)
 
 ## Coming from HTML, CSS and JavaScript
 

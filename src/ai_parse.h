@@ -60,6 +60,12 @@ static void simplify_ai(int i) {
   }
 }
 
+static Fn *parse_every(void);
+typedef struct { const Token *from; int count; } WorkPart; // what stands for @ in the text of work_read
+static void work_read(const char *text, Loc loc, const WorkPart *parts);
+static WorkPart work_text(const char *text, Loc loc);
+static void talk_import(const char *name, const char *from_file, Loc loc);
+
 // ai.models( or ai.start( outside all functions. `Ai`: this file has nothing own with the name `ai`
 static bool starts_ai_call(const char *name) { return is_word(peek(), "Ai") && peek_after()->kind == '.' && is_word(&tokens[now + 2], name) && tokens[now + 3].kind == '('; }
 
@@ -150,6 +156,62 @@ static void parse_ai_models(void) {
   expect_close(')', "`)`", open);
   if (!models.len) fatal_at(start, help, "`ai.models` has no model");
   buf_format(&ai_models, "%s%s", ai_limits(limit), models.data);
+}
+
+// ai.log(to: "https://logs.example.com/in", key: env("LOG_KEY"), keep: "2 years", talks: "90 days"). It becomes an `every 1 minute`, see logs.an
+static int parse_ai_days(const char *name) {
+  const char *help = text_format("Write it like: %s: \"90 days\", or: %s: \"2 years\"", name, name);
+  const Token *t = next();
+  const char *text = t->kind == T_STRING && t->part_count == 1 ? t->parts[0].text : NULL;
+  int count = 0;
+  char unit[10] = "", more[2] = "";
+  int n = text ? sscanf(text, "%d %9s %1s", &count, unit, more) : 0;
+  size_t len = strlen(unit);
+  if (len && unit[len - 1] == 's') unit[len - 1] = 0;
+  int days = !strcmp(unit, "day") ? 1 : !strcmp(unit, "month") ? 30 : !strcmp(unit, "year") ? 365 : 0;
+  if (n != 2 || !days || count < 1 || count > 9999) fatal_at(t->loc, help, "`%s` needs a time in days, months or years", name);
+  return count * days;
+}
+
+static void parse_ai_log(void) {
+  static const char *const help = "Write it like: ai.log(to: \"https://logs.example.com/in\", key: env(\"LOG_KEY\"), keep: \"2 years\")";
+  Loc loc = span(peek()->loc, tokens[now + 2].loc);
+  if (file) fatal_at(loc, "Move it to the main file.", "`ai.log` can only be in the file that is started");
+  if (program->has_ai_log) fatal_at(loc, "Put all settings into one.", "There are two `ai.log`");
+  program->has_ai_log = true;
+  next(), next(), next();
+  Loc open = next()->loc;
+  static const char *const names[] = {"to", "key", "keep", "talks"};
+  WorkPart parts[2] = {work_text("", loc), work_text("", loc)};
+  int keep = 0;
+  unsigned seen = 0;
+  skip_newlines();
+  for (bool more = !is(')'); more; more = ai_next_setting()) {
+    const Token *word = next();
+    int k = 0;
+    while (k < 4 && !is_word(word, names[k])) k++;
+    if (k == 4 || next()->kind != ':') fatal_at(word->loc, help, "`ai.log` has only: to, key, keep and talks");
+    if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
+    seen |= 1u << k;
+    skip_newlines();
+    if (k == 1 && is(T_STRING)) fatal_at(peek()->loc, "Put it in the file .env, and write: key: env(\"LOG_KEY\")", "A key may not be written in the code");
+    if (k == 2) keep = parse_ai_days("keep");
+    if (k == 3) program->talk_days = parse_ai_days("talks");
+    if (k > 1) continue;
+    int from = now;
+    for (int deep = 0; !is(T_EOF) && !is(T_NEWLINE) && (deep || (!is(',') && !is(')'))); next()) deep += is('(') ? 1 : is(')') ? -1 : 0;
+    if (from == now) fatal_at(peek()->loc, help, "`%s` has no value", word->text);
+    parts[k] = (WorkPart){&tokens[from], now - from};
+  }
+  expect_close(')', "`)`", open);
+  if (!seen) fatal_at(loc, help, "`ai.log` has no settings");
+  if ((seen & 3) == 1) fatal_at(loc, help, "`to` needs a `key` too, so that only your program can write there");
+  if ((seen & 3) == 2) fatal_at(loc, help, "Say where the lines go, with `to`");
+  uses_ai = true;
+  if (!(seen & 7)) return;
+  work_read(text_format("every 1 minute { try await logWork ( @ , @ , %d ) } ", keep), loc, parts);
+  talk_import("logWork", "logs", loc);
+  LIST_ADD(program->timed, program->timed_count, program->timed_cap, parse_every());
 }
 
 // After all files are read

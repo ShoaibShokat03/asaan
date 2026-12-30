@@ -1,0 +1,9 @@
+// expect: cannot take a file
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+offline fn save(photo: Upload) fails allow public { }
+page "/" () allow public { text("Hello") }
+app.start()

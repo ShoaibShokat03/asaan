@@ -1,0 +1,3 @@
+// expect: There are two `ai.computer`
+ai.computer("PC", server: "https://a.pk", computer: true)
+ai.computer("PD", server: "https://a.pk", computer: true)

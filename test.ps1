@@ -112,6 +112,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node --expose-internals tests\small-files\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\offline\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\events\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\live\hot.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\cores\test.mjs
@@ -147,6 +151,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   node tests\ai\agent.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\ai\company.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\computers.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\office.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\helper\tools.mjs
   if ($LASTEXITCODE) { $failed++ }

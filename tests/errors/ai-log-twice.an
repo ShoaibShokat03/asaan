@@ -1,0 +1,4 @@
+// expect: There are two `ai.log`
+ai.log(keep: "1 year")
+ai.log(keep: "1 year")
+page "/" () allow public { }

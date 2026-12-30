@@ -1,109 +1,162 @@
-# Events: `event` and `on`
+# Events: mouse, finger, keys and scrolling
 
-One thing happens, and other things must follow. An order is paid: send the bill, tell the shop, count the points. With an `event`, the place where it happens does not need to know what follows.
+**This needs the next version of Asaan, after 0.9.3.**
 
-```js website
-event OrderPaid(id: int, email: string)
+These are parts of [live screens](live-screens.md). Read that page first.
 
-on OrderPaid { print("Send the bill of order {id} to {email}") }
-on OrderPaid { print("Tell the shop about order {id}") }
-
-page "/paid" () allow public {
-  OrderPaid(7, "sara@example.com")
-  heading("Thank you")
-}
-```
-
-```visit
-GET /paid
-200 text/html
-<h1>Thank you</h1>
-```
-
-- `event` has a name, and inputs with their types, as a function has. It has no `{ }`.
-- `on` says what must happen then. It can use the inputs of the event. There can be as many `on` as you like.
-- `OrderPaid(7, "sara@example.com")` says that it happened. It needs no `try` and no `await`.
-
-`asaan check shop.an` shows who listens to each event, and warns when nobody does:
-
-```text
-OrderPaid:
-  shop.an, line 3, print
-  shop.an, line 4, print
-```
-
-## In the background, or at once: `now`
-
-Each `on` is a [job](jobs.md). So the visitor does not wait, no work is lost when the program stops, and one that goes wrong does not stop the others.
-As with a job, `retry 3` tries again after an error.
-
-For something that must be ready before the page goes on, write `now`:
-
-```js website
-event OrderPaid(id: int)
-
-on OrderPaid now { print("Take order {id} out of the list") }
-on OrderPaid retry 3 { print("Send the bill of order {id}") }
-
-page "/paid" () allow public {
-  OrderPaid(7)
-  heading("Thank you")
-}
-```
-
-The ones with `now` run one after the other, as they are written. An error in one is shown in the window of your program, and the rest goes on.
-
-A program without pages has no jobs, so there each `on` needs `now`.
-
-## With the database
-
-Inside [`db.transaction`](database.md#all-or-nothing-dbtransaction), an `on` only runs when everything else is saved too:
+Each part of a page can have events. The function runs in the browser:
 
 ```js website check
-class Order {
-  id: int
-  paid: bool
-}
-table orders of Order { id: auto }
+page "/" () allow public {
+  state answer = "Touch the box"
 
-event OrderPaid(id: int)
-on OrderPaid { print("Send the bill of order {id}") }
-
-api POST "/pay/{id}" (id: int) fails allow public {
-  try await db.transaction {
-    try await db.update<Order>(id, paid: true)
-    OrderPaid(id)
+  box(padding: 6, background: theme.surface, onClick: (x, y) => { answer = "Here: {x}, {y}" }, onLeave: () => { answer = "Gone" }) {
+    text(answer)
   }
-  goTo("/")
 }
+
+app.start()
 ```
 
-An `on` with `now` runs inside the transaction. What it changes in the database is undone too when the rest fails.
+## All events
 
-## In other files
+| Event | When | What the function can get |
+|---|---|---|
+| `onClick`, `onDoubleClick`, `onRightClick` | a click. `onRightClick` replaces the menu of the browser | `x`, `y`, `held` |
+| `onLongPress` | the finger or mouse stays for half a second | `x`, `y` |
+| `onHover`, `onLeave` | the mouse comes, and goes. Not with a finger | |
+| `onPress`, `onMove`, `onRelease` | for drawing and for things to pull | `x`, `y`, `held` |
+| `onSwipe` | a quick move over the part | `"left"`, `"right"`, `"up"` or `"down"` |
+| `onKey` | a key is pressed in this part | the key, `held` |
+| `onChange` | a field with `bind` has a new value. It is already in the `state` | |
+| `onFocus`, `onBlur` | the cursor comes into the part, and leaves it | |
+| `onPaste` | somebody pastes a text | the text |
+| `onScroll` | the part is scrolled. Give it a `height` | how far to the side, and down |
+| `onSeen` | the part is now on the screen | |
+| `onReorder` | the parts inside have a new order | from which position, to which |
+| `onLoad`, `onError` | a picture is there, or cannot be shown | |
+| `onPlay`, `onPause`, `onEnd` | a video | |
 
-Write `export` before the event, and import it like a function. An `on` needs no `export`:
+- `x` and `y` are counted from the top left of the part.
+- `held` says which keys are held: `""`, `"Ctrl"`, `"Shift"`, `"Alt"`, or more, such as `"Ctrl+Shift"`. On a Mac, Cmd is `"Ctrl"`.
+- Leave out what you do not need: `onClick: () => save()`, `onClick: (x) => ...` and `onClick: save` are all right.
+- A box with `onClick` also works with the keyboard.
+- `onSubmit` belongs to [forms](forms.md), and `onDrop` is on the page about [dragging](keys-and-timers.md#dragging-draggable-and-ondrop).
 
-```js file orders.an
-export event OrderPaid(id: int)
+## Search while somebody types: `wait`
 
-on OrderPaid { print("Order {id} is paid") }
-page "/" () allow public { text("My shop") }
+```js website check
+page "/" () allow public {
+  state word = ""
+  state found: [string] = []
+  let names = ["Ali", "Amina", "Sara", "Zain"]
+
+  fn search() { found = names.filter((n) => n.contains(word)) }
+
+  input("Search", bind: word, onChange: search, wait: 300)
+  for name in found { text(name) }
+}
+
+app.start()
 ```
 
-```js
-import { OrderPaid } from "./orders.an"
-on OrderPaid { print("Give points for order {id}") }
+- `wait: 300` runs the function when nothing has changed for 300 milliseconds. So a search does not run for each letter.
+- `most: 200` runs it at most once in 200 milliseconds, also while it goes on.
+- Without them, `onChange`, `onMove` and `onScroll` run at most once for each picture on the screen. The last value always counts.
 
-page "/points" () allow public { text("Points") }
+## A button inside a box: `only`
+
+A click on a button is also a click on the box around it. `only: true` keeps it at the button:
+
+```js website check
+page "/" () allow public {
+  state open = false
+  state items = 3
+
+  box(padding: 4, onClick: () => { open = !open }) {
+    text("{items} items")
+    button("Remove one", only: true, onClick: () => { items -= 1 })
+  }
+  if open { text("These are the details.") }
+}
+
+app.start()
 ```
 
-The program must import something from the file with the `on`, as for [pages in other files](imports.md#pages-in-other-files).
+## A new order: `onReorder`
 
-## Rules
+```js website check
+page "/" () allow public {
+  state tasks = ["Buy milk", "Call Ali", "Water the plants"]
 
-- An event cannot start itself again, also not through a function, a job or another event. That would never end, so `asaan check` refuses it.
-- The inputs wait in the database. An object with a `secret` or `private` field is not possible: give its id. With `now` it is, because nothing is saved.
-- Visitors cannot start an event. The page or api decides that, with its `allow`.
-- In a [test](tests.md), each `on` runs at once, so you can check what it did.
-- A screen of a phone app, or a button in the browser, asks a `server fn` to say that it happened.
+  fn move(from: int, to: int) {
+    let task = tasks[from]
+    tasks.remove(from)
+    tasks.insert(to, task)
+  }
+
+  column(gap: 2, onReorder: move) {
+    for task in tasks { box(padding: 3, border: theme.border) { text(task) } }
+  }
+}
+
+app.start()
+```
+
+- With the mouse, pull a row. With a finger, hold it for a moment first. With the keyboard, choose a row with Tab and press Alt and an arrow key.
+- Put only the `for` in this part, so that the positions are the same as in your list.
+
+## Keys for the whole page: `shortcut`
+
+```js website check
+page "/" () allow public {
+  state text = ""
+  state said = ""
+
+  shortcut "Ctrl+S" { said = "Saved" }
+  shortcut "Escape" { text = "" }
+
+  input("Text", bind: text)
+  text(said)
+}
+
+app.start()
+```
+
+- It stands at the top of a `page`, `layout` or `view`, like `timer`.
+- Write Ctrl, then Shift, then Alt, then one key: `"Ctrl+Shift+P"`, `"Alt+N"`, `"F2"`, `"?"`.
+- A key without Ctrl or Alt does nothing while somebody writes in a field. `"Escape"` and `"F2"` always work.
+- Browsers keep a few for themselves, such as Ctrl+T. Asaan warns you.
+
+## Work with one part: `as`
+
+Most of the time you change a `state`, and the page follows. Some things are not a value, such as putting the cursor into a field. For them, give the part a name:
+
+```js website check
+page "/" () allow public {
+  state word = ""
+
+  input("Search", bind: word, as: search)
+  button("Look again", onClick: () => {
+    word = ""
+    search.focus()
+  })
+}
+
+app.start()
+```
+
+| Write | It does |
+|---|---|
+| `search.focus()`, `search.select()` | puts the cursor there, and chooses the text |
+| `part.scrollTo()` | moves the page until the part is on the screen |
+| `part.toTop()`, `part.toEnd()` | scrolls inside the part, for example to the last message |
+| `part.fullScreen()` | shows it on the whole screen. Escape ends it |
+| `part.width`, `part.height`, `part.x`, `part.y` | the size, and the place on the screen |
+| `help.open()`, `help.close()` | for `dialog`, `dropdown` and `accordion` |
+| `film.play()`, `film.pause()`, `film.volume(50)`, `film.seek(30.0)` | for `video` |
+| `film.isPlaying`, `film.time`, `film.length` | for `video`, in seconds |
+
+- Use them in events. While the page is made, there is no part yet.
+- A name belongs to one `page` or `view`. In a loop, put the part in a `view`: then each one has its own.
+- When the part is not on the page at this moment, the program stops with an error in the console of the browser. Nothing happens silently.

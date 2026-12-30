@@ -300,12 +300,86 @@ static void an_ai_note(const an_str *line) {
   an_ai_close(&d, ok);
 }
 
+// The rules of the AI with a number: ai-log/rules/3.txt is the source of each `ai.start`, tool and action, as it was from a day on.
+// A line in the log says when, with the check value of the text. So later it can be seen what was allowed on 3 May.
+static void an_ai_rules(const char *text) {
+  char name[60], sum[65], old[80] = "", now[24] = "";
+  unsigned char hash[32];
+  long long number = 0;
+  an_ai_door d;
+  size_t len = strlen(text);
+  an_sha256((const unsigned char *)text, len, hash);
+  for (int i = 0; i < 32; i++) snprintf(sum + 2 * i, 3, "%02x", hash[i]);
+  if (!an_ai_open(&d)) return;
+#ifdef _WIN32
+  CreateDirectoryA("ai-log\\rules", NULL);
+#else
+  mkdir("ai-log/rules", 0700);
+#endif
+  FILE *f = fopen("ai-log/rules/last", "rb");
+  if (f) {
+    if (fscanf(f, "%lld %64s", &number, old) != 2) number = 0;
+    fclose(f);
+  }
+  bool ok = strcmp(old, sum) != 0;
+  if (ok) {
+    do snprintf(name, sizeof name, "ai-log/rules/%lld.txt", ++number); while ((f = fopen(name, "rb")) && !fclose(f)); // never over an old one
+    f = fopen(name, "wb");
+    ok = f && fwrite(text, 1, len, f) == len;
+    if (f) ok = !fclose(f) && ok;
+    if (ok && (f = fopen("ai-log/rules/last", "wb"))) fprintf(f, "%lld %s\n", number, sum), fclose(f);
+  }
+  an_ai_close(&d, false);
+  if (!ok) return;
+  time_t t = time(NULL);
+  struct tm *utc = gmtime(&t);
+  if (utc) strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%SZ", utc);
+  char line[240];
+  snprintf(line, sizeof line, "{\"time\":\"%s\",\"kind\":\"rules\",\"version\":%lld,\"text\":\"%s\"}", now, number, sum);
+  an_str *one = an_from_c(line);
+  an_ai_note(one);
+  an_release(one);
+}
+
 static an_str *an_ai_role(void) {
   an_str *role = NULL;
 #ifdef AN_WEB_H
   if (an_docs_who) an_docs_who(&role);
 #endif
   return role ? role : an_from_c("");
+}
+
+// The company of this person, or 0
+static int64_t an_ai_company(int line) {
+  an_buf b = {0};
+  int64_t company = 0;
+  if (an_ai_field_of && an_ai_field_of('c', &b, line)) for (int64_t i = 0; i < b.len && b.data[i] >= '0' && b.data[i] <= '9'; i++) company = company * 10 + (b.data[i] - '0');
+  free(b.data);
+  return company;
+}
+
+// May this visitor use the address of an `ai.start`? Only for those with `computers`, which have their rules here
+static bool an_ai_may(const an_str *path) {
+#ifdef AN_WEB_H
+  for (int i = 0; i < an_web_all.count; i++) {
+    const an_web_route *r = &an_web_all.routes[i];
+    if ((int64_t)strlen(r->path) != path->len || memcmp(r->path, path->data, (size_t)path->len)) continue;
+    an_str *role = NULL;
+    bool well = r->needs_user && an_docs_who && an_docs_who(&role) && (!r->role || (role && role->len == (int64_t)strlen(r->role) && !memcmp(role->data, r->role, (size_t)role->len)));
+    if (role) an_release(role);
+    return well;
+  }
+#else
+  (void)path;
+#endif
+  return false;
+}
+
+static an_str *an_ai_path(void) {
+#ifdef AN_WEB_H
+  if (an_web_now && an_web_now->request) return an_keep(an_web_now->request->path);
+#endif
+  return an_from_c("/");
 }
 
 // "folder", or "file" with its size and time. Empty: it is not there, hidden, or a link

@@ -1,0 +1,3 @@
+// expect: `computers` can only be true or false
+ai.start(computers: 3)
+page "/" () allow public { }

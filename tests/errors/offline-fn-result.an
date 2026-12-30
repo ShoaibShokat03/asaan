@@ -1,0 +1,4 @@
+// expect: gives nothing back
+offline fn save(text: string): int fails allow public { return 1 }
+page "/" () allow public { text("Hello") }
+app.start()

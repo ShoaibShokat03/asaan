@@ -1,0 +1,3 @@
+// expect: cannot be for everybody
+ai.start("Office", computers: true, use: [], allow: public)
+page "/" () allow public { }

@@ -96,6 +96,7 @@ static bool needs_browser(const Node *n) {
   if (n->fn && n->fn->is_view) return n->fn->is_live;
   for (int i = 0; i < n->arg_count; i++) {
     const PartInput *in = input_of(n, i);
+    if (part_of(n) && n->args[i].input == LOOK_EVENT) return true;
     if (in && (in->kind == PART_EVENT || in->kind == PART_BIND || in->kind >= PART_KEY)) return true;
   }
   return false;
@@ -1198,6 +1199,8 @@ static Js value_of(Node *n) {
     case N_LOG: return cannot(n, "`log`");
     case N_SERVER:
       if (!strcmp(n->name, "line_send")) return text_format("%s.send(%s)", safe_name(n->items[0]->name), value(n->items[1]));
+      if (!strncmp(n->name, "part_get ", 9)) return text_format("%s.%s", safe_name(n->items[0]->name), n->name + 9);
+      if (!strncmp(n->name, "part_do ", 8)) return text_format("%s.%s(%s)", safe_name(n->items[0]->name), n->name + 8, n->item_count > 1 ? value(n->items[1]) : "");
       if (!strcmp(n->name, "line_close")) return text_format("%s.close()", safe_name(n->items[0]->name));
       return strcmp(n->name, "set_language") ? cannot(n, "This") : text_format("an.chooseLanguage(%s)", value(n->items[0]));
     case N_QUEUE: return cannot(n, n->fn->on_event ? text_format("`on %s`", n->fn->on_event) : text_format("The job `%s`", n->fn->name));
@@ -1504,10 +1507,25 @@ static void enum_code(Enum *e) {
   LINE("const %s = an.choices(%s)", enum_name(e), b.data);
 }
 
+// [the number of the input with the row, the table, the name of its id], or null
+static Js offline_row(const Fn *fn) {
+  for (int i = 0; i < program->route_count; i++) {
+    const Route *r = program->routes[i];
+    if (r->fn != fn || !r->row_now) continue;
+    const Class *c = plain(fn->inputs[r->row_input].type)->class;
+    for (int k = 0; k < program->table_count; k++) {
+      const Table *t = program->tables[k];
+      if (t->class == c) return text_format("[%d, %s, %s]", r->row_input, quoted(t->name), quoted(c->fields[t->auto_field]->name));
+    }
+  }
+  return "null";
+}
+
 static void server_function(Fn *fn) {
   Buf b = {0};
   for (int i = 0; i < fn->input_count; i++) buf_format(&b, "%s[%s, %s]", i ? ", " : "", quoted(fn->inputs[i].name), type_name(fn->inputs[i].type, fn->inputs[i].loc));
-  LINE("const %s = an.server(%s, [%s], %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", type_name(fn->result, fn->loc));
+  if (fn->is_offline) LINE("const %s = an.offline(%s, [%s], %s, %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", offline_row(fn), fn->user_var || fn->needs_user ? "true" : "false");
+  else LINE("const %s = an.server(%s, [%s], %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", type_name(fn->result, fn->loc));
 }
 
 // The last part of the address of a `server fn`.
@@ -1597,6 +1615,11 @@ static void screen_part(Node *n) {
       PartKind kind = part->inputs[k].kind;
       PROP(part->inputs[k].name, kind == PART_EVENT || kind == PART_KEY ? event(v) : kind == PART_DROP ? drop_event(v) : kind == PART_BIND ? bind(v) : on_part(v));
     }
+  Buf heard = {0}; // see src/events.h
+  for (int i = 0; i < n->arg_count; i++)
+    if (n->args[i].input == LOOK_EVENT && !strcmp(n->args[i].name, "as")) PROP("partName", safe_name(n->args[i].value->name));
+    else if (n->args[i].input == LOOK_EVENT) buf_format(&heard, "%s%s: %s", heard.len ? ", " : "", n->args[i].name, n->args[i].name[0] == 'o' && n->args[i].name[2] != 'l' ? event(n->args[i].value) : later(n->args[i].value, "()"));
+  if (heard.len) PROP("partEvents", text_format("{ %s }", heard.data));
 #undef PROP
   Js all = props.len ? text_format("{ %s }", props.data) : "{}";
   if (n->b) LINE("at.%s(%s, %s)", part->name, all, inside(n->b, "(at)"));
@@ -1775,7 +1798,9 @@ static void connect_line(const Node *n, Js name) {
 static void live_line(Node *n) {
   Js name = n->var ? safe_name(n->name) : "";
   if (n->kind == N_LET && n->var && n->var->line) { connect_line(n, name); return; }
+  if (n->kind == N_LET && n->var && n->var->part) { LINE("const %s = an.partName(%s)", name, quoted(n->name)); return; }
   if (n->kind == N_LOCAL_FN) function(n->fn, text_format("function %s", safe_name(n->fn->name)));
+  else if (n->kind == N_WATCH && n->op == WATCH_SHORTCUT) LINE("an.shortcut(%s, %s)", quoted(n->a->items[0]->name), event(n->b));
   else if (n->kind == N_WATCH && n->op) LINE("an.%s(%s)", n->op == WATCH_MOUNT ? "onMount" : "onDestroy", event(n->b));
   else if (n->kind == N_WATCH) {
     Js what = later(n->a, "()");
@@ -1925,6 +1950,7 @@ static void find_live(void) {
     const Route *r = program->routes[i];
     if (r->show_fn && r->show_fn->is_live) error_at(r->show_loc, "Leave out `state` and events such as `onClick` in this view. A link or a normal form is possible.", "`%s` runs in the browser, and a tool can only show parts that are ready", r->show);
   }
+  if (program->offline_fn_count) program->single_page = true; // what is not sent yet goes from whatever page the visitor opens
   uses_browser = count > 0 || (program->single_page && program->route_count);
   uses_library_js = false;
 }

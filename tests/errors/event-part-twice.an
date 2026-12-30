@@ -1,0 +1,7 @@
+// expect: Two different parts
+page "/" () allow public {
+  state w = ""
+  input("A", bind: w, as: field)
+  box(as: field) { text(w) }
+}
+app.start()

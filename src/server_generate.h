@@ -79,8 +79,8 @@ static void route_options(const Route *r) {
     if (r->is_second) EMIT(", .is_second = true");
   }
   if (r->second) EMIT(", .second = "), c_string(out, r->second), EMIT(", .second_above = \"%s\"", r->second_above ? r->second_above : "");
-  if (docs && r->fn->needs_user) EMIT(", .needs_user = true");
-  if (docs && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);
+  if ((docs || r->has_computers) && r->fn->needs_user) EMIT(", .needs_user = true");
+  if ((docs || r->has_computers) && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);
   if (docs && !r->fn->is_page && !r->fn->gives_json && !r->fn->gives_stream && r->fn->result->kind != TY_NOTHING) EMIT(", .result = %s", type_ref(r->fn->result));
   if (r->tool || docs) {
     unsigned long long needed = 0;

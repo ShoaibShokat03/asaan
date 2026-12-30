@@ -1,0 +1,3 @@
+// expect: A program with `ai.computer` has no pages
+ai.computer("PC", server: "https://a.pk", computer: true)
+page "/" () allow public { }

@@ -22,7 +22,7 @@ static int show_routes(const Program *p) {
     const char **row = rows[count++];
     row[METHOD] = r->is_socket ? "SOCKET" : r->is_call ? "CALL" : r->method;
     row[ADDRESS] = r->is_call ? text_format("%s()", fn->name) : r->path;
-    row[KIND] = r->is_call ? "server fn" : r->is_socket ? "socket" : r->is_hook ? "webhook" : r->is_action ? "action" : r->tool ? "tool" : r->is_fixed ? "static page" : fn->is_page ? "page" : "api";
+    row[KIND] = r->is_call ? r->fn->is_offline ? "offline fn" : "server fn" : r->is_socket ? "socket" : r->is_hook ? "webhook" : r->is_action ? "action" : r->tool ? "tool" : r->is_fixed ? "static page" : fn->is_page ? "page" : "api";
     row[WHO] = r->is_hook ? "only with its secret" : fn->role ? text_format("role \"%s\"", fn->role) : fn->needs_token ? "a token" : fn->needs_user ? "signed-in users" : "everybody";
     row[PLACE] = r->limit ? text_format("%s, limit %d in %d s", line_text(r->loc.pos), r->limit, r->limit_seconds) : line_text(r->loc.pos);
     for (int k = 0; k < p->step_count; k++) if (step_covers(p->steps[k], r)) row[PLACE] = text_format("%s, %s in %s", row[PLACE], p->steps[k]->fn->name, line_text(p->steps[k]->fn->loc.pos));

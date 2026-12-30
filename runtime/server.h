@@ -174,7 +174,7 @@ static bool an_web_start(an_web_call *c) {
   if (c->route->special || c->route->hook) return true;
   for (int i = 0; c->has_json && i < c->json.count; i++) {
     const an_str *name = c->json.fields[i].name;
-    bool known = false;
+    bool known = c->route->is_call && an_web_site_look->offline && an_is_name(name, "an-offline");
     for (int k = 0; k < c->route->input_count && !known; k++) known = an_is_name(name, c->route->inputs[k].name);
     if (known) continue;
     char b[100];
