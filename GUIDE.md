@@ -135,7 +135,8 @@ The [notes tutorial](docs/tutorials/5-notes-website.md) builds this step by step
 
 | You want to | Read |
 |---|---|
-| learn step by step, also without any knowledge | [the tutorials](docs/tutorials/README.md) |
+| learn the language from the first line, without any knowledge | [Hello world](docs/tutorials/learn-hello-world.md), and the 34 lessons after it |
+| learn by making things | [the tutorials](docs/tutorials/README.md) |
 | look up one subject | [the complete guide](docs/guide/README.md) |
 | compare with PHP or JavaScript | [words side by side](docs/guide/words.md) |
 | compare with HTML, CSS and JavaScript | [HTML](docs/guide/from-html.md), [CSS](docs/guide/from-css.md), [JavaScript](docs/guide/from-javascript.md) |

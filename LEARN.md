@@ -1,6 +1,6 @@
 # Learn Asaan: from the first variable to a website
 
-One page, from start to end. Type each example yourself in a file `hello.an`, and run it:
+One page, from start to end. It is short. For all of it step by step, with a real example in each lesson, begin at [Hello world](docs/tutorials/learn-hello-world.md). Type each example yourself in a file `hello.an`, and run it:
 
 ```text
 asaan run hello.an

@@ -64,7 +64,7 @@ page "/start" () allow public {
 page "/guide" () allow public {
   title("The guide")
   description("The complete guide to Asaan, the easy programming language: one page for each subject, from names and loops to databases, logins, live screens and phone apps.")
-  raw(html"<main class='plain'><h1>The guide</h1><p>One page for each subject. If you are new to programming, do the <a href='/tutorials'>tutorials</a> first. If you know PHP or JavaScript, see the <a href='/guide/words'>words side by side</a>.</p><div class='all'>{cards(try await guideList())}</div></main>")
+  raw(html"<main class='plain'><h1>The guide</h1><p>One page for each subject. If you are new to programming, <a href='/tutorials/learn-hello-world'>learn the language</a> first, from hello world. If you know PHP or JavaScript, see the <a href='/guide/words'>words side by side</a>.</p><div class='all'>{cards(try await guideList())}</div></main>")
 }
 // ---------- The tutorials, with what the visitor has done ----------
 
@@ -96,10 +96,10 @@ page "/tutorials" () allow public {
   computed count = steps.filter((s) => done.contains(s.address)).length
 
   title("Tutorials")
-  description("Learn Asaan by making real things, step by step: a first program, a website with a database, logins, a shop, a chat, a Windows app and a phone app.")
+  description("Learn Asaan from hello world: variables, types, conditions, loops, lists, classes and more, each with a real example. Then make websites, Windows apps and phone apps.")
   box(class: "plain") {
     heading("Tutorials")
-    text("Each one makes a real thing, step by step. New here? Begin with the basics, and then choose: websites, Windows apps or phone apps.")
+    text("New here? Learn the language first, from hello world to the end. Then make real things with it: websites, Windows apps or phone apps.")
     box(class: "count") {
       text(if count == 0 { "Nothing done yet. Start with the first one." } else if count == steps.length { "All {count} done. Well done!" } else { "{count} of {steps.length} done" })
       progress(float(count), max: float(steps.length), label: "Tutorials done")

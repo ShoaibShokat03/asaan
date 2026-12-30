@@ -1,12 +1,61 @@
 # Tutorials
 
-Each tutorial makes one real thing, step by step. After each step you run the program, and see if it does what the page says. The complete code is on the page.
+First learn the language itself, from the first line to the end. Then make real things with it: websites, Windows apps and phone apps. After each step you run the program, and see if it does what the page says. The complete code is on the page.
 
 You need Windows with Asaan installed, and a program to write text, such as Notepad or VS Code. Follow a list from top to bottom.
 
-## The basics
+## Learn the language: basic
 
-Everybody starts here. You need no knowledge before the first one.
+Everybody starts here. You need to know nothing before. Each lesson is short, and has a real example and something to try yourself.
+
+| | Lesson | You learn, and the real example |
+|---|---|---|
+| 1 | [Hello world](learn-hello-world.md) | your first line, comments, a bill of a tea shop |
+| 2 | [Variables](learn-variables.md) | `let`, `var`, `const`. The electricity bill |
+| 3 | [Types](learn-types.md) | text, numbers, yes or no. The card of a patient |
+| 4 | [Type casting](learn-type-casting.md) | text to number and back. Orders that came as text |
+| 5 | [Text](learn-text.md) | join, cut, search, clean. A guest list |
+| 6 | [Numbers](learn-numbers.md) | calculate, percent, round. A bill with discount and tax |
+| 7 | [Ask the person: `input`](learn-input.md) | questions and answers. How much paint do I need? |
+| 8 | [Conditions: `if` and `else`](learn-if.md) | compare, and, or, not. A cash machine |
+| 9 | [Many choices: `match`](learn-match.md) | the `switch` of Asaan. The price of a parcel |
+| 10 | [Loops: `for`](learn-loops.md) | count, lists, skip and stop. A savings plan |
+| 11 | [Loops with `while`](learn-while.md) | until something happens. Paying for a motorbike |
+| 12 | [Functions](learn-functions.md) | inputs, results, ready values. The salary of a worker |
+| 13 | [Lists (arrays)](learn-lists.md) | add, change, remove. The queue of a doctor |
+| 14 | [Work with lists](learn-list-work.md) | `filter`, `map`, `sort`, `sum`. The result of a class |
+| 15 | [Maps](learn-maps.md) | find by name, count things. A cash desk with stock |
+| 16 | [Null](learn-null.md) | when nothing is there. Find a customer |
+| 17 | [The first real program](learn-first-project.md) | all together: a cash book with commands |
+
+## Learn the language: advanced
+
+For bigger programs. Do the basic part first.
+
+| | Lesson | You learn, and the real example |
+|---|---|---|
+| 1 | [Classes](learn-classes.md) | fields, functions, `private`. A bank account |
+| 2 | [One class from another](learn-inheritance.md) | `extends`, `override`, `get`, `static`. Salaries of a company |
+| 3 | [Interfaces](learn-interfaces.md) | different things, the same job. Ways to pay |
+| 4 | [Enums](learn-enums.md) | a few fixed choices, with data. The way of an order |
+| 5 | [Errors](learn-errors.md) | `fail`, `try`, `catch`. A list with broken lines |
+| 6 | [Files](learn-files.md) | read, write, folders, CSV. A report of sales |
+| 7 | [JSON](learn-json.md) | save whole objects. A phone book that stays |
+| 8 | [Dates and time](learn-dates.md) | make, show, calculate. Late books |
+| 9 | [Functions as values](learn-short-functions.md) | short functions, rules as data. Discounts of a shop |
+| 10 | [Code for many types](learn-generics.md) | `<T>`. Pages of any list |
+| 11 | [Copies, sets, and one of several types](learn-copies-and-sets.md) | `with`, `...`, `Set`, `int \| string`. Who came to the course? |
+| 12 | [Your own functions on text and numbers](learn-own-methods.md) | `name.initials()`, and your own `+`. Time sheets |
+| 13 | [More than one file](learn-files-of-code.md) | `import`, `export`. A shop in three files |
+| 14 | [Work that waits](learn-async.md) | `async`, `await`, `all`. Ask three shops for the price |
+| 15 | [Values one by one](learn-yield.md) | `yield`. On which days must I pay? |
+| 16 | [All cores](learn-parallel.md) | `parallel`, `background`, `shared`. A year, played 500 times |
+| 17 | [Tests](learn-tests.md) | `test`, `expect`, the edges. The price of a taxi |
+| 18 | [The big project](learn-big-project.md) | a library in three files, with tests |
+
+## First programs
+
+Small complete programs. They go slower than the lessons, and explain each step again.
 
 | | You make | You learn |
 |---|---|---|
@@ -54,7 +103,7 @@ The first eleven build on each other. After them, take what you need.
 
 ## Windows apps
 
-Real windows of Windows. After the basics, begin with number 50, and then come back to 16.
+Real windows of Windows. After the basic part of the language, begin with number 50, and then come back to 16.
 
 | | You make | You learn |
 |---|---|---|
@@ -130,6 +179,7 @@ Apps for Android phones, with a phone on your computer to try them.
 
 | I want to build | Tutorial |
 |---|---|
+| nothing yet, I want to learn the language | [Hello world](learn-hello-world.md) |
 | a page where people write to me | [31](31-contact-page.md) |
 | a website with accounts | [9](9-logins.md), then [35](35-complete-accounts.md) |
 | a shop | [7](7-shop.md), then [38](38-shop-with-cart.md) and [39](39-orders-with-items.md) |

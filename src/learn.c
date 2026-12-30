@@ -450,11 +450,11 @@ static void make_first_page(const char *folder) {
   for (int i = entry_count - 1; i >= 0; i--) if (entries[i].tutorial) first = &entries[i];
   page_start(&b, "Learn Asaan", "home");
   buf_text(&b, "<main id=\"content\" class=\"home\">\n<section class=\"hello\"><div><h1>Learn Asaan</h1>\n"
-               "<p>A simple, typed language for programs and websites. Start with the tutorials, and look things up in the guide.</p>\n<p class=\"go\">");
-  if (first) buf_format(&b, "<a class=\"button\" href=\"%s\">Start the first tutorial</a>", first->page->url);
+               "<p>A simple, typed language for programs and websites. Start with hello world, go on to the end of the language, and then make real things.</p>\n<p class=\"go\">");
+  if (first) buf_format(&b, "<a class=\"button\" href=\"%s\">Start with hello world</a>", first->page->url);
   buf_text(&b, "<a href=\"guide-words.html\">I know PHP or JavaScript</a></p></div>\n"
                "<div class=\"box code\"><span class=\"label file\">hello.an</span><pre data-asaan>page &quot;/&quot; (name: string = &quot;friend&quot;) allow public {\n  state count = 0\n\n  heading(&quot;Hello {name}&quot;)\n"
-               "  button(&quot;Clicked {count} times&quot;, onClick: () =&gt; count++)\n}</pre></div></section>\n<h2>Tutorials</h2>\n<p class=\"small\">Each one makes a real thing, step by step.</p>\n<ol class=\"steps\">\n");
+               "  button(&quot;Clicked {count} times&quot;, onClick: () =&gt; count++)\n}</pre></div></section>\n<h2>Tutorials</h2>\n<p class=\"small\">First the language, from the first line to the end. Then real things, step by step.</p>\n<ol class=\"steps\">\n");
   for (int i = 0, n = 0; i < entry_count; i++)
     if (entries[i].tutorial) buf_format(&b, "<li><a href=\"%s\"><i>%d</i><span><strong>%s</strong><small>%s</small></span></a></li>\n", entries[i].page->url, ++n, entries[i].title, entries[i].note);
   buf_text(&b, "</ol>\n<h2>Guide</h2>\n<p class=\"small\">One page for each subject.</p>\n<div class=\"subjects\">\n");
