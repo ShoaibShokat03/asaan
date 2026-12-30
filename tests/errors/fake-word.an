@@ -1,0 +1,2 @@
+// expect: Expected `fake`
+test "a" { use fake clock, files }

@@ -53,6 +53,8 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   markdown_text runtime/markdown.h \
   table_text runtime/table.h \
   samples_text runtime/samples.h \
+  tries_text runtime/tries.h \
+  fakes_text runtime/fakes.h \
   debug_text runtime/debug.h \
   profile_text runtime/profile.h \
   keyboard_text runtime/keyboard.h \

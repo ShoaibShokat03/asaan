@@ -825,6 +825,9 @@ static an_db_value an_data_now(an_db_type type) {
   uint64_t ticks;
   an_data_clock(&ticks);
   int64_t ms = (int64_t)(ticks / 10000) - 11644473600000;
+#ifdef AN_FAKES
+  if (an_fake_ms) ms = an_fake_ms;
+#endif
   if (type == AN_DB_INT) return an_db_int(ms);
   time_t seconds = (time_t)(ms / 1000);
   struct tm *t = gmtime(&seconds);

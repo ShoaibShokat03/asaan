@@ -1,0 +1,2 @@
+// expect: must be `random`, because nobody calls a test
+test "a" (n: int) { expect(n == n) }

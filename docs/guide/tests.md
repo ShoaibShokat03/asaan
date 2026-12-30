@@ -157,6 +157,129 @@ You get `status`, `text` (the words that a person sees), `html`, and `path` (whe
 `user:` the next visits are signed in too. Each test starts as a new visitor. When the code of the page itself stops, such as with a position that is not in a list, the test fails and
 shows that line. The JavaScript of [live pages](live-screens.md) does not run in `visit`.
 
+## Random values: `random`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+You often forget the difficult cases: an empty list, 0, a number below 0, a very long text. Let Asaan look for them. Write the values in `( )` after the name, with `random` before the type:
+
+```js check
+class Order {
+  price: int
+  count: int
+}
+
+fn total(orders: [Order]): int {
+  var sum = 0
+  for order in orders { sum += order.price * order.count }
+  return sum
+}
+
+test "the total is never negative" (orders: random [Order]) {
+  expect(total(orders) >= 0)
+}
+```
+
+Asaan runs this test 100 times, each time with other orders. When it fails, Asaan looks for the smallest values with which it still fails, and shows only those:
+
+```text
+  line 13: expected -1 >= 0
+  The smallest values with which it fails:
+    orders: [{"price":-1,"count":1}]
+  Try it again: asaan test shop.an --again 48213
+FAIL  the total is never negative
+```
+
+The number at the end brings back exactly these values, also tomorrow. Repair the mistake, and run that line again.
+
+[Rules of a type](types.md#rules-for-a-type-min-max-and-email) are followed. With `type Price = int min 0`, the test above gets only prices that can really happen:
+
+```js
+type Price = int min 0
+type Count = int min 1 max 100
+
+test "the total is never negative" (price: random Price, count: random Count) {
+  expect(price * count >= 0)
+}
+```
+
+```tests
+ok    the total is never negative, with 100 random cases
+
+1 passed, 0 failed
+```
+
+Numbers go up to 1,000,000,000. In a test with the database, the rows of all 100 tries stay there until the end. A test that passes is not a proof: it only says that these 100 cases were good.
+
+## Without the real clock, files, network and email: `use fake`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+A bill is late after 31 days, but a test cannot wait so long. Write `use fake clock` at the start of the test, and move the time yourself:
+
+```js
+class Bill {
+  total: int
+  made: time = time.now
+}
+
+fn isLate(bill: Bill): bool { return bill.made.addDays(30) < time.now }
+
+test "a bill is late after 30 days" {
+  use fake clock
+  let bill = Bill(500)
+  expect(!isLate(bill))
+  clock.forward("31 days")
+  expect(isLate(bill))
+}
+```
+
+```tests
+ok    a bill is late after 30 days
+
+1 passed, 0 failed
+```
+
+Your program itself stays as it is. These can be fake, also several at once: `use fake clock, fake files`
+
+| Write | What happens in this test |
+|---|---|
+| `use fake clock` | the time stands still. `clock.forward("31 days")` and `clock.set(time.of(2030, 1, 2))` change it |
+| `use fake files` | each test starts with its own empty folder. Your real files cannot be read or changed with `file` |
+| `use fake network` | nothing goes to the internet. You write the answers |
+| `use fake email` | nothing is sent. `email.sent("ali@example.com")` counts the emails to this address, and `email.last()` is the text of the last one |
+| `use fake random` | `random.int` and the others give the same values each time |
+
+With a fake network you can test what is hard to see in real life: an error, or a server that is too slow.
+
+```js
+async fn rate(): decimal {
+  let answer = await http.get("https://rates.example.com/eur") catch err { return 1 }
+  return if answer.status == 200 { decimal(answer.text, 1) } else { 1 }
+}
+
+test "the rate" {
+  use fake network
+  network.answer("https://rates.example.com/*", "1.08")
+  expect(await rate() == 1.08)
+  network.answer("https://rates.example.com/*", "", status: 500)
+  expect(await rate() == 1)
+  network.stop("https://rates.example.com/*")
+  expect(await rate() == 1)
+}
+```
+
+```tests
+ok    the rate
+
+1 passed, 0 failed
+```
+
+- `*` at the end stands for any ending. The last answer that you wrote for an address counts.
+- `after: "3 seconds"` makes the answer slow. When that is longer than the call waits, it fails at once.
+- `network.asked(address)` says how often the program asked it. An address without an answer is an error.
+- Other programs, started with `program.run`, are still real.
+
 ## Rules
 
 - The name is plain text, without values in `{ }`.

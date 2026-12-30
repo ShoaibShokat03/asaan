@@ -362,7 +362,7 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_JSON_IS_LIST, MORE_ARGS, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_BACKGROUND, MORE_JOB_WAIT, MORE_JOB_READY, MORE_JOB_STOP, MORE_SHARED, MORE_SHARED_VALUE, MORE_SHARED_CHANGE, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_JSON_IS_LIST, MORE_ARGS, MORE_RANDOM /* orders: random [Order], the input of a test. declared */, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_BACKGROUND, MORE_JOB_WAIT, MORE_JOB_READY, MORE_JOB_STOP, MORE_SHARED, MORE_SHARED_VALUE, MORE_SHARED_CHANGE, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
   MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES, // see pdf_check.h
   MORE_EXCEL_READ, MORE_EXCEL_FROM, MORE_EXCEL_WRITE, MORE_EXCEL_BYTES // see excel_check.h
@@ -572,6 +572,7 @@ struct Fn {
   bool is_short, is_line; // is_line: without { }
   const char *inner_name; // fn, inside another function: a short function with this name and a written result
   bool is_job; // one call inside `await all(...)`
+  bool is_random; // a test with (orders: random [Order])
   bool is_test_data; // made from testData { }, see samples_parse.h
   bool is_loose; // `main` made from code that is outside all functions
   bool open_fails;        // starts to fail when it uses `try`
@@ -1093,6 +1094,8 @@ extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
+extern bool uses_fakes; // a test with `use fake clock`
+extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern bool uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command

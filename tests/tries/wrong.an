@@ -1,0 +1,34 @@
+type Percent = int min 0 max 100
+enum Kind {
+  small
+  big
+  other(name: string)
+}
+class Order {
+  count: int
+  price: int
+  percent: Percent
+  note: string?
+  kind: Kind
+  tags: {string: int}
+}
+fn total(orders: [Order]): int {
+  var sum = 0
+  for order in orders { sum += order.price * order.count }
+  return sum
+}
+test "total is never negative" (orders: random [Order]) {
+  expect(total(orders) >= 0)
+}
+test "good" (p: random Percent, text: random string, n: random int?, f: random float, d: random decimal, t: random time) {
+  expect(p >= 0 && p <= 100)
+  expect(text.length <= 300)
+  expect(try json.parse<string>(json.text(text)) == text)
+}
+test "short text" (text: random string) {
+  print("noise")
+  expect(text.length < 4)
+}
+test "big number" (n: random int) { expect(n < 777) }
+test "stops" (list: random [int]) { expect(list[0] == list[0]) }
+test "normal" { expect(1 == 1) }

@@ -98,6 +98,7 @@ Asaan is a typed language for websites. Files end in `.an`. Version 0.9.3.
 - Films (needs FFmpeg on the computer): `try await video.convert("a.mov", to: "a.mp4", height: 720, onProgress: (percent) => print(percent))` (.mp4, .webm), `video.picture("a.mp4", second: 3)` gives a `Picture`, `video.sound("a.mp4", to: "a.mp3")`, `video.read(path)` gives `width`, `height`, `seconds`, `hasSound`. In a website do it in a `job`.
 - Two-step login: `auth.newCode()`, `raw(auth.codeImage(secret, name: user.email))`, `try await auth.checkCode(code, user.codeSecret, login: user.email)`.
 - Tests: `test "name" { expect(a == b) }`.
+- (After 0.9.3.) `test "name" (orders: random [Order]) { }` runs 100 times with random values that follow the rules of their types, and shows the smallest failing values; `asaan test shop.an --again 48213` repeats them. `use fake clock, fake files, fake network, fake email, fake random` inside a test: `clock.forward("31 days")`, `clock.set(time)`, `network.answer(url, text, status: 200, after: "3 seconds")`, `network.stop(url)`, `network.asked(url)`, `email.sent(address)`, `email.last()`. All of this only works in a `test`.
 
 ## Websites
 

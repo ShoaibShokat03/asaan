@@ -123,6 +123,7 @@ static void check_input_names(const Fn *fn);
 static void give_user(Node *n, const Fn *fn);
 static void check_args_only(Node *n);
 static const Type *not_for_json(Type *t);
+static Type *check_random(Node *n);
 static const char *json_help(const Type *bad, const char *help);
 static void check_statement(Node *n);
 static void check_guard(Node *guard);
@@ -3186,6 +3187,11 @@ static Node *library_default(Node *call, const char *text) {
 
 static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (f->flags & L_WAITS) takes_time(n, text_format("%s.%s", f->on, f->name));
+  bool is_fake = !strcmp(f->on, "a fake");
+  if (is_fake || !strcmp(f->on, "clock") || !strcmp(f->on, "network") || (!strcmp(f->on, "email") && !self)) {
+    if (!is_testing()) error_at(n->loc, is_fake ? "Write it like: test \"a bill is late\" { use fake clock }" : NULL, is_fake ? "`use fake` can only be used in a test" : "`%s.%s` can only be used in a test", f->on, f->name);
+    uses_fakes = uses_std = true;
+  }
   int count;
   LibInput *inputs = library_inputs(f, &count);
   if (n->kind == N_FIELD && library_without_brackets(f)) n->kind = N_METHOD;
@@ -3912,6 +3918,7 @@ static Type *check_value(Node *n, Type *want) {
       break;
     case N_IS: t = check_is(n); break;
     case N_RULED: t = check_ruled(n); break;
+    case N_MORE: t = n->op == MORE_RANDOM ? check_random(n) : n->type; break;
     case N_WITH: t = check_with(n); break;
     case N_BINARY: t = check_binary(n, simple); break;
     case N_DEFAULT: t = check_default(n, simple); break;
@@ -4770,6 +4777,15 @@ static const char *json_help(const Type *bad, const char *help) {
   if (is_union(bad)) return union_json_help(bad);
   if (is_many(bad)) return "Make a class with a field for each value, and send that.";
   return bad && bad->kind == TY_BYTES ? "Send it as text: photo.toBase64(). To read that text, write: try base64.toBytes(text)" : help;
+}
+
+// orders: random [Order]
+static Type *check_random(Node *n) {
+  Type *t = n->declared;
+  const Type *bad = has_error(t) ? NULL : not_for_json(t);
+  if (!bad && t->kind == TY_CLASS && (t->class == &json_class || t->class == &upload_class)) bad = t;
+  if (bad) error_at(n->loc, "Use numbers, text, times, lists, maps, enums and your own classes.", "Asaan cannot make random values for `%s`", bad->name);
+  return t;
 }
 
 // JSON leaves out fields that are private or secret. Gives the first one, or NULL.

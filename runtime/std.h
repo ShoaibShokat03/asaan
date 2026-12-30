@@ -468,6 +468,15 @@ static an_file_job *an_file_job_new(an_file_what what, const an_str *path, const
   an_file_job *j = AN_SYS(calloc(1, sizeof *j), NULL);
   if (!j) return an_std_fail(e, AN_STD_SERVER, AN_STD_NO_MEMORY, NULL), NULL;
   j->what = what;
+#ifdef AN_FAKES
+  an_str *inside = NULL; // `base` in the folder of this test. A path with .. or a disk is refused then
+  if (an_fake_folder && base && !(base->len == 1 && *base->data == '.')) {
+    an_buf b = {0};
+    if (base->len && (*base->data == '/' || *base->data == '\\' || memchr(base->data, ':', (size_t)base->len) || strstr(base->data, ".."))) an_stop(0, "With `fake files`, a folder must be inside the folder of the test");
+    an_put(&b, an_fake_folder->data, an_fake_folder->len), an_put_c(&b, "/"), an_put(&b, base->data, base->len);
+    base = inside = an_buf_text(&b);
+  } else if (an_fake_folder) base = an_fake_folder;
+#endif
 #ifndef _WIN32
   bool ok = an_file_paths(j, path, base, e);
 #else
@@ -487,6 +496,9 @@ static an_file_job *an_file_job_new(an_file_what what, const an_str *path, const
   } else if (ok) ok = (j->path = an_file_full(name, e)) != NULL;
   free(name);
   free(folder);
+#endif
+#ifdef AN_FAKES
+  if (inside) an_release(inside);
 #endif
   if (ok && data) {
     j->data = AN_SYS(malloc((size_t)data->len + 1), NULL);
@@ -881,6 +893,9 @@ static an_str *an_env(const an_str *name) {
 // Dates themselves are in dates.h.
 
 static int64_t an_time_now(void) {
+#ifdef AN_FAKES
+  if (an_fake_ms) return an_fake_ms;
+#endif
   FILETIME t;
   GetSystemTimeAsFileTime(&t);
   return (int64_t)(((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) / 10000) - 11644473600000;

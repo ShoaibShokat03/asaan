@@ -361,6 +361,9 @@ static void an_email_send(const an_email *e, int line) {
     an_fail_as(kind, an_from_c(wrong), line);
     return;
   }
+#ifdef AN_FAKES
+  if (an_fake_email_on) return an_fake_mail(e->to, e->subject, e->text);
+#endif
   an_str *host = an_email_setting("EMAIL_HOST"), *port = an_email_setting("EMAIL_PORT"), *user = an_email_setting("EMAIL_USER"), *password = an_email_setting("EMAIL_PASSWORD");
   an_str *sender = e->from ? an_keep(e->from) : an_email_setting("EMAIL_FROM");
   if (!sender) sender = an_keep(user);

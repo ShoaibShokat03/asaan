@@ -1,0 +1,2 @@
+// expect: Asaan cannot make random values for
+test "a" (n: random bytes) { expect(n.length == 0) }

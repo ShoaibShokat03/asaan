@@ -98,7 +98,7 @@ static jmp_buf an_test_end;
 #define AN_TEST_PLACE() _setjmp(an_test_end)
 #define AN_TEST_LEAVE() _longjmp(an_test_end, 1)
 #endif
-static bool an_in_test, an_test_stopped;
+static bool an_in_test, an_test_stopped, an_test_quiet; // quiet: a try of tries.h, which prints nothing
 
 __attribute__((unused)) static void *an_debug_top; // the function that runs now, of this task. Only with `asaan debug`, see debug.h
 static void (*an_on_stop)(int line, const char *message);
@@ -120,8 +120,7 @@ static _Noreturn __attribute__((cold, noinline)) void an_stop(int line, const ch
   if (an_on_stop) an_on_stop(line, message);
   if (an_now && an_now->stop && an_on_main()) an_now->stop(line, message);
   if (an_in_test && line) {
-    an_test_place(line);
-    printf("stopped with an error: %s\n", message);
+    if (!an_test_quiet) an_test_place(line), printf("stopped with an error: %s\n", message);
     AN_TEST_LEAVE();
   }
   fflush(stdout);
@@ -483,6 +482,7 @@ static an_str *an_look_join(an_short_join *room, int n, an_str **parts) {
 static bool an_print_at_once; // a website runs for days, so what it prints must not wait for more
 
 static void an_print(const an_str *s) {
+  if (an_test_quiet) return;
   fwrite(s->data, 1, (size_t)s->len, stdout);
   putchar('\n');
   if (an_print_at_once) fflush(stdout);
@@ -2092,6 +2092,7 @@ static int an_failed_checks, an_failed_tests, an_tests;
 
 static void an_expect_failed(int line, const char *op, const an_str *left, const an_str *right) {
   an_failed_checks++;
+  if (an_test_quiet) return;
   an_test_place(line);
   printf("expected %.*s %s %.*s\n", (int)left->len, left->data, op, (int)right->len, right->data);
 }
@@ -2099,6 +2100,7 @@ static void an_expect_failed(int line, const char *op, const an_str *left, const
 static void an_expect(bool ok, int line) {
   if (ok) return;
   an_failed_checks++;
+  if (an_test_quiet) return;
   an_test_place(line);
   printf("expected true, but it was false\n");
 }
@@ -2106,8 +2108,7 @@ static void an_expect(bool ok, int line) {
 static void an_test_failure(void) {
   if (!an_failure) return;
   an_failed_checks++;
-  an_test_place(an_failure_line);
-  printf("stopped with an error: %.*s\n", (int)an_failure->len, an_failure->data);
+  if (!an_test_quiet) an_test_place(an_failure_line), printf("stopped with an error: %.*s\n", (int)an_failure->len, an_failure->data);
   an_release(an_take_failure());
 }
 
@@ -2117,7 +2118,20 @@ static void an_test_done(const char *name) {
   printf("%s  %s\n", an_failed_checks ? "FAIL" : "ok  ", name);
 }
 
-static void an_run_test(const char *name, void (*test)(void)) {
+#ifdef AN_FAKES // use fake clock, fake files. See fakes.h
+typedef struct an_fake_mail_note { struct an_fake_mail_note *next; char *to, *text; } an_fake_mail_note;
+static int64_t an_fake_ms;        // the time now, or 0
+static an_str *an_fake_folder;    // where all files are, or NULL
+static bool an_fake_network_on, an_fake_email_on;
+static an_fake_mail_note *an_fake_mails;
+static uint64_t an_fake_seed;     // random numbers, or 0
+static void an_fakes_end(void);
+#else
+#define an_fakes_end() ((void)0)
+#endif
+
+static void an_test_once(void (*test)(void), void (*before)(void)) {
+  if (before) before();
   an_failed_checks = 0;
   if (!AN_TEST_PLACE()) {
     an_in_test = true;
@@ -2128,6 +2142,11 @@ static void an_run_test(const char *name, void (*test)(void)) {
   }
   an_in_test = false;
   an_test_failure();
+  an_fakes_end();
+}
+
+static void an_run_test(const char *name, void (*test)(void)) {
+  an_test_once(test, NULL);
   an_test_done(name);
 }
 

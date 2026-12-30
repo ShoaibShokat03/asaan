@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char system_text[], talk_text[], chat_js[], ai_text[], pdf_read_text[], runtime_text[], samples_text[], sock_text[], table_text[], table_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
+extern const char system_text[], talk_text[], chat_js[], ai_text[], pdf_read_text[], runtime_text[], samples_text[], tries_text[], fakes_text[], sock_text[], table_text[], table_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -581,11 +581,13 @@ static int runtime_parts(const char **parts) {
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
   if (is_profile) parts[n++] = "#define AN_PROFILE 1\n";
   if (uses_samples) parts[n++] = "#define AN_SAMPLES 1\n";
+  if (uses_fakes) parts[n++] = "#define AN_FAKES 1\n";
   parts[n++] = runtime_text;
   if (uses_library) parts[n++] = library_text;
   if (uses_web || uses_std || uses_json || uses_task || uses_ask || uses_c) parts[n++] = values_text;
   if (uses_task) parts[n++] = task_text;
   if (uses_std) parts[n++] = std_text;
+  if (uses_fakes) parts[n++] = fakes_text;
   if (is_debug) parts[n++] = is_profile ? profile_text : debug_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
   if (uses_web || uses_http || uses_calls || uses_pdf || needs_expand()) parts[n++] = gzip_text;
@@ -621,6 +623,7 @@ static int runtime_parts(const char **parts) {
   if (uses_calls) parts[n++] = calls_text;
   if (uses_c) parts[n++] = c_library_text;
   if (uses_samples) parts[n++] = samples_text;
+  if (uses_tries) parts[n++] = tries_text;
   if (is_db_page) parts[n++] = db_page_files(), parts[n++] = db_page_text;
   return n;
 }
@@ -1131,6 +1134,11 @@ int main(int argc, char **argv) {
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
   int given = is_run && !wait ? argc - 3 : 0;
+  if (is_test && argc == 5 && !strcmp(argv[3], "--again")) { // the same random values again
+    if (!argv[4][0] || argv[4][strspn(argv[4], "0123456789")]) stop("Write the number that the test showed, like: " LANG " test shop.an --again 48213", "");
+    set_setting("ASAAN_AGAIN", argv[4]);
+    argc = 3;
+  }
   bool with_setup = false, for_android = false, for_store = false, is_web = false, repairs = false;
   while (is_check && !is_routes && argc > 3) {
     if (!strcmp(argv[argc - 1], "--web")) is_web = true;

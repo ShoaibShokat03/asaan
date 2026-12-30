@@ -2891,6 +2891,7 @@ static int for_server(Fn **fns, int count) {
 
 void generate(Program *p, Mode mode, Buf *result) {
   in_tests = mode == MODE_TEST;
+  uses_fakes &= in_tests; // never in a finished program
   uses_samples = p->test_data && (in_tests || fills_tables);
   for (int i = 0; i < p->fn_count && p->test_data && !uses_samples; i++) if (p->fns[i] == p->test_data) {
     memmove(&p->fns[i], &p->fns[i + 1], sizeof *p->fns * (size_t)(p->fn_count - i - 1));
@@ -2986,6 +2987,11 @@ void generate(Program *p, Mode mode, Buf *result) {
       if (uses_login) EMIT("an_visit_sign_in = an_login_sign_in;\n");
     }
     for (int i = 0; i < p->test_count; i++) {
+      if (p->tests[i]->is_random) {
+        EMIT("an_run_tries("), c_string(out, p->tests[i]->name);
+        EMIT(", test%d, %s, %s);\n", i, uses_visit ? "an_visit_new" : "NULL", uses_task ? "an_task_test_once" : "an_test_once");
+        continue;
+      }
       if (uses_visit) EMIT("an_visit_new();\n");
       EMIT(uses_task ? "an_run_task_test(" : "an_run_test(");
       c_string(out, p->tests[i]->name);

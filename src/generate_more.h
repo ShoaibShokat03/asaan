@@ -60,6 +60,10 @@ static Value call_more(Node *n) {
       done_with(data, n->a->type);
       return hold(name, n->type);
     }
+    case MORE_RANDOM:
+      uses_tries = uses_json = true;
+      EMIT("%s %s = {0};\nan_try_value(%s, \"%s\", &%s, %d);\n", c_type(n->type), name, type_ref(n->type), n->name, name, place_of(n->loc.pos));
+      return hold(name, n->type);
     case MORE_ARGS:
       EMIT("an_list *%s = an_args(%s);\n", name, type_ref(n->type));
       return hold(name, n->type);

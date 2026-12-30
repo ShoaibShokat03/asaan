@@ -1,0 +1,2 @@
+// expect: There is nothing between
+test "a" () { expect(1 == 1) }

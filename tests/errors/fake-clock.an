@@ -1,0 +1,2 @@
+// expect: `clock.forward` can only be used in a test
+clock.forward("1 day")

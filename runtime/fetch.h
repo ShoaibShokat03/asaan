@@ -491,6 +491,17 @@ static bool an_fetch(an_view url, const an_fetch_options *options, an_fetch_answ
   an_http_limits limits = {.max_line = 16384, .max_headers = 200, .max_header_bytes = 65536, .max_body = o.max_size > 0 ? o.max_size : 10 << 20};
   an_url u, next;
   *out = (an_fetch_answer){0};
+#ifdef AN_FAKES
+  if (an_fake_network_on) {
+    const char *problem = NULL;
+    const an_fake_reply *r = an_fake_fetch(url.data, url.len, o.time_ms > 0 ? o.time_ms : 30000, &problem);
+    if (!r) return an_fetch_failed(e, AN_FETCH_NETWORK, problem);
+    out->status = (int)r->status;
+    an_grow_add(&out->body, r->text, r->len);
+    if (o.piece) o.piece(o.piece_data, out->status, r->text, r->len);
+    return true;
+  }
+#endif
   if (!an_http_is_name(an_view_of(method)) || !strcmp(method, "CONNECT") || !strcmp(method, "TRACE")) return an_fetch_failed(e, AN_FETCH_BAD_INPUT, "This HTTP method is not possible");
   for (int i = 0; o.headers && i < o.headers->count; i++) {
     an_view name = an_str_view(o.headers->items[i].name);

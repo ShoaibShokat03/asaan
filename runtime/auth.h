@@ -213,6 +213,9 @@ typedef struct {
 #define AN_DAY ((int64_t)86400000)
 
 static int64_t an_auth_clock(void) {
+#ifdef AN_FAKES
+  if (an_fake_ms) return an_fake_ms;
+#endif
   FILETIME t;
   GetSystemTimeAsFileTime(&t);
   return (int64_t)(((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) / 10000) - 11644473600000;

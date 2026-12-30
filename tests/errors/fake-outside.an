@@ -1,0 +1,3 @@
+// expect: `use fake` can only be used in a test
+use fake clock
+print(1)

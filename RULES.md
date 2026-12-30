@@ -316,6 +316,7 @@ fn show(id: int | string): string {
   program, as text. When the input has ended, the program stops with an error. Not for a `page`, an
   `api` or a test.
 - `test "name" { expect(1 + 1 == 2) }` can be written in any file.
+- (After 0.9.3.) `test "name" (orders: random [Order]) { }` runs 100 times with random values that follow the rules of their types, and shows the smallest failing values; `asaan test shop.an --again 48213` repeats them. `use fake clock, fake files, fake network, fake email, fake random` inside a test: `clock.forward("31 days")`, `clock.set(time)`, `network.answer(url, text, status: 200, after: "3 seconds")`, `network.stop(url)`, `network.asked(url)`, `email.sent(address)`, `email.last()`. All of this only works in a `test`.
 
 - `asaan check` and `asaan build` also show warnings: names that are never used, and code that never
   runs. A name that starts with `_` gives no warning.

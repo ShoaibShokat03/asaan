@@ -1487,6 +1487,25 @@ static Node *parse_statement(void) {
   }
   if (is_word(t, "defer") && (peek_after()->kind == T_NAME || peek_after()->kind == T_KEYWORD || peek_after()->kind == '{')) return parse_defer();
   if (in_screen && (n = parse_screen_statement())) return n;
+  if (is_word(t, "use") && is_word(peek_after(), "fake") && tokens[now + 2].kind == T_NAME) { // use fake clock, fake files
+    static const char *const kinds[] = {"clock", "files", "network", "email", "random"}, *const help = "Write it like: use fake clock, fake files. There are: clock, files, network, email and random.";
+    n = node(N_BLOCK, next()->loc);
+    int cap = 0;
+    do {
+      if (!take_word("fake")) fatal_at(peek()->loc, help, "Expected `fake`, but found %s", describe(peek()));
+      Token *kind = next();
+      bool known = false;
+      for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++) known |= is_word(kind, kinds[i]);
+      if (!known) fatal_at(kind->loc, help, "There is no fake for %s", describe(kind));
+      Node *call = node(N_METHOD, kind->loc), *group = node(N_NAME, kind->loc);
+      group->name = "a fake";
+      call->a = group;
+      call->name = kind->text;
+      call->loc2 = kind->loc;
+      LIST_ADD(n->items, n->item_count, cap, new_line(call));
+    } while (take(','));
+    return n;
+  }
   if (is_word(t, "timer") && peek_after()->kind == T_INT) fatal_at(t->loc, "Move it into a page or view. For work on the server, use: every 1 minute { }", "`timer` can only be used directly inside a `page` or `view`");
   if (is_word(t, "let") || is_word(t, "var")) return parse_let();
   if (is_word(t, "while")) {
@@ -2699,7 +2718,37 @@ static Fn *parse_test(bool is_test) {
   fn->result = &type_nothing;
   fn->is_test = is_test;
   fn->is_change = !is_test;
+  Node **random = NULL;
+  int count = 0, cap = 0;
+  if (is_test && is('(')) { // test "..." (orders: random [Order]) { }
+    static const char *const help = "Write it like: test \"the total is never negative\" (orders: random [Order]) { }";
+    next();
+    for (skip_newlines(); !is(')'); skip_newlines()) {
+      Token *name = expect_name("a name");
+      expect_token(':', "`:` and a type", help);
+      Node *line = node(N_LET, name->loc), *value = node(N_MORE, name->loc);
+      if (!take_word("random")) fatal_at(peek()->loc, help, "The value of `%s` must be `random`, because nobody calls a test", name->text);
+      line->name = value->name = name->text;
+      line->a = value;
+      value->op = MORE_RANDOM;
+      line->declared = value->declared = parse_type();
+      LIST_ADD(random, count, cap, line);
+      skip_newlines();
+      if (!take(',')) break;
+    }
+    if (!count) fatal_at(peek()->loc, help, "There is nothing between `(` and `)`");
+    if (count > 20) fatal_at(random[20]->loc, "Put them in a class.", "A test can have at most 20 random values");
+    expect_token(')', "`,` or `)`", help);
+    fn->is_random = true;
+  }
   fn->body = parse_block();
+  if (count) {
+    Node **all = mem(sizeof *all * (size_t)(count + fn->body->item_count));
+    memcpy(all, random, sizeof *all * (size_t)count);
+    if (fn->body->item_count) memcpy(all + count, fn->body->items, sizeof *all * (size_t)fn->body->item_count);
+    fn->body->items = all;
+    fn->body->item_count += count;
+  }
   return fn;
 }
 

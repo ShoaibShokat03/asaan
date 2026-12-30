@@ -1,0 +1,41 @@
+// test "..." (x: random T): with the database, waiting work, pages and trees
+type Name = string min 1 max 20
+type Mail = string email max 30
+class Person {
+  id: int
+  name: Name
+  mail: Mail
+}
+table people of Person { id: auto }
+
+enum Tree {
+  leaf(value: int)
+  both(left: Tree, right: Tree)
+}
+fn sum(t: Tree): int {
+  return match t {
+    leaf(value) => value
+    both(left, right) => sum(left) + sum(right)
+  }
+}
+page "/hello" (name: string = "") allow public { text("Hello {name}.") }
+
+test "a saved row comes back" (name: random Name, mail: random Mail) {
+  let saved = try await db.insert<Person>(name: name, mail: mail)
+  let found = try await db.one<Person>(saved.id)
+  expect(found != null && found.name == name && found.mail == mail)
+}
+test "a page shows any name" (name: random Name) {
+  let page = try await visit("/hello", send: { "name": name })
+  expect(page.status < 500)
+}
+test "a tree has an end" (tree: random Tree, all: random {int: bool}, set: random Set<int>, many: random int | string) {
+  expect(sum(tree) - sum(tree) == 0)
+  expect(all.length <= 20 && set.length <= 50)
+  let shown = match many {
+    int => "number"
+    string => "text"
+  }
+  expect(shown.length > 3)
+}
+test "without random values" { expect(1 + 1 == 2) }

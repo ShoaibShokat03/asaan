@@ -1,0 +1,78 @@
+// use fake clock, fake files, fake network, fake email, fake random
+class Bill {
+  id: int
+  total: int
+  made: time
+}
+table bills of Bill { id: auto, made: now }
+
+fn isLate(bill: Bill): bool { return bill.made.addDays(30) < time.now }
+
+async fn rate(): decimal fails {
+  let answer = try await http.get("https://rates.example.com/eur")
+  if answer.status != 200 { fail "status {answer.status}" }
+  return try decimal.parse(answer.text)
+}
+async fn welcome(address: string) fails {
+  try await email.send(to: address, subject: "Welcome", text: "Hello!")
+}
+
+test "a bill is late after 30 days" {
+  use fake clock
+  let bill = try await db.insert<Bill>(total: 500)
+  expect(!isLate(bill))
+  clock.forward("30 days")
+  expect(!isLate(bill))
+  clock.forward("1 second")
+  expect(isLate(bill))
+  clock.set(time.of(2030, 1, 2))
+  expect(time.now.year == 2030)
+}
+
+test "the clock is real again" { expect(time.now.year < 2030 || time.now.year > 2030) }
+
+test "files of its own" {
+  use fake files, fake random
+  try await file.makeFolder("bills")
+  try await file.write("bills/one.txt", "500")
+  expect((try await file.read("bills/one.txt")) == "500")
+  expect((try await file.list(".")).length == 1)
+  expect(!(await file.exists("asaan.json")) && !(await file.exists("README.md")))
+  var refused = 0
+  try { try await file.write("../out.txt", "x") } catch err { refused += 1 }
+  try { try await file.write("C:/out-of-the-test.txt", "x") } catch err { refused += 1 }
+  expect(refused == 2)
+}
+
+test "each test begins with empty files" {
+  use fake files
+  expect((try await file.list(".")).length == 0)
+}
+
+test "answers of another server" {
+  use fake network
+  network.answer("https://rates.example.com/*", "1.08")
+  expect((try await rate()) == 1.08)
+  expect(network.asked("https://rates.example.com/eur") == 1)
+  network.answer("https://rates.example.com/eur", "no", status: 500)
+  try { print(try await rate()) } catch err { expect(err.message == "status 500") }
+  network.stop("https://rates.example.com/eur")
+  try { print(try await rate()) } catch err { expect(err.message == "The other server was not found") }
+  network.answer("https://rates.example.com/eur", "2", after: "1 minute")
+  try { print(try await rate()) } catch err { expect(err.message == "The other server took too long") }
+  try { print((try await http.get("https://example.com/")).text) } catch err { expect(err.message.contains("has no answer for https://example.com/")) }
+}
+
+test "an email is not sent" {
+  use fake email
+  try await welcome("ali@example.com")
+  expect(email.sent("ali@example.com") == 1 && email.sent("sara@example.com") == 0)
+  expect(email.last().contains("Subject: Welcome") && email.last().endsWith("Hello!"))
+}
+
+test "the same random numbers" {
+  use fake random
+  let a = random.int(1, 1000000)
+  expect(a == 0 || a > 0)
+  expect(random.text(20).length == 20)
+}

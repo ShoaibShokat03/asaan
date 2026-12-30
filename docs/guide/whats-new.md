@@ -2,6 +2,8 @@
 
 ## For the next version, after 0.9.3
 
+- [Tests with `random` values](tests.md#random-values-random) find the cases that you forgot, and show the smallest one.
+- [`use fake clock`](tests.md#without-the-real-clock-files-network-and-email-use-fake), also files, network, email and random: test 31 days in less than a second.
 - [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.
 - [`first(...)`](async.md#the-first-answer-wins) gives the quickest good answer, and [`within("2 seconds", ...)`](async.md#a-time-limit) is a time limit for any call.
 - [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.

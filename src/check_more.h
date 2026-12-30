@@ -381,6 +381,7 @@ static Type *check_email(Node *n) {
   static const char *const parts[] = {"to", "subject", "text", "html", "from", "replyTo"}; // the same order as in generate_more.h
   enum { COUNT = sizeof parts / sizeof *parts, NEEDED = 3 };
   bool right = n->kind == N_METHOD && !n->flag && !n->declared;
+  if (find_library("email", n->name) && n->kind == N_METHOD) return check_library(n, find_library("email", n->name), NULL, NULL); // email.sent(...) in a test
   if (strcmp(n->name, "send")) {
     check_args_only(n);
     error_at(n->loc2, EMAIL_HELP, "`email` has nothing called `%s`", n->name);

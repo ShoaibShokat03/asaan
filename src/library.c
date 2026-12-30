@@ -187,6 +187,18 @@ static const LibFn library[] = {
   {"time", "weekday", "(zone: string = \"utc\")", "int", "an_time_weekday", "timeWeekday", L_STD | L_LINE, 0},
   {"time", "startOfDay", "(zone: string = \"utc\")", "time", "an_start_of_day", "startOfDay", L_STD | L_LINE, 0},
 
+  {"a fake", "clock", "()", NULL, "an_fake_clock", NULL, L_STD, 0}, // use fake clock. See runtime/fakes.h
+  {"a fake", "files", "()", NULL, "an_fake_files", NULL, L_STD | L_LINE, 0},
+  {"a fake", "network", "()", NULL, "an_fake_network", NULL, L_STD, 0},
+  {"a fake", "email", "()", NULL, "an_fake_email", NULL, L_STD, 0},
+  {"a fake", "random", "()", NULL, "an_fake_random", NULL, L_STD, 0},
+  {"clock", "forward", "(time: string)", NULL, "an_clock_forward", NULL, L_STD | L_LINE, 0},
+  {"clock", "set", "(time: time)", NULL, "an_clock_set", NULL, L_STD | L_LINE, 0},
+  {"network", "answer", "(url: string, text: string, status: int = 200, after: string = \"\")", NULL, "an_network_answer", NULL, L_STD | L_LINE, 0},
+  {"network", "stop", "(url: string, reason: string = \"The other server was not found\")", NULL, "an_network_stop", NULL, L_STD | L_LINE, 0},
+  {"network", "asked", "(url: string)", "int", "an_network_asked", NULL, L_STD, 0},
+  {"email", "sent", "(to: string)", "int", "an_email_sent", NULL, L_STD | L_LINE, 0},
+  {"email", "last", "()", "string", "an_email_last", NULL, L_STD | L_LINE, 0},
   {"random", "int", "(from: int, to: int)", "int", "an_random_int", NULL, L_STD | L_LINE, 0},
   {"random", "float", "()", "float", "an_random_float", NULL, L_STD, 0},
   {"random", "text", "(length: int)", "string", "an_random_text", NULL, L_STD | L_LINE, 0},
@@ -348,14 +360,14 @@ const char *library_on(const Type *t) {
 }
 
 const char *library_group(int i) {
-  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log", "zip", "excel", "word", "pdf"};
+  static const char *const groups[] = {"math", "time", "random", "base64", "url", "hash", "csv", "log", "zip", "excel", "word", "pdf", "clock", "network"};
   return i < (int)(sizeof groups / sizeof *groups) ? groups[i] : NULL;
 }
 
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "an action");
+  return !strcmp(name, "a fake") || !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "an action");
 }
 
 const LibFn *find_library(const char *on, const char *name) {

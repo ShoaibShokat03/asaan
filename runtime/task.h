@@ -886,13 +886,19 @@ static void an_test_ended(an_root *r, void *test) {
   (void)test;
   if (!r->stopped) return;
   an_failed_checks++;
+  if (an_test_quiet) return;
   an_test_place(r->line);
   printf("stopped with an error: %s\n", r->message);
 }
-static void an_run_task_test(const char *name, void (*test)(void)) {
+static void an_task_test_once(void (*test)(void), void (*before)(void)) {
+  if (before) before();
   an_failed_checks = 0;
   if (!an_root_start(&(an_limits){.memory = INT64_MAX / 2, .big_stack = true}, an_test_job, (void *)test, an_test_ended)) an_stop(0, "The program could not start this test");
   while (an_loop.tasks) an_loop_step(1000);
+  an_fakes_end();
+}
+static void an_run_task_test(const char *name, void (*test)(void)) {
+  an_task_test_once(test, NULL);
   an_test_done(name);
 }
 

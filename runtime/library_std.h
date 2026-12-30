@@ -347,6 +347,14 @@ static void an_samples_fill(void *out, size_t len);
 #endif
 
 static void an_random_need(void *out, size_t len) {
+#ifdef AN_FAKES
+  for (size_t i = 0; an_fake_seed && i < len; i++) {
+    uint64_t v = an_fake_seed += 0x9E3779B97F4A7C15;
+    v = (v ^ (v >> 30)) * 0xBF58476D1CE4E5B9;
+    ((unsigned char *)out)[i] = (unsigned char)((v ^ (v >> 27)) * 0x94D049BB133111EB >> 40);
+  }
+  if (an_fake_seed) return;
+#endif
 #ifdef AN_SAMPLES
   if (an_samples_same) return an_samples_fill(out, len);
 #endif
