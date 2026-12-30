@@ -413,6 +413,11 @@ static void send(Var *var, Loc loc, bool changes) {
 }
 
 static Js var_name(Var *var, const Node *n) {
+  if (owner && owner->is_layout && var->owner == owner && !var->follows && !var->here && !var->js) { // another page can have another value, and the layout stays
+    if (var->type->kind == TY_HTML) error_at(n->loc, text_format("Write it alone, like: raw(%s)", var->name), "The page can only be shown as it is, between parts that change in the browser");
+    send(var, n->loc, true);
+    var->follows = true;
+  }
   if (var->follows || var->js) follows = true;
   if (!strcmp(var->name, "this")) return var->type->kind == TY_ENUM || (var->owner && var->owner->on) ? safe_name("this") : "this"; // there it is an input
   if (var->js) return var->js;
@@ -1817,6 +1822,7 @@ static void parts(Node *body, int from) {
     } else if (is_head_part(a)) continue;
     else if (!is_part(a)) error_at(n->loc, a->kind == N_RETURN ? "Put the rest inside an `if`." : FN_HELP, "This cannot be between the parts of a page that changes in the browser");
     else if (a->fn) show_view(a);
+    else if (a->builtin == B_RAW && owner->is_layout && a->args[0].value->kind == N_NAME && a->args[0].value->var && a->args[0].value->var->kind == VAR_INPUT && a->args[0].value->type->kind == TY_HTML) LINE("at.content()");
     else if (a->builtin == B_CONTENT) LINE("%s?.(at)", safe_name(a->name));
     else if (a->builtin == B_PART) screen_part(a);
     else LINE("at.%s(%s)", a->name, on_part(a->args[0].value));
@@ -1846,6 +1852,21 @@ static void view_code(Fn *fn) {
   owner = NULL;
 }
 
+// Of a `layout`, only the lines that change go to the browser. The others stay as the server wrote them.
+static void islands(Fn *fn, int first) {
+  int count = 0;
+  for (int i = first; i < fn->body->item_count; i++) {
+    Node *n = fn->body->items[i];
+    if (n->kind == N_LET || n->kind == N_LET_GROUP) {
+      if (is_live_line(n) || any(n->a, can_change)) parts(&(Node){.kind = N_BLOCK, .items = &n, .item_count = 1}, 0);
+      continue;
+    }
+    if (!any(n, needs_browser) && !any(n, can_change)) continue;
+    n->island = ++count;
+    LINE("p.around(%d, %s)", count, inside(&(Node){.kind = N_BLOCK, .items = &n, .item_count = 1}, "(at)"));
+  }
+}
+
 static void page_code(Fn *fn) {
   Buf b, sent = {0};
   int first = first_part(fn);
@@ -1869,9 +1890,10 @@ static void page_code(Fn *fn) {
     }
     LINE("p.follow(() => ({%s}))", states.len ? text_format(" %s ", states.data) : "");
   }
-  LINE("p.show(%s)", first < fn->body->item_count ? text_format("(at) => {\n%s%*s}", ({ Buf in; Outer o = enter(&in); parts(fn->body, first); leave(o); in.len ? in.data : ""; }), depth * 2, "") : "(at) => { }");
+  if (fn->is_layout) islands(fn, first);
+  else LINE("p.show(%s)", first < fn->body->item_count ? text_format("(at) => {\n%s%*s}", ({ Buf in; Outer o = enter(&in); parts(fn->body, first); leave(o); in.len ? in.data : ""; }), depth * 2, "") : "(at) => { }");
   leave(before);
-  LINE("an.page(%d, (p) => {", fn->page_number);
+  LINE("an.%s(%d, (p) => {", fn->is_layout ? "around" : "page", fn->page_number);
   if (sent.len) buf_text(out, sent.data);
   buf_text(out, b.data);
   LINE("})");
@@ -1895,7 +1917,8 @@ static void find_live(void) {
   for (int i = 0; i < program->route_count; i++) {
     Fn *fn = program->routes[i]->fn;
     if (!fn->is_page || !any(fn->body, needs_browser)) continue;
-    if (program->routes[i]->special) error_at(fn->loc, "Put that part in the pages, or in a `view` that they use.", "`state` and events cannot be in `%s`", fn->name);
+    if (fn->is_layout) program->single_page = true; // it stays, also when a page without `state` comes
+    else if (program->routes[i]->special) error_at(fn->loc, "Put that part in the pages, or in a `view` that they use.", "`state` and events cannot be in `%s`", fn->name);
     fn->is_live = true, fn->page_number = ++count;
   }
   for (int i = 0; i < program->route_count; i++) {

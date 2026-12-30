@@ -467,6 +467,7 @@ struct Node {
   const LibFn *lib;
   const char *look; // a screen part: its CSS classes, or NULL
   bool is_live;     // N_LET with LET_LOAD: `live`
+  int island;       // a line of the `layout` that changes in the browser: its number, from 1
   char shared;      // N_LET with LET_STATE, written outside the pages: SHARED_...
   struct DataTable *data; // the part `dataTable`, and the calls of the database that it makes
 };
@@ -573,6 +574,7 @@ struct Fn {
   bool ready;      // a local one: it was checked
   bool changes;    // a local one: it, or something that it calls, sets a `state`
   bool is_live;    // a page or view that needs JavaScript
+  bool is_layout;  // with parts that change: only those are for the browser, see an_around_open
   int page_number; // of a live page, from 1
   const char *js;  // its JavaScript, when the browser needs it
   signed char reads; // used by browser.c

@@ -1,0 +1,7 @@
+// expect: The page can only be shown as it is, between parts that change in the browser
+layout (content: html) {
+  state open = false
+  if open { raw(html"<main>{content}</main>") }
+  button("Open", onClick: () => open = true)
+}
+page "/" () allow public { text("a") }

@@ -166,6 +166,7 @@ struct an_web_call {
   an_str *data_text;     // the same, when they are ready to send
   struct { const char *name; int64_t from, to; } lives[16]; // see live.h
   int live_count;
+  int around;            // the number of a `layout` that changes in the browser, or 0
   struct an_live_run *rerun; // the page runs only for its `live` values
   int tabs[8], tab_depth; // the ids of the `tabs` around this place. Negative: it has a first tab
   an_str *content;    // for `layout`: the page itself
@@ -419,8 +420,9 @@ static void an_web_put_tag(const char *open, const an_str *s, const char *close)
 }
 
 static void an_web_raw(an_str *html) {
-  bool alone = an_web_now->route->special == AN_WEB_LAYOUT; // a layout is the page itself, with nothing around it
-  if (!alone) an_put_c(&an_web_now->body, "<div class=\"an-raw\">");
+  bool alone = an_web_now->route->special == AN_WEB_LAYOUT && !an_web_now->live; // a layout is the page itself, with nothing around it
+  bool page = an_web_now->content && html->data == an_web_now->content->data;    // raw(content) between parts that change: browser.js leaves it alone
+  if (!alone) an_put_c(&an_web_now->body, page ? "<div class=\"an-page\">" : "<div class=\"an-raw\">");
   an_put(&an_web_now->body, html->data, html->len);
   an_put_c(&an_web_now->body, alone ? "\n" : "</div>\n");
 }
@@ -457,6 +459,21 @@ static void an_live_send(const char *name, const an_type *t, const void *place, 
   an_browser_line = 0;
   if (!ok) an_stop(line, "This value leads back to itself, or it is too deep, so it cannot go to the browser");
 }
+
+// A `layout` with parts that change in the browser. It has values of its own, and the page inside has already written its values.
+static void an_around_start(int number) {
+  an_web_now->data = (an_json_out){0};
+  an_web_now->live_count = 0;
+  an_live_start(number);
+  an_web_now->around = number;
+  an_web_now->live = 0; // until the first such part
+}
+static void an_around_open(int part) {
+  char s[80];
+  an_put(&an_web_now->body, s, snprintf(s, sizeof s, "<div class=\"an-around\" data-an-around=\"%d\">\n", part));
+  an_web_now->live = an_web_now->around;
+}
+static void an_around_close(void) { an_put_c(&an_web_now->body, "</div>\n"), an_web_now->live = 0; }
 
 // Around everything that comes and goes: `if`, `match`, `for`, and each item of a `for`.
 static void an_live_open(void) { if (an_web_now->live) an_put_c(&an_web_now->body, "<!--[-->"); }
@@ -634,6 +651,7 @@ static void an_web_clear(an_web_call *c) {
 }
 
 // Puts the page inside the layout. False when that went wrong.
+static void an_live_close_data(an_web_call *c);
 static bool an_web_put_layout(an_web_call *c) {
   bool alone = !an_web_special(AN_WEB_LAYOUT);
   an_web_put_main(c, alone);
@@ -643,7 +661,18 @@ static bool an_web_put_layout(an_web_call *c) {
   c->content = an_buf_text(&c->body);
   c->head.page_names = c->head.names.len;
   c->body = (an_buf){0};
+  c->around = 0;
   bool ok = an_web_run_special(c, AN_WEB_LAYOUT);
+  c->live = 0;
+  if (c->around) {
+    const char *reason;
+    an_live_close_data(c);
+    an_str *data = an_json_done(&c->data, &reason);
+    an_put_c(&c->body, "<script type=\"application/json\" id=\"an-around\">");
+    if (data) an_put(&c->body, data->data, data->len), an_release(data);
+    else ok = false;
+    an_put_c(&c->body, "</script>\n");
+  }
   an_release(c->content);
   c->content = NULL;
   if (c->go_to) an_release(c->go_to);

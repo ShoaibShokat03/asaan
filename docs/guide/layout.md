@@ -27,7 +27,7 @@ page "/about" () allow public {
 
 - A program has one layout. It is used for every page, also for the error pages.
 - `language("ur")` and `stylesheet("/site.css")` in the layout count for every page.
-- A layout cannot have `state` or events. See [Live screens](live-screens.md#limits).
+- It can have parts that change: see [A menu, a search box or a cart](#a-menu-a-search-box-or-a-cart).
 
 ## The page that is open now
 
@@ -49,6 +49,64 @@ page "/prices" () allow public { heading("Prices") }
 ```
 
 `null` leaves the attribute out. See [HTML](html.md).
+
+## A menu, a search box or a cart
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+A layout can use `state`, `live` and events, as a page:
+
+```js website
+class Order {
+  id: int
+  text: string
+}
+
+table orders of Order { id: auto }
+
+state cart = 0
+
+layout (content: html, title: string, path: string) {
+  state open = false
+  live count = try await db.count<Order>()
+
+  title("{title} - My shop")
+  row {
+    button("Menu", onClick: () => open = !open)
+    text("Cart: {cart}. Orders today: {count}")
+  }
+  if open {
+    link("Home", to: "/")
+    link("Tea", to: "/tea")
+  }
+  raw(html"<main>{content}</main>")
+}
+
+page "/" () allow public {
+  title("Home")
+  heading("Welcome")
+}
+
+page "/tea" () allow public {
+  title("Tea")
+  heading("Tea")
+  button("Buy", onClick: () => cart += 1)
+}
+```
+
+```visit
+GET /tea
+200 text/html
+Menu
+Cart: 0. Orders today: 0
+Tea
+Buy
+```
+
+- **It stays.** When the visitor goes to another page, the menu stays open, and the search box keeps its text. Only what the server gives, such as `title`, `path` and `count`, gets its new value. For this, your website works as with [`app.start(spa: true)`](pages.md#a-single-page-app).
+- A page and the layout share a value with a [`state` outside the pages](live-screens.md#state-for-the-whole-website), such as `cart` here.
+- Only the lines that change go to the browser. All others stay plain HTML.
+- Should the page itself be inside a part that changes, such as an `if`? Then write `raw(content)` alone, without HTML around it.
 
 ## Search engines
 

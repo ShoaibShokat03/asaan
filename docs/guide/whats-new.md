@@ -4,6 +4,7 @@
 
 - [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
 - [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
+- [A `layout` can change too](layout.md#a-menu-a-search-box-or-a-cart): a menu, a search box or a cart with `state`, and it stays on the next page.
 - [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
 - [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.
 - [Filters for a shop](data-table.md#filters-above-your-own-cards): `between` for prices and days, how many each choice would find, and your own cards with `show`.

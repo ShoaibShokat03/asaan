@@ -185,7 +185,7 @@ static void check_live_pages(void) {
   if (error_count) return;
   for (int i = 0; i < program->route_count; i++) {
     const Fn *fn = program->routes[i]->fn;
-    int count = 0, first = fn->is_page && !program->routes[i]->special ? first_part(fn) : 0;
+    int count = 0, first = fn->is_page && (!program->routes[i]->special || fn->is_layout) ? first_part(fn) : 0;
     live_page = fn;
     fixed.live = NULL;
     for (int k = 0; k < first; k++) {

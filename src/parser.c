@@ -2151,7 +2151,7 @@ static Route *parse_special(void) {
   r->special = is_word(word, "layout") ? ROUTE_LAYOUT : ROUTE_SITEMAP;
   fn->name = word->text;
   fn->fails = true;
-  fn->is_page = r->special == ROUTE_LAYOUT;
+  fn->is_page = fn->is_layout = r->special == ROUTE_LAYOUT;
   fn->is_api = !fn->is_page;
   fn->result = fn->is_page ? &type_nothing : list_of(&type_string);
   if (fn->is_page) parse_inputs(fn);

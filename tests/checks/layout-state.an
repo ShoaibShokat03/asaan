@@ -1,0 +1,35 @@
+// A `layout` with parts that change in the browser
+state cart = 0
+
+layout (content: html, title: string, path: string) {
+  state open = false
+  title("{title} - Shop")
+  row {
+    button("Menu", onClick: () => open = !open)
+    text("Cart: {cart} at {path}")
+  }
+  if open { link("Two", to: "/two") }
+  raw(html"<main>{content}</main>")
+}
+
+page "/" () allow public {
+  title("One")
+  heading("First")
+}
+
+page "/two" () allow public {
+  state n = 1
+  title("Two")
+  button("Buy {n}", onClick: () => cart += n)
+}
+
+test "every page has the parts" {
+  let one = try await visit("/")
+  expect(one.status == 200)
+  expect(one.text.contains("Menu") && one.text.contains("Cart: 0 at /") && one.text.contains("First"))
+  let two = try await visit("/two")
+  expect(two.text.contains("Cart: 0 at /two") && two.text.contains("Buy 1"))
+  let none = try await visit("/none")
+  expect(none.status == 404)
+  expect(none.text.contains("Cart: 0 at /none"))
+}

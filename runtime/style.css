@@ -80,6 +80,7 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 #an, .an-column, .an-form, .an-box, .an-section, .an-card, .an-panel, .an-raw { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; }
 #an { max-width: 68rem; margin: 0 auto; padding: 24px; gap: 16px; outline: none; }
 .an-raw { display: block; }
+.an-around, .an-page { display: contents; }
 .an-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .an-row > .an-field { flex: 1 1 14rem; }
 .an-row > .an-form { flex: 0 1 auto; }

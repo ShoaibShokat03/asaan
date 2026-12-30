@@ -2340,7 +2340,15 @@ static void lines_of(Node *n, int from) {
       defer(n, i); // with the lines after it
       return;
     }
-    if (page) on_screen = i >= first_part(current);
+    if (n->items[i]->island) {
+      EMIT("an_around_open(%d);\n", n->items[i]->island);
+      on_screen = true;
+      statement(n->items[i]);
+      on_screen = false;
+      EMIT("an_around_close();\n");
+      continue;
+    }
+    if (page && !current->is_layout) on_screen = i >= first_part(current);
     int written = float_lines(n, i);
     if (written) i += written - 1;
     else if (!borrowed_line(n, i)) statement(n->items[i]);
@@ -2405,7 +2413,7 @@ static void function(const Fn *fn) {
   if (fn->class) debug_name(fn->this_var);
   for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) debug_name(fn->inputs[i].var);
   for (int i = 0; fn->is_local && i < fn->capture_count; i++) debug_name(fn->captures[i]);
-  if (fn->page_number) EMIT("an_live_start(%d);\n", fn->page_number);
+  if (fn->page_number) EMIT("an_%s_start(%d);\n", fn->is_layout ? "around" : "live", fn->page_number);
   if (fn->is_page && fn->user_var) send(fn->user_var);
   for (int i = 0; fn->is_page && i < fn->input_count; i++) send(fn->inputs[i].var);
   for (int i = 0; !fn->is_local && i < fn->capture_count; i++) {

@@ -1,8 +1,7 @@
-// expect: `state` and events cannot be in `layout`
-layout (content: html) {
+// expect: `state` and events cannot be in `page 404`
+page 404 (message: string) allow public {
   state a = 0
-  raw(html"<main>{content}</main>")
-  text("{a}")
+  text("{message} {a}")
   button("Go", onClick: () => a += 1)
 }
 page "/" () allow public { text("a") }

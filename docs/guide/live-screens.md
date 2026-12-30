@@ -489,7 +489,7 @@ page "/shop" () allow public {
 - Use `app.start(spa: true)` with a `state` outside. Else a link to a page without any `state` loads the website again, and the value starts again. A `saved state` stays.
 - It can be in any file, and works in all files without `import`. Two of them cannot have the same name.
 - It starts with a fixed value, such as `0`, `""`, `[]` or `null`.
-- The server does not know the value. It always sends the page with the first value, and the browser shows the right one directly after. So an `api`, a `layout` and a `server fn`
+- The server does not know the value. It always sends the page with the first value, and the browser shows the right one directly after. So an `api` and a `server fn`
   cannot read it. Give the value to a `server fn` as an input.
 - A `saved state` can be read and changed by the visitor, and it stays after they sign out. Never keep passwords in it, and look up prices again on the server.
 - Things that belong to a user, such as orders, go in the [database](database.md).
@@ -509,7 +509,7 @@ one that is the same for all pages, and one with your functions of the pages, ma
 
 ## Limits
 
-- `layout` cannot have `state` or events.
+- `page 404` and the other error pages cannot have `state` or events.
 - An `int` in the browser goes up to 9007199254740991. A larger one gives an error, never a wrong number. `decimal` is exact on both sides.
 - Using `db`, `file` or `env` in an event does not compile. Put it in a `server fn`.
 - `var` cannot change between the parts of a live page. Use `state` or `computed`.

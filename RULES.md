@@ -448,7 +448,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `input`, `checkbox`, `checkboxes` and `image` must have a `label`, for people who use screen readers.
 - `bind: x` connects an input to a state both ways. `checkboxes` binds to a `[string]`.
 - Events such as `onClick` take the name of a function, or `() => ...`. `onClick: add()` does not compile.
-- A `layout` cannot have `state` or events. The pages inside it can.
+- A `layout` can have `state`, `live` and events. These parts stay when the visitor goes to another page, and `title` and `path` get their new value.
+  The website then works as with `app.start(spa: true)`. Between such parts, show the page with `raw(content)` alone.
 - `goTo("/path")` opens another page.
 - `onKey: (key) => { ... }` runs for each key in an input, with names such as `"Enter"` and `"Escape"`.
 - `box(draggable: item.id, onDrop: (id) => move(id))` can be dragged, and gets the `id` of what is dropped on it.

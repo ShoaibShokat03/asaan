@@ -25,7 +25,7 @@ typedef struct an_live_line {
   struct an_live_line *next, *before;
   an_task *task;
   char address[46];
-  bool lost;
+  bool lost, around; // around: these are the values of the `layout`
   an_live_run run;
   an_json states;
   bool has_states;
@@ -78,7 +78,7 @@ static uint64_t an_live_tag(const an_web_call *c) {
 
 // The page itself tells the browser which data it has, so the first answer can be empty.
 static void an_live_close_data(an_web_call *c) {
-  an_json_close(&c->data, '}');
+  an_json_close(&c->data, '}'); // of the values
   if (c->live_count && !c->data.bytes.failed) {
     char tag[20];
     snprintf(tag, sizeof tag, "%llx", (unsigned long long)an_live_tag(c));
@@ -202,7 +202,8 @@ static an_live_result an_live_ask(an_live_line *l, const an_http_request *r, con
   c.rerun = &l->run;
   an_language_choose(&c);
   an_time_limit(an_web_server->limits.work.time_ms);
-  if (!c.route || (an_web_steps && !an_web_before(&c, &none, false))) result = AN_LIVE_END;
+  if (l->around) c.route = an_web_special(AN_WEB_LAYOUT), c.content = an_new_text(0);
+  if (!c.route || (an_web_steps && !l->around && !an_web_before(&c, &none, false))) result = AN_LIVE_END;
   else {
     an_web_run(&c, c.route);
     if (an_failure) an_web_answer_failure(&c, &none), result = none.status >= 500 ? AN_LIVE_MISTAKE : AN_LIVE_END;
@@ -214,6 +215,7 @@ static an_live_result an_live_ask(an_live_line *l, const an_http_request *r, con
     l->tag = an_live_tag(&c);
   }
   an_grow_free(&c.data.bytes);
+  if (l->around) an_release(c.content), c.content = NULL;
   c.live = 0;
   an_http_response_free(&none);
   an_web_free(&c);
@@ -238,6 +240,8 @@ static void an_live_serve(an_web_call *c, an_view header) {
   an_str *text = an_http_decode(header, false);
   if (text) l->has_states = an_json_parse_bytes(text->data, text->len, NULL, &l->states, &e), an_release(text);
   const an_json *tag = l->has_states ? an_json_find(&l->states, "tag", 3) : NULL, *home = l->has_states ? an_json_find(&l->states, "home", 4) : NULL;
+  const an_json *around = l->has_states ? an_json_find(&l->states, "around", 6) : NULL;
+  l->around = around && around->kind == AN_JSON_BOOL && around->yes;
   l->run.states = l->has_states ? an_json_find(&l->states, "states", 6) : NULL;
   if (l->run.states && l->run.states->kind != AN_JSON_OBJECT) l->run.states = NULL;
   uint64_t has = tag && tag->kind == AN_JSON_TEXT ? strtoull(tag->text->data, NULL, 16) : 0;

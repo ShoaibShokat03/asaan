@@ -49,6 +49,6 @@ globalThis.asaanPage = {
     }
     return all
   },
-  end() { trip++; replaced = true; current?.end() },
-  start() { replaced = false; arrived = readData(document); connect() },
+  end() { trip++; replaced = true; current?.end(); around?.end(); around = null },
+  start() { replaced = false; arrived = readData(document); arrivedAround = readAround(document); connect() },
 }

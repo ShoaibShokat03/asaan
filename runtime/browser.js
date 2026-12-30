@@ -1183,6 +1183,12 @@ class Place {
     })
   }
 
+  // raw(content) in a `layout`: the page itself is not touched. It can go away and come back, such as in an `if`.
+  content() {
+    if (this.found) { if (this.take() !== this.page.content) throw new Mismatch("Expected the page") }
+    else if (this.page.content) this.parent.insertBefore(this.page.content, this.next)
+  }
+
   // ----- Plain web code -----
 
   raw(html) {
@@ -1325,8 +1331,9 @@ class Page {
       const mine = line = new AbortController()
       let over = false
       try {
-        const ask = encodeURIComponent('{"tag":' + JSON.stringify(this.data.live ?? "") + ',"home":' + JSON.stringify(home.pathname) + ',"states":' + quietly(text) + "}")
-        const answer = await fetch(address, { headers: { "x-an-live": ask, accept: "text/html" }, credentials: "same-origin", cache: "no-store", signal: mine.signal })
+        const ask = encodeURIComponent('{"tag":' + JSON.stringify(this.data.live ?? "") + ',"home":' + JSON.stringify(home.pathname) + (this === around ? ',"around":true' : "") + ',"states":' + quietly(text) + "}")
+        const answer = await fetch(this === around ? location.href.split("#")[0] : address, { headers: { "x-an-live": ask, accept: "text/html" }, credentials: "same-origin", cache: "no-store", signal: mine.signal })
+        if (answer.status === 404 && this === around) return // an address without a page
         if (!answer.ok || !answer.headers.get("content-type")?.startsWith("application/x-ndjson")) throw answer.status
         const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader()
         let rest = ""
@@ -1348,7 +1355,8 @@ class Page {
       else if (!line) open()
     }
     const online = () => { fails = 0; open() }
-    watch(text, () => soon(80)) // not for each letter in a search box
+    this.ask = () => soon(80)
+    watch(text, this.ask) // not for each letter in a search box
     this.after(() => {
       document.addEventListener("visibilitychange", seen)
       window.addEventListener("online", online)
@@ -1389,29 +1397,70 @@ export function page(id, build) {
   connect()
 }
 
+// A `layout` with parts that change. They stay when the visitor goes to another page, and only what the server gave gets its new value.
+class Around extends Page {
+  lives = new Map()
+  content = document.querySelector(".an-page") // the page itself, when it is between such parts
+  constructor(data) { super(data, document.body) }
+  load(name, t) {
+    const s = new State(this.get(name, t))
+    this.lives.set(name, { s, t })
+    return s
+  }
+  around(number, fill) {
+    const el = document.querySelector(`[data-an-around="${number}"]`)
+    if (!el) return
+    if (!this.found) el.textContent = ""
+    fill(new Place(this, el, this.found ? el.firstChild : null, this.found))
+  }
+  update(data) {
+    const old = this.data.values
+    this.data = data
+    for (const [name, { s, t }] of this.lives) if (name in data.values && JSON.stringify(old[name]) !== JSON.stringify(data.values[name])) s.v = t.read(data.values[name])
+    this.ask?.()
+  }
+}
+let around = null, arrivedAround = null
+const arounds = new Map()
+const readAround = (from) => { const el = from.getElementById("an-around"); return el && JSON.parse(el.textContent) }
+export function around_(id, build) {
+  arounds.set(id, build)
+  connect()
+}
+export { around_ as around }
+function connectAround() {
+  const data = arrivedAround, build = data && arounds.get(data.page)
+  if (!build) return
+  arrivedAround = null
+  if (around) return around.update(data)
+  begin(() => around = new Around(data), build, () => around.end())
+}
+// Finds the parts that the server made. Something else can have changed them on their way here: then they are made again.
+function begin(make, build, clear) {
+  try {
+    try { make().start(build, true) } catch (e) {
+      if (!(e instanceof Mismatch)) throw e
+      if (!e.expected) console.warn("Asaan: the page was drawn again.", e.message)
+      clear()
+      make().start(build, false)
+    }
+  } catch (e) { problem(e) }
+}
+const pageRoot = () => document.getElementById("an") ?? around?.content?.querySelector("#an")
+
 function connect() {
+  connectAround()
   if (arrived?.page === 0) { // app.singlePage(), and this page has nothing that changes
-    current = new Page(arrived, document.getElementById("an"))
+    current = new Page(arrived, pageRoot())
     arrived = null
     document.dispatchEvent(new Event("an-show"))
     return
   }
   const build = arrived && pages.get(arrived.page)
   if (!build) return
-  const data = arrived, root = document.getElementById("an")
+  const data = arrived, root = pageRoot()
   arrived = null
-  current = new Page(data, root)
-  try {
-    try { current.start(build, true) } catch (e) {
-      if (!(e instanceof Mismatch)) throw e
-      // Something changed the HTML on its way here, so draw the page again.
-      if (!e.expected) console.warn("Asaan: the page was drawn again.", e.message)
-      current.end()
-      root.textContent = ""
-      current = new Page(data, root)
-      current.start(build, false)
-    }
-  } catch (e) { problem(e) }
+  begin(() => current = new Page(data, root), build, () => { current.end(); root.textContent = "" })
   document.dispatchEvent(new Event("an-show")) // for the switch between light and dark
 }
 
@@ -1469,6 +1518,8 @@ async function askAgain(key, url, mine, old) {
   if (page.url !== old.url || !page.next.getElementById("an") || !page.next.getElementById("an-data") || readData(page.next).page !== 0) return travel(url, false)
   document.title = page.next.title
   changeBody(page.next.body, false)
+  arrivedAround = readAround(page.next)
+  connectAround()
   document.dispatchEvent(new Event("an-show"))
 }
 
@@ -1504,6 +1555,7 @@ async function travel(url, push) {
     await loadStyles(next)
     if (mine !== trip) return
     arrived = data
+    arrivedAround = readAround(next)
   } catch {
     if (mine === trip) push ? location.assign(url.href) : location.reload()
     return
@@ -1520,8 +1572,9 @@ async function travel(url, push) {
   shownPath = location.pathname + location.search
   document.title = next.title
   setLanguage(next.documentElement.getAttribute("lang"), next.documentElement.getAttribute("dir"))
+  if (around && arrivedAround?.page !== around.data.page) around.end(), around = null
   changeBody(next.body) // also what a `layout` puts around it
-  const root = document.getElementById("an")
+  const root = pageRoot()
   connect()
   const target = url.hash && document.getElementById(url.hash.slice(1))
   if (target) target.scrollIntoView()
@@ -1543,6 +1596,8 @@ function changeBody(now, newPage = true) {
 
 // Can `el` become `want`?
 function fits(el, want, inPage) {
+  const part = el.getAttribute?.("data-an-around") // of the `layout`
+  if (part && around) return part === want.getAttribute?.("data-an-around")
   if (el.nodeName !== want.nodeName || el.getAttribute("id") !== want.getAttribute("id") || touched.has(el)) return false
   if (!el.matches(WHOLE)) return true
   return el.isEqualNode(want) && !(inPage && el.matches(CONTROLS) && typedIn(el))
@@ -1576,6 +1631,11 @@ function changeInside(el, now, inPage, scrolled, top) {
 }
 
 function changeElement(el, want, inPage, scrolled, top) {
+  if (around && el.hasAttribute("data-an-around")) { // it stays, and only the page in it is another one
+    const page = want.querySelector(".an-page")
+    if (page && around.content) changeInside(around.content, page, false, scrolled, top)
+    return
+  }
   if (scrolled.has(el) && !el.isEqualNode(want)) top.push(el)
   const stays = el.localName === "details" && el.textContent === want.textContent ? "open" : null // opened by the visitor
   for (const { name } of [...el.attributes]) if (name !== stays && !want.hasAttribute(name)) el.removeAttribute(name)
@@ -1742,6 +1802,7 @@ export { connectLine as connect }
 
 if (typeof document !== "undefined" && document.getElementById("an-data")) {
   arrived = readData(document)
+  arrivedAround = readAround(document)
   shownPath = location.pathname + location.search
   if (arrived.page === 0) connect()
   document.addEventListener("click", (e) => { // a link to a page of this app does not load everything again
