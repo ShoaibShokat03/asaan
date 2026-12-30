@@ -128,6 +128,7 @@ Work with others, and in the background:
 8. [Tools for AI assistants](ai-tools.md): `tool`
 9. [Answers from an AI](ai.md): `ai.write`, `ai.read` and `ai.choose`
 10. [Nothing happens without a yes](actions.md): `action`
+11. [Talk with your app](chat.md): `ai app`, `chat` and `asaan talk`
 11. [Supabase](supabase.md)
 12. [Firebase](firebase.md)
 

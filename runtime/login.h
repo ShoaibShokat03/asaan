@@ -48,8 +48,13 @@ static bool an_login_who(an_str **role) {
 static int64_t an_login_id(const void *user);
 static int64_t an_login_who_id(void) {
   const an_web_call *c = an_web_now;
+  an_str *waits = an_failure; // it must go on after this
+  an_head *object = an_failure_object;
+  int line = an_failure_line;
+  an_failure = NULL, an_failure_object = NULL;
   void *user = c && c->request ? an_login_now(0) : NULL;
   if (an_failure) an_release(an_take_failure());
+  if (waits) an_failure = waits, an_failure_object = object, an_failure_line = line;
   if (!user) return 0;
   int64_t id = an_login_id(user);
   an_drop(user);
@@ -149,13 +154,18 @@ static void an_login_set_next(an_web_call *c, const char *value, int64_t age) {
   an_http_set_cookie(c->response, an_view_of(AN_LOGIN_NEXT), an_view_of(value), &(an_http_cookie_rules){.max_age = age});
 }
 
-static void an_login_ask(an_web_call *c, int line) {
-  an_view to = c->request->target;
+static void an_login_next(an_web_call *c, an_view to) {
   if (to.len <= AN_LOGIN_NEXT_MOST) {
     char text[AN_BASE64_SIZE(AN_LOGIN_NEXT_MOST) + 1];
     an_to_base64(to.data, (size_t)to.len, true, text);
     an_login_set_next(c, text, 600);
   }
+}
+
+static an_head *an_login_number(int64_t id) { return an_login_load(id, 0); } // for `asaan talk --as`
+
+static void an_login_ask(an_web_call *c, int line) {
+  an_login_next(c, c->request->target);
   an_str *login = an_from_c("/login");
   an_web_go_to(login, false, line);
   an_release(login);

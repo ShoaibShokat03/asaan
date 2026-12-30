@@ -204,6 +204,20 @@ static const LibFn library[] = {
   {"aicore", "practice", "()", "bool", "an_ai_practice", NULL, 0, 0},
   {"aicore", "teach", "(word: string, answer: string)", NULL, "an_ai_teach", NULL, 0, 0},
   {"aicore", "taught", "(question: string)", "string?", "an_ai_taught", NULL, 0, 0},
+  {"talker", "open", "(id: string)", "string?", "an_talk_open", NULL, L_FAILS | L_LINE, 0}, // only for runtime/talk.an
+  {"talker", "id", "()", "string", "an_talk_id", NULL, 0, 0},
+  {"talker", "keep", "(lines: string)", NULL, "an_talk_keep", NULL, L_FAILS | L_LINE, 0},
+  {"talker", "forget", "()", NULL, "an_talk_forget", NULL, 0, 0},
+  {"talker", "say", "(event: string)", NULL, "an_talk_say", NULL, 0, 0},
+  {"talker", "back", "(path: string)", NULL, "an_talk_back", NULL, 0, 0},
+  {"talker", "who", "()", "int", "an_talk_who", NULL, 0, 0},
+  {"talker", "person", "()", "string", "an_talk_person", NULL, 0, 0},
+  {"talker", "taught", "(question: string)", "string?", "an_ai_taught", NULL, 0, 0},
+  {"talker", "tools", "(names: string)", "string", "an_talk_tools", NULL, L_FAILS | L_LINE, 0},
+  {"talker", "call", "(name: string, inputs: string, yes: string)", "[string]", "an_talk_call", NULL, L_TYPE | L_LINE | L_WAITS, 0},
+  {"talker", "take", "(who: string, whoLimit: int, app: string, appLimit: int, limit: int, into: int, out: int)", "int", "an_talk_take", NULL, L_FAILS | L_LINE, 0},
+  {"talker", "give", "(who: string, app: string, most: int, real: int)", NULL, "an_talk_give", NULL, 0, 0},
+  {"talker", "ask", "(address: string, key: string, beta: string, body: string, who: string, app: string, most: int, into: int, out: int)", "string", "an_talk_ask", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "connect", "(host: string, port: int, seconds: int, safe: bool)", "int", "an_sock_connect", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "read", "(id: int, seconds: int)", "bytes", "an_sock_read", NULL, L_FAILS | L_LINE | L_WAITS, 0},
   {"sock", "write", "(id: int, data: bytes)", NULL, "an_sock_write", NULL, L_FAILS | L_LINE | L_WAITS, 0},
@@ -322,7 +336,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "an action");
+  return !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "an action");
 }
 
 const LibFn *find_library(const char *on, const char *name) {

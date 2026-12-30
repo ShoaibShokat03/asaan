@@ -1,0 +1,6 @@
+// expect: `knows` is not possible yet
+ai models { smart: practice() }
+ai app "Shop" {
+  knows "docs"
+}
+page "/" () allow public { chat("Shop") }

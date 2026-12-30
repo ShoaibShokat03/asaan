@@ -3040,6 +3040,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (f->flags & L_STD) uses_std = true;
   if (!strcmp(f->on, "mark")) uses_web = uses_std = uses_markdown = true;
   if (!strcmp(f->on, "aicore")) uses_ai = uses_std = true;
+  if (!strcmp(f->on, "talker")) uses_talk = uses_ai = uses_web = uses_std = uses_http = uses_task = true;
   if (!strcmp(f->on, "sock")) uses_std = uses_task = uses_http = uses_sock = true;
   if (!strcmp(f->on, "disk")) uses_std = uses_task = uses_disk = true;
   if (!strcmp(f->c, "an_compress") || !strcmp(f->c, "an_expand_bytes")) uses_expand = true;
@@ -3104,7 +3105,7 @@ static Type *check_group(Node *n, Type *want) {
   return &type_error;
 }
 
-static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
+static bool is_group_here(const char *name) { return is_library_group(name) && ((strcmp(name, "sock") && strcmp(name, "disk") && strcmp(name, "mark") && strcmp(name, "aicore") && strcmp(name, "talker")) || is_own_file(here)) && !find_fn(name) && !find_class(name) && !find_enum(name); }
 
 // A number in the brackets sets a part, and gives a new time: start.year(2027), start.date(2026, 12, 31), start.clock(9, 30)
 static Type *check_set_time(Node *n, const LibFn *f, Type *t, Type *want) {
@@ -4706,8 +4707,22 @@ static void check_view(Fn *fn) {
   }
 }
 
+// tool findTeas ... show TeaCard: the view gets the result, or each item of a list
+static void check_tool_show(Route *r) {
+  if (!r->show) return;
+  const char *help = text_format("Write it like: view %s(item: Tea) { card(item.name) { } }", r->show);
+  Fn *fn = find_fn(r->show);
+  Type *t = r->fn->result;
+  if (!fn || !fn->is_view || fn->is_window) { error_at(r->show_loc, help, "There is no view `%s`", r->show); return; }
+  if (t->kind == TY_OPTIONAL) t = t->item;
+  if (t->kind == TY_LIST) t = t->item;
+  if (r->fn->gives_json || t->kind == TY_NOTHING) error_at(r->show_loc, "Give a class or a list of it, like: (word: string): [Tea]", "This tool gives nothing that `%s` can show", r->show);
+  else if (fn->input_count != 1 || fn->inputs[0].type != t) error_at(r->show_loc, text_format("Write it like: view %s(item: %s) { }", r->show, t->name), "`%s` must have one input of the type `%s`", r->show, t->name);
+  else r->show_fn = fn;
+}
+
 static void check_routes(void) {
-  for (int i = 0; i < program->route_count; i++) check_route(program->routes[i]), check_allow(program->routes[i]);
+  for (int i = 0; i < program->route_count; i++) check_route(program->routes[i]), check_allow(program->routes[i]), check_tool_show(program->routes[i]);
 }
 
 // Connects each type name with its class or enum.

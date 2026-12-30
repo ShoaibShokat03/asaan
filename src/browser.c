@@ -1876,6 +1876,10 @@ static void find_live(void) {
     if (program->routes[i]->special) error_at(fn->loc, "Put that part in the pages, or in a `view` that they use.", "`state` and events cannot be in `%s`", fn->name);
     fn->is_live = true, fn->page_number = ++count;
   }
+  for (int i = 0; i < program->route_count; i++) {
+    const Route *r = program->routes[i];
+    if (r->show_fn && r->show_fn->is_live) error_at(r->show_loc, "Leave out `state` and events such as `onClick` in this view. A link or a normal form is possible.", "`%s` runs in the browser, and a tool can only show parts that are ready", r->show);
+  }
   uses_browser = count > 0 || (program->single_page && program->route_count);
   uses_library_js = false;
 }

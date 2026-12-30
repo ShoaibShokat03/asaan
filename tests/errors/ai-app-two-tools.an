@@ -1,0 +1,6 @@
+// expect: Say which tools `Shop` may use, because this program has more than one `ai app`
+ai models { smart: practice() }
+tool find "Finds" (word: string): [string] allow public { return [word] }
+ai app "Shop" { }
+ai app "Office" { use find }
+page "/" () allow public { chat("Shop") }

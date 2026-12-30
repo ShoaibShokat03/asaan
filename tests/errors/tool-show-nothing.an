@@ -1,0 +1,5 @@
+// expect: There is no view `Card`
+ai models { smart: practice() }
+tool find "Finds" (): [string] allow public show Card { return [] }
+ai app "Shop" { }
+page "/" () allow public { chat("Shop") }

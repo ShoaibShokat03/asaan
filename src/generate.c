@@ -1182,8 +1182,8 @@ static void short_js(Buf *b, const char *s) {
 }
 
 static void screen_files(void) {
-  Buf all[8] = {0};
-  const char *names[8] = {"style.css", "app.css"};
+  Buf all[9] = {0};
+  const char *names[9] = {"style.css", "app.css"};
   int count = 2;
   bool can_switch = screen_uses("darkMode");
   uint64_t hash = 14695981039346656037u;
@@ -1191,6 +1191,7 @@ static void screen_files(void) {
   if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_table) names[count] = "table.js", short_js(&all[count++], table_js_text);
+  if (uses_chat) names[count] = "chat.js", short_js(&all[count++], chat_js_text);
   if (uses_browser) {
     names[count] = "browser.js", short_js(&all[count], browser_js_text);
     if (screen_uses_word("animate")) short_js(&all[count], move_js_text);
@@ -1203,7 +1204,7 @@ static void screen_files(void) {
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false");
 }
 
 #include "generate_window.h"
@@ -2369,6 +2370,15 @@ static void visit(const Route *r, int id) {
     if (fn->gives_json) EMIT("call->answer = an_keep(answer);\n");
     else if (gives) EMIT("an_web_answer(call, %s, &answer);\n", type_ref(fn->result));
     else EMIT("an_web_answer(call, NULL, NULL);\n");
+    if (r->show_fn) {
+      const Type *t = fn->result->kind == TY_OPTIONAL ? fn->result->item : fn->result;
+      const bool list = t->kind == TY_LIST;
+      EMIT(fn->result->kind == TY_OPTIONAL ? "if (call->request->shown && answer) {\n" : "if (call->request->shown) {\n");
+      if (list) EMIT("for (int64_t i = 0; i < answer->len && i < 50; i++) {\n");
+      EMIT("an_talk_card(call, true);\n%s(", fn_name(r->show_fn));
+      if (list) EMIT("((%s*)answer->data)[i]", c_type(t->item)); else EMIT("answer");
+      EMIT(");\nan_talk_card(call, false);\n%san_talk_cards(call);\n}\n", list ? "}\n" : "");
+    }
   }
   EMIT("}\n");
 }
@@ -2534,6 +2544,7 @@ static void start_program(bool is_test) {
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_ai && is_test) EMIT("an_ai_testing = true;\n");
   if (uses_ai && uses_web) EMIT("an_action_start();\n");
+  if (uses_talk) EMIT("an_talk_start();\n");
   if (uses_login) start_login();
   if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }
@@ -2940,6 +2951,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     for (int i = 0; i < p->fn_count; i++) has_main |= !strcmp(p->fns[i]->name, "main") && !file_of(p->fns[i]->loc.pos);
     if (uses_task && has_main) EMIT("\nstatic bool main_task(void *data) {\n(void)data;\nf_main();\nan_end_main();\nan_check_owner(0);\nreturn true;\n}\n");
     timed_jobs();
+    if (talk_with()) EMIT("\nstatic bool talk_task(void *data) {\n(void)data;\nan_talk_run("), c_string(out, talk_with()->name), EMIT(", \"/ai/%s\");\nan_check_owner(0);\nreturn true;\n}\n", talk_with()->slug);
     for (int i = 0; i < p->window_count; i++) {
       const Fn *w = p->windows[i];
       if (!strcmp(w->name, "Main")) EMIT("\nstatic void open_main(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
@@ -2954,7 +2966,12 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
     if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
     for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), app_color(p), app_server(p), EMIT("an_run_windows(open_main, %s);\n", p->is_phone ? "true" : "false");
-    if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
+    const struct AiApp *talks = talk_with();
+    if (talks) {
+      EMIT("an_web_site_look = &look;\nan_web_all = (an_web_site){routes, %d};\nan_talk_as = %d;\n", p->route_count, talk_as);
+      if (uses_login) EMIT("an_visit_sign_in = an_login_sign_in;\nan_talk_user = an_login_number;\n");
+      EMIT("an_run_main(talk_task, NULL);\n");
+    } else if (p->route_count) EMIT("an_web_site_look = &look;\nan_web_serve(routes, %d);\n", p->route_count);
     end_program();
     EMIT("return an_finish();\n}\n");
   }

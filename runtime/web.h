@@ -130,6 +130,7 @@ typedef struct {
   const struct an_web_socket *socket; // see socket.h, or NULL
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   bool action, asks;        // see ai.h. asks: the person must say yes first
+  bool only_talk;           // an `ai app` without a page: only for `asaan talk`
   uint64_t needed;          // of a tool: a bit for each input that must be given
   bool needs_user;          // this and the next two are only for the documents, see docs.h
   const char *role;
@@ -205,8 +206,12 @@ struct an_web_call {
   bool paused;           // see pause.h
   // For ai.h:
   bool said_yes;
+  bool talked;           // this is the address of an `ai app`
   int ask_status;
   an_str *ask_answer;    // the question of an action, as JSON
+  // For talk.h:
+  void *talk;
+  an_buf said;           // in a test: what the page would get
   // For table.h:
   void *tables;
   void (*free_tables)(void *);
@@ -215,9 +220,11 @@ struct an_web_call {
 static bool an_webhook_read(an_web_call *c, const an_web_input *in, void *place);
 
 // `home` is the folder of style.css, app.js and others. It changes when they change.
-typedef struct { const char *home; bool can_switch, single, styled, table; } an_web_look; // table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
+typedef struct { const char *home; bool can_switch, single, styled, table, chat; } an_web_look; // table: some page has a `dataTable`. single: app.singlePage(). styled: app.css is not empty
 static const an_web_look *an_web_site_look = &(an_web_look){.home = "/_an/"};
 
+static bool an_talk_here;                       // `asaan talk`: in the terminal
+static void (*an_web_talk_over)(void *talk);     // set by talk.h
 #define an_web_now ((an_web_call *)(an_now ? an_now->visit : NULL)) // each visit has its own
 
 #ifdef _WIN32
@@ -479,6 +486,12 @@ static void an_web_send_result(const an_web_call *c, an_http_response *out) {
 
 // ---------- Answering ----------
 
+// tool findTeas ... show TeaCard: one card for each row, for the talk that asked
+static void an_talk_card(an_web_call *c, bool open) { an_put_c(&c->body, open ? "<div class=\"an-chat-card\">" : "</div>"); }
+static void an_talk_cards(an_web_call *c) {
+  if (c->body.len) an_put(c->request->shown, c->body.data, c->body.len);
+}
+
 static void an_web_put_file(an_buf *b, const char *open, const char *name, const char *close) {
   an_put_c(b, open);
   an_put_c(b, an_web_site_look->home);
@@ -521,6 +534,7 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
     an_web_put_file(b, "<link rel=\"modulepreload\" href=\"", "browser.js", "\">\n"); // app.js needs it, and the browser would see that only later
   }
   if (c->has_table || (an_web_site_look->single && an_web_site_look->table)) an_web_put_file(b, "<script defer src=\"", "table.js", "\"></script>\n");
+  if (an_web_site_look->chat && (an_web_site_look->single || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-chat\""))))) an_web_put_file(b, "<script defer src=\"", "chat.js", "\"></script>\n");
   if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
 }
@@ -587,6 +601,8 @@ static bool an_web_run_special(an_web_call *c, int special) {
 
 static void an_web_clear(an_web_call *c) {
   if (c->ask_answer) an_release(c->ask_answer);
+  free(c->said.data);
+  c->said = (an_buf){0};
   c->ask_answer = NULL;
   an_site_head_free(&c->head);
   free(c->body.data);
@@ -816,6 +832,7 @@ static void an_web_free(an_web_call *c) {
   if (c->flash) an_release(c->flash);
   if (c->answer) an_release(c->answer);
   free(c->login);
+  if (c->talk) an_web_talk_over(c->talk);
   if (c->tables) c->free_tables(c->tables);
   an_http_pairs_free(&c->form);
   if (c->has_json) an_json_free(&c->json);
@@ -964,6 +981,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   an_web_call c = an_web_find(&asked, site, allowed);
   c.request = r;
   c.response = out;
+  if (c.route && c.route->only_talk && !an_talk_here && !an_web_testing) c.route = NULL, *allowed = 0;
   an_language_choose(&c);
 #ifdef AN_DEV
   if (an_dev_answer(r, out)) return;
@@ -1035,7 +1053,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   int status = c.answer_status ? c.answer_status : 200;
   bool sent = false; // a page without a mistake
   if (c.route->socket && an_stream_started(&c)) {} // it has said everything
-  else if (c.route->is_stream && !c.go_to && an_stream_end(&c)) {}
+  else if ((c.route->is_stream || (c.talked && an_stream_started(&c))) && !c.go_to && an_stream_end(&c)) {}
   else if (an_failure) an_web_answer_failure(&c, out);
   else if (c.status == 400 && c.mistakes.count) {
     if (c.route->is_call || !an_web_send_back(&c, out)) an_web_send_problem(&c, out, 400, c.mistake_text.data, c.mistake_text.len);
@@ -1054,6 +1072,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   }
   else if (c.room) an_web_answer_live(&c);
   else if (an_web_answer_own(&c, out, status)) {}
+  else if (c.said.len) an_http_send(out, status, "application/x-ndjson; charset=utf-8", (an_view){c.said.data, c.said.len});
   else if (c.answer) an_http_send(out, status, "application/json; charset=utf-8", an_str_view(c.answer));
   else out->status = c.answer_status ? c.answer_status : 204;
   if (kept.on) an_kept_end(&c, out, &kept, sent);

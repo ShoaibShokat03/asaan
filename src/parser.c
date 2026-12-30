@@ -2758,12 +2758,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2822,7 +2822,7 @@ static void find_own_class(int k) {
   if (is_own_file(file) || makes_type(tokens, token_count, class)) return;
   for (int i = 0; i < token_count; i++) { // its own `markdown`? But video("/film.mp4") is the part of a page
     bool part = tokens[i + 1].kind == '(' && !(i && (is_word(&tokens[i - 1], "fn") || is_word(&tokens[i - 1], "view")));
-    if (k == OWN_AI && is_word(&tokens[i], word) && is_word(&tokens[i + 1], "models")) continue;
+    if (k == OWN_AI && is_word(&tokens[i], word) && (is_word(&tokens[i + 1], "models") || is_word(&tokens[i + 1], "app"))) continue;
     if (is_word(&tokens[i], word) && tokens[i + 1].kind != '.' && !part && (!i || tokens[i - 1].kind != '.')) return;
   }
   bool here = false;
@@ -2858,6 +2858,8 @@ static Constant *parse_constant(void) {
   return c;
 }
 
+#include "talk_parse.h"
+
 static bool calls_main(const Fn *loose) {
   const Node *n = loose->body->items[0];
   return n->kind == N_EXPR && n->a->kind == N_CALL && !strcmp(n->a->name, "main");
@@ -2873,6 +2875,7 @@ static void parse_file(void) {
   simplify_page_words();
   for (int k = 0; k < OWN_CLASSES; k++) find_own_class(k);
   simplify_own_classes();
+  simplify_chat();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
@@ -2968,6 +2971,7 @@ static void parse_file(void) {
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (starts_ai_models()) parse_ai_models();
+    else if (starts_ai_app()) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group();
@@ -3051,9 +3055,9 @@ Program *parse(void) {
   pending = NULL; // the memory of the last program is gone
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
-  ai_start();
+  ai_start(), talk_parse_start();
   for (file = 0; file < file_count; file++) parse_file();
-  ai_finish();
+  ai_finish(), talk_finish();
   join_events();
   choose_side();
   for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0, p->uses_history |= p->tables[i]->history != 0;

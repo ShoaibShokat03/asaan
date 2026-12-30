@@ -169,6 +169,10 @@ for group; do
       if [ $? = 0 ]; then echo "website/storage: ok"; else bad=1; echo "FAIL website/storage"; head -n 60 "$log/storage.txt" | cut -c1-900; fi
       limit 150 node --no-warnings tests/more/test.mjs >"$log/more.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/more: ok"; else bad=1; echo "FAIL website/more"; head -n 60 "$log/more.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/ai/test.mjs >"$log/ai-test.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-test: ok"; else bad=1; echo "FAIL website/ai-test"; head -n 60 "$log/ai-test.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/ai/talk.mjs >"$log/ai-talk.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-talk: ok"; else bad=1; echo "FAIL website/ai-talk"; head -n 60 "$log/ai-talk.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/data-page/test.mjs >"$log/data-page.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/data-page: ok"; else bad=1; echo "FAIL website/data-page"; head -n 60 "$log/data-page.txt" | cut -c1-900; fi
       for f in 08-counter 09-todo-styled 10-notes-app 11-notes-website 12-private-notes 14-shop 15-shop-website 24-chat 26-live-extras; do

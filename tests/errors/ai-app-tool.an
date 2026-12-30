@@ -1,0 +1,5 @@
+// expect: There is no tool or action `fnd`
+ai models { smart: practice() }
+tool find "Finds" (word: string): [string] allow public { return [word] }
+ai app "Shop" { use fnd }
+page "/" () allow public { chat("Shop") }

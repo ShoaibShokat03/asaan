@@ -1,0 +1,10 @@
+// expect: `TeaCard` runs in the browser, and a tool can only show parts that are ready
+ai models { smart: practice() }
+class Tea { name: string }
+view TeaCard(tea: Tea) {
+  state open = false
+  button(tea.name, onClick: () => { open = true })
+}
+tool find "Finds" (): [Tea] allow public show TeaCard { return [] }
+ai app "Shop" { }
+page "/" () allow public { chat("Shop") }

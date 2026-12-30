@@ -1,0 +1,76 @@
+// The tea shop for tests/ai/talk.mjs, with a stand-in for the service.
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "user"
+}
+table users of User { id: auto, email: unique, max 100 }
+
+class Product {
+  id: int
+  name: string
+  price: int
+}
+table products of Product { id: auto }
+
+class Order {
+  id: int
+  productId: int
+  count: int
+}
+table orders of Order { id: auto }
+
+ai models {
+  smart: claude("claude-opus-5-6")
+  limit 5 dollars per day
+}
+
+ai app "Tea Shop" {
+  rules "You help customers of a tea shop. {env("MORE") ?? ""}"
+  use findTeas, order
+  limit 2 dollars per user per day
+}
+
+ai app "Office" allow role("admin") {
+  rules """
+    You help the "office".
+    """
+  use findTeas
+  limit 1 dollar per day
+}
+
+ai app "Only here" { use findTeas }
+
+tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
+  return try await db.all<Product>(search: word, in: ["name"])
+}
+
+action order "Orders a tea" (id: int, count: int min 1) fails allow user {
+  let tea = try await db.one<Product>(sql"select * from products where id = {id}")
+  if tea == null { fail PublicError("There is no such tea") }
+  ask "Order {count} {tea.name}, Rs {tea.price * count}?"
+  try await db.insert<Order>(productId: id, count: count)
+}
+
+view ProductCard(product: Product) { card(product.name) { text("Rs {product.price}") } }
+
+page "/login" () allow public { heading("Sign in") }
+page "/" () allow public { chat("Tea Shop") }
+page "/office" () allow role("admin") { chat("Office", yes: "Do it") }
+
+api POST "/login" (id: int) fails allow public {
+  let user = try await db.one<User>(sql"select * from users where id = {id}")
+  if user == null { fail PublicError("Nobody") }
+  try await auth.signIn(user, goTo: "/")
+}
+api POST "/price" (id: int, price: int) fails allow public { try await db.update<Product>(id, price: price) }
+api GET "/orders" (): int fails allow public { return try await db.count<Order>() }
+
+if try await db.count<Product>() == 0 {
+  try await db.insert<Product>(name: "Mint tea", price: 95)
+  for i in 1..12 { try await db.insert<Product>(name: "Tea <b>{i}</b>", price: 80 + i) }
+  try await db.insert<User>(email: "ali@x.pk", password: "x")
+  try await db.insert<User>(email: "sara@x.pk", password: "x")
+  try await db.insert<User>(email: "boss@x.pk", password: "x", role: "admin")
+}

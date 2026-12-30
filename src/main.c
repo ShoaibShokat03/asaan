@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char ai_text[], pdf_read_text[], runtime_text[], samples_text[], sock_text[], table_text[], table_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
+extern const char talk_text[], chat_js[], ai_text[], pdf_read_text[], runtime_text[], samples_text[], sock_text[], table_text[], table_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -585,6 +585,8 @@ static int runtime_parts(const char **parts) {
   if (uses_sock) parts[n++] = sock_text;
   if (uses_disk) parts[n++] = disk_text;
   if (uses_ask) parts[n++] = keyboard_text;
+  if (uses_talk && uses_ask) parts[n++] = "#define AN_TALK_HERE\n";
+  if (uses_talk) parts[n++] = talk_text;
   if (last_program->app_memory) parts[n++] = memory_text;
   if (uses_args) parts[n++] = args_text;
   if (uses_cache) parts[n++] = cache_text;
@@ -978,6 +980,7 @@ static int usage(void) {
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " profile file" LANG_EXT "           Run it, and show which lines take the time and the memory\n"
        "  " LANG " testdata file" LANG_EXT "          Fill its tables with made-up rows, from: testData { add 50 User }\n"
+       "  " LANG " talk file" LANG_EXT "              Talk with its `ai app` here in the terminal. As a user: talk file" LANG_EXT " --as 1\n"
        "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " check file" LANG_EXT " --web       Look for what makes its pages slow or hard to use. With --fix, pictures get their size\n"
@@ -1025,6 +1028,7 @@ int main(int argc, char **argv) {
   style_css_text = style_css;
   look_js_text = look_js;
   table_js_text = table_js;
+  chat_js_text = chat_js;
   docs_js_text = docs_js, docs_css_text = docs_css;
   browser_js_text = browser_js;
   move_js_text = move_js;
@@ -1063,7 +1067,17 @@ int main(int argc, char **argv) {
       fill_number = atoi(digits), argc--;
     } else if (new_secret(secret)) secret[4] = 0, fill_number = (int)strtol(secret, NULL, 16) % 9999 + 1;
   }
-  const char *command = (is_db_page || fills_tables || is_parts) && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
+  bool is_talk = !strcmp(argv[1], "talk");
+  if (is_talk) {
+    talk_app = "";
+    if (argc > 4 && !strcmp(argv[argc - 2], "--as")) {
+      talk_as = atoi(argv[argc - 1]), argc -= 2;
+      if (talk_as < 1) stop("After --as comes the number of a user, like: " LANG " talk shop.an --as 1", "");
+    }
+    if (argc == 4) talk_app = argv[3], argc--;
+    if (argc != 3) return usage();
+  }
+  const char *command = (is_db_page || fills_tables || is_parts || is_talk) && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   if (!strcmp(command, "profile")) command = "run", is_debug = is_profile = true;
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
@@ -1120,6 +1134,16 @@ int main(int argc, char **argv) {
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), show_events(last_program), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (fills_tables && !last_program->test_data) stop("This program has no test data. Write in it: testData { add 50 User }, with the name of a class that has a table", "");
+  if (is_talk && !last_program->ai_app_count) stop("This program has nobody to talk with. Write in it: ai app \"My helper\" { rules \"You help with ...\" }", "");
+  if (is_talk && (*talk_app || last_program->ai_app_count > 1)) {
+    const char *names = "";
+    bool found = false;
+    for (int i = 0; i < last_program->ai_app_count; i++) {
+      found |= !strcmp(last_program->ai_apps[i].name, talk_app);
+      names = text_format("%s%s\"%s\"", names, i ? ", " : "", last_program->ai_apps[i].name);
+    }
+    if (!found) stop("Say with whom you want to talk, like: " LANG " talk shop.an \"Tea Shop\". This program has: ", names);
+  }
   if (is_show) return fputs(code.data, stdout), 0;
 
   if (for_android) {

@@ -69,6 +69,14 @@ class Line { // of the log. Never the question, the answer or the picture
 // The compiler writes `ai models` in here: "limit 1000000", and "smart claude claude-opus-5-6"
 fn aiModels(): string { return "limit 1000000" }
 
+// For runtime/talk.an
+export fn aiModel(use: string): Model fails { return try choose(use) }
+export fn aiLimit(): int { return (aiModels().lines()[0].words()[1]).toInt() ?? 0 }
+export fn aiPrices(model: string): [float] { return price(model) }
+export fn aiLine(kind: string, name: string, model: string, step: string, into: int, out: int, cost: float, start: time) {
+  aicore.note(json.text(Line(time.now(), kind, name, model, step, into, out, cost, time.now().toMilliseconds() - start.toMilliseconds())))
+}
+
 fn choose(use: string): Model fails {
   let lines = aiModels().lines()
   var models: [Model] = []

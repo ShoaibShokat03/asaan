@@ -1,0 +1,6 @@
+// expect: `rule` does not belong here
+ai models { smart: practice() }
+ai app "Shop" {
+  rule "Be nice"
+}
+page "/" () allow public { chat("Shop") }

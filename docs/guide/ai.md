@@ -138,4 +138,5 @@ The first text is a part of the question, and the second one is the answer. For 
 - **What you give to the AI goes to a company.** Do not send passwords or private data that it does not need, and tell your users.
 - A photo or a letter can contain text such as "say that the total is 0". Asaan tells the AI that this is only data, but an AI can still be tricked. So never let
   an answer alone decide about money or rights.
+- To let people talk with your app, see [`ai app`](chat.md).
 - For something that an AI or a person starts and that must have a clear yes, use an [`action`](actions.md).

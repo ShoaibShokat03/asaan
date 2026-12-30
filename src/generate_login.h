@@ -23,7 +23,14 @@ static void need_user(const Fn *fn) {
   EMIT(";\nif (!%s) return;\n", name);
 }
 
+// The `ai app` for `asaan talk`, or NULL
+static const struct AiApp *talk_with(void) {
+  for (int i = 0; talk_app && i < program->ai_app_count; i++) if (!*talk_app || !strcmp(talk_app, program->ai_apps[i].name)) return &program->ai_apps[i];
+  return NULL;
+}
+
 static void start_login(void) {
+  if (uses_talk) EMIT("an_talk_login = an_login_next;\n");
   const Table *t = program->users;
   int role = t->class->field_count - 1;
   while (role >= 0 && (strcmp(t->class->fields[role]->name, "role") || t->class->fields[role]->type != &type_string)) role--;

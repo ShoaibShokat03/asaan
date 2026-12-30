@@ -808,6 +808,10 @@ typedef struct {
   bool is_call;
   const char *method, *path;
   int special; // RouteKind
+  bool only_talk;       // an `ai app` without a page
+  const char *show;     // of a tool: the view for each row, or NULL
+  Loc show_loc;
+  Fn *show_fn;
   bool no_index; // uses noIndex(), so it is not in the sitemap
   bool is_fixed; // static page "/about" () allow public { }, see static_check.h
   int renew;     // its `every "10 minutes"` in seconds, or 0
@@ -899,6 +903,8 @@ typedef struct {
   Table **tables;
   int table_count, table_cap;
   Route **routes;
+  struct AiApp { const char *name, *slug, *use; Loc loc; Route *route; bool has_allow; Node *tools; } *ai_apps; // ai app "Tea Shop" { }
+  int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
   int looked_count, looked_cap;
@@ -1021,7 +1027,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *table_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern int parts_from; // `asaan parts`, see parts_page.c
@@ -1079,7 +1085,9 @@ extern bool uses_run; // program.run(...)
 extern bool uses_window;   // window Main() { }
 extern bool uses_parallel; // parallel(...)
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
-extern bool uses_sock, uses_disk, uses_table, uses_markdown, uses_ai; // asaan/net, large files of asaan/storage, and markdown.read
+extern bool uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat;
+extern const char *talk_app; // `asaan talk`: the name of the `ai app`, or "" for the only one. NULL: another command
+extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name

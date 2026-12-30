@@ -1,0 +1,101 @@
+// The tea shop as in the guide, with the practice AI, and tests of the talk.
+class User {
+  id: int
+  email: string
+  secret password: string
+}
+table users of User { id: auto, email: unique, max 100 }
+
+class Product {
+  id: int
+  name: string
+  price: int
+}
+table products of Product { id: auto }
+
+class Order {
+  id: int
+  productId: int
+  count: int
+}
+table orders of Order { id: auto }
+
+ai models { smart: practice() }
+
+ai app "Teacher" {
+  rules "You teach children to count."
+  use nothing
+}
+
+ai app "Tea Shop" {
+  rules "You help customers of a tea shop. Answer shortly."
+  use findTeas, order
+  limit 20 cents per user per day
+}
+
+tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
+  return try await db.all<Product>(search: word, in: ["name"])
+}
+
+action order "Orders a tea" (id: int, count: int min 1) fails allow user {
+  let tea = try await db.one<Product>(sql"select * from products where id = {id}")
+  if tea == null { fail PublicError("There is no such tea") }
+  ask "Order {count} {tea.name}, Rs {tea.price * count}?"
+  try await db.insert<Order>(productId: id, count: count)
+}
+
+view ProductCard(product: Product) { card(product.name) { text("Rs {product.price}") } }
+
+page "/login" () allow public { heading("Sign in") }
+page "/" () allow public { chat("Tea Shop") }
+page "/teacher" () allow user { chat("Teacher", welcome: "Hello <b>child</b>") }
+
+fn found(text: string, name: string): string {
+  var last = ""
+  for line in text.lines() {
+    let e = json.read(line) catch _ { continue }
+    last = e[name].text ?? last
+  }
+  return last
+}
+
+test "a talk with cards, a login and a yes" {
+  try await db.insert<Product>(name: "Mint tea", price: 95)
+  try await db.insert<Product>(name: "Green tea", price: 80)
+  let ali = try await db.insert<User>(email: "ali1@x.pk", password: "x")
+  let a = try await visit("/ai/tea-shop", json: { "say": "find green teas" })
+  expect(found(a.text, "show").contains("Rs 80"))
+  expect(found(a.text, "say") == "Here is what I found.")
+  let id = found(a.text, "talk")
+  let b = try await visit("/ai/tea-shop", json: { "say": "order two", "talk": id })
+  expect(b.text.contains("\"login\":true"))
+  let c = try await visit("/ai/tea-shop", json: { "act": "open", "talk": id }, user: ali)
+  expect(found(c.text, "ask") == "Order 2 Green tea, Rs 160?")
+  expect(try await db.count<Order>() == 0)
+  let yes = "yes:{found(c.text, "id")}"
+  let d = try await visit("/ai/tea-shop", json: { "act": yes, "talk": id }, user: ali)
+  expect(found(d.text, "say") == "It is done.")
+  expect(try await db.count<Order>() == 1)
+  let again = try await visit("/ai/tea-shop", json: { "act": yes, "talk": id }, user: ali)
+  expect(found(again.text, "problem") != "")
+  expect(try await db.count<Order>() == 1)
+}
+
+test "taught answers" {
+  let tea = try await db.insert<Product>(name: "Mint tea", price: 95)
+  ai.practice("hello", "Hi! What do you want?")
+  ai.practice("the usual", "order \{\"id\": {tea.id}, \"count\": 5}")
+  expect(found((try await visit("/ai/tea-shop", json: { "say": "Hello" })).text, "say") == "Hi! What do you want?")
+  let ali = try await db.insert<User>(email: "ali2@x.pk", password: "x")
+  let a = try await visit("/ai/tea-shop", json: { "say": "The usual, please" }, user: ali)
+  expect(found(a.text, "ask") == "Order 5 Mint tea, Rs 475?")
+}
+
+test "the page says who may talk" {
+  expect((try await visit("/ai/teacher", json: { "say": "one" })).status == 401)
+  let ali = try await db.insert<User>(email: "ali3@x.pk", password: "x")
+  ai.practice("one", "two")
+  expect(found((try await visit("/ai/teacher", json: { "say": "one" }, user: ali)).text, "say") == "two")
+  let page = try await visit("/teacher", user: ali)
+  expect(page.html.contains("Hello &lt;b&gt;child"))
+}

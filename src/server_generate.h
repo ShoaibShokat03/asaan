@@ -63,6 +63,7 @@ static void route_options(const Route *r) {
   if (r->fn->needs_token) EMIT(", .by_token = true");
   if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);
   if (r->fn->gives_stream) EMIT(", .is_stream = true");
+  if (r->only_talk) EMIT(", .only_talk = true");
   bool docs = has_docs();
   if (docs && r->fn->needs_user) EMIT(", .needs_user = true");
   if (docs && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);

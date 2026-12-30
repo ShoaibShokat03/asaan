@@ -31,11 +31,12 @@ await new Promise(r => server.listen(0, '127.0.0.1', r))
 const env = { ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`, ANTHROPIC_API_KEY: 'test-key' }
 
 const exe = path.join(place, 'claude.exe')
-const [built, practice, shop] = await Promise.all([run([asaan, 'build', path.join(here, 'claude.an'), '-o', exe]), run([asaan, 'run', path.join(here, 'practice.an')], { cwd: place }), run([asaan, 'test', path.join(here, 'shop.an')])])
+const [talk, built, practice, shop] = await Promise.all([run([asaan, 'test', path.join(here, 'talk-practice.an')]), run([asaan, 'build', path.join(here, 'claude.an'), '-o', exe]), run([asaan, 'run', path.join(here, 'practice.an')], { cwd: place }), run([asaan, 'test', path.join(here, 'shop.an')])])
 check('build', built.code === 0, built.text)
 if (built.code) process.exit(1)
 check('practice AI', practice.text === 'Thank you, Ali!\nThis is the practice AI. You asked: Something else\nangry\nshop 1.5 name 2026\nKarachi Tea 95.5 2 happy\n1\n', practice.text)
 check('practice makes no files', !fs.existsSync(path.join(place, 'ai-log')))
+check('talk', talk.code === 0 && talk.text.includes('3 passed, 0 failed'), talk.text)
 check('action', shop.code === 0 && shop.text.includes('4 passed, 0 failed'), shop.text)
 const ask = async (what, more = {}, folder = 'a') => { const cwd = path.join(place, folder); fs.mkdirSync(cwd, { recursive: true }); turn = 0; return (await run([exe], { cwd, env: { ...env, WHAT: what, ...more } })).text.trim() }
 const state = folder => Number(fs.readFileSync(path.join(place, folder, 'ai-log/state')).readBigInt64LE(48)) // see an_ai_state

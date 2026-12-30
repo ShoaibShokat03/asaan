@@ -24,6 +24,8 @@ typedef struct {
   int redirects;                // how many to follow. 0: 5, -1: none
   bool public_only;             // for addresses that come from users: refuses this computer and private networks
   bool known_server;            // with public_only: the first server may be private, but not one that it sends us to
+  void (*piece)(void *data, int status, const char *text, int64_t len); // or NULL: gets the answer while it comes
+  void *piece_data;
 } an_fetch_options;
 
 typedef struct {
@@ -428,7 +430,8 @@ static bool an_fetch_request(const an_url *u, const char *method, an_view body, 
   return body.len > AN_FETCH_TOGETHER ? ok : an_grow_add(out, body.data, body.len);
 }
 
-static bool an_fetch_receive(an_fetch_conn *c, an_http_parser *p, int64_t until, an_fetch_error *e) {
+static bool an_fetch_receive(an_fetch_conn *c, an_http_parser *p, const an_fetch_options *o, int64_t until, an_fetch_error *e) {
+  int64_t given = 0;
   for (;;) {
     int n = an_fetch_read(c, until);
     if (n == 0 && p->until_closed && p->state == AN_HTTP_BODY) {
@@ -440,6 +443,11 @@ static bool an_fetch_receive(an_fetch_conn *c, an_http_parser *p, int64_t until,
       used += (int)an_http_feed(p, c->plain + used, n - used);
       if (p->state == AN_HTTP_BAD)
         return an_fetch_failed(e, AN_FETCH_NETWORK, p->status == 413 || p->status == 431 ? "The answer of the other server is too big" : p->status == 503 ? AN_FETCH_NO_MEMORY : "The answer of the other server is not correct");
+      if (o->piece && p->answer_status >= 200 && p->body.len > given) {
+        int64_t from = given;
+        given = p->body.len;
+        o->piece(o->piece_data, p->answer_status, p->body.data + from, given - from);
+      }
       if (p->state != AN_HTTP_DONE) continue;
       if (p->answer_status >= 200) return true;
       if (p->answer_status == 101 || ++c->count > 20) return an_fetch_failed(e, AN_FETCH_NETWORK, "The answer of the other server is not correct");
@@ -448,7 +456,7 @@ static bool an_fetch_receive(an_fetch_conn *c, an_http_parser *p, int64_t until,
   }
 }
 
-static bool an_fetch_once(const an_url *u, const an_bytes *request, an_view body, bool public_only, an_http_parser *p, int64_t until, an_fetch_error *e) {
+static bool an_fetch_once(const an_url *u, const an_bytes *request, an_view body, bool public_only, an_http_parser *p, const an_fetch_options *o, int64_t until, an_fetch_error *e) {
   an_fetch_conn *c = malloc(sizeof *c);
   if (!c) return an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
   memset(c, 0, offsetof(an_fetch_conn, in));
@@ -464,7 +472,7 @@ static bool an_fetch_once(const an_url *u, const an_bytes *request, an_view body
   if (ok) {
     // When this fails, there may still be an answer that says why. A large body is sent from its own place, and not copied first.
     if (an_fetch_send(c, request->data, request->len, until) && body.len > AN_FETCH_TOGETHER) an_fetch_send(c, body.data, body.len, until);
-    ok = an_fetch_receive(c, p, until, e);
+    ok = an_fetch_receive(c, p, o, until, e);
   }
   an_end_done(c->close, true);
   return ok;
@@ -496,7 +504,7 @@ static bool an_fetch(an_view url, const an_fetch_options *options, an_fetch_answ
     an_http_parser_start(&p, &limits);
     p.answer = true;
     p.no_body = !strcmp(method, "HEAD");
-    ok = an_fetch_request(&u, method, o.body, o.headers, same_server, &request) ? an_fetch_once(&u, &request, o.body, o.public_only && !(o.known_server && same_server), &p, until, e) : an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
+    ok = an_fetch_request(&u, method, o.body, o.headers, same_server, &request) ? an_fetch_once(&u, &request, o.body, o.public_only && !(o.known_server && same_server), &p, &o, until, e) : an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
     an_grow_free(&request);
     int s = p.answer_status;
     bool moved = ok && left > 0 && (s == 301 || s == 302 || s == 303 || s == 307 || s == 308) && an_http_header(&(an_http_request){.parser = &p}, "location", &to);

@@ -50,6 +50,9 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   video_an runtime\video.an ^
   ai_an runtime\ai.an ^
   ai_text runtime\ai.h ^
+  talk_an runtime\talk.an ^
+  talk_text runtime\talk.h ^
+  chat_js runtime\chat.js ^
   markdown_text runtime\markdown.h ^
   table_text runtime\table.h ^
   samples_text runtime\samples.h ^

@@ -445,11 +445,13 @@ typedef struct {
   const char *address;    // of the visitor
   const an_http_parser *parser;
   bool secure;            // came over HTTPS to this program itself
+  const an_str *yes;      // from a talk, see talk.h: the yes of the person for an action
+  void *shown;            // from a talk: here come the parts of `show`
 } an_http_request;
 
 static an_http_request an_http_request_of(const an_http_parser *p, const char *address) {
   const char *head = p->head.data;
-  return (an_http_request){{head, p->method_len}, {head + p->method_len + 1, p->target_len}, p->path, &p->query, {p->body.data ? p->body.data : "", p->body.len}, address, p, false};
+  return (an_http_request){{head, p->method_len}, {head + p->method_len + 1, p->target_len}, p->path, &p->query, {p->body.data ? p->body.data : "", p->body.len}, address, p, false, NULL, NULL};
 }
 
 // The first header with this name. False when there is none.

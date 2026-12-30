@@ -1,0 +1,3 @@
+// expect: There is no `ai app "Shop"`
+ai models { smart: practice() }
+page "/" () allow public { chat("Shop") }

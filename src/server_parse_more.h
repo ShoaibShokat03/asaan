@@ -121,6 +121,11 @@ static Route *parse_tool(void) {
   parse_allow(fn);
   parse_route_options(r);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, help, "`fails` comes before `allow`");
+  if (take_word("show")) {
+    r->show_loc = peek()->loc;
+    r->show = expect_name("the name of a view")->text;
+    parse_route_options(r);
+  }
   if (action && is_word(peek(), "without") && is_word(peek_after(), "asking")) next(), next(), asks = false;
   r->is_action = action, r->asks = asks;
   if (action) fn->fails = uses_ai = true, parse_action_body(r, asks); // it can always fail: the person can say no

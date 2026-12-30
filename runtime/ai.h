@@ -16,6 +16,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 
 #define AN_AI_USED 2048
+#define AN_AI_PURSES 4096
 #define AN_AI_YES_SECONDS 600
 typedef struct { unsigned char id[16]; int64_t until; } an_ai_used;
 typedef struct {
@@ -23,6 +24,7 @@ typedef struct {
   unsigned char key[AN_HASH]; // signs each question, see an_action_ask
   int64_t day, spent;         // in millionths of a dollar
   an_ai_used used[AN_AI_USED]; // each yes counts once
+  struct { uint64_t key; int64_t spent; } purses[AN_AI_PURSES]; // of today: what each person and each `ai app` has used
 } an_ai_state;
 
 static bool an_ai_testing; // `asaan test`: the practice AI, no files, and no money
@@ -46,6 +48,28 @@ static int64_t an_ai_day(void) {
 static bool an_ai_fresh(an_ai_state *s) {
   *s = (an_ai_state){.mark = "asaanai"};
   return an_random(s->key, sizeof s->key);
+}
+
+static void an_ai_today(an_ai_state *s) {
+  int64_t day = an_ai_day();
+  if (s->day == day) return;
+  s->day = day, s->spent = 0;
+  memset(s->purses, 0, sizeof s->purses);
+}
+
+// When all places are taken, the one that has used the least is given away. The limit for everybody still counts.
+static int64_t *an_ai_purse(an_ai_state *s, const an_str *who) {
+  uint64_t key = 14695981039346656037u;
+  for (int64_t i = 0; i < who->len; i++) key = (key ^ (unsigned char)who->data[i]) * 1099511628211u;
+  if (!key) key = 1;
+  int least = 0;
+  for (int i = 0; i < AN_AI_PURSES; i++) {
+    if (s->purses[i].key == key) return &s->purses[i].spent;
+    if (!s->purses[i].key) { least = i; break; }
+    if (s->purses[i].spent < s->purses[least].spent) least = i;
+  }
+  s->purses[least].key = key, s->purses[least].spent = 0;
+  return &s->purses[least].spent;
 }
 
 static void an_ai_close(an_ai_door *d, bool save) {
@@ -99,8 +123,7 @@ static bool an_ai_begin(int64_t most, int64_t limit, int line) {
   an_ai_door d;
   if (an_ai_testing) return true;
   if (!an_ai_open(&d)) return an_fail(an_from_c(AN_AI_CLOSED), false, line), false;
-  int64_t day = an_ai_day();
-  if (d.state->day != day) d.state->day = day, d.state->spent = 0;
+  an_ai_today(d.state);
   bool ok = most >= 0 && d.state->spent + most <= limit;
   if (ok) d.state->spent += most;
   an_ai_close(&d, ok);
@@ -147,7 +170,8 @@ static bool an_ai_has(const an_str *text, const char *word, int64_t len) {
   return false;
 }
 
-static void an_ai_teach(const an_str *word, const an_str *answer) { // own memory: it outlives the visit
+static void an_ai_teach(const an_str *word, const an_str *answer) {
+  an_owner *owner = an_owner_use(NULL); // it lives longer than this test
   for (an_ai_lesson **at = &an_ai_lessons; *at; at = &(*at)->next) {
     an_ai_lesson *old = *at;
     if (old->word != word->len || memcmp(old->data, word->data, (size_t)word->len)) continue;
@@ -155,7 +179,8 @@ static void an_ai_teach(const an_str *word, const an_str *answer) { // own memor
     break;
   }
   an_ai_lesson *l = malloc(sizeof *l + (size_t)(word->len + answer->len));
-  if (!l) return;
+  an_owner_use(owner);
+  if (!l) an_no_memory();
   l->next = an_ai_lessons, l->word = word->len, l->answer = answer->len;
   memcpy(l->data, word->data, (size_t)word->len), memcpy(l->data + word->len, answer->data, (size_t)answer->len);
   an_ai_lessons = l;
@@ -291,7 +316,7 @@ static void an_action_ask(const an_str *own, int line) {
     return an_fail(an_from_c(AN_AI_CLOSED), false, line);
   }
   bool again = false;
-  if (an_http_header(c->request, "asaan-yes", &given)) {
+  if (c->request->yes ? (given = an_str_view(c->request->yes), true) : an_http_header(c->request, "asaan-yes", &given)) { // the first: from a talk, see talk.h
     bool ok = an_from_base64(given.data, (size_t)given.len, true, ticket, sizeof ticket) && an_action_mac(d.state->key, c, question, ticket, want) && an_same_secret(want, ticket + 24, AN_HASH);
     if (ok) memcpy(&until, ticket, 8);
     if (!ok || until < now) problem = "Something has changed, or it took too long. Please look again and say yes";
@@ -327,7 +352,10 @@ static void an_action_ask(const an_str *own, int line) {
 
 static void an_action_ended(const an_web_call *c, bool worked) {
   if (c->ask_answer || (c->route->asks && !c->said_yes)) return;
+  an_web_call *now = an_web_now;
+  an_now->visit = (an_web_call *)c; // for the person
   an_action_note(c, worked ? "done" : "failed", NULL);
+  an_now->visit = now;
 }
 
 static void an_action_start(void) { an_data_holds = an_action_holds, an_action_over = an_action_ended; }
