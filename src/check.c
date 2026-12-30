@@ -673,7 +673,17 @@ static int written(Node *n) {
   if (n->written) return n->written;
   int a, b;
   Node *end;
+  const Constant *constant;
   switch (n->kind) {
+    case N_NAME: // a constant without a type is like the number itself
+      a = n->written = 1; // also the end for a constant that needs itself
+      if ((constant = find_constant(n->name)) && !constant->type) {
+        int file = here;
+        here = file_of(constant->loc.pos);
+        a = written(constant->value);
+        here = file;
+      }
+      break;
     case N_IF: case N_MATCH: // every part that gives a value must end with a written number
       a = 0;
       for (int i = 0; i < part_count(n) && a != 1; i++) {

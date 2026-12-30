@@ -1,0 +1,5 @@
+// expect: needs itself, so it can never be worked out
+const a = b + 1
+const b = a + 1
+let n = 5
+print(decimal(n + a))

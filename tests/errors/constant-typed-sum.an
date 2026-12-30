@@ -1,0 +1,4 @@
+// expect: `*` needs both sides to have the same type, but they are `decimal` and `int`
+const count: int = 3
+let price: decimal = 5
+print(price * count)

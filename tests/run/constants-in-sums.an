@@ -1,0 +1,33 @@
+// A constant without a type is like the number itself, also next to a variable.
+const hoursPerMonth = 176
+const half = 0.5
+const double = hoursPerMonth * 2
+const less = -hoursPerMonth
+const rate: decimal = 1.5
+
+fn overtime(hourPay: decimal, hours: int): decimal {
+  return hourPay * decimal(hours - hoursPerMonth) * rate
+}
+fn left(hours: int): float { return float(hoursPerMonth - hours) }
+
+fn main() {
+  print(overtime(300, 180))
+  print(left(100))
+  print(decimal(hoursPerMonth + 1))
+  let hours = 180
+  print(float(hours * hoursPerMonth + 1))
+  print(decimal(double - hours))
+  print(decimal(less + hours))
+  print(float(div(hours, hoursPerMonth)))
+  print(hours % hoursPerMonth)
+  let price: decimal = 10
+  print(price * half + hoursPerMonth)
+  let size = 2.5
+  print(hoursPerMonth * size)
+  print(hours > hoursPerMonth)
+  print(price == hoursPerMonth)
+  print([hoursPerMonth, 2.5])
+  let some = if hours > 1 { half } else { hoursPerMonth }
+  print(some)
+  print(hoursPerMonth / 2)
+}
