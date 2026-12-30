@@ -4,6 +4,8 @@
 
 - [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
 - [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
+- [`offline fn`](offline.md#changes-made-without-internet-offline-fn): a change made without internet is kept in the browser, sent later, and saved only once. When two people changed the same row, the person chooses.
+- [Smaller pages](from-javascript.md#what-asaan-sends-to-the-browser): the browser gets only what a page uses. A page with one button needs less than 10 KB of JavaScript.
 - [A `layout` can change too](layout.md#a-menu-a-search-box-or-a-cart): a menu, a search box or a cart with `state`, and it stays on the next page.
 - [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
 - [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.

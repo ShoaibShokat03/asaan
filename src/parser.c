@@ -2215,14 +2215,20 @@ static Route *parse_route(void) {
 }
 
 // server fn addNote(text: string) fails allow public { }
+// offline fn save(note: Note) fails allow user { }: the same, and the change is sent later when there is no internet
 static Route *parse_server_fn(void) {
   Route *r = mem(sizeof *r);
   Token *word = next();
+  bool offline = is_word(word, "offline");
   in_server_fn = true;
   Fn *fn = r->fn = parse_fn(false);
   in_server_fn = false;
   *r = (Route){.is_call = true, .method = "POST", .path = "", .loc = word->loc, .path_loc = fn->loc, .fn = fn};
   fn->is_server = fn->is_async = true;
+  fn->is_offline = offline;
+  program->offline_fn_count += offline;
+  if (offline && fn->result != &type_nothing) fatal_at(fn->loc, "Remove the type after `:`. The page can show the new value at once, before the server has it.", "An `offline fn` gives nothing back, because the server may get the change hours later");
+  if (offline && !fn->fails) fatal_at(fn->loc, text_format("Write it like: offline fn %s(note: Note) fails allow user { }", fn->name), "An `offline fn` needs `fails`, because the server can refuse the change");
   if (fn->result->kind == TY_EACH) fatal_at(fn->loc, text_format("Give a list: [%s]", fn->result->item->name), "A `server fn` cannot give its values one by one");
   parse_allow(fn);
   if (is_word(peek(), "fails")) fatal_at(peek()->loc, "Write it like: server fn save(text: string) fails allow public { }", "`fails` comes before `allow`");
@@ -3059,7 +3065,7 @@ static void parse_file(void) {
       LIST_ADD(p->events, p->event_count, p->event_cap, e);
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, e->fn);
     } else if (starts_on()) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_on());
-    else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
+    else if ((is_word(t, "server") || is_word(t, "offline")) && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
       ask_routes(p->routes[p->route_count - 1]);
@@ -3078,7 +3084,7 @@ static void parse_file(void) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
       else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
       else if (is_view_word(t)) p->views[p->view_count - 1]->is_exported = true;
-      else if (is_word(t, "server") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
+      else if (is_word(t, "server") || is_word(t, "offline") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
     }
     if (!is(T_NEWLINE) && !is(T_EOF)) {
       const char *help = help_for_word(peek());

@@ -79,6 +79,7 @@ static void start_form(Node *n) {
     } else {
       for (int i = 0; i < program->route_count; i++) if (program->routes[i]->fn == fn) f->route = program->routes[i];
       f->route->is_form = true;
+      if (fn->is_offline) error_at(first->loc, text_format("Use inputs with `bind`, and: button(\"Save\", onClick: async () => { await %s(...) catch err { ... } })", fn->name), "A `form` cannot send an `offline fn`, because it also works without JavaScript, which has to keep the change");
       f->seen = mem(sizeof *f->seen * (size_t)(fn->input_count + 1));
       Loc loc = first->loc;
       bool has_files = false;

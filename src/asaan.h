@@ -568,6 +568,7 @@ struct Fn {
   Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
   bool asks;       // made for `check goodPlate`: form.js asks it while the visitor writes
   bool is_server;  // server fn: the browser can call it
+  bool is_offline; // offline fn: the same, and the browser keeps the change when there is no internet
   bool is_local;   // inside a page or view. `captures` are extra inputs
   bool is_event;   // a short function that runs in the browser
   bool is_place;   // what is in the { } of a view: Panel("Orders") { }. A short function, and `is_view` is true too
@@ -865,6 +866,8 @@ typedef struct {
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
   Fn *open, *close; // the other parts, or NULL
   const Group *group; // that it is in, or NULL
+  Fn *row_now; // of an `offline fn` with a row of a table: gives that row as it is now, see offline_check.h
+  int row_input;
 } Route;
 bool step_covers(const Step *step, const Route *route);
 
@@ -983,7 +986,7 @@ typedef struct {
   bool uses_db, uses_env, uses_trash, uses_history;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
-  int hook_count;
+  int hook_count, offline_fn_count;
   Step **steps; // before and after, in the order in which they run
   int step_count, step_cap, group_limits;
   Event **events;

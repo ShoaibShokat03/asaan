@@ -1248,7 +1248,7 @@ static void screen_files(void) {
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s, (const int[]){%s}};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false", apart);
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s, (const int[]){%s}, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false", apart, program->offline_fn_count ? "true" : "false");
 }
 
 #include "generate_window.h"
@@ -2456,6 +2456,34 @@ static void function(const Fn *fn) {
   EMIT("}\n");
 }
 
+static void visit_call(const Fn *fn) {
+  EMIT("%s(%s", fn_name(fn), fn->user_var ? var_name(fn->user_var) : "");
+  for (int i = 0; i < fn->input_count; i++) EMIT("%s%s", i || fn->user_var ? ", " : "", var_name(fn->inputs[i].var));
+  EMIT(");\n");
+}
+
+// The rest of the visit of an `offline fn`, see runtime/offline_fn.h.
+static void offline_visit(const Route *r) {
+  const Fn *fn = r->fn, *now = r->row_now;
+  int line = place_of(r->loc.pos);
+  if (now) { // it has inputs of its own, with the same values
+    for (int i = 0; i < fn->input_count; i++) EMIT("%s %s = %s;\n", c_type(now->inputs[i].type), var_name(now->inputs[i].var), var_name(fn->inputs[i].var));
+    if (now->user_var && now->user_var != fn->user_var) EMIT("an_head *%s = %s;\n", var_name(now->user_var), var_name(fn->user_var));
+  }
+  EMIT("if (!an_offline_open(call, %s, %d)) return;\n", fn->user_var || fn->needs_user ? "true" : "false", line);
+  if (now) {
+    EMIT("%s row = ", c_type(now->result)), visit_call(now);
+    EMIT("bool same = !an_failure && an_offline_same(call, %s, &row);\nan_drop(row);\nif (same) ", type_ref(now->result));
+  }
+  visit_call(fn);
+  if (now) {
+    EMIT("if (same && !an_failure) {\nrow = "), visit_call(now);
+    EMIT("if (!an_failure) an_offline_row(call, %s, &row);\nan_drop(row);\n}\n", type_ref(now->result));
+  }
+  if (program->company_bases) EMIT("if (!an_failure && !call->status && !call->offline_conflict) an_company_commit(%d);\nif (an_failure || call->status || call->offline_conflict) an_company_undo();\n", line);
+  EMIT("an_offline_close(call, %d);\nif (!an_failure) an_web_answer(call, NULL, NULL);\n}\n", line);
+}
+
 // Reads the inputs of one visit, runs the code of the api or page, and sends the answer.
 static void visit(const Route *r, int id) {
   Fn *fn = r->fn;
@@ -2482,6 +2510,7 @@ static void visit(const Route *r, int id) {
   }
   if (r->is_call) EMIT("an_browser_line = 0;\n");
   EMIT("if (!ok) return;\n");
+  if (fn->is_offline) return offline_visit(r);
   bool gives = fn->result->kind != TY_NOTHING;
   if (gives) EMIT("%s answer%s = ", c_type(fn->result), !is_counted(fn->result) ? "" : is_text(fn->result) ? " AN_TEXT_NAME" : " AN_NAME");
   EMIT("%s(%s", fn_name(fn), fn->user_var ? var_name(fn->user_var) : "");
@@ -2559,7 +2588,7 @@ bool fills_tables, fills_at_once; // asaan testdata site.an, and --yes
 int fill_number;                 // asaan testdata site.an 7
 
 // The tables of `db`, with those of Asaan itself.
-static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0) + program->uses_trash + program->uses_history; }
+static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0 || program->offline_fn_count > 0) + program->uses_trash + program->uses_history; }
 
 // asaan testdata site.an
 static void fill_code(void) {
@@ -3139,7 +3168,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     EMIT("static const an_db_table *const tables[] = {");
     for (int i = 0; i < p->table_count; i++) if (!p->tables[i]->base) EMIT("&table%d, ", i);
     if (p->job_count) EMIT("&an_queue_table, ");
-    if (p->hook_count) EMIT("&an_webhook_table, ");
+    if (p->hook_count || p->offline_fn_count) EMIT("&an_webhook_table, ");
     if (p->uses_trash) EMIT("&an_trash_table, ");
     if (p->uses_history) EMIT("&an_history_table, ");
     EMIT("};\n");

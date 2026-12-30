@@ -1,0 +1,104 @@
+// Changes made without internet. test.mjs opens this in a real browser.
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+class Note {
+  id: int
+  text: string
+  done: bool
+  price: decimal
+}
+class Mine {
+  id: int
+  userId: int
+  text: string
+}
+table users of User { id: auto, email: unique, max 200 }
+table notes of Note { id: auto }
+table own of Mine { id: auto, userId: owner }
+
+offline fn addNote(text: string) fails allow public {
+  if text == "bad" { fail PublicError("This text is not allowed") }
+  try await db.insert<Note>(text: text, done: false, price: 1.50)
+}
+
+offline fn saveNote(note: Note) fails allow public {
+  if note.text == "" { fail PublicError("Write something") }
+  try await db.update<Note>(note.id, text: note.text.trim(), done: note.done, price: note.price)
+}
+
+offline fn saveMine(mine: Mine) fails allow user { try await db.update<Mine>(mine.id, text: mine.text) }
+
+page "/" () allow public {
+  load notes = try await db.all<Note>()
+  state all = notes
+  state word = ""
+  state said = ""
+  title("Notes")
+  input(label: "Text", bind: word)
+  button("Add", onClick: async () => {
+    await addNote(word) catch e { said = e.message }
+  })
+  text("said: {said}")
+  for note in all {
+    row {
+      text("{note.id}: {note.text}")
+      button("Save {note.id}", onClick: async () => {
+        let next = note with { text: word }
+        all = all.map((n) => n.id == next.id ? next : n)
+        await saveNote(next) catch e { said = e.message }
+      })
+    }
+  }
+  link("Other", to: "/other")
+}
+
+page "/other" () allow public {
+  title("Other")
+  text("Nothing here")
+  link("Back", to: "/")
+}
+
+page "/login" () allow public { text("Please sign in") }
+
+page "/mine" () allow user {
+  load rows = try await db.all<Mine>()
+  state all = rows
+  state word = ""
+  state said = ""
+  title("Mine")
+  input(label: "Text", bind: word)
+  text("said: {said}")
+  for one in all {
+    row {
+      text(one.text)
+      button("Save it", onClick: async () => {
+        await saveMine(one with { text: word }) catch e { said = e.message }
+      })
+    }
+  }
+}
+
+api POST "/in" (email: string) fails allow public {
+  let old = try await db.one<User>((u) => u.email == email)
+  if old != null {
+    try await auth.signIn(old)
+    return
+  }
+  let user = try await db.insert<User>(email: email, passwordHash: "x")
+  try await auth.signIn(user)
+  try await db.insert<Mine>(userId: user.id, text: "of {email}")
+}
+api POST "/out" () fails allow public { try await auth.signOut() }
+api GET "/all-mine" (): [string] fails allow public {
+  let all = try await db.all<Mine>(anyUser: true)
+  return all.map((m) => m.text)
+}
+
+api GET "/rows" (): [Note] fails allow public { return try await db.all<Note>() }
+api POST "/set" (id: int, text: string) fails allow public { try await db.update<Note>(id, text: text) }
+api POST "/remove" (id: int) fails allow public { try await db.delete<Note>(id) }
+
+app.start(port: 3438)

@@ -457,6 +457,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `translate "ur" { "Welcome" => "خوش آمدید" }` holds the words of one language, and `t"Welcome"` shows the one for the language of the
   page. A text without a translation is shown as it is written.
 - `offline "/notes"` keeps that page in the browser, so it also opens without internet.
+- `offline fn` is a `server fn` that needs `fails`, a table, and no result. The browser keeps the change until the server has it. The server does each change once, in one transaction. When an input is a row of a table, the server first compares it with the row that the visitor saw.
 
 ## 15b. Windows apps
 

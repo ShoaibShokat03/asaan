@@ -221,6 +221,7 @@ function alike(a, b) {
 export function changedCopy(object, changes) {
   const made = Object.create(Object.getPrototypeOf(object))
   for (const [name, value] of Object.entries(object)) made[name] = value instanceof State ? state(value.v) : value
+  if (origins.has(object)) origins.set(made, origins.get(object)) //? offline
   return Object.assign(made, changes)
 }
 export const computed = (work) => new Computed(work)
@@ -612,7 +613,9 @@ export const union = (...types) => type(
 // The type of a class. `fields` gives [name, type] in the order of the inputs of `new`.
 export const object = (made, fields) => type((j) => {
   need(j !== null && typeof j === "object" && !Array.isArray(j))
-  return new (made())(...fields().map(([name, t]) => need(Object.hasOwn(j, name), j) && t.read(j[name])))
+  const x = new (made())(...fields().map(([name, t]) => need(Object.hasOwn(j, name), j) && t.read(j[name])))
+  origins.set(x, j) //? offline
+  return x
 }, (x) => {
   const j = Object.create(null)
   for (const [name, t] of fields()) j[name] = t.write(x[jsName(name)])
@@ -738,6 +741,8 @@ const given = (s) => s !== undefined && s !== null // an empty text is also give
 const picture = (kind, p, src, label) => `<img${cls(kind, p)}${link("src", src)}${attr("alt", label)}${p?.first ? "" : ' loading="lazy"'} decoding="async">`
 
 const ourWords = { ur: { Menu: "مینو", Close: "بند کریں", "Dark mode": "گہرا رنگ", Pages: "صفحات", Previous: "پچھلا", Next: "اگلا", From: "سے", To: "تک", Clear: "صاف کریں", Show: "دکھائیں", Sent: "بھیج دیا گیا" }, ar: { Menu: "القائمة", Close: "إغلاق", "Dark mode": "الوضع الداكن", Pages: "الصفحات", Previous: "السابق", Next: "التالي", From: "من", To: "إلى" } }
+Object.assign(ourWords.ur, { "changes are not sent yet": "تبدیلیاں ابھی نہیں بھیجی گئیں", "change is not sent yet": "تبدیلی ابھی نہیں بھیجی گئی", "Send again": "دوبارہ بھیجیں", Remove: "ہٹا دیں", "Somebody else changed this too": "کسی اور نے بھی اسے بدلا ہے", "Somebody else removed this": "کسی اور نے اسے ہٹا دیا ہے", Yours: "آپ کا", Now: "اب", "Keep mine": "میرا رکھیں", "Keep the other": "دوسرا رکھیں" }) //? offline
+Object.assign(ourWords.ar, { "changes are not sent yet": "تغييرات لم تُرسل بعد", "change is not sent yet": "تغيير لم يُرسل بعد", "Send again": "أرسل مرة أخرى", Remove: "إزالة", "Somebody else changed this too": "غيّر شخص آخر هذا أيضًا", "Somebody else removed this": "أزال شخص آخر هذا", Yours: "نسختك", Now: "الآن", "Keep mine": "احتفظ بنسختي", "Keep the other": "احتفظ بالأخرى" }) //? offline
 const ourWord = (english) => ourWords[document.documentElement.lang?.slice(0, 2)]?.[english] ?? english
 const fromRight = (code) => ["ar", "ur", "fa", "he", "ps", "sd", "ug", "yi", "dv", "ckb"].includes(code.split("-")[0])
 
@@ -1715,20 +1720,8 @@ export function server(name, inputs, result) {
     const body = Object.create(null)
     inputs.forEach(([input, t], i) => { body[input] = t.write(values[i]) })
     const text = JSON.stringify(body)
-    let answer, json = null
     forgetPages() // it can change any page //? $pages
-    try {
-      answer = await fetch(new URL("/_an/call/" + name, home).href, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-an-home": home.pathname },
-        body: text,
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(60000),
-      })
-      json = JSON.parse(await answer.text())
-    } catch { /* below */ }
+    const { answer, json } = await post(name, text)
     forgetPages() //? $pages
     if (json !== null && typeof json === "object") {
       if (typeof json.go === "string" && answer.ok) return goTo(json.go), new Promise(() => { }) // the page leaves
@@ -1736,13 +1729,165 @@ export function server(name, inputs, result) {
         try { return result.read(json.ok) } catch { fail("Something went wrong") }
       }
       const { kind, message } = json.fail ?? {}
-      const kinds = { public: "PublicError", server: "Error", badInput: "badInput", signedOut: "signedOut", notAllowed: "notAllowed", oldPage: "oldPage" }
-      if (Object.hasOwn(kinds, kind) && typeof message === "string") fail(message, kinds[kind])
+      if (Object.hasOwn(failKinds, kind) && typeof message === "string") fail(message, failKinds[kind])
     }
     // Refused before the program saw it: too big, or not correct.
     if (answer && answer.status >= 400 && answer.status < 500 && answer.status !== 408) fail("This could not be sent", "badInput")
     fail("There was no answer from the server. Check your connection, and see if it worked before you try again", "network")
   }
+}
+const failKinds = { public: "PublicError", server: "Error", badInput: "badInput", signedOut: "signedOut", notAllowed: "notAllowed", oldPage: "oldPage" }
+async function post(name, body) {
+  let answer, json = null
+  try {
+    answer = await fetch(new URL("/_an/call/" + name, home).href, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-an-home": home.pathname },
+      body,
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(60000),
+    })
+    json = JSON.parse(await answer.text())
+  } catch { /* the caller sees it */ }
+  return { answer, json }
+}
+
+// ---------- Changes made without internet ----------
+// offline fn save(note: Note) { }: the browser writes the change down first, and forgets it when the server has it.
+// Each change has a number, so that the server does it only once: see runtime/offline_fn.h. With a row, the server also gets
+// the row as the visitor saw it. When somebody else changed that one, the person chooses.
+
+const UNSENT = "an-unsent", LONGEST = 30 * 86400000 // the server knows the numbers for 40 days
+const origins = new WeakMap() // a row in the page: as the server sent it
+const ownRows = new Map() // "notes 5": what this visitor saw before their own changes, and the row after them
+const callers = new Map() // the calls that still wait for their answer
+let sending = Promise.resolve(), sendTimer = 0, sendPause = 0
+
+const unsentChanges = () => { try { return JSON.parse(localStorage.getItem(UNSENT)) ?? [] } catch { return [] } }
+function keepAll(all) {
+  try { all.length ? localStorage.setItem(UNSENT, JSON.stringify(all)) : localStorage.removeItem(UNSENT); return true } catch { return false }
+}
+const changeKept = (id, work) => keepAll(unsentChanges().map((c) => { if (c.id === id) work(c); return c }))
+const whoNow = () => pageRoot()?.getAttribute("data-who") ?? ""
+const isMine = (c) => !c.forUser || c.who === whoNow() // the changes of one person are not for the next one at this computer
+
+export function offline(name, inputs, row, forUser) {
+  startSending()
+  return async (...values) => {
+    const body = Object.create(null)
+    inputs.forEach(([input, t], i) => { body[input] = t.write(values[i]) })
+    if (forUser && !whoNow()) fail("Please sign in first", "signedOut")
+    const one = { id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join(""), name, body, forUser, who: whoNow(), time: Date.now() }
+    const seen = row && origins.get(values[row[0]])
+    if (seen) {
+      one.row = inputs[row[0]][0]
+      one.key = row[1] + " " + body[one.row][row[2]]
+      const before = unsentChanges().findLast((c) => c.key === one.key && isMine(c)), own = ownRows.get(one.key) ?? { old: new Set() }, text = JSON.stringify(seen)
+      if (before) one.after = before.id
+      else one.was = own.now && own.old.has(text) ? own.now : seen
+      own.old.add(text)
+      ownRows.set(one.key, own)
+    }
+    if (!keepAll([...unsentChanges(), one])) fail("The browser has no place to keep this change", "network")
+    const refused = await new Promise((done) => {
+      callers.set(one.id, done)
+      setTimeout(done, 5000) // a bad connection: the page goes on, and the change is sent later
+      sendChanges().then(() => done())
+    })
+    callers.delete(one.id)
+    if (refused) fail(refused.message, refused.kind)
+  }
+}
+
+function startSending() {
+  if (sendPause) return
+  sendPause = 5000
+  window.addEventListener("online", sendChanges)
+  window.addEventListener("storage", (e) => { if (e.key === UNSENT) showUnsent() })
+  document.addEventListener("an-show", () => { showUnsent(); sendChanges() }) // also when another person signed in
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) sendChanges() })
+  setTimeout(() => { showUnsent(); sendChanges() }) // what is left from the last time
+}
+
+// One after the other, and only in one tab.
+const sendChanges = () => (sending = sending.then(() => navigator.locks ? navigator.locks.request(UNSENT, sendEach) : sendEach()).catch(problem))
+async function sendEach() {
+  clearTimeout(sendTimer)
+  for (const tried = new Set();;) {
+    const all = unsentChanges(), one = all.find((c) => !tried.has(c.id) && !c.problem && !c.asks && isMine(c) && !all.some((b) => b.id === c.after))
+    if (!one) break
+    tried.add(one.id)
+    if (Date.now() - one.time > LONGEST) { changeKept(one.id, (c) => { c.problem = "This is too old to be sent" }); continue }
+    const { answer, json } = await post(one.name, JSON.stringify({ ...one.body, "an-offline": { id: one.id, who: one.who, was: one.was ?? null } }))
+    if (!answer || (json === null && answer.status >= 500) || [408, 429, 503].includes(answer.status)) { // the internet or the server is away
+      keepAll(unsentChanges().map((c) => ({ ...c, waits: true }))) // the others behind it wait too
+      sendTimer = setTimeout(sendChanges, sendPause)
+      sendPause = Math.min(60000, sendPause * 2)
+      break
+    }
+    sendPause = 5000
+    if (answer.ok && json && Object.hasOwn(json, "ok")) { endChange(one, json.row ?? one.body[one.row]); continue }
+    const kind = json?.fail?.kind, message = json?.fail?.message ?? "This could not be sent", caller = callers.get(one.id)
+    if (kind === "conflict") changeKept(one.id, (c) => { c.asks = { now: json.row ?? null } })
+    else if (caller) endChange(one, one.was), caller({ message, kind: failKinds[kind] ?? "badInput" }) // the page says it
+    else if (kind === "signedOut" || kind === "oldPage") changeKept(one.id, (c) => { c.waits = true })
+    else changeKept(one.id, (c) => { c.problem = message })
+  }
+  showUnsent()
+}
+
+// `now`: the row that the next change of the same row starts from
+function endChange(one, now) {
+  if (one.key && now !== one.was) {
+    const own = ownRows.get(one.key) ?? { old: new Set() }
+    for (const old of [one.was, own.now]) if (old) own.old.add(JSON.stringify(old))
+    own.now = now
+    ownRows.set(one.key, own)
+  }
+  keepAll(unsentChanges().filter((c) => c.id !== one.id).map((c) => { if (c.after === one.id) delete c.after, c.was = now; return c }))
+  forgetPages() //? $pages
+}
+
+const spoken = (name) => { const s = name.replace(/([a-z])([A-Z0-9])/g, "$1 $2").replace(/-\d+$/, "").toLowerCase(); return s[0].toUpperCase() + s.slice(1) } // saveNote: Save note
+const plainText = (v) => (typeof v === "string" ? v : v === null || v === undefined ? "-" : JSON.stringify(v))
+
+// The box with what is not sent yet. It is there only when a change has to wait, or when the person must choose.
+function showUnsent() {
+  let box = document.querySelector(".an-unsent")
+  const all = unsentChanges().filter((c) => isMine(c) && (c.waits || c.problem || c.asks))
+  if (!all.length) return box?.remove()
+  const make = (name, kind, text, ...inside) => {
+    const el = document.createElement(name)
+    if (kind) el.className = kind
+    if (text) el.textContent = text
+    el.append(...inside)
+    return el
+  }
+  const act = (text, work) => {
+    const b = make("button", "an-button an-plain", ourWord(text))
+    b.type = "button"
+    b.addEventListener("click", () => { work(); showUnsent(); sendChanges() })
+    return b
+  }
+  const items = all.filter((c) => c.problem || c.asks).map((c) => {
+    const about = Object.values(c.row ? c.body[c.row] : c.body).find((v) => typeof v === "string" && v), head = make("strong", "", spoken(c.name) + (about ? ": " + about.slice(0, 60) : ""))
+    if (c.problem) return make("li", "", "", head, make("p", "", c.problem), act("Send again", () => changeKept(c.id, (c) => { delete c.problem })), act("Remove", () => endChange(c, c.was)))
+    const { now } = c.asks, mine = c.body[c.row]
+    const row = (kind, ...cells) => make("tr", "", "", ...cells.map((s) => make(kind, "", s)))
+    const names = now ? Object.keys(mine).filter((k) => JSON.stringify(mine[k]) !== JSON.stringify(now[k])) : []
+    return make("li", "", "", head, make("p", "", ourWord(now ? "Somebody else changed this too" : "Somebody else removed this")),
+      ...(names.length ? [make("table", "", "", row("th", " ", ourWord("Yours"), ourWord("Now")), ...names.map((k) => row("td", spoken(k), plainText(mine[k]), plainText(now[k]))))] : []),
+      act("Keep mine", () => changeKept(c.id, (c) => { c.was = now, delete c.asks })), act(now ? "Keep the other" : "Remove", () => endChange(c, c.was)))
+  })
+  const count = `${all.length} ${ourWord(all.length === 1 ? "change is not sent yet" : "changes are not sent yet")}`
+  if (!box) {
+    box = make("section", "an-unsent")
+    box.setAttribute("role", "status")
+    document.body.appendChild(box)
+  }
+  box.replaceChildren(make("p", "", count), ...(items.length ? [make("ul", "", "", ...items)] : []))
 }
 
 // ---------- A socket ----------

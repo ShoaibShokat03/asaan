@@ -1504,10 +1504,25 @@ static void enum_code(Enum *e) {
   LINE("const %s = an.choices(%s)", enum_name(e), b.data);
 }
 
+// [the number of the input with the row, the table, the name of its id], or null
+static Js offline_row(const Fn *fn) {
+  for (int i = 0; i < program->route_count; i++) {
+    const Route *r = program->routes[i];
+    if (r->fn != fn || !r->row_now) continue;
+    const Class *c = plain(fn->inputs[r->row_input].type)->class;
+    for (int k = 0; k < program->table_count; k++) {
+      const Table *t = program->tables[k];
+      if (t->class == c) return text_format("[%d, %s, %s]", r->row_input, quoted(t->name), quoted(c->fields[t->auto_field]->name));
+    }
+  }
+  return "null";
+}
+
 static void server_function(Fn *fn) {
   Buf b = {0};
   for (int i = 0; i < fn->input_count; i++) buf_format(&b, "%s[%s, %s]", i ? ", " : "", quoted(fn->inputs[i].name), type_name(fn->inputs[i].type, fn->inputs[i].loc));
-  LINE("const %s = an.server(%s, [%s], %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", type_name(fn->result, fn->loc));
+  if (fn->is_offline) LINE("const %s = an.offline(%s, [%s], %s, %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", offline_row(fn), fn->user_var || fn->needs_user ? "true" : "false");
+  else LINE("const %s = an.server(%s, [%s], %s)", fn->js, quoted(call_name(fn)), b.len ? b.data : "", type_name(fn->result, fn->loc));
 }
 
 // The last part of the address of a `server fn`.
@@ -1925,6 +1940,7 @@ static void find_live(void) {
     const Route *r = program->routes[i];
     if (r->show_fn && r->show_fn->is_live) error_at(r->show_loc, "Leave out `state` and events such as `onClick` in this view. A link or a normal form is possible.", "`%s` runs in the browser, and a tool can only show parts that are ready", r->show);
   }
+  if (program->offline_fn_count) program->single_page = true; // what is not sent yet goes from whatever page the visitor opens
   uses_browser = count > 0 || (program->single_page && program->route_count);
   uses_library_js = false;
 }

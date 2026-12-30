@@ -177,7 +177,7 @@ static void choose_side(void) {
     fn->needs_user = false, fn->role = NULL; // the server looks at that
     fn->body->item_count = 0;
   }
-  p->route_count = p->step_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
+  p->route_count = p->step_count = p->timed_count = p->change_count = p->test_count = p->job_count = p->hook_count = p->offline_fn_count = p->offline_count = p->shared_count = p->style_count = p->theme_count = p->database_count = 0;
   p->connect_loc.len = p->theme_loc.len = p->single_page_loc.len = 0;
   p->has_app = p->single_page = false, p->app_install = NULL;
   kept = 0;

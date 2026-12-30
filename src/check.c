@@ -2397,6 +2397,7 @@ static Type *check_call(Node *n) {
   bool is_go_to = part >= 0 && page_parts[part].builtin == B_GO_TO;
   if (is_go_to && has_no_answer(n, "goTo", "go_to")) return check_args_only(n), &type_nothing;
   if (part >= 0 && page_parts[part].builtin >= B_META && find_var(n->name)) part = -1; // a name in a program from before these parts
+  if (is_go_to && in_call_fn() && current->is_offline) return error_at(n->loc, "Use goTo in the page, after the call.", "An `offline fn` cannot go to another page, because it may run hours later"), &type_error;
   if (part >= 0 && (is_in(!is_go_to) || (is_go_to && in_call_fn()))) {
     n->builtin = page_parts[part].builtin;
     return check_page_part(n);
@@ -5065,7 +5066,10 @@ static void check_tool_show(Route *r) {
   else r->show_fn = fn;
 }
 
+#include "offline_check.h"
+
 static void check_routes(void) {
+  check_offline_fns();
   for (int i = 0; i < program->route_count; i++) check_route(program->routes[i]), check_allow(program->routes[i]), check_tool_show(program->routes[i]);
 }
 
