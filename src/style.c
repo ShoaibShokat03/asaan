@@ -504,6 +504,8 @@ static int find_input(const ScreenPart *part, const char *name) {
   return -1;
 }
 
+#include "events.h"
+
 static bool has_input(const ScreenPart *part, const bool *given, const char *name) {
   int i = find_input(part, name);
   return i >= 0 && given[i];
@@ -533,8 +535,7 @@ static void check_drop(Node *f, Type *dragged) {
 
 static void check_input(const PartInput *in, Arg *a, Type *bound) {
   if (in->kind == PART_KEY) {
-    static Type *key[] = {&type_string};
-    check_event(a->value, fn_type(key, 1, &type_nothing, false));
+    check_event_values(a->value, "th");
     return;
   }
   if (in->kind == PART_DROP) return; // after `draggable`
@@ -618,6 +619,11 @@ void check_screen_part(Node *n) {
       check_input(&part->inputs[at], a, find_input(part, "checked") >= 0 ? &type_bool : find_input(part, "values") >= 0 && strcmp(part->name, "select") ? list_of(&type_string) : &type_string);
       for (int k = 0; part->inputs[at].kind == PART_BIND && !strcmp(part->name, "select") && k < n->arg_count; k++)
         if (n->args[k].name && !strcmp(n->args[k].name, "many")) error_at(a->loc, "For several choices that follow a `state`, use `checkboxes`.", "`bind` is for one choice, so it does not work together with `many`");
+    } else if (!strcmp(a->name, "as")) { // see part_names.h
+      a->input = LOOK_EVENT;
+      if (a->value->kind == N_NAME) a->value->type = &type_bool; else a->value->type = &type_error;
+    } else if (is_event_word(a->name)) {
+      check_part_event(n, part, a);
     } else if (!strcmp(a->name, "style") && (a->value = split_styles(a->value))->kind == N_IF) {
       style_choice(a->value, &n->op, 1, false);
       check_as(a->value, &type_string);
@@ -642,8 +648,9 @@ void check_screen_part(Node *n) {
       const char *best = NULL;
       int limit = strlen(a->name) <= 3 ? 2 : 3;
       for (int k = 0; part->inputs[k].name; k++) closer(a->name, part->inputs[k].name, &best, &limit);
-      check_as(a->value, NULL);
-      error_at(a->loc, best ? text_format("Did you mean `%s`?", best) : look_help(a->name), "`%s` has nothing called `%s`", part->name, a->name);
+      if (a->value->kind == N_LAMBDA) a->value->type = &type_error; // one message is enough
+      else check_as(a->value, NULL);
+      error_at(a->loc, event_help(a->name) ? event_help(a->name) : best ? text_format("Did you mean `%s`?", best) : look_help(a->name), "`%s` has nothing called `%s`", part->name, a->name);
     }
   }
   Type *dragged = NULL;

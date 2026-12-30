@@ -92,6 +92,7 @@ The first steps:
    - [Login with Google, GitHub and others](outside-logins.md)
    - [Many companies in one website](companies.md): `company`
 8. [Live screens](live-screens.md): pages that change while they are open
+   - [Events](events.md): mouse, finger, keys and scrolling, and work with one part
    - [Data that stays new](live-data.md): `live`
 9. [Security](security.md)
 10. [Putting a website online](online.md)

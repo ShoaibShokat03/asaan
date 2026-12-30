@@ -452,6 +452,9 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   The website then works as with `app.start(spa: true)`. Between such parts, show the page with `raw(content)` alone.
 - `goTo("/path")` opens another page.
 - `onKey: (key) => { ... }` runs for each key in an input, with names such as `"Enter"` and `"Escape"`.
+- Every part of a page can have events, see `src/events.h`. The function takes the first values, or none. `onChange` needs `bind`, and the `state` has the new value already. `wait` and `most` are milliseconds, for `onChange`, `onMove`, `onScroll` and `onKey`. `only: true` keeps the events of this part from the parts around it.
+- `shortcut "Ctrl+Shift+P" { }` stands at the top of a page, layout or view.
+- `as: name` gives a part a name in its page or view. `name.focus()` and others are for events only. It cannot stand in a loop.
 - `box(draggable: item.id, onDrop: (id) => move(id))` can be dragged, and gets the `id` of what is dropped on it.
 - `timer 1000 { ... }` in a page or view runs every 1000 milliseconds while the page is open.
 - `translate "ur" { "Welcome" => "خوش آمدید" }` holds the words of one language, and `t"Welcome"` shows the one for the language of the

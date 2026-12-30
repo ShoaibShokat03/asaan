@@ -1,0 +1,7 @@
+// expect: has nothing called `play`
+page "/" () allow public {
+  state w = ""
+  input("A", bind: w, as: field)
+  button("B", onClick: () => field.play())
+}
+app.start()

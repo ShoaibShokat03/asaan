@@ -1,0 +1,6 @@
+// expect: `box` has no `onLoad`
+page "/" () allow public {
+  state w = ""
+  box(onLoad: () => { w = "" }) { text(w) }
+}
+app.start()

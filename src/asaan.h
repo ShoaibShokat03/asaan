@@ -284,6 +284,7 @@ struct Var {
   bool is_answer; // computed price = await getPrice(size)
   const char *choices; // of an input: see Input
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
+  const char *part; // input(..., as: search): the kind of part that has this name, see part_names.h
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
 };
 
@@ -357,7 +358,7 @@ typedef enum {
   N_YIELD,     // yield a
   N_TRY_BLOCK, // try { b } catch name { c }. flag: optimistic { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
-  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a
+  N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a; shortcut "Ctrl+S" { }, with a
   N_TRANSLATE // t"Hello {name}". items, like N_STRING. After check: name is the text to look for
 } NodeKind;
 
@@ -399,7 +400,7 @@ typedef enum {
 
 enum { SHARED_ALL = 1, SHARED_SAVED, SHARED_PAGE }; // state, saved state, page state
 typedef enum { LET_PLAIN, LET_STATE, LET_COMPUTED, LET_LOAD } LetKind; // op of N_LET
-enum { WATCH_MOUNT = 1, WATCH_DESTROY }; // op of N_WATCH
+enum { WATCH_MOUNT = 1, WATCH_DESTROY, WATCH_SHORTCUT }; // op of N_WATCH
 typedef enum { FOR_RANGE, FOR_LIST, FOR_MAP, FOR_EACH } ForKind; // FOR_EACH: a calls a function with `yield`. b: the most values to take, or NULL
 
 typedef struct {
@@ -796,7 +797,7 @@ int color_number(const char *text); // "#0a5c4c" as 0x0a5c4c, or -1
 int find_screen_part(const char *name); // -1 when there is none
 
 // What Arg.input is for a look value such as `gap: 2`. Otherwise it is the place in `inputs`.
-enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4 }; // LOOK_LATER: not known before the program runs
+enum { LOOK_FIXED = -1, LOOK_LATER = -2, LOOK_CLASS = -3, LOOK_ATTRIBUTES = -4, LOOK_EVENT = -5 }; // LOOK_LATER: not known before the program runs
 
 // style card { padding: 4  hover { }  when width < 600 { } }
 typedef struct {
@@ -1107,6 +1108,10 @@ const char *icon_name(int i);             // NULL after the last one
 const char *icon_path(const char *name); // NULL: there is no such icon
 
 // For the screen parts, made by check.c.
+int inputs_of_event(const Node *f);
+const char *event_name(int i); // see events.h
+bool event_fits(int i, const char *part);
+void check_shortcut(const Node *text);
 void check_event(Node *n, Type *want);
 Type *input_type_of(const char *fn, const char *input, int at); // of a function with this name, or NULL
 Type *asked_type(const Node *n, const char *name); // what the first function that gets this name takes, or NULL

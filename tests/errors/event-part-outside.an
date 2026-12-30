@@ -1,0 +1,7 @@
+// expect: while the page is made
+page "/" () allow public {
+  state w = ""
+  input("A", bind: w, as: field)
+  text("{field.width}")
+}
+app.start()

@@ -206,6 +206,8 @@ page "/" () allow public {
 - `optimistic { likes += 1  await like() } catch err { }` (one statement a line) in an `async fn` puts changes before the first `await` back when it fails.
 - `onMount { }` and `onDestroy { }` in a page or view, with the first lines.
 - On every part: `class: "a b"`, `style: done ? finished : open`, `attributes: {"data-id": id}`.
+- Events of every part (after 0.9.3): `onClick`, `onDoubleClick`, `onRightClick`, `onPress`, `onMove`, `onRelease` with `(x, y, held)`, `onLongPress` with `(x, y)`, `onKey` with `(key, held)`, `onSwipe` with `(way)`, `onPaste` with `(text)`, `onScroll` with `(x, y)`, `onReorder` with `(from, to)`, and without values `onHover`, `onLeave`, `onFocus`, `onBlur`, `onChange` (needs `bind`), `onSeen`, `onLoad`, `onError`, `onPlay`, `onPause`, `onEnd`. The function may take fewer values. `wait: 300`, `most: 200` and `only: true` stand beside them.
+- `shortcut "Ctrl+S" { save() }` at the top of a page. `input("Search", bind: word, as: search)`, then in an event `search.focus()`. Never write JavaScript for these.
 - Drag and drop: `box(draggable: item.id, onDrop: (id) => move(id)) { }`.
 - Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text.
 - `offline "/notes"` outside pages: that page also opens without internet.

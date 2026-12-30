@@ -1,0 +1,6 @@
+// expect: Write `onMove`
+page "/" () allow public {
+  state w = ""
+  box(onMouseMove: () => { w = "" }) { text(w) }
+}
+app.start()

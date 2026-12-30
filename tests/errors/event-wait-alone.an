@@ -1,0 +1,6 @@
+// expect: belongs to onChange
+page "/" () allow public {
+  state w = ""
+  box(wait: 5) { text(w) }
+}
+app.start()

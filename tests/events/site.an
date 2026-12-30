@@ -1,0 +1,78 @@
+// Every event of a part, and shortcuts. test.mjs opens this in a real browser.
+page "/" () allow public {
+  state log = ""
+  state word = ""
+  state agree = false
+  state items = ["one", "two", "three", "four"]
+  fn say(what: string) { log = "{log}{what};" }
+  fn moved(from: int, to: int) {
+    let it = items[from]
+    items.remove(from)
+    items.insert(to, it)
+  }
+  shortcut "Ctrl+S" { say("save") }
+  shortcut "Escape" { say("escape") }
+  shortcut "?" { say("help") }
+  shortcut "Shift+Alt+N" { say("never") }
+  title("Events")
+  text("log: {log}")
+  box(width: 50, height: 25, attributes: {"data-id": "mouse"}, onClick: (x, y, held) => say("click {x} {y} {held}"), onDoubleClick: () => say("double"), onRightClick: (x) => say("right {x}"), onHover: () => say("hover"), onLeave: () => say("leave")) {
+    text("Mouse")
+    button("Inside", only: true, onClick: () => say("inside"))
+  }
+  box(width: 50, height: 25, attributes: {"data-id": "draw"}, onPress: (x, y) => say("press {x} {y}"), onMove: (x, y) => say("move {x} {y}"), onRelease: (x, y) => say("release {x} {y}")) { text("Draw") }
+  box(width: 50, height: 25, attributes: {"data-id": "swipe"}, onSwipe: (way) => say("swipe {way}"), onLongPress: () => say("long"), onClick: () => say("short")) { text("Swipe") }
+  input("Search", bind: word, onChange: () => say("change {word}"), wait: 200, onFocus: () => say("focus"), onBlur: () => say("blur"), onPaste: (text) => say("paste {text}"))
+  checkbox(label: "Agree", bind: agree, onChange: () => say("agree {agree}"))
+  input("Keys", name: "keys", onKey: (key, held) => say("key {key} {held}"))
+  box(height: 15, attributes: {"data-id": "scroll"}, onScroll: (x, y) => say("scroll {y}")) { box(height: 100) { text("Long") } }
+  image("/small.png", label: "", onLoad: () => say("loaded"), onError: () => say("wrong"))
+  image("/gone.png", label: "", onLoad: () => say("no"), onError: () => say("gone"))
+  column(attributes: {"data-id": "list"}, onReorder: moved) {
+    for item in items { box(padding: 2) { text(item) } }
+  }
+  box(height: 700) { text("Far") }
+  box(attributes: {"data-id": "seen"}, onSeen: () => say("seen")) { text("End") }
+}
+view Row(name: string) {
+  state value = name
+  input("Row {name}", bind: value, as: field)
+  button("Go {name}", onClick: () => { field.select() })
+}
+
+page "/parts" () allow public {
+  state word = "tea"
+  state more = false
+  state log = ""
+  title("Parts")
+  text("log: {log}")
+  button("Focus", onClick: () => { search.focus() })
+  button("Select", onClick: () => { search.select() })
+  button("Later", onClick: () => {
+    more = true
+    extra.focus()
+  })
+  button("Missing", onClick: () => { extra.focus() })
+  button("Size", onClick: () => { log = "{room.width} {room.height}" })
+  button("End", onClick: () => { room.toEnd() })
+  button("Open", onClick: () => { help.open() })
+  button("Down", onClick: () => { far.scrollTo() })
+  button("Film", onClick: () => {
+    film.volume(50)
+    film.pause()
+    log = "{film.isPlaying} {film.time}"
+  })
+  input("Search", bind: word, as: search)
+  if more { input("Extra", bind: word, as: extra) }
+  box(width: 50, height: 25, onScroll: (x, y) => { log = "at {y}" }, as: room) { box(height: 100) { text("Long") } }
+  dialog("Help", as: help) {
+    input("Inside", bind: word)
+    button("Close it", onClick: () => { help.close() })
+  }
+  for name in ["a", "b"] { Row(name) }
+  video("/small.mp4", label: "Film", as: film)
+  box(height: 700) { text("Far") }
+  box(as: far) { text("End") }
+}
+
+app.start(port: 3441)

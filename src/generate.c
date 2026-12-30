@@ -1138,7 +1138,7 @@ static Value screen_part(Node *n) {
   Value *all = mem(sizeof *all * (size_t)(n->arg_count + 1));
   for (int i = 0; i < n->arg_count; i++) {
     const Arg *a = &n->args[i];
-    if (a->input == LOOK_FIXED) continue;
+    if (a->input == LOOK_FIXED || a->input == LOOK_EVENT) continue;
     PartKind kind = a->input >= 0 ? part->inputs[a->input].kind : PART_TEXT;
     if (kind == PART_EVENT || kind >= PART_KEY) {
       inputs[a->input] = "";

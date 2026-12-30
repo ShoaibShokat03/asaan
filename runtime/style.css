@@ -173,6 +173,10 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
   color: #ffffff;
   box-shadow: var(--an-shadow-3);
 }
+[data-an-click] { cursor: pointer; }
+[data-an-scroll] { overflow: auto; }
+[data-an-scroll] > * { flex-shrink: 0; }
+[data-an-lifted] { position: relative; z-index: 10; opacity: .85; cursor: grabbing; }
 /* What is not sent yet, see `offline fn` */
 .an-unsent {
   position: fixed;

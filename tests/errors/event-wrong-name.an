@@ -1,0 +1,6 @@
+// expect: Did you mean `onHover`
+page "/" () allow public {
+  state w = ""
+  box(onHovr: () => { w = "" }) { text(w) }
+}
+app.start()

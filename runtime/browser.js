@@ -929,6 +929,291 @@ function listen(el, name, work) {
   })
 }
 
+// The key Tab stays in an open dialog.
+function stayInside(dialog) {
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return
+    const all = [...dialog.querySelectorAll("a[href],button,input,select,textarea,summary,[tabindex='0']")].filter((el) => !el.disabled && el.checkVisibility()), next = all.at(e.shiftKey ? -1 : 0)
+    if (document.activeElement === all.at(e.shiftKey ? 0 : -1)) e.preventDefault(), next.focus()
+  })
+}
+
+// ----- A part with a name: input("Search", as: search), and then search.focus() -----
+
+export const partName = (name) => new PartName(name)
+class PartName {
+  constructor(name) { this.name = name }
+  set(main) {
+    const here = [main]
+    this.here = here
+    owner?.things.push({ end: () => { if (this.here === here) this.here = null } })
+  }
+  get el() { return this.here?.[0]() ?? stop(`\`${this.name}\` is not on the page now`) }
+  get field() { return this.el.matches(FIELDS) ? this.el : this.el.querySelector(FIELDS) }
+  get film() { return this.el.matches("video") ? this.el : this.el.querySelector("video") }
+  get panel() { const el = this.el, button = el.matches("[popovertarget]") ? el : el.querySelector("[popovertarget]"); return button ? document.getElementById(button.getAttribute("popovertarget")) : el }
+  after(work) { // what the event changed before this must be on the page first
+    if (!planned) return work()
+    queueMicrotask(() => { try { work() } catch (e) { problem(e) } })
+  }
+  focus() { this.after(() => { const el = this.field ?? this.el; if (el === this.el && el.tabIndex < 0) el.tabIndex = -1; el.focus() }) }
+  select() { this.after(() => { this.field.focus(); this.field.select() }) }
+  scrollTo() { this.after(() => this.el.scrollIntoView({ behavior: gently(), block: "start" })) }
+  toTop() { this.after(() => this.el.scrollTo({ behavior: gently(), top: 0 })) }
+  toEnd() { this.after(() => this.el.scrollTo({ behavior: gently(), top: this.el.scrollHeight })) }
+  fullScreen() { this.after(() => { (this.film ?? this.el).requestFullscreen?.().catch(problem) }) }
+  open() { this.after(() => { const el = this.panel; if (el.localName === "details") el.open = true; else if (!el.matches(":popover-open")) el.showPopover() }) }
+  close() { this.after(() => { const el = this.panel; if (el.localName === "details") el.open = false; else if (el.matches(":popover-open")) el.hidePopover() }) }
+  play() { this.after(() => { this.film.play().catch((e) => { if (e.name !== "AbortError") problem(e) }) }) } // pause() right after it is no mistake
+  pause() { this.after(() => this.film.pause()) }
+  volume(n) { this.film.volume = Math.min(100, Math.max(0, n)) / 100 }
+  seek(seconds) { this.film.currentTime = Math.max(0, seconds) }
+  get width() { return Math.round(this.el.getBoundingClientRect().width) }
+  get height() { return Math.round(this.el.getBoundingClientRect().height) }
+  get x() { return Math.round(this.el.getBoundingClientRect().left) }
+  get y() { return Math.round(this.el.getBoundingClientRect().top) }
+  get isPlaying() { return !this.film.paused && !this.film.ended }
+  get time() { return this.film.currentTime }
+  get length() { return this.film.duration || 0 }
+}
+const FIELDS = "input:not([type=hidden]),textarea,select,button,a,summary"
+const gently = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth")
+
+// ----- Other events, see src/events.h -----
+
+const heldKeys = (e) => [e.ctrlKey || e.metaKey ? "Ctrl" : "", e.shiftKey ? "Shift" : "", e.altKey ? "Alt" : ""].filter(Boolean).join("+")
+
+// For events that come very often: never two at once, and the last one always counts.
+function calm(work, wait, most) {
+  let plan = 0, last = -1e9, values = null, busy = false
+  const run = async () => {
+    plan = 0
+    if (busy) return
+    const now = values
+    values = null
+    busy = true
+    last = performance.now()
+    try { await work(...now) } catch (e) { problem(e) } finally { busy = false }
+    if (values && !plan) soon()
+  }
+  const soon = () => {
+    if (wait) clearTimeout(plan), plan = setTimeout(run, wait)
+    else if (!plan) plan = most ? setTimeout(run, Math.max(0, last + most - performance.now())) : requestAnimationFrame(run)
+  }
+  return (...all) => { values = all; soon() }
+}
+
+const itself = (event, el) => { const own = event.target.closest("a,button,input,select,textarea,label,summary"); return !own || own === el || !el.contains(own) } // not something inside that has its own work
+
+function hears(el, inside, on) {
+  touched.add(el)
+  const only = on.only?.() === true, wait = on.wait?.() ?? 0, most = on.most?.() ?? 0
+  const spot = (e) => { // from the top left of the part. A key has no place, so it is the middle
+    const r = el.getBoundingClientRect(), key = e.type === "click" && !e.detail
+    return [Math.round(key ? r.width / 2 : e.clientX - r.left), Math.round(key ? r.height / 2 : e.clientY - r.top)]
+  }
+  const hear = (type, work, more) => el.addEventListener(type, (e) => { if (only) e.stopPropagation(); work(e) }, more)
+  const often = (type, work, gives) => { const next = calm(work, wait, most); hear(type, (e) => next(...gives(e)), { passive: true }) }
+  const once = (type, work, gives = () => [], fits = () => true, more) => { // like listen: not again while it is busy
+    let busy = false
+    hear(type, async (e) => {
+      if (busy || !fits(e)) return
+      busy = true
+      hideProblem()
+      try { await work(...gives(e)) } catch (e) { problem(e) } finally { busy = false }
+    }, more)
+  }
+  const full = (e) => [...spot(e), heldKeys(e)], leaves = (e) => !el.contains(e.relatedTarget)
+  if (only) for (const type of ["click", "dblclick", "pointerdown", "keydown"]) el.addEventListener(type, (e) => e.stopPropagation())
+  //? onClick {
+  if (on.onClick) {
+    if (!el.matches("a,button,input,select,textarea,label,summary")) { // for the keyboard, and people who cannot see it
+      el.tabIndex = 0
+      el.dataset.anClick = ""
+      if (!el.querySelector("a,button,input,select,textarea") && !el.hasAttribute("role")) el.setAttribute("role", "button")
+      el.addEventListener("keydown", (e) => { if (e.target === el && (e.key === "Enter" || e.key === " ")) e.preventDefault(), el.click() })
+    }
+    once("click", on.onClick, full)
+  }
+  //? }
+  if (on.onDoubleClick) once("dblclick", on.onDoubleClick, full) //? onDoubleClick
+  //? onRightClick {
+  if (on.onRightClick) {
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation() })
+    once("contextmenu", on.onRightClick, full)
+  }
+  //? }
+  if (on.onHover) once("pointerenter", on.onHover, undefined, (e) => e.pointerType !== "touch") //? onHover
+  if (on.onLeave) once("pointerleave", on.onLeave, undefined, (e) => e.pointerType !== "touch") //? onLeave
+  //? onPress {
+  if (on.onPress) {
+    if (on.onMove) el.style.touchAction = "none" // the finger draws, and does not scroll
+    el.addEventListener("pointerdown", (e) => { if (!e.button && (on.onMove || on.onRelease) && itself(e, el)) el.setPointerCapture(e.pointerId) }) // so that it also ends outside
+    once("pointerdown", on.onPress, full, (e) => !e.button)
+  }
+  //? }
+  if (on.onMove) often("pointermove", on.onMove, full) //? onMove
+  if (on.onRelease) once("pointerup", on.onRelease, full), once("pointercancel", on.onRelease, full) //? onRelease
+  //? onSwipe {
+  if (on.onSwipe) {
+    let from = null
+    const place = (e) => e.changedTouches?.[0] ?? e
+    const start = (e) => { from = e.touches?.length > 1 ? null : { x: place(e).clientX, y: place(e).clientY, time: performance.now() } }
+    const way = (e) => {
+      if (!from || performance.now() - from.time > 800) return null
+      const x = place(e).clientX - from.x, y = place(e).clientY - from.y, wide = Math.abs(x) > Math.abs(y)
+      from = null
+      return Math.max(Math.abs(x), Math.abs(y)) < 40 ? null : wide ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up"
+    }
+    let found = null
+    for (const type of ["touchstart", "mousedown"]) el.addEventListener(type, start, { passive: true })
+    for (const type of ["touchend", "mouseup"]) once(type, on.onSwipe, () => [found], (e) => (found = way(e)) !== null)
+  }
+  //? }
+  //? onLongPress {
+  if (on.onLongPress) {
+    let plan = 0, from = null, done = false
+    const end = () => { clearTimeout(plan); plan = 0 }
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button) return
+      from = e
+      done = false
+      end()
+      plan = setTimeout(async () => { done = true; try { await on.onLongPress(...spot(from)) } catch (e) { problem(e) } }, 500)
+    })
+    el.addEventListener("pointermove", (e) => { if (plan && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 10) end() })
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, end)
+    el.addEventListener("click", (e) => { if (done) done = false, e.preventDefault(), e.stopImmediatePropagation() }, true) // it was no click
+    el.addEventListener("contextmenu", (e) => { if (plan || done) e.preventDefault() })
+  }
+  //? }
+  //? onKey {
+  if (on.onKey && (wait || most)) often("keydown", on.onKey, (e) => [e.key, heldKeys(e)])
+  else if (on.onKey) once("keydown", on.onKey, (e) => [e.key, heldKeys(e)], (e) => !e.isComposing)
+  //? }
+  if (on.onFocus) once("focusin", on.onFocus, undefined, leaves) //? onFocus
+  if (on.onBlur) once("focusout", on.onBlur, undefined, leaves) //? onBlur
+  if (on.onPaste) once("paste", on.onPaste, (e) => [clean(e.clipboardData?.getData("text/plain") ?? "")]) //? onPaste
+  if (on.onChange) often("input", on.onChange, () => []) //? onChange
+  //? onScroll {
+  if (on.onScroll) {
+    el.dataset.anScroll = ""
+    if (el.tabIndex < 0) el.tabIndex = 0 // so that the arrow keys work
+    often("scroll", on.onScroll, () => [Math.round(el.scrollLeft), Math.round(el.scrollTop)])
+  }
+  //? }
+  //? onSeen {
+  if (on.onSeen) {
+    const eye = new IntersectionObserver((all) => { if (all.at(-1).isIntersecting) Promise.resolve().then(on.onSeen).catch(problem) })
+    eye.observe(el)
+    owner?.things.push({ end() { eye.disconnect() } })
+  }
+  //? }
+  //? onLoad {
+  if (on.onLoad) {
+    const image = el.matches("img") ? el : el.querySelector("img")
+    if (image?.complete && image.naturalWidth) queueMicrotask(async () => { try { await on.onLoad() } catch (e) { problem(e) } }) // before the scripts were ready
+    once("load", on.onLoad, undefined, undefined, true)
+  }
+  //? }
+  //? onError {
+  if (on.onError) {
+    const image = el.matches("img") ? el : el.querySelector("img")
+    if (image?.complete && image.getAttribute("src") && !image.naturalWidth) queueMicrotask(async () => { try { await on.onError() } catch (e) { problem(e) } })
+    once("error", on.onError, undefined, undefined, true)
+  }
+  //? }
+  if (on.onPlay) once("play", on.onPlay, undefined, undefined, true) //? onPlay
+  if (on.onPause) once("pause", on.onPause, undefined, undefined, true) //? onPause
+  if (on.onEnd) once("ended", on.onEnd, undefined, undefined, true) //? onEnd
+  if (on.onReorder && inside) reorder(inside, on.onReorder) //? onReorder
+}
+
+// The visitor gives the parts inside another order: with the mouse, with a finger (hold it a moment), or with Alt and an arrow key.
+//? onReorder {
+function reorder(el, work) {
+  let one = null, from = 0, rects = [], start = null, plan = 0
+  const all = () => [...el.children], moves = () => one?.style.translate !== "" && one !== null
+  const child = (target) => all().find((c) => c.contains(target))
+  const at = (x, y) => rects.findIndex((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+  const move = async (a, b) => {
+    if (a === b || b < 0 || b >= all().length) return
+    try { await work(a, b) } catch (e) { problem(e) }
+    requestAnimationFrame(() => { const now = all()[b]; (now?.tabIndex >= 0 ? now : now?.querySelector("a,button,input"))?.focus() }) // it has moved there
+  }
+  const lift = () => {
+    rects = all().map((c) => c.getBoundingClientRect())
+    from = all().indexOf(one)
+    one.style.translate = "0px 0px"
+    one.dataset.anLifted = ""
+    el.setPointerCapture(start.pointerId)
+  }
+  const end = (e) => {
+    clearTimeout(plan)
+    const lifted = moves(), to = lifted && e?.type === "pointerup" ? at(e.clientX, e.clientY) : -1
+    if (one) one.style.translate = "", delete one.dataset.anLifted
+    one = start = null
+    showOver(null)
+    if (lifted) move(from, to)
+  }
+  el.addEventListener("pointerdown", (e) => {
+    const c = child(e.target)
+    if (e.button || !c || e.target.closest("a,button,input,select,textarea,label,summary")) return
+    one = c
+    start = e
+    if (e.pointerType !== "mouse") plan = setTimeout(lift, 300)
+  })
+  el.addEventListener("pointermove", (e) => {
+    if (!one) return
+    const x = e.clientX - start.clientX, y = e.clientY - start.clientY
+    if (!moves()) {
+      if (Math.hypot(x, y) < 5) return
+      if (e.pointerType !== "mouse") return end() // the finger scrolls
+      lift()
+    }
+    one.style.translate = `${x}px ${y}px`
+    const to = at(e.clientX, e.clientY)
+    showOver(to >= 0 && to !== from ? all()[to] : null)
+  })
+  el.addEventListener("pointerup", end)
+  el.addEventListener("pointercancel", end)
+  el.addEventListener("dragstart", (e) => { if (one) e.preventDefault() }) // a picture inside
+  el.addEventListener("selectstart", (e) => { if (one) e.preventDefault() })
+  el.addEventListener("touchmove", (e) => { if (moves()) e.preventDefault() }, { passive: false })
+  el.addEventListener("keydown", (e) => {
+    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key], c = child(e.target)
+    if (!e.altKey || !step || !c) return
+    e.preventDefault()
+    const a = all().indexOf(c)
+    move(a, a + step)
+  })
+  const ready = () => { for (const c of el.children) if (!c.hasAttribute("tabindex") && !c.matches("a,button")) c.tabIndex = 0 }
+  ready()
+  const eye = new MutationObserver(ready)
+  eye.observe(el, { childList: true })
+  owner?.things.push({ end() { eye.disconnect() } })
+}
+//? }
+
+// shortcut "Ctrl+S" { }: for the whole page. On a Mac, Cmd is Ctrl.
+export function shortcut(keys, work) {
+  const parts = keys.split("+"), key = parts.at(-1) || "+", held = parts.slice(0, -1).filter(Boolean).join("+"), sign = key.length === 1 && !/[A-Z0-9]/.test(key)
+  let busy = false
+  const hear = async (e) => {
+    const now = heldKeys(e), typed = e.key === " " ? "Space" : e.key.length === 1 ? e.key.toUpperCase() : e.key
+    const fits = typed === key || (/^[A-Z0-9]$/.test(key) && e.code === (key < "A" ? "Digit" : "Key") + key) // also with other letters on the keyboard
+    if (!fits || e.isComposing || (sign ? now.replace(/\+?Shift/, "") !== held : now !== held)) return
+    if (!/Ctrl|Alt/.test(held) && /^(.|Space|Enter|Backspace|Delete|Home|End|Arrow.*|Tab)$/.test(key) && e.target.closest?.("input,textarea,select,[contenteditable]")) return // somebody writes
+    e.preventDefault()
+    if (busy || e.repeat) return
+    busy = true
+    hideProblem()
+    try { await work() } catch (e) { problem(e) } finally { busy = false }
+  }
+  document.addEventListener("keydown", hear)
+  owner?.things.push({ end() { document.removeEventListener("keydown", hear) } })
+}
+
 // ----- Dragging a box to another box -----
 
 let dragged = null // { mark, value, el } while a box of this page is dragged
@@ -1070,14 +1355,17 @@ class Place {
     }
     //? }
     if (fill && inside) fill(new Place(this.page, inside, this.found ? inside.childNodes[count] ?? null : null, this.found))
+    if (name === "dialog") stayInside(roots[1]) //? dialog
     if (name === "dropdown") listen(inside, "click", (event) => { if (event.target.closest("a,button:not([popovertarget])")) inside.hidePopover() })
     if (props.onClick) listen(main(), "click", props.onClick)
     if (props.onSubmit) listen(main(), "submit", props.onSubmit) //? onSubmit
     if (props.onDone) listen(main(), "an-done", props.onDone) //? onDone
-    if (props.onKey) listen(main(), "keydown", (event) => { if (!event.isComposing) return props.onKey(event.key) }) //? onKey
     if ("draggable" in props) drag(main(), () => p.draggable) //? draggable
     if (props.onDrop) drop(main(), props.onDrop) //? onDrop
     if (props.bind) showBound = this.bind(name, main(), props.bind) //? bind
+    if (props.partName) props.partName.set(main) //? partName
+    if (props.onKey) hears(main(), inside, { onKey: props.onKey, ...props.partEvents }) //? onKey
+    else if (props.partEvents) hears(main(), inside, props.partEvents) //? partEvents
   }
 
   // `bind` is [read, write]. Until the scripts were ready, the visitor may already have typed

@@ -2020,6 +2020,12 @@ void check_event(Node *n, Type *want) {
   require(n, want);
 }
 
+// How many inputs does this function of an event have? -1: not known.
+int inputs_of_event(const Node *f) {
+  const Fn *fn = f->kind == N_LAMBDA ? f->fn : f->kind == N_NAME && !find_var(f->name) ? find_fn_to_use(f->name) : NULL;
+  return fn ? fn->input_count : -1;
+}
+
 // The state or field that an input shows and changes.
 void check_bind(Node *n, Type *want) {
   static Fn typing = {.name = "", .is_short = true, .is_event = true};
@@ -2115,6 +2121,7 @@ static Type *check_value_call(Node *n) {
 #include "check_socket.h"
 static bool may_be_left_out(const Input *in);
 #include "check_rooms.h"
+#include "part_names.h"
 // A function inside a page also needs what the functions that it calls need.
 static void use_local(Node *n, Fn *fn) {
   const char *place = program->window_count ? "window" : "page";
@@ -3641,6 +3648,7 @@ static Type *check_member(Node *n, Type *want) {
     return check_named_member(n, want);
   Var *line = a->kind == N_NAME ? find_var(a->name) : NULL;
   if (line && line->line) return check_line(n, line);
+  if (line && line->part) return check_part_work(n, line);
   if (is_take(n)) start_take(n);
   Type *t = NULL, *related = check_related_call(n, want, &t);
   if (related) return related;
@@ -3802,6 +3810,7 @@ static Type *check_name(Node *n, Type *want) {
   Var *var = n->var = find_var(n->name);
   if (var) {
     if (var->line) error_at(n->loc, text_format("Write: %s.send(\"Hello\"), %s.isConnected or %s.close()", var->name, var->name, var->name), "`%s` is a connection, not a value", var->name);
+    if (var->part) error_at(n->loc, text_format("Write what to do with it, like: %s.focus()", var->name), "`%s` is the name of a part, not a value", var->name);
     if (is_places(var->type) && !is_asking) error_at(n->loc, text_format("To show it, write: %s()%s", var->name, var->type->is_parts ? "" : text_format(". To ask if it is there: if %s != null { }", var->name)), "`%s` holds parts, so it is not a value", var->name);
     use_var(var);
     var->used = true;
@@ -4447,18 +4456,20 @@ static bool each_to_loop(Node *n) {
 
 static void check_statement(Node *n) {
   if (n->kind == N_LET && !n->op && is_in(true) && top_level == current && !in_event() && is_connect(n->a)) return check_connect(n);
+  if (is_part_name(n) && top_level == current) return check_part_name(n);
   if ((n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH) {
     if (!is_in(true) || top_level != current) {
-      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->is_live ? "live" : n->op == LET_LOAD ? "load" : "computed";
+      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->is_live ? "live" : n->op == LET_LOAD ? "load" : "computed";
       fatal_at(n->loc, "Move it out of the { }, to the top of the page.", "`%s` can only be used directly inside a `page` or `view`", what);
     }
   }
   switch (n->kind) {
     case N_LOCAL_FN: check_local_fn(n->fn); break;
     case N_WATCH: {
-      if (program->window_count && (n->op || !n->flag)) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op ? "onDestroy" : "watch");
+      if (program->window_count && (n->op || !n->flag)) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op ? "onDestroy" : "watch");
       else if (program->window_count && !current->is_window) error_at(n->loc, "Put it in the window. It can change what the window gives to the view.", "In a Windows app, a `view` cannot have its own `timer` yet");
       Type *run = fn_type(NULL, 0, &type_nothing, false);
+      if (n->op == WATCH_SHORTCUT) check_shortcut(n->a);
       if (n->op) {
         check_event(n->b, run);
         break;
@@ -4543,6 +4554,7 @@ static void check_block(Node *block) {
   int start = name_count;
   const Fn *outer = top_level;
   top_level = current && block == current->body && !current->is_place ? current : NULL;
+  if (top_level && is_in(true)) add_part_names(block);
   for (int i = 0; i < block->item_count; i++) check_statement(block->items[i]);
   top_level = outer;
   warn_never_runs(block);

@@ -1392,10 +1392,11 @@ static Node *parse_screen_statement(void) {
     *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
     return n;
   }
-  bool mounts = is_word(t, "onMount");
-  if (after == '{' && (mounts || is_word(t, "onDestroy"))) {
+  bool mounts = is_word(t, "onMount"), keys = is_word(t, "shortcut") && after == T_STRING;
+  if (keys || (after == '{' && (mounts || is_word(t, "onDestroy")))) {
     Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
-    n->op = mounts ? WATCH_MOUNT : WATCH_DESTROY;
+    n->op = keys ? WATCH_SHORTCUT : mounts ? WATCH_MOUNT : WATCH_DESTROY;
+    if (keys) n->a = parse_value();
     run->fn = mem(sizeof *run->fn);
     *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
     return n;
@@ -1507,6 +1508,7 @@ static Node *parse_statement(void) {
     } while (take(','));
     return n;
   }
+  if (is_word(t, "shortcut") && peek_after()->kind == T_STRING) fatal_at(t->loc, "Move it out of the { }, to the top of the page.", "`shortcut` can only be used directly inside a `page`, `layout` or `view`");
   if (is_word(t, "timer") && peek_after()->kind == T_INT) fatal_at(t->loc, "Move it into a page or view. For work on the server, use: every 1 minute { }", "`timer` can only be used directly inside a `page` or `view`");
   if (is_word(t, "let") || is_word(t, "var")) return parse_let();
   if (is_word(t, "while")) {

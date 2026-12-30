@@ -1,0 +1,6 @@
+// expect: many parts called
+page "/" () allow public {
+  state w = ""
+  for i in 1..3 { input("A", bind: w, as: field) }
+}
+app.start()
