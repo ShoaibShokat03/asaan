@@ -7,23 +7,49 @@
 //
 // One line for each message: {"tag":"...","values":{"orders":{"rows":[[0,5],{"row":{...}}]},"count":{"all":7}}}
 // or {"end":true}: the page itself has another answer now, so the browser opens it again.
+//
+// When the compiler is sure that the page is the same for everybody (same_for_all in static_check.h), the open pages with the same
+// address, language and `state` are a group: one of them runs the page, and all get its message. After a change they take turns,
+// a few in each step of the loop, so that a new visit does not wait for all of them.
 
 #define AN_LIVE_LINES 16
 #define AN_LIVE_AGAIN 60000   // also without a change that we know of: another program, a right, or the time
 #define AN_LIVE_SAME 100      // connections from one address
 #define AN_LIVE_FAILED 10000  // after a mistake in the page
+#define AN_LIVE_TURNS 16      // so many work in one step of the loop, and more when very many pages are open
 
 typedef struct an_live_run { // one run of the page, only for its `live` values
   bool reading;              // a `live` line is asking now
+  bool same;                 // everybody who sends the same gets the same
   const an_json *states;     // what the browser has in the `state` that a `live` line uses
   unsigned char reads[AN_DATA_TABLES + 1];
 } an_live_run;
 
 typedef struct { uint64_t whole, *rows; int64_t count; bool is_list; } an_live_known; // what the browser has
 
+typedef struct an_live_group {
+  struct an_live_group *next;
+  an_buf key;
+  int lines;
+  struct an_live_line *runner, *chosen; // runs the page now, or will do it at its turn
+  unsigned char reads[AN_DATA_TABLES + 1];
+  int64_t versions[AN_DATA_TABLES + 1];
+  uint64_t tag, tag_before;
+  an_buf news, all;          // the values, for who has `tag_before`, and for others
+  an_live_known known[AN_LIVE_LINES];
+  int64_t asked, wait, runs;
+  bool ended;
+} an_live_group;
+static an_live_group *an_live_groups;
+
 typedef struct an_live_line {
   struct an_live_line *next, *before;
   an_task *task;
+  an_live_group *group;      // or NULL: it runs the page for itself
+  int64_t runs;              // of the group, when it came
+  struct an_live_line *after_me; // in the queue
+  bool queued, turn, waiting; // turn: it may work now. waiting: nothing else is going on in its task
+  an_buf key;
   char address[46];
   bool lost, around; // around: these are the values of the `layout`
   an_live_run run;
@@ -53,6 +79,7 @@ static void an_live_follow(const char *name, const an_type *t, const void *place
   c->lives[c->live_count++].to = c->data.bytes.len;
 }
 
+static void an_live_same(void) { if (an_web_now->rerun) an_web_now->rerun->same = true; }
 static bool an_live_only(void) { return an_web_now->rerun != NULL; }
 
 // The `state` that a `live` line uses has the value of the browser. That can be any value, as an input of a page.
@@ -168,27 +195,90 @@ static void an_live_differs(an_buf *b, const char *name, const char *s, int64_t 
 
 // ---------- The open answer ----------
 
+static an_live_line *an_live_queue, *an_live_queue_last;
+static int an_live_turns;
+
+static void an_live_give_turns(void) {
+  while (an_live_queue && an_live_turns < AN_LIVE_TURNS + an_live_count / 40) {
+    an_live_line *l = an_live_queue;
+    if (!(an_live_queue = l->after_me)) an_live_queue_last = NULL;
+    l->queued = false;
+    if (!l->waiting && l->task != an_task_now) { // it is still sending, and looks for changes by itself after that
+      if (l->group && l->group->chosen == l) l->group->chosen = NULL;
+      continue;
+    }
+    l->turn = true;
+    an_live_turns++;
+    if (l->task != an_task_now) an_wake(l->task); // it goes on in the next step of the loop
+  }
+}
+
+static void an_live_line_up(an_live_line *l) {
+  if (l->queued || l->turn) return;
+  l->queued = true;
+  l->after_me = NULL;
+  if (an_live_queue) an_live_queue_last->after_me = l; else an_live_queue = l;
+  an_live_queue_last = l;
+}
+
+static void an_live_turn_ends(an_live_line *l) {
+  if (!l->turn) return;
+  l->turn = false;
+  an_live_turns--;
+  an_live_give_turns();
+}
+
+static void an_live_leave(an_live_line *l) {
+  an_live_group *g = l->group;
+  l->group = NULL;
+  if (!g) return;
+  if (g->chosen == l) g->chosen = NULL;
+  if (g->runner == l) g->runner = NULL, g->asked = an_net_ms(), g->wait = AN_LIVE_FAILED; // it was stopped while it ran the page
+  if (--g->lines) return;
+  for (an_live_group **at = &an_live_groups; *at; at = &(*at)->next) if (*at == g) { *at = g->next; break; }
+  for (int i = 0; i < AN_LIVE_LINES; i++) free(g->known[i].rows);
+  free(g->key.data), free(g->news.data), free(g->all.data), free(g);
+}
+
 static void an_live_free(void *data) {
   an_live_line *l = data;
   if (l->next) l->next->before = l->before;
   if (l->before) l->before->next = l->next; else an_lives = l->next;
   an_live_count--;
+  for (an_live_line **at = &an_live_queue, *last = NULL; l->queued && *at; last = *at, at = &(*at)->after_me) if (*at == l) {
+    *at = l->after_me;
+    if (an_live_queue_last == l) an_live_queue_last = last;
+    break;
+  }
+  an_live_leave(l);
+  an_live_turn_ends(l);
   for (int i = 0; i < AN_LIVE_LINES; i++) free(l->known[i].rows);
   if (l->has_states) an_json_free(&l->states);
-  free(l);
+  free(l->key.data), free(l);
 }
 
-static bool an_live_changed(const an_live_line *l) {
-  for (int i = 0; i <= AN_DATA_TABLES; i++) if (l->run.reads[i] && l->versions[i] != __atomic_load_n(&an_data_versions[i], __ATOMIC_SEQ_CST)) return true;
+static bool an_live_changed(const unsigned char *reads, const int64_t *versions) {
+  for (int i = 0; i <= AN_DATA_TABLES; i++) if (reads[i] && versions[i] != __atomic_load_n(&an_data_versions[i], __ATOMIC_SEQ_CST)) return true;
   return false;
 }
 
 // Something was saved here. What another core or server saved is seen after half a second at most.
-static void an_live_saved(void) { for (an_live_line *l = an_lives; l; l = l->next) if (l->task != an_task_now && an_live_changed(l)) an_wake(l->task); }
+static void an_live_saved(void) {
+  for (an_live_line *l = an_lives; l; l = l->next) {
+    an_live_group *g = l->group;
+    if (!l->waiting || l->task == an_task_now || l->queued || l->turn) continue;
+    if (g && (g->runner || g->chosen || !an_live_changed(g->reads, g->versions))) continue;
+    if (!g && !an_live_changed(l->run.reads, l->versions)) continue;
+    if (g) g->chosen = l;
+    an_live_line_up(l);
+  }
+  an_live_give_turns();
+}
 
 typedef enum { AN_LIVE_OK, AN_LIVE_END, AN_LIVE_MISTAKE } an_live_result;
 
 // Runs the page once more, with all its steps and rights. `b` gets what is new, as `"name":{...}`.
+// For a group: everything goes into the group.
 static an_live_result an_live_ask(an_live_line *l, const an_http_request *r, const an_web_site *site, bool first, an_buf *b) {
   char allowed[200];
   an_http_response none = {.status = 200};
@@ -196,7 +286,7 @@ static an_live_result an_live_ask(an_live_line *l, const an_http_request *r, con
   an_web_call c = an_web_find(r, site, allowed);
   memset(l->run.reads, 0, sizeof l->run.reads);
   l->run.reads[AN_DATA_TABLES] = 1; // a change that could be in any table
-  l->run.reading = false;
+  l->run.reading = l->run.same = false;
   for (int i = 0; i <= AN_DATA_TABLES; i++) l->versions[i] = __atomic_load_n(&an_data_versions[i], __ATOMIC_SEQ_CST);
   c.response = &none;
   c.rerun = &l->run;
@@ -211,8 +301,31 @@ static an_live_result an_live_ask(an_live_line *l, const an_http_request *r, con
   }
   an_time_limit(0);
   if (result == AN_LIVE_OK) {
-    for (int i = 0; i < c.live_count; i++) an_live_differs(b, c.lives[i].name, c.data.bytes.data + c.lives[i].from, c.lives[i].to - c.lives[i].from, &l->known[i], first);
-    l->tag = an_live_tag(&c);
+    an_owner *owner = an_owner_use(NULL); // it can become a part of a group, which stays longer than this task. Nothing waits here
+    an_live_group *g = l->group;
+    uint64_t tag = an_live_tag(&c);
+    if (g) g->news.len = g->all.len = 0;
+    for (int i = 0; i < c.live_count; i++) {
+      const char *value = c.data.bytes.data + c.lives[i].from;
+      int64_t len = c.lives[i].to - c.lives[i].from;
+      an_live_differs(g ? &g->news : b, c.lives[i].name, value, len, g ? &g->known[i] : &l->known[i], first);
+      if (g) an_put_c(&g->all, i ? ",\"" : "\""), an_put_c(&g->all, c.lives[i].name), an_put_c(&g->all, "\":{\"all\":"), an_put(&g->all, value, len), an_put_c(&g->all, "}");
+    }
+    if (g) {
+      memcpy(g->reads, l->run.reads, sizeof g->reads), memcpy(g->versions, l->versions, sizeof g->versions);
+      g->tag_before = g->tag, g->tag = tag, g->runs++;
+    } else l->tag = tag;
+    if (first && l->run.same) { // what the page can depend on
+      an_view host;
+      char s[60];
+      if (!an_http_header(r, "host", &host)) host = (an_view){"", 0};
+      an_put(&l->key, s, snprintf(s, sizeof s, "%d %d %s %lld ", l->around, c.translated, c.language, (long long)r->target.len));
+      an_put(&l->key, r->target.data, r->target.len), an_put_c(&l->key, " "), an_put(&l->key, host.data, host.len), an_put_c(&l->key, " ");
+      const char *reason;
+      an_str *states = l->run.states ? an_json_text(l->run.states, &reason) : NULL;
+      if (states) an_put(&l->key, states->data, states->len), an_release(states);
+    }
+    an_owner_use(owner);
   }
   an_grow_free(&c.data.bytes);
   if (l->around) an_release(c.content), c.content = NULL;
@@ -220,6 +333,43 @@ static an_live_result an_live_ask(an_live_line *l, const an_http_request *r, con
   an_http_response_free(&none);
   an_web_free(&c);
   return result;
+}
+
+// After its first run
+static void an_live_join(an_live_line *l) {
+  if (!l->run.same || !l->key.len) return;
+  an_live_group *g = an_live_groups;
+  while (g && (g->ended || g->key.len != l->key.len || memcmp(g->key.data, l->key.data, (size_t)g->key.len))) g = g->next;
+  if (!g) {
+    if (!(g = an_shared_realloc(NULL, sizeof *g))) return;
+    *g = (an_live_group){.next = an_live_groups, .key = l->key, .tag = l->tag, .tag_before = l->tag, .asked = an_net_ms(), .wait = 50};
+    memcpy(g->reads, l->run.reads, sizeof g->reads), memcpy(g->versions, l->versions, sizeof g->versions);
+    memcpy(g->known, l->known, sizeof g->known);
+    memset(l->known, 0, sizeof l->known);
+    l->key = (an_buf){0};
+    an_live_groups = g;
+  }
+  g->lines++;
+  l->group = g, l->runs = g->runs;
+  for (int i = 0; i < AN_LIVE_LINES; i++) free(l->known[i].rows), l->known[i] = (an_live_known){0};
+  free(l->key.data), l->key = (an_buf){0};
+}
+
+static bool an_live_send_values(an_live_line *l, an_http_response *out, uint64_t tag, const an_buf *values) {
+  an_buf all = {0}; // a copy, because sending can wait
+  char start[60];
+  an_put(&all, start, snprintf(start, sizeof start, "{\"tag\":\"%llx\",\"values\":{", (unsigned long long)tag));
+  an_put(&all, values->data, values->len);
+  an_put_c(&all, "}}\n");
+  l->tag = tag;
+  bool open = an_http_stream_write(out, (an_view){all.data, all.len});
+  free(all.data);
+  return open;
+}
+
+static int64_t an_live_wait(an_live_result result, int64_t took) { // a slow page, or many visitors: not again at once
+  int64_t wait = 8 * took;
+  return result == AN_LIVE_MISTAKE ? AN_LIVE_FAILED : wait < 50 ? 50 : wait > 2000 ? 2000 : wait;
 }
 
 // x-an-live: {"tag":"1f","home":"/_an/12/","states":{"room":"sales"}}, written as in an address.
@@ -254,27 +404,67 @@ static void an_live_serve(an_web_call *c, an_view header) {
   bool open = an_http_stream(out, -1) && an_http_stream_write(out, an_view_of("\n"));
   if (open && old_page) an_http_stream_write(out, an_view_of("{\"old\":true}\n")), open = false;
   int64_t asked = 0, wait = 0, said = an_net_ms();
+  const char *finish = "{\"end\":true}\n";
   for (bool first = true; open && !l->lost && !an_web_server->stopping && !an_paused();) {
-    int64_t now = an_net_ms();
-    if (now - asked >= wait && (first || wait >= AN_LIVE_FAILED || now - asked >= AN_LIVE_AGAIN || an_live_changed(l))) {
-      an_buf b = {0}, all = {0};
-      an_live_result result = an_live_ask(l, c->request, c->site, first, &b);
-      asked = an_net_ms();
-      wait = result == AN_LIVE_MISTAKE ? AN_LIVE_FAILED : 8 * (asked - now); // a slow page, or many visitors: not again at once
-      if (wait < 50) wait = 50;
-      if (result != AN_LIVE_MISTAKE && wait > 2000) wait = 2000;
-      if (result == AN_LIVE_END) an_put_c(&all, "{\"end\":true}\n");
-      else if (b.len && !(first && l->tag == has)) {
-        char start[60];
-        an_put(&all, start, snprintf(start, sizeof start, "{\"tag\":\"%llx\",\"values\":{", (unsigned long long)l->tag));
-        an_put(&all, b.data, b.len);
-        an_put_c(&all, "}}\n");
+    an_live_group *g = l->group;
+    int64_t now = an_net_ms(), until = now + 500;
+    bool work = first, runs = first;
+    if (g && g->ended) {
+      an_http_stream_write(out, an_view_of(finish));
+      break;
+    }
+    if (g && !g->runner) {
+      bool changed = an_live_changed(g->reads, g->versions), old = l->tag != g->tag && (g->runs > l->runs || !changed);
+      runs = changed || g->wait >= AN_LIVE_FAILED || now - g->asked >= AN_LIVE_AGAIN || (old && l->tag != g->tag_before && !g->all.len);
+      if (runs && now - g->asked < g->wait) {
+        if (g->asked + g->wait < until) until = g->asked + g->wait;
+        runs = false;
       }
-      if (result == AN_LIVE_OK) first = false;
+      if (runs && g->chosen && g->chosen != l) runs = false; // another one does it
+      if (runs) g->chosen = l;
+      work = runs || (old && (g->all.len || l->tag == g->tag_before));
+    } else if (!g && !first) {
+      runs = wait >= AN_LIVE_FAILED || now - asked >= AN_LIVE_AGAIN || an_live_changed(l->run.reads, l->versions);
+      if (runs && now - asked < wait) {
+        if (asked + wait < until) until = asked + wait;
+        runs = false;
+      }
+      work = runs;
+    }
+    if (work && !first && !l->turn) {
+      an_live_line_up(l);
+      an_live_give_turns();
+      if (l->turn) until = now; // now, but after others that wait in this step
+      work = false;
+    } else an_live_turn_ends(l);
+    if (work && g && runs) {
+      an_buf none = {0};
+      g->chosen = NULL, g->runner = l;
+      an_live_result result = an_live_ask(l, c->request, c->site, false, &none);
+      g->runner = NULL;
+      g->asked = an_net_ms(), g->wait = an_live_wait(result, g->asked - now);
+      g->ended = result == AN_LIVE_END;
+      for (an_live_line *o = an_lives; o; o = o->next) if (o != l && o->group == g && o->waiting && (g->ended || o->tag != g->tag)) an_live_line_up(o);
+      an_live_give_turns();
+      if (g->ended || l->tag == g->tag) continue;
+    }
+    if (work && g) {
+      open = an_live_send_values(l, out, g->tag, l->tag == g->tag_before && g->news.len ? &g->news : &g->all), said = an_net_ms();
+      continue;
+    }
+    if (work) {
+      an_buf b = {0};
+      uint64_t had = first ? has : l->tag;
+      an_live_result result = an_live_ask(l, c->request, c->site, first, &b);
+      asked = an_net_ms(), wait = an_live_wait(result, asked - now);
+      if (result == AN_LIVE_END) an_http_stream_write(out, an_view_of(finish)), open = false;
+      else if (result == AN_LIVE_OK) {
+        uint64_t tag = l->tag;
+        if (first) an_live_join(l);
+        first = false;
+        if (b.len && tag != had) open = an_live_send_values(l, out, tag, &b), said = an_net_ms();
+      }
       free(b.data);
-      if (all.len) open = an_http_stream_write(out, (an_view){all.data, all.len}), said = an_net_ms();
-      free(all.data);
-      if (result == AN_LIVE_END) open = false;
       continue;
     }
     if (now - said >= 15000) { // finds out if the visitor is still there
@@ -282,9 +472,9 @@ static void an_live_serve(an_web_call *c, an_view header) {
       said = an_net_ms();
       continue;
     }
-    int64_t until = now + 500;
-    if (now - asked < wait && asked + wait < until) until = asked + wait;
+    l->waiting = true;
     an_park(until, true);
+    l->waiting = false;
   }
   an_end_done(end, true);
 }

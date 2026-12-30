@@ -2415,6 +2415,7 @@ static void function(const Fn *fn) {
   for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) debug_name(fn->inputs[i].var);
   for (int i = 0; fn->is_local && i < fn->capture_count; i++) debug_name(fn->captures[i]);
   if (fn->page_number) EMIT("an_%s_start(%d);\n", fn->is_layout ? "around" : "live", fn->page_number);
+  if (fn->is_shared) EMIT("an_live_same();\n");
   if (fn->is_page && fn->user_var) send(fn->user_var);
   for (int i = 0; fn->is_page && i < fn->input_count; i++) send(fn->inputs[i].var);
   for (int i = 0; !fn->is_local && i < fn->capture_count; i++) {

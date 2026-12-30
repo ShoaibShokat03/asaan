@@ -106,6 +106,10 @@ foreach ($name in 'numbers', 'async', 'db', 'store', 'auth', 'login', 'tools', '
 if (Get-Command node -ErrorAction SilentlyContinue) {
   node tests\live\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\live-data\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\live-data\shared.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\live\hot.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\cores\test.mjs

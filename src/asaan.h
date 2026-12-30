@@ -574,6 +574,7 @@ struct Fn {
   bool ready;      // a local one: it was checked
   bool changes;    // a local one: it, or something that it calls, sets a `state`
   bool is_live;    // a page or view that needs JavaScript
+  bool is_shared;  // its `live` lines give the same to every visitor, see same_for_all
   bool is_layout;  // with parts that change: only those are for the browser, see an_around_open
   int page_number; // of a live page, from 1
   const char *js;  // its JavaScript, when the browser needs it

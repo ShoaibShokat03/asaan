@@ -180,6 +180,62 @@ static void look_live(const Node *n) {
   for (int i = 0; i < n->arm_count; i++) look_live(n->arms[i].test), look_live(n->arms[i].guard), look_live(n->arms[i].body);
 }
 
+// Do the lines before the first part surely give the same to everybody who sends the same inputs? Then one run is enough for all
+// open pages, see live.h. This is a list of what is allowed: what it does not know is run for each visitor. A mistake here would
+// show the rows of one person to another one, so in doubt it says no.
+static bool same_fn(Fn *fn);
+static bool same_for_all(const Node *n) {
+  if (!n) return true;
+  switch (n->kind) {
+    case N_INT: case N_FLOAT: case N_BOOL: case N_NULL: case N_TEXT: case N_STRING: case N_NEGATE: case N_NOT: case N_BINARY: case N_IF: case N_IS: case N_LIST: case N_MAP:
+    case N_FIELD: case N_INDEX: case N_SAFE: case N_TEMP: case N_CONVERT: case N_DEFAULT: case N_RULED: case N_CHOICE: case N_TRY: case N_CATCH: case N_MATCH: case N_AWAIT:
+    case N_SQL: case N_ALL: case N_SPREAD: case N_NEW_SET: case N_MANY: case N_WITH: case N_LET_GROUP: case N_BLOCK: case N_LET: case N_EXPR: case N_WHILE: case N_FOR: case N_BREAK:
+    case N_CONTINUE: case N_RETURN: case N_FAIL: case N_TRY_BLOCK: case N_TRANSLATE: break; // the language is a part of what they send
+    case N_NAME: if (n->var && n->var->owner && n->var == n->var->owner->user_var) return false; break;
+    case N_SET: if (!n->b || n->b->kind != N_NAME || !n->b->var || !n->b->var->owner) return false; break;
+    case N_CALL: case N_METHOD:
+      if (n->data || n->is_unsafe || (n->kind == N_CALL && !n->fn && n->builtin != B_DIV && n->builtin != B_TO_INT && n->builtin != B_TO_FLOAT && n->builtin != B_TO_DECIMAL)) return false;
+      break;
+    case N_LAMBDA: if (!n->fn || n->fn->is_event || !same_for_all(n->fn->body)) return false; break;
+    case N_NEW:
+      for (int i = 0; n->class && i < n->class->field_count; i++) if (n->class->fields[i]->fallback && !same_for_all(n->class->fields[i]->fallback->value)) return false;
+      break;
+    case N_DB:
+      if (n->company || (n->op != DB_ALL && n->op != DB_ONE && n->op != DB_COUNT && n->op != DB_SUM && n->op != DB_EXISTS && n->op != DB_AVERAGE && n->op != DB_MIN && n->op != DB_MAX)) return false;
+      break;
+    case N_LIBRARY: {
+      static const char *const known[] = {"string", "list", "map", "set", "int", "float", "decimal", "math", "time"};
+      bool found = false;
+      for (size_t i = 0; n->lib && i < sizeof known / sizeof *known; i++) found |= !strcmp(n->lib->on, known[i]);
+      if (!found) return false;
+      break;
+    }
+    default: return false;
+  }
+  if (n->fn && n->kind != N_LAMBDA && !same_fn(n->fn)) return false;
+  if (!same_for_all(n->a) || !same_for_all(n->b) || !same_for_all(n->c) || !same_for_all(n->by) || !same_for_all(n->link)) return false;
+  for (int i = 0; i < n->item_count; i++) if (!same_for_all(n->items[i])) return false;
+  for (int i = 0; i < n->arg_count; i++) if (!same_for_all(n->args[i].value)) return false;
+  for (int i = 0; i < n->arm_count; i++) {
+    const Arm *arm = &n->arms[i];
+    if (!same_for_all(arm->test) || !same_for_all(arm->guard) || !same_for_all(arm->body)) return false;
+    for (int k = 0; k < arm->value_count; k++) if (!same_for_all(arm->values[k])) return false;
+  }
+  return true;
+}
+
+static bool same_fn(Fn *fn) {
+  if (fn->library || fn->is_event || fn->needs_user || fn->user_var || fn->is_server || !strncmp(files[file_of(fn->loc.pos)].name, OWN_FOLDER, sizeof OWN_FOLDER - 1)) return false;
+  for (int i = 0; i < fixed.count; i++) if (fixed.seen[i] == fn) return true; // it is looked at already
+  LIST_ADD(fixed.seen, fixed.count, fixed.cap, fn);
+  for (int i = 0; i < fn->input_count; i++) if (fn->inputs[i].fallback && !same_for_all(fn->inputs[i].fallback->value)) return false;
+  if (fn->class && !fn->is_private) for (int i = 0; i < program->class_count; i++) { // the same function in a child class
+    const Class *c = program->classes[i];
+    for (int k = 0; k < c->method_count; k++) if (c->methods[k]->is_override && !strcmp(c->methods[k]->name, fn->name)) return false;
+  }
+  return fn->body && same_for_all(fn->body);
+}
+
 static void check_live_pages(void) {
   memset(&fixed, 0, sizeof fixed);
   if (error_count) return;
@@ -197,6 +253,10 @@ static void check_live_pages(void) {
     }
     fixed.count = 0;
     for (int k = 0; fixed.live && k < first; k++) look_fixed(fn->body->items[k]);
+    bool same = fixed.live && !fn->needs_user && !fn->user_var && !program->step_count && !company_field();
+    fixed.count = 0;
+    for (int k = 0; same && k < first; k++) same = same_for_all(fn->body->items[k]);
+    program->routes[i]->fn->is_shared = same;
   }
   fixed.live = NULL;
 }
