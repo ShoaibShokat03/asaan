@@ -468,6 +468,10 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `goTo("/path")` opens another page.
 - `onKey: (key) => { ... }` runs for each key in an input, with names such as `"Enter"` and `"Escape"`.
 - Every part of a page can have events, see `src/events.h`. The function takes the first values, or none. `onChange` needs `bind`, and the `state` has the new value already. `wait` and `most` are milliseconds, for `onChange`, `onMove`, `onScroll` and `onKey`. `only: true` keeps the events of this part from the parts around it.
+- `window.width` and others (see `src/browser_words.h`) follow the window. The server uses fixed first values.
+- `address state name = value` stands at the top of a `page`. It is also an input of the page, so `goTo("/", name: value)` works. The first value is not in the address.
+- Words such as `copy`, `share`, `camera` and `phone.place` have the same names on phones and websites. A function of your own with this name comes first.
+- `app.start(ownJavaScript: false)`: `script(...)`, and `<script>` in `html"..."`, are errors in this program.
 - `shortcut "Ctrl+Shift+P" { }` stands at the top of a page, layout or view.
 - `as: name` gives a part a name in its page or view. `name.focus()` and others are for events only. It cannot stand in a loop.
 - `box(draggable: item.id, onDrop: (id) => move(id))` can be dragged, and gets the `id` of what is dropped on it.

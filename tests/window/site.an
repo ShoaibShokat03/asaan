@@ -1,0 +1,51 @@
+// The site for test.mjs in this folder.
+
+server fn left(word: string) allow public { print("left {word}") }
+
+page "/" () allow public {
+  state log = ""
+  address state tab = "all"
+  address state count = 1
+  address state big = false
+  state other = 0
+  onLeavePage { await left(tab) catch e { } }
+  title("Window")
+  text("log: {log}")
+  text("{window.width} {window.isDark} {window.isOnline} {window.isActive} {window.language}")
+  text("tab {tab} {count} {big} {other}")
+  button("New", onClick: () => { tab = "new" })
+  button("Two", onClick: () => { count += 1 })
+  button("Big", onClick: () => { big = !big })
+  button("Other", onClick: () => { if window.width > 1 { other += 1 } })
+  button("All", onClick: () => { tab = "all" })
+  button("Copy", onClick: () => copy("one & two"))
+  button("Share", onClick: () => share("a link"))
+  button("Print", onClick: () => printPage("Bill 12"))
+  button("Save", onClick: () => download("list.csv", text: "a,b\nسلام,2"))
+  button("Notify", onClick: () => notify("Tea", text: "ready"))
+  button("Speak", onClick: () => speak("Tea"))
+  button("Sound", onClick: () => sound.play("done.mp3"))
+  button("Quiet", onClick: () => sound.stop())
+  button("Buzz", onClick: () => phone.buzz())
+  button("Place", onClick: async () => {
+    let place = await phone.place()
+    if place != null { log = "{place.latitude} {place.within}" } else { log = "no place" }
+  })
+  button("Record", onClick: async () => {
+    let sound = await record()
+    if sound != null { log = sound.slice(0, 15) } else { log = "no sound" }
+  })
+  button("Tab", onClick: () => goTo("/next", tab: "x", newTab: true))
+  button("Go", onClick: () => goTo("/next", tab: "red"))
+}
+
+page "/next" () allow public {
+  address state tab: string = "none"
+  title("Next")
+  text("next {tab} {window.width}")
+  image("data:image/png;base64,iVBORw0KGgo=", label: "Small")
+  image("data:text/html;base64,iVBORw0KGgo=", label: "Bad")
+  button("Back", onClick: () => goBack())
+}
+
+app.start(port: 3442)

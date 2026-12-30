@@ -1,0 +1,34 @@
+// The site for test.mjs in this folder: opened with JavaScript off.
+
+server fn order(name: string min 2 max 20, count: int min 1) fails allow public {
+  if name == "Nobody" { fail PublicError("We do not know this name") }
+  print("order {name} {count}")
+  goTo("/thanks", name: name)
+}
+
+page "/" () allow public {
+  title("Without JavaScript")
+  description("A page to try without JavaScript.")
+  menu("Shop") { link("Thanks", to: "/thanks") }
+  heading("Order")
+  tabs {
+    tab("One") { text("First tab") }
+    tab("Two") { text("Second tab") }
+  }
+  accordion("More") { text("Inside more") }
+  dialog("Help") { text("Inside help") }
+  dropdown("Choose") { link("Go", to: "/thanks") }
+  form(order) {
+    input(label: "Your name", name: "name")
+    input(label: "How many", name: "count")
+    button("Order")
+  }
+}
+
+page "/thanks" (name: string = "you") allow public {
+  title("Thanks")
+  description("Thanks.")
+  text("Thanks, {name}")
+}
+
+app.start(port: 3443, ownJavaScript: false)

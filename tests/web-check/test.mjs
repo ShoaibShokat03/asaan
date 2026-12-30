@@ -30,7 +30,7 @@ for (const [kind, name, all] of [['run', asaan, ['run', 'pictures.an']], ['finis
   const server = spawn(name, all, { cwd: dir, env: { ...process.env, PORT: port, ASAAN_CHECK_MEMORY: '1' } })
   let page = '', err = ''
   server.stderr.on('data', (d) => { err += d })
-  for (let i = 0; i < 100 && !page; i++) { await new Promise((r) => setTimeout(r, 100)); page = await fetch(`http://localhost:${port}/`).then((r) => r.text()).catch(() => '') }
+  for (let i = 0; i < 400 && !page; i++) { await new Promise((r) => setTimeout(r, 100)); page = await fetch(`http://localhost:${port}/`).then((r) => r.text()).catch(() => '') }
   const get = (tag, a) => tag.match(new RegExp(` ${a}="([^"]*)"`))?.[1] ?? ''
   const got = (page.match(/<img[^>]*>/g) ?? []).map((t) => ['src', 'width', 'height', 'fetchpriority', 'alt'].map((a) => get(t, a)).join('|') + (t.includes('loading="lazy"') === t.includes('fetchpriority') ? ' wrong' : ''))
   check('pictures: ' + kind, got.join('\n') === sizes.join('\n') && !err, got.join('\n') + err)

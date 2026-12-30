@@ -1,0 +1,6 @@
+// expect: In Asaan: toast("Saved")
+page "/" () allow public {
+  heading("A")
+  script(js"alert('a')")
+}
+app.start(ownJavaScript: false)

@@ -1,0 +1,6 @@
+// expect: needs `await`
+page "/" () allow public {
+  state w = ""
+  button("A", onClick: async () => { w = camera() ?? "" })
+}
+app.start()

@@ -2,6 +2,7 @@
 // and for AI assistants. With --fix, it writes the sizes of pictures into html"...". It never makes up a text.
 #include "tools.h"
 #include "../runtime/picture_size.h"
+#include "own_js.h"
 #include <stdlib.h>
 
 typedef struct { int level, mains; bool has_title, has_description, no_index, has_parts; } Page; // level: of the last heading, or 0
@@ -152,6 +153,11 @@ static void check_tags(const Node *n) {
 
 // ---------- One page ----------
 
+static void look_js(const Node *n) {
+  const char *js = own_js(n), *word = js ? asaan_for_js(js) : NULL;
+  if (js) TELL(n->loc, word ? text_format("In Asaan: %s", word) : "It stays allowed. There is no Asaan word for this one.", "This is JavaScript of your own");
+}
+
 static void look(const Node *n);
 
 static void heading(const Node *n, int level) {
@@ -183,6 +189,7 @@ static void look_html(const Node *n) {
   if (first) {
     LIST_ADD(seen, seen_count, seen_cap, n);
     check_tags(n);
+    look_js(n);
   }
   for (int i = 0; i < n->item_count; i++) {
     if (n->items[i]->kind != N_TEXT) { look(n->items[i]); continue; }
@@ -250,6 +257,7 @@ static void look(const Node *n) {
   }
   if (n->kind == N_CALL) {
     if (n->builtin == B_PART) look_part(n);
+    if (n->builtin == B_SCRIPT) look_js(n);
     page.has_title |= n->builtin == B_TITLE, page.has_description |= n->builtin == B_DESCRIPTION, page.no_index |= n->builtin == B_NO_INDEX;
   }
   look(n->a);

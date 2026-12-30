@@ -1,0 +1,6 @@
+// expect: is not used correctly
+page "/" () allow public {
+  state w = ""
+  button("A", onClick: () => download("a.txt", "b"))
+}
+app.start()

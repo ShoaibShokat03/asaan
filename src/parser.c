@@ -1383,6 +1383,12 @@ static Node *parse_screen_statement(void) {
   Token *t = peek();
   int after = peek_after()->kind;
   if (after == T_NAME && (is_word(t, "state") || is_word(t, "computed") || is_word(t, "load") || is_word(t, "live"))) return parse_let();
+  if (is_word(t, "address") && is_word(peek_after(), "state") && tokens[now + 2].kind == T_NAME) {
+    next();
+    Node *n = parse_let();
+    n->shared = SHARED_ADDRESS;
+    return n;
+  }
   bool is_timer = is_word(t, "timer") && (after == T_INT || after == T_NAME);
   if (is_timer || (after == T_NAME && is_word(t, "watch"))) {
     Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
@@ -1393,9 +1399,9 @@ static Node *parse_screen_statement(void) {
     return n;
   }
   bool mounts = is_word(t, "onMount"), keys = is_word(t, "shortcut") && after == T_STRING;
-  if (keys || (after == '{' && (mounts || is_word(t, "onDestroy")))) {
+  if (keys || (after == '{' && (mounts || is_word(t, "onDestroy") || is_word(t, "onLeavePage")))) {
     Node *n = node(N_WATCH, next()->loc), *run = n->b = node(N_LAMBDA, t->loc);
-    n->op = keys ? WATCH_SHORTCUT : mounts ? WATCH_MOUNT : WATCH_DESTROY;
+    n->op = keys ? WATCH_SHORTCUT : mounts ? WATCH_MOUNT : is_word(t, "onLeavePage") ? WATCH_LEAVE : WATCH_DESTROY;
     if (keys) n->a = parse_value();
     run->fn = mem(sizeof *run->fn);
     *run->fn = (Fn){.name = "", .loc = t->loc, .is_short = true, .body = parse_block()};
@@ -2169,6 +2175,29 @@ static bool is_static_page(void) { return is_word(peek(), "static") && is_word(p
 
 // api GET "/notes/{id}" (id: int): Note fails allow public { }
 // page "/" (search: string = "") allow public { }
+// address state tab = "all": the page gets the input `tab: string = "all"`, and the state starts with its value.
+static void address_states(Route *r) {
+  Fn *fn = r->fn;
+  for (int i = 0; i < fn->body->item_count; i++) {
+    Node *n = fn->body->items[i];
+    if (n->kind != N_LET || n->shared != SHARED_ADDRESS) continue;
+    if (r->special || r->is_fixed) fatal_at(n->loc, "Use a normal `state`.", r->special ? "This page has no address of its own" : "A `static page` is the same for everybody, so it cannot read the address");
+    for (int k = 0; k < fn->input_count; k++) if (!strcmp(fn->inputs[k].name, n->name)) fatal_at(n->loc, "Remove the input. The `address state` reads the address by itself.", "The page already has an input `%s`", n->name);
+    Type *t = n->declared ? n->declared : n->a->kind == N_STRING ? &type_string : n->a->kind == N_INT ? &type_int : n->a->kind == N_FLOAT ? &type_float : n->a->kind == N_BOOL ? &type_bool : NULL;
+    if (!t) fatal_at(n->loc, text_format("Write it, like: address state %s: string = \"all\"", n->name), "The type of `%s` is not known here", n->name);
+    Default *d = mem(sizeof *d);
+    *d = (Default){.value = n->a, .type = t, .loc = n->loc, .name = n->name, .id = program->default_count};
+    LIST_ADD(program->defaults, program->default_count, program->default_cap, d);
+    Input *all = mem(sizeof *all * (size_t)(fn->input_count + 1));
+    if (fn->input_count) memcpy(all, fn->inputs, sizeof *all * (size_t)fn->input_count);
+    all[fn->input_count++] = (Input){.name = n->name, .loc = n->loc, .type = t, .fallback = d, .of_state = true};
+    fn->inputs = all;
+    n->declared = t;
+    n->a = node(N_NAME, n->loc);
+    n->a->name = text_format("_%s_in_address", n->name);
+  }
+}
+
 static Route *parse_route(void) {
   Route *r = mem(sizeof *r);
   Fn *fn = r->fn = mem(sizeof *fn);
@@ -2212,6 +2241,7 @@ static Route *parse_route(void) {
   in_screen = fn->is_page;
   fn->body = parse_block();
   in_screen = false;
+  if (fn->is_page) address_states(r);
   uses_web = true;
   return r;
 }
@@ -2625,6 +2655,11 @@ static void parse_app_setting(const Token *name) {
     if (is_word(peek(), "true") || !on) next();
     else if (!is(')')) fatal_at(name->loc, "Write it like: app.spa()", "`%s` can only be true or false", name->text);
     program->single_page = on, program->single_page_loc = name->loc;
+    return;
+  }
+  if (!strcmp(name->text, "ownJavaScript")) {
+    if (!is_word(peek(), "false") && !is_word(peek(), "true")) fatal_at(name->loc, "Write: ownJavaScript: false", "`ownJavaScript` can only be true or false");
+    program->no_js = is_word(next(), "false");
     return;
   }
   if (!strcmp(name->text, "companyDatabases")) {

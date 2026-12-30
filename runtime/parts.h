@@ -31,7 +31,13 @@ static void an_part_text_in(an_page *p, const char *tag, const char *kind, const
 
 static void an_part_address(an_page *p, const char *name, const an_str *to) {
   static an_str none = {-1, 1, "#"};
-  an_ui_attribute(p, name, an_web_link_ok(to) ? to : &none);
+  bool picture = *name == 's' && to->len > 22 && !memcmp(to->data, "data:image/", 11); // await camera() gives this one
+  for (int64_t i = 11; i < to->len && picture; i++) {
+    char c = to->data[i];
+    if (c == ',' && i < 24) picture = (i == 22 && !memcmp(to->data + 11, "jpeg;base64", 11)) || (i == 21 && !memcmp(to->data + 11, "png;base64", 10)) || (i == 22 && !memcmp(to->data + 11, "webp;base64", 11));
+    else picture = isalnum((unsigned char)c) || c == '+' || c == '/' || c == '=' || (c == ';' && i < 17);
+  }
+  an_ui_attribute(p, name, picture || an_web_link_ok(to) ? to : &none);
 }
 
 // `kind` when it is one of the words in `all`, such as " good bad ". Otherwise `normal`.

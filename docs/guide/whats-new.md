@@ -6,6 +6,8 @@
 - [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
 - [Events for every part](events.md): `onHover`, `onMove`, `onSwipe`, `onSeen`, `onReorder`, `onChange` with `wait: 300`, and `shortcut "Ctrl+S" { }` for the whole page.
 - [`as: search`](events.md#work-with-one-part-as) gives a part a name: `search.focus()`, `film.play()`, `help.open()`.
+- [The window and the browser](browser.md): `window.width`, `window.isOnline`, `address state tab = "all"`, `goBack()`, `onLeavePage { }`, `copy`, `share`, `printPage`, `download`, `notify`, `speak`, `sound.play`, `await phone.place()`, `await camera()` and `await record()`.
+- [`app.start(ownJavaScript: false)`](without-javascript.md): the program allows no JavaScript of its own. `asaan check --web` shows each place with JavaScript, and the Asaan word for it.
 - [`offline fn`](offline.md#changes-made-without-internet-offline-fn): a change made without internet is kept in the browser, sent later, and saved only once. When two people changed the same row, the person chooses.
 - [Smaller pages](from-javascript.md#what-asaan-sends-to-the-browser): the browser gets only what a page uses. A page with one button needs less than 10 KB of JavaScript.
 - [A `layout` can change too](layout.md#a-menu-a-search-box-or-a-cart): a menu, a search box or a cart with `state`, and it stays on the next page.

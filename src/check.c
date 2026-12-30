@@ -1820,7 +1820,15 @@ static bool in_call_fn(void) {
 static const Type *not_for_json(Type *t);
 
 // What goes in stylesheet(...) or script(...): code, or the plain address of a file in `public`.
+#include "own_js.h"
+
+static void check_own_js(const Node *n) {
+  const char *js = program->no_js ? own_js(n) : NULL, *word = js ? asaan_for_js(js) : NULL;
+  if (js) error_at(n->loc, word ? text_format("In Asaan: %s", word) : "Write it with the parts and events of Asaan. Or remove `ownJavaScript: false`.", "This program allows no JavaScript of its own, because of `ownJavaScript: false`");
+}
+
 static bool check_code(Node *part, Node *n) {
+  if (part->builtin == B_SCRIPT) check_own_js(part);
   bool css = part->builtin == B_STYLESHEET;
   if (n->kind == N_STRING && n->item_count == 1 && n->items[0]->kind == N_TEXT) {
     const char *s = n->items[0]->name;
@@ -2128,6 +2136,7 @@ static Type *check_value_call(Node *n) {
 static bool may_be_left_out(const Input *in);
 #include "check_rooms.h"
 #include "part_names.h"
+#include "browser_words.h"
 // A function inside a page also needs what the functions that it calls need.
 static void use_local(Node *n, Fn *fn) {
   const char *place = program->window_count ? "window" : "page";
@@ -2448,6 +2457,8 @@ static Type *check_call(Node *n) {
     return &type_error;
   }
   if (!strcmp(n->name, "toast") && program->route_count) return check_toast(n);
+  Type *browser_word = is_free_word(n->name) ? check_browser_word(n, n->name) : NULL;
+  if (browser_word) return browser_word;
   if (!strcmp(n->name, "all")) return check_all(n);
   if (!strcmp(n->name, "first")) return check_first(n);
   if (!strcmp(n->name, "within")) return check_within(n);
@@ -2588,6 +2599,7 @@ static Type *check_html(Node *n) {
   Buf places = {0};
   const char *problem = NULL, *help = NULL;
   uses_web = true;
+  check_own_js(n);
   for (int i = 0; i < n->item_count; i++) {
     Node *part = n->items[i];
     if (part->kind == N_TEXT) {
@@ -3647,7 +3659,8 @@ static Type *check_member(Node *n, Type *want) {
   if (program->window_count && n->kind == N_METHOD && opens_window(n)) return open_window(n);
   if (is_device(n, "sound")) return check_sound(n);
   if (is_device(n, "phone")) return check_phone(n);
-  Type *asked = check_form_word(n);
+  Type *asked = check_browser_member(n);
+  if (!asked) asked = check_form_word(n);
   if (!asked) asked = check_model(n, want);
   if (asked) return asked;
   Node *a = n->a;
@@ -4336,6 +4349,7 @@ static void check_live_name(Node *n) {
   n->var->live = n->is_live;
   n->var->needs = from.needs, n->var->need_count = from.need_count;
   if (current->is_window) keep_in_window(n->var);
+  if (n->shared == SHARED_ADDRESS) check_address_state(n);
   if (n->shared) n->var->used = true; // it can be only for another page
 }
 
@@ -4470,14 +4484,14 @@ static void check_statement(Node *n) {
   if (is_part_name(n) && top_level == current) return check_part_name(n);
   if ((n->kind == N_LET && n->op) || n->kind == N_LOCAL_FN || n->kind == N_WATCH) {
     if (!is_in(true) || top_level != current) {
-      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? "state" : n->is_live ? "live" : n->op == LET_LOAD ? "load" : "computed";
+      const char *what = n->kind == N_LOCAL_FN ? "fn" : n->kind == N_WATCH ? n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op == WATCH_LEAVE ? "onLeavePage" : n->op ? "onDestroy" : n->flag ? "timer" : "watch" : n->op == LET_STATE ? n->shared ? "address state" : "state" : n->is_live ? "live" : n->op == LET_LOAD ? "load" : "computed";
       fatal_at(n->loc, "Move it out of the { }, to the top of the page.", "`%s` can only be used directly inside a `page` or `view`", what);
     }
   }
   switch (n->kind) {
     case N_LOCAL_FN: check_local_fn(n->fn); break;
     case N_WATCH: {
-      if (program->window_count && (n->op || !n->flag)) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op ? "onDestroy" : "watch");
+      if (program->window_count && (n->op || !n->flag)) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op == WATCH_LEAVE ? "onLeavePage" : n->op ? "onDestroy" : "watch");
       else if (program->window_count && !current->is_window) error_at(n->loc, "Put it in the window. It can change what the window gives to the view.", "In a Windows app, a `view` cannot have its own `timer` yet");
       Type *run = fn_type(NULL, 0, &type_nothing, false);
       if (n->op == WATCH_SHORTCUT) check_shortcut(n->a);
@@ -4590,7 +4604,8 @@ static void check_fn(Fn *fn) {
   if (fn->class) fn->this_var = declare("this", fn->loc, fn->class->type, VAR_INPUT);
   if (fn->is_window) enter_window(fn);
   if (fn->needs_user && program->users) fn->user_var = declare("user", fn->allow_loc, program->users->class->type, VAR_INPUT);
-  for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var = declare(fn->inputs[i].name, fn->inputs[i].loc, fn->inputs[i].type, VAR_INPUT), fn->inputs[i].var->choices = fn->inputs[i].choices;
+  for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var = declare(fn->inputs[i].of_state ? text_format("_%s_in_address", fn->inputs[i].name) : fn->inputs[i].name, fn->inputs[i].loc, fn->inputs[i].type, VAR_INPUT), fn->inputs[i].var->choices = fn->inputs[i].choices;
+  for (int i = 0; i < fn->input_count; i++) if (fn->inputs[i].of_state) fn->inputs[i].var->used = true;
   if (fn->is_window) for (int i = 0; i < fn->input_count; i++) keep_in_window(fn->inputs[i].var);
   if (fn->is_page || fn->is_view) find_locals(fn);
   if (fn->is_view) for (int i = 0; i < fn->input_count; i++) fn->inputs[i].var->follows = !is_places(fn->inputs[i].type);

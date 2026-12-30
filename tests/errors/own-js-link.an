@@ -1,0 +1,6 @@
+// expect: allows no JavaScript of its own
+page "/" () allow public {
+  heading("A")
+  raw(html"<a href='javascript:go()'>a</a>")
+}
+app.start(ownJavaScript: false)

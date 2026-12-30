@@ -11,27 +11,19 @@ socket "/chat" (message: string) allow public {
 }
 
 page "/" () allow public {
+  state text = ""
+  state messages: [string] = []
+  let chat = connect("/chat", onMessage: (message) => messages.add(message))
+
   title("Chat")
+  description("Everybody who has this page open sees each message at once.")
   heading("Chat")
-  raw(html"""
-    <ul id="list"></ul>
-    <form id="form">
-      <input id="text" aria-label="Message" maxlength="300" placeholder="Write a message" autocomplete="off">
-      <button>Send</button>
-    </form>
-    """)
-  script(js"""
-    const chat = new WebSocket(location.origin.replace("http", "ws") + "/chat")
-    const text = document.getElementById("text")
-    chat.onmessage = (event) => {
-      const line = document.createElement("li")
-      line.textContent = event.data
-      document.getElementById("list").append(line)
-    }
-    document.getElementById("form").onsubmit = (event) => {
-      event.preventDefault()
-      chat.send(text.value)
-      text.value = ""
-    }
-    """)
+  for message in messages { text(message) }
+  form(onSubmit: () => {
+    chat.send(text)
+    text = ""
+  }) {
+    input("Message", bind: text, placeholder: "Write a message")
+    button("Send")
+  }
 }

@@ -1,0 +1,7 @@
+// expect: works in the browser
+page "/" () allow public {
+  state w = ""
+  copy("a")
+  text(w)
+}
+app.start()
