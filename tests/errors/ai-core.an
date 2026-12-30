@@ -1,0 +1,2 @@
+// expect: `aicore` does not exist
+print("{aicore.practice()}")

@@ -1,0 +1,3 @@
+// expect: Say who can use this, with `allow`
+action pay "Pays" (sum: int) {
+}

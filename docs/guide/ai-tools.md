@@ -49,4 +49,4 @@ api POST "/order" (name: string min 1) allow public { goTo("/") }
 `Authorization: Bearer ...`. Then `user` is the person of that token. The list of tools itself, with names and sentences, can be read by everybody.
 
 **An assistant can be tricked** by text that it reads somewhere else. So give it only what may go wrong: let it read, and be careful with tools that
-delete, pay or send.
+delete, pay or send. For those there is [`action`](actions.md), which asks the person first.

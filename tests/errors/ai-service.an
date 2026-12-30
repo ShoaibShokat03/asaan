@@ -1,0 +1,2 @@
+// expect: The service `openai` is not known
+ai models { smart: openai("gpt") }

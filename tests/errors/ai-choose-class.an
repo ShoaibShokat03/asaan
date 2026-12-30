@@ -1,0 +1,5 @@
+// expect: `ai.choose` needs an enum, but `Bill` is none
+class Bill {
+  shop: string
+}
+let a = try await ai.choose<Bill>("x")

@@ -1,0 +1,2 @@
+// expect: `ai.read` needs the type of the answer between `<` and `>`
+let a = try await ai.read("x")

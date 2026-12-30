@@ -1,0 +1,5 @@
+// expect: This would happen before the person says yes
+action pay "Pays" (sum: int) allow public {
+  print("early")
+  ask "Pay {sum}?"
+}

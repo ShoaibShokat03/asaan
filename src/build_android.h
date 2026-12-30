@@ -47,6 +47,7 @@ static void check_android(const char *code) {
     {"an_message(", "`message`"}, {"an_confirm(", "`confirm`"},
     {"an_image_", "Reading and changing pictures"},
   };
+  if (uses_ai) stop("`ai` cannot be used in the app itself, because everybody could take your key out of it. Put it in a `server fn`, so that only your server has the key", "");
   for (size_t i = 0; i < sizeof missing / sizeof *missing; i++)
     if (strstr(code, missing[i].call)) stop(missing[i].name, text_format(" does not work on a real phone yet. It works with: " LANG " run. For now a real phone has: text, heading, button, input, textarea, checkbox, switch, select, list, item, card, icon, image, tabs, divider, row, column, timer and more screens"));
   if (uses_calls && !last_program->app_server) stop("This app calls a `server fn`, so it must know the address of your server. Write it at the top of your file, like: app.server(\"https://myshop.com\")", "");

@@ -31,6 +31,7 @@ static const char *const parts[][3] = {
   {"sound", "play", "sound.play(\"done.mp3\")"}, {"sound", "stop", "sound.stop()"},
   {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
   {"markdown", "read", "try await markdown.read(\"posts/first.md\")"}, {"markdown", "all", "try await markdown.all(\"posts\")"}, {"markdown", "toHtml", "markdown.toHtml(text)"},
+  {"ai", "write", "let text = try await ai.write(\"Thank {name} for the order\", most: 50 words)"}, {"ai", "read", "let bill = try await ai.read<Bill>(photo)"}, {"ai", "choose", "let mood = try await ai.choose<Mood>(message)"}, {"ai", "practice", "ai.practice(\"thank\", \"Thank you!\")"},
   {"video", "read", "let film = try await video.read(\"film.mp4\")"}, {"video", "convert", "try await video.convert(\"film.mov\", to: \"film.mp4\", height: 720)"}, {"video", "picture", "let picture = try await video.picture(\"film.mp4\", second: 3.0)"}, {"video", "sound", "try await video.sound(\"film.mp4\", to: \"song.mp3\")"},
   {"file", "append", "try await file.append(path, text)"}, {"file", "exists", "await file.exists(path)"},
   {"file", "list", "try await file.list(path)"}, {"file", "remove", "try await file.remove(path)"},
@@ -535,8 +536,8 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "socket", "group", "before", "after", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
-                                      "db", "auth", "file", "markdown", "video", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "watch", "server fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "ai models", "socket", "group", "before", "after", "every", "timer", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
+                                      "db", "auth", "file", "markdown", "video", "ai", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
   if (p) {

@@ -1,0 +1,5 @@
+// expect: An action has only one `ask`
+action pay "Pays" (sum: int) allow public {
+  ask "Pay {sum}?"
+  ask "Really?"
+}

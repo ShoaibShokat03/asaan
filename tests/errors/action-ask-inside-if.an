@@ -1,0 +1,4 @@
+// expect: `ask` must always be reached
+action pay "Pays" (sum: int) allow public {
+  if sum > 1 { ask "Pay {sum}?" }
+}

@@ -1,5 +1,10 @@
 # What is new
 
+## For the next version, after 0.9.3
+
+- [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
+- [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
+
 ## Asaan 0.9.3
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.

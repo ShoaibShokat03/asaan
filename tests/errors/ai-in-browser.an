@@ -1,0 +1,6 @@
+// expect: `ai` only works on the server, but this code runs in the browser
+page "/" () allow public {
+  state t = ""
+  button("Go", onClick: async () => { t = await ai.write("Hi") catch "no" })
+  text(t)
+}

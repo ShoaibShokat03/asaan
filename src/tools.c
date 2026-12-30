@@ -55,7 +55,7 @@ static int new_project(const char *name, const char *kind) {
     return 0;
   }
   write_new(name, "main" LANG_EXT, program ? program_text : api ? api_text : login ? text_format("// A website with %s", accounts_text + strlen("// Sample 12: ")) : website_text);
-  write_new(name, ".gitignore", "# Private settings, saved data and finished programs\n.env\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n*.exe\n"
+  write_new(name, ".gitignore", "# Private settings, saved data and finished programs\n.env\nai-log/\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n*.exe\n"
 #ifndef _WIN32
     "/main\n"
 #endif

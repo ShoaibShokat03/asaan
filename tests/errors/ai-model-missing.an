@@ -1,0 +1,2 @@
+// expect: There is no model `fast`
+let a = try await ai.write("x", use: fast)

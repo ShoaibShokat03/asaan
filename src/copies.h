@@ -239,12 +239,27 @@ static Class *copy_class(Class *from, Type *t) {
   return c;
 }
 
+static const Type *not_for_json(Type *t);
+static const char *not_for_shape(Type *t);
+
+// ai.read<Bill> and ai.choose<Mood>: a type that does not fit is told at the line of the program, and not in runtime/ai.an
+static void check_ai_type(const Fn *from, Type *t, Loc loc) {
+  bool choose = !strcmp(from->name, "aiChoose");
+  if ((!choose && strcmp(from->name, "aiRead")) || !is_own_file(file_of(from->loc.pos)) || has_error(t) || t->kind == TY_PARAM) return;
+  bool plain_enum = t->kind == TY_ENUM && !is_union(t);
+  const Type *bad = not_for_json(t);
+  const char *why = bad ? text_format("`%s` cannot be made from JSON", bad->name) : not_for_shape(t);
+  if (choose && !why && !plain_enum) fatal_at(loc, "Write an enum with a line for each choice. For all other types there is: ai.read<Bill>(photo)", "`ai.choose` needs an enum, but `%s` is none", t->name);
+  if (why) fatal_at(loc, "Use a class, a list of a class, or an enum with plain choices.", "An AI cannot give back `%s`: %s", t->name, why);
+}
+
 static Fn *fn_with(Fn *from, Type **given, Loc loc) {
   for (Fn *fn = from->next_copy; fn; fn = fn->next_copy) {
     bool same = true;
     for (int i = 0; same && i < from->param_count; i++) same = fn->given[i] == given[i];
     if (same) return fn;
   }
+  if (from->param_count == 1) check_ai_type(from, given[0], loc);
   too_many_copies(++from->copy, from->name, loc);
   __typeof__(swapping) outer = swapping;
   swapping = (__typeof__(swapping)){from->params, given, from->param_count, loc};

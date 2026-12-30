@@ -1,0 +1,4 @@
+// expect: Unexpected text
+fn pay() {
+  ask "Pay?"
+}

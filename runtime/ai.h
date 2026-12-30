@@ -53,7 +53,7 @@ static void an_ai_close(an_ai_door *d, bool save) {
 #ifdef _WIN32
   DWORD n;
   if (save && SetFilePointer(d->file, 0, NULL, FILE_BEGIN) == 0) WriteFile(d->file, d->state, sizeof *d->state, &n, NULL);
-  UnlockFileEx(d->file, 0, 1, 0, &(OVERLAPPED){0});
+  UnlockFileEx(d->file, 0, 1, 0, &(OVERLAPPED){.Offset = 1 << 30});
   CloseHandle(d->file);
 #else
   if (save && pwrite(d->file, d->state, sizeof *d->state, 0) < 0) {}
@@ -135,42 +135,39 @@ static void an_ai_note(const an_str *line) {
 static bool an_ai_practice(void) { return an_ai_testing; }
 
 // ai.practice("thank", "Thanks!"): what the practice AI answers when the question has this word. The newest one wins.
-typedef struct an_ai_lesson { struct an_ai_lesson *next; an_str *word, *answer; } an_ai_lesson;
+typedef struct an_ai_lesson { struct an_ai_lesson *next; int64_t word, answer; char data[]; } an_ai_lesson; // both lengths, and then both texts
 static an_ai_lesson *an_ai_lessons;
 
-static void an_ai_forget(void) {
-  for (an_ai_lesson *l = an_ai_lessons, *next; l; l = next) next = l->next, an_release(l->word), an_release(l->answer), free(l);
-  an_ai_lessons = NULL;
-}
-
-static bool an_ai_has(const an_str *text, const an_str *word) {
-  for (int64_t i = 0; i + word->len <= text->len; i++) {
+static bool an_ai_has(const an_str *text, const char *word, int64_t len) {
+  for (int64_t i = 0; i + len <= text->len; i++) {
     int64_t k = 0;
-    while (k < word->len && an_lower(text->data[i + k]) == an_lower(word->data[k])) k++;
-    if (k == word->len) return true;
+    while (k < len && an_lower(text->data[i + k]) == an_lower(word[k])) k++;
+    if (k == len) return true;
   }
   return false;
 }
 
-static void an_ai_teach(const an_str *word, const an_str *answer) {
-  static bool ends;
-  if (!ends) atexit(an_ai_forget), ends = true;
+static void an_ai_teach(const an_str *word, const an_str *answer) { // own memory: it outlives the visit
   for (an_ai_lesson **at = &an_ai_lessons; *at; at = &(*at)->next) {
     an_ai_lesson *old = *at;
-    if (old->word->len != word->len || memcmp(old->word->data, word->data, (size_t)word->len)) continue;
-    *at = old->next, an_release(old->word), an_release(old->answer), free(old);
+    if (old->word != word->len || memcmp(old->data, word->data, (size_t)word->len)) continue;
+    *at = old->next, free(old);
     break;
   }
-  an_ai_lesson *l = malloc(sizeof *l);
+  an_ai_lesson *l = malloc(sizeof *l + (size_t)(word->len + answer->len));
   if (!l) return;
-  *l = (an_ai_lesson){an_ai_lessons, an_new_text(word->len), an_new_text(answer->len)}; // own copies: they outlive the visit
-  memcpy(l->word->data, word->data, (size_t)word->len), memcpy(l->answer->data, answer->data, (size_t)answer->len);
+  l->next = an_ai_lessons, l->word = word->len, l->answer = answer->len;
+  memcpy(l->data, word->data, (size_t)word->len), memcpy(l->data + word->len, answer->data, (size_t)answer->len);
   an_ai_lessons = l;
 }
 
 static an_str *an_ai_taught(const an_str *question) { // NULL: nothing fits
-  for (an_ai_lesson *l = an_ai_lessons; l; l = l->next)
-    if (an_ai_has(question, l->word)) return an_keep(l->answer);
+  for (an_ai_lesson *l = an_ai_lessons; l; l = l->next) {
+    if (!an_ai_has(question, l->data, l->word)) continue;
+    an_str *s = an_new_text(l->answer);
+    memcpy(s->data, l->data + l->word, (size_t)l->answer);
+    return s;
+  }
   return NULL;
 }
 
@@ -199,11 +196,7 @@ static bool an_action_secret(const char *name, size_t len) {
   an_str *n = an_new_text((int64_t)len);
   memcpy(n->data, name, len);
   bool found = false;
-  for (int i = 0; i < 7; i++) {
-    an_str *w = an_from_c(words[i]);
-    found |= an_ai_has(n, w);
-    an_release(w);
-  }
+  for (int i = 0; i < 7; i++) found |= an_ai_has(n, words[i], (int64_t)strlen(words[i]));
   an_release(n);
   return found;
 }

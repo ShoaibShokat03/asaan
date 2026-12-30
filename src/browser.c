@@ -77,6 +77,8 @@ static bool is_changing_field(const Node *n) {
 }
 static bool can_change(const Node *n) { return (n->kind == N_NAME && n->var && n->var->follows) || is_changing_field(n); }
 
+static bool is_ai_fn(const Fn *fn) { return !strcmp(files[file_of(fn->loc.pos)].name, OWN_FOLDER "ai" LANG_EXT); } // the key stays on the server
+
 static const ScreenPart *part_of(const Node *n) { return n->builtin == B_PART ? &screen_parts[n->op] : NULL; }
 
 static const PartInput *input_of(const Node *n, int i) {
@@ -1092,6 +1094,7 @@ static Js value_of(Node *n) {
     case N_CALL:
       if (n->builtin) return call_builtin(n);
       if (n->fn->library) return cannot(n, text_format("The C function `%s`", n->fn->name));
+      if (is_ai_fn(n->fn)) return cannot(n, "`ai`");
       return call(n->fn->is_local ? safe_name(n->fn->name) : fn_name(n->fn), n, n->fn);
     case N_CALL_VALUE: {
       Js *v = mem(sizeof *v * (size_t)(n->arg_count + 2));
@@ -1109,6 +1112,7 @@ static Js value_of(Node *n) {
     }
     case N_METHOD: {
       if (!n->fn) return builtin_method(n);
+      if (is_ai_fn(n->fn)) return cannot(n, "`ai`");
       if (n->fn->is_async) return cannot(n, text_format("`%s`", n->name));
       use_method(n->class, n->fn);
       if (n->op == SIGN_SWAPPED) { // a > b runs b < a, but `a` is still worked out first

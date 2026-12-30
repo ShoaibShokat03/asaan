@@ -1,0 +1,6 @@
+// expect: An AI cannot give back `Tree`: `Tree` has itself inside
+class Tree {
+  name: string
+  kids: [Tree]
+}
+let a = try await ai.read<Tree>("x")

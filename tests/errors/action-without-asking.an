@@ -1,0 +1,4 @@
+// expect: This action says `without asking`, but it asks
+action pay "Pays" (sum: int) allow public without asking {
+  ask "Pay {sum}?"
+}

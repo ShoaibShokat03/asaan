@@ -126,8 +126,10 @@ Work with others, and in the background:
 6. [Sockets](sockets.md): a chat
 7. [Streams](streams.md): a long answer in pieces
 8. [Tools for AI assistants](ai-tools.md): `tool`
-9. [Supabase](supabase.md)
-10. [Firebase](firebase.md)
+9. [Answers from an AI](ai.md): `ai.write`, `ai.read` and `ai.choose`
+10. [Nothing happens without a yes](actions.md): `action`
+11. [Supabase](supabase.md)
+12. [Firebase](firebase.md)
 
 ## Coming from HTML, CSS and JavaScript
 

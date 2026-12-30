@@ -97,6 +97,7 @@ static void look_fixed(const Node *n) {
   else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "markdown" LANG_EXT)) {
     if (strcmp(n->fn->name, "toHtml")) not_fixed(n, "a file", true);
   } else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "video" LANG_EXT)) not_fixed(n, "a file", true);
+  else if (n->fn && !strcmp(files[file_of(n->fn->loc.pos)].name, OWN_FOLDER "ai" LANG_EXT)) not_fixed(n, "an answer of the AI", true);
   else look_fixed_fn(n->fn);
 }
 

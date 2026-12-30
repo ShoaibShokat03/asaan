@@ -1,0 +1,5 @@
+// expect: There are two models called `smart`
+ai models {
+  smart: claude("claude-opus-5-6")
+  smart: practice()
+}
