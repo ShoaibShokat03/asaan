@@ -1,0 +1,90 @@
+// Tables as models: db.users.all(), ali.orders(), and with("orders")
+class User {
+  id: int
+  name: string
+  city: string
+}
+class Order {
+  id: int
+  userId: int
+  helperId: int?
+  total: int
+}
+class OrderItem {
+  id: int
+  orderId: int
+  text: string
+}
+table users of User { id: auto }
+table orders of Order {
+  id: auto
+  userId: references users
+}
+table order_items of OrderItem {
+  id: auto
+  orderId: references orders
+}
+
+fn names(users: [User]): string { return users.map((u) => u.name).join(" ") }
+
+test "the table has a name" {
+  let ali = try await db.users.insert(name: "Ali", city: "Lahore")
+  try await db.users.insert(name: "Sara", city: "Karachi")
+  try await db.users.insert(name: "Omar", city: "Lahore")
+  expect(names(try await db.users.all()) == "Ali Sara Omar")
+  expect(names(try await db.users.all((u) => u.city == "Lahore", sort: "-name", take: 1)) == "Omar")
+  expect((try await db.users.one(ali.id))?.name == "Ali")
+  expect(try await db.users.count() == 3)
+  try await db.users.update(ali.id, city: "Multan")
+  expect(try await db.users.exists((u) => u.city == "Multan"))
+  try await db.users.delete((u) => u.name == "Omar")
+  expect(try await db.users.count() == 2)
+}
+
+test "from one row to its rows" {
+  let ali = try await db.users.insert(name: "Ali", city: "Lahore")
+  let sara = try await db.users.insert(name: "Sara", city: "Karachi")
+  let first = try await ali.orders.add(total: 500)
+  try await ali.orders.insert(total: 50)
+  try await sara.orders.add(total: 900)
+  expect(first.userId == ali.id)
+  expect((try await ali.orders()).length == 2)
+  expect((try await ali.orders((o) => o.total > 100, sort: "-id", take: 10)).length == 1)
+  expect(try await ali.orders.count() == 2)
+  expect(try await ali.orders.sum("total") == 550)
+  expect(try await ali.orders.max("total") == 500)
+  expect(!(try await ali.orders.exists((o) => o.total == 900)))
+  expect(try await ali.orders.update((o) => true, total: 1) == 2)
+  expect((try await sara.orders()).first()?.total == 900)
+  expect(try await sara.orders.delete(first.id) == 0)
+  let buyer = try await first.user()
+  expect(buyer?.name == "Ali")
+  try await first.orderItems.add(text: "Tea")
+  let same = try await db.users.one(ali.id)
+  expect((try await same?.orders())?.length == 2)
+}
+
+test "many rows with their rows" {
+  try await db.orderItems.delete((i) => true)
+  try await db.orders.delete((o) => true)
+  try await db.users.delete((u) => true)
+  for name in ["Ali", "Sara", "Omar"] {
+    let user = try await db.users.insert(name: name, city: "Lahore")
+    if name != "Omar" {
+      let order = try await user.orders.add(total: 5)
+      try await order.orderItems.add(text: "Tea for {name}")
+    }
+  }
+  let users = try await db.users.with("orders").all()
+  expect(users.map((u) => "{u.name}: {u.orders.length}").join(", ") == "Ali: 1, Sara: 1, Omar: 0")
+  expect(names(users) == "Ali Sara Omar")
+  let deep = try await db.users.with("orders.orderItems", "ordersCount").all((u) => u.name != "Ali", sort: "name")
+  expect(deep.map((u) => "{u.name} {u.ordersCount} {u.orders.map((o) => o.orderItems.map((i) => i.text).join("")).join("")}").join(", ") == "Omar 0 , Sara 1 Tea for Sara")
+  let orders = try await db.orders.with("user").all()
+  expect(orders.map((o) => o.user.name).join(" ") == "Ali Sara")
+  let one = try await db.users.with("orders").one((u) => u.name == "Sara")
+  expect((one?.orders ?? []).length == 1)
+  let ali = (try await db.users.all()).first() ?? User(id: 0, name: "", city: "")
+  let some = try await ali.orders.with("user", "orderItems").all()
+  expect(some.map((o) => "{o.user.name} {o.orderItems.length}").join("") == "Ali 1")
+}

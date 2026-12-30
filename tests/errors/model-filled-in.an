@@ -1,0 +1,29 @@
+// expect: `userId` is filled in by `u.notes`
+class User {
+  id: int
+  name: string
+}
+class Order {
+  id: int
+  buyerId: int
+  sellerId: int
+}
+class Note {
+  id: int
+  userId: int
+  text: string
+}
+table users of User { id: auto }
+table orders of Order {
+  id: auto
+  buyerId: references users
+  sellerId: references users
+}
+table notes of Note {
+  id: auto
+  userId: references users
+}
+async fn go(u: User) fails {
+  try await u.notes.add(userId: 5, text: "a")
+}
+await go(User(id: 1, name: "Ali")) catch print("no")

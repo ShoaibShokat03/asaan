@@ -590,6 +590,8 @@ typedef struct {
   const char *owner; // the column with the owner, when only the rows of `user` may be used
   int64_t user;
   bool own; // `user` is given, also for the rows inside the rows
+  const char *link; // ali.orders(): only rows with this value in this column
+  an_db_value link_value;
   const an_db_view *nested;
   int extra_count;
   const an_data_extra *extras;
@@ -643,6 +645,12 @@ static void an_data_put_where(an_data_sql *s, const an_db_table *t, const an_dat
     next = " and ";
   }
   for (int i = 0; i < w->extra_count; i++) if (an_data_put_extra(s, &w->extras[i], next)) next = " and ";
+  if (w->link) {
+    an_data_put(s, next);
+    if (w->link_value.type == AN_DB_NULL) an_data_put(s, "1 = 0"); // it points to nothing
+    else an_data_put_name(s, w->link), an_data_put(s, " = "), an_data_put_value(s, w->link_value);
+    next = " and ";
+  }
   if (!w->owner) return;
   an_data_put(s, next);
   an_data_put_name(s, w->owner);

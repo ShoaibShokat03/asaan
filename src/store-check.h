@@ -490,9 +490,14 @@ static void check_trash(Node *n, Class *c) {
   if (!n->flag) n->b = own_rows(n);
 }
 
+static Table *table_called(const char *name, int base);
+static const char *asked_as; // how the call is written in the program, for messages. NULL: db.all<User>
+
 // `base`: the database before the point, or NULL for `db`.
 static Type *check_db(Node *n, Type *want, Node *base) {
   static const char *const calls[] = {NULL, "all", "one", "run", "insert", "update", "delete", "count", "sum", "exists", "average", "min", "max", "save", "add", "insertAll", "trash", "restore", "deleteForever", "history", "backup", "version", "status", "kind"};
+  const char *asked = asked_as;
+  asked_as = NULL;
   if (!base && n->kind == N_METHOD && !strcmp(n->name, "kind") && !n->declared) return program->uses_db = uses_web = true, check_server(n, "db");
   int call = n->kind == N_METHOD && !n->flag ? DB_KIND : DB_NONE;
   if (call && !strcmp(n->name, "transaction") && !n->declared) return check_transaction(n, want, base);
@@ -506,7 +511,8 @@ static Type *check_db(Node *n, Type *want, Node *base) {
   if (!call) {
     check_args_only(n);
     bool wrong = n->kind == N_FIELD && (!strcmp(n->name, "kind") || !strcmp(n->name, "status") || !strcmp(n->name, "version"));
-    error_at(n->loc2, wrong ? text_format("Write it with ( ): %s.%s()", base ? source_of(base) : "db", n->name) : text_format("It has: %sall, one, run, insert, insertAll, save, update, add, delete, restore, trash, deleteForever, history, count, sum, exists, average, min, max, transaction, backup, status, kind and version.", base ? "" : "connect, "), wrong ? "`%s%s` is not used correctly" : "`%s` has nothing called `%s`", wrong ? "" : base ? source_of(base) : "db", n->name);
+    if (n->kind == N_FIELD && table_called(n->name, -1)) error_at(n->loc2, text_format("To get its rows, write: try await %s.%s.all()", base ? source_of(base) : "db", n->name), "The table `%s` is not a value", n->name);
+    else error_at(n->loc2, wrong ? text_format("Write it with ( ): %s.%s()", base ? source_of(base) : "db", n->name) : text_format("It has: %sall, one, run, insert, insertAll, save, update, add, delete, restore, trash, deleteForever, history, count, sum, exists, average, min, max, transaction, backup, status, kind and version.", base ? "" : "connect, "), wrong ? "`%s%s` is not used correctly" : "`%s` has nothing called `%s`", wrong ? "" : base ? source_of(base) : "db", n->name);
     return &type_error;
   }
   program->uses_db = uses_web = true;
@@ -538,8 +544,8 @@ static Type *check_db(Node *n, Type *want, Node *base) {
     fail_seen = true;
     return &type_error;
   }
-  const char *name = text_format("%s.%s", base ? source_of(base) : "db", n->name);
-  if (call != DB_KIND) takes_time(n, t ? text_format("%s<%s>", name, t->name) : name);
+  const char *name = asked ? asked : text_format("%s.%s", base ? source_of(base) : "db", n->name);
+  if (call != DB_KIND) takes_time(n, t && !asked ? text_format("%s<%s>", name, t->name) : name);
   n->kind = N_DB;
   n->a = NULL;
   n->c = base;
@@ -559,7 +565,8 @@ static Type *check_db(Node *n, Type *want, Node *base) {
   switch (call) {
     case DB_ALL: check_all_rows(n, t->class); break;
     case DB_ONE:
-      if (n->arg_count && !n->args[0].name) check_all_rows(n, t->class); else check_args_only(n), check_which(n, t->class);
+      if (n->link && !n->arg_count && !strcmp(n->link_to, column_name(t->class->fields[n->table->auto_field]->name))) n->b = n->flag ? NULL : own_rows(n); // order.user()
+      else if (n->arg_count && !n->args[0].name) check_all_rows(n, t->class); else check_args_only(n), check_which(n, t->class);
       break;
     case DB_EXISTS:
       if (!needs_table(n, t->class)) check_args_only(n);
@@ -643,3 +650,5 @@ static Type *check_db(Node *n, Type *want, Node *base) {
   if (call != DB_STATUS && call != DB_KIND) can_fail(n, text_format("`%s`", name));
   return result;
 }
+
+#include "table_model.h"

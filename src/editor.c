@@ -468,6 +468,10 @@ static void suggest(const char *name, const char *detail, int kind) {
 
 static void suggest_members(Program *p, Node *n) {
   const char *name, *usage;
+  if (model_call_word(n->a, 0)) {
+    for (int i = 0; (name = model_call_word(n->a, i)); i++) suggest(name, text_format("try await %s.%s.%s(...)", n->a->a->name && n->a->a->kind == N_NAME ? n->a->a->name : "row", n->a->name, name), METHOD);
+    return;
+  }
   const Type *t = n->a ? n->a->type : NULL;
   if (t && t->kind == TY_OPTIONAL) t = t->item;
   if (t && t->kind != TY_ERROR) {
@@ -482,6 +486,7 @@ static void suggest_members(Program *p, Node *n) {
         if (!strcmp(parts[i][0], "Pdf")) suggest(parts[i][1], parts[i][2], METHOD);
       for (int i = 0; i < t->class->field_count; i++)
         if (own || !t->class->fields[i]->is_private || t->class == &upload_class) suggest(t->class->fields[i]->name, type_name(t->class->fields[i]->type), FIELD);
+      for (int i = 0; model_word(t->class, i, &name, &usage); i++) suggest(name, usage, METHOD);
       for (const Class *c = t->class; c; c = c->parent)
         for (int i = 0; i < c->method_count; i++)
           if (!is_sign(c->methods[i]->name) && (own || !c->methods[i]->is_private)) suggest(c->methods[i]->name, about_fn(c->methods[i]), c->methods[i]->is_getter ? FIELD : METHOD);
@@ -500,6 +505,7 @@ static void suggest_members(Program *p, Node *n) {
   if (!n->a || n->a->kind != N_NAME) return;
   for (size_t i = 0; i < sizeof parts / sizeof *parts; i++)
     if (!strcmp(parts[i][0], n->a->name)) suggest(parts[i][1], parts[i][2], METHOD);
+  for (int i = 0; !strcmp(n->a->name, "db") && model_word(NULL, i, &name, &usage); i++) suggest(name, usage, FIELD);
   const char *group;
   for (int i = 0; server_name(i, &group, &name, &usage); i++)
     if (group && !strcmp(group, n->a->name)) suggest(name, usage, METHOD);

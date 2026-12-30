@@ -580,6 +580,7 @@ table users of User {
   them is always needed, so nobody changes every row by mistake. `db.run` refuses `update` and
   `delete` without `where`.
 - `db.count<User>()` and `db.sum<Order>("price", sql"user_id = {id}")` give one number.
+- Tables as models: `db.users.all(...)` is `db.all<User>(...)` (`order_items` is `db.orderItems`), `ali.orders(...)`, `ali.orders.count()`, `ali.orders.add(...)`, `order.user()`, from `references` and `owner`. Two links to one table need `by: "buyerId"`. `db.users.with("orders.items", "notesCount").all()` and `.one()` give rows of a hidden class that extends `User`. `with` takes names in quotes only. A related call for the item of a loop is a warning.
 - `db.all<Item>(sql"...", sort: sort, sortable: ["name", "price"], page: page, size: 20)` sorts by what a
   visitor chose, but only by the fields in `sortable`.
 - For a table with an `owner`, commands without SQL use only the rows of `user`. Conditions must name the

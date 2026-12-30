@@ -173,17 +173,27 @@ static const char *put_extras(Node *n, DbValues *all, int line) {
 static const char *put_which(Node *n, const char *query, const char *id, const char *extras, DbValues *own) {
   const char *which = new_name(), *user = NULL;
   if (n->b) {
-    *own = new_values(1);
+    *own = new_values(2);
     own->types[0] = n->b->type;
     own->values[0] = value(n->b);
     own->texts[0] = (Value){"", PLAIN};
     own->count = 1;
     user = own->values[0].c;
   }
+  const char *link = NULL;
+  if (n->link) { // ali.orders()
+    if (!own->values) *own = new_values(1);
+    Value v = value(n->link);
+    own->types[own->count] = n->link->type;
+    own->texts[own->count] = (Value){"", PLAIN};
+    own->values[own->count++] = v;
+    link = text_format("an_sql_value(%s, (%s[]){%s})", type_ref(n->link->type), c_type(n->link->type), v.c);
+  }
   EMIT("an_data_which %s = {.where = %s", which, query);
   if (id) EMIT(", .by_id = true, .id = %s", id);
   for (int i = 0; user && i < n->table->field_count; i++) if (n->table->fields[i].is_owner) EMIT(", .owner = \"%s\"", column_name(n->table->fields[i].name));
   if (user) EMIT(", .own = true, .user = %s", user);
+  if (link) EMIT(", .link = \"%s\", .link_value = %s", n->link_to, link);
   if (n->op == DB_ALL || n->op == DB_ONE) if (n->declared->class->related_count) EMIT(", .nested = &view%d", n->declared->class->id);
   EMIT("%s};\n", extras);
   return text_format("&%s", which);
@@ -300,7 +310,7 @@ static Value call_db(Node *n) {
     Node *first = n->args[at].value;
     if (first->kind == N_SQL) query = put_query(first, &query_values, line); else id = value(first).c;
   }
-  bool complete = n->op == DB_RUN || (n->op == DB_ONE && !id && !n->args[0].value->var); // a whole command, not a condition
+  bool complete = n->op == DB_RUN || (n->op == DB_ONE && !id && !n->link && !n->args[0].value->var); // a whole command, not a condition
   if (adds && n->op != DB_INSERT) which = put_which(n, "NULL", NULL, "", &own);
   else if (!adds && (!complete || (n->op == DB_ONE && n->declared->class->related_count))) which = put_which(n, complete ? "NULL" : query, id, n->op != DB_UPDATE && n->op != DB_ADD && n->op != DB_DELETE && n->op != DB_RUN && n->op < DB_TRASH ? put_extras(n, &more, line) : "", &own);
   switch (n->op) {

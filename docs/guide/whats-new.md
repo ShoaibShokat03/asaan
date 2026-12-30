@@ -2,6 +2,7 @@
 
 ## For the next version, after 0.9.3
 
+- [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
 - [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
 - [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.
 - [Filters for a shop](data-table.md#filters-above-your-own-cards): `between` for prices and days, how many each choice would find, and your own cards with `show`.

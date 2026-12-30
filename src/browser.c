@@ -50,7 +50,7 @@ bool any_node(const Node *n, bool (*test)(const Node *)) { return any(n, test); 
 
 static bool any(const Node *n, bool (*test)(const Node *)) {
   if (!n) return false;
-  if (test(n) || any(n->a, test) || any(n->b, test) || any(n->c, test) || any(n->by, test)) return true;
+  if (test(n) || any(n->a, test) || any(n->b, test) || any(n->c, test) || any(n->by, test) || any(n->link, test)) return true;
   for (int i = 0; i < n->item_count; i++) if (any(n->items[i], test)) return true;
   for (int i = 0; i < n->arg_count; i++) if (any(n->args[i].value, test)) return true;
   for (int i = 0; i < n->arm_count; i++) if (any(n->arms[i].test, test) || any(n->arms[i].guard, test) || any(n->arms[i].body, test)) return true;

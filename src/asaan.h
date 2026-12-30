@@ -458,6 +458,8 @@ struct Node {
   Class *class;
   Table *table;
   Node *company;    // N_DB: the id of the company whose database it uses
+  Node *link;       // N_DB: ali.orders(). Only rows whose column `link_to` has this value
+  const char *link_to;
   Builtin builtin;
   Method method;
   const LibFn *lib;
@@ -714,6 +716,8 @@ typedef struct {
 // The place of these arguments of db.all and db.count
 enum { EXTRA_SEARCH = 6, EXTRA_IN, EXTRA_AFTER, EXTRA_FILTER, EXTRA_KEEP };
 Table *table_for(const Class *c);
+bool model_word(Class *c, int i, const char **name, const char **usage); // see table_model.h
+const char *model_call_word(const Node *n, int i);
 
 // A field with data of another table: customer: User, items: [OrderItem], ordersCount: int, latestOrder: Order?
 typedef enum { RELATED_ONE, RELATED_MANY, RELATED_COUNT, RELATED_LATEST } RelatedKind;

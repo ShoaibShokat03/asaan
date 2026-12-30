@@ -3498,6 +3498,8 @@ static Type *check_class_member(Node *n, Class *c) {
   }
   if (!fn) {
     Fn *of_class = find_static(c, n->name);
+    Type *related = of_class ? NULL : check_related_name(n, c, NULL);
+    if (related) return related;
     check_args_only(n);
     if (of_class) error_at(n->loc, text_format("Write: %s(...)", of_class->name), "`%s` is a `static fn`, so it is called on the name of the class", n->name);
     else error_at(n->loc2, did_you_mean_member(n->name, c->type), "`%s` has nothing called `%s`", c->name, n->name);
@@ -3526,6 +3528,9 @@ static Type *check_class_member(Node *n, Class *c) {
 #include "pdf_check.h"
 #include "excel_check.h"
 static Type *check_db(Node *n, Type *want, Node *base);
+static Type *check_related_name(Node *n, Class *c, Type *want); // see table_model.h
+static Type *check_related_call(Node *n, Type *want, Type **t);
+static Type *check_model(Node *n, Type *want);
 
 // int.parse, Payment.cash and other names that are not values themselves.
 // sendWelcome.add("ali@example.com")
@@ -3625,6 +3630,7 @@ static Type *check_member(Node *n, Type *want) {
   if (is_device(n, "sound")) return check_sound(n);
   if (is_device(n, "phone")) return check_phone(n);
   Type *asked = check_form_word(n);
+  if (!asked) asked = check_model(n, want);
   if (asked) return asked;
   Node *a = n->a;
   Fn *job = a->kind == N_NAME && !find_var(a->name) ? find_fn_to_use(a->name) : NULL;
@@ -3635,7 +3641,9 @@ static Type *check_member(Node *n, Type *want) {
   Var *line = a->kind == N_NAME ? find_var(a->name) : NULL;
   if (line && line->line) return check_line(n, line);
   if (is_take(n)) start_take(n);
-  Type *t = check_needed(a, NULL);
+  Type *t = NULL, *related = check_related_call(n, want, &t);
+  if (related) return related;
+  if (!t) t = check_needed(a, NULL);
   if (t->kind == TY_EACH) return check_take(n, t);
   if (n->flag && t->kind == TY_OPTIONAL) {
     // Checks `.name` on a value that stands for the part that is not null.
