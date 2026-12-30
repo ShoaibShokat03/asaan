@@ -91,7 +91,7 @@ static const PartInput *input_of(const Node *n, int i) {
 }
 
 static bool needs_browser(const Node *n) {
-  if ((n->kind == N_LET && (n->op == LET_STATE || (n->op == LET_COMPUTED && n->b))) || n->kind == N_WATCH) return true;
+  if ((n->kind == N_LET && (n->op == LET_STATE || (n->op == LET_COMPUTED && n->b))) || n->kind == N_WATCH || (n->kind == N_TEMP && n->name2)) return true;
   if (n->kind != N_CALL) return false;
   if (n->fn && n->fn->is_view) return n->fn->is_live;
   for (int i = 0; i < n->arg_count; i++) {
@@ -1079,7 +1079,9 @@ static Js value_of(Node *n) {
     case N_STRING: return text_value(n);
     case N_TRANSLATE: return translated(n);
     case N_HTML: return html_value(n);
-    case N_TEMP: return n->c ? n->c->name : n->name;
+    case N_TEMP:
+      if (n->name2) return follows = true, n->name2; // form.isValid
+      return n->c ? n->c->name : n->name;
     case N_NAME: return out_of_union(var_name(n->var, n), n->var, n->type);
     case N_FIELD: return n->method ? builtin_method(n) : read_field(n);
     case N_INDEX: {
@@ -1564,6 +1566,10 @@ static void screen_part(Node *n) {
   const ScreenPart *part = part_of(n);
   if (n->data) {
     error_at(n->loc, "Put it on a page without `state`, `timer` and events such as `onClick`. It already changes without loading the page again.", "`dataTable` is made on the server, but this page has code for the browser");
+    return;
+  }
+  if (!strcmp(part->name, "rows")) {
+    error_at(n->loc, "Put it on a page without `state` and events. Or keep the rows in a `state`, and show them with `for`.", "`rows` is made on the server, but this page has code for the browser");
     return;
   }
   use_icons(n, part);

@@ -3,6 +3,7 @@
 ## For the next version, after 0.9.3
 
 - [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
+- [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.
 - [Filters for a shop](data-table.md#filters-above-your-own-cards): `between` for prices and days, how many each choice would find, and your own cards with `show`.
 - [`select` with search](forms.md#choices-with-search-select): objects, groups, several choices, and long lists from the server.
 - [More rules](server.md#rules-for-inputs): `length`, `digits`, `letters`, `like "AAA-0000"`, `phone`, `url`, `date`, `time`, `one of`, `step`, `same as`, and [your own with `check`](server.md#a-rule-of-your-own-check).

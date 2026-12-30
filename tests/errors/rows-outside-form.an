@@ -1,0 +1,16 @@
+// expect: `rows` works only in `form(save)`
+enum Kind {
+  person
+  company
+}
+class Item {
+  name: string
+  price: int
+}
+server fn save(kind: Kind, company: string?, vat: string, ok: bool, items: [Item] min 1) fails allow public { goTo("/") }
+page "/" () allow public {
+  rows("items") {
+    text("A")
+  }
+}
+app.start()

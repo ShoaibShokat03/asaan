@@ -64,6 +64,7 @@
     el.style.height = "auto"
     el.style.height = `${el.scrollHeight + 2}px`
   }
+  let reveal = () => { }, sent = () => { }, post = () => null // see form_more.js
   const start = () => document.querySelectorAll("textarea[data-an-rows]").forEach(grow)
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start()
   document.addEventListener("an-show", start)
@@ -90,7 +91,7 @@
     if (first) return
     first = el
     sayAll(el.form, "")
-    queueMicrotask(() => { first.focus(); first = null })
+    queueMicrotask(() => { reveal(first); first.focus(); first = null })
   }, true)
 
   // Rules that HTML does not have are looked at before the browser checks the form.
@@ -103,15 +104,17 @@
     const live = !!document.querySelector('script[type="module"][src$="/app.js"]'), all = new FormData(form, button)
     let answer = null, json = null
     try {
-      answer = await fetch(form.action, {
+      const how = {
         method: "POST",
         body: form.enctype === "multipart/form-data" ? all : new URLSearchParams(all),
         headers: { accept: "application/json", "x-an-form": live ? "live" : "page", "x-an-language": root.lang || "en" },
         credentials: "same-origin",
         cache: "no-store",
-      })
+      }
+      answer = await (post(form, form.action, how) ?? fetch(form.action, how))
       json = JSON.parse(await answer.text())
     } catch { /* below */ }
+    if (typeof json?.go === "string" || json?.ok === true) sent(form)
     if (typeof json?.go === "string") return void location.assign(json.go)
     if (json?.ok === true) {
       form.reset()
@@ -130,6 +133,7 @@
     }
     if (!focus && !rest.length) rest.push(json?.error ?? word("There was no answer from the server. Check your connection, and see if it worked before you try again"))
     sayAll(form, rest.join(". "))
+    if (focus) reveal(focus)
     focus?.focus()
     return true
   }
@@ -146,6 +150,7 @@
     if (!stays) return // another page comes
     sending.delete(form)
     button?.removeAttribute("aria-busy")
+    form.dispatchEvent(new CustomEvent("an-sent", { bubbles: true }))
   })
   window.addEventListener("pageshow", (event) => { // back to a page that the browser kept
     if (event.persisted) for (const form of document.querySelectorAll("[data-an-form]")) sending.delete(form), form.querySelectorAll("[aria-busy]").forEach((b) => b.removeAttribute("aria-busy"))
@@ -351,7 +356,8 @@
     })
     show()
   }
-  const picks = () => document.querySelectorAll("select[data-an-search]:not(.an-picked), select[data-an-many]:not(.an-picked), select[data-an-from]:not(.an-picked)").forEach(pick)
+  const picks = () => document.querySelectorAll("select[data-an-search]:not(.an-picked), select[data-an-many]:not(.an-picked), select[data-an-from]:not(.an-picked)").forEach((el) => { if (!el.closest(".an-rows-one[hidden]")) pick(el) })
   const watch = () => { picks(); new MutationObserver(picks).observe(document.body, { childList: true, subtree: true }) } // a live page writes its parts again
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch); else watch()
+//= more: here comes form_more.js
 })()

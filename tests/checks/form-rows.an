@@ -1,0 +1,78 @@
+// rows, showWhen, step, and fields that write themselves right, without JavaScript
+enum Kind {
+  person
+  company
+}
+type Name = string min 2
+type Price = int min 1
+class Item {
+  name: Name
+  price: Price
+  isNew: bool = false
+}
+fn goodPlate(plate: string): string? {
+  return plate.startsWith("X") ? "Plates with X are not allowed" : null
+}
+fn old(): [Item] {
+  return [Item(name: "Old tea", price: 5, isNew: true), Item(name: "Milk", price: 7)]
+}
+
+server fn save(kind: Kind, company: string?, items: [Item] min 1 max 4, stars: int min 1 max 5, cups: int, words: [string], total: decimal, phone: string phone, code: string digits length 6, plate: string like "AAA-0000" check goodPlate) fails allow public {
+  goTo("/done?all={kind}-{company ?? "none"}-{items.length}-{items.map((i) => "{i.name}:{i.price}:{i.isNew}").join("+")}-{stars}-{cups}-{words.length}-{total}-{phone.length}-{code}-{plate}")
+}
+
+page "/" () allow public {
+  heading("Bill")
+  form(save, draft: true, askToLeave: true) {
+    step("Who") {
+      select(label: "Kind", name: "kind")
+      showWhen("kind", is: "company") {
+        input(label: "Company", name: "company", required: true)
+      }
+      input(label: "Phone", name: "phone", type: "phone", country: "PK")
+      input(label: "Plate", name: "plate")
+    }
+    step("What") {
+      rows("items", label: "Items", add: "Add an item") {
+        input(label: "Name", name: "name")
+        input(label: "Price", name: "price")
+        checkbox(label: "New", name: "isNew")
+      }
+      stepper(label: "Cups", name: "cups", min: 0, max: 9)
+    }
+    step("Last") {
+      rating(label: "Stars", name: "stars")
+      tags(label: "Words", name: "words")
+      input(label: "Total", name: "total", type: "money")
+      input(label: "Code", name: "code", type: "code")
+    }
+    button("Send")
+  }
+}
+page "/edit" () allow public {
+  form(saveItems) {
+    rows("items", values: old()) {
+      input(label: "Name", name: "name")
+      input(label: "Price", name: "price")
+      checkbox(label: "New", name: "isNew")
+    }
+    button("Save")
+  }
+}
+server fn saveItems(items: [Item]) fails allow public { goTo("/done?all={items.length}") }
+page "/done" (all: string) allow public { text(all) }
+
+test "a form with rows" {
+  let page = try await visit("/")
+  expect(page.text.contains("Add an item"))
+  let good = { "kind": "company", "company": "Asaan", "items.0.name": "Tea", "items.0.price": "5", "items.2.name": "Milk", "items.2.price": "7", "items.2.isNew": "on", "stars": "4", "cups": "2", "words": "a", "total": "1.5", "phone": "+923001234567", "code": "123456", "plate": "ABC-1234" }
+  expect((try await visit("/_an/call/save", send: good)).text.contains("company-Asaan-2-Tea:5:false Milk:7:true-4-2-1-1.5-13-123456-ABC-1234"))
+}
+
+test "wrong rows are refused" {
+  let most = { "kind": "person", "stars": "4", "cups": "2", "total": "1.5", "phone": "+923001234567", "code": "123456", "plate": "ABC-1234" }
+  let none = try await visit("/_an/call/save", send: most)
+  expect(!none.text.contains("person-none"))
+  let short = try await visit("/_an/call/saveItems", send: { "items.0.name": "T", "items.0.price": "0" })
+  expect(short.text.contains("`items.0.name` must have at least 2 letters"))
+}

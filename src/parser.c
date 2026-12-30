@@ -2230,6 +2230,24 @@ static Route *parse_server_fn(void) {
   return r;
 }
 
+// plate: string check goodPlate. While the visitor writes, form.js asks this one what is wrong. check.c writes its body.
+static void ask_routes(const Route *r) {
+  for (int i = 0; i < r->fn->input_count; i++) {
+    const Input *in = &r->fn->inputs[i];
+    if (!in->rules || !in->rules->check) continue;
+    Route *ask = mem(sizeof *ask);
+    Fn *fn = mem(sizeof *fn);
+    *ask = *r, *fn = *r->fn, ask->fn = fn;
+    fn->name = text_format("%s_%s_ask_", r->fn->name, in->name);
+    fn->inputs = mem(sizeof *fn->inputs), fn->inputs[0] = *in, fn->input_count = 1;
+    fn->result = optional_of(&type_string);
+    fn->body = node(N_BLOCK, fn->loc);
+    fn->asks = true;
+    LIST_ADD(program->routes, program->route_count, program->route_cap, ask);
+    LIST_ADD(program->fns, program->fn_count, program->fn_cap, fn);
+  }
+}
+
 #include "server_parse_more.h"
 #include "group_parse.h"
 #include "event_parse.h"
@@ -3043,6 +3061,7 @@ static void parse_file(void) {
     else if (is_word(t, "server") && is_word(peek_after(), "fn")) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_server_fn());
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->routes[p->route_count - 1]->fn);
+      ask_routes(p->routes[p->route_count - 1]);
     } else if (is_view_word(t) && after == T_NAME) LIST_ADD(p->views, p->view_count, p->view_cap, parse_view());
     else {
       if (t->kind == T_KEYWORD || after == T_NAME || after == T_KEYWORD || after == T_STRING) check_stage(t);

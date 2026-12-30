@@ -1155,6 +1155,7 @@ static Value screen_part(Node *n) {
   if (own_size) EMIT("an_ui->own_size = true;\n");
   for (int i = 0; part->inputs[i].name; i++)
     if (part->inputs[i].more && part->inputs[i].kind != PART_EVENT && inputs[i]) EMIT("an_ui->field.%s = %s;\n", part->inputs[i].name, inputs[i]);
+  bool rows = !strcmp(part->name, "rows");
   EMIT("an_part_%s(an_ui, %s", part->name, look);
   for (int i = 0; part->inputs[i].name; i++) {
     const PartInput *in = &part->inputs[i];
@@ -1166,7 +1167,10 @@ static Value screen_part(Node *n) {
   EMIT(");\n");
   for (int i = n->arg_count - 1; i >= 0; i--)
     if (all[i].c) done_with(all[i], n->args[i].value->type);
+  int row = rows ? next_id++ : 0;
+  if (rows) EMIT("for (int64_t row%d = 0; an_rows_next(an_ui, row%d); row%d++) {\n", row, row, row);
   if (n->b) block(n->b);
+  if (rows) EMIT("an_rows_next_end(an_ui);\n}\n");
   if (part->block) EMIT("an_part_%s_end(an_ui);\n", part->name);
   return (Value){"", PLAIN};
 }
@@ -1184,6 +1188,13 @@ static void short_js(Buf *b, const char *s) {
   }
 }
 
+static void form_js(Buf *b) { // the second part is only for rows, steps, drafts and others
+  const char *more = strstr(form_js_text, "//= more");
+  short_js(b, text_copy(form_js_text, (size_t)(more - form_js_text)));
+  if (uses_form_more) short_js(b, form_more_js_text);
+  short_js(b, more);
+}
+
 static void screen_files(void) {
   Buf all[10] = {0};
   const char *names[10] = {"style.css", "app.css"};
@@ -1194,7 +1205,7 @@ static void screen_files(void) {
   if (program->offline_count) names[count] = "offline.js", buf_text(&all[count++], "navigator.serviceWorker?.register(\"/-asaan-offline.js\").catch(() => { })\n");
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_table) names[count] = "table.js", short_js(&all[count++], table_js_text);
-  if (uses_form) names[count] = "form.js", short_js(&all[count++], form_js_text);
+  if (uses_form) names[count] = "form.js", form_js(&all[count++]);
   if (uses_chat) names[count] = "chat.js", short_js(&all[count++], chat_js_text);
   if (uses_browser) {
     names[count] = "browser.js", short_js(&all[count], browser_js_text);

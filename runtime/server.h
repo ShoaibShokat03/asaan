@@ -112,6 +112,9 @@ static const an_json *an_web_json_value(const an_web_call *c, const char *name);
 static const an_http_pairs *an_web_pairs(const an_web_call *c);
 static an_str *an_web_next_value(const an_http_pairs *p, const char *name, int *at);
 
+static bool an_form_is_rows(const an_type *t);
+static bool an_form_read_rows(an_web_call *c, const an_web_input *in, void *place);
+
 static bool an_web_rules_ok(an_web_call *c, const an_web_input *in, const void *place) {
   const an_type *t = in->type;
   char b[400];
@@ -218,6 +221,7 @@ static bool an_web_read(an_web_call *c, int input, void *place) {
   }
   if (in->rules && in->rules->only) return an_web_read_files(c, in, place);
   bool from_path = an_web_path_value(c, in->name, &part), is_list = !from_path && !c->has_json && t->kind == AN_LIST && (t->item->kind <= AN_TEXT || t->item->kind == AN_ENUM);
+  if (c->by_form && !from_path && an_form_is_rows(t)) return an_form_read_rows(c, in, place);
   if (!an_web_has(c, input) && !(is_list && !t->maybe && an_web_pairs(c))) {
     if (c->by_form && t->kind == AN_BOOL) return true; // a box without its mark is not sent
     if (!t->maybe) an_web_wrong(c, in->name, "is missing");

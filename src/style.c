@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *chat_js_text = "", *docs_js_text = "", *docs_css_text = "";
+const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *form_more_js_text = "", *chat_js_text = "", *docs_js_text = "", *docs_css_text = "";
 
 // ---------- The parts ----------
 // parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.
@@ -42,7 +42,11 @@ const ScreenPart screen_parts[] = {
   {"dropdown", "dropdown(\"Options\") { link(\"Settings\", to: \"/settings\") }", 2, 1, NULL, {NEEDED("title", PART_TEXT)}},
   {"tooltip", "tooltip(\"Remove it\") { icon(\"trash\") }", 2, 1, NULL, {NEEDED("text", PART_TEXT), FLAG("focus")}}, // focus: made by the checker
   {"empty", "empty(\"No orders yet\", icon: \"cart\") { link(\"Show the menu\", to: \"/menu\") }", 1, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text"), {"icon", PART_ICON, false, NULL, NULL, false}}},
-  {"form", "form(save) { }, with your `server fn`, or: form(to: \"/add\") { }", 2, 0, NULL, {TEXT("to"), CHOICE("method", "post;get;"), TEXT("tool"), {"onSubmit", PART_EVENT, false, NULL, NULL, false}, MORE("done", PART_TEXT), MORE("onDone", PART_EVENT), MORE("rules_", PART_TEXT)}},
+  {"form", "form(save) { }, with your `server fn`, or: form(to: \"/add\") { }", 2, 0, NULL, {TEXT("to"), CHOICE("method", "post;get;"), TEXT("tool"), {"onSubmit", PART_EVENT, false, NULL, NULL, false}, {"draft", PART_BOOL, false, NULL, NULL, true}, {"askToLeave", PART_BOOL, false, NULL, NULL, true}, MORE("done", PART_TEXT), MORE("onDone", PART_EVENT), MORE("rules_", PART_TEXT)}},
+  {"rows", "rows(\"items\") { input(label: \"Name\", name: \"name\") }", 2, 1, NULL,
+   {NEEDED("name", PART_TEXT), TEXT("label"), NORMAL("min", PART_INT, "1"), NORMAL("max", PART_INT, "50"), TEXT("add"), {"values", PART_LIST, false, NULL, NULL, false}}},
+  {"showWhen", "showWhen(\"kind\", is: \"company\") { input(label: \"Company\", name: \"company\") }", 2, 1, NULL, {NEEDED("field", PART_TEXT), TEXT("is")}},
+  {"step", "form(save) { step(\"Your name\") { } step(\"Address\") { } button(\"Send\") }", 2, 1, "form", {NEEDED("title", PART_TEXT), TEXT("text")}},
   // Content
   {"heading", "heading(\"Notes\", level: 2)", 0, 1, NULL, {NEEDED("text", PART_TEXT), NORMAL("level", PART_INT, "1")}},
   {"text", "text(\"Hello\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
@@ -64,7 +68,7 @@ const ScreenPart screen_parts[] = {
   {"pager", "pager(page: page, size: 20, count: count)", 0, 0, NULL, {NEEDED("page", PART_INT), NEEDED("size", PART_INT), NEEDED("count", PART_INT), TEXT("name")}},
   // Inputs
   {"input", "input(label: \"Email\", name: \"email\", type: \"email\")", 0, 1, NULL,
-   {NEEDED("label", PART_TEXT), TEXT("name"), CHOICE("type", "text;email;password;search;tel;url;number;date;time;color;range;month;week;datetime;file;hidden;"), TEXT("value"), TEXT("placeholder"), FLAG("required"), FLAG("disabled"), BIND, KEY, FIELD, WRITTEN, MORE("show", PART_BOOL)}},
+   {NEEDED("label", PART_TEXT), TEXT("name"), CHOICE("type", "text;email;password;search;tel;url;number;date;time;color;range;month;week;datetime;file;hidden;code;money;phone;"), TEXT("value"), TEXT("placeholder"), FLAG("required"), FLAG("disabled"), BIND, KEY, FIELD, WRITTEN, MORE("show", PART_BOOL), {"country", PART_TEXT, false, NULL, NULL, true}}},
   {"textarea", "textarea(label: \"Message\", name: \"message\")", 0, 1, NULL,
    {NEEDED("label", PART_TEXT), TEXT("name"), TEXT("value"), TEXT("placeholder"), NORMAL("rows", PART_INT, "4"), FLAG("required"), FLAG("disabled"), BIND, KEY, FIELD, WRITTEN, MORE("maxRows", PART_INT)}},
   {"select", "select(label: \"Size\", name: \"size\", options: [\"Small\", \"Big\"])", 0, 0, NULL,
@@ -448,6 +452,7 @@ static Type *input_type(PartKind kind) {
     case PART_INT: return &type_int;
     case PART_FLOAT: return &type_float;
     case PART_TEXTS: return list_of(&type_string);
+    case PART_LIST: return NULL;
     case PART_ROWS: return list_of(list_of(&type_string));
     case PART_NUMBERS: return list_of(&type_float);
     default: return &type_string;

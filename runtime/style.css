@@ -530,6 +530,33 @@ button.an-side { min-width: 44px; justify-content: center; border: 0; border-rad
 .an-input[type="color"] { width: 64px; padding: 4px; }
 .an-grows { field-sizing: content; min-height: calc(var(--an-least, 4) * 1.4em + 20px); max-height: calc(var(--an-rows, 20) * 1.4em + 20px); }
 
+.an-rows { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.an-rows-one { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; width: 100%; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--t-border-edge); border-radius: var(--an-radius); }
+.an-rows-one[hidden], .an-step[hidden], .an-form [hidden] { display: none; }
+.an-rows-one > .an-field { flex: 1 1 10rem; }
+.an-when { display: contents; border: 0; }
+[data-an-js] .an-when:not(.an-on) { display: none; }
+.an-step { display: flex; flex-direction: column; gap: 16px; }
+.an-step > h2:focus { outline: 0; }
+.an-step-now { margin: 0; color: var(--t-muted); font-size: .875rem; }
+.an-step-nav { display: flex; gap: 12px; }
+.an-draft, .an-sending { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--t-muted); }
+.an-sending > progress { flex: 1; }
+.an-files { display: flex; flex-wrap: wrap; gap: 12px; }
+.an-file { display: flex; flex-direction: column; gap: 4px; max-width: 160px; overflow-wrap: anywhere; color: var(--t-muted); }
+.an-file > img { width: 100%; max-height: 120px; object-fit: cover; border-radius: var(--an-radius); }
+.an-stars { display: flex; }
+.an-stars button { min-width: 40px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--t-border-edge); font-size: 1.75rem; line-height: 1; cursor: pointer; }
+.an-stars .an-on { color: #d98a00; }
+.an-steps { min-width: 44px; justify-content: center; font-size: 1.25rem; cursor: pointer; user-select: none; }
+.an-with:has([data-an-as="steps"]) .an-input { text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.an-with [data-an-as="steps"]::-webkit-inner-spin-button { appearance: none; }
+html:not([data-an-js]) .an-with:has([data-an-as]) .an-side { display: none; }
+.an-side:has(.an-phone) { position: relative; }
+.an-phone { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.an-side:has(.an-phone:focus-visible) { outline: 2px solid var(--t-primary-edge); border-radius: var(--an-radius); }
+.an-input[data-an-as="code"] { font-size: 1.25rem; letter-spacing: .35em; font-variant-numeric: tabular-nums; }
+.an-picked { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
 /*= form select */
 .an-picked { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
 .an-pick { position: relative; display: flex; flex-direction: column; gap: 6px; }

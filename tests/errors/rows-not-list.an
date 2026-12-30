@@ -1,0 +1,23 @@
+// expect: `company` must be a list of a class, but it is `string`
+enum Kind {
+  person
+  company
+}
+class Item {
+  name: string
+  price: int
+}
+server fn save(kind: Kind, company: string?, vat: string, ok: bool, items: [Item] min 1) fails allow public { goTo("/") }
+page "/" () allow public {
+  form(save) {
+    select(label: "Kind", name: "kind")
+    input(label: "A", name: "company")
+    input(label: "A", name: "vat")
+    checkbox(label: "Yes", name: "ok")
+    rows("company") {
+      input(label: "A", name: "name")
+    }
+    button("Send")
+  }
+}
+app.start()

@@ -47,6 +47,8 @@ static void add_flag(Node *n, const char *name) {
 
 static bool is_file(Type *t) { return is_upload(plain(t)) || (plain(t)->kind == TY_LIST && is_upload(plain(t)->item)); }
 
+#include "form_more_check.h"
+
 // Before the parts of the form are checked.
 static void start_form(Node *n) {
   Form *f = mem(sizeof *f);
@@ -62,6 +64,7 @@ static void start_form(Node *n) {
   }
   f->is_get = method && form_word(method->value) && !strcmp(form_word(method->value), "get");
   Buf more = {0};
+  form_flags(n, &more);
   Arg *first = n->arg_count && !n->args[0].name ? &n->args[0] : NULL;
   if (first) {
     const Node *name = first->value;
@@ -87,7 +90,7 @@ static void start_form(Node *n) {
       first->loc = loc;
       first->value = form_text(text_format("/_an/call/%s", call_name(fn)), name->loc);
       buf_text(&more, " data-an-form");
-      if (has_files) buf_text(&more, " enctype=\"multipart/form-data\"");
+      if (has_files) buf_text(&more, " enctype=\"multipart/form-data\""), uses_form_more = true;
       uses_form = true;
     }
   } else for (int i = 0; i < 2; i++) {
@@ -101,6 +104,7 @@ static void start_form(Node *n) {
 static void end_form(void) {
   Form *f = form_now;
   form_now = f->outer;
+  when_depth = 0;
   if (!f->route || f->not_known) return;
   const Fn *fn = f->route->fn;
   for (int i = 0; i < fn->input_count; i++) {
@@ -225,6 +229,7 @@ static void rules_for_browser(Node *n, const Input *in, const char *type, Buf *m
   if (text->text == AN_RULE_PHONE) buf_text(more, " pattern=\"[+\\(]?[0-9][0-9 \\(\\)\\-.\\/]{4,}\"");
   if (text->text == AN_RULE_URL) buf_text(more, " pattern=\"https?:\\/\\/.+\" placeholder=\"https://\"");
   if (text->text == AN_RULE_LIKE) {
+    if (!strpbrk(text->words, "\"&<")) buf_format(more, " data-an-like=\"%s\"", text->words), uses_form = uses_form_more = true;
     buf_text(more, " pattern=\"");
     for (const char *p = text->words; *p; p++) {
       if (*p == 'A') buf_text(more, "[A-Za-z]");
@@ -261,6 +266,10 @@ static void check_field(Node *n) {
   Arg *typed = !strcmp(n->name, "input") ? find_arg(n, "type") : NULL, *named = find_arg(n, "name");
   const char *type = typed ? form_word(typed->value) : NULL, *name = named ? form_word(named->value) : NULL;
   Form *f = form_now;
+  if (!strcmp(n->name, "input")) {
+    own_type(n, typed, &more);
+    typed = find_arg(n, "type"), type = typed ? form_word(typed->value) : NULL, named = find_arg(n, "name");
+  }
   if (type && !strcmp(type, "password") && f && f->is_get) error_at(typed->value->loc, "Remove `method: \"get\"` from the form.", "A form with `get` writes everything into the address, so it cannot have a password");
   if (type && !strcmp(type, "hidden") && !find_arg(n, "label")) add_arg(n, "label", n->loc, form_text("", n->loc)), named = find_arg(n, "name");
   if (type && !strcmp(type, "file") && f && !f->route && !strstr(f->more->items[0]->name, "enctype")) f->more->items[0]->name = text_format("%s enctype=\"multipart/form-data\"", f->more->items[0]->name);
@@ -274,8 +283,10 @@ static void check_field(Node *n) {
   if (f && f->route && !f->not_known && named && !name) f->not_known = true;
   if (f && f->route && !named && !find_arg(n, "bind")) error_at(n->loc, text_format("Write it like: name: \"%s\"", f->route->fn->input_count ? f->route->fn->inputs[0].name : "title"), "`%s` needs a `name`: the input of `%s` that it fills", n->name, f->route->fn->name);
   bool range = !strcmp(n->name, "dateRange");
-  for (int side = 0; f && f->route && name && side <= range; side++) {
-    const Fn *fn = f->route->fn;
+  const Input *found = NULL;
+  for (int side = 0; f && f->route && name && side <= range && (!rows_now || rows_now->fn); side++) {
+    const Fn *fn = rows_now ? rows_now->fn : f->route->fn;
+    bool *seen = rows_now ? rows_now->seen : f->seen;
     const char *full = range ? text_format("%s%s", name, side ? "To" : "From") : name, *best = NULL;
     int at = 0, limit = 3;
     while (at < fn->input_count && strcmp(fn->inputs[at].name, full)) at++;
@@ -283,15 +294,18 @@ static void check_field(Node *n) {
       Buf all = {0};
       for (int i = 0; i < fn->input_count; i++) closer(full, fn->inputs[i].name, &best, &limit), buf_format(&all, "%s%s", i ? ", " : "", fn->inputs[i].name);
       error_at(named->value->loc, best ? text_format("Did you mean `%s`?", best) : all.len ? text_format("It has: %s", all.data) : "It has no inputs.", "`%s` has no input called `%s`", fn->name, full);
-      if (best) for (int i = 0; i < fn->input_count; i++) f->seen[i] |= !strcmp(fn->inputs[i].name, best);
+      if (best) for (int i = 0; i < fn->input_count; i++) seen[i] |= !strcmp(fn->inputs[i].name, best);
       continue;
     }
     const Input *in = &fn->inputs[at];
     Type *t = plain(in->type);
-    f->seen[at] = true;
+    seen[at] = true;
+    found = in;
     if (has_error(in->type)) continue;
     bool list = t->kind == TY_LIST && !is_file(t), flag = !strcmp(n->name, "checkbox") || !strcmp(n->name, "switch");
     const char *wrong = NULL;
+    if (rows_now && (list || is_file(t))) { error_at(n->loc, "Use text, numbers, bool, time or an enum in a row.", "A row cannot have `%s`, because it is `%s`", in->name, in->type->name); continue; }
+    if (t->kind == TY_LIST && plain(t->item)->kind == TY_CLASS && !is_file(t)) { error_at(n->loc, text_format("Write: rows(\"%s\") { input(label: \"Name\", name: \"name\") }", in->name), "`%s` is a list of `%s`, so it needs rows with fields", in->name, plain(t->item)->name); continue; }
     if (!is_text_input(t) && !is_file(t) && !(list && is_text_input(t->item))) wrong = NULL, error_at(named->value->loc, "Use text, numbers, bool, time, an enum, an Upload, or a list of those.", "A form cannot fill `%s`, because it is `%s`", in->name, in->type->name);
     else if (list && !strcmp(n->name, "select") && !many) { error_at(n->loc, "Write: many: true", "`%s` is a list, so the visitor must be able to choose several", in->name); continue; }
     else if (list != many && !(type && !strcmp(type, "hidden"))) wrong = list ? "checkboxes" : t->kind == TY_BOOL ? "checkbox" : t->kind == TY_ENUM ? "select" : "input";
@@ -314,13 +328,24 @@ static void check_field(Node *n) {
     if (list) enum_options(n, t->item, in->rules ? in->rules : t->item->rules);
     rules_for_browser(n, in, type, &more);
   }
+  if (strstr(more.data ? more.data : "", "data-an-as=\"stars\"") && !strstr(more.data, " max=")) buf_text(&more, " min=\"1\" max=\"5\"");
+  if (found && found->rules && found->rules->check && !rows_now) buf_format(&more, " data-an-ask=\"%s\"", call_name(ask_fn(f->route->fn, found))), uses_form = uses_form_more = true;
+  field_in_when(n, found, &more);
   if (more.len) add_arg(n, "rules_", n->loc, form_text(more.data, n->loc));
+  field_of_row(n, find_arg(n, "name"), name);
 }
 
 static void form_part(Node *n) {
   if (program->window_count) return;
   if (!strcmp(n->name, "form")) start_form(n);
+  else if (!strcmp(n->name, "rows")) start_rows(n);
+  else if (!strcmp(n->name, "showWhen")) start_when(n);
   else if (is_field(n->name)) check_field(n);
 }
 
-static void form_part_over(const Node *n) { if (!program->window_count && !strcmp(n->name, "form")) end_form(); }
+static void form_part_over(const Node *n) {
+  if (program->window_count) return;
+  if (!strcmp(n->name, "form")) end_form();
+  else if (!strcmp(n->name, "rows")) end_rows();
+  else if (!strcmp(n->name, "showWhen") && when_depth) when_depth--;
+}

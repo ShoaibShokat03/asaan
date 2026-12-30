@@ -23,6 +23,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   look_js runtime/look.js \
   table_js runtime/table.js \
   form_js runtime/form.js \
+  form_more_js runtime/form_more.js \
   docs_js runtime/docs.js \
   docs_css runtime/docs.css \
   browser_js runtime/browser.js \

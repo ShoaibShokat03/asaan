@@ -99,6 +99,8 @@ static const struct { const char *name; Builtin builtin; const char *usage; } pa
 static Type *check_value(Node *n, Type *want);
 static bool is_in(bool page_only);
 static Type *check_data_table(Node *n); // see table_check.h
+static void phone_field(Node *n); // see form_more_check.h
+static Type *check_form_word(Node *n);
 static bool in_cell; // in a cell of a `dataTable`: this code runs for each row
 static void check_company_name(const Node *n, const char *what); // see check_login.h
 static void not_made_company(Loc loc, const Class *c);
@@ -2314,8 +2316,9 @@ static Type *check_call(Node *n) {
     }
   }
   if (is_tag(n) && (starts_with_attributes(n) || find_screen_part(n->name) < 0)) return make_tag(n), check_html(n);
+  if (!program->window_count && is_in(true) && !find_fn(n->name) && !find_class(n->name) && !find_var(n->name)) phone_field(n);
   int screen_part = find_fn(n->name) || find_class(n->name) ? -1 : find_screen_part(n->name);
-  if (screen_part >= 0 && strstr(" checkboxes dropdown tooltip empty dateRange dataTable ", text_format(" %s ", n->name)) && find_var(n->name)) screen_part = -1; // a name in a program from before this part
+  if (screen_part >= 0 && strstr(" checkboxes dropdown tooltip empty dateRange dataTable rows step showWhen ", text_format(" %s ", n->name)) && find_var(n->name)) screen_part = -1; // a name in a program from before this part
   if (screen_part >= 0 && is_in(true)) {
     not_in_try(n);
     n->builtin = B_PART;
@@ -3621,6 +3624,8 @@ static Type *check_member(Node *n, Type *want) {
   if (program->window_count && n->kind == N_METHOD && opens_window(n)) return open_window(n);
   if (is_device(n, "sound")) return check_sound(n);
   if (is_device(n, "phone")) return check_phone(n);
+  Type *asked = check_form_word(n);
+  if (asked) return asked;
   Node *a = n->a;
   Fn *job = a->kind == N_NAME && !find_var(a->name) ? find_fn_to_use(a->name) : NULL;
   if (job && job->queue) return check_queue(n, job);
@@ -4937,6 +4942,12 @@ static void own_rules(Fn *fn) {
       no->items = mem(sizeof(Node *)), no->items[no->item_count++] = no_line;
       empty->a = there, empty->b = yes, empty->c = no;
       result = empty;
+    }
+    if (fn->asks) {
+      Node *back = new_node(N_RETURN, loc);
+      back->a = result;
+      items[at++] = back;
+      break;
     }
     let->name = name->name = again->name = text_format("%s_wrong_", in->name);
     let->a = result;

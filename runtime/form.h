@@ -7,6 +7,8 @@ static void an_web_send_go_to(an_web_call *c, an_http_response *out);
 
 static bool an_form_has_js(const an_web_call *c, an_view *how) { return an_http_header(c->request, "x-an-form", how); }
 
+#include "form_list.h"
+
 static void an_form_check(an_web_call *c) {
   if (!c->has_form) { an_web_refuse(c, 400, "Send a form"); return; }
   for (int i = 0; i < c->form.count; i++) { // a browser sends every new line as two letters, and then the text would be too long
@@ -15,6 +17,7 @@ static void an_form_check(an_web_call *c) {
     for (int64_t k = 0; k < s->len; k++) if (s->data[k] != '\r' || k + 1 == s->len || s->data[k + 1] != '\n') s->data[n++] = s->data[k];
     s->len = n;
   }
+  an_form_rows(c);
 }
 
 // It worked. Then the next page comes, or the page of the form again.

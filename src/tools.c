@@ -78,7 +78,14 @@ bool replace_file(const char *path, const Buf *text) {
   bool ok = fwrite(text->data, 1, text->len, f) == text->len;
   ok = !fclose(f) && ok;
 #ifdef _WIN32
-  ok = ok && (file_exists(path) ? ReplaceFileW(wide(path), wide(next), NULL, REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL) : MoveFileW(wide(next), wide(path)));
+  bool there = file_exists(path), done = false;
+  for (int i = 0; ok && !done && i < 40; i++) { // for a moment, a virus scanner or an editor can be reading it
+    if (i) Sleep(25);
+    done = there ? ReplaceFileW(wide(path), wide(next), NULL, REPLACEFILE_IGNORE_MERGE_ERRORS, NULL, NULL) : MoveFileW(wide(next), wide(path));
+    DWORD why = done ? 0 : GetLastError();
+    if (!done && why != ERROR_SHARING_VIOLATION && why != ERROR_ACCESS_DENIED && why != ERROR_UNABLE_TO_REMOVE_REPLACED && why != ERROR_LOCK_VIOLATION) break;
+  }
+  ok = ok && done;
 #else
   ok = ok && !rename(next, path);
 #endif

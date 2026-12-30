@@ -247,6 +247,149 @@ There is no such city
 - A visitor can always send another number. So say with [`check`](server.md#a-rule-of-your-own-check) which choices are right.
 - Without JavaScript, the visitor sees a normal list. From a `server fn` with only `word` and `page`, it has the first page.
 
+### Rows that the visitor can add: `rows`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+A bill has several lines, an order has several products. Write a class for one row, and a list of it in the function:
+
+```js website
+type Name = string min 2 max 50
+type Price = int min 1
+
+class Item {
+  name: Name
+  price: Price
+}
+
+server fn save(customer: string min 1, items: [Item] min 1 max 20) fails allow public {
+  print("{customer}: {items.length} items, {items.sum((i) => i.price)}")
+}
+
+page "/" () allow public {
+  form(save) {
+    input(label: "Customer", name: "customer")
+    rows("items", label: "Items", add: "Add an item") {
+      input(label: "Name", name: "name")
+      input(label: "Price", name: "price")
+    }
+    button("Save")
+  }
+}
+```
+
+```visit
+POST /_an/call/save customer=Sara&items.0.name=Tea&items.0.price=0
+400 text/html
+must be at least 1
+```
+
+- Each row has a "Remove" button, and below the rows stands "Add". `min` and `max` of the list say how many rows there can be.
+- The names inside `rows` are the fields of the class. Their rules come from the class, too.
+- A mistake stands under its field, in its row.
+- To change something that is there already: `rows("items", values: bill.items) { }`.
+- It works without JavaScript too. Then each button loads the page again, and everything that was typed stays.
+- On a page with `state` and events, keep the rows in a `state` and show them with `for`.
+
+### Fields that come only sometimes: `showWhen`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+```js website
+enum Kind {
+  person
+  company
+}
+
+server fn join(kind: Kind, company: string?, news: bool, email: string?) fails allow public {
+  print("{kind} {company ?? "-"} {email ?? "-"}")
+}
+
+page "/" () allow public {
+  form(join) {
+    select(label: "You are a", name: "kind")
+    showWhen("kind", is: "company") {
+      input(label: "Company", name: "company", required: true)
+    }
+    checkbox(label: "Send me news", name: "news")
+    showWhen("news") {
+      input(label: "Email", name: "email", type: "email")
+    }
+    button("Join")
+  }
+}
+```
+
+- `is` can be a list: `is: ["company", "school"]`. Without `is`, any value counts, or the tick in a box.
+- Fields that are not shown are not sent. So these inputs need `?`, or a normal value.
+- `required: true` here is for the page only. When it matters, look again in the function, because a visitor can send anything.
+- Without JavaScript, all fields are shown.
+
+### A long form in steps: `step`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+```js website
+server fn apply(name: string min 1, city: string min 1, about: string max 500) fails allow public {
+  print("{name} from {city}")
+}
+
+page "/" () allow public {
+  form(apply, draft: true, askToLeave: true) {
+    step("You") {
+      input(label: "Name", name: "name")
+      input(label: "City", name: "city")
+    }
+    step("Your work", text: "A few words are enough") {
+      textarea(label: "About you", name: "about")
+    }
+    button("Send")
+  }
+}
+```
+
+- The visitor sees one step at a time, with "Next" and "Back". "Next" goes on only when this step is right.
+- It is still one form: all is sent together at the end. A mistake from the server opens its step.
+- Without JavaScript, all steps stand below each other.
+- `draft: true` keeps what was typed in this browser for 7 days, until the form is sent. Passwords, files, codes and cards are never kept. **Do not use it for a computer that many people share.**
+- `askToLeave: true` asks before the page is closed with something not sent.
+
+### Special fields
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+| Write | What the visitor gets |
+|---|---|
+| `rating(label: "Stars", name: "stars", max: 5)` | stars. The input is an `int` |
+| `stepper(label: "Cups", name: "cups", min: 0, max: 9)` | a number with − and + |
+| `tags(label: "Words", name: "words")` | own words, one after the other. The input is a `[string]` |
+| `input(label: "Phone", name: "phone", type: "phone", country: "PK")` | a phone number with a choice of the country. `+923001234567` is sent |
+| `input(label: "Total", name: "total", type: "money")` | `1,250.50` while reading, `1250.50` is sent |
+| `input(label: "Code", name: "code", type: "code")` | the code of an SMS: only digits, and the phone can fill it in |
+
+- A field with `like "AAA-0000"` writes the `-` by itself.
+- A field with your own [`check`](server.md#a-rule-of-your-own-check) is checked while the visitor writes. So everybody can ask this check: it must not tell a secret, such as whether an email has an account.
+- For a file, a small picture is shown. While it is sent, the visitor sees how far it is, and can stop it.
+
+### The form in your page: `form.isValid`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+On a page, `form.isValid`, `form.isSending`, `form.isChanged` and `form.mistakes` (a number) say how the form is now:
+
+```js website
+server fn save(name: string min 3) fails allow public { print(name) }
+
+page "/" () allow public {
+  form(save) {
+    input(label: "Name", name: "name")
+    button("Save", disabled: !form.isChanged || form.isSending)
+  }
+}
+```
+
+With several forms on a page, they speak about the one that was used last. A button that is `disabled` like this needs JavaScript.
+
 ## A form in HTML
 
 The form is [HTML](html.md), and an [`api`](api.md) receives it.

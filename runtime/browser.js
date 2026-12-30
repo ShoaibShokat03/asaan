@@ -224,6 +224,15 @@ export function changedCopy(object, changes) {
   return Object.assign(made, changes)
 }
 export const computed = (work) => new Computed(work)
+// form.isValid and others: form_more.js says it for the form that was used last.
+let formNow = null
+export function form(name) {
+  if (!formNow) {
+    formNow = state({ isValid: true, isSending: false, isChanged: false, mistakes: 0 })
+    document.addEventListener("an-form", (event) => { formNow.v = event.detail })
+  }
+  return formNow.v[name]
+}
 export function watch(work, use) {
   const w = new Watcher(work, use, (a, b) => same(a, b, false))
   w.value = follow(w, work)
@@ -759,6 +768,9 @@ const parts = {
   tooltip: [(p, id) => tag("div", cls("an-tooltip", p) + ` role="group" aria-describedby="${id}"${attr("tabindex", p.focus ? "0" : null)}`, tag("span", ` class="an-tip" id="${id}" role="tooltip"`, escape(p.text))), "", 1, () => 1],
   empty: [(p) => tag("div", cls("an-empty", p), (given(p.icon) ? icon(p.icon) : "") + tag("p", ' class="an-empty-title"', escape(p.title)) + maybeTag("p", "an-empty-text", p.text)), "", 1, (p) => 1 + given(p.icon) + given(p.text)],
   form: [(p) => tag("form", cls("an-form", p) + (p.to === undefined ? "" : link("action", p.to)) + (p.tool ? attr("toolname", (p.to ?? "").replace(/[?#].*/s, "").replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_/, "").slice(0, 60).replace(/_$/, "") || "form") + attr("tooldescription", p.tool) : "") + attr("method", "onSubmit" in p ? "dialog" : either(p.method, "get post", "post")) + ruled(p) + (p.rules_?.includes("data-an-form") ? attr("data-an-done", p.done ?? word("Sent")) : "")), ""],
+
+  showWhen: [(p) => tag("fieldset", cls("an-when", p) + attr("data-an-when", p.field) + attr("data-an-is", p.is)), ""],
+  step: [(p) => tag("section", cls("an-step", p), tag("h2", ' class="an-heading"', escape(p.title)) + maybeTag("p", "an-text", p.text)), "", 1, (p) => 1 + given(p.text)],
 
   heading: [(p) => tag(`h${limit(p.level ?? 1, 1, 6)}`, cls("an-heading", p), escape(p.text))],
   text: [(p) => tag("p", cls("an-text", p), escape(p.text))],

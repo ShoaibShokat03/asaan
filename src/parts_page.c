@@ -47,7 +47,7 @@ static const char *example_of(const ScreenPart *part) {
 
 static const char *kind_of(const PartInput *in) {
   static const char *const names[] = {[PART_TEXT] = "text", [PART_INT] = "a whole number", [PART_FLOAT] = "a number", [PART_BOOL] = "true or false", [PART_TEXTS] = "a list of texts",
-    [PART_ROWS] = "a list of rows", [PART_NUMBERS] = "a list of numbers", [PART_ICON] = "the name of an icon", [PART_EVENT] = "what happens: () => ...", [PART_KEY] = "what happens with a key",
+    [PART_ROWS] = "a list of rows", [PART_LIST] = "a list of objects", [PART_NUMBERS] = "a list of numbers", [PART_ICON] = "the name of an icon", [PART_EVENT] = "what happens: () => ...", [PART_KEY] = "what happens with a key",
     [PART_BIND] = "a `state` that it changes", [PART_DRAG] = "what is moved", [PART_DROP] = "what happens when something is dropped"};
   if (in->kind != PART_CHOICE) return (size_t)in->kind < sizeof names / sizeof *names && names[in->kind] ? names[in->kind] : "";
   Buf b = {0};

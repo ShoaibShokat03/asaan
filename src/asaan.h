@@ -560,6 +560,7 @@ struct Fn {
   unsigned char side; // SIDE_APP, SIDE_SERVER or both: who uses it. Only when a program has both, see sides.h
   bool is_remote;  // a `server fn`, in the app: it has no code here, and asks the server
   Class *hidden;   // of a window: the class with its inputs and `state`, see window_check.h
+  bool asks;       // made for `check goodPlate`: form.js asks it while the visitor writes
   bool is_server;  // server fn: the browser can call it
   bool is_local;   // inside a page or view. `captures` are extra inputs
   bool is_event;   // a short function that runs in the browser
@@ -746,7 +747,7 @@ struct Table {
 
 // ---------- Screens (style.c) ----------
 
-typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_NUMBERS, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
+typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_LIST, PART_NUMBERS, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
   PART_KEY, // an event that gets the name of a key
   PART_DRAG, PART_DROP } PartKind; // what a box takes along, and the event that gets it
 
@@ -1056,7 +1057,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern int parts_from; // `asaan parts`, see parts_page.c
@@ -1117,7 +1118,7 @@ extern bool uses_fakes; // a test with `use fake clock`
 extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern const char *const text_rules[]; // the names of an_rule_kind
-extern bool uses_form, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
+extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
