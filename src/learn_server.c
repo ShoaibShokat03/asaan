@@ -65,6 +65,18 @@ static Socket listen_at(int port) {
   return NO_SOCKET;
 }
 
+int free_port(int from) { // 0: none is free
+#ifdef _WIN32
+  WSADATA data;
+  if (WSAStartup(MAKEWORD(2, 2), &data)) return 0;
+#endif
+  for (int port = from; port < from + 50; port++) {
+    Socket s = listen_at(port);
+    if (s != NO_SOCKET) return close_socket(s), port;
+  }
+  return 0;
+}
+
 static bool send_all(Socket s, const char *data, size_t len) {
   while (len) {
     int n = (int)send(s, data, len > 65536 ? 65536 : (int)len, 0);

@@ -561,6 +561,7 @@ static bool needs_expand(void) { return uses_expand || uses_pdf_read || needs_zi
 static int runtime_parts(const char **parts) {
   int n = 0;
   if (is_dev) parts[n++] = dev_script(); // so the runtime of `asaan dev` is kept apart from the normal one
+  if (parts_from) parts[n++] = "#define AN_PARTS_PAGE 1\n";
   if (is_db_page) parts[n++] = "#define AN_DB_PAGE 1\n#define AN_DB_MAX_RESULT (128 << 20)\n"; // never in another program
   if (!uses_task) parts[n++] = "#define AN_NO_OWNERS\n";
   if (is_profile) parts[n++] = "#define AN_PROFILE 1\n";
@@ -971,6 +972,7 @@ static int usage(void) {
        "  " LANG " dev file" LANG_EXT "               Run it, and start again after every change\n"
        "  " LANG " dev --https file" LANG_EXT "       The same with https, to try it on this computer\n"
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
+       "  " LANG " parts file" LANG_EXT "             See all parts of a page and your own, with the code to copy\n"
        "  " LANG " db file" LANG_EXT "                See and change the rows of its tables in your browser\n"
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " profile file" LANG_EXT "           Run it, and show which lines take the time and the memory\n"
@@ -995,6 +997,24 @@ static int usage(void) {
        "  " LANG " lsp                       The language server, for editors\n"
        "  " LANG " version                   Show the version");
   return 2;
+}
+
+static void set_setting(const char *name, const char *value) {
+#ifdef _WIN32
+  SetEnvironmentVariableA(name, value);
+#else
+  setenv(name, value, 1);
+#endif
+}
+
+// The page of the parts is only for this computer, and does not use the settings of the website
+static void open_parts(void) {
+  static const char *const others[] = {"HTTPS_CERT", "HTTPS_KEY", "SITE_URL", "CORES", "ASAAN_DEV", "ASAAN_DEV_HTTPS"};
+  int port = free_port(8700);
+  if (!port) stop("There is no free port for the page of the parts", "");
+  for (size_t i = 0; i < sizeof others / sizeof *others; i++) set_setting(others[i], ""); // wins over the file .env
+  set_setting("PORT", text_format("%d", port));
+  set_setting("HOST", "127.0.0.1");
 }
 
 int main(int argc, char **argv) {
@@ -1022,6 +1042,8 @@ int main(int argc, char **argv) {
     stop("Android apps can only be made on Windows for now", "");
 #endif
   }
+  bool is_parts = !strcmp(argv[1], "parts") && argc < 4;
+  if (is_parts && argc == 2) argv = (char *[]){argv[0], "parts", "", NULL}, argc = 3; // only the ready parts
   if (argc < 3) return usage();
   if (!strcmp(argv[1], "build")) argv = easy_build(&argc, argv);
   if (!strcmp(argv[1], "db")) {
@@ -1040,7 +1062,7 @@ int main(int argc, char **argv) {
       fill_number = atoi(digits), argc--;
     } else if (new_secret(secret)) secret[4] = 0, fill_number = (int)strtol(secret, NULL, 16) % 9999 + 1;
   }
-  const char *command = (is_db_page || fills_tables) && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
+  const char *command = (is_db_page || fills_tables || is_parts) && argc == 3 ? "run" : argv[1], *path = argv[2], *output = NULL;
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   if (!strcmp(command, "profile")) command = "run", is_debug = is_profile = true;
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
@@ -1070,8 +1092,13 @@ int main(int argc, char **argv) {
 
   if (setting(ONLY_SCREENS) || for_android) program_side = SIDE_APP;
   int len;
-  const char *text = read_main_file(path, &len);
+  const char *text = is_parts && !*path ? (path = "parts" LANG_EXT, len = 0, "") : read_main_file(path, &len);
   Buf code = {0};
+  if (is_parts && compile(path, text, len, MODE_CHECK, &code)) { // the mistakes of the program are shown first
+    if (last_program->window_count) stop("`" LANG " parts` shows the parts of websites. For screens, see: " LANG " learn phone-parts", "");
+    text = parts_program(path, text, len), len = (int)strlen(text);
+    open_parts();
+  }
   if (!compile(path, text, len, is_check ? MODE_CHECK : is_test ? MODE_TEST : MODE_PROGRAM, &code)) {
     fputs(error_text.data, stderr);
     if (error_count > 1) fprintf(stderr, "\n%d errors found\n", error_count);

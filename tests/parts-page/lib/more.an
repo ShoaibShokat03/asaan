@@ -1,0 +1,6 @@
+export view Badge2(label: string) { text(label, weight: "bold") }
+export view Unused(title: string, content: parts) {
+  heading(title, level: 4)
+  content()
+}
+view Hidden(title: string) { text(title) }

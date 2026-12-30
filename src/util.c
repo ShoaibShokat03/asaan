@@ -295,6 +295,7 @@ static bool compile_side(const char *path, const char *text, int len, Mode mode,
   if (mode == MODE_FORMAT) return format(out), true;
   Program *program = last_program = parse();
   if (error_count) return false;
+  if (parts_from) parts_only(program);
   check(program, mode);
   if (error_count) return false;
   browser(program);

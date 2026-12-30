@@ -12,6 +12,7 @@
 - [ZIP, Excel and Word files](zip-and-excel.md): `zip.make`, `excel.read<Product>`, `excel.write`, `word.fill`, and `compress` for smaller data.
 - [`pdf.read("bill.pdf")`](pdf.md#read-a-pdf-file-pdfread): the text of a PDF file, page by page. `pdf.from(upload.bytes)` for a file of a visitor.
 - [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
+- [`asaan parts site.an`](own-parts.md#see-all-your-parts-asaan-parts) opens a page with all parts, your own ones too, and the code to copy.
 - [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
 - [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
 - [Lists of small numbers](lists.md#lists-of-small-numbers), such as `[uint8]`, need up to 8 times less memory. Loops over many `float` numbers work on several at once.

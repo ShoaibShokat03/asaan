@@ -2938,7 +2938,7 @@ void generate(Program *p, Mode mode, Buf *result) {
       if (!strcmp(w->name, "Main")) EMIT("\nstatic void open_main(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
       if (is_login(w)) EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
     }
-    start_program(false);
+    start_program(parts_from != 0); // the page of the parts has an empty database, as a test
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
     if (p->timed_count || ((p->uses_trash || p->uses_history) && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + ((p->uses_trash || p->uses_history) && p->route_count));
     if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
@@ -2998,7 +2998,7 @@ void generate(Program *p, Mode mode, Buf *result) {
   }
   for (int i = 0; i < p->database_count; i++) {
     EMIT("static an_database an_base%d = {.head = {.count = -1}, .name = \"%s\", .most = 1};\n", i + 1, p->databases[i].name);
-    if (mode != MODE_TEST && !is_db_page) continue;
+    if (mode != MODE_TEST && !is_db_page && !parts_from) continue;
     EMIT("static const an_db_table *const tables%d[] = {", i + 1);
     for (int k = 0; k < p->table_count; k++) if ((!p->tables[k]->base && !is_db_page) || p->tables[k]->base == i + 1) EMIT("&table%d, ", p->tables[k]->id);
     EMIT("NULL};\n");

@@ -1,0 +1,51 @@
+import { Badge2 as Label } from "./lib/more.an"
+
+theme { primary: "#0a7d4f" }
+class Product {
+  id: int
+  name: string
+  price: decimal
+  tags: [string] = []
+}
+table products of Product { id: auto }
+enum Size {
+  small
+  big
+}
+
+print("the program itself must not run")
+app.port(80)
+every 1 hour { print("no") }
+
+view Price(name: string, rupees: int, size: "small" | "big" = "small") {
+  row(justify: "between") {
+    text(name)
+    text("{rupees} rupees", fontSize: size == "big" ? 6 : 4)
+  }
+}
+view Panel(title: string, content: parts, foot: parts?) {
+  box(border: theme.border, padding: 4) {
+    heading(title, level: 2)
+    content()
+    if foot != null { foot() }
+  }
+}
+view Show(product: Product, sizes: [Size], day: time) { text("{product.name} {product.price} {sizes.length} {day.format("yyyy")}") }
+view Wrong(number: int) { text("{100 % (number - 12)}") }
+view Count(start: int) {
+  state n = start
+  button("Clicked {n}", onClick: () => n += 1)
+}
+view Work(data: bytes) { text("{data.length}") }
+view Remove(name: string, onRemove: fn()) { button("Remove {name}", onClick: () => onRemove()) }
+
+layout (content: html) {
+  text("THE LAYOUT")
+  raw(content)
+}
+before "/*" (request) { goTo("/login") }
+page "/" () allow public {
+  Label("Shop")
+  Price("Tea", 50)
+}
+page "/login" () allow public { text("MY LOGIN") }

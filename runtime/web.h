@@ -1050,6 +1050,31 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
 
 // ---------- The server ----------
 
+#ifdef AN_PARTS_PAGE // asaan parts
+#ifdef _WIN32
+__declspec(dllimport) HINSTANCE WINAPI ShellExecuteA(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT); // shellapi.h is not in the small gcc of the setup
+#endif
+static void an_web_show(long port) { // in the browser
+  char address[60];
+  if (getenv("ASAAN_NO_BROWSER")) return; // for the tests
+  snprintf(address, sizeof address, "http://localhost:%ld", port);
+#ifdef _WIN32
+  ShellExecuteA(NULL, "open", address, NULL, NULL, SW_SHOWNORMAL);
+#else
+#ifdef __APPLE__
+  const char *program = "open";
+#else
+  const char *program = "xdg-open";
+  if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return;
+#endif
+  if (!fork()) {
+    if (freopen("/dev/null", "w", stderr) && freopen("/dev/null", "w", stdout)) execlp(program, program, address, (char *)NULL);
+    _exit(1);
+  }
+#endif
+}
+#endif
+
 static void an_web_serve(const an_web_route *routes, int count) {
   an_web_all = (an_web_site){routes, count};
   const char *reason;
@@ -1119,6 +1144,9 @@ static void an_web_serve(const an_web_route *routes, int count) {
   if (an_cores && !is_copy) printf("It uses %d cores.\n", an_cores->count);
   if (an_https.own && !is_copy) puts("Only this computer made its certificate, so your browser warns you once. Choose to go on.");
   if (an_paused() && !is_copy) puts("It is paused, so visitors see one page. To open it: asaan resume");
+#ifdef AN_PARTS_PAGE
+  an_web_show(port);
+#endif
   if (!is_copy) puts("Press Ctrl+C to stop it.");
   fflush(stdout);
   an_print_at_once = true;

@@ -736,7 +736,7 @@ static void an_site_send_page(const an_http_request *r, an_http_response *out, i
 #endif
   an_put_c(&b, "</body>\n</html>\n");
 #define AN_SITE_POLICY(more) "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'" more "; img-src 'self' https: data:; manifest-src 'self'; " \
-    "media-src 'self' https:; font-src 'self' https:; frame-src https:; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
+    "media-src 'self' https:; font-src 'self' https:; frame-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
   an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of(styled ? AN_SITE_POLICY("; style-src-attr 'unsafe-inline'") : AN_SITE_POLICY("")));
   bool known = false;
   if (status == 200 && !h->personal) {

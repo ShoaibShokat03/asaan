@@ -123,6 +123,21 @@ Closed on Friday
 
 A wrong word does not compile, and the error says the right ones. This is only for a `view`. In other functions, use an [`enum`](enums.md).
 
+## See all your parts: `asaan parts`
+
+```
+asaan parts site.an
+```
+
+A page opens in your browser. It shows each `view` of your program with values that Asaan makes up, its inputs, and the code to copy. Below them are all [ready parts](design.md). Your own theme and styles are in use, so you see how everything looks together.
+
+- Your website does not run for this: its own pages, jobs and settings are left out, and the database is empty. Nothing in your real database changes.
+- Only your computer can open the page.
+- A part from another file needs `export`.
+- `asaan parts` without a file shows only the ready parts.
+
+**This needs the next version of Asaan, after 0.9.2.**
+
 ## Common mistakes
 
 | Wrong | Right |

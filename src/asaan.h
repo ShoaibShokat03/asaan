@@ -1023,6 +1023,9 @@ void screen_need(const char *part); // its CSS is sent too
 extern const char *style_css_text, *look_js_text, *table_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
+extern int parts_from; // `asaan parts`, see parts_page.c
+void parts_only(Program *p);
+const char *parts_program(const char *path, const char *text, int len);
 extern bool is_db_page, db_page_edits; // `asaan db`: the program shows its tables and does nothing else
 extern bool fills_tables, fills_at_once; // `asaan testdata`: the program fills its tables and does nothing else. With --yes it does not ask
 extern int fill_number;
