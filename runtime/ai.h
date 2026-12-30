@@ -208,10 +208,20 @@ static const char *an_action_holds(void) { // see an_data_may_change
   if (!c || !c->route) return NULL;
   if (c->request->work && c->route->task) return !c->request->work->asks || c->said_yes ? NULL : "Nothing can be changed before `ask`, because the person has not said yes. Move this after it, or into the step before";
   if (c->route->asks) return c->said_yes ? NULL : "Nothing can be changed before `ask`, because the person has not said yes. Move this after it";
-  return c->request->looks ? "A tool of a helper that works with files or programs can only read. Write `action` instead of `tool`, so that the person is asked before something changes" : NULL;
+  return c->request->looks && !c->route->action ? "A tool of an agent, or of a helper that works with files or programs, can only read. Write `action` instead of `tool`, so that the person is asked before something changes" : NULL;
 }
 
-static bool an_action_mac(const unsigned char *key, const an_web_call *c, const an_str *question, const unsigned char *ticket, unsigned char out[AN_HASH]) {
+static an_str *an_action_sum; // `amount` of the ask that runs now, as text
+static bool an_action_mac(const unsigned char *key, const an_web_call *c, const an_str *asked, const unsigned char *ticket, unsigned char out[AN_HASH]) {
+  if (an_action_sum) { // the sum belongs to the question, also when its text does not say it
+    an_str *line = an_from_c("\n"), *more = an_join2(line, an_action_sum), *both = an_join2(asked, more), *sum = an_action_sum;
+    an_action_sum = NULL;
+    bool ok = an_action_mac(key, c, both, ticket, out);
+    an_action_sum = sum;
+    an_release(line), an_release(more), an_release(both);
+    return ok;
+  }
+  const an_str *question = asked;
   unsigned char b[24 + 8 + 3 * AN_HASH];
   int64_t who = an_web_who ? an_web_who() : 0;
   memcpy(b, ticket, 24), memcpy(b + 24, &who, 8);
@@ -296,6 +306,7 @@ static void an_action_answer(an_web_call *c, int status, const char *problem, co
     an_to_base64(ticket, AN_YES, true, text);
     an_json_put_name(&o, "ask", 3), an_json_put_text(&o, question);
     an_action_word(&o, "yes", an_from_c(text));
+    if (an_action_sum) an_action_word(&o, "amount", an_keep(an_action_sum));
   }
   an_json_close(&o, '}');
   const char *reason;
@@ -367,6 +378,20 @@ static void an_action_start(void) { an_data_holds = an_action_holds, an_action_o
 #else
 static void an_action_ask(const an_str *own, int line) { (void)own; an_fail(an_from_c("`ask` only works in an action"), false, line); }
 #endif
+
+// ask "Buy it for {total}?" amount total
+static an_str *an_action_sum_text(an_dec sum) { return an_text_dec(sum); }
+static void an_action_ask_sum(const an_str *own, an_dec sum, int line) {
+#ifdef AN_WEB_H
+  an_action_sum = an_action_sum_text(sum);
+#else
+  (void)sum;
+#endif
+  an_action_ask(own, line);
+#ifdef AN_WEB_H
+  an_release(an_action_sum), an_action_sum = NULL;
+#endif
+}
 
 #pragma GCC diagnostic pop
 #endif

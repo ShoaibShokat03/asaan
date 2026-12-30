@@ -865,6 +865,9 @@ typedef struct {
   const char *from; // other websites that may use it, with a space between, or *
   const char *task;     // the steps of a task: its name. Only the queue visits this address
   int retries;          // of a task
+  int turns;            // of an agent
+  const char *when_row; // of a task: when row Order
+  Loc when_loc;
   const char *robot;    // of a task: as "robot@shop.com", or NULL
   Loc robot_loc;
   bool is_timed;        // of a task: it has `every`

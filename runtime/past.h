@@ -215,14 +215,24 @@ static bool an_history_forget(an_database *b, const an_db_table *t, int64_t row,
   return ok;
 }
 
+// `when row Order` of a task, see work.h. Its work is put in the queue together with the row, so never one without the other
+static bool (*an_row_watched)(const an_db_table *t);
+static bool (*an_row_added)(const an_db_table *t, int64_t id, an_db_error *e);
+static void (*an_row_over)(void); // in a test, the work runs now
+static bool an_row_is_watched(const an_db_table *t) { return an_row_watched && an_row_watched(t); }
+
 // Adds a row, with its line in the history.
 static bool an_past_add(an_database *b, const an_db_table *t, int count, const int *fields, const an_db_value *values, an_db_rows *rows, an_db_error *e) {
-  if (!t->history) return an_data_add(b, t, count, fields, values, rows, e);
+  bool watched = an_row_is_watched(t);
+  if (!t->history && !watched) return an_data_add(b, t, count, fields, values, rows, e);
   an_db_rows own = {0};
+  int64_t id = 0;
   if (!an_data_try_begin(b, e)) return false;
-  bool ok = an_data_add(b, t, count, fields, values, &own, e) && an_history_put(b, t, "added", &own, 0, NULL, e);
+  bool ok = an_data_add(b, t, count, fields, values, &own, e) && (!t->history || an_history_put(b, t, "added", &own, 0, NULL, e));
+  if (ok && watched) ok = an_db_read_int(&own, 0, an_db_column(&own, t->fields[an_past_id(t)].name), &id, e) && an_row_added(t, id, e);
   if (ok) ok = an_data_try_commit(b, e); else an_data_undo(b);
   if (ok && rows) *rows = own; else an_db_rows_free(&own);
+  if (ok && watched) an_row_over();
   return ok;
 }
 
@@ -249,6 +259,8 @@ static bool an_past_added_last(an_database *b, const an_db_table *t, an_db_error
   }
   bool ok = an_db_read_int(&rows, 0, 0, &id, e);
   an_db_rows_free(&rows);
+  if (ok && an_row_is_watched(t)) ok = an_row_added(t, id, e);
+  if (!t->history) return ok;
   ok = ok && an_past_look(b, t, id_name, &id, 1, &rows, e);
   for (int64_t i = 0; ok && i < rows.count; i++) ok = an_history_put(b, t, "added", &rows, i, NULL, e);
   an_db_rows_free(&rows);

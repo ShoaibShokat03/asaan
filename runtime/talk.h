@@ -358,7 +358,7 @@ static an_list *an_talk_call(const an_type *type, const an_str *name, an_str *in
     an_str *path = an_from_c(r->path);
     an_http_request inside = *me->request;
     inside.path = path, inside.target = an_str_view(path), inside.body = an_str_view(inputs), inside.method = an_view_of("POST");
-    inside.shown = &shown, inside.yes = yes->len ? yes : NULL, inside.looks = me->talk && ((an_talk *)me->talk)->looks;
+    inside.shown = &shown, inside.yes = yes->len ? yes : NULL, inside.looks = (me->talk && ((an_talk *)me->talk)->looks) || (me->request->work && me->route->task);
     an_web_handle(&inside, &answer, (void *)&an_web_all);
     an_now->visit = me;
     snprintf(status, sizeof status, "%d", answer.status ? answer.status : 200);

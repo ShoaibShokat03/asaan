@@ -172,12 +172,24 @@ static Node *ask_node(Loc loc, Node *text) { // ("an action") can not be typed, 
   return line;
 }
 
+static const char *const ask_word = "amount";
 static bool starts_ask(void) { return in_action && is_word(peek(), "ask") && peek_after()->kind == T_STRING; }
 
 static Node *parse_ask(void) {
   Loc loc = next()->loc;
   asks_seen++;
-  return ask_node(loc, parse_value());
+  Node *line = ask_node(loc, parse_value());
+  if (!is_word(peek(), "amount")) return line; // ask "Buy it for {total}?" amount total
+  next();
+  Node *ask = line->a->a, *given = parse_value(), *sum = node(N_CALL, given->loc);
+  sum->name = "decimal", sum->loc2 = given->loc; // so an int is fine too
+  sum->args = mem(sizeof *sum->args), sum->args[0] = (Arg){.loc = given->loc, .value = given}, sum->arg_count = 1;
+  Arg first = ask->args[0];
+  ask->name = "askSum";
+  ask->args = mem(2 * sizeof *ask->args);
+  ask->args[0] = first, ask->args[1] = (Arg){.loc = sum->loc, .value = sum};
+  ask->arg_count = 2;
+  return line;
 }
 
 static bool is_ask(const Node *n) { return n->kind == N_EXPR && n->a && n->a->kind == N_TRY && n->a->a->kind == N_METHOD && n->a->a->a && n->a->a->a->kind == N_NAME && !strcmp(n->a->a->a->name, "an action"); }

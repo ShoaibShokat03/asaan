@@ -55,6 +55,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   talk_an runtime\talk.an ^
   talk_text runtime\talk.h ^
   work_an runtime\work.an ^
+  agent_an runtime\agent.an ^
   work_text runtime\work.h ^
   work_js runtime\work.js ^
   system_an runtime\system.an ^

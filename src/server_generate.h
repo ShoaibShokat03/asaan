@@ -75,6 +75,7 @@ static void route_options(const Route *r) {
     EMIT(", .retries = %d, .task_steps = (const char *const[]){", r->retries);
     for (int i = 0; i < r->fn->body->item_count; i++) c_string(out, r->fn->body->items[i]->name), EMIT(", ");
     EMIT("NULL}");
+    if (r->turns) EMIT(", .turns = %d", r->turns);
   }
   if (docs && r->fn->needs_user) EMIT(", .needs_user = true");
   if (docs && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);

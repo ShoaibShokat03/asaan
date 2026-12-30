@@ -4,7 +4,7 @@
 // next one starts. So work goes on after a restart, and can wait for days until a person says yes. The parser makes the calls of the
 // functions here, see src/work_parse.h. The steps themselves run in work.h, as the person who the work is for.
 
-class Row {
+export class Row {
   id: int
   name: string
   person: int               // whose work it is. 0: this program has no logins
@@ -22,6 +22,9 @@ class Row {
   cuts: int = 0
   problem: string = ""
   result: string = ""
+  turns: int = 0            // of an agent: how often it has asked the AI. See agent.an
+  refused: string = ""      // of an agent: the question that got a no, until the AI knows it
+  did: string = ""          // of an agent: its finished actions, one on each line
   madeAt: time
   changedAt: time
 }
@@ -36,6 +39,16 @@ table asaan_work of Row {
 
 const yesTime = 600000 // a yes counts for 10 minutes, as in every action
 
+// The files that a task with `when file` has seen. A name without a file: the folder itself
+class Seen {
+  id: int
+  key: string
+  task: string
+  size: int     // -1: its work has started
+  at: int
+}
+table asaan_work_files of Seen { id: auto, key: unique, max 64, task: max 200, index }
+
 export class Work {
   id: int
   name: string
@@ -47,6 +60,7 @@ export class Work {
   question: string
   problem: string
   result: string
+  did: [string]    // what an agent has done
   changedAt: time
 
   // Reads it again
@@ -71,11 +85,13 @@ fn show(row: Row): Work {
   let about = worker.about(row.name)
   let steps = about.slice(math.min(3, about.length))
   let at = if row.step < steps.length { steps[row.step] } else { "" }
-  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, row.step, steps.length, row.question, row.problem, row.result, row.changedAt)
+  let turns = worker.turns(row.name)
+  let done = if turns > 0 { row.turns } else { row.step }
+  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, done, if turns > 0 { turns } else { steps.length }, row.question, row.problem, row.result, row.did.lines().filter((l) => l != ""), row.changedAt)
 }
 
 // Each change is one line in ai-log
-fn note(row: Row, what: string, more: string = "") {
+export fn note(row: Row, what: string, more: string = "") {
   aicore.note("\{\"time\":{json.text(time.now())},\"kind\":\"task\",\"name\":{json.text(row.name)},\"work\":{row.id},\"step\":{row.step},\"what\":{json.text(what)},\"person\":{row.person},\"by\":{worker.who()},\"text\":{json.text(more)}}")
 }
 
@@ -124,12 +140,56 @@ export async fn workTimed(name: string, robot: string) fails {
   let _id = try await add(name, person, "\{}")
 }
 
+// `when row Order` and `when file "D:/bills/new"`: the queue starts it with this one input
+export async fn workWhen(name: string, robot: string, input: string, what: string, value: string) fails {
+  let person = if robot == "" { 0 } else { worker.user(robot) }
+  if robot != "" && person == 0 { fail "The task `{name}` works as {robot}, but there is no user with this email" }
+  let given = if worker.turns(name) > 0 { json.text("This is new: {what} {value}") } else { value }
+  let _id = try await add(name, person, "\{{json.text(input)}:{given}}")
+}
+
+// Looks into the folder. A file counts when its size is the same twice and no other program writes it anymore
+export async fn workLook(name: string, folder: string, robot: string, input: string) fails {
+  let task = "{name} {folder}"
+  let files = try await file.list(folder)
+  let now = time.now().toMilliseconds()
+  let old = try await db.all<Seen>((s) => s.task == hash.sha256(task))
+  let first = old.isEmpty()
+  if first { let _mark = try await db.insert<Seen>(key: hash.sha256(task), task: hash.sha256(task), size: -1, at: now) } // the files of the first look were there before
+  for one in files {
+    let path = if folder.endsWith("/") { "{folder}{one}" } else { "{folder}/{one}" }
+    let size = worker.size(path)
+    if size < 0 { continue }
+    let key = hash.sha256("{task}/{one}")
+    let before = old.find((s) => s.key == key)
+    if before == null {
+      let _seen = try await db.insert<Seen>(key: key, task: hash.sha256(task), size: if first { -1 } else { size }, at: now)
+      continue
+    }
+    if before.size == -1 { continue }
+    let id = before.id
+    if before.size != size {
+      try await db.update<Seen>((s) => s.id == id, size: size)
+      continue
+    }
+    try await db.transaction {
+      if try await db.update<Seen>((s) => s.id == id && s.size == size, size: -1) == 1 { try await workWhen(name, robot, input, "the file", json.text(path)) }
+    }
+  }
+  // A file that is gone is forgotten, so a new one with the same name counts again
+  let there = files.map((f) => hash.sha256("{task}/{f}"))
+  for s in old {
+    let id = s.id
+    if s.key != hash.sha256(task) && !there.contains(s.key) { try await db.delete<Seen>((f) => f.id == id) }
+  }
+}
+
 // ---------- One step ----------
 
 export async fn workStep(name: string, id: int, step: int) fails {
   let row = try await db.one<Row>(id)
   if row == null || row.state != "running" || row.step != step { return } // it was stopped, or this step is already done
-  if row.begun && row.sure {
+  if row.begun && row.sure { // an agent has its own mark, see agent.an
     try await end(row, "failed", "The program ended after the yes, so it is not known if this step was done. Look first, and then try it again")
     return
   }
@@ -152,6 +212,11 @@ export async fn workStep(name: string, id: int, step: int) fails {
         changed
       }
       if went == 1 { note(row, if last { "done" } else { "step done" }) }
+    }
+    "more" => {
+      try await db.transaction {
+        if try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, begun: false, tries: 0, cuts: 0, problem: "", changedAt: time.now()) == 1 { try worker.add(name, id, step) }
+      }
     }
     "ask" => { try await end(row, "waits", back[1]) }
     else => {
@@ -187,9 +252,10 @@ async fn answerRow(id: int, seen: string, yes: bool): bool fails {
   let row = try await db.one<Row>(id)
   if row == null || row.state != "waits" || seal(id, row.question) != seen { return false }
   let question = row.question
+  let on = yes || worker.turns(row.name) > 0 // an agent hears the no, and goes on with the rest
   let went = try await db.transaction {
-    let changed = try await db.update<Row>((r) => r.id == id && r.state == "waits" && r.question == question, state: if yes { "running" } else { "stopped" }, question: "", approved: if yes { question } else { "" }, approvedAt: time.now().toMilliseconds(), problem: if yes { "" } else { "The answer was no" }, tries: 0, changedAt: time.now())
-    if changed == 1 && yes { try worker.add(row.name, id, row.step) }
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "waits" && r.question == question, state: if on { "running" } else { "stopped" }, question: "", approved: if yes { question } else { "" }, refused: if on && !yes { question } else { "" }, approvedAt: time.now().toMilliseconds(), problem: if on { "" } else { "The answer was no" }, tries: 0, changedAt: time.now())
+    if changed == 1 && on { try worker.add(row.name, id, row.step) }
     changed
   }
   if went == 0 { return false }
@@ -209,7 +275,7 @@ async fn againRow(id: int) fails {
   let row = try await db.one<Row>(id)
   if row == null { return }
   let went = try await db.transaction {
-    let changed = try await db.update<Row>((r) => r.id == id && r.state == "failed", state: "running", begun: false, sure: false, approved: "", tries: 0, cuts: 0, problem: "", changedAt: time.now())
+    let changed = try await db.update<Row>((r) => r.id == id && r.state == "failed", state: "running", begun: false, sure: false, approved: "", turns: 0, tries: 0, cuts: 0, problem: "", changedAt: time.now())
     if changed == 1 { try worker.add(row.name, id, row.step) }
     changed
   }
@@ -275,14 +341,19 @@ export view AiWork(list: [Work], empty: string = "There is no work.", yes: strin
       else => stopped
     }
     raw(html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>""")
-    if work.state != "done" { raw(html"""<p class="an-work-step">{work.done + 1} / {work.steps}: {work.step}</p>""") }
+    if work.state != "done" && work.steps > 1 { raw(html"""<p class="an-work-step">{work.done + 1} / {work.steps}: {work.step}</p>""") }
+    if !work.did.isEmpty() {
+      raw(html"""<ul class="an-work-did">""")
+      for one in work.did { raw(html"""<li>{one}</li>""") }
+      raw(html"</ul>")
+    }
     if work.result != "" { raw(html"""<p class="an-work-result">{work.result}</p>""") }
     if work.problem != "" { raw(html"""<p class="an-work-problem">{work.problem}</p>""") }
     if work.question != "" { raw(html"""<p class="an-work-ask">{work.question}</p>""") }
     raw(html"""<div class="an-work-buttons">""")
     if work.state == "waits" { raw(html"""{button(work, "yes", yes, back)}{button(work, "no", no, back)}""") }
     if work.state == "failed" { raw(button(work, "again", again, back)) }
-    if work.state == "running" || work.state == "failed" { raw(button(work, "stop", stop, back)) }
+    if work.state == "running" || work.state == "failed" || (work.state == "waits" && worker.turns(work.name) > 0) { raw(button(work, "stop", stop, back)) }
     raw(html"""</div></article>""")
   }
   raw(html"</section>")

@@ -2646,7 +2646,12 @@ static void start_program(bool is_test) {
   if (uses_ai && is_test) EMIT("an_ai_testing = true;\n");
   if (uses_ai && uses_web) EMIT("an_action_start();\n");
   if (uses_talk) EMIT("an_talk_start();\n");
-  if (uses_work) EMIT("an_work_start();\n");
+  if (uses_work) {
+    EMIT("an_work_start();\n");
+    for (int i = 0; i < program->route_count; i++)
+      for (int k = 0; program->routes[i]->when_row && k < program->table_count; k++)
+        if (!strcmp(program->tables[k]->class_name.name, program->routes[i]->when_row)) EMIT("an_work_watch(&table%d, \"%s\");\n", program->tables[k]->id, program->routes[i]->task);
+  }
   if (uses_login) start_login();
   if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }

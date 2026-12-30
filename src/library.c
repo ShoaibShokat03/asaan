@@ -210,6 +210,7 @@ static const LibFn library[] = {
   {"mark", "html", "(text: string)", "html", "an_mark_html", NULL, 0, 0}, // only for runtime/markdown.an
   {"mark", "missing", "()", NULL, "an_mark_missing", NULL, L_FAILS | L_LINE, 0},
   {"an action", "ask", "(text: string)", NULL, "an_action_ask", NULL, L_FAILS | L_LINE, 0}, // made by the parser, see ai_parse.h
+  {"an action", "askSum", "(text: string, sum: decimal)", NULL, "an_action_ask_sum", NULL, L_FAILS | L_LINE, 0},
   {"aicore", "begin", "(most: int, limit: int)", "bool", "an_ai_begin", NULL, L_FAILS | L_LINE, 0}, // only for runtime/ai.an
   {"aicore", "end", "(most: int, real: int)", NULL, "an_ai_end", NULL, 0, 0},
   {"aicore", "note", "(line: string)", NULL, "an_ai_note", NULL, 0, 0},
@@ -242,6 +243,13 @@ static const LibFn library[] = {
   {"worker", "visit", "(name: string, inputs: string, kept: string, step: int, id: int, person: int, approved: string)", "[string]", "an_work_visit_step", NULL, L_TYPE | L_LINE | L_WAITS, 0},
   {"worker", "add", "(job: string, id: int, step: int)", NULL, "an_work_add", NULL, L_FAILS | L_LINE, 0},
   {"worker", "now", "()", NULL, "an_work_now", NULL, L_WAITS, 0},
+  {"worker", "id", "()", "int", "an_work_id", NULL, 0, 0},
+  {"worker", "approved", "()", "string", "an_work_approved", NULL, 0, 0},
+  {"worker", "ask", "(question: string)", NULL, "an_work_wait", NULL, 0, 0},
+  {"worker", "more", "()", NULL, "an_work_more", NULL, 0, 0},
+  {"worker", "kind", "(tool: string)", "string", "an_work_kind", NULL, 0, 0},
+  {"worker", "turns", "(name: string)", "int", "an_work_turns", NULL, 0, 0},
+  {"worker", "size", "(path: string)", "int", "an_work_size", NULL, 0, 0},
   {"worker", "path", "()", "string", "an_work_path", NULL, 0, 0},
   {"talker", "looks", "()", NULL, "an_talk_only_looks", NULL, 0, 0},
   {"ground", "act", "(what: string, root: string, name: string, toRoot: string, to: string, data: string)", "string", "an_ground_act", NULL, L_WAITS, 0}, // only for runtime/system.an

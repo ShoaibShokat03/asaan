@@ -14,7 +14,7 @@ You are the helper of the app described above, and you talk with one of its user
 
 const ownTools = ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts"]
 
-class Call {
+export class Call {
   id: string
   name: string
   input: string // JSON
@@ -48,19 +48,20 @@ class Wait { // an action that waits for the yes, or for the login
   more: string = ""
 }
 
-class Reply {
+export class Reply {
   message: string // as it is kept: the JSON of the message
   text: string
   calls: [Call]
 }
 
-class Talk {
+export class Talk {
   slug: string
   rules: string    // the JSON of the rules and of the tools
   model: string
   limit: int
   person: int
   outside: Outside?
+  alone: bool = false // an agent, see agent.an
   var messages: [string] = []
   var wait: Wait? = null
   var seen: [string] = []
@@ -77,9 +78,9 @@ fn show(name: string, value: string) fails {
 
 fn keep(kind: string, value: string) fails { try talker.keep("\{\"k\":\"{kind}\",\"v\":{value}}\n") }
 
-fn block(text: string): string { return "\{\"type\":\"text\",\"text\":{json.text(text)}}" }
-fn message(role: string, content: [string]): string { return "\{\"role\":\"{role}\",\"content\":[{content.join(",")}]}" }
-fn result(id: string, text: string, bad: bool = false): string {
+export fn block(text: string): string { return "\{\"type\":\"text\",\"text\":{json.text(text)}}" }
+export fn message(role: string, content: [string]): string { return "\{\"role\":\"{role}\",\"content\":[{content.join(",")}]}" }
+export fn result(id: string, text: string, bad: bool = false): string {
   return "\{\"type\":\"tool_result\",\"tool_use_id\":{json.text(id)},\"content\":{json.text(text)}{if bad { ",\"is_error\":true" } else { "" }}}"
 }
 
@@ -192,12 +193,13 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
     todo = "yes:{wait.call.id}" // back from the login: what the person wanted goes on by itself
   }
   await answer(talk, words, todo) catch err {
-    if !(err is Told) { log.error("The talk with {title} failed", reason: err.message) }
-    say("problem", if err is Told { err.message } else { "The helper cannot answer now. Please try again later." })
+    if !(err is Told) && !(err is Busy) { log.error("The talk with {title} failed", reason: err.message) }
+    say("problem", if err is Told || err is Busy { err.message } else { "The helper cannot answer now. Please try again later." })
   }
 }
 
-error Told { } // a problem that the person may read
+export error Told { } // a problem that the person may read
+error Busy { }        // also for the person, but it can be better in some minutes. An agent tries again by itself
 
 fn ask(wait: Wait) {
   if wait.yes == "" {
@@ -368,7 +370,7 @@ async fn run(talk: Talk, call: Call, yes: string, results: [string], rest: [Call
 }
 
 // The AI gets the first 10 rows, and the person sees all of them
-fn short(text: string): string {
+export fn short(text: string): string {
   if text == "" { return "Done" }
   let data = json.read(text) catch _ { return text.slice(0, 8000) }
   let rows = data.list
@@ -376,7 +378,7 @@ fn short(text: string): string {
   return if some.length > 8000 { "{some.slice(0, 8000)} (cut off here)" } else { some }
 }
 
-async fn think(talk: Talk, extra: string): Reply fails {
+export async fn think(talk: Talk, extra: string): Reply fails {
   let model = try aiModel(talk.model)
   var all = talk.messages.map((m) => m)
   if extra != "" { all.add(extra) }
@@ -436,7 +438,7 @@ async fn claude(talk: Talk, messages: [string], model: string): Reply fails {
     }
     return try read(talk, model, reply, who, app, most, start)
   }
-  fail Told("Many people are asking now. Please try again in a minute.")
+  fail Busy("Many people are asking now. Please try again in a minute.")
 }
 
 // Makes the message out of its pieces. It is sent back later exactly like this
@@ -484,7 +486,7 @@ fn read(talk: Talk, asked: string, reply: string, who: string, app: string, most
   let cost = (prices[0] * (float(fresh) + 1.25 * float(made) + 0.1 * float(again)) + prices[1] * float(out)) / 1000000.0
   talker.give(who, app, most, int(cost * 1000000.0) + 1)
   aiLine("talk", talk.slug, model, if broken != "" { "broken" } else if why == "" { "no end" } else { why }, fresh + made + again, out, cost, start)
-  if broken != "" || why == "" { fail Told("The answer broke off. Please ask again.") }
+  if broken != "" || why == "" { fail Busy("The answer broke off. Please ask again.") }
   if why == "refusal" { fail Told("The helper does not want to answer this.") }
   if why != "end_turn" && why != "tool_use" && why != "stop_sequence" { fail Told("The answer became too long. Please ask for a smaller part.") }
 
@@ -528,17 +530,13 @@ fn practise(talk: Talk, messages: [string]): Reply fails {
   let words = texts.last() ?? ""
   if first["type"].text == "tool_result" && words == "" {
     let text = first["content"].text ?? ""
+    let next = if talk.alone { talker.taught(parts.map((p) => p["content"].text ?? "").join(" ")) } else { null } // ai.practice("Mint", "buy \{\"id\": 1}")
+    if next != null { return try useTaught(talk, next, messages.length) }
     return spoken(if first["is_error"].bool == true { "That did not work. {text}" } else if text == "Done" { "It is done." } else if text == "[]" { "I found nothing." } else if text.startsWith("The person said no") { "All right, nothing was done." } else { "Here is what I found." })
   }
   let tools = (try json.read("\{{talk.rules}}"))["tools"].list
   let taught = talker.taught(words)
-  if taught != null {
-    for tool in tools {
-      let name = tool["name"].text ?? ""
-      if taught.startsWith("{name} \{") { return called(name, taught.slice(name.length + 1), messages.length) }
-    }
-    return spoken(taught)
-  }
+  if taught != null { return try useTaught(talk, taught, messages.length) }
   var best: Json? = null
   var most = 0
   let mine = words.lower().words().map((w) => plain(w))
@@ -567,6 +565,15 @@ fn practise(talk: Talk, messages: [string]): Reply fails {
     return "{json.text(key)}:{value}"
   })
   return called(best["name"].text ?? "", "\{{fields.join(",")}}", messages.length)
+}
+
+// "buy \{\"id\": 1}" is a call, and everything else is said
+fn useTaught(talk: Talk, taught: string, at: int): Reply fails {
+  for tool in (try json.read("\{{talk.rules}}"))["tools"].list {
+    let name = tool["name"].text ?? ""
+    if taught.startsWith("{name} \{") { return called(name, taught.slice(name.length + 1), at) }
+  }
+  return spoken(taught)
 }
 
 fn plain(word: string): string {

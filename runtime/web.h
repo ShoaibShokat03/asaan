@@ -106,8 +106,9 @@ typedef struct {
 } an_webhook;
 
 typedef struct an_work_step {
+  const char *task;
   int step;
-  bool asks, sure, done, is_public; // sure: the yes for its question was used
+  bool asks, sure, done, more, is_public; // sure: the yes for its question was used
   int64_t id, size;
   an_json kept;           // what the steps before have made: the name, and its JSON as text
   an_json_out out;        // the same, for the next step
@@ -137,6 +138,7 @@ typedef struct {
   const char *task;         // the steps of a task: only the queue visits them. See work.h
   const char *const *task_steps; // their names. The last one is NULL
   int retries;              // of a task
+  int turns;                // of an agent: how often it may ask the AI
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   bool action, asks;        // see ai.h. asks: the person must say yes first
   bool only_talk;           // an `ai.start` without a page: only for `asaan talk`

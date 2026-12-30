@@ -2835,12 +2835,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[], work_an[], agent_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2937,6 +2937,7 @@ static Constant *parse_constant(void) {
 
 #include "talk_parse.h"
 #include "work_parse.h"
+#include "agent_parse.h"
 
 static bool calls_main(const Fn *loose) {
   const Node *n = loose->body->items[0];
@@ -2955,6 +2956,7 @@ static void parse_file(void) {
   simplify_own_classes();
   simplify_chat();
   find_tasks();
+  find_agents();
   in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
@@ -3051,6 +3053,7 @@ static void parse_file(void) {
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
     else if (check_ai_words(), starts_ai_call("models")) parse_ai_models();
+    else if (starts_ai_call("agent")) parse_agent();
     else if (starts_ai_call("start")) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
@@ -3136,9 +3139,9 @@ Program *parse(void) {
   pending = NULL; // the memory of the last program is gone
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
-  ai_start(), talk_parse_start();
+  ai_start(), talk_parse_start(), agent_parse_start();
   for (file = 0; file < file_count; file++) parse_file();
-  ai_finish(), talk_finish();
+  ai_finish(), talk_finish(), agent_finish();
   join_events();
   choose_side();
   for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0, p->uses_history |= p->tables[i]->history != 0;

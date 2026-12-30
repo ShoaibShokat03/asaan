@@ -51,6 +51,12 @@ static void check_tasks(void) {
       if (email < 0) error_at(r->robot_loc, "Add to the class User: email: string", "`as` finds the user by the email, but `User` has none");
       else program->login_email = email + 1;
     }
+    if (r->when_row) {
+      const Table *t = NULL;
+      for (int k = 0; k < program->table_count; k++) if (!strcmp(program->tables[k]->class_name.name, r->when_row)) t = program->tables[k];
+      if (!t) error_at(r->when_loc, "Write the name of a class with a table, like: when row Order", "There is no table of `%s`", r->when_row);
+      else if (t->base_name.name) error_at(r->when_loc, NULL, "`when row` only works for a table in the main database");
+    }
     if (logins && !r->fn->needs_user) error_at(r->fn->allow_loc, "Write: allow user, or: allow role(\"admin\")", "This program has logins, so a task cannot be for everybody");
     else if (r->is_timed && r->fn->needs_user && !r->robot) error_at(r->loc, "Add a user for this work, and write: as \"robot@shop.com\"", "`%s` starts by itself, so nobody is signed in. Say as which user it works", r->task);
   }

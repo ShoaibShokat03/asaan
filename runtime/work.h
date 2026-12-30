@@ -11,6 +11,9 @@ static int an_work_company_field = -1; // of the class User: its company
 static int64_t (*an_work_find_user)(const an_str *email, int line); // these two are set by login.h
 static int64_t (*an_work_user_company)(int64_t id, int field, int line);
 
+static void an_work_add(const an_str *name, int64_t id, int64_t step, int line);
+static void an_work_now(void);
+
 static an_work_step *an_work_here(void) { return an_web_now && an_web_now->request ? an_web_now->request->work : NULL; }
 
 static const an_web_route *an_work_route(const char *name, int64_t len) {
@@ -80,7 +83,7 @@ static bool an_work_ask(const an_str *question, int line) {
 
 static void an_work_over(an_web_call *c) { // after the code of the step, before its answer is made
   an_work_step *w = c->request->work;
-  if (w->question || (!an_failure && !c->status)) return;
+  if (!c->route->task || w->question || (!an_failure && !c->status)) return; // a tool of an agent has its own answer
   if (an_failure) w->is_public = an_failure_public, w->problem = an_keep(an_failure);
   else w->is_public = true, w->problem = c->status == 401 ? an_from_c("The account that this work is for is not there anymore") : c->mistake_text.len ? an_view_text((an_view){c->mistake_text.data, c->mistake_text.len}) : an_from_c(c->problem);
 }
@@ -89,7 +92,7 @@ static void an_work_over(an_web_call *c) { // after the code of the step, before
 static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_str *inputs, an_str *kept, int64_t step, int64_t id, int64_t person, an_str *approved, int line) {
   an_list *out = an_new_list(type, 4);
   const an_web_route *r = an_work_route(name->data, name->len);
-  an_work_step w = {.step = (int)step, .id = id, .approved = approved};
+  an_work_step w = {.task = r ? r->task : "", .step = (int)step, .id = id, .approved = approved};
   an_json_error wrong;
   const char *state = "bad";
   if (an_ai_testing && !an_visit_ready) an_web_setup_start(), an_site_start(), an_visit_ready = true;
@@ -115,6 +118,7 @@ static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_s
     an_json_free(&w.kept);
     an_release(path);
     if (w.question) state = "ask";
+    else if (!w.problem && w.more) state = "more";
     else if (!w.problem && (w.done || step < 0)) state = "done";
     else if (w.is_public) state = "no";
     if (!w.question && !w.problem && !w.done && step >= 0) w.problem = an_from_c("This task has fewer steps than when the work started");
@@ -125,6 +129,58 @@ static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_s
   an_list_add(&out, &first), an_list_add(&out, &more), an_list_add(&out, &all), an_list_add(&out, &sure);
   (void)line;
   return out;
+}
+
+static int64_t an_work_id(void) { return an_work_here() ? an_work_here()->id : 0; }
+static an_str *an_work_approved(void) { return an_work_here() ? an_keep(an_work_here()->approved) : an_from_c(""); }
+static void an_work_wait(an_str *question) { if (an_work_here()) an_work_here()->question = an_keep(question); }
+static void an_work_more(void) { if (an_work_here()) an_work_here()->more = true; }
+
+// tool, asks (an action that asks first) or acts (one `without asking`)
+static an_str *an_work_kind(const an_str *name) {
+#ifdef AN_TALK_H
+  const an_web_route *r = an_talk_tool(name->data, name->len);
+#else
+  const an_web_route *r = NULL;
+  (void)name;
+#endif
+  return an_from_c(!r || !r->action ? "tool" : r->asks ? "asks" : "acts");
+}
+
+static int64_t an_work_turns(const an_str *name) {
+  const an_web_route *r = an_work_route(name->data, name->len);
+  return r ? r->turns : 0;
+}
+
+// Of a new file in a folder. -1: this is no file, or it is hidden, not finished, or still written by another program
+static int64_t an_work_size(const an_str *path) {
+  static const char *const ends[] = {".tmp", ".part", ".partial", ".crdownload", ".download"};
+  int64_t from = path->len, size = -1;
+  while (from && path->data[from - 1] != '/') from--;
+  if (from == path->len || path->data[from] == '.' || path->data[from] == '~') return -1;
+  for (int i = 0; i < 5; i++) {
+    int64_t n = (int64_t)strlen(ends[i]);
+    if (path->len - from > n && an_view_is((an_view){path->data + path->len - n, n}, ends[i])) return -1;
+  }
+  an_std_error e = {0};
+#ifdef _WIN32
+  wchar_t *name = an_file_name(path, false, &e);
+  if (!name) return -1;
+  HANDLE h = CreateFileW(name, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL); // fails while somebody writes it, and for a folder
+  LARGE_INTEGER n;
+  BY_HANDLE_FILE_INFORMATION about;
+  if (h != INVALID_HANDLE_VALUE) {
+    if (GetFileInformationByHandle(h, &about) && !(about.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_DIRECTORY)) && GetFileSizeEx(h, &n)) size = n.QuadPart;
+    CloseHandle(h);
+  }
+#else
+  char *name = an_file_name(path, false, &e);
+  if (!name) return -1;
+  struct stat about;
+  if (!lstat(name, &about) && S_ISREG(about.st_mode)) size = about.st_size; // a link could lead anywhere
+#endif
+  free(name);
+  return size;
 }
 
 static int64_t an_work_who(void) { return an_web_who && an_web_now ? an_web_who() : 0; }
@@ -163,6 +219,39 @@ static an_list *an_work_names(const an_type *type) {
   an_list *out = an_new_list(type, 8);
   for (int i = 0; i < an_web_all.count; i++) if (an_web_all.routes[i].task) { an_str *s = an_from_c(an_web_all.routes[i].task); an_list_add(&out, &s); }
   return out;
+}
+
+// ---------- when row Order ----------
+
+static struct { const an_db_table *table; const char *task; } an_work_watches[64];
+static int an_work_watch_count;
+
+static bool an_work_watched(const an_db_table *t) {
+  for (int i = 0; i < an_work_watch_count; i++) if (an_work_watches[i].table == t) return true;
+  return false;
+}
+
+// Together with the row. A row that a task makes itself does not start the same task again, or it would never end
+static bool an_work_row(const an_db_table *t, int64_t id, an_db_error *e) {
+  const char *me = an_work_here() ? an_work_here()->task : NULL;
+  for (int i = 0; i < an_work_watch_count; i++) {
+    char job[300];
+    if (an_work_watches[i].table != t || (me && !strcmp(me, an_work_watches[i].task))) continue;
+    snprintf(job, sizeof job, "%s$when", an_work_watches[i].task);
+    an_str *name = an_from_c(job);
+    an_work_add(name, id, 0, 0);
+    an_release(name);
+    if (an_failure) return an_db_fail(e, AN_DB_BAD_USE, "The work `%s` for this row could not be put in the queue", an_work_watches[i].task);
+  }
+  return true;
+}
+
+static void an_work_rows_over(void) { if (an_ai_testing && !an_data_open(&an_db_main)) an_work_now(); }
+
+static void an_work_watch(const an_db_table *t, const char *task) {
+  if (an_work_watch_count == 64) an_stop(0, "A program can have at most 64 tasks with `when row`");
+  an_work_watches[an_work_watch_count++] = (typeof(*an_work_watches)){t, task};
+  an_row_watched = an_work_watched, an_row_added = an_work_row, an_row_over = an_work_rows_over;
 }
 
 // ---------- The queue ----------

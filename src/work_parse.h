@@ -108,6 +108,7 @@ static Node *parse_steps(Loc name) {
 }
 
 #define WORK "Work$" // our class, also in a file with its own `Work`
+static void work_import_one(const char *name, Loc loc) { talk_import(name, "work", loc); }
 static void work_import(Loc loc) {
   static const char *const names[] = {"workStart", "workTimed", "workStep", "workGet"};
   for (int i = 0; i < 4; i++) talk_import(names[i], "work", loc);
@@ -123,7 +124,7 @@ static void find_tasks(void) {
     if (is_word(&tokens[i], "task") && tokens[i + 1].kind == T_NAME && tokens[i + 2].kind == T_STRING && (!i || tokens[i - 1].kind == T_NEWLINE || is_word(&tokens[i - 1], "export"))) return work_import(tokens[i + 1].loc);
 }
 
-static void parse_task(bool exported) {
+static Route *parse_task(bool exported) {
   static const char *const help = "Write it like: task monthReport \"Makes the monthly report\" (month: int) allow role(\"admin\") { step \"Collect the orders\" { } }";
   if (group) fatal_at(peek()->loc, "Move it out of the { } of the group.", "A task cannot be in a group");
   next();
@@ -138,7 +139,8 @@ static void parse_task(bool exported) {
   WorkPart in = work_range(from, now), allow = {0}, robot = work_text("", loc), title = work_text(talk_plain(about), about->loc);
   int retries = 0, seconds = 0;
   bool asks = true;
-  const char *tell = NULL, *robot_name = NULL;
+  const char *tell = NULL, *robot_name = NULL, *when_row = NULL, *when_folder = NULL;
+  Loc when = loc;
   if (is(':')) fatal_at(peek()->loc, "Save the result in the database in the last step.", "A task does not give a value back, because it can take days");
   for (;;) {
     const Token *t = peek();
@@ -149,6 +151,15 @@ static void parse_task(bool exported) {
     } else if (is_word(t, "every")) {
       if (seconds) fatal_at(t->loc, NULL, "`every` is written twice");
       next(), seconds = parse_seconds("Write it like: every \"1 day\"");
+    } else if (is_word(t, "when")) {
+      static const char *const how = "Write it like: when row Order, or: when file \"D:/bills/new\"";
+      if (when_row || when_folder) fatal_at(t->loc, NULL, "`when` is written twice");
+      next();
+      const Token *kind = next(), *what = next();
+      when = span(t->loc, what->loc);
+      if (is_word(kind, "row") && what->kind == T_NAME) when_row = what->text;
+      else if (is_word(kind, "file") && talk_plain(what) && *talk_plain(what)) when_folder = talk_plain(what);
+      else fatal_at(kind->loc, how, "`when` needs a row of a table, or a folder for files");
     } else if (is_word(t, "as")) {
       next();
       const Token *who = next();
@@ -172,7 +183,9 @@ static void parse_task(bool exported) {
   }
   if (!allow.count) fatal_at(loc, help, "Say who can start this task, with `allow`");
   if (!is('{')) expect_token('{', "`{`", help);
-  if (seconds && inputs.input_count) fatal_at(inputs.inputs[0].loc, "Remove the inputs, or remove `every`.", "A task with `every` starts by itself, so nobody gives it inputs");
+  if ((when_row || when_folder) && seconds) fatal_at(when, "Keep one of them, or make two tasks.", "A task has `every` or `when`, but not both");
+  if ((when_row || when_folder) && inputs.input_count != 1) fatal_at(when, when_row ? "Write one input, the id of the new row: (id: int)" : "Write one input, the path of the new file: (path: string)", "`when` gives this task one input");
+  if (seconds && inputs.input_count && !inputs.inputs[0].fallback) fatal_at(inputs.inputs[0].loc, "Remove the inputs, or remove `every`.", "A task with `every` starts by itself, so nobody gives it inputs");
   Node *steps = parse_steps(loc);
   uses_web = program->uses_env = program->uses_db = uses_ai = uses_work = true;
 
@@ -180,7 +193,8 @@ static void parse_task(bool exported) {
   work_read(text_format("api POST '/tasks/%s' @ fails @ { }", n), loc, (WorkPart[]){in, allow});
   Route *r = parse_route();
   r->fn->body = steps;
-  r->task = n, r->about = talk_plain(about), r->retries = retries, r->is_timed = seconds > 0;
+  r->task = n, r->about = talk_plain(about), r->retries = retries, r->is_timed = seconds || when_row || when_folder;
+  r->when_row = when_row, r->when_loc = when;
   r->robot = robot_name, r->robot_loc = robot.from->loc;
   work_add_route(r);
 
@@ -204,6 +218,19 @@ static void parse_task(bool exported) {
     timed->seconds = seconds;
     work_add_fn(timed, false);
   }
+  if (when_row) {
+    work_import_one("workWhen", loc);
+    work_read(text_format("job %s$when ( id : int ) retry 5 { try await workWhen ( '%s' , @ , '%s' , 'the row in %s with the id' , json . text ( id ) ) }", n, n, inputs.inputs[0].name, when_row), loc, &robot);
+    work_add_fn(parse_job(), false);
+  }
+  if (when_folder) {
+    WorkPart both[] = {work_text(when_folder, when), robot};
+    work_import_one("workLook", loc);
+    work_read(text_format("job %s$look ( ) { try await workLook ( '%s' , @ , @ , '%s' ) }", n, n, inputs.inputs[0].name), loc, both);
+    Fn *look = parse_job();
+    look->seconds = 5;
+    work_add_fn(look, false);
+  }
   if (tell) {
     work_read(text_format("job %s$tell ( id : int ) retry 5 { try await %s ( try await workGet ( id ) ) }", n, tell), loc, NULL);
     work_add_fn(parse_job(), false);
@@ -212,4 +239,5 @@ static void parse_task(bool exported) {
   for (int i = 0; i < inputs.input_count; i++) buf_format(&given, "%s%s : %s", i ? " , " : "", inputs.inputs[i].name, inputs.inputs[i].name);
   work_read(text_format("action %s @ @ : " WORK " fails @ %s { return try await %s$start ( %s ) }", n, asks ? "" : "without asking", n, given.data ? given.data : ""), loc, (WorkPart[]){title, in, allow});
   work_add_route(parse_tool());
+  return r;
 }
