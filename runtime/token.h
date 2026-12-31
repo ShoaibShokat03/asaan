@@ -5,6 +5,40 @@
 #ifndef AN_TOKEN_H
 #define AN_TOKEN_H
 
+// app.tokens(ownerOf): the tokens of another service, such as Supabase. The function of the program says whose it is, or NULL.
+// It often asks over the internet, so the answer counts for a minute. The account itself is read again each time.
+static an_head *(*an_login_token_owner)(an_str *);
+static struct { unsigned char hash[AN_HASH]; int64_t id, until, asked; } an_login_owners[256];
+#define AN_LOGIN_OTHER_TOKEN 8192
+
+static void *an_login_other_token(const an_http_request *q, int line) {
+  an_view value, scheme;
+  unsigned char hash[AN_HASH];
+  if (an_auth_count_header(q, "authorization") != 1 || !an_http_header(q, "authorization", &value)) return NULL;
+  an_view_next(&value, ' ', &scheme);
+  value = an_view_trim(value);
+  if (!an_view_is(scheme, "bearer") || !value.len || value.len > AN_LOGIN_OTHER_TOKEN || !an_utf8_ok(value.data, value.len) || !an_sha256(value.data, (size_t)value.len, hash)) return NULL;
+  typeof(*an_login_owners) *o = &an_login_owners[hash[0]];
+  // An app often sends many requests at once. The first one asks, and the others wait for its answer, at most 10 seconds.
+  for (int64_t start = an_net_ms(); an_same_secret(o->hash, hash, AN_HASH) && o->asked && an_net_ms() < start + 10000;) an_sleep(20);
+  if (!an_same_secret(o->hash, hash, AN_HASH) || o->until <= an_net_ms()) {
+    memcpy(o->hash, hash, AN_HASH);
+    o->id = o->until = 0;
+    int64_t mine = o->asked = an_net_ms() + 1; // never 0
+    an_str *ticket = an_db_copy(value.data, value.len);
+    an_head *user = an_login_token_owner(ticket);
+    an_release(ticket);
+    int64_t id = user && !an_failure ? an_login_id(user) : 0;
+    if (user) an_drop(user);
+    bool still = an_same_secret(o->hash, hash, AN_HASH) && o->asked == mine; // or another token took this place
+    if (still) o->id = id, o->until = id ? an_net_ms() + 60000 : 0, o->asked = 0;
+    return id ? an_login_load(id, line) : NULL;
+  }
+  void *user = an_login_load(o->id, line);
+  if (!user) o->until = 0; // the account was removed
+  return user;
+}
+
 // Whose token came with this request? NULL for nobody, or with an_failure.
 static void *an_login_token_now(int line) {
   an_auth_error e = {0};
@@ -13,7 +47,7 @@ static void *an_login_token_now(int line) {
   int64_t id;
   if (!v->request) return NULL;
   if (!an_auth_token_user(v, &id, saved, &e)) return an_login_fail(&e, line), NULL;
-  if (!id) return NULL;
+  if (!id) return an_login_token_owner ? an_login_other_token(v->request, line) : NULL;
   void *user = an_login_load(id, line);
   if (an_failure) return NULL;
   if (user && an_login_mark(user, "token", 0, mark) && an_same_secret(mark, saved, AN_HASH)) return user;
@@ -93,6 +127,9 @@ static an_str *an_login_token(an_str *email, an_str *password, int64_t days) {
 static void an_login_end_token(void) {
   an_auth_error e = {0};
   int line = an_login_line;
+  unsigned char hash[AN_HASH];
+  bool own = true;
+  if (an_login_token_owner && an_auth_token_hash(an_login_visit(), hash, &own, &e) && !own) return an_fail(an_from_c("This token comes from another service, so it can only be ended there"), false, line);
   if (!an_auth_token_end(an_login_visit(), &e)) an_login_fail(&e, line);
 }
 

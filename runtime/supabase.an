@@ -12,6 +12,7 @@ export class SupabaseUser {
   email: string
   ticket: string      // send it with each question of this person. It ends after about an hour
   newTicket: string   // makes the next ticket: supabase.again(newTicket)
+  emailIsSure: bool = false // the person has opened the email of Supabase. Without that question in Supabase, it is true for everybody
 }
 
 export class Supabase {
@@ -35,7 +36,7 @@ export class Supabase {
     if reply.status == 401 || reply.status == 403 { return null }
     try this.check(reply.status, reply.text)
     let who = try json.read(reply.text)
-    return SupabaseUser(id: who["id"].text ?? "", email: who["email"].text ?? "", ticket: ticket, newTicket: "")
+    return SupabaseUser(id: who["id"].text ?? "", email: who["email"].text ?? "", ticket: ticket, newTicket: "", emailIsSure: who["email_confirmed_at"].text != null)
   }
 
   async fn signOut(ticket: string) fails {
@@ -99,7 +100,7 @@ export class Supabase {
     let all = try json.read(reply.text)
     // After signing up, a person who must confirm the email first has no ticket yet
     let who = if all["user"].exists { all["user"] } else { all }
-    return SupabaseUser(id: who["id"].text ?? "", email: who["email"].text ?? "", ticket: all["access_token"].text ?? "", newTicket: all["refresh_token"].text ?? "")
+    return SupabaseUser(id: who["id"].text ?? "", email: who["email"].text ?? "", ticket: all["access_token"].text ?? "", newTicket: all["refresh_token"].text ?? "", emailIsSure: who["email_confirmed_at"].text != null)
   }
 }
 

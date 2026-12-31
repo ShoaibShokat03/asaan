@@ -47,6 +47,73 @@ The fields of the class have the names of the columns.
 | `supa.saveFile("photos/1.jpg", data, type: "image/jpeg")` | keeps a file. The first part is the bucket |
 | `supa.readFile(name)`, `supa.removeFile(name)`, `supa.linkFile(name, minutes: 10)` | reads, deletes, and a link for a short time |
 
+## Your users sign in with Supabase
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+Keep the accounts at Supabase, and use [`allow user`](logins.md#who-may-come-in) and [`allow token`](tokens.md) as always. Each person also gets a row in your own table, with their number at Supabase:
+
+```js website check
+import { Supabase, SupabaseUser } from "asaan/supabase"
+
+class User {
+  id: int
+  supabaseId: string
+  email: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  supabaseId: unique, max 60
+}
+
+fn supa(): Supabase { return Supabase(env("SUPABASE_URL") ?? "", env("SUPABASE_KEY") ?? "") }
+
+// The row of this person. The first time, it is made
+async fn accountOf(person: SupabaseUser): User fails {
+  let known = try await db.one<User>(sql"select * from users where supabase_id = {person.id}")
+  return known ?? try await db.insert<User>(supabaseId: person.id, email: person.email)
+}
+
+// For apps: whose ticket is this?
+async fn ownerOf(ticket: string): User? fails {
+  let person = try await supa().user(ticket)
+  if person == null { return null }
+  return try await accountOf(person)
+}
+app.tokens(ownerOf)
+
+api GET "/me" (): User allow token { return user }
+
+// For pages: a form asks for the password, and Supabase checks it
+api POST "/sign-in" (email: string, password: string) fails allow public limit 10 per minute {
+  let person = try await supa().signIn(email, password)
+  try await auth.signIn(try await accountOf(person), goTo: "/")
+}
+
+page "/login" () allow public {
+  html"""
+    <form method="post" action="/sign-in">
+      <input name="email" type="email" required>
+      <input name="password" type="password" required>
+      <button>Sign in</button>
+    </form>
+  """
+}
+
+page "/" () allow user { text("Hello {user.email}") }
+```
+
+- **Pages** use `allow user`. After `auth.signIn`, the browser has a login of your website, as with every other login. Supabase is asked only once.
+- **Apps**, and pages with the JavaScript of Supabase, use `allow token`. They send the ticket of Supabase: `Authorization: Bearer the-ticket`.
+- `app.tokens(ownerOf)` names your function. It gets the ticket and gives the `User`, or `null` when the ticket is wrong. Then the answer is 401. Tokens of [`auth.token`](tokens.md) still work too.
+- The answer of `ownerOf` counts for one minute, so your website does not ask Supabase for every request. The row in `users` is read each time.
+- When Supabase cannot be reached, the answer is an error (500) and not 401. So an app does not throw away a good ticket.
+- Find people by `supabaseId`, and not by the email. An email can change, and it is only proven when `person.emailIsSure` is true and Supabase asks people to confirm it.
+- When you block somebody at Supabase, their ticket ends within a minute. A browser that is signed in stays signed in: delete the row in `users`, or give it a role that may do nothing.
+
+`app.tokens` works with every service that gives tickets, when your function can ask it whose ticket it is.
+
 ## Live changes: `follow`
 
 `products.follow(...)` calls your function each time a row changes in Supabase, no matter which program changed it. Here all open pages follow at once:

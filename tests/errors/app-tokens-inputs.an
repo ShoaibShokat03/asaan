@@ -1,0 +1,9 @@
+// expect: must take one string
+class User {
+  id: int
+  email: string
+}
+table users of User { id: auto }
+fn who(a: int): User? { return null }
+app.tokens(who)
+api GET "/a" (): string allow token { return user.email }

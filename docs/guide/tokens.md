@@ -44,6 +44,7 @@ Without a good token, the answer has the status 401. Then the app should ask for
 
 - Everybody who has the token can do what the user can do. So use it only over [`https`](online.md), and never print it.
 - `secret` fields, such as `passwordHash`, are never sent.
+- The app can also use the tickets of another service, such as [Supabase](supabase.md#your-users-sign-in-with-supabase): `app.tokens(ownerOf)`.
 - For pages in a browser, use [`allow user`](logins.md). There, the cookie is safer.
 
 **Step by step:** [An api for a phone app](../tutorials/13-mobile-api.md)

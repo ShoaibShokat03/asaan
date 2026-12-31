@@ -548,6 +548,24 @@ static bool find_login_fields(Loc loc) {
   return true;
 }
 
+// app.tokens(ownerOf)
+static void check_token_owner(void) {
+  static const char *const help = "Write it like: async fn ownerOf(ticket: string): User? fails { ... }";
+  const Loc loc = program->token_owner_loc;
+  if (!program->token_owner) return;
+  here = file_of(loc.pos);
+  if (!need_users(loc)) return;
+  Fn *fn = find_fn_to_use(program->token_owner);
+  if (!fn) { error_at(loc, help, "There is no function called `%s`", program->token_owner); return; }
+  Type *user = program->users->class->type;
+  bool right = fn->input_count == 1 && fn->inputs[0].type == &type_string && (fn->result == user || fn->result == optional_of(user));
+  if (!right || fn->library || fn->js_library || fn->needs_user || fn->param_count) { error_at(loc, help, "`%s` must take one string, and give a `User?`", fn->name); return; }
+  bool some = false;
+  for (int i = 0; i < program->route_count; i++) some |= program->routes[i]->fn->needs_token;
+  if (!some) error_at(loc, "Write `allow token` at the `api` that the other program asks.", "`app.tokens` needs an `api` with `allow token`");
+  program->token_owner_fn = fn;
+}
+
 static Type *check_auth(Node *n) {
   static const struct { const char *name; const char *inputs[4]; const char *usage; } calls[] = {
     {NULL, {0}, NULL},

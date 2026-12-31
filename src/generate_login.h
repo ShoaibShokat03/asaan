@@ -62,4 +62,5 @@ static void start_login(void) {
     EMIT("an_work_find_user = an_login_number_of, an_work_user_company = an_login_company_of, an_work_user_role = an_login_role_of, an_work_company_field = %d;\n", company);
   }
   EMIT("an_login_start(%s, &table%d, %d, %d, %d, %d);\n", type_ref(t->class->type), t->id, t->auto_field, role, program->login_email - 1, program->login_password - 1);
+  if (program->token_owner_fn) EMIT("an_login_token_owner = %s;\n", fn_name(program->token_owner_fn));
 }

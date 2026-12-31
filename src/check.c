@@ -5345,6 +5345,7 @@ void check(Program *p, Mode mode) {
   check_events();
   warn_translations();
   check_user_languages();
+  check_token_owner();
 
   finish_styles();
   check_windows(mode);

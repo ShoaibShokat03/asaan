@@ -1,0 +1,9 @@
+// expect: needs an `api` with `allow token`
+class User {
+  id: int
+  email: string
+}
+table users of User { id: auto }
+async fn who(ticket: string): User? fails { return try await db.one<User>(sql"select * from users where email = {ticket}") }
+app.tokens(who)
+api GET "/a" (): string allow user { return user.email }

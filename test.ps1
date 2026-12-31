@@ -136,6 +136,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\features\send-zip.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\features\supabase-login.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\storage\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\pdf-read\test.mjs

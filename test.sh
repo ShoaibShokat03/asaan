@@ -161,6 +161,8 @@ for group; do
       if [ $? = 0 ]; then echo "website/user-language: ok"; else bad=1; echo "FAIL website/user-language"; head -n 60 "$log/user-language.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/features/send-zip.mjs build/asaan >"$log/send-zip.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/send-zip: ok"; else bad=1; echo "FAIL website/send-zip"; head -n 60 "$log/send-zip.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/features/supabase-login.mjs build/asaan >"$log/supabase-login.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/supabase-login: ok"; else bad=1; echo "FAIL website/supabase-login"; head -n 60 "$log/supabase-login.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/pdf-read/test.mjs build/asaan >"$log/pdf-read.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "pdf-read: ok"; else bad=1; echo "FAIL pdf-read"; head -n 60 "$log/pdf-read.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/webp/test.mjs build/asaan >"$log/webp.txt" 2>&1 </dev/null

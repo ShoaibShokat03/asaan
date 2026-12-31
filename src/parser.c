@@ -2688,6 +2688,12 @@ static void parse_app_setting(const Token *name) {
     if (!*a || strspn(a, "abcdefghijklmnopqrstuvwxyz0123456789.-") != strlen(a) || *a == '.' || a[strlen(a) - 1] == '.') fatal_at(name->loc, "Write only the name, in small letters: app.companyAddress(\"myapp.com\"). Then the company `ali` is at ali.myapp.com.", "\"%s\" is not the name of a website", a);
     return;
   }
+  if (!strcmp(name->text, "tokens")) {
+    if (!is(T_NAME)) fatal_at(peek()->loc, "Write the name of your function: app.tokens(ownerOf)", "`app.tokens` needs a function");
+    if (program->token_owner) fatal_at(name->loc, "Keep only one of them.", "`tokens` was already chosen");
+    program->token_owner_loc = peek()->loc, program->token_owner = next()->text;
+    return;
+  }
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
   if (!strcmp(name->text, "maker")) return parse_app_text(name, &program->app_maker, "Sara Khan");
   if (!strcmp(name->text, "id")) {
