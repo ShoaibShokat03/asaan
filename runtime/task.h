@@ -176,6 +176,29 @@ typedef struct an_task {
 } an_task;
 
 // A whole request, or the main task: one task, its children, and all they own.
+// One request or job, for app.traces. See trace.h. Without that line in the program, nothing sets the hooks.
+typedef struct {
+  char kind; // 0: it is not followed
+  bool sampled, bad, has_parent;
+  unsigned char trace[16], span[8], parent[8];
+  uint64_t from;
+  int status;
+  const char *method, *path; // they live as long as the program
+  unsigned long long problem; // its number in the log
+} an_trace_root;
+typedef struct { bool on; uint64_t from; unsigned char id[8]; char header[60]; } an_trace_call; // a call from there to a server or a database
+struct an_root;
+static struct {
+  void (*start)(void), (*last)(void), (*end)(void);
+  void (*open)(char kind, const char *method, const char *path, const void *request);
+  void (*close)(struct an_root *root);
+  void (*begin)(an_trace_call *c);
+  void (*asked)(const an_trace_call *c, const char *method, const char *host, int status, bool ok);
+  void (*queried)(const an_trace_call *c, const void *query, int kind, bool ok);
+  void (*added)(const an_trace_call *c, const char *table, int kind, bool ok);
+  unsigned long long problem; // of a root that ends right now
+} an_trace;
+
 typedef struct an_root {
   an_owner memory; // must be first: `an_now` points here
   an_limits limits;
@@ -188,6 +211,7 @@ typedef struct an_root {
   int tasks;
   void (*done)(struct an_root *root, void *data);
   struct an_root *before, *next;
+  an_trace_root trace;
 } an_root;
 
 // Lets other code wait for sockets in the loop, without a task for each.
@@ -538,6 +562,7 @@ static void an_root_finished(an_root *r) {
     const char *file = an_file_at(&r->line);
     fprintf(stderr, "Error: %s\n  in %s, line %d\n", r->message, file, r->line);
   }
+  if (an_trace.close) an_trace.close(r);
   if (r->next) r->next->before = r->before;
   if (r->before) r->before->next = r->next;
   else an_loop.roots = r->next;

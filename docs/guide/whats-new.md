@@ -11,6 +11,7 @@
 - [`sendZip("uploads", files, name: "photos.zip")`](zip-and-excel.md#send-many-files-as-one-zip-file): many files or a whole folder as one ZIP file, made while it is sent.
 - [Your users sign in with Supabase](supabase.md#your-users-sign-in-with-supabase): `app.tokens(ownerOf)` lets `allow token` take the tickets of another service.
 - The right picture size for each screen, now also for [uploads](uploads.md#the-right-size-for-each-screen) (`from: "uploads"`) and [a storage service](storage.md#pictures-in-several-sizes) (`asaan/pictures`), and on Linux and Mac.
+- [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.
 
 ## Asaan 0.9.4
 

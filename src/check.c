@@ -5346,6 +5346,8 @@ void check(Program *p, Mode mode) {
   warn_translations();
   check_user_languages();
   check_token_owner();
+  if (program->traces && !program->route_count) error_at(program->traces_loc, "It follows the requests of a website. Without pages and apis, remove it.", "`app.traces` needs a `page` or an `api`");
+  if (program->traces) uses_http = uses_task = uses_std = true;
 
   finish_styles();
   check_windows(mode);

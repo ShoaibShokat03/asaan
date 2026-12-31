@@ -1,0 +1,3 @@
+// expect: `app.traces` needs a `page` or an `api`
+app.traces()
+print("a")

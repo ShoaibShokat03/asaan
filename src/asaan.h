@@ -1065,6 +1065,8 @@ typedef struct {
   int member_user, member_company; // its fields
   const char *company_address; // app.companyAddress("myapp.com"), or NULL
   Loc company_address_loc;
+  bool traces;         // app.traces()
+  Loc traces_loc;
   const char *token_owner; // app.tokens(ownerOf): this function says who has a token of another service
   Loc token_owner_loc;
   Fn *token_owner_fn;

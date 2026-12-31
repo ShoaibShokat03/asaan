@@ -323,7 +323,10 @@ static bool an_data_command(an_database *b, const an_query *q, an_db_rows *rows,
 #ifdef AN_DEV
   int64_t from = an_data_ping_us();
 #endif
+  an_trace_call trace = {0};
+  if (an_trace.begin) an_trace.begin(&trace);
   bool ok = seat->db && an_db_do(seat->db, q, rows ? &seat->rows : NULL, max_rows, changed, NULL, &seat->error);
+  if (trace.on) an_trace.queried(&trace, q, (int)b->kind, ok);
 #ifdef AN_DEV
   an_data_slow(q, an_data_ping_us() - from);
 #endif
@@ -337,7 +340,10 @@ static bool an_data_add(an_database *b, const an_db_table *table, int count, con
   if (!an_data_may_change(b, e)) return false;
   an_data_seat *seat = an_data_take(b, true);
   seat->changed[an_data_place(b, table->name, strlen(table->name))] = 1;
+  an_trace_call trace = {0};
+  if (an_trace.begin) an_trace.begin(&trace);
   bool ok = seat->db && an_db_insert(seat->db, table, count, fields, values, rows ? &seat->rows : NULL, &seat->error);
+  if (trace.on) an_trace.added(&trace, table->name, (int)b->kind, ok);
   if (ok && rows) *rows = seat->rows, seat->rows = (an_db_rows){0};
   if (!ok) *e = seat->error, seat->error = (an_db_error){0};
   an_data_give(seat);

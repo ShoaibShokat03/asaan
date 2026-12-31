@@ -2666,6 +2666,7 @@ static void start_program(bool is_test) {
     EMIT("};\nan_debug_start(places, debug_files, %d);\n", file_count);
   }
   if (shrinks_uploads) EMIT("an_web_shrink = an_image_shrink;\nan_web_can_shrink = an_image_can;\n");
+  if (program->traces && program->route_count && !is_test) EMIT("an_trace.start = an_trace_start;\n");
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
   if (program->route_count && fail_texts.len) EMIT("an_web_fail_texts = fails;\n");
   if (uses_flash) EMIT("an_flash_used = true;\n");

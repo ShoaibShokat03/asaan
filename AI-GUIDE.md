@@ -158,6 +158,7 @@ api POST "/add" (title: string) fails allow public {
 - Messages: `live count = try await newMessages(user.id)` is a bell that changes by itself; `try await chooseWays(user.id, email: true, sms: false)` and `messageWays(user.id)` for what each user wants.
 - Firestore: `try await fire.together([try notes.saving(id, note), try carts.removing(id)])` saves all or none (at most 500); `try await notes.each(work)` goes over a whole collection in parts.
 - Several servers for one website: the same `DATABASE_URL` (PostgreSQL or MySQL), `SECRET_KEY` and `SHARED_REDIS=redis://host:6379` in `.env` of each. No code changes: `cache.get`, `every`, `asaan pause`, limits and live messages then count for all servers together, see `docs/guide/many-servers.md`.
+- Which server is slow (after 0.9.4): `app.traces()` in the main file, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` in `.env`. It takes no values.
 - Page parts: `title`, `heading`, `text`, `link("Text", to: "/path")`, `raw(html"...")`.
 - In `<head>`: `description(text)`, `canonical(path)`, `shareImage(path)`, `jsonLd(object)`, `meta("og:type", "article")`,
   `headLink("alternate", to: "/ur", language: "ur")`. No `<head>`, no `http-equiv`.

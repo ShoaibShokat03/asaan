@@ -164,6 +164,7 @@ static bool an_queue_run(void *data) {
       if (fits) inputs[i] = list.items[i].text;
     }
     an_now->work = w->job->name;
+    if (an_trace.open) an_trace.open('j', "job", w->job->name, NULL);
     if (fits) w->job->run(inputs);
     else an_fail(an_from_c("The job has other inputs than when it was put in the queue"), false, w->job->line);
     an_json_free(&list);
@@ -171,6 +172,7 @@ static bool an_queue_run(void *data) {
   an_release(text);
   if (an_failure) {
     w->line = an_failure_line;
+    an_task_now->root->trace.bad = true;
     an_str *m = an_take_failure();
     snprintf(w->problem, sizeof w->problem, "%.*s", (int)(m->len > 450 ? 450 : m->len), m->data);
     an_release(m);

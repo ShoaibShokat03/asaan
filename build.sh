@@ -73,6 +73,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   profile_text runtime/profile.h \
   keyboard_text runtime/keyboard.h \
   memory_text runtime/memory.h \
+  trace_text runtime/trace.h \
   args_text runtime/args.h \
   cache_text runtime/cache.h \
   email_text runtime/email.h \

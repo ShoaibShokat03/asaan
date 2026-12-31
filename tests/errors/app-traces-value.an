@@ -1,0 +1,3 @@
+// expect: `traces` takes no value
+app.traces("https://otlp.example.com")
+page "/" () allow public { heading("a") }

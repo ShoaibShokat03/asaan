@@ -127,6 +127,7 @@ Work with others, and in the background:
    - [Messages for your users](notify.md): `notify`
 4. [Cache](cache.md)
    - [Several servers](many-servers.md) for one website, and [Redis](redis.md) for your own values
+   - [Follow a request through several servers](traces.md) with OpenTelemetry
 5. [Tokens](tokens.md): logins for phone apps
    - [Two-step login](two-step.md): a code from the phone, after the password
 6. [Sockets](sockets.md): a chat

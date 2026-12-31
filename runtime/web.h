@@ -635,6 +635,8 @@ static unsigned long long an_web_log_mistake(const an_http_request *r, int line,
   an_web_call found = an_web_find(r, &an_web_all, allowed);
   an_web_save_log("error", found.route, line, 0, message, len);
   an_web_free(&found);
+  if (an_task_now) an_task_now->root->trace.problem = id;
+  else an_trace.problem = id;
   const char *file = an_file_at(&line);
   fflush(stdout);
   fprintf(stderr, "Error %llu: %.*s\n  in %s", id, (int)(len > 2000 ? 2000 : len), message, file);
@@ -1083,6 +1085,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   c.response = out;
   if (c.route && c.route->only_talk && !r->shown && !an_talk_here && !(an_web_testing && !c.route->tool)) c.route = NULL, *allowed = 0;
   if (c.route && c.route->task && !r->work) c.route = NULL, *allowed = 0;
+  if (an_trace.open && c.route && !c.route->socket && !c.route->is_stream) an_trace.open('s', c.route->method, c.route->path, r); // not for connections that stay open
   an_language_choose(&c);
 #ifdef AN_DEV
   if (an_dev_answer(r, out)) return;
@@ -1276,6 +1279,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_http_stop_on_ctrl_c(an_web_server);
   an_web_jobs_end = false;
   an_webhook_look(&an_web_all);
+  if (an_trace.start) an_trace.start();
   an_queue_start();
   an_cores_go(an_web_server);
   an_servers_go();
@@ -1302,7 +1306,9 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_web_server = NULL;
   an_https_end();
   an_web_jobs_end = true;
+  if (an_trace.last) an_trace.last();
   if (!an_loop_end(10000)) an_stop(0, "Some work did not stop in time");
+  if (an_trace.end) an_trace.end();
   an_queue_end();
   an_cores_end();
   an_web_setup_end();

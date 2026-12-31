@@ -346,7 +346,7 @@ void parts_only(Program *p) {
   for (int i = 0; i < p->route_count; i++) if (p->routes[i]->fn && is_ours(p->routes[i]->fn->loc)) p->routes[kept++] = p->routes[i];
   p->route_count = kept;
   p->step_count = p->timed_count = p->app_count = p->offline_count = 0;
-  p->single_page = p->has_app = p->app_memory = false;
+  p->single_page = p->has_app = p->app_memory = p->traces = false;
   p->app_install = NULL;
   p->single_page_loc.len = p->app_memory_loc.len = p->app_install_loc.len = 0;
   for (int i = 0; i < p->fn_count; i++) if (!strcmp(p->fns[i]->name, "main") && !p->fns[i]->owner && p->fns[i]->body) p->fns[i]->body->item_count = 0;

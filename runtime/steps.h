@@ -85,6 +85,7 @@ static void an_web_after(an_web_call *c) {
 static void an_web_done(an_web_call *c, const an_http_response *out, int64_t started) {
   if (an_web_steps) an_web_after(c);
   an_web_log(c, out->status, started);
+  if (an_task_now->root->trace.kind == 's') an_task_now->root->trace.status = out->status;
   an_web_free(c);
 }
 

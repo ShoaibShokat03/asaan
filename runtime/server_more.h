@@ -456,7 +456,7 @@ static void an_web_answer_live(an_web_call *c) {
 
 // ---------- every 1 hour { } ----------
 
-typedef struct { void (*run)(void); int64_t seconds; int line; uint64_t name; } an_web_job; // name: the same on all servers, made from its code
+typedef struct { void (*run)(void); int64_t seconds; int line; uint64_t name; const char *shown; } an_web_job; // name: the same on all servers, made from its code
 static const an_web_job *an_web_jobs;
 static int an_web_job_count;
 static bool an_web_jobs_end;
@@ -483,9 +483,11 @@ static bool an_web_job_run(void *data) {
     if (!an_servers_turn(job->name, turn.next - turn.from, &turn.lease)) return true;
     if (turn.lease && !(end = an_on_end(an_web_turn_end, &turn))) an_web_turn_end(&turn);
   }
+  if (an_trace.open) an_trace.open('j', "every", job->shown, NULL);
   job->run();
   if (end) an_end_done(end, true);
   if (an_failure) {
+    an_task_now->root->trace.bad = true;
     int line = an_failure_line;
     an_str *m = an_take_failure();
     const char *file = an_file_at(&line);

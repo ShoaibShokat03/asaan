@@ -393,7 +393,7 @@ static bool an_fetch_is_ours(an_view name) { // headers that are set here, and n
 
 #define AN_FETCH_TOGETHER 65536 // a smaller body goes in one piece with the headers
 
-static bool an_fetch_request(const an_url *u, const char *method, an_view body, const an_http_pairs *headers, bool same_server, an_bytes *out) {
+static bool an_fetch_request(const an_url *u, const char *method, an_view body, const an_http_pairs *headers, bool same_server, const char *trace, an_bytes *out) {
   char b[64];
   bool six = strchr(u->host, ':'), agent = false, accept = false;
   an_grow_add(out, method, (int64_t)strlen(method));
@@ -412,6 +412,7 @@ static bool an_fetch_request(const an_url *u, const char *method, an_view body, 
     if (!same_server && !harmless) continue;
     agent = agent || an_view_is(name, "user-agent");
     accept = accept || an_view_is(name, "accept");
+    if (an_view_is(name, "traceparent")) trace = ""; // its own
     if (an_view_is(name, "content-type") && !body.len && (!strcmp(method, "GET") || !strcmp(method, "HEAD") || !strcmp(method, "DELETE"))) continue;
     an_grow_add(out, name.data, name.len);
     an_grow_add(out, ": ", 2);
@@ -421,6 +422,7 @@ static bool an_fetch_request(const an_url *u, const char *method, an_view body, 
   if (!agent) an_http_put_header(out, "User-Agent", "Asaan");
   if (!accept) an_http_put_header(out, "Accept", "*/*");
   an_http_put_header(out, "Accept-Encoding", "identity");
+  if (*trace) an_http_put_header(out, "traceparent", trace);
   if (body.len || (strcmp(method, "GET") && strcmp(method, "HEAD"))) {
     snprintf(b, sizeof b, "%lld", (long long)body.len);
     an_http_put_header(out, "Content-Length", b);
@@ -508,6 +510,11 @@ static bool an_fetch(an_view url, const an_fetch_options *options, an_fetch_answ
     if (!an_http_is_name(name) || an_fetch_is_ours(name) || !an_http_is_value(an_str_view(o.headers->items[i].value))) return an_fetch_failed(e, AN_FETCH_BAD_INPUT, "One of the headers is not allowed");
   }
   if (!an_url_read(url, &u)) return an_fetch_failed(e, AN_FETCH_BAD_INPUT, "This web address is not correct. It must start with http:// or https://");
+  const char *asked = method;
+  char host[sizeof u.host];
+  an_trace_call trace = {0};
+  if (an_trace.begin) an_trace.begin(&trace);
+  snprintf(host, sizeof host, "%s", u.host);
   for (;;) {
     an_bytes request = {0};
     an_http_parser p;
@@ -515,7 +522,7 @@ static bool an_fetch(an_view url, const an_fetch_options *options, an_fetch_answ
     an_http_parser_start(&p, &limits);
     p.answer = true;
     p.no_body = !strcmp(method, "HEAD");
-    ok = an_fetch_request(&u, method, o.body, o.headers, same_server, &request) ? an_fetch_once(&u, &request, o.body, o.public_only && !(o.known_server && same_server), &p, &o, until, e) : an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
+    ok = an_fetch_request(&u, method, o.body, o.headers, same_server, trace.header, &request) ? an_fetch_once(&u, &request, o.body, o.public_only && !(o.known_server && same_server), &p, &o, until, e) : an_fetch_failed(e, AN_FETCH_NETWORK, AN_FETCH_NO_MEMORY);
     an_grow_free(&request);
     int s = p.answer_status;
     bool moved = ok && left > 0 && (s == 301 || s == 302 || s == 303 || s == 307 || s == 308) && an_http_header(&(an_http_request){.parser = &p}, "location", &to);
@@ -546,6 +553,7 @@ static bool an_fetch(an_view url, const an_fetch_options *options, an_fetch_answ
     an_http_parser_free(&p);
     if (!moved || !ok) break;
   }
+  if (trace.on) an_trace.asked(&trace, asked, host, out->status, ok);
   an_grow_free(&u.path);
   return ok;
 }

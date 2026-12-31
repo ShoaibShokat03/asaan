@@ -138,6 +138,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\features\picture-sizes.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\features\traces.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\features\supabase-login.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\storage\test.mjs

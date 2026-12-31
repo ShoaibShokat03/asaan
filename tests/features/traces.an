@@ -1,0 +1,38 @@
+// app.traces() on two servers. Run by traces.mjs
+app.name("Shop")
+app.traces()
+
+class Order {
+  id: int
+  name: string
+}
+table orders of Order { id: auto }
+
+fn other(): string { return env("OTHER") ?? "" } // traces.mjs puts the address into the code instead
+
+job later(name: string) { print("job {name}: {try await db.count<Order>()}") }
+
+every 1 second { if other() != "" { print("tick {try await db.count<Order>()}") } }
+
+api GET "/orders/{id}" (id: int, secret: string = "") fails allow public {
+  let o = try await db.insert<Order>(name: "Tea {secret}")
+  let found = try await db.all<Order>(sql"select * from orders where name = {o.name}")
+  let stock = (try await http.get("{other()}/stock/{id}?key=hidden-in-address")).text
+  sendText("{found.length > 0} {stock}")
+}
+api GET "/stock/{id}" (id: int) fails allow public { sendText("{try await db.count<Order>() >= 0}") }
+api GET "/two" () fails allow public {
+  let (a, b) = try await all(http.get("{other()}/stock/1"), http.get("{other()}/none"))
+  sendText("{a.status} {b.status}")
+}
+api GET "/own" () fails allow public {
+  let a = try await http.get("{other()}/echo", headers: { "traceparent": "own" })
+  sendText(a.text)
+}
+api GET "/echo" () allow public { sendText(request.header("traceparent") ?? "none") }
+api GET "/bad" () allow public {
+  let list = [1]
+  sendText("{list[request.header("x") == null ? 5 : 0]}")
+}
+api GET "/job" () fails allow public { later.add("a") }
+api GET "/fails" () fails allow public { fail "Something the visitor may read" }

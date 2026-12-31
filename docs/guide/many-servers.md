@@ -92,6 +92,10 @@ The website goes on. Each server then works alone, says so in its output, and on
 | `asaan pause`, `asaan resume` | only the server where you type it. A closed one stays closed | the others follow |
 | `job`, logins | no change, because they are in the database | |
 
+## Which server is slow?
+
+[`app.traces()`](traces.md) shows each request as one picture, through all servers and their databases.
+
 ## Good to know
 
 - The connection has no encryption, and the values of `cache.get` can be read in Redis. Keep Redis in the same private network as your servers, and never open it to the internet.

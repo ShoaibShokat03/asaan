@@ -243,7 +243,10 @@ static void timed_jobs(void) {
   bool cleans = (program->uses_trash || program->uses_history) && program->route_count;
   if (!program->timed_count && !cleans) return;
   EMIT("\nstatic const an_web_job jobs[] = {");
-  for (int i = 0; i < program->timed_count; i++) EMIT("{timed%d, %d, %d, %lluu}, ", i, program->timed[i]->seconds, place_of(program->timed[i]->loc.pos), program->timed[i]->mark);
-  if (cleans) EMIT("{an_past_clean, 3600, 0, 1}, ");
+  for (int i = 0; i < program->timed_count; i++) {
+    int s = program->timed[i]->seconds, unit = s % 86400 == 0 ? 86400 : s % 3600 == 0 ? 3600 : s % 60 == 0 ? 60 : 1;
+    EMIT("{timed%d, %d, %d, %lluu, \"%d %s%s\"}, ", i, s, place_of(program->timed[i]->loc.pos), program->timed[i]->mark, s / unit, unit == 86400 ? "day" : unit == 3600 ? "hour" : unit == 60 ? "minute" : "second", s == unit ? "" : "s");
+  }
+  if (cleans) EMIT("{an_past_clean, 3600, 0, 1, \"1 hour\"}, ");
   EMIT("};\n");
 }

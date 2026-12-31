@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char work_text[], work_js[], system_text[], talk_text[], chat_js[], ai_text[], pdf_read_text[], pdf_small_text[], runtime_text[], samples_text[], tries_text[], fakes_text[], sock_text[], table_text[], table_js[], form_js[], form_more_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
+extern const char trace_text[], work_text[], work_js[], system_text[], talk_text[], chat_js[], ai_text[], pdf_read_text[], pdf_small_text[], runtime_text[], samples_text[], tries_text[], fakes_text[], sock_text[], table_text[], table_js[], form_js[], form_more_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -606,6 +606,7 @@ static int runtime_parts(const char **parts) {
   if (uses_talk && uses_ask) parts[n++] = "#define AN_TALK_HERE\n";
   if (uses_talk) parts[n++] = talk_text;
   if (uses_work) parts[n++] = work_text;
+  if (last_program->traces) parts[n++] = trace_text;
   if (last_program->app_memory) parts[n++] = memory_text;
   if (uses_args) parts[n++] = args_text;
   if (uses_cache) parts[n++] = cache_text;
