@@ -1177,9 +1177,9 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   else out->status = c.answer_status ? c.answer_status : 204;
   if (kept.on) an_kept_end(&c, out, &kept, sent);
   if (c.route->hook) an_webhook_close(&c, worked && out->status < 300);
-  bool is_tool = c.route->tool;
+  bool is_inside = c.route->tool || r->work; // the message around a tool, and the work around a step, still have their own values
   an_web_done(&c, out, started);
-  if (!is_tool && !an_web_testing) an_check_owner(2 * out->headers.count); // the message around a tool still has its own values
+  if (!is_inside && !an_web_testing) an_check_owner(2 * out->headers.count);
 }
 
 // ---------- The server ----------

@@ -161,6 +161,8 @@ for group; do
       if [ $? = 0 ]; then echo "webp: ok"; else bad=1; echo "FAIL webp"; head -n 60 "$log/webp.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/gif/test.mjs build/asaan >"$log/gif.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "gif: ok"; else bad=1; echo "FAIL gif"; head -n 60 "$log/gif.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/members/test.mjs build/asaan >"$log/members.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "members: ok"; else bad=1; echo "FAIL members"; head -n 60 "$log/members.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/pdf-small/test.mjs build/asaan >"$log/pdf-small.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "pdf-small: ok"; else bad=1; echo "FAIL pdf-small"; head -n 60 "$log/pdf-small.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/parts-page/test.mjs build/asaan >"$log/parts-page.txt" 2>&1 </dev/null

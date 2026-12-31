@@ -100,7 +100,7 @@ static void add_table(const Table *t) {
     const TableField *f = &t->fields[i];
     if (!strcmp(f->name, "id")) continue;
     if (f->is_owner) buf_format(&b, ", %s: %s", f->name, f->is_company ? "company" : "owner");
-    if (f->is_member) buf_format(&b, ", %s: member", f->name);
+    else if (f->is_member) buf_format(&b, ", %s: member", f->name);
     else if (f->references) buf_format(&b, ", %s: references %s", f->name, f->references);
     else if (f->is_unique) buf_format(&b, ", %s: unique", f->name);
   }
