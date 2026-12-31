@@ -12,6 +12,7 @@
 - [Your users sign in with Supabase](supabase.md#your-users-sign-in-with-supabase): `app.tokens(ownerOf)` lets `allow token` take the tickets of another service.
 - The right picture size for each screen, now also for [uploads](uploads.md#the-right-size-for-each-screen) (`from: "uploads"`) and [a storage service](storage.md#pictures-in-several-sizes) (`asaan/pictures`), and on Linux and Mac.
 - [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.
+- [Very large files, lists and texts](parallel.md#very-large-files-lists-and-texts): Asaan looks first if there is enough memory, and says how much is missing.
 
 ## Asaan 0.9.4
 

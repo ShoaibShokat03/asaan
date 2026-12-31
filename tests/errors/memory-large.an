@@ -1,0 +1,6 @@
+// expect: This needs 186 GB of memory at once, and only
+fn main() {
+  print("start")
+  let a = Bytes(200000000000)
+  print("{a.length}")
+}

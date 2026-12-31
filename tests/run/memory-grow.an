@@ -1,0 +1,7 @@
+// A long list gets a quarter more room when there is not enough memory for twice as much
+app.memory(most: "170 mb")
+fn main() {
+  var a: [int] = []
+  for i in 0..9500000 { a.add(i) }
+  print("{a.length} {a[9499999]}")
+}

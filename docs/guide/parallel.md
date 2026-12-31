@@ -151,3 +151,13 @@ fn main() { print("Ready") }
 
 - `needs`: when the computer has less free, the program asks before it starts. So it does not stop in the middle of the work.
 - `most`: the program never takes more than this, and other programs keep running.
+
+### Very large files, lists and texts
+
+**This needs the next version of Asaan, after 0.9.4.** Asaan looks before it takes a large piece of memory:
+
+- A file that does not fit gives an error that you can catch: "The file `all.csv` has 210 MB, and only 90 MB of memory is free". Your program goes on.
+- A long list normally gets twice as much room when it is full. When there is not enough memory for that, it gets a quarter more.
+- For anything else, the program stops and says how much it needed: "This needs 3 GB of memory at once, and only 1.2 GB is free". On Linux, the system ended such a program before, without a word. In a container or a service with a limit, Asaan looks at that limit.
+
+Only pieces from 64 MB are looked at, so small programs lose no time. A Mac makes room by itself, so there Asaan does not refuse anything.

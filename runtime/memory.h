@@ -61,14 +61,6 @@ static void an_memory_keep(void) {
   if (f) fprintf(f, "%llu", (unsigned long long)peak), fclose(f);
 }
 
-// 1.2 GB, 3 GB, 512 MB
-static void an_memory_words(char out[24], uint64_t bytes) {
-  const char *unit = bytes >= 1 << 30 ? "GB" : "MB";
-  uint64_t size = bytes >= 1 << 30 ? 1 << 30 : 1 << 20, tenths = (bytes * 10 + size / 2) / size;
-  if (tenths % 10 && tenths < 100) snprintf(out, 24, "%d.%d %s", (int)(tenths / 10), (int)(tenths % 10), unit);
-  else snprintf(out, 24, "%d %s", (int)((tenths + 5) / 10), unit);
-}
-
 // More than this is refused, so the program stops with its own message before the computer gets slow.
 static void an_memory_limit(uint64_t most) {
 #ifdef _WIN32

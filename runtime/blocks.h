@@ -49,6 +49,85 @@ static __attribute__((noinline)) bool an_memory_look(uint64_t more) {
 static inline bool an_memory_full(uint64_t more) { return an_memory_top && an_memory_look(more); }
 #endif
 
+// ---------- Large pieces ----------
+// Windows refuses a piece that has no room. Linux gives it, and ends the whole program later, without a word. So before each large
+// piece we look there how much is free. And in both, the message can say how much was needed.
+#define AN_LARGE (64 << 20)
+static uint64_t an_large_asked; // the last large piece that was refused
+
+// 1.2 GB, 3 GB, 512 MB
+static __attribute__((unused)) void an_memory_words(char out[24], uint64_t bytes) {
+  const char *unit = bytes >= 1 << 30 ? "GB" : "MB";
+  uint64_t size = bytes >= 1 << 30 ? 1 << 30 : 1 << 20, tenths = bytes / size * 10 + (bytes % size * 10 + size / 2) / size;
+  if (tenths % 10 && tenths < 100) snprintf(out, 24, "%d.%d %s", (int)(tenths / 10), (int)(tenths % 10), unit);
+  else snprintf(out, 24, "%llu %s", (unsigned long long)((tenths + 5) / 10), unit);
+}
+
+#ifdef _WIN32
+int __stdcall an_memory_status(void *) __asm__("GlobalMemoryStatusEx");
+// What this program can still get, with the part of the disk that Windows uses as memory. 0: the system does not say.
+static __attribute__((unused)) uint64_t an_memory_left(void) {
+  uint64_t all[8] = {sizeof all};
+  return an_memory_status(all) ? all[4] : 0;
+}
+#define an_large_full(size) false
+#elif defined __APPLE__ // it makes room by itself, by pressing memory together and with files
+static __attribute__((unused)) uint64_t an_memory_left(void) { return an_apple_free_memory(); }
+#define an_large_full(size) false
+#else
+static uint64_t an_memory_line(const char *path, const char *name, uint64_t none) { // the number after `name` in a small file of the system
+  char text[4096];
+  int file = open(path, O_RDONLY | O_CLOEXEC);
+  ssize_t got = file < 0 ? 0 : read(file, text, sizeof text - 1);
+  if (file >= 0) close(file);
+  if (got <= 0) return none;
+  text[got] = 0;
+  size_t len = strlen(name);
+  for (const char *at = text; at; at = strchr(at, '\n'), at = at ? at + 1 : NULL) {
+    if (strncmp(at, name, len)) continue;
+    at += len;
+    while (*at == ' ') at++;
+    return *at >= '0' && *at <= '9' ? strtoull(at, NULL, 10) : none;
+  }
+  return none;
+}
+
+static uint64_t an_memory_left(void) {
+  uint64_t left = an_memory_line("/proc/meminfo", "MemAvailable:", 0) << 10;
+  if (!left) return 0;
+  left += an_memory_line("/proc/meminfo", "SwapFree:", 0) << 10;
+  char group[600] = "", path[700]; // a container or a service can have less than the computer
+  int file = open("/proc/self/cgroup", O_RDONLY | O_CLOEXEC);
+  ssize_t got = file < 0 ? 0 : read(file, group, sizeof group - 1);
+  if (file >= 0) close(file);
+  group[got > 0 ? got : 0] = 0;
+  char *own = strncmp(group, "0::/", 4) ? NULL : group + 3;
+  if (!own) return left;
+  own[strcspn(own, "\n")] = 0;
+  if (!own[1]) *own = 0;
+  snprintf(path, sizeof path, "/sys/fs/cgroup%s/memory.max", own);
+  uint64_t most = an_memory_line(path, "", UINT64_MAX);
+  if (most == UINT64_MAX) return left;
+  snprintf(path, sizeof path, "/sys/fs/cgroup%s/memory.current", own);
+  uint64_t used = an_memory_line(path, "", 0);
+  snprintf(path, sizeof path, "/sys/fs/cgroup%s/memory.stat", own);
+  uint64_t files = an_memory_line(path, "file ", 0); // the system gives these back
+  used -= files < used ? files : used;
+  uint64_t room = most > used ? most - used : 1;
+  return room < left ? room : left;
+}
+static __attribute__((noinline)) bool an_large_look(uint64_t size) {
+  uint64_t left = an_memory_left();
+  return left && size > left;
+}
+static inline bool an_large_full(uint64_t size) { return size >= AN_LARGE && an_large_look(size); }
+#endif
+
+static inline void *an_large_note(void *p, uint64_t size) {
+  if (__builtin_expect(!p, 0) && size >= AN_LARGE) an_large_asked = size;
+  return p;
+}
+
 #ifdef AN_SYSTEM_MEMORY // for tests that count every block and find writes past its end
 #define an_piece_new(size) malloc(size)
 #define an_piece_zero(count, size) calloc(count, size)
@@ -120,7 +199,7 @@ static __attribute__((noinline)) void *an_piece_more(size_t steps) {
 
 static inline void *an_piece_new(size_t size) {
   size_t steps = size ? (size + 15) / 16 : 1;
-  if (size > AN_PIECE_MOST || !an_on_main()) return an_memory_full(size) ? NULL : malloc(size);
+  if (size > AN_PIECE_MOST || !an_on_main()) return an_large_note(an_memory_full(size) || an_large_full(size) ? NULL : malloc(size), size);
   an_piece *p = an_blocks.sizes[steps].free;
   if (p) return an_blocks.sizes[steps].free = p->next, p;
   char *at = an_blocks.sizes[steps].at;
@@ -145,14 +224,14 @@ static inline void an_piece_free(void *memory) {
 static void *an_piece_zero(size_t count, size_t size) {
   size_t all;
   if (__builtin_mul_overflow(count, size, &all)) return NULL;
-  if (all > AN_PIECE_MOST) return an_memory_full(all) ? NULL : calloc(count, size);
+  if (all > AN_PIECE_MOST) return an_large_note(an_memory_full(all) || an_large_full(all) ? NULL : calloc(count, size), all);
   void *p = an_piece_new(all);
   return p ? memset(p, 0, all) : NULL;
 }
 
 static void *an_piece_again(void *old, size_t size) {
   if (!old) return an_piece_new(size);
-  if (!an_is_piece(old)) return an_memory_full(size) ? NULL : realloc(old, size ? size : 1);
+  if (!an_is_piece(old)) return an_large_note(an_memory_full(size) || an_large_full(size) ? NULL : realloc(old, size ? size : 1), size);
   size_t room = (size_t)an_page_sizes[an_piece_page(old)] * 16;
   if (size <= room && size * 2 > room) return old;
   void *p = an_piece_new(size);

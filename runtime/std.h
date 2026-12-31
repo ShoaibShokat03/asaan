@@ -197,7 +197,7 @@ static bool an_file_do_read(an_file_job *j) {
   bool ok = an_file_check(j, h);
   if (ok && !AN_SYS(GetFileSizeEx(h, &size), 0)) ok = an_file_bad(j, AN_FILE_WINDOWS);
   if (ok && size.QuadPart > AN_FILE_MOST) ok = an_file_bad(j, AN_FILE_TOO_BIG);
-  if (ok && !(j->data = AN_SYS(malloc((size_t)size.QuadPart + 1), NULL))) ok = an_file_bad(j, AN_FILE_MEMORY);
+  if (ok && !(j->data = AN_SYS(malloc((size_t)size.QuadPart + 1), NULL))) j->len = size.QuadPart, ok = an_file_bad(j, AN_FILE_MEMORY);
   while (ok && j->len < size.QuadPart) {
     int64_t left = size.QuadPart - j->len;
     DWORD got = 0;
@@ -536,13 +536,20 @@ static bool an_file_ok(an_file_job *j, const an_str *path, an_std_error *e) {
   if (j->result == AN_FILE_GOOD) return true;
   DWORD code = j->code;
   bool list = j->what == AN_FILE_LIST, missing = code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND;
+  char text[120];
   const char *m = "The file `%` could not be used. There may be a problem with the disk";
   an_std_problem kind = AN_STD_SERVER;
   if (j->result == AN_FILE_OUTSIDE) m = "The file name `%` is not correct", kind = AN_STD_BAD_INPUT;
   else if (j->result == AN_FILE_IS_FOLDER) m = "`%` is a folder, not a file";
   else if (j->result == AN_FILE_IS_FILE) m = "`%` is a file, not a folder";
   else if (j->result == AN_FILE_TOO_BIG) m = list ? "The folder `%` has too many files" : "The file `%` is too big. The limit is 256 MB";
-  else if (j->result == AN_FILE_MEMORY) m = AN_STD_NO_MEMORY;
+  else if (j->result == AN_FILE_MEMORY && j->what == AN_FILE_READ && j->len >= 1 << 20) {
+    char need[24], left[24];
+    an_memory_words(need, (uint64_t)j->len), an_memory_words(left, an_memory_left());
+    if (*an_memory_most) snprintf(text, sizeof text, "The file `%%` has %s, and this program may use only %s of memory", need, an_memory_most);
+    else snprintf(text, sizeof text, "The file `%%` has %s, and only %s of memory is free", need, left);
+    m = text;
+  } else if (j->result == AN_FILE_MEMORY) m = AN_STD_NO_MEMORY;
   else if (missing && j->what == AN_FILE_MAKE) m = "The place for the folder `%` was not found", kind = AN_STD_NOT_FOUND;
   else if (missing && (j->what == AN_FILE_WRITE || j->what == AN_FILE_APPEND || j->what == AN_FILE_NEW)) m = "The folder for the file `%` was not found", kind = AN_STD_NOT_FOUND;
   else if (missing) m = list ? "The folder `%` was not found" : "The file `%` was not found", kind = AN_STD_NOT_FOUND;

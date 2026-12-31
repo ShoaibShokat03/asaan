@@ -337,7 +337,13 @@ static void an_adopt(void *p) {
 
 static char an_memory_most[24]; // app.memory(most: "4 gb"). Empty: no limit
 static _Noreturn __attribute__((cold, noinline)) void an_no_memory(void) {
-  static char text[90];
+  static char text[120];
+  if (an_large_asked) {
+    char need[24], left[24];
+    uint64_t now = an_memory_left();
+    an_memory_words(need, an_large_asked), an_memory_words(left, now);
+    if (now && now < an_large_asked) snprintf(text, sizeof text, "This needs %s of memory at once, and only %s is free", need, left);
+  }
   if (*an_memory_most) snprintf(text, sizeof text, "This program may use only %s of memory, and it needs more", an_memory_most);
   an_stop(0, an_now && an_now->stop ? "This used too much memory" : *text ? text : "The computer is out of memory");
 }
@@ -730,6 +736,16 @@ static void *an_grow(void *old, size_t count, size_t size) {
   void *p = __builtin_mul_overflow(count, size, &bytes) ? NULL : realloc(old, bytes ? bytes : 1);
   if (!p) an_no_memory();
   return p;
+}
+
+// Twice as much room for a list that grows. When there is not enough memory for that, a quarter more.
+static void *an_grow_twice(void *old, int64_t *room, size_t size) {
+  if ((uint64_t)*room * size >= 1 << 20) {
+    void *p = realloc(old, (size_t)*room * 2 * size);
+    if (p) return *room *= 2, p;
+    *room += *room / 4;
+  } else *room = *room < 4 ? 8 : *room * 2;
+  return an_grow(old, (size_t)*room, size);
 }
 
 static void *an_new(const an_type *type, size_t size) {
@@ -1535,10 +1551,7 @@ static __attribute__((noinline)) void an_list_add_slow(an_list **place, const vo
   an_own_list(place);
   an_list *l = *place;
   size_t size = l->head.type->item->size;
-  if (l->len == l->cap) {
-    l->cap = l->cap < 4 ? 8 : l->cap * 2;
-    l->data = an_grow(l->data, (size_t)l->cap, size);
-  }
+  if (l->len == l->cap) l->data = an_grow_twice(l->data, &l->cap, size);
   if (size == 8) memcpy(l->data + (size_t)l->len++ * 8, item, 8);
   else memcpy(l->data + (size_t)l->len++ * size, item, size);
 }
