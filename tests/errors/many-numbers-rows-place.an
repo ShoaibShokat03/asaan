@@ -1,0 +1,8 @@
+// expect: Error: Position 200 is not in this list. Its positions are 0 to 199
+fn main() {
+  var a: [float] = []
+  for i in 0..199 { a.add(1.5) }
+  var b = a
+  let row = 1
+  for i in 0..150 { b[i] = a[row * 100 + i] / 3.0 }
+}

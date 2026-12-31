@@ -456,9 +456,10 @@ static Value binary(Node *n) {
   }
   float_part = is_long && is_float_part(n->a, n) && is_quiet(n->b);
   bool looks = is_comparison(n);
-  Value a = looks ? glance(n->a) : value(n->a);
+  bool with_null = looks && (is_null(n->a) || is_null(n->b)); // only looks if something is there, so nothing needs to be counted
+  Value a = with_null ? look(n->a) : looks ? glance(n->a) : value(n->a);
   float_part = is_long && n->op != '/' && is_float_part(n->b, n); // 1 / too big would be 0
-  Value b = looks ? glance(n->b) : value(n->b);
+  Value b = with_null ? look(n->b) : looks ? glance(n->b) : value(n->b);
   const char *zero = float_zero;
   if (!is_part) float_zero = zero_before;
   const char *name = new_name();

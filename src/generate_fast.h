@@ -564,16 +564,46 @@ static void sure_loop(const Node *n) {
 
 // for i in 0..n { out[i] = a[i] * by + b[i] }: the lists are looked at once, and then the processor works on 64 numbers at a time.
 // When a result is too big, the usual loop does these 64 again, so the message and the line are the same.
+// The place can also be `row * size + i`, when nothing in it changes in the loop.
 #define WIDE_LISTS 8
-typedef struct { const Var *lists[WIDE_LISTS]; bool written[WIDE_LISTS], read[WIDE_LISTS]; int count, id; const Var *i; const Node *target; } Wide;
+typedef struct { const Var *lists[WIDE_LISTS]; const Node *bases[WIDE_LISTS]; bool written[WIDE_LISTS], read[WIDE_LISTS]; int count, id; const Var *i; const Node *target; } Wide;
 
-static int wide_list(Wide *w, const Node *n) { // list[i], or -1
-  if (n->kind != N_INDEX || n->c || n->a->kind != N_NAME || n->b->kind != N_NAME || n->b->var != w->i) return -1;
+// A whole number that is the same in each turn: the loop stores only in lists of float.
+static bool is_wide_base(const Wide *w, const Node *n) {
+  if (n->type->kind != TY_INT) return false;
+  if (n->kind == N_NAME) return n->var != w->i && n->var->type->kind == TY_INT && !n->var->window && !n->var->sent;
+  return n->kind == N_INT || (n->kind == N_BINARY && (n->op == '+' || n->op == '-' || n->op == '*') && is_wide_base(w, n->a) && is_wide_base(w, n->b));
+}
+static bool is_same_base(const Node *a, const Node *b) {
+  if (!a || !b) return a == b;
+  if (a->kind != b->kind) return false;
+  if (a->kind == N_NAME) return a->var == b->var;
+  if (a->kind == N_INT) return !strcmp(value((Node *)a).c, value((Node *)b).c);
+  return a->op == b->op && is_same_base(a->a, b->a) && is_same_base(a->b, b->b);
+}
+static const char *wide_base(const Node *n) { // C for it. `far` says that a step was too big
+  if (n->kind != N_BINARY) return value((Node *)n).c;
+  const char *a = wide_base(n->a), *b = wide_base(n->b), *name = new_name();
+  EMIT("int64_t %s;\nfar |= __builtin_%s_overflow(%s, %s, &%s);\n", name, n->op == '+' ? "add" : n->op == '-' ? "sub" : "mul", a, b, name);
+  return name;
+}
+
+static int wide_list(Wide *w, const Node *n) { // list[i] or list[base + i], or -1
+  if (n->kind != N_INDEX || n->c || n->a->kind != N_NAME) return -1;
+  const Node *at = n->b, *base = NULL;
+  if (at->kind == N_BINARY && at->op == '+') {
+    bool first = at->a->kind == N_NAME && at->a->var == w->i;
+    base = first ? at->b : at->a;
+    at = first ? at->a : at->b;
+    if (!is_wide_base(w, base)) return -1;
+  }
+  if (at->kind != N_NAME || at->var != w->i) return -1;
   const Var *list = n->a->var;
   if (list->type->kind != TY_LIST || n->a->type != list->type || list->type->item->kind != TY_FLOAT || list->window || list->sent) return -1;
-  for (int k = 0; k < w->count; k++) if (w->lists[k] == list) return k;
+  for (int k = 0; k < w->count; k++) if (w->lists[k] == list && is_same_base(w->bases[k], base)) return k;
   if (w->count == WIDE_LISTS) return -1;
   w->lists[w->count] = list;
+  w->bases[w->count] = base;
   w->written[w->count] = w->read[w->count] = false;
   return w->count++;
 }
@@ -604,8 +634,7 @@ static const char *wide_text(const Wide *w, const Node *n) {
     case N_NAME: return var_name(n->var);
     case N_CALL: return n->args[0].value->var == w->i ? text_format("(double)(i%d + k)", w->id) : text_format("(double)%s", var_name(n->args[0].value->var));
     case N_INDEX:
-      for (int k = 0; k < w->count; k++) if (w->lists[k] == n->a->var) return text_format("(double)w%d_%d[k]", w->id, k);
-      return "";
+      return text_format("(double)w%d_%d[k]", w->id, wide_list((Wide *)w, n)); // it is in there already
     case N_NEGATE: return text_format("(-%s)", wide_text(w, n->a));
     default: return text_format("(%s %c %s)", wide_text(w, n->a), n->op, wide_text(w, n->b));
   }
@@ -624,14 +653,28 @@ static void wide_loop(const Node *n, int id) {
     w.written[k] = true;
     if (line->c) w.read[k] = true;
   }
+  bool has_base = false;
+  for (int k = 0; k < w.count; k++) {
+    if (w.bases[k]) has_base = true;
+    for (int o = 0; o < k; o++) if (w.lists[o] == w.lists[k] && (w.written[o] || w.written[k])) return; // one turn could read what another one stores
+  }
   EMIT("if (i%d >= 0 && end%d - i%d >= 63", id, id, id);
-  for (int k = 0; k < w.count; k++) EMIT(" && end%d < %s->len", id, var_name(w.lists[k]));
+  for (int k = 0; k < w.count; k++) if (!w.bases[k]) EMIT(" && end%d < %s->len", id, var_name(w.lists[k]));
   EMIT(") {\n");
+  if (has_base) {
+    const char *bases[WIDE_LISTS] = {0};
+    EMIT("bool far = false;\n");
+    for (int k = 0; k < w.count; k++) if (w.bases[k]) bases[k] = wide_base(w.bases[k]);
+    for (int k = 0; k < w.count; k++) if (bases[k]) EMIT("int64_t b%d_%d = %s;\n", id, k, bases[k]);
+    EMIT("if (!far");
+    for (int k = 0; k < w.count; k++) if (bases[k]) EMIT(" && b%d_%d >= 0 && b%d_%d <= %s->len && end%d < %s->len - b%d_%d", id, k, id, k, var_name(w.lists[k]), id, var_name(w.lists[k]), id, k);
+    EMIT(") {\n");
+  }
   for (int k = 0; k < w.count; k++) if (w.written[k]) EMIT("an_own_list(&%s);\n", var_name(w.lists[k]));
   EMIT("for (; end%d - i%d >= 63; i%d += 64) {\n", id, id, id);
   for (int k = 0; k < w.count; k++) {
     const char *type = item_type(w.lists[k]->type);
-    EMIT("%s%s *restrict w%d_%d = (%s *)%s->data + i%d;\n", w.written[k] ? "" : "const ", type, id, k, type, var_name(w.lists[k]), id);
+    EMIT("%s%s *restrict w%d_%d = (%s *)%s->data + i%d%s;\n", w.written[k] ? "" : "const ", type, id, k, type, var_name(w.lists[k]), id, w.bases[k] ? text_format(" + b%d_%d", id, k) : "");
     if (w.written[k] && w.read[k]) EMIT("%s old%d_%d[64];\nmemcpy(old%d_%d, w%d_%d, sizeof old%d_%d);\n", type, id, k, id, k, id, k, id, k);
   }
   EMIT("#pragma GCC ivdep\nfor (int k = 0; k < 64; k++) {\n");
@@ -646,7 +689,7 @@ static void wide_loop(const Node *n, int id) {
   for (int k = 0; k < w.count; k++) if (w.written[k]) EMIT("%san_not_real_64%s(w%d_%d)", or, w.lists[k]->type->small ? "f" : "", id, k), or = " | ";
   EMIT(") {\n");
   for (int k = 0; k < w.count; k++) if (w.written[k] && w.read[k]) EMIT("memcpy(w%d_%d, old%d_%d, sizeof old%d_%d);\n", id, k, id, k, id, k);
-  EMIT("break;\n}\nan_tick(%d);\n}\n}\n", place_of(n->loc.pos));
+  EMIT("break;\n}\nan_tick(%d);\n}\n}\n%s", place_of(n->loc.pos), has_base ? "}\n" : "");
 }
 
 // ---------- Code that takes nothing away ----------

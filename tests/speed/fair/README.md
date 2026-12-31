@@ -1,6 +1,6 @@
 # The fair speed test
 
-18 small programs, each written in C, C++, Rust, Go, C# and Asaan. All six do the same work and must print the same answer.
+20 small programs, each written in C, C++, Rust, Go, C# and Asaan. All six do the same work and must print the same answer.
 
 ```text
 powershell -ExecutionPolicy Bypass -File tests\speed\fair\run.ps1
@@ -37,6 +37,8 @@ It looks for `gcc`, `g++`, `rustc`, `go` and `dotnet`, and leaves out what is no
 | `map-text` | a map with texts as keys |
 | `large-data` | 40 million small numbers, one byte each |
 | `file-parse` | writes a file of a million lines, reads it and splits it |
+| `log-search` | writes a log of 800,000 lines, reads it, looks for two words and counts the errors of each service |
+| `json-filter` | makes JSON from 200,000 orders, reads it, keeps some of them and makes JSON again |
 | `picture` | makes a picture gray and blurs it |
 | `all-cores` | prime numbers on several cores |
 
@@ -58,6 +60,7 @@ It looks for `gcc`, `g++`, `rustc`, `go` and `dotnet`, and leaves out what is no
 - Asaan and C# keep a list of objects as a list of places in memory. C, C++, Rust and Go keep small objects in the list itself in `sort-objects`. In `small-objects` and `tree`, all make each object on its own.
 - C and C++ look at parts of a text without a copy, and so do Rust and Go. C# and Asaan make new texts.
 - C# text has two bytes for each letter, so it needs more memory for text.
+- C, C++ and Rust have no JSON in their standard library. In `json-filter` they use a small reader for just this kind of record, which is less work than a general one.
 - Maps are the normal ones of each language. The map of Rust is safe against attacks with chosen keys, which makes it slower. The map of Asaan also remembers the order.
 - `sort` of Asaan keeps equal items in their order and gives a new list. The sorts of the others here do not.
 - In `all-cores`, Asaan starts helper programs, and the others start threads. The time to start them counts.
@@ -72,4 +75,3 @@ Differences below 15% mean nothing. Small programs show how fast a language can 
 
 - Web tests: a small page, JSON, many visitors. Until then, see `tests/speed/run.ps1 -Part web`.
 - Database tests: reading and writing rows.
-- JSON: C, C++ and Rust have none in their standard library.

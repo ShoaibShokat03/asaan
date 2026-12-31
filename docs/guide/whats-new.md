@@ -11,6 +11,7 @@
 - [`sendZip("uploads", files, name: "photos.zip")`](zip-and-excel.md#send-many-files-as-one-zip-file): many files or a whole folder as one ZIP file, made while it is sent.
 - [Your users sign in with Supabase](supabase.md#your-users-sign-in-with-supabase): `app.tokens(ownerOf)` lets `allow token` take the tickets of another service.
 - The right picture size for each screen, now also for [uploads](uploads.md#the-right-size-for-each-screen) (`from: "uploads"`) and [a storage service](storage.md#pictures-in-several-sizes) (`asaan/pictures`), and on Linux and Mac.
+- Tables of numbers in one list, such as `list[row * width + i]`, are nearly two times faster in long loops.
 - `json.parse` reads JSON of more than 16 MB and more than a million values.
 - [A text editor and a QR reader](text-editor.md) for your pages: `Editor` from `asaan/editor`, and `QrReader` from `asaan/qr`.
 - [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.

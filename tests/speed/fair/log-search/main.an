@@ -1,0 +1,41 @@
+// Writes a log of 800,000 lines, reads it back, finds the errors and one address, and says which services had the most errors.
+class Service {
+  name: string
+  count: int
+}
+
+async fn writeLog() fails {
+  var lines: [string] = []
+  var x = 42
+  for i in 1..800_000 {
+    x = (x * 1103515245 + 12345) % 2147483648
+    let r = x >> 8
+    let level = r % 100 < 3 ? "ERROR" : r % 100 < 10 ? "WARN" : "INFO"
+    lines.add("{i} {level} service{(r >> 3) % 20} GET /items/{r % 5000} took {(r >> 5) % 900} ms")
+  }
+  try await file.write("fair-data.txt", lines.join("\n"))
+}
+
+async fn main() fails {
+  try await writeLog()
+  let text = try await file.read("fair-data.txt")
+  var lines = 0
+  var found = 0
+  var errors = 0
+  var time = 0
+  var counts: {string: int} = {}
+  for line in text.split("\n") {
+    lines += 1
+    if line.contains("/items/777 ") { found += 1 }
+    if line.contains(" ERROR ") {
+      let parts = line.split(" ")
+      errors += 1
+      time += try int.parse(parts[6])
+      counts[parts[2]] = (counts[parts[2]] ?? 0) + 1
+    }
+  }
+  var services: [Service] = []
+  for name, count in counts { services.add(Service(name, count)) }
+  let most = services.sort((s) => s.name).sort((s) => -s.count)
+  print("{lines} {found} {errors} {time} {most[0].name}:{most[0].count} {most[1].name}:{most[1].count} {most[2].name}:{most[2].count}")
+}

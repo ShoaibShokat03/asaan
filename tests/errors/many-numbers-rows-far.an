@@ -1,0 +1,7 @@
+// expect: Error: The result is too big for `int`
+fn main() {
+  var a: [float] = []
+  for i in 0..199 { a.add(1.5) }
+  var row = 9_223_372_036_854_775_807
+  for i in 0..150 { a[row * 100 + i] = 2.0 }
+}

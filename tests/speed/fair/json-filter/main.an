@@ -1,0 +1,34 @@
+// Makes JSON text from 200,000 orders, reads it, keeps the paid ones with tea and a high total, and makes JSON text from those.
+class Order {
+  id: int
+  customer: string
+  city: string
+  total: int
+  paid: bool
+  items: [string]
+}
+
+fn makeOrders(): [Order] {
+  let cities = ["Lahore", "Karachi", "Quetta", "Multan", "Peshawar"]
+  let goods = ["tea", "bread", "milk", "rice", "sugar", "salt", "eggs", "soap"]
+  var orders: [Order] = []
+  var x = 42
+  for i in 1..200_000 {
+    x = (x * 1103515245 + 12345) % 2147483648
+    let r = x >> 8
+    var items: [string] = []
+    for k in 0..r % 4 { items.add(goods[((r >> 2) + k * 3) % 8]) }
+    orders.add(Order(i, "Customer {r % 1000}", cities[r % 5], r % 100000, r % 3 != 0, items))
+  }
+  return orders
+}
+
+fn main() fails {
+  let text = json.text(makeOrders())
+  let orders = try json.parse<[Order]>(text)
+  let chosen = orders.filter((o) => o.paid && o.total >= 50000 && o.items.contains("tea"))
+  var total = 0
+  for o in chosen { total += o.total }
+  let result = json.text(chosen)
+  print("{text.length} {orders.length} {chosen.length} {total} {result.length}")
+}

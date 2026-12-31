@@ -1,0 +1,41 @@
+// The fast loops over lists of float, for tables that are kept in one list: list[row * width + i].
+const width = 100
+
+fn main() {
+  var a: [float] = []
+  var b: [float32] = []
+  for i in 0..999 {
+    a.add(float(i % 17))
+    b.add(float(i % 13))
+  }
+  let kept = a
+  for row in 0..9 {
+    let by = float(row)
+    for i in 0..width - 1 { a[row * width + i] += by * b[(9 - row) * width + i] }
+  }
+  print("{a.sum()} {a[0]} {a[999]} {a[555]} {kept[555]}")
+
+  // The place on the other side, minus, and a start that is not 0
+  let from = 150
+  for i in 10..99 { a[i + from - 50] = kept[i] * 2.0 }
+  print("{a[109]} {a[110]} {a[199]} {a[200]}")
+
+  // One turn reads what the turn before stored: 1, 2, 3 and so on
+  var c: [float] = []
+  for i in 0..300 { c.add(1.0) }
+  for i in 0..299 { c[i + 1] = c[i] + 1.0 }
+  print("{c[1]} {c[64]} {c[300]}")
+  for i in 0..299 { c[i] = c[1 + i] - 1.0 }
+  print("{c[0]} {c[299]} {c[300]}")
+
+  // Two different places of one list are only read
+  var d = c
+  for i in 0..99 { d[i] = c[i + 100] - c[200 + i] }
+  print("{d[0]} {d[99]} {d[100]}")
+
+  // The last turns do not fit: the ones before are done, and the message is the usual one
+  let big = 9_223_372_036_854_775_807
+  var none = 0
+  for i in 0..-1 { none += int(a[big + i]) }
+  print(none)
+}
