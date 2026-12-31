@@ -1,0 +1,4 @@
+// expect: reads what other servers say, so it cannot have an action that does not ask
+ai.start(use: [count], servers: [mcp("Calendar", address: "https://c.example.com/mcp", read: ["list"])])
+action count "Counts" () allow public without asking { }
+page "/" () allow public { ai.chat() }

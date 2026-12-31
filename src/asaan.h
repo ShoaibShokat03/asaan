@@ -979,7 +979,7 @@ typedef struct {
   int talk_days; // ai.log(talks: "90 days")
   Buf ai_rules;  // the source of all that says what the AI may do, see an_ai_rules in runtime/ai.h
   Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
-  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
+  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; bool no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part

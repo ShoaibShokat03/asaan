@@ -2,8 +2,8 @@
 // calls aiTalk(...) in runtime/talk.an. So `allow`, the login and the checks of visits are those of every other api.
 
 typedef struct { const char *name; Loc loc; int allow; const char *role; } ChatPlace; // allow: 0 not known, 1 public, 2 user, 3 role
-static ChatPlace *chats, *computer_lists; // ai.chat() and ai.computers()
-static int computer_list_count, computer_list_cap;
+static ChatPlace *chats, *computer_lists, *server_lists; // ai.chat(), ai.computers() and ai.servers()
+static int computer_list_count, computer_list_cap, server_list_count, server_list_cap;
 static int chat_count, chat_cap;
 static const char **helpers; // the names in the `ai.start`s of the main file, NULL without a name. Known before the first ai.chat() is read
 static int helper_count, helper_cap;
@@ -13,6 +13,7 @@ static const char *helper_title; // of the one without a name: the name of the a
 static void talk_parse_start(void) {
   chats = NULL, chat_count = chat_cap = 0;
   computer_lists = NULL, computer_list_count = computer_list_cap = 0;
+  server_lists = NULL, server_list_count = server_list_cap = 0;
   helpers = NULL, helper_count = helper_cap = 0;
   helper_title = "Helper";
   ai_computer_loc = (Loc){0};
@@ -94,22 +95,26 @@ static void work_list(int i) {
   talk_import("AiWork", "work", loc), talk_import("workList", "work", loc);
 }
 
-// ai.computers() becomes AiComputers("chat", try await computerList("chat")), and ai.computers("Office", add: "Neu") has "office"
+// ai.computers() becomes AiComputers("chat", try await computerList("chat")), and ai.computers("Office", add: "Neu") has "office".
+// ai.servers() is the same with AiServers and serverList
 static void computer_list(int i) {
+  bool servers = is_word(&tokens[i + 2], "servers");
+  const char *view = servers ? "AiServers" : "AiComputers", *list = servers ? "serverList" : "computerList", *from = servers ? "mcp" : "far", *word = servers ? "servers" : "computers";
   Loc loc = span(tokens[i].loc, tokens[i + 2].loc);
   int at = i + 4;
   while (tokens[at].kind == T_NEWLINE) at++;
   bool named = tokens[at].kind != ')' && tokens[at + 1].kind != ':';
   const char *name = named ? talk_plain(&tokens[at]) : "";
-  if (!name) fatal_at(tokens[at].loc, "Write it like: ai.computers(), or with a name: ai.computers(\"Office\")", "`ai.computers` needs the name of an `ai.start` as plain text");
-  LIST_ADD(computer_lists, computer_list_count, computer_list_cap, ((ChatPlace){.name = name, .loc = loc}));
+  if (!name) fatal_at(tokens[at].loc, text_format("Write it like: ai.%s(), or with a name: ai.%s(\"Office\")", word, word), "`ai.%s` needs the name of an `ai.start` as plain text", word);
+  if (servers) LIST_ADD(server_lists, server_list_count, server_list_cap, ((ChatPlace){.name = name, .loc = loc}));
+  else LIST_ADD(computer_lists, computer_list_count, computer_list_cap, ((ChatPlace){.name = name, .loc = loc}));
   const char *slug = named ? talk_slug(name) : "chat";
   if (named) ai_remove(at, 1);
-  Token t[] = {talk_token(T_STRING, slug, loc), talk_token(',', ",", loc), talk_token(T_KEYWORD, "try", loc), talk_token(T_KEYWORD, "await", loc), talk_token(T_NAME, "computerList", loc), talk_token('(', "(", loc), talk_token(T_STRING, slug, loc), talk_token(')', ")", loc), talk_token(',', ",", loc)};
+  Token t[] = {talk_token(T_STRING, slug, loc), talk_token(',', ",", loc), talk_token(T_KEYWORD, "try", loc), talk_token(T_KEYWORD, "await", loc), talk_token(T_NAME, list, loc), talk_token('(', "(", loc), talk_token(T_STRING, slug, loc), talk_token(')', ")", loc), talk_token(',', ",", loc)};
   talk_insert(at, t, tokens[at].kind == ')' || tokens[at].kind == ',' ? 8 : 9);
-  tokens[i].text = "AiComputers", tokens[i].loc = loc;
+  tokens[i].text = view, tokens[i].loc = loc;
   ai_remove(i + 1, 2);
-  talk_import("AiComputers", "far", loc), talk_import("computerList", "far", loc);
+  talk_import(view, from, loc), talk_import(list, from, loc);
 }
 
 // Runs when the tokens of a file are new. ai.chat("Tea Shop") becomes AiChat("tea-shop", "Tea Shop"), and who may open the page is remembered.
@@ -137,7 +142,7 @@ static void simplify_chat(void) {
       continue;
     }
     if (is_word(t, "Ai") && tokens[i + 1].kind == '.' && tokens[i + 3].kind == '(' && !(i && tokens[i - 1].kind == '.')) { // see halt.an
-      if (is_word(&tokens[i + 2], "computers")) {
+      if (is_word(&tokens[i + 2], "computers") || is_word(&tokens[i + 2], "servers")) {
         computer_list(i);
         continue;
       }
@@ -327,6 +332,79 @@ static void parse_ai_programs(Buf *all) {
   }
 }
 
+// servers: [mcp("Calendar", address: "https://calendar.example.com/mcp", key: env("CALENDAR_KEY"), read: ["list_events"], only: ["add_event"])]
+// Lines for runtime/mcp.an. True: one of the tools can change something
+static bool parse_ai_servers(Buf *all) {
+  static const char *const help = "Write it like: servers: [mcp(\"Calendar\", address: \"https://calendar.example.com/mcp\", key: env(\"CALENDAR_KEY\"), read: [\"list_events\"], only: [\"add_event\"])]";
+  bool changes = false;
+  Buf names = {0}, tools = {0};
+  TALK_LIST("servers", help);
+  bool more = !is(']') || !next();
+  while (more) {
+    const Token *word = next();
+    if (!is_word(word, "mcp") || !is('(')) fatal_at(word->loc, help, "`servers` needs servers with tools");
+    Loc open = next()->loc;
+    skip_newlines();
+    const Token *title = next();
+    const char *name = talk_plain(title), *address = NULL, *key = "";
+    if (!name || !*name || strlen(name) > 40 || strpbrk(name, "\n\r\t")) fatal_at(title->loc, help, "`mcp` begins with a name of your own for the server, as plain text with at most 40 letters");
+    char *slug = text_copy(talk_slug(name), strlen(talk_slug(name)));
+    for (char *c = slug; *c; c++) if (*c == '-') *c = '_';
+    if (strstr(text_format("\n%s", names.data ? names.data : ""), text_format("\n%s\n", slug))) fatal_at(title->loc, "Give it another name, or put all tools of one server into one `mcp`.", "There are two servers `%s`", name);
+    buf_format(&names, "%s\n", slug);
+    Loc address_loc = {0};
+    Buf list = {0};
+    unsigned seen = 0;
+    while (ai_next_setting()) {
+      static const char *const words[] = {"address", "key", "read", "only"};
+      const Token *w = next();
+      int k = 0;
+      while (k < 4 && !is_word(w, words[k])) k++;
+      if (k == 4 || next()->kind != ':') fatal_at(w->loc, help, "`mcp` has only: address, key, read and only");
+      if (seen & 1u << k) fatal_at(w->loc, "Keep only one of them.", "`%s` is written twice", w->text);
+      seen |= 1u << k;
+      skip_newlines();
+      if (k == 0) {
+        address_loc = peek()->loc;
+        address = talk_plain(next());
+        if (!address || strpbrk(address, "\n\r\t ") || strlen(address) > 900) fatal_at(address_loc, help, "`address` needs the address of the server as plain text");
+        if (strncmp(address, "http://", 7) && strncmp(address, "https://", 8)) fatal_at(address_loc, help, "The address must begin with https:// or http://");
+        if (!strncmp(address, "http://", 7) && strncmp(address, "http://localhost", 16) && strncmp(address, "http://127.0.0.1", 16)) fatal_at(address_loc, "Write https:// in the address.", "Without https, others could read and change what this server says");
+      } else if (k == 1) {
+        if (is(T_STRING)) fatal_at(peek()->loc, "Put it in the file .env, and write: key: env(\"CALENDAR_KEY\")", "A key may not be written in the code");
+        if (!is_word(peek(), "env") || peek_after()->kind != '(') fatal_at(peek()->loc, help, "Say in which setting of .env the key is");
+        next(), next();
+        const Token *t = next();
+        key = talk_plain(t);
+        if (!key || !*key || strpbrk(key, "\n\r\t ")) fatal_at(t->loc, help, "`env` needs the name of a setting as plain text");
+        expect_token(')', "`)`", help);
+      } else {
+        TALK_LIST(w->text, help);
+        bool other = !is(']') || !next();
+        while (other) {
+          const Token *t = next();
+          const char *own = talk_plain(t);
+          if (!own || !*own || strlen(own) > 128 || strpbrk(own, "\n\r\t ,")) fatal_at(t->loc, help, "`%s` needs the names of tools of this server as plain text", w->text);
+          char *full = (char *)text_format("%s_%s", slug, own);
+          for (char *c = full; *c; c++) if (!isalnum((unsigned char)*c) && *c != '_' && *c != '-') *c = '_';
+          if (strlen(full) > 64) fatal_at(t->loc, "Give the server a shorter name.", "The name of the server and of its tool together have more than 64 letters");
+          if (strstr(text_format("\n%s", tools.data ? tools.data : ""), text_format("\n%s\n", full))) fatal_at(t->loc, "Each tool stands once: under `read` when it only reads, and under `only` when it changes something.", "The tool `%s` is written twice", own);
+          buf_format(&tools, "%s\n", full);
+          buf_format(&list, "%s\t%s\t%s\n", k == 2 ? "read" : "ask", full, own);
+          changes |= k == 3;
+          other = talk_next_item(help);
+        }
+      }
+    }
+    expect_close(')', "`)`", open);
+    if (!address) fatal_at(title->loc, help, "Say where the server `%s` is, with `address`", name);
+    if (!list.data) fatal_at(title->loc, "Under `read` are tools that only read, and under `only` are those that ask the person first. When you do not know the names, write one that you guess: the program then says which there are.", "Say which tools of `%s` may be used, with `read` and `only`", name);
+    buf_format(all, "server\t%s\t%s\t%s\n%s", name, key, address, list.data);
+    more = talk_next_item(help);
+  }
+  return changes;
+}
+
 // use: [findTeas, order]. An empty list is nothing
 static const char *parse_ai_use(void) {
   static const char *const help = "Write it like: use: [findTeas, order], or for nothing: use: []";
@@ -389,7 +467,7 @@ static const char *talk_called(const struct AiApp *app) { return app->no_name ? 
 
 static Route *parse_ai_app(void) {
   static const char *const help = "Write it like: ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\")";
-  static const char *const words[] = {"rules", "model", "limit", "userLimit", "use", "allow", "files", "programs", "computer", "computers"};
+  static const char *const words[] = {"rules", "model", "limit", "userLimit", "use", "allow", "files", "programs", "computer", "computers", "servers"};
   Loc loc = span(peek()->loc, tokens[now + 2].loc), start = loc;
   if (file) fatal_at(loc, "Move it to the main file.", "`ai.start` can only be in the file that is started");
   next(), next(), next();
@@ -416,7 +494,8 @@ static Route *parse_ai_app(void) {
   long long all = 0, each = 0;
   unsigned seen = 0;
   Loc far_loc = {0};
-  Buf system = {0};
+  Buf system = {0}, servers = {0};
+  bool changes = false; // a tool of another server
   ai_one.count++;
   for (; more; more = ai_next_setting()) {
     const Token *word = peek();
@@ -435,7 +514,7 @@ static Route *parse_ai_app(void) {
       continue;
     }
     if (is_word(word, "voice") || is_word(word, "modes")) fatal_at(word->loc, "It comes in a later version. For now, write a `tool` that gives the AI what it needs.", "`%s` is not possible yet", word->text);
-    if (k == sizeof words / sizeof *words) fatal_at(word->loc, "It has: model, rules, limit, userLimit, departmentLimit, companyLimit, use, knows, allow, files, programs, computer and computers.", "`ai.start` has nothing called `%s`", word->text);
+    if (k == sizeof words / sizeof *words) fatal_at(word->loc, "It has: model, rules, limit, userLimit, departmentLimit, companyLimit, use, knows, allow, files, programs, computer, computers and servers.", "`ai.start` has nothing called `%s`", word->text);
     if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
     seen |= 1u << k;
     switch (k) {
@@ -462,6 +541,7 @@ static Route *parse_ai_app(void) {
         break;
       case 6: parse_ai_files(&system); break;
       case 7: parse_ai_programs(&system); break;
+      case 10: changes = parse_ai_servers(&servers); break;
       default: {
         const Token *t = next();
         if (!is_word(t, "true") && !is_word(t, "false")) fatal_at(t->loc, text_format("Write it like: %s: true", word->text), "`%s` can only be true or false", word->text);
@@ -475,9 +555,10 @@ static Route *parse_ai_app(void) {
   const char *ground = far_loc.len ? "" : system.data;
   bool has_allow = allow_end > allow;
   if (ground && has_allow && is_word(&tokens[allow], "public")) fatal_at(tokens[allow].loc, "Say who may use it, like: allow: role(\"admin\")", "A helper that works with the computer cannot be for everybody");
+  if (changes && has_allow && is_word(&tokens[allow], "public")) fatal_at(tokens[allow].loc, "Say who may use it, like: allow: user. Or put only tools under `read`.", "A helper that changes something on another server cannot be for everybody");
   // api POST "/ai/tea-shop" (say: string max 4000 = "", ...) fails allow public { try await aiTalk(...) }
   static const struct { const char *name, *most; } inputs[] = {{"say", "4000"}, {"talk", "40"}, {"act", "1100"}};
-  Token t[110];
+  Token t[120];
   int n = 0;
 #define ADD(kind, text) (t[n++] = talk_token(kind, text, loc))
 #define SIGN(c) ADD((c)[0], c)
@@ -494,8 +575,10 @@ static Route *parse_ai_app(void) {
   ADD(T_STRING, slug), SIGN(","), ADD(T_STRING, name), SIGN(","), t[n++] = rules, SIGN(","), ADD(T_STRING, " "), SIGN(","), ADD(T_STRING, model), SIGN(",");
   ADD(T_INT, text_format("%lld", all ? all : 100000000000LL)), SIGN(","), ADD(T_INT, text_format("%lld", each ? each : 200000LL)), SIGN(",");
   ADD(T_NAME, "say"), SIGN(","), ADD(T_NAME, "talk"), SIGN(","), ADD(T_NAME, "act");
+  if (servers.data) SIGN(","), ADD(T_NAME, "aiServers"), SIGN("("), ADD(T_STRING, slug), SIGN(","), ADD(T_STRING, servers.data);
   if (far_loc.len) SIGN(","), ADD(T_NAME, "aiComputers"), SIGN("("), ADD(T_STRING, slug), SIGN(")");
   else if (ground) SIGN(","), ADD(T_NAME, "aiSystem"), SIGN("("), ADD(T_STRING, slug), SIGN(","), ADD(T_STRING, ground), SIGN(")");
+  if (servers.data) SIGN(")");
   SIGN(")"), SIGN("}");
 #undef SIGN
 #undef ADD
@@ -504,6 +587,7 @@ static Route *parse_ai_app(void) {
   talk_import("aiTalk", "talk", loc);
   if (far_loc.len) talk_import("aiComputers", "far", loc);
   else if (ground) talk_import("aiSystem", "system", loc);
+  if (servers.data) talk_import("aiServers", "mcp", loc);
   Group *around = group;
   group = NULL;
   Route *r = parse_route();
@@ -512,7 +596,7 @@ static Route *parse_ai_app(void) {
   r->has_computers = far_loc.len;
   const Node *call = r->fn->body->items[0];
   while (call->kind != N_CALL) call = call->a;
-  LIST_ADD(program->ai_apps, program->ai_app_count, program->ai_app_cap, ((struct AiApp){.name = name, .slug = slug, .use = use, .knows = knows, .loc = start, .route = r, .no_name = no_name, .has_allow = has_allow, .has_system = ground != NULL, .tools = call->args[3].value}));
+  LIST_ADD(program->ai_apps, program->ai_app_count, program->ai_app_cap, ((struct AiApp){.name = name, .slug = slug, .use = use, .knows = knows, .loc = start, .route = r, .no_name = no_name, .has_allow = has_allow, .has_system = ground != NULL, .has_servers = servers.data != NULL, .changes = changes, .tools = call->args[3].value}));
   uses_ai = true;
   if (talk_app) uses_ask = true;
   return r;
@@ -538,11 +622,11 @@ static void talk_finish(void) {
       }
     const char *names = app->use ? app->use : all.data ? all.data : "";
     app->tools->items[0]->name = app->knows ? text_format("%s%s%s", names, *names ? " " : "", app->knows) : names;
-    for (int k = 0; app->has_system && k < program->route_count; k++) {
+    for (int k = 0; (app->has_system || app->has_servers) && k < program->route_count; k++) {
       static const char *const own[] = {"find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts", "list_computers"};
       const Route *r = program->routes[k];
       if (!r->tool || !strstr(text_format(" %s ", app->tools->items[0]->name), text_format(" %s ", r->tool))) continue;
-      if (r->is_action && !r->asks) fatal_at(r->loc, text_format("Remove `without asking` here, or leave `%s` out of `use` in `%s`.", r->tool, talk_called(app)), "`%s` works with the computer, so it cannot have an action that does not ask", app->name);
+      if (r->is_action && !r->asks) fatal_at(r->loc, text_format("Remove `without asking` here, or leave `%s` out of `use` in `%s`.", r->tool, talk_called(app)), app->has_system ? "`%s` works with the computer, so it cannot have an action that does not ask" : "`%s` reads what other servers say, so it cannot have an action that does not ask", app->name);
       for (size_t m = 0; m < sizeof own / sizeof *own; m++) if (!strcmp(r->tool, own[m])) fatal_at(r->loc, "Give it another name.", "`%s` is the name of a tool that `ai.start` has itself, for files and programs", r->tool);
     }
     if (app->has_allow) continue;
@@ -557,6 +641,7 @@ static void talk_finish(void) {
     Fn *fn = app->route->fn;
     app->route->only_talk = !first;
     if (first && first->allow == 1 && app->has_system) fatal_at(app->loc, "Write it like: allow: role(\"admin\")", "`%s` works with the computer, but everybody can open the page with its chat", app->name);
+    if (first && first->allow == 1 && app->changes) fatal_at(app->loc, "Write it like: allow: user. Or put only tools under `read`.", "`%s` can change something on another server, but everybody can open the page with its chat", app->name);
     if (first && first->allow > 1) fn->needs_user = true, fn->role = first->role;
   }
   for (int k = 0; k < computer_list_count; k++) {
@@ -564,6 +649,11 @@ static void talk_finish(void) {
     for (int i = 0; i < program->ai_app_count; i++) if (program->ai_apps[i].no_name ? !*computer_lists[k].name : !strcmp(program->ai_apps[i].name, computer_lists[k].name)) app = &program->ai_apps[i];
     const char *name = *computer_lists[k].name ? text_format("\"%s\", ", computer_lists[k].name) : "";
     if (!app || !app->route->has_computers) fatal_at(computer_lists[k].loc, text_format("Write in the main file: ai.start(%scomputers: true, allow: role(\"admin\"))", name), "`ai.computers` needs an `ai.start` with `computers: true`");
+  }
+  for (int k = 0; k < server_list_count; k++) {
+    bool found = false;
+    for (int i = 0; i < program->ai_app_count; i++) found |= program->ai_apps[i].has_servers && (program->ai_apps[i].no_name ? !*server_lists[k].name : !strcmp(program->ai_apps[i].name, server_lists[k].name));
+    if (!found) fatal_at(server_lists[k].loc, text_format("Write in the main file: ai.start(%sservers: [mcp(\"Calendar\", address: \"https://calendar.example.com/mcp\", read: [\"list_events\"])])", *server_lists[k].name ? text_format("\"%s\", ", server_lists[k].name) : ""), "`ai.servers` needs an `ai.start` with `servers`");
   }
   if (ai_computer_loc.len) for (int i = 0; i < program->route_count; i++) if (!is_own_file(file_of(program->routes[i]->loc.pos))) fatal_at(program->routes[i]->loc, "Leave the pages in the program of the server. This one is only for the other computer.", "A program with `ai.computer` has no pages");
   for (int k = 0; k < chat_count; k++) {

@@ -54,6 +54,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   halt_an runtime/halt.an \
   knows_an runtime/knows.an \
   far_an runtime/far.an \
+  mcp_an runtime/mcp.an \
   near_an runtime/near.an \
   logs_an runtime/logs.an \
   agent_an runtime/agent.an \

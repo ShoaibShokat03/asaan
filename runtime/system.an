@@ -207,6 +207,8 @@ class System implements Outside {
     return all.join(",")
   }
 
+  fn has(name: string): bool { return ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts"].contains(name) }
+
   // `yes`: the ticket of the question that the person said yes to, or ""
   async fn run(name: string, input: string, yes: string): Answer fails {
     let data = json.read(input) catch _ { return Answer("bad", "The input is not JSON") }

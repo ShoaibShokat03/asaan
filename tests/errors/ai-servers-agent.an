@@ -1,0 +1,2 @@
+// expect: An agent works alone, so it cannot use `servers`
+ai.agent("Buyer", goal: "Buy", servers: [], use: [], steps: 5, limit: "1 dollar per day", allow: user)

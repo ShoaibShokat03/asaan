@@ -103,7 +103,7 @@ static void parse_agent(bool team) {
     }
     size_t k = 0;
     while (k < SETTINGS && !is_word(word, words[k])) k++;
-    if (is_word(word, "files") || is_word(word, "programs") || is_word(word, "computer")) fatal_at(word->loc, "Write a `tool` or an `action` that does exactly what it needs, and put it into `use`.", "An agent works alone, so it cannot use `%s`", word->text);
+    if (is_word(word, "files") || is_word(word, "programs") || is_word(word, "computer") || is_word(word, "servers")) fatal_at(word->loc, "Write a `tool` or an `action` that does exactly what it needs, and put it into `use`.", "An agent works alone, so it cannot use `%s`", word->text);
     if (k == SETTINGS) fatal_at(word->loc, text_format("It has: goal, %srules, use, knows, steps, limit, allow, every, when, as, tell, askAbove and model.", team ? "members, together, " : ""), "`%s` has nothing called `%s`", called, word->text);
     if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
     seen |= 1u << k;

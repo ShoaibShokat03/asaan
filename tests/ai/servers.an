@@ -1,0 +1,36 @@
+// Tools of other MCP servers, for tests/ai/servers.mjs
+class User {
+  id: int
+  email: string
+  secret password: string
+}
+table users of User { id: auto, email: unique, max 100 }
+
+ai.models(home: local("m", address: "http://127.0.0.1:28160/ai/v1"), limit: "50 dollars per day")
+
+ai.start("Office", model: home, use: [hello], allow: user, files: [folder("docs")], userLimit: "20 dollars per day", servers: [
+  mcp("Calendar", address: "http://127.0.0.1:28160/new", key: env("CALENDAR_KEY"), read: ["list.events", "broken", "lost", "ask_more", "wipe"], only: ["add_event"]),
+  mcp("Old mail", address: "http://127.0.0.1:28160/old", read: ["find"], only: ["send", "send_slow"]),
+])
+ai.start("Shop", model: home, use: [], userLimit: "20 dollars per day", servers: [
+  mcp("Way", address: "http://127.0.0.1:28160/plain", read: ["where_is", "not_there"]),
+  mcp("Away", address: "http://127.0.0.1:28169/mcp", read: ["x"]),
+  mcp("No key", address: "http://127.0.0.1:28160/new", key: env("KEY_THAT_IS_MISSING"), read: ["list.events"]),
+])
+
+ai.start("Alone", model: home, use: [greet], userLimit: "20 dollars per day", servers: [mcp("Away", address: "http://127.0.0.1:28169/mcp", read: ["x"])])
+
+tool greet "Greets" (): string allow public { return "Salam" }
+tool hello "Says hello" (): string allow user { return "Hello from here" }
+
+page "/" () allow public { ai.chat("Shop") }
+page "/alone" () allow public { ai.chat("Alone") }
+page "/login" () allow public { heading("Sign in") }
+page "/servers" () allow user { ai.servers("Office", ok: "Works") }
+api POST "/in" () fails allow public {
+  let user = try await db.one<User>((u) => u.email == "a@x.pk")
+  if user != null { try await auth.signIn(user) }
+}
+api POST "/again" () fails allow public { try await db.run(sql"update asaan_mcp_servers set listed = 0, tried = 0 where id > 0") } // as after ten minutes
+
+if try await db.count<User>() == 0 { try await db.insert<User>(email: "a@x.pk", password: "x") }

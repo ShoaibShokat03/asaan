@@ -1,0 +1,3 @@
+// expect: A helper that changes something on another server cannot be for everybody
+ai.start(use: [], allow: public, servers: [mcp("Calendar", address: "https://c.example.com/mcp", only: ["add"])])
+page "/" () allow public { ai.chat() }
