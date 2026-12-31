@@ -84,9 +84,15 @@ static __attribute__((unused)) uint64_t an_memory_left(void) {
   return an_memory_status(all) ? all[4] : 0;
 }
 #define an_large_full(size) false
-#elif defined __APPLE__ // it makes room by itself, by pressing memory together and with files
+#elif defined __APPLE__ // it makes room by itself, by pressing memory together and with files. So a program can use more than what is free
 static __attribute__((unused)) uint64_t an_memory_left(void) { return an_apple_free_memory(); }
-#define an_large_full(size) false
+// But it also gives a piece that can never fit, and ends the program when it is used.
+static __attribute__((noinline)) bool an_large_look(uint64_t size) {
+  uint64_t all = 0;
+  size_t len = sizeof all;
+  return !sysctlbyname("hw.memsize", &all, &len, NULL, 0) && all && size / 2 > all;
+}
+static inline bool an_large_full(uint64_t size) { return size >= AN_LARGE && an_large_look(size); }
 #else
 static uint64_t an_memory_line(const char *path, const char *name, uint64_t none) { // the number after `name` in a small file of the system
   char text[4096];

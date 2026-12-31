@@ -160,4 +160,4 @@ fn main() { print("Ready") }
 - A long list normally gets twice as much room when it is full. When there is not enough memory for that, it gets a quarter more.
 - For anything else, the program stops and says how much it needed: "This needs 3 GB of memory at once, and only 1.2 GB is free". On Linux, the system ended such a program before, without a word. In a container or a service with a limit, Asaan looks at that limit.
 
-Only pieces from 64 MB are looked at, so small programs lose no time. A Mac makes room by itself, so there Asaan does not refuse anything.
+Only pieces from 64 MB are looked at, so small programs lose no time. A Mac makes room by itself, so there Asaan refuses only a piece that is more than twice as large as the whole memory of the computer.
