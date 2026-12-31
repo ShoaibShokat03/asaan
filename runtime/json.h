@@ -97,7 +97,8 @@ struct an_json_field {
 };
 
 typedef struct { int64_t max_bytes; int max_depth, max_values; } an_json_limits;
-static const an_json_limits an_json_normal = {16 << 20, 100, 1000000};
+static const an_json_limits an_json_normal = {16 << 20, 100, 1000000}; // for what others send
+static const an_json_limits an_json_own = {INT_MAX, 100, 500000000}; // for a text that the program has already: `json.parse`, and what it saved itself
 
 typedef struct { const char *reason; int line, column; } an_json_error;
 
@@ -403,7 +404,7 @@ static bool an_json_parse_bytes(const char *text, int64_t len, const an_json_lim
 }
 
 static bool an_json_parse(const an_str *text, const an_json_limits *limits, an_json *out, an_json_error *error) {
-  return an_json_parse_bytes(text->data, text->len, limits, out, error);
+  return an_json_parse_bytes(text->data, text->len, limits ? limits : &an_json_own, out, error);
 }
 
 static an_str *an_json_error_text(const an_json_error *e) {

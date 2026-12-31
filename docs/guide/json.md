@@ -123,6 +123,8 @@ The JSON is not correct in line 1, column 1: Expected a value here: text in doub
 
 `{` in text is written as `\{`. JSON that you write by hand in your code is hard to read, so use `json.text` when you can.
 
+`json.parse` also reads very large texts, of more than 16 MB. What a visitor or another website sends stays limited.
+
 ## Enums
 
 ```js

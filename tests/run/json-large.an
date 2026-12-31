@@ -1,0 +1,17 @@
+// More than 16 MB of JSON, and more than a million values
+class Row {
+  id: int
+  name: string
+}
+
+fn main() fails {
+  var rows: [Row] = []
+  for i in 1..400_000 { rows.add(Row(i, "A name that is long enough {i}")) }
+  let text = json.text(rows)
+  let back = try json.parse<[Row]>(text)
+  print("{text.length > 16 * 1024 * 1024} {back.length} {back[399_999].name}")
+  var numbers: [int] = []
+  for i in 1..1_500_000 { numbers.add(i % 10) }
+  let same = try json.parse<[int]>(json.text(numbers))
+  print("{same.length} {same[1_499_999]}")
+}
