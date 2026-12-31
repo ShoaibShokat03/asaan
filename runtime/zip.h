@@ -5,14 +5,15 @@
 #define AN_ZIP_H
 #include "std.h"
 #include "expand.h"
+#include "zip_lock.h"
 #include <time.h>
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 
 #define AN_ZIP_DEEPEST 32 // folders in each other
 
-typedef struct { an_str *name; int64_t at, packed, size; uint32_t crc; int method; bool folder; } an_zip_file; // at: where its bytes start
-typedef struct { const unsigned char *data; an_zip_file *files; int count; } an_zip;
+typedef struct { an_str *name; int64_t at, packed, size; uint32_t crc; int method, strength; bool folder, locked, no_crc; unsigned char check; } an_zip_file; // at: where its bytes start. strength: see zip_lock.h
+typedef struct { const unsigned char *data; an_zip_file *files; int count; const an_str *password; } an_zip;
 
 static bool an_zip_bad(an_std_error *e) { return an_std_fail(e, AN_STD_BAD_INPUT, "This ZIP file is broken or not complete", NULL); }
 
@@ -71,8 +72,21 @@ static an_str *an_zip_name(const char *s, int64_t len) {
 
 // ---------- Looking into it ----------
 
-// Reads the list of files at the end. `data` must stay as long as `z`.
-static bool an_zip_look(an_zip *z, const an_str *data, an_std_error *e) {
+// A file with AES has method 99, and the real method is in a part after its name.
+static bool an_zip_aes_part(an_zip_file *f, const unsigned char *p, int64_t len) {
+  for (int64_t n; len >= 4; p += n, len -= n) {
+    n = 4 + (int64_t)an_little16(p + 2);
+    if (n > len) return false;
+    if (an_little16(p) != 0x9901) continue;
+    if (n < 11 || p[8] < 1 || p[8] > 3) return false;
+    f->strength = p[8], f->method = (int)an_little16(p + 9), f->no_crc = an_little16(p + 4) == 2;
+    return true;
+  }
+  return false;
+}
+
+// Reads the list of files at the end. `data` must stay as long as `z`. `may_lock`: a file can have a password.
+static bool an_zip_look_in(an_zip *z, const an_str *data, bool may_lock, an_std_error *e) {
   const unsigned char *p = (const unsigned char *)data->data;
   int64_t len = data->len, end = len - 22;
   *z = (an_zip){.data = p};
@@ -101,10 +115,13 @@ static bool an_zip_look(an_zip *z, const an_str *data, an_std_error *e) {
     bool mac = (f.name->len >= 9 && !memcmp(name, "__MACOSX/", 9)) || (f.name->len >= 9 && !memcmp(name + f.name->len - 9, ".DS_Store", 9)); // only for Macs
     f.folder = f.name->len && name[f.name->len - 1] == '/';
     if (!an_zip_name_ok(name, f.name->len - f.folder)) ok = an_std_fail(e, AN_STD_BAD_INPUT, "This ZIP file has a name in it that is not safe: `%`", f.name);
-    else if (!mac && flags & 1) ok = an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file has a password. Asaan cannot open that", f.name);
+    else if (!mac && flags & 1 && !may_lock) ok = an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file has a password. Asaan cannot open that", f.name);
     else if (!mac && kind && kind != 8 && kind != 4) ok = an_std_fail(e, AN_STD_BAD_INPUT, "`%` in this ZIP file is not a normal file, but a link", f.name);
+    else if (!mac && flags & 1 && f.method == 99 && !an_zip_aes_part(&f, h + 46 + n, an_little16(h + 30))) ok = an_zip_bad(e);
     else if (!mac && f.method && f.method != 8) ok = an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file is compressed in a way that Asaan does not know", f.name);
-    else if ((!f.method && f.packed != f.size) || f.size > f.packed * 1032 + 1032) ok = an_zip_bad(e); // deflate cannot make it that much smaller
+    f.locked = flags & 1, f.check = flags & 8 ? h[13] : h[19];
+    int64_t inside = f.packed - (!f.locked ? 0 : f.strength ? 16 + f.strength * 4 : 12); // without salt and check
+    if (ok && !mac && (inside < 0 || (!f.method && inside != f.size) || f.size > inside * 1032 + 1032)) ok = an_zip_bad(e); // deflate cannot make it that much smaller
     if (ok && !mac) z->files[z->count++] = f;
     else an_release(f.name);
   }
@@ -112,29 +129,53 @@ static bool an_zip_look(an_zip *z, const an_str *data, an_std_error *e) {
   return ok;
 }
 
+static bool an_zip_look(an_zip *z, const an_str *data, an_std_error *e) { return an_zip_look_in(z, data, false, e); }
+
 static an_zip_file *an_zip_find(const an_zip *z, const char *name, int64_t len) {
   for (int i = 0; i < z->count; i++) if (z->files[i].name->len == len && !memcmp(z->files[i].name->data, name, (size_t)len)) return &z->files[i];
   return NULL;
 }
 
-typedef struct { an_expand z; bool ok; uint32_t crc; } an_zip_job;
+typedef struct { an_expand z; bool ok, no_crc; uint32_t crc; } an_zip_job;
 static void an_zip_work(void *data) {
   an_zip_job *j = data;
-  j->ok = an_expand_run(&j->z) && j->z.made == j->z.room && an_crc32(j->z.out, j->z.made) == j->crc;
+  j->ok = an_expand_run(&j->z) && j->z.made == j->z.room && (j->no_crc || an_crc32(j->z.out, j->z.made) == j->crc);
+}
+
+// Without `out`, it only looks at the password.
+static bool an_zip_unlock_file(const an_zip *z, const an_zip_file *f, unsigned char *out, an_std_error *e) {
+  if (!z->password) return an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file has a password. Write it too, like: password: word", f->name);
+  an_zip_lock_job *j = an_get(sizeof *j);
+  *j = (an_zip_lock_job){.password = z->password, .in = z->data + f->at, .out = out, .len = f->packed, .strength = f->strength, .check = f->check};
+  AN_OFF_THREAD(an_zip_unlock_work, j);
+  an_zip_answer answer = j->answer;
+  free(j);
+  if (answer == AN_ZIP_WRONG_PASSWORD) return an_std_fail(e, AN_STD_BAD_INPUT, "This password does not open the file `%` in the ZIP file", f->name);
+  return answer == AN_ZIP_OPEN || an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file is broken, or somebody changed it", f->name);
 }
 
 // The bytes of one file. NULL after an error. `left` gets smaller by its size.
 static an_str *an_zip_unpack(const an_zip *z, const an_zip_file *f, int64_t *left, an_std_error *e) {
   if (f->size > *left) return an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file is bigger than `max` allows", f->name), NULL;
   *left -= f->size;
+  const unsigned char *in = z->data + f->at;
+  int64_t in_len = f->packed;
+  unsigned char *plain = NULL;
+  if (f->locked) {
+    in_len -= f->strength ? 16 + f->strength * 4 : 12;
+    plain = an_get((size_t)in_len + 1);
+    if (!an_zip_unlock_file(z, f, plain, e)) return free(plain), NULL;
+    in = plain;
+  }
   an_str *out = an_new_text(f->size);
   an_zip_job *j = an_get(sizeof *j);
-  j->crc = f->crc;
-  j->z.in = z->data + f->at, j->z.len = f->packed, j->z.out = (unsigned char *)out->data, j->z.room = f->size;
+  j->crc = f->crc, j->no_crc = f->no_crc;
+  j->z.in = in, j->z.len = in_len, j->z.out = (unsigned char *)out->data, j->z.room = f->size;
   if (f->method) AN_OFF_THREAD(an_zip_work, j);
   else if (f->size) memcpy(out->data, j->z.in, (size_t)f->size);
-  bool ok = f->method ? j->ok : an_crc32(out->data, f->size) == f->crc;
+  bool ok = f->method ? j->ok : f->no_crc || an_crc32(out->data, f->size) == f->crc;
   free(j);
+  free(plain);
   if (ok) return out;
   an_release(out);
   an_std_fail(e, AN_STD_BAD_INPUT, "The file `%` in this ZIP file is broken", f->name);
@@ -143,7 +184,7 @@ static an_str *an_zip_unpack(const an_zip *z, const an_zip_file *f, int64_t *lef
 
 // ---------- Making one ----------
 
-typedef struct { an_bytes body, list; int count; uint32_t now; } an_zip_out;
+typedef struct { an_bytes body, list; int count; uint32_t now; const an_str *password; } an_zip_out;
 typedef struct { an_gzip *z; const char *in; unsigned char *out; int64_t len, room, made; } an_zip_pack;
 static void an_zip_pack_work(void *data) {
   an_zip_pack *j = data;
@@ -157,6 +198,17 @@ static void an_zip_put(an_bytes *b, uint32_t v, int size) {
 
 static void an_zip_add_packed(an_zip_out *o, const an_str *name, int method, uint32_t crc, const void *packed, int64_t packed_len, int64_t size) {
   int64_t place = o->body.len;
+  bool lock = o->password && name->data[name->len - 1] != '/';
+  unsigned char *hidden = NULL;
+  uint32_t version = lock ? 51 : 20;
+  if (lock) {
+    hidden = malloc((size_t)packed_len + AN_ZIP_LOCK_MORE);
+    if (!hidden) an_no_memory();
+    if (!an_random(hidden, 16)) an_stop(0, "There are no random numbers, so the ZIP file cannot get a password");
+    an_zip_lock_job j = {.password = o->password, .in = packed, .out = hidden, .len = packed_len};
+    AN_OFF_THREAD(an_zip_lock_work, &j);
+    packed = hidden, packed_len += AN_ZIP_LOCK_MORE, crc = 0;
+  }
   if (!o->now) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
@@ -165,13 +217,15 @@ static void an_zip_add_packed(an_zip_out *o, const an_str *name, int method, uin
   for (int again = 0; again < 2; again++) { // in front of the bytes, and in the list at the end
     an_bytes *b = again ? &o->list : &o->body;
     an_zip_put(b, again ? 0x02014B50 : 0x04034B50, 4);
-    if (again) an_zip_put(b, 20, 2);
-    an_zip_put(b, 20, 2), an_zip_put(b, 0x800, 2), an_zip_put(b, (uint32_t)method, 2), an_zip_put(b, o->now, 4); // 0x800: the name is UTF-8
-    an_zip_put(b, crc, 4), an_zip_put(b, (uint32_t)packed_len, 4), an_zip_put(b, (uint32_t)size, 4), an_zip_put(b, (uint32_t)name->len, 2), an_zip_put(b, 0, 2);
+    if (again) an_zip_put(b, version, 2);
+    an_zip_put(b, version, 2), an_zip_put(b, lock ? 0x801 : 0x800, 2), an_zip_put(b, lock ? 99 : (uint32_t)method, 2), an_zip_put(b, o->now, 4); // 0x800: the name is UTF-8
+    an_zip_put(b, crc, 4), an_zip_put(b, (uint32_t)packed_len, 4), an_zip_put(b, (uint32_t)size, 4), an_zip_put(b, (uint32_t)name->len, 2), an_zip_put(b, lock ? 11 : 0, 2);
     if (again) an_zip_put(b, 0, 4), an_zip_put(b, 0, 2), an_zip_put(b, name->data[name->len - 1] == '/' ? 16 : 0, 4), an_zip_put(b, (uint32_t)place, 4);
     an_grow_add(b, name->data, name->len);
+    if (lock) an_zip_put(b, 0x00079901, 4), an_zip_put(b, 0x45410002, 4), an_zip_put(b, 3, 1), an_zip_put(b, (uint32_t)method, 2); // AE-2, AES-256
     if (!again) an_grow_add(b, packed, packed_len);
   }
+  free(hidden);
   o->count++;
 }
 
@@ -208,6 +262,12 @@ static an_str *an_zip_end(an_zip_out *o) {
 }
 
 // ---------- zip.make, zip.list, zip.open and zip.read ----------
+
+// "\n" is written by the compiler when the program gives no password. An empty one must never quietly make a file without a lock.
+static bool an_zip_password(const an_str *given, const an_str **password, an_std_error *e) {
+  *password = given->len == 1 && given->data[0] == '\n' ? NULL : given;
+  return given->len || an_std_fail(e, AN_STD_BAD_INPUT, "The password for the ZIP file is empty", NULL);
+}
 
 static an_str *an_zip_join(const char *folder, int64_t len, const an_str *name) {
   an_buf b = {0};
@@ -288,12 +348,13 @@ static const an_str *an_zip_twice(an_str *const *names, int count) {
   return twice;
 }
 
-static void an_zip_make(const an_str *path, const an_list *files, int line) {
+static void an_zip_make(const an_str *path, const an_list *files, const an_str *password, int line) {
   an_std_error e;
   an_zip_out o = {0};
   an_str *const *items = (an_str *const *)files->data, **names = an_get((size_t)(files->len + 1) * sizeof *names);
-  bool ok = files->len && files->len < 65535;
+  bool ok = files->len && files->len < 65535, open = an_zip_password(password, &o.password, &e);
   if (!ok) an_std_fail(&e, AN_STD_BAD_INPUT, files->len ? "These files are too many for one ZIP file" : "The list of files for the ZIP file is empty", NULL);
+  ok &= open;
   for (int64_t i = 0; i < files->len; i++) names[i] = an_zip_name_of(items[i]);
   const an_str *twice = ok ? an_zip_twice(names, (int)files->len) : NULL;
   if (twice) ok = an_std_fail(&e, AN_STD_BAD_INPUT, "Two files would have the same name in the ZIP file: `%`", twice);
@@ -314,7 +375,7 @@ static void an_zip_make(const an_str *path, const an_list *files, int line) {
 static an_str *an_zip_file_of(const an_str *path, an_zip *z, int line) {
   an_std_error e;
   an_str *data = an_std_read_bytes(path, line);
-  if (!data || an_zip_look(z, data, &e)) return data;
+  if (!data || an_zip_look_in(z, data, true, &e)) return data;
   an_release(data);
   an_std_failed(&e, line);
   return NULL;
@@ -331,14 +392,15 @@ static an_list *an_zip_list(const an_type *type, const an_str *path, int line) {
   return names;
 }
 
-static an_str *an_zip_read(const an_str *path, const an_str *name, const an_str *max, int line) {
+static an_str *an_zip_read(const an_str *path, const an_str *name, const an_str *max, const an_str *password, int line) {
   an_std_error e;
   an_zip z;
   int64_t left = an_size_of_text(max, line);
   an_str *data = an_zip_file_of(path, &z, line), *out = NULL;
   if (!data) return NULL;
   const an_zip_file *f = an_zip_find(&z, name->data, name->len);
-  if (!f || f->folder) an_std_fail(&e, AN_STD_BAD_INPUT, "The ZIP file has no file called `%`. zip.list gives all names", name);
+  if (!an_zip_password(password, &z.password, &e)) {}
+  else if (!f || f->folder) an_std_fail(&e, AN_STD_BAD_INPUT, "The ZIP file has no file called `%`. zip.list gives all names", name);
   else out = an_zip_unpack(&z, f, &left, &e);
   if (!out) an_std_failed(&e, line);
   an_zip_free(&z);
@@ -361,14 +423,15 @@ static bool an_zip_folders(const an_str *to, const an_str *name, const an_str *b
   return ok;
 }
 
-static void an_zip_open(const an_str *path, const an_str *to, const an_str *max, int64_t most_files, int line) {
+static void an_zip_open(const an_str *path, const an_str *to, const an_str *max, int64_t most_files, const an_str *password, int line) {
   an_std_error e;
   an_zip z;
   int64_t left = an_size_of_text(max, line), all = 0;
   an_str *data = an_zip_file_of(path, &z, line);
   if (!data) return;
+  bool given = an_zip_password(password, &z.password, &e);
   // First everything is checked, so a wrong ZIP file leaves nothing behind.
-  bool ok = z.count <= most_files || an_std_fail(&e, AN_STD_BAD_INPUT, "This ZIP file has more files than `maxFiles` allows", NULL);
+  bool ok = given && (z.count <= most_files || an_std_fail(&e, AN_STD_BAD_INPUT, "This ZIP file has more files than `maxFiles` allows", NULL));
   an_str **names = an_get((size_t)(z.count + 1) * sizeof *names);
   for (int i = 0; i < z.count; i++) names[i] = z.files[i].name, all += z.files[i].size;
   if (ok && all > left) ok = an_std_fail(&e, AN_STD_BAD_INPUT, "The files in this ZIP file are together bigger than %. When you trust it, write a bigger size for `max`", max);
@@ -380,6 +443,7 @@ static void an_zip_open(const an_str *path, const an_str *to, const an_str *max,
     ok = an_path_ok(full, &e);
     an_release(full);
   }
+  for (int i = 0; ok && i < z.count; i++) if (z.files[i].locked) { ok = an_zip_unlock_file(&z, &z.files[i], NULL, &e); break; } // a wrong password leaves nothing behind
   if (ok && !(to->len == 1 && to->data[0] == '.')) {
     an_std_make_folder(to, line);
     if (an_failure) return an_zip_free(&z), an_release(data);

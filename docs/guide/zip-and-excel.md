@@ -38,13 +38,31 @@ print(try notes.toText())
 All of them need `try await`. The names in the ZIP file are the paths as you write them, and names in every language work.
 `zip.open` writes over a file that has the same name.
 
+### A ZIP file with a password
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+```js check
+let word = env("ZIP_PASSWORD") ?? ""
+try await zip.make("bills.zip", ["bills"], password: word)
+try await zip.open("bills.zip", to: "copy", password: word)
+print((try await zip.read("bills.zip", "bills/may.txt", password: word)).length)
+```
+
+- The files are locked with AES-256. 7-Zip, WinRAR and PHP open them. The normal window of Windows cannot open them on many computers.
+- The names of the files and their sizes are not hidden. Everybody can see them, also with `zip.list`.
+- Take a long password. A short one can be found by trying many, because the ZIP form itself has a weak protection against that.
+- An empty password is an error too, so a missing `ZIP_PASSWORD` never makes a file without a lock.
+- A wrong password gives an error, and nothing is written. When somebody changed the file, you get an error too.
+- Asaan also opens ZIP files with the old lock, ZipCrypto. It never makes them, because that lock is easy to break.
+
 ### A ZIP file from a stranger
 
 A ZIP file can be made to do harm. Asaan always looks first:
 
 - No file can come outside the folder of `to`. A ZIP file with a name such as `../../app.exe` or `C:\app.exe` gives an error, and nothing is written.
 - `zip.open` takes at most 500 MB and 10,000 files. `zip.read` takes at most 50 MB.
-- Links, files with a password and broken files give an error.
+- Links and broken files give an error.
 
 You can change the limits:
 
@@ -166,7 +184,7 @@ print(try await word.read("ali.docx"))
 ## Limits
 
 - Excel files must be `.xlsx`, and Word files `.docx`. Open an old `.xls` or `.doc` in Excel or Word, and save it in the new form.
-- Files with a password cannot be opened.
+- Excel and Word files with a password cannot be opened.
 - One ZIP, Excel or Word file can be at most 256 MB, and so can each file in it. The whole file is in memory while it is read or made.
 - Colours, charts, pictures and new formulas in Excel files cannot be written. A file that you read and write again loses them.
 - These functions run on the server, in programs and in phone apps, not in the part of a page that runs in the browser.
