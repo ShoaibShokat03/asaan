@@ -1,0 +1,6 @@
+import { admin, shop } from "./rules.an"
+
+group admin {
+  page "/orders" () { title("Orders") }
+}
+group shop { api GET "/price" (): string { return "{request.given("shop") ?? "none"} 5" } }

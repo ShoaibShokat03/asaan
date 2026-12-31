@@ -1,0 +1,2 @@
+// expect: `group` cannot be exported
+export group "/admin" allow public { page "/" () { heading("Hello") } }

@@ -1,0 +1,3 @@
+// expect: `admin` already comes from an `import`
+import { admin } from "./parts/groups.an"
+group admin "/admin" allow public { page "/" () { heading("Hello") } }

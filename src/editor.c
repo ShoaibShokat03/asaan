@@ -402,6 +402,10 @@ static About about_name(Program *p, const char *name, int file) {
     if (file_of(p->views[i]->loc.pos) == file && !strcmp(p->views[i]->name, name)) return (About){.text = about_view(p->views[i]), .made = p->views[i]->loc};
   for (int i = 0; i < p->own_fn_count; i++) // import { shout }
     if (file_of(p->own_fns[i]->loc.pos) == file && !strcmp(strrchr(p->own_fns[i]->name, '.') + 1, name)) return (About){.text = about_fn(p->own_fns[i]), .made = p->own_fns[i]->loc};
+  for (int i = 0; i < p->group_count; i++) {
+    const Group *g = p->groups[i];
+    if (g->file == file && !strcmp(g->name, name)) return (About){.text = text_format("group %s%s%s%s", name, g->has_path ? " \"" : "", g->path, g->has_path ? "\"" : ""), .made = g->name_loc};
+  }
   const char *built, *usage;
   for (int i = 0; builtin_name(TY_NOTHING, i, &built, &usage); i++)
     if (!strcmp(built, name)) return (About){.text = usage};
@@ -575,6 +579,8 @@ static void suggest_names(Program *p) {
     for (int i = 0; i < p->enum_count; i++)
       if ((as = name_here(p, p->enums[i]->name, p->enums[i]->loc))) suggest(as, "enum", ENUM);
   }
+  for (int i = 0; p && i < p->group_count; i++)
+    if ((as = name_here(p, p->groups[i]->name, p->groups[i]->name_loc))) suggest(as, text_format("group \"%s\"", p->groups[i]->path), VARIABLE);
   for (int i = 0; p && i < p->view_count; i++)
     if ((as = name_here(p, p->views[i]->name, p->views[i]->loc))) suggest(as, about_view(p->views[i]), FUNCTION);
   for (int i = 0; event_name(i); i++) suggest(event_name(i), "an event of a part: () => { }", FUNCTION);

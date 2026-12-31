@@ -1,0 +1,3 @@
+// expect: It is a group of addresses, not a value
+import { admin } from "./parts/groups.an"
+print(admin)

@@ -844,6 +844,10 @@ typedef struct Group {
   Fn allow;
   const char *from;
   int limit, limit_seconds, limit_number; // all visits to the group count together. limit_number: from 1
+  const char *name; // group admin "/admin" ...: other files can add to it with group admin { }. Else NULL
+  Loc name_loc;
+  int file, end;    // of a group with a name: where it is made, and the place after its rules
+  bool is_exported;
 } Group;
 
 // Code before or after each visit of some addresses.
@@ -1025,6 +1029,8 @@ typedef struct {
   int hook_count, offline_fn_count;
   Step **steps; // before and after, in the order in which they run
   int step_count, step_cap, group_limits;
+  Group **groups; // those with a name
+  int group_count, group_cap;
   Event **events;
   int event_count, event_cap;
   int job_count; // job name() { }. They are in `fns`

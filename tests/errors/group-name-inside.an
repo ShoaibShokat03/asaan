@@ -1,0 +1,4 @@
+// expect: A group inside another group cannot have a name
+group "/admin" allow public {
+  group people "/people" { page "/" () { heading("Hello") } }
+}

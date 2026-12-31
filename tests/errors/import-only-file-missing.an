@@ -1,0 +1,2 @@
+// expect: `parts/nothing.an`
+import "./parts/nothing"

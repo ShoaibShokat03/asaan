@@ -145,8 +145,25 @@ GET /about
 <h1>About Asaan Shop</h1>
 ```
 
-A file that only has pages has nothing to import. Give it one small function with `export`, as `company` here, and use that in the
-main file. The [shop tutorial](../tutorials/7-shop.md) shows a website with several files.
+When a file has only pages, there is no name to import. Then leave out the `{ }`:
+
+```js file help.an
+page "/help" () allow public {
+  heading("Help")
+}
+```
+
+```js website check
+import "./help.an"
+
+page "/" () allow public {
+  link("Help", to: "/help")
+}
+```
+
+**This needs the next version of Asaan, after 0.9.4.** In 0.9.4, give the file one small function with `export`, as `company` here, and use that in the main file.
+
+Pages of several files can also share one address and one rule: see [One group in several files](groups.md#one-group-in-several-files). The [shop tutorial](../tutorials/7-shop.md) shows a website with several files.
 
 ## When a name is private
 

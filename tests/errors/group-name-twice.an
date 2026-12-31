@@ -1,0 +1,3 @@
+// expect: There are two groups called `admin`
+group admin "/admin" allow public
+group admin "/other" allow public

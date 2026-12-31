@@ -212,6 +212,13 @@ fn main() {
   const from = (await s.ask('textDocument/definition', at('taxed(1)', 1, more))).result
   check('definition of a new name', from?.range.start.line === 1 && fileURLToPath(from.uri).toLowerCase() === shop.toLowerCase(), from)
   {
+    const groups = 'group admin "/admin" allow public\ngroup admin {\n  page "/" () { title("Hello") }\n}\n'
+    change(groups)
+    const r = await s.ask('textDocument/hover', at('admin {', 1, groups)), to = (await s.ask('textDocument/definition', at('admin {', 1, groups))).result
+    check('a group with a name', r.result?.contents.value.includes('group admin "/admin"') && to?.range.start.line === 0, [r, to])
+    change(more)
+  }
+  {
     const t = more.replace('  fn inner', '  ta\n  fn inner')
     change(t)
     const names = (await s.ask('textDocument/completion', at('  ta\n', 4, t))).result.map(i => i.label)

@@ -1,0 +1,3 @@
+// expect: The group already says who can use this
+group admin "/admin" allow public
+group admin { page "/" () allow public { heading("Hello") } }

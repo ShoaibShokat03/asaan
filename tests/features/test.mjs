@@ -17,6 +17,9 @@ check('visit in tests', visits.code === 0 && visits.text.includes('6 passed, 0 f
 const steps = run('test', 'tests/features/before.an')
 check('before, after and rules of groups', steps.code === 0 && steps.text.includes('3 passed, 0 failed'), steps.text)
 
+const files = run('test', 'tests/features/group-files.an')
+check('one group in several files', files.code === 0 && files.text.includes('3 passed, 0 failed'), files.text)
+
 const texts = run('test', 'tests/features/markdown.an')
 check('markdown', texts.code === 0 && texts.text.includes('4 passed, 0 failed'), texts.text)
 

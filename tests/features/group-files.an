@@ -1,0 +1,54 @@
+// One group in several files, and a file that has only pages. asaan test tests/features/group-files.an
+import { admin } from "./group-files/rules.an"
+import { shop as store } from "./group-files/rules.an"
+import "./group-files/orders.an"
+import "./group-files/people"
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+  role: string = "user"
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+page "/login" () allow public { title("Sign in") }
+
+group admin {
+  page "/" () { title("Admin") }
+}
+
+// Below its use, and only for this file
+group api {
+  api GET "/first" (): string { return "first" }
+}
+group api "/api" allow public limit 3 per minute {
+  api GET "/second" (): string { return "second" }
+}
+group api { api GET "/third" (): string { return "third" } }
+
+group store {
+  api GET "/open" (): string { return request.given("shop") ?? "none" }
+}
+
+test "the rule and the address count in every file" {
+  for path in ["/admin", "/admin/orders", "/admin/people", "/admin/people/7"] {
+    expect((try await visit(path)).path == "/login")
+  }
+  expect((try await visit("/orders")).status == 404)
+}
+
+test "the limit counts together, wherever the api is written" {
+  expect((try await visit("/api/first")).status == 200)
+  expect((try await visit("/api/second")).status == 200)
+  expect((try await visit("/api/third")).status == 200)
+  expect((try await visit("/api/first")).status == 429)
+}
+
+test "before runs for the pages of all files" {
+  expect((try await visit("/shop/open")).text == "\"yes\"")
+  expect((try await visit("/shop/price")).text == "\"yes 5\"")
+}

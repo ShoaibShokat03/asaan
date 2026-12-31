@@ -366,6 +366,12 @@ static const char *import_help(const char *name) {
     if (is_offered(program->classes[i]->loc) && program->classes[i]->is_exported && !strcmp(program->classes[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", package_called(file_of(program->classes[i]->loc.pos)));
   for (int i = 0; i < program->enum_count; i++)
     if (is_offered(program->enums[i]->loc) && program->enums[i]->is_exported && !strcmp(program->enums[i]->name, name)) return text_format("It is in %s. Add it to an `import` at the top of this file.", package_called(file_of(program->enums[i]->loc.pos)));
+  for (int i = 0; i < program->group_count; i++) {
+    const Group *g = program->groups[i];
+    bool known = g->file == here && !strcmp(g->name, name);
+    for (int k = 0; k < program->import_count; k++) known |= program->imports[k].file == here && program->imports[k].from == g->file && !strcmp(program->imports[k].name, name) && !strcmp(program->imports[k].own, g->name);
+    if (known) return text_format("It is a group of addresses, not a value. Use it like: group %s { page \"/\" () { } }", name);
+  }
   Loc loc = {0};
   for (int i = 0; i < program->alias_count; i++) if (program->aliases[i]->is_exported && !strcmp(program->aliases[i]->name, name)) loc = program->aliases[i]->loc;
   for (int i = 0; i < program->constant_count; i++) if (program->constants[i]->is_exported && !strcmp(program->constants[i]->name, name)) loc = program->constants[i]->loc;
@@ -4819,6 +4825,12 @@ static void add_global(Global g) {
 
 // Gives the names of other files to the files that import them.
 static void check_imports(void) {
+  for (int i = 0; i < program->group_count; i++) {
+    const Group *made = program->groups[i];
+    const Global *same = find_global_in(made->file, made->name);
+    here = made->file;
+    if (same) error_at(made->name_loc, "Give one of them another name.", "`%s` already exists on %s", made->name, line_text(same->loc.pos));
+  }
   for (int i = 0; i < program->import_count; i++) {
     const Import *import = &program->imports[i];
     const char *from = files[import->from].name;
@@ -4826,6 +4838,14 @@ static void check_imports(void) {
     const Table *table = NULL;
     const Fn *own = own_fn_in(import->from, import->own, true), *closed = own_fn_in(import->from, import->own, false);
     here = import->file;
+    const Group *made = NULL;
+    for (int k = 0; k < program->group_count; k++) if (program->groups[k]->file == import->from && !strcmp(program->groups[k]->name, import->own)) made = program->groups[k];
+    if (made) {
+      const Global *same = find_global(import->name);
+      if (!made->is_exported) error_at(import->loc, text_format("Write `export` before it on line %d of %s.", line_of(made->name_loc.pos), from), "`%s` is private in %s", import->own, from);
+      else if (same) error_at(import->as_loc, "Give it another name here, like: import { admin as shopAdmin }", "`%s` already exists on %s", import->name, line_text(same->loc.pos));
+      continue;
+    }
     for (int k = 0; k < program->table_count; k++)
       if (file_of(program->tables[k]->loc.pos) == import->from && !strcmp(program->tables[k]->name, import->own)) table = program->tables[k];
     if (g && file_of(g->loc.pos) != import->from) g = NULL; // that file has only imported it

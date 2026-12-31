@@ -1,0 +1,9 @@
+import { admin as boss } from "./rules.an"
+
+group boss {
+  page "/people" () { title("People") }
+
+  group "/people" {
+    page "/{id}" (id: int) { title("Person {id}") }
+  }
+}

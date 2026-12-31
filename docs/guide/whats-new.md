@@ -1,5 +1,10 @@
 # What is new
 
+## For the next version, after 0.9.4
+
+- [One group in several files](groups.md#one-group-in-several-files): `export group admin "/admin" allow role("admin")`, and `group admin { }` in every file that adds pages.
+- [`import "./orders.an"`](imports.md#pages-in-other-files) for a file that has only pages.
+
 ## Asaan 0.9.4
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.

@@ -1,0 +1,2 @@
+// expect: Write what you use from `asaan/notify`
+import "asaan/notify"

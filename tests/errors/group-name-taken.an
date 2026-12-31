@@ -1,0 +1,4 @@
+// expect: `admin` already exists on line 2
+fn admin(): int { return 1 }
+group admin "/admin" allow public
+print(admin())

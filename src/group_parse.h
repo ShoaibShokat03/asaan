@@ -64,6 +64,7 @@ static void stream_is_class(Program *p) {
 
 static bool starts_group(void) {
   const Token *after = peek_after();
+  if (is_word(peek(), "group") && after->kind == T_NAME && !is_word(after, "allow") && !is_word(after, "limit") && !is_word(after, "from")) return true; // group admin
   return is_word(peek(), "group") && (after->kind == T_STRING || is_word(after, "allow") || (group && (after->kind == '{' || is_word(after, "limit") || is_word(after, "from"))));
 }
 
@@ -166,14 +167,11 @@ static void parse_inner_allow(Group *g) {
   if (outer->needs_user && !(own->needs_user && same)) fatal_at(loc, "An inner group can only be for fewer people: `allow user` inside `allow public`, or `allow role(\"admin\")` inside `allow user`. Else put it outside this group.", "This opens what the group around it closes");
 }
 
-// Puts its path in front of everything inside, and its `allow`, `limit` and `from` on it.
-static void parse_group(void) {
-  Program *p = program;
-  Group *outer = group, *here = mem(sizeof *here);
-  here->outer = outer;
+// The rules of a group: "/admin" allow user limit 100 per minute
+static void parse_group_rules(Group *here, Loc word) {
+  Group *outer = here->outer;
   here->depth = outer ? outer->depth + 1 : 1;
   here->path = outer ? outer->path : "";
-  Loc word = next()->loc;
   if (is(T_STRING)) {
     Loc path_loc = peek()->loc;
     const char *path = parse_path();
@@ -188,7 +186,76 @@ static void parse_group(void) {
   parse_route_options(&rules);
   here->from = rules.from;
   here->limit = rules.limit, here->limit_seconds = rules.limit_seconds;
-  if (here->limit) here->limit_number = ++p->group_limits;
+  if (here->limit) here->limit_number = ++program->group_limits;
+}
+
+#define GROUP_HELP "Make it like: group admin \"/admin\" allow role(\"admin\"), and add to it with: group admin { page \"/\" () { } }"
+
+// The group that this file makes with the name, or NULL. It can be used above its line, and in a file that is read earlier.
+// So the first use reads its rules, as for the name of a type. See aliases.h
+static Group *group_in(int from, const char *name) {
+  if (from < 0) return NULL;
+  for (int i = 0; i < program->group_count; i++) if (program->groups[i]->file == from && !strcmp(program->groups[i]->name, name)) return program->groups[i];
+  const Scan s = *scan(from);
+  int level = 0;
+  for (int i = 0; i + 2 < s.count; i++) {
+    const Token *t = &s.tokens[i];
+    if (t->kind == '{' || t->kind == '(' || t->kind == '[') level++;
+    if (t->kind == '}' || t->kind == ')' || t->kind == ']') level--;
+    if (level || !is_word(t, "group") || !is_word(&t[1], name) || (t[2].kind != T_STRING && !is_word(&t[2], "allow"))) continue;
+    if (i && t[-1].kind != T_NEWLINE && !is_word(&t[-1], "export")) continue;
+    Group *made = mem(sizeof *made), *outer_group = group;
+    *made = (Group){.name = name, .name_loc = t[1].loc, .file = from, .is_exported = i && is_word(&t[-1], "export")};
+    LIST_ADD(program->groups, program->group_count, program->group_cap, made);
+    Token *outer_tokens = tokens;
+    int outer_count = token_count, outer_now = now, outer_file = file;
+    tokens = s.tokens, token_count = s.count, now = i + 2, file = from, group = NULL;
+    parse_group_rules(made, t->loc);
+    made->end = peek()->loc.pos;
+    tokens = outer_tokens, token_count = outer_count, now = outer_now, file = outer_file, group = outer_group;
+    return made;
+  }
+  return NULL;
+}
+
+// group admin { }: the group of this file, or of an `import`
+static Group *group_called(const Token *t) {
+  const char *name = t->text;
+  int from = file_with(&name); // `name` becomes the one of that file
+  Group *found = group_in(from, name);
+  if (found) return found;
+  for (int i = 0; i < file_count; i++)
+    if (i != file && !is_own_file(i) && !in_package(i) && group_in(i, t->text)) fatal_at(t->loc, text_format("It is in %s. Add it to an `import` at the top of this file.", files[i].name), "There is no group called `%s` here", t->text);
+  fatal_at(t->loc, GROUP_HELP, "There is no group called `%s`", t->text);
+}
+
+// Puts its path in front of everything inside, and its `allow`, `limit` and `from` on it.
+static void parse_group(bool exported) {
+  Program *p = program;
+  Group *outer = group, *here;
+  Loc word = next()->loc;
+  const Token *name = peek(), *follows = peek_after();
+  if (is(T_NAME) && !is_word(name, "allow") && !is_word(name, "limit") && !is_word(name, "from")) {
+    if (outer) fatal_at(name->loc, "Put it outside this group, or remove the name.", "A group inside another group cannot have a name");
+    bool makes = follows->kind == T_STRING || is_word(follows, "allow");
+    if (!makes && follows->kind != '{') fatal_at(follows->loc, GROUP_HELP, "Expected the path of the group, `allow` or `{`, but found %s", describe(follows));
+    if (makes) {
+      const char *own = name->text;
+      if (file_with(&own) != file) fatal_at(name->loc, "Give it another name.", "`%s` already comes from an `import`", name->text);
+      here = group_in(file, name->text);
+      if (here->name_loc.pos != name->loc.pos) fatal_at(name->loc, text_format("Add to the first one with: group %s { }", name->text), "There are two groups called `%s`", name->text);
+      while (!is(T_EOF) && peek()->loc.pos < here->end) now++;
+      if (is(T_NEWLINE) || is(T_EOF)) return; // only its rules. Its pages are in other places
+    } else {
+      if (exported) fatal_at(word, "Write `export` where the group is made, before its path and `allow`.", "`export` is not for a part that adds to a group");
+      here = group_called(name);
+      next();
+    }
+  } else {
+    here = mem(sizeof *here);
+    here->outer = outer;
+    parse_group_rules(here, word);
+  }
   Loc start = peek()->loc;
   if (!is('{')) expect_token('{', "`{`", "Write it like: group \"/admin\" allow role(\"admin\") { page \"/\" () { } }");
   next();
@@ -201,7 +268,7 @@ static void parse_group(void) {
     if (is_word(t, "page") && after == T_INT) fatal_at(t->loc, "Put it outside the group.", "`page %s` is for the whole website", tokens[now + 1].text);
     if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING))) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
-    else if (starts_group()) parse_group();
+    else if (starts_group()) parse_group(false);
     else if (starts_step()) parse_step();
     else fatal_at(t->loc, "Put it outside the group.", "A group can only have `page`, `api`, `socket`, `before`, `after` and other groups in it");
     if (!is(T_NEWLINE) && !is('}') && !is(T_EOF)) fatal_at(peek()->loc, "Put the next part on a new line.", "Unexpected %s", describe(peek()));

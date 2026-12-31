@@ -1,0 +1,4 @@
+// expect: There is no group called `admin`
+group admin {
+  page "/" () { heading("Hello") }
+}

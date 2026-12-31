@@ -1,0 +1,3 @@
+// expect: Expected the path of the group, `allow` or `{`
+group admin "/admin" allow public
+group admin limit 5 per minute { page "/" () { heading("Hello") } }

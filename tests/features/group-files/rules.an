@@ -1,0 +1,5 @@
+export group admin "/admin" allow role("admin") limit 100 per minute
+
+export group shop "/shop" allow public {
+  before (request) { request.give("shop", "yes") }
+}

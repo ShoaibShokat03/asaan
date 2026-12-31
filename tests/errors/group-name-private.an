@@ -1,0 +1,3 @@
+// expect: `closed` is private in parts/groups.an
+import { closed } from "./parts/groups.an"
+group closed { page "/" () { heading("Hello") } }

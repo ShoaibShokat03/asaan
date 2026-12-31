@@ -1,0 +1,3 @@
+// expect: `export` is not for a part that adds to a group
+group admin "/admin" allow public
+export group admin { page "/" () { heading("Hello") } }

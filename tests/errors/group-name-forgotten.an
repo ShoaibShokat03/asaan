@@ -1,0 +1,3 @@
+// expect: There is no group called `admin` here
+import { one } from "./parts/groups.an"
+group admin { page "/" () { heading("Hello {one()}") } }

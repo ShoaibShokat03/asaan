@@ -2928,8 +2928,16 @@ static int find_file(const char *name, Loc loc) {
 }
 
 // import { total, Product } from "./shop.an"
+// import "./about.an": a file that has only pages, apis or tests
 static void parse_import(void) {
   next();
+  if (is(T_STRING)) {
+    Token *path = next();
+    const char *name = import_name(path);
+    if (!strncmp(name, OWN_FOLDER, strlen(OWN_FOLDER)) || package_name_ok(path->parts[0].text, strlen(path->parts[0].text))) fatal_at(path->loc, text_format("Write it like: import { name } from \"%s\"", path->parts[0].text), "Write what you use from `%s`", path->parts[0].text);
+    if (find_file(name, path->loc) == file) fatal_at(path->loc, "Remove it. Everything in this file can already be used here.", "A file cannot import from itself");
+    return;
+  }
   if (!is('{')) fatal_at(peek()->loc, IMPORT_HELP, "Expected `{`, but found %s", describe(peek()));
   next();
   int first = program->import_count;
@@ -3063,8 +3071,8 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || starts_task() || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
-      if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+      bool can = starts_database() || starts_event() || (is_word(t, "group") && peek_after()->kind == T_NAME && !is_word(peek_after(), "allow")) || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || starts_task() || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      if (!can) fatal_at(t->loc, is_word(t, "group") ? "Give it a name, so that another file can import it: export group admin \"/admin\" allow role(\"admin\")" : is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
     if (in_package(file)) check_package_part(t);
@@ -3145,7 +3153,7 @@ static void parse_file(void) {
     else if (starts_ai_call("start")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
-    else if (starts_group()) parse_group();
+    else if (starts_group()) parse_group(exported);
     else if (starts_step()) parse_step();
     else if (starts_event()) {
       Event *e = parse_event();

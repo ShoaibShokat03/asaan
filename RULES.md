@@ -292,6 +292,7 @@ fn show(id: int | string): string {
 
 - `export` shares something from a file. `import { User } from "./user.an"` uses it.
 - `import { total as shopTotal } from "./shop.an"` gives it another name in this file. A `table` keeps its name.
+- `import "./orders.an"` brings in a file that has only pages, apis or tests. It gives no names.
 - The ending `.an` may be left out: `"./shop"` is the same file as `"./shop.an"`. Another ending is a mistake.
 - A path starts with `./` (the folder of this file) or `../` (the folder above it). It can never
   leave the folder of the main file, also not through a link.
@@ -348,6 +349,8 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   and the program sends it as `Authorization: Bearer ...` to an `api` with `allow token`.
 - `group "/admin" allow role("admin") { ... }` gives one rule to every page and api inside it. Their addresses start with `/admin`,
   and they leave out `allow`. An inner group can have its own `allow`, but only a stricter one. `limit` and `from` can stand on a group.
+- `export group admin "/admin" allow role("admin")` gives a group a name, and `group admin { ... }` adds to it, in the same file or after an
+  `import`. The rules stand once, where the group is made. A group inside another group has no name.
 - `before "/admin/*" (request) { ... }` runs before a page, and `after` when the answer is ready. The shorter address and the outer
   group come first. `before` can only stop a visit. It never opens a page: `allow` always counts too. A mistake in it closes the page.
 
