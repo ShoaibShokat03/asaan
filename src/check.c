@@ -2382,6 +2382,7 @@ static Type *check_call(Node *n) {
   }
   n->builtin = find_builtin(n->name);
   if (n->builtin) return check_builtin(n);
+  if (!strcmp(n->name, "inLanguage") && !find_fn(n->name) && !find_class(n->name) && !place) return check_in_language(n);
   Fn *fn = n->fn = find_fn_to_use(n->name);
   Class *c = fn ? NULL : find_class(n->name);
   if (n->types && !(fn && fn->param_count) && !(c && c->param_count) && (fn || c || find_var(n->name))) error_at(n->loc, text_format("Write only: %s(...)", n->name), "`%s` has no types in < >", n->name);
@@ -2409,7 +2410,7 @@ static Type *check_call(Node *n) {
     if (fn->is_test_data && !is_testing()) error_at(n->loc, "To fill the database, run: asaan testdata, with the name of your file.", "`testData` can only be used in a `test`");
     if (fn->is_local) use_local(n, fn), forget_window_state();
     if (fn->is_async) takes_time(n, fn->name);
-    check_inputs(n, fn);
+    if (is_notify(fn)) check_message(n, fn); else check_inputs(n, fn);
     if (fn->library) check_c_places(n, fn);
     if (fn->js_library) check_js_call(n, fn);
     if (fn->needs_user && !in_event()) give_user(n, fn);
@@ -4562,6 +4563,7 @@ static void check_statement(Node *n) {
       n->var->needs = from.needs, n->var->need_count = from.need_count;
       n->var->is_loose = current && current->is_window && (n->flag || from.is_loose);
       n->var->inserted = table_of_new_row(n->a);
+      n->var->is_translated = n->a->kind == N_TRANSLATE;
       if (safe) make_safe(n->var);
       break;
     }
@@ -5342,6 +5344,7 @@ void check(Program *p, Mode mode) {
   check_steps();
   check_events();
   warn_translations();
+  check_user_languages();
 
   finish_styles();
   check_windows(mode);

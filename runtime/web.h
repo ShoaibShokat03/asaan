@@ -349,6 +349,7 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 #include "offline.h"
 #include "server_rows.h"
 #include "queue.h"
+#include "user_language.h"
 #include "webhook.h"
 #include "offline_fn.h"
 

@@ -81,6 +81,7 @@ static void look_fixed_here(const Node *n) {
     case N_MORE:
       if (n->op == MORE_EMAIL) not_fixed(n, "an email, because the page is not made for each visit", false);
       if (n->op == MORE_CACHE_GET) not_fixed(n, "`cache.get`", true);
+      if (n->op == MORE_IN_LANGUAGE && n->args[0].value->type->kind == TY_INT) not_fixed(n, "the language of a user", true);
       if (n->op == MORE_RUN) not_fixed(n, "another program", true);
       if (n->op == MORE_IMAGE_READ || n->op == MORE_EXCEL_READ) not_fixed(n, "a file", true);
       break;

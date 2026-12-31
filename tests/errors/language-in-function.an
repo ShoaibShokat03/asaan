@@ -1,0 +1,3 @@
+// expect: A short function does not know the language of the other person
+translate "ur" { "Hi" => "a" }
+print(inLanguage("ur", [1, 2].map((n) => t"Hi").join(", ")))

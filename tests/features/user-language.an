@@ -1,0 +1,53 @@
+// notify and inLanguage: each user gets the text in their own language. Run by user-language.mjs, and its tests by: asaan test
+import { notify, messagesFor } from "asaan/notify"
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  email: unique, max 255
+}
+
+translate "ur" {
+  "Your order {n} is ready" => "آپ کا آرڈر {n} تیار ہے"
+  "Come soon" => "جلد آئیں"
+}
+translate "de" {
+  "Your order {n} is ready" => "Bestellung {n} ist fertig"
+  "Come soon" => "Komm bald"
+}
+
+job remind(id: int) { print("reminded: {await inLanguage(id, t"Come soon")}") }
+
+page "/login" () allow public { }
+page "/" () allow user { text(t"Come soon") }
+api POST "/in/{email}" (email: string) fails allow public {
+  let old = (try await db.all<User>((u) => u.email == email)).first()
+  try await auth.signIn(old ?? try await db.insert<User>(email: email, passwordHash: try await auth.hash("a long password")))
+}
+api POST "/choose/{code}" (code: string) allow public { setLanguage(code) }
+api POST "/send/{to}/{n}" (to: int, n: int) fails allow public {
+  let place = if n > 5 { "shop" } else { "home" }
+  try await notify(title: t"Your order {n} is ready", userId: to, text: "{place}: {t"Come soon"}")
+}
+api POST "/plain/{to}" (to: int) fails allow public { try await notify(to, title: "Plain", text: "As it is") }
+api GET "/messages/{of}" (of: int): [string] fails allow public { return (try await messagesFor(of)).map((m) => "{m.title}|{m.text}") }
+api GET "/say/{code}" (code: string, n: int = 1): string allow public {
+  return inLanguage(code, if n > 1 { t"Your order {n} is ready" } else { t"Come soon" })
+}
+api GET "/for/{id}" (id: int): string allow public { return "{await inLanguage(id, t"Come soon")} / {t"Come soon"}" }
+api POST "/remind/{id}" (id: int) fails allow public { remind.add(id) }
+
+test "in a language" {
+  expect(inLanguage("de", t"Come soon") == "Komm bald")
+  expect(inLanguage("de-AT", t"Come soon") == "Komm bald")
+  expect(inLanguage("fr", t"Come soon") == "Come soon")
+  expect(t"Come soon" == "Come soon")
+  let user = try await db.insert<User>(email: "a@b.c", passwordHash: "x")
+  expect(await inLanguage(user.id, t"Come soon") == "Come soon")
+  try await notify(user.id, title: t"Come soon")
+  expect((try await messagesFor(user.id))[0].title == "Come soon")
+}

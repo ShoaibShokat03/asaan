@@ -1,0 +1,3 @@
+// expect: There is no text with t here, so nothing can be translated
+translate "ur" { "Hi" => "a" }
+print(inLanguage("ur", "Hi"))

@@ -37,6 +37,37 @@ api POST "/urdu" () allow public {
 }
 ```
 
+## In the language of another person
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+`t"Welcome"` is in the language of the person who opens the page. An email goes to somebody else, and a [job](jobs.md) has no visitor at all. `inLanguage` takes the id of a user, and gives the text in the language of that user:
+
+```js website check
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+
+translate "ur" { "Come soon" => "جلد آئیں" }
+
+page "/login" () allow public { }
+page "/" () allow user { text(t"Come soon") }
+
+job remind(id: int) {
+  let person = try await db.one<User>(id)
+  if person == null { return }
+  try await email.send(to: person.email, subject: await inLanguage(id, t"Come soon"), text: "...")
+}
+```
+
+- With a code in place of the id, you say which language: `inLanguage("ur", t"Come soon")`. This needs no `await`.
+- Asaan remembers the language of each user who is signed in. For others, the text is as it is in your code.
+- Write the `t"..."` inside `inLanguage(...)`. A text that was made before cannot change its language.
+- [`notify`](notify.md#in-the-language-of-each-user) does this by itself.
+
 ## Good to know
 
 - `asaan check site.an` tells you which texts have no translation yet.

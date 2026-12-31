@@ -1,0 +1,3 @@
+// expect: `inLanguage` needs the id of a user or the code of a language, but this is `bool`
+translate "ur" { "Hi" => "a" }
+print(inLanguage(true, t"Hi"))

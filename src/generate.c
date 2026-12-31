@@ -923,11 +923,21 @@ static Value default_of(const Default *d) {
 static bool is_view_event(const Fn *fn, int input) { return !program->window_count && fn->is_view && fn->inputs[input].type->kind == TY_FN && !fn->inputs[input].type->is_parts; }
 
 // Works out the inputs, in the order they are written.
+static const char *language_now;
+static bool keeps_languages(void) { return program->user_languages && program->language_count && uses_login && program->uses_db; }
+
 static Value *inputs_of(Node *n, const Fn *fn) {
   Value *inputs = mem(sizeof *inputs * (size_t)(fn->input_count + 1));
   for (int i = 0; i < fn->input_count; i++) if (is_view_event(fn, i)) inputs[i] = (Value){"", PLAIN};
+  const char *outer = language_now;
+  if (n->for_user && keeps_languages()) { // who gets the message comes first, because the texts are in that language
+    for (int i = 0; i < n->arg_count; i++) if (!n->args[i].input) inputs[0] = value(n->args[i].value);
+    language_now = new_name();
+    EMIT("int %s = an_user_language(%s);\n", language_now, inputs[0].c);
+  }
   for (int i = 0; i < n->arg_count; i++)
-    if (!is_view_event(fn, n->args[i].input)) inputs[n->args[i].input] = value(n->args[i].value);
+    if (!is_view_event(fn, n->args[i].input) && !inputs[n->args[i].input].c) inputs[n->args[i].input] = value(n->args[i].value);
+  language_now = outer;
   for (int i = 0; i < fn->input_count; i++)
     if (!inputs[i].c) inputs[i] = default_of(fn->inputs[i].fallback);
   return inputs;
@@ -1314,12 +1324,15 @@ static Value call_builtin(Node *n) {
 }
 
 // t"Hello {name}", in the language of the visitor
+static const char *language_now; // of the person who gets the text, see for_user in translate.h
+
 static Value translated(Node *n) {
   Value *values = mem(sizeof *values * (size_t)(n->item_count + 1));
   int count = 0;
   for (int i = 0; i < n->item_count; i++) if (n->items[i]->kind != N_TEXT) values[count++] = to_text(value(n->items[i]), n->items[i]->type);
   const char *name = new_name();
-  EMIT("an_str *%s = an_translated(", name);
+  if (n->for_user && language_now) EMIT("an_str *%s = an_translated_in(%s, ", name, language_now);
+  else EMIT("an_str *%s = an_translated(", name);
   c_string(out, translated_text(n->name, -1));
   EMIT(", ");
   if (program->language_count) EMIT("(const char *const[]){");
@@ -2601,7 +2614,7 @@ bool fills_tables, fills_at_once; // asaan testdata site.an, and --yes
 int fill_number;                 // asaan testdata site.an 7
 
 // The tables of `db`, with those of Asaan itself.
-static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0 || program->offline_fn_count > 0) + program->uses_trash + program->uses_history; }
+static int own_tables(void) { return tables_in(0, false) + (program->job_count > 0) + (program->hook_count > 0 || program->offline_fn_count > 0) + program->uses_trash + program->uses_history + keeps_languages(); }
 
 // asaan testdata site.an
 static void fill_code(void) {
@@ -2687,6 +2700,7 @@ static void start_program(bool is_test) {
       connect_values(program->databases[i].connect);
     }
   }
+  if (keeps_languages()) EMIT("an_user_language_keep = true;\n");
   if (program->uses_trash) EMIT("an_trash_used = true;\n");
   if (program->uses_history) EMIT("an_history_used = true;\n");
   if (program->uses_history && program->route_count) EMIT("an_past_who = an_web_who_changes;\n");
@@ -3101,10 +3115,10 @@ void generate(Program *p, Mode mode, Buf *result) {
       block(p->tests[i]->body);
     }
     start_program(true);
+    if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
     if (uses_visit) {
       EMIT("an_web_site_look = &look;\nan_web_all = (an_web_site){routes, %d};\n", p->route_count);
       if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
-      if (p->language_count) EMIT("an_languages = languages;\nan_language_count = %d;\n", p->language_count);
       if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
       if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
       if (uses_login) EMIT("an_visit_sign_in = an_login_sign_in;\n");
@@ -3199,6 +3213,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->hook_count || p->offline_fn_count) EMIT("&an_webhook_table, ");
     if (p->uses_trash) EMIT("&an_trash_table, ");
     if (p->uses_history) EMIT("&an_history_table, ");
+    if (keeps_languages()) EMIT("&an_user_language_table, ");
     EMIT("};\n");
   }
   if (p->company_bases) {

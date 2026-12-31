@@ -224,7 +224,7 @@ page "/" () allow public {
 - Do not write `script(js"...")`: `asaan check file.an --web` shows the Asaan word for it. `app.start(ownJavaScript: false)` forbids it.
 - `shortcut "Ctrl+S" { save() }` at the top of a page. `input("Search", bind: word, as: search)`, then in an event `search.focus()`. Never write JavaScript for these.
 - Drag and drop: `box(draggable: item.id, onDrop: (id) => move(id)) { }`.
-- Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text.
+- Languages: `translate "ur" { "Welcome" => "خوش آمدید" }` outside pages, `language("ur")` in the page, `t"Welcome"` for the text. For another person than the visitor (emails, jobs): `await inLanguage(user.id, t"Welcome")`, or `inLanguage("ur", t"Welcome")`; the `t"..."` must stand inside it. `notify(id, title: t"...")` uses the language of who gets it.
 - `offline "/notes"` outside pages: that page also opens without internet.
 - `offline fn save(note: Note) fails allow user { ... }` is a `server fn` whose change the browser keeps without internet, sends later and saves once. No result, no file, one row at most, not in `form`. Take the whole row: then the person is asked when somebody else changed it too. Call it with `await save(note) catch err { ... }`.
 - Own part with parts inside: `view Panel(title: string, content: parts, buttons: parts?) { box { heading(title)  content()  if buttons != null { row { buttons() } } } }` (one part a line), used as `Panel("Orders") { text("x")  buttons { button("All") } }`. With one outer part it also takes `style:` and `class:`.

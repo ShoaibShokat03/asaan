@@ -67,9 +67,8 @@ static void an_language_choose(an_web_call *c) {
 }
 
 // `all` has the text in each language, or NULL. \1A is the place of the first value, \1B of the second.
-static an_str *an_translated(const char *text, const char *const *all, an_str *const *values) {
-  const an_web_call *c = an_web_now;
-  if (c && c->translated && all && all[c->translated - 1]) text = all[c->translated - 1];
+static an_str *an_translated_in(int language, const char *text, const char *const *all, an_str *const *values) { // 0: as it is in the code
+  if (language && all && all[language - 1]) text = all[language - 1];
   int64_t len = 0;
   for (const char *s = text; *s; s++) {
     if (*s == '\1') len += values[*++s - 'A']->len; else len++;
@@ -83,6 +82,10 @@ static an_str *an_translated(const char *text, const char *const *all, an_str *c
     to += v->len;
   }
   return out;
+}
+
+static an_str *an_translated(const char *text, const char *const *all, an_str *const *values) {
+  return an_translated_in(an_web_now ? an_web_now->translated : 0, text, all, values);
 }
 
 // setLanguage("ur") in an api. Scripts can read and change this cookie, because events use it too.

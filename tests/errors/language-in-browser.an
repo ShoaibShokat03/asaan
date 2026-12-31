@@ -1,0 +1,7 @@
+// expect: `inLanguage` works only on the server
+translate "ur" { "Hi" => "a" }
+page "/" () allow public {
+  state hi = ""
+  button("Go", onClick: () => { hi = inLanguage("ur", t"Hi") })
+  text(hi)
+}

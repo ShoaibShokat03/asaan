@@ -274,6 +274,7 @@ struct Var {
   bool followed; // a `state` that a `live` line uses
   const char *js; // how JavaScript reads it. NULL: by its name
   const Fn *made; // of `fn add() { }` inside a function
+  bool is_translated;    // let title = t"Welcome"
   const Table *inserted; // it is the new row of a `db.insert` outside a transaction
   Var *next;    // with the same place in the table of names
   int place;
@@ -381,7 +382,7 @@ typedef enum { FILE_NONE, FILE_READ, FILE_WRITE, FILE_APPEND, FILE_EXISTS, FILE_
 // MORE_JSON_AT: a[b]. The others of a Json: a.name. The inputs of the rest are in args, in a fixed order; `value` can be NULL.
 typedef enum {
   MORE_JSON_READ, MORE_JSON_AT, MORE_JSON_TEXT, MORE_JSON_INT, MORE_JSON_FLOAT, MORE_JSON_BOOL, MORE_JSON_DECIMAL, MORE_JSON_LIST, MORE_JSON_KEYS,
-  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_JSON_IS_LIST, MORE_ARGS, MORE_RANDOM /* orders: random [Order], the input of a test. declared */, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_BACKGROUND, MORE_JOB_WAIT, MORE_JOB_READY, MORE_JOB_STOP, MORE_SHARED, MORE_SHARED_VALUE, MORE_SHARED_CHANGE, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_EMAIL,
+  MORE_JSON_EXISTS, MORE_JSON_IS_NULL, MORE_JSON_IS_LIST, MORE_ARGS, MORE_RANDOM /* orders: random [Order], the input of a test. declared */, MORE_RUN, MORE_VISIT, MORE_PARALLEL, MORE_BACKGROUND, MORE_JOB_WAIT, MORE_JOB_READY, MORE_JOB_STOP, MORE_SHARED, MORE_SHARED_VALUE, MORE_SHARED_CHANGE, MORE_CACHE_GET, MORE_CACHE_REMOVE, MORE_CACHE_CLEAR, MORE_IN_LANGUAGE, MORE_EMAIL,
   MORE_IMAGE_READ, MORE_IMAGE_FROM, MORE_IMAGE_FIT, MORE_IMAGE_CROP, MORE_IMAGE_SAVE, MORE_IMAGE_BYTES,
   MORE_PDF_NEW, MORE_PDF_HEADING, MORE_PDF_TEXT, MORE_PDF_TABLE, MORE_PDF_LINE, MORE_PDF_SPACE, MORE_PDF_NEW_PAGE, MORE_PDF_FONT, MORE_PDF_SAVE, MORE_PDF_BYTES, // see pdf_check.h
   MORE_EXCEL_READ, MORE_EXCEL_FROM, MORE_EXCEL_WRITE, MORE_EXCEL_BYTES // see excel_check.h
@@ -446,6 +447,7 @@ struct Node {
   bool fails;       // this call can fail
   bool is_checked; // its value was already checked, to tell div(7, 2) from the tag `div`
   bool is_unsafe;   // N_CALL: written with `unsafe`
+  bool for_user;    // N_CALL of `notify`, MORE_IN_LANGUAGE: the t"..." in it are in the language of the first input. N_TRANSLATE: it is one of these
   signed char written; // is a number written in the code? 0 not known, 1 no, 2 yes, 3 yes with a point
   Node *by;         // N_FOR: what tells the items apart on the screen. FOR_RANGE: the `step`, or NULL
   Node *a, *b, *c;  // N_CALL: b is the block of a screen part. N_SET: a is the new value, b is what changes, c is the N_TEMP for the old value
@@ -1030,6 +1032,7 @@ typedef struct {
   struct { const char *name; Default *value; Loc loc; } app[32]; // app.port(3000) and others, with the name of the setting
   int app_count;
   bool uses_db, uses_env, uses_trash, uses_history;
+  bool user_languages; // notify(user.id, title: t"..."), or inLanguage(user.id, t"...")
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
   int hook_count, offline_fn_count;

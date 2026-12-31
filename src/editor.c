@@ -232,7 +232,7 @@ static void walk(Node *n) {
       }
       break;
     case N_DB: case N_FILE: case N_JSON: case N_AUTH: case N_HTTP: case N_MORE: {
-      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op == MORE_VISIT ? "" : n->op <= MORE_RUN ? "program" : n->op >= MORE_PARALLEL && n->op <= MORE_SHARED_CHANGE ? "parallel" : n->op >= MORE_EXCEL_READ ? "excel" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
+      const char *group = n->kind == N_MORE ? (n->op == MORE_JSON_READ ? "json" : n->op < MORE_ARGS ? "Json" : n->op == MORE_VISIT ? "" : n->op <= MORE_RUN ? "program" : n->op >= MORE_PARALLEL && n->op <= MORE_SHARED_CHANGE ? "parallel" : n->op >= MORE_EXCEL_READ ? "excel" : n->op >= MORE_PDF_NEW ? "Pdf" : n->op >= MORE_IMAGE_FIT ? "Picture" : n->op >= MORE_IMAGE_READ ? "image" : n->op == MORE_EMAIL ? "email" : n->op == MORE_IN_LANGUAGE ? "" : "cache") : n->kind == N_DB ? "db" : n->kind == N_FILE ? "file" : n->kind == N_JSON ? "json" : n->kind == N_HTTP ? "http" : "auth";
       for (size_t i = 0; asked(member) && n->name && i < sizeof parts / sizeof *parts; i++)
         if (!strcmp(parts[i][0], group) && !strcmp(parts[i][1], n->name)) found_at(member, (Loc){0}, text_format("%s\ngives %s", parts[i][2], type_name(n->type)));
       break;
@@ -597,6 +597,7 @@ static void suggest_names(Program *p) {
   const char *word;
   for (int i = 0; browser_word_at(i, &word, &usage); i++) if (!strchr(word, '.')) suggest(word, usage, FUNCTION);
   suggest("visit", "try await visit(\"/shop\"), in a test", FUNCTION);
+  suggest("inLanguage", "await inLanguage(user.id, t\"Welcome\"): the text in the language of this user. Or: inLanguage(\"ur\", t\"Welcome\")", FUNCTION);
   for (size_t i = 0; i < sizeof types / sizeof *types; i++) suggest(types[i], "type", TYPE);
   for (int i = 0; library_group(i); i++) suggest(library_group(i), "ready functions", VARIABLE);
   for (size_t i = 0; i < sizeof words / sizeof *words; i++) suggest(words[i], NULL, KEYWORD);

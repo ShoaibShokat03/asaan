@@ -137,7 +137,11 @@ static void *an_login_now(int line);
 // Who is signed in? NULL for nobody, or with an_failure.
 static void *an_login_now(int line) {
   if (an_web_now && an_web_now->request && (an_web_now->request->as || an_web_now->request->work)) return an_web_now->request->as ? an_login_load(an_web_now->request->as, line) : NULL; // see work.h
-  if (an_web_now && an_web_now->route && an_web_now->route->by_token) return an_login_token_now(line); // never the cookie
+  if (an_web_now && an_web_now->route && an_web_now->route->by_token) { // never the cookie
+    void *user = an_login_token_now(line);
+    if (user) an_user_language_seen(an_login_id(user));
+    return user;
+  }
   an_auth_error e = {0};
   an_auth_visit *v = an_login_visit();
   unsigned char mark[AN_HASH];
@@ -146,7 +150,7 @@ static void *an_login_now(int line) {
   if (!v->user_id) return NULL;
   void *user = an_login_load(v->user_id, line);
   if (an_failure) return NULL;
-  if (user && an_login_mark(user, "session", 0, mark) && an_same_secret(mark, v->mark, AN_HASH)) return user;
+  if (user && an_login_mark(user, "session", 0, mark) && an_same_secret(mark, v->mark, AN_HASH)) return an_user_language_seen(v->user_id), user;
   if (user) an_drop(user);
   an_auth_forget(v); // the account was removed, or its password changed
   return NULL;

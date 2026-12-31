@@ -1,0 +1,3 @@
+// expect: `inLanguage` needs a language, and a text
+translate "ur" { "Hi" => "a" }
+print(inLanguage(t"Hi"))

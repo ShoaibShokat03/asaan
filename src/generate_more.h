@@ -170,6 +170,21 @@ static Value call_more(Node *n) {
       done_with(key, &type_string);
       return (Value){"", PLAIN};
     }
+    case MORE_IN_LANGUAGE: {
+      Type *t = n->args[0].value->type;
+      Value who = value(n->args[0].value);
+      const char *outer = language_now;
+      language_now = new_name();
+      if (t->kind == TY_INT) EMIT("int %s = %s(%s);\n", language_now, keeps_languages() ? "an_user_language" : "0 * (int)", who.c); // 0: there is no `translate`
+      else EMIT("int %s = an_language_of_code(%s, %d);\n", language_now, who.c, line);
+      Value text = value(n->args[1].value);
+      language_now = outer;
+      const char *made = new_name();
+      EMIT("an_str *%s = an_keep(%s);\n", made, text.c);
+      done_with(text, &type_string);
+      done_with(who, t);
+      return hold(made, &type_string);
+    }
     case MORE_CACHE_CLEAR:
       EMIT("an_cache_clear();\n");
       return (Value){"", PLAIN};

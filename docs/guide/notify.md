@@ -55,6 +55,43 @@ api POST "/ready" () fails allow user {
 - Numbers start with `+` and the code of the country. Spaces and `-` are fine.
 - When a company says no, for example because the number is wrong, it is not tried again. The reason is in the [log](commands.md#what-went-wrong-logs).
 
+## In the language of each user
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+The person who sends a message can have another language than the one who gets it. Put a `t` before the texts, and give the other words in a [`translate`](languages.md):
+
+```js check
+import { notify } from "asaan/notify"
+
+class User {
+  id: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto }
+
+translate "ur" {
+  "Your order {number} is ready" => "آپ کا آرڈر {number} تیار ہے"
+  "You can get it now." => "آپ اسے اب لے سکتے ہیں۔"
+}
+
+page "/login" () allow public { }
+
+api POST "/ready/{buyer}/{number}" (buyer: int, number: int) fails allow user {
+  try await notify(buyer, title: t"Your order {number} is ready", text: t"You can get it now.")
+  goTo("/")
+}
+```
+
+Ali uses the website in Urdu, so Ali gets the message in Urdu, also when an English user sends it. The email, SMS, WhatsApp and phone message have the same words.
+
+- Asaan remembers the language of everybody who is signed in, in its own table `asaan_languages`. What a user chose with `setLanguage` counts more than what a browser asks for.
+- Who was not signed in since you put this online gets the text as it is in your code.
+- Write the text with `t` inside `notify(...)`. `let title = t"..."` before it is in the language of the sender, and `asaan check` warns you.
+- The WhatsApp template is always the one of `WHATSAPP_LANGUAGE`. Only the title and the text in it change.
+- For your own emails and other texts, use [`inLanguage`](languages.md#in-the-language-of-another-person).
+
 ## A bell that changes by itself
 
 Write [`live`](live-data.md) in place of `let`. When a new message comes, the number changes while the page is open:

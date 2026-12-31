@@ -131,8 +131,14 @@ const char *translated_text(const char *key, int language) {
   return b.len ? b.data : "";
 }
 
+// The texts in inLanguage(user.id, t"Welcome") and notify(user.id, title: t"Welcome") are written in the language of the first
+// input, and not in that of the visitor. So they must stand there, and not in another function.
+static struct { const Fn *fn; int count; bool on; } for_user;
+
 // t"Hello {name}"
 static Type *check_translated(Node *n) {
+  if (for_user.on && current != for_user.fn) error_at(n->loc, "Write the text with t directly there, or call inLanguage inside this function.", "A short function does not know the language of the other person");
+  else if (for_user.on) n->for_user = true, for_user.count++;
   const char *key = text_key(n);
   for (int i = 0; i < n->item_count; i++) check_needed(n->items[i], NULL), require_text(n->items[i]);
   n->name = key ? key : "";
@@ -140,6 +146,52 @@ static Type *check_translated(Node *n) {
   for (int i = 0; i < program->text_count && !known; i++) known = !strcmp(program->texts[i], key);
   if (!known) LIST_ADD(program->texts, program->text_count, program->text_cap, key);
   return &type_string;
+}
+
+static Loc user_language_loc; // of the first inLanguage(user.id, ...)
+
+// inLanguage("ur", t"Welcome"), or: await inLanguage(user.id, t"Welcome")
+static Type *check_in_language(Node *n) {
+  static const char *const help = "Write it like: await inLanguage(user.id, t\"Welcome\"), or: inLanguage(\"ur\", t\"Welcome\")";
+  if (n->arg_count != 2 || n->args[0].name || n->args[1].name) return check_args_only(n), error_at(n->loc, help, "`inLanguage` needs a language, and a text"), &type_string;
+  if (!current || in_event()) return check_args_only(n), error_at(n->loc, "Do it in a page, an `api`, a job or a `server fn`.", "`inLanguage` works only on the server"), &type_string;
+  Type *who = check_needed(n->args[0].value, NULL);
+  if (who->kind != TY_INT && who->kind != TY_STRING && !has_error(who)) error_at(n->args[0].value->loc, help, "`inLanguage` needs the id of a user or the code of a language, but this is `%s`", who->name);
+  if (who->kind == TY_INT) {
+    takes_time(n, "inLanguage");
+    uses_task = program->user_languages = true;
+    if (!user_language_loc.len) user_language_loc = n->loc;
+  }
+  typeof(for_user) outer = for_user;
+  int errors = mistakes();
+  for_user = (typeof(for_user)){current, 0, true};
+  check_needed(n->args[1].value, &type_string), require_text(n->args[1].value);
+  if (!for_user.count && mistakes() == errors) error_at(n->args[1].value->loc, "Put a t before the text: t\"Welcome\". A text that was made before cannot change its language.", "There is no text with t here, so nothing can be translated");
+  for_user = outer;
+  n->for_user = true;
+  n->a = NULL;
+  uses_web = true;
+  n->kind = N_MORE, n->op = MORE_IN_LANGUAGE;
+  return &type_string;
+}
+
+// notify(user.id, title: t"Your order is ready") of asaan/notify
+static bool is_notify(const Fn *fn) { return !fn->class && !strcmp(fn->name, "notify") && !strcmp(files[file_of(fn->loc.pos)].name, OWN_FOLDER "notify" LANG_EXT); }
+
+static void check_message(Node *n, Fn *fn) {
+  typeof(for_user) outer = for_user;
+  for_user = (typeof(for_user)){current, 0, true};
+  check_inputs(n, fn);
+  if (for_user.count) n->for_user = program->user_languages = true;
+  for_user = outer;
+  for (int i = 0; i < n->arg_count; i++) {
+    const Node *a = n->args[i].value;
+    if (a && a->kind == N_NAME && a->var && a->var->is_translated && program->language_count) warn_at(a->loc, "Write the text here, like: title: t\"Your order is ready\"", "`%s` is in the language of the person who sends it, and not of the one who gets it", a->name);
+  }
+}
+
+static void check_user_languages(void) {
+  if (user_language_loc.len && !uses_login) error_at(user_language_loc, "Use a code, like: inLanguage(\"ur\", t\"Welcome\"). Or let people sign in, see: asaan guide logins", "Nobody signs in to this program, so it does not know the language of a user");
 }
 
 // One warning for each language, with the texts that it does not have.

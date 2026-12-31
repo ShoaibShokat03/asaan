@@ -7,6 +7,7 @@
 - [Components in packages](packages.md#components-for-pages): each package has its own styles, `export style` shares one, and `asaan parts` shows the components of your packages.
 - [`export { Stars } from "./parts/stars.an"`](imports.md#pass-on-names): a file passes on names of other files.
 - [Several servers](many-servers.md): one cache for all of them, `every 1 hour { }` runs on only one, and `asaan pause` closes all. And what happens [when Redis is away](many-servers.md#when-redis-is-away).
+- [`notify` in the language of each user](notify.md#in-the-language-of-each-user): `notify(user.id, title: t"Your order is ready")`. For emails and jobs: [`inLanguage(user.id, t"Come soon")`](languages.md#in-the-language-of-another-person).
 
 ## Asaan 0.9.4
 

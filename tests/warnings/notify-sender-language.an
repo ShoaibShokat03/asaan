@@ -1,0 +1,7 @@
+// expect: `title` is in the language of the person who sends it, and not of the one who gets it
+import { notify } from "asaan/notify"
+translate "ur" { "Hi" => "a" }
+page "/" () fails allow public {
+  let title = t"Hi"
+  try await notify(1, title: title)
+}

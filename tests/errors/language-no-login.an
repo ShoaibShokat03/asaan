@@ -1,0 +1,3 @@
+// expect: Nobody signs in to this program, so it does not know the language of a user
+translate "ur" { "Hi" => "a" }
+print(await inLanguage(1, t"Hi"))
