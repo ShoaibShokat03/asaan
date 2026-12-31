@@ -15,7 +15,7 @@
 #include <unistd.h>
 #endif
 
-extern const char website_text[], accounts_text[], api_text[], program_text[], package_text[]; // made by tools/embed.c
+extern const char website_text[], accounts_text[], api_text[], app_text[], program_text[], package_text[]; // made by tools/embed.c
 
 // Only makes new files. It never writes over one that is there.
 static FILE *open_new(const char *path) {
@@ -36,9 +36,9 @@ static void write_new(const char *folder, const char *name, const char *text) {
 }
 
 static int new_project(const char *name, const char *kind) {
-  bool program = !strcmp(kind, "program"), api = !strcmp(kind, "api"), login = !strcmp(kind, "login"), package = !strcmp(kind, "package");
+  bool app = !strcmp(kind, "app"), program = app || !strcmp(kind, "program"), api = !strcmp(kind, "api"), login = !strcmp(kind, "login"), package = !strcmp(kind, "package");
   static const char *const devices[] = {"con", "prn", "aux", "nul", "com", "lpt"};
-  if (!program && !api && !login && !package && strcmp(kind, "website")) stop("Choose website, login, api, program or package, not ", kind);
+  if (!program && !api && !login && !package && strcmp(kind, "website")) stop("Choose website, login, api, app, program or package, not ", kind);
   size_t len = strlen(name);
   bool ok = len && len <= 100;
   for (const char *c = name; *c; c++) ok = ok && ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '_' || (*c == '-' && c != name));
@@ -58,7 +58,7 @@ static int new_project(const char *name, const char *kind) {
     return 0;
   }
   new_agents(text_format("%s/", name));
-  write_new(name, "main" LANG_EXT, program ? program_text : api ? api_text : login ? text_format("// A website with %s", accounts_text + strlen("// Sample 12: ")) : website_text);
+  write_new(name, "main" LANG_EXT, app ? app_text : program ? program_text : api ? api_text : login ? text_format("// A website with %s", accounts_text + strlen("// Sample 12: ")) : website_text);
   write_new(name, ".gitignore", "# Private settings, saved data and finished programs\n.env\nai-log/\n*.db\n*.db-journal\n*.db-wal\n*.db-shm\n*.exe\n"
 #ifndef _WIN32
     "/main\n"
@@ -66,6 +66,7 @@ static int new_project(const char *name, const char *kind) {
     "\n# `asaan install` gets these again\npackages/\n");
   if (!program && !api && !login) write_new(name, ".env", "# Settings of this computer. The program reads them with env(\"SITE_NAME\"). Do not share this file.\nSITE_NAME=\"My notes\"\n");
   printf("Made the folder %s\n\nNow write:\n  cd %s\n  " LANG " %s main" LANG_EXT "\n", name, name, program ? "run" : "dev");
+  if (app) puts("\nIt opens as a phone on this computer. For a real phone: " LANG " build apk main" LANG_EXT);
   if (!program) puts("\nThen open the address that it shows in your browser.");
   return 0;
 }

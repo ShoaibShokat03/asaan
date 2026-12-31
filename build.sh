@@ -108,6 +108,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   accounts_text samples/12-private-notes.an \
   package_text templates/package.an \
   agents_text templates/agents.md \
+  app_text templates/app.an \
   program_text templates/program.an
 # The guide, for asaan guide
 build/embed --guide build/guide_text.c docs/guide/README.md

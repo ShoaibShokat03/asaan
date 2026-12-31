@@ -18,6 +18,36 @@ asaan build apk counter.an
 
 This makes `counter.apk`, an app for phones with Android 8 or newer and a 64-bit ARM processor. Most phones have one. Copy the file to the phone and open it there. Android asks once if you allow apps from this place.
 
+### With one command
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+With the phone at a USB cable, one command makes the app, puts it on the phone, opens it, and shows what it prints:
+
+```text
+asaan phone counter.an
+```
+
+Run it again after a change. The app keeps its data. `asaan phone check` says what is there and what to do next:
+
+```text
+Android tools:  C:/Users/Sara/AppData/Local/Asaan/android
+adb:            C:/Users/Sara/AppData/Local/Asaan/android/platform-tools/adb.exe
+Phone:          SM_A057F, Android 14
+
+Everything is ready. Put your app on the phone with: asaan phone main.an
+```
+
+What it needs, once:
+
+1. **The tool `adb`.** Download the [SDK Platform-Tools for Windows](https://developer.android.com/tools/releases/platform-tools) from Google, and put the folder `platform-tools` into `%LOCALAPPDATA%\Asaan\android`. Asaan also finds it when you have Android Studio.
+2. **The phone allows it.** In the settings of the phone: "About phone", tap 7 times on "Build number". Then "Developer options", and turn on "USB debugging".
+3. **The cable.** It must carry data, not only power. The phone asks once if it trusts this computer: tap "Allow".
+
+Turn "USB debugging" off again when you are done with trying: with it, a computer that the phone trusts can do much on the phone.
+
+### What every app has
+
 All the parts above work on it, and tables with `on phone`, and calls to your server. Asaan tells you when your app uses something that is missing.
 
 You write nothing for these things. Every app has them:
@@ -34,7 +64,7 @@ You write nothing for these things. Every app has them:
 The first app with a table takes one or two minutes longer. The tools are in `%LOCALAPPDATA%\Asaan\android`. To remove them, delete this folder. If you have the tools in another folder, write that folder in the setting `ASAAN_ANDROID`.
 
 - `app.name("Counter")` is the name below the icon. For a new version of your app, make `app.version("1.0.1")` higher.
-- What the app prints is in the log of the phone.
+- What the app prints is in the log of the phone. `asaan phone` shows it.
 - An `.apk` is signed with a key for trying, in `.asaan` in your user folder. It is not for the Play Store.
 
 ## In the Play Store
@@ -69,6 +99,7 @@ This makes `shop.aab`. Send it at [play.google.com/console](https://play.google.
 
 | What you see | What to do |
 |---|---|
+| "No phone was found", "The phone does not trust this computer yet" | `asaan phone check` says what to do |
 | "The tools for Android apps are not on this computer yet" | `asaan install android`, only once |
 | "This app calls a `server fn`, so it must know the address of your server" | write `app.server("https://...")` at the top of your file |
 | "An app in the Play Store needs its own id" | write `app.id("com.myshop.app")` |

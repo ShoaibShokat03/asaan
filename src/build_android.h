@@ -206,6 +206,8 @@ static void check_store(void) {
   if (!file_exists(text_format("%s/key.jks", store_key_folder()))) stop("You have no key for the Play Store yet. Make it once with: " LANG " key", "");
 }
 
+static const char *made_package; // the name of the app that was made
+
 static void build_android(const char *code, const char *output, bool for_store) {
   AndroidTools tools = find_android_tools(), *t = &tools;
   check_android(code);
@@ -213,6 +215,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
   const char *folder = plain_name(new_temp_folder()), *name = output;
   for (const char *c = output; *c; c++) if (*c == '/' || *c == '\\' || *c == ':') name = c + 1;
   const char *title = text_copy(name, strlen(name) - 4), *package = last_program->app_id ? last_program->app_id : android_package(title);
+  made_package = package;
   const char *parts[] = {uses_task ? "" : "#define AN_NO_OWNERS\n", android_runtime_text, android_library_text, android_values_text, android_task_text, android_std_text, android_library_std_text, android_parallel_text, android_style_text, android_gzip_text, android_expand_text, android_zip_text, android_xml_text, android_excel_text, android_word_text, android_data_text, android_window_text, android_calls_text,
                          "\n#define main an_app_main\n", code};
   int count = 0;

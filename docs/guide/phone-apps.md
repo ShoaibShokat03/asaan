@@ -38,13 +38,14 @@ Your computer has no camera, no step sensor and no finger. So the phone shows a 
 1. [Parts of a phone screen](phone-parts.md): buttons, fields, lists, charts
 2. [Moving between screens](phone-screens.md): open, close, tabs
 3. [Ready screens](phone-ready.md): sign in, settings, notices, welcome, about
-4. [The look of an app](phone-look.md): color, icon, dark, Urdu
-5. [Saving on the phone](phone-saving.md): tables without internet
-6. [Notifications and reminders](phone-reminders.md)
-7. [Camera, photos and sound](phone-camera.md)
-8. [Sensors and the phone](phone-sensors.md): steps, compass, place, sharing
-9. [A server for your app](phone-backend.md): accounts, your data on every phone
-10. [On a phone, and in the store](phone-store.md): .apk, the Play Store
+4. [Lists with details and a form](phone-records.md): `records`, from a table
+5. [The look of an app](phone-look.md): color, icon, dark, Urdu
+6. [Saving on the phone](phone-saving.md): tables without internet
+7. [Notifications and reminders](phone-reminders.md)
+8. [Camera, photos and sound](phone-camera.md)
+9. [Sensors and the phone](phone-sensors.md): steps, compass, place, sharing
+10. [A server for your app](phone-backend.md): accounts, your data on every phone
+11. [On a phone, and in the store](phone-store.md): .apk, the Play Store
 
 ## I want to ...
 

@@ -1221,6 +1221,7 @@ extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;
 #define OWN_FOLDER "<asaan>/" // the files that are inside the compiler. No path can have this name
 bool is_own_file(int file);
+bool is_records_file(int file); // made for records<Note>(), see records_parse.h
 extern bool uses_c; // unsafe library "..." { }
 extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 

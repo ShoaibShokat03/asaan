@@ -1,0 +1,58 @@
+// A phone app that keeps its data on the phone. Try it on this computer: asaan run main.an
+// For a real phone: asaan install android (once), and then: asaan build apk main.an
+import { About, Settings } from "asaan/screens"
+
+enum Kind {
+  idea
+  work
+  home
+}
+
+class Note {
+  id: int
+  title: string
+  text: string = ""
+  kind: Kind = Kind.idea
+  done: bool = false
+  made: time = time.now
+}
+
+table notes of Note on phone {
+  id: auto
+  title: max 80
+  text: max 2000
+}
+
+// Settings that stay when the app is closed
+class Choice {
+  id: int
+  name: string
+  on: bool
+}
+
+table choices of Choice on phone {
+  id: auto
+  name: unique, max 50
+}
+
+async fn isOn(name: string): bool fails { return (try await db.one<Choice>((one) => one.name == name))?.on ?? false }
+
+app.name("My notes")
+app.color("#0a5c4c")
+
+screen Main() {
+  state dark = try await isOn("dark")
+  title("My notes")
+  darkMode(dark)
+  tabs {
+    // The list, details, and the form to add and to change come from the class and its table.
+    tab("Notes", icon: "home") { records<Note>(title: "title", text: "kind") }
+    tab("More", icon: "settings") {
+      item("Settings", icon: "settings", onClick: () => Settings(dark: dark, onDark: async (on) => {
+        dark = on
+        try await db.save<Choice>(by: "name", name: "dark", on: on)
+      }).open())
+      item("About", icon: "info", onClick: () => About("My notes", version: "1.0", about: "Your notes stay on this phone.").open())
+    }
+  }
+}

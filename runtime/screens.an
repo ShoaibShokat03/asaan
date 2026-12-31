@@ -1,6 +1,24 @@
 // import { SignIn, SignUp, Welcome, Settings, Notices, About } from "asaan/screens": screens that nearly every phone app needs.
 // They call the functions of the program, and save and send nothing themselves. All words can be changed, for other languages.
 
+// The words of records<Note>(). Change them for another language: records<Note>(words: RecordWords(add: "Neu"))
+export class RecordWords {
+  add: string = "New"
+  edit: string = "Change"
+  save: string = "Save"
+  remove: string = "Delete"
+  sure: string = "Really delete it?"
+  really: string = "Yes, delete it"
+  search: string = "Search"
+  empty: string = "Nothing here yet"
+  yes: string = "Yes"
+  no: string = "No"
+  needed: string = "Write something here"
+  tooLong: string = "This is too long. The most letters:"
+  number: string = "Write a number here"
+  day: string = "Choose a day"
+}
+
 fn looksLikeEmail(text: string): bool {
   let parts = text.trim().split("@")
   return parts.length == 2 && parts[0] != "" && !text.trim().contains(" ") && parts[1].contains(".") && !parts[1].startsWith(".") && !parts[1].endsWith(".")

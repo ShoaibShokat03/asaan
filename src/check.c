@@ -2514,6 +2514,7 @@ static Type *check_call(Node *n) {
   else if (find_enum(n->name)) error_at(n->loc, text_format("Pick one of its choices, like: %s.%s", n->name, find_enum(n->name)->choices[0].name), "`%s` is an enum, not a function", n->name);
   else if (current_class && find_method(current_class, n->name)) error_at(n->loc, text_format("Write: this.%s(...)", n->name), "There is no function called `%s`", n->name);
   else if (find_global(n->name) && find_global(n->name)->alias) error_at(n->loc, "To make an object, use the name of the class itself.", "`%s` is another name for a type, not a function", n->name);
+  else if (!strcmp(n->name, "records") && n->types) error_at(n->loc, "Write it in the screen itself: screen Main() { records<Note>() }. It is only for phone apps.", "`records` belongs directly into a `screen`");
   else error_at(n->loc, being_made_help(n->name) ? being_made_help(n->name) : did_you_mean(n->name, true), "There is no function called `%s`", n->name);
   return &type_error;
 }
@@ -4857,7 +4858,7 @@ static void check_imports(void) {
       continue;
     }
     if (!g && !table && on_other_side(import->from, import->own)) continue;
-    bool exported = (g && (g->fn ? g->fn->is_exported : g->class ? g->class->is_exported : g->constant ? g->constant->is_exported : g->alias ? g->alias->is_exported : g->choices->is_exported)) || (table && table->is_exported);
+    bool exported = is_records_file(import->file) || (g && (g->fn ? g->fn->is_exported : g->class ? g->class->is_exported : g->constant ? g->constant->is_exported : g->alias ? g->alias->is_exported : g->choices->is_exported)) || (table && table->is_exported);
     if (own && strcmp(import->name, import->own)) error_at(import->as_loc, text_format("Write only: %s", import->own), "`%s` is a function of `%s`, and keeps its name", import->own, own->on->name);
     if (own && !exported) continue; // only functions of ready types
     if (!exported) {

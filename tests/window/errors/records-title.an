@@ -1,0 +1,10 @@
+// expect: `records` cannot show a field called `nam`
+class Tea {
+  id: int
+  name: string
+}
+table teas of Tea on phone { id: auto }
+screen Main() {
+  title("Tea")
+  records<Tea>(title: "nam")
+}

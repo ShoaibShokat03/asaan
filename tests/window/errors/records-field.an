@@ -1,0 +1,11 @@
+// expect: `records` cannot ask a person for the field `tags`
+class Tea {
+  id: int
+  name: string
+  tags: [string]
+}
+table teas of Tea on phone { id: auto }
+screen Main() {
+  title("Tea")
+  records<Tea>()
+}

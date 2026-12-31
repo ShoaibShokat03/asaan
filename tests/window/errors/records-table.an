@@ -1,0 +1,9 @@
+// expect: `records` works with a table on the phone, and `Tea` has none
+class Tea {
+  id: int
+  name: string
+}
+screen Main() {
+  title("Tea")
+  records<Tea>()
+}

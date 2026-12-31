@@ -1,0 +1,33 @@
+// records<Book>(): a list, details, a form to add and to change, and delete, all made from the class and its table
+enum Size {
+  small
+  large
+}
+class Book {
+  id: int
+  title: string
+  pages: int = 10
+  price: decimal
+  isRead: bool = false
+  day: time
+  size: Size
+  note: string?
+  shelf: string = "A \"1\""
+  made: time = time.now
+  tags: [string] = []
+  back: time?
+  other: Size?
+  stars: int? = null
+}
+table books of Book on phone {
+  id: auto
+  title: max 40
+  note: max 500
+}
+screen Main() {
+  title("Books")
+  tabs {
+    tab("Books", icon: "home") { records<Book>(title: "title", text: "pages", labels: {"pages": "How many pages"}) }
+    tab("Look", icon: "search") { records<Book>(name: "Only look", add: false, change: false, remove: false) }
+  }
+}

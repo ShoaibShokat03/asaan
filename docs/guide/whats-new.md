@@ -19,6 +19,8 @@
 - [Work on the phone while the app is closed](phone-reminders.md#work-while-the-app-is-closed): `every "1 hour" on phone { }`.
 - [More for phones](phone-sensors.md#speak-undo-and-the-screen): `toast("Deleted", undo: putBack)`, `speak`, a screen that stays on, wide or bright, lines on the icon, texts that other apps share, and a lock.
 - [Ready screens for phone apps](phone-ready.md): `SignIn`, `SignUp`, `Settings`, `Notices`, `Welcome` and `About` from `asaan/screens`, `app.login(SignIn(enter))`, and [screens that take a function](phone-ready.md#your-own-ready-screens).
+- [`asaan phone app.an`](phone-store.md#with-one-command): from the code to the phone at the USB cable with one command, and `asaan phone check`.
+- [`records<Book>()`](phone-records.md): a list, details, a form and delete from a class and its table on the phone. `asaan new shop app` starts an app with it.
 - A `switch` in a phone app can have `onChange`: `switch(label: "News", bind: news, onChange: save)`.
 - Repaired: a phone app that calls its own server could not be built in 0.9.4.
 

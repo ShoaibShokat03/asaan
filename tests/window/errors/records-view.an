@@ -1,0 +1,11 @@
+// expect: `records` belongs directly into a `screen`
+class Tea {
+  id: int
+  name: string
+}
+table teas of Tea on phone { id: auto }
+view All() { records<Tea>() }
+screen Main() {
+  title("Tea")
+  All()
+}

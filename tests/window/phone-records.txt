@@ -1,0 +1,49 @@
+window Books
+click New
+window New
+click Save
+see Title: Write something here
+type Title=Tea and time
+value How many pages=10
+type How many pages=abc
+click Save
+see How many pages: Write a number here
+type How many pages=120
+type Price=9.50
+type Note=Good
+click Save
+window Books
+tap Books=0
+window Tea and time
+see How many pages
+see Note
+gone Other
+click Change
+window Change
+value Title=Tea and time
+value How many pages=120
+value Price=9.5
+value Note=Good
+value Shelf=A "1"
+type Title=Tea
+type Note=
+pick Other=large
+click Save
+window Tea
+see Other
+gone Note
+picture one.bmp
+click Change
+window Change
+picture form.bmp
+type Title=a title that is much longer than the forty letters
+click Save
+see Title: This is too long. The most letters: 40
+burger
+window Tea
+click Delete
+see Really delete it?
+click Yes, delete it
+window Books
+close
+ends 0

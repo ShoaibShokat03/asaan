@@ -170,8 +170,8 @@ static int file_with(const char **own) {
   if ((!own_json && !strcmp(name, "Json")) || (!own_pdf && !strcmp(name, "Pdf"))) from = JSON_FILE;
   if (!own_picture && !strcmp(name, "Picture")) from = PICTURE_FILE;
   if ((!strcmp(name, "ProgramResult") || !strcmp(name, "Database") || !strcmp(name, "DatabaseStatus") || !strcmp(name, "Shared") || !strcmp(name, "Background")) && !makes_type(tokens, token_count, name)) from = JSON_FILE;
-  for (int i = program->import_count - 1; i >= 0 && program->imports[i].file == file; i--)
-    if (!strcmp(program->imports[i].name, name)) from = program->imports[i].from, *own = program->imports[i].own;
+  for (int i = program->import_count - 1; i >= 0 && (program->imports[i].file == file || is_records_file(file)); i--)
+    if (program->imports[i].file == file && !strcmp(program->imports[i].name, name)) from = program->imports[i].from, *own = program->imports[i].own;
   return from;
 }
 
@@ -3291,6 +3291,7 @@ static void add_shared(Fn *fn) {
 }
 
 #include "sides.h"
+#include "records_parse.h"
 
 Program *parse(void) {
   Program *p = program = mem(sizeof *p);
@@ -3303,6 +3304,8 @@ Program *parse(void) {
   // An import adds a file to the end, so this also reads the files that other files need.
   ai_start(), talk_parse_start(), agent_parse_start();
   for (file = 0; file < file_count; file++) parse_file();
+  records_finish();
+  for (; file < file_count; file++) parse_file();
   ai_finish(), talk_finish(), agent_finish();
   join_events();
   choose_side();

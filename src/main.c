@@ -833,6 +833,7 @@ static bool finish_program(const char *exe, const char *exe_name, const char *ab
 
 #ifdef _WIN32
 #include "build_android.h"
+#include "phone_run.h"
 #endif
 
 static const char *program_name = "program" EXE; // the last part of the name of the finished program
@@ -1020,14 +1021,29 @@ static char **easy_build(int *argc, char **argv) {
   return all;
 }
 
+#ifdef _WIN32
+// asaan phone app.an is asaan build apk app.an, and then more
+static bool to_phone;
+static char **phone_words_of(int *argc, char **argv) {
+  static char *all[6];
+  bool named = *argc == 3;
+  if (*argc > 3) stop("Write it like: " LANG " phone app" LANG_EXT ", or: " LANG " phone check", "");
+  if (!named && !file_exists("main" LANG_EXT)) stop("There is no main" LANG_EXT " here. Write the name of your file: " LANG " phone app" LANG_EXT, "");
+  all[0] = argv[0], all[1] = (char *)"build", all[2] = named ? argv[2] : (char *)"main" LANG_EXT, all[3] = (char *)"--android";
+  *argc = 4, to_phone = true;
+  return all;
+}
+#endif
+
 static int usage(void) {
   puts(LANG " " LANG_VERSION "\n\n"
        "  " LANG " learn                     Open the guide and the tutorials in your browser. Or one page: learn loops\n"
-       "  " LANG " new name                  Make a folder with a new website. Or: new name login, api, program or package\n"
+       "  " LANG " new name                  Make a folder with a new website. Or: new name login, api, app, program or package\n"
        "  " LANG " dev file" LANG_EXT "               Run it, and start again after every change\n"
        "  " LANG " dev --https file" LANG_EXT "       The same with https, to try it on this computer\n"
        "  " LANG " run file" LANG_EXT "               Run a program. Words after the file go to program.args\n"
        "  " LANG " parts file" LANG_EXT "             See all parts of a page and your own, with the code to copy\n"
+       "  " LANG " phone file" LANG_EXT "             Put an app on the phone at the USB cable, and show what it prints. Is all there? phone check\n"
        "  " LANG " db file" LANG_EXT "                See and change the rows of its tables in your browser\n"
        "  " LANG " db file" LANG_EXT " --copy-from old.db   Put the rows of a SQLite file into its new database\n"
        "  " LANG " profile file" LANG_EXT "           Run it, and show which lines take the time and the memory\n"
@@ -1117,7 +1133,15 @@ int main(int argc, char **argv) {
   bool is_parts = !strcmp(argv[1], "parts") && argc < 4;
   char *only_parts[] = {argv[0], "parts", "", NULL}; // the ready parts, without a program
   if (is_parts && argc == 2) argv = only_parts, argc = 3;
-  if (argc < 3) return usage();
+  if (argc < 2 || (argc < 3 && strcmp(argv[1], "phone"))) return usage();
+  if (!strcmp(argv[1], "phone")) {
+#ifdef _WIN32
+    if (argc == 3 && !strcmp(argv[2], "check")) return phone_check();
+    argv = phone_words_of(&argc, argv);
+#else
+    stop("Android apps can only be made on Windows for now", "");
+#endif
+  }
   if (!strcmp(argv[1], "build")) argv = easy_build(&argc, argv);
   if (!strcmp(argv[1], "db")) {
     is_db_page = true;
@@ -1229,8 +1253,10 @@ int main(int argc, char **argv) {
     if (!output) output = text_copy(path, strlen(path) - strlen(LANG_EXT));
     size_t n = strlen(output);
     const char *end = for_store ? ".aab" : ".apk";
-    build_android(code.data, n > 4 && !strcmp(output + n - 4, end) ? output : text_format("%s%s", output, end), for_store);
-    return 0;
+    const char *made = n > 4 && !strcmp(output + n - 4, end) ? output : text_format("%s%s", output, end);
+    if (to_phone) phone_before();
+    build_android(code.data, made, for_store);
+    return to_phone ? phone_start(made, made_package) : 0;
 #else
     stop("Android apps can only be made on Windows for now", "");
 #endif

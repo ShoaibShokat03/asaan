@@ -67,7 +67,7 @@ r = run('ai', 'setup'); check('setup', r.code === 0 && read('AGENTS.md').include
 r = run('ai', 'setup'); check('again', r.code === 0 && r.out.includes('already right'), r)
 const mine = read('AGENTS.md').replace('typed language', 'nice language'); put('AGENTS.md', mine); put('CLAUDE.md', 'mine\n')
 r = run('ai', 'setup'); check('a changed file stays', r.code === 1 && read('AGENTS.md') === mine && read('CLAUDE.md') === 'mine\n' && r.out.includes('your own'), r)
-for (const kind of ['website', 'program', 'package', 'api', 'login']) { r = run('new', `my-${kind}`, kind); check(`new ${kind}`, r.code === 0 && read(`my-${kind}/AGENTS.md`).includes('asaan guide') && read(`my-${kind}/CLAUDE.md`) === '@AGENTS.md\n', r) }
+for (const kind of ['website', 'program', 'package', 'api', 'login', 'app']) { r = run('new', `my-${kind}`, kind); check(`new ${kind}`, r.code === 0 && read(`my-${kind}/AGENTS.md`).includes('asaan guide') && read(`my-${kind}/CLAUDE.md`) === '@AGENTS.md\n', r) }
 
 if (!bad) fs.rmSync(work, { recursive: true, force: true })
 console.log(bad ? `${bad} of ${count} bad` : `ok    helper: ${count} checks`)

@@ -113,6 +113,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   accounts_text samples\12-private-notes.an ^
   package_text templates\package.an ^
   agents_text templates\agents.md ^
+  app_text templates\app.an ^
   program_text templates\program.an || exit /b 1
 rem The same parts for apps on Android phones, with the files for Linux.
 build\embed.exe --posix build\android_text.c android_runtime_text runtime\runtime.h ^
