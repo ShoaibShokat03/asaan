@@ -3295,7 +3295,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   for (int k = 0; k < count; k++) {
     if (!given[k].value) {
       if (!strcmp(inputs[k].fallback, "item")) continue;
-      args[total++] = given[k] = (Arg){.loc = n->loc, .input = k, .value = library_default(n, !strcmp(inputs[k].fallback, "\"utc\"") ? text_format("\"%s\"", program->app_zone ? program->app_zone : program->is_phone ? "local" : "utc") : inputs[k].fallback)};
+      args[total++] = given[k] = (Arg){.loc = n->loc, .input = k, .value = library_default(n, !strcmp(f->on, "zip") && !strcmp(inputs[k].fallback, "\"\"") ? "\"\n\"" /* no password: "" is a mistake, see zip.h */ : !strcmp(inputs[k].fallback, "\"utc\"") ? text_format("\"%s\"", program->app_zone ? program->app_zone : program->is_phone ? "local" : "utc") : inputs[k].fallback)};
     }
     Node *value = given[k].value;
     if (!strncmp(inputs[k].type, "fn", 2)) {
