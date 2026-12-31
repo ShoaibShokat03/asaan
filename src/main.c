@@ -2,6 +2,7 @@
 #include "packages.h"
 #include "public.h"
 #include "tools.h"
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
