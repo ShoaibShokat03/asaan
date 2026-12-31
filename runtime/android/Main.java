@@ -89,7 +89,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class Main extends Activity {
-  static native void start(String folder, boolean hidden); // hidden: only for the work of `every ... on phone`
+  static native void start(String folder);
   static native void act(int id, char what, int a, int b, byte[] text); // see an_pane_tap
   static void tap(int id) { // 0: back
     act(id, 'T', 0, 0, null);
@@ -113,11 +113,7 @@ public class Main extends Activity {
       else if (kind == 'P') Phone.play(rest.substring(1));
       else if (kind == 'G') Phone.told(rest.split("\u001f", -1));
       else if (kind == 'N' || kind == 'R' || kind == 'C') Later.told(kind, rest.split("\u001f", -1));
-      else if (kind == 'T') {
-        String[] f = rest.split("\u001f", -1);
-        if (f.length > 2 && now != null) now.undo(f[1], f[2]);
-        else android.widget.Toast.makeText(Later.app, f[1], android.widget.Toast.LENGTH_SHORT).show();
-      }
+      else if (kind == 'T') android.widget.Toast.makeText(Later.app, rest.substring(1), android.widget.Toast.LENGTH_SHORT).show();
       else if (kind == 'F') {
         if (now != null && moving()) now.addContentView(new More.Paper(now), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
       } else if (kind == 'S') {
@@ -131,55 +127,8 @@ public class Main extends Activity {
         if (kind == 'X') box.setTitle("The app has to stop").setCancelable(false).setPositiveButton("OK", (d, w) -> { now.finishAndRemoveTask(); System.exit(1); });
         else box.setPositiveButton("OK", null);
         box.show();
-        now.coverAgain();
       } else if (kind == 'X') System.exit(1);
     });
-  }
-
-  // ---------- every 15 minutes on phone { } ----------
-  // The phone chooses the moment, saves battery with it, and starts the app without a screen when it is closed.
-  static boolean hidden;
-
-  public static class Work extends android.app.job.JobService {
-    static final HashMap<Integer, Work> services = new HashMap<>();
-    static final HashMap<Integer, android.app.job.JobParameters> running = new HashMap<>();
-
-    @Override public boolean onStartJob(android.app.job.JobParameters p) {
-      int which = p.getJobId() - 100;
-      Later.app = getApplicationContext();
-      services.put(which, this);
-      running.put(which, p);
-      if (!started) {
-        started = hidden = true;
-        System.loadLibrary("app");
-        start(getFilesDir().getPath(), true);
-      }
-      act(0, 'J', which, 0, null);
-      return true;
-    }
-
-    @Override public boolean onStopJob(android.app.job.JobParameters p) { // it took too long. It comes again at the next time
-      services.remove(p.getJobId() - 100);
-      running.remove(p.getJobId() - 100);
-      return false;
-    }
-
-    static void worked(int which) {
-      Work service = services.remove(which);
-      android.app.job.JobParameters p = running.remove(which);
-      if (service != null && p != null) service.jobFinished(p, false);
-    }
-
-    static void plan(String[] f) { // the seconds of each. One that is planned already keeps its time
-      android.app.job.JobScheduler to = Later.app.getSystemService(android.app.job.JobScheduler.class);
-      for (android.app.job.JobInfo old : to.getAllPendingJobs()) if (old.getId() >= 100 + f.length - 1) to.cancel(old.getId());
-      for (int i = 1; i < f.length; i++) {
-        long every = Long.parseLong(f[i]) * 1000;
-        android.app.job.JobInfo old = to.getPendingJob(99 + i);
-        if (old != null && old.getIntervalMillis() == every) continue;
-        to.schedule(new android.app.job.JobInfo.Builder(99 + i, new android.content.ComponentName(Later.app, Work.class)).setPeriodic(every).setPersisted(true).build());
-      }
-    }
   }
 
   // ---------- Notifications ----------
@@ -304,42 +253,14 @@ public class Main extends Activity {
       return PendingIntent.getActivity(c, count, i, writes && Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : writes ? 0 : PendingIntent.FLAG_IMMUTABLE);
     }
 
-    // app.takeShared(Save()): the text that another app shares. Only a text, and the person sees it in the screen
-    static String takes, shared;
-    static void share() {
-      if (takes == null || shared == null) return;
-      byte[] open = bytes(takes), more = bytes(shared.length() > 100000 ? shared.substring(0, 100000) : shared), all = Arrays.copyOf(open, open.length + more.length);
-      System.arraycopy(more, 0, all, open.length, more.length);
-      shared = null;
-      act(0, 'N', open.length, 0, all);
-    }
-
-    static final ArrayList<String[]> shortcuts = new ArrayList<>();
-    static void shortcuts() {
-      android.content.pm.ShortcutManager to = app.getSystemService(android.content.pm.ShortcutManager.class);
-      if (to == null) return;
-      ArrayList<android.content.pm.ShortcutInfo> all = new ArrayList<>();
-      for (String[] one : shortcuts)
-        all.add(new android.content.pm.ShortcutInfo.Builder(app, "asaan" + all.size()).setShortLabel(one[1]).setIcon(android.graphics.drawable.Icon.createWithResource(app, app.getApplicationInfo().icon))
-          .setIntent(new Intent(app, Main.class).setAction("asaan.shortcut." + all.size()).putExtra("secret", secret(app)).putExtra("open", one[2])).build());
-      to.setDynamicShortcuts(all);
-    }
-
     static void opened(Intent i) { // a tap on a notification, on one of its buttons, or an answer that was written there
-      if (i != null && Intent.ACTION_SEND.equals(i.getAction()) && (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-        CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
-        shared = text == null ? null : text.toString();
-        i.removeExtra(Intent.EXTRA_TEXT);
-        share();
-        return;
-      }
       if (i == null || i.getStringExtra("open") == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !secret(app).equals(i.getStringExtra("secret"))) return;
       Bundle written = RemoteInput.getResultsFromIntent(i);
       CharSequence words = written == null ? null : written.getCharSequence("answer");
       String answer = words != null ? words.toString().trim() : i.getStringExtra("answer");
       byte[] open = bytes(i.getStringExtra("open")), more = bytes(answer == null ? "" : answer), all = Arrays.copyOf(open, open.length + more.length);
       System.arraycopy(more, 0, all, open.length, more.length);
-      if (i.hasExtra("id")) app.getSystemService(NotificationManager.class).cancel(i.getStringExtra("tag"), i.getIntExtra("id", 0));
+      app.getSystemService(NotificationManager.class).cancel(i.getStringExtra("tag"), i.getIntExtra("id", 0));
       i.removeExtra("open"); // only once
       act(0, 'N', open.length, 0, all);
     }
@@ -389,118 +310,6 @@ public class Main extends Activity {
   static final int CUTOUT = Build.VERSION.SDK_INT >= 30 ? 3 : Build.VERSION.SDK_INT >= 28 ? 1 : 0; // use the space beside the camera: always, or on the short edges
 
   // ---------- The look, as approved: no shadows, thin plain lines ----------
-
-  // toast("Deleted", undo: putBack): a line above the bottom, for as long as TalkBack or the person needs
-  View undoNow;
-  void undo(String text, String word) {
-    if (undoNow != null && undoNow.getParent() != null) ((ViewGroup)undoNow.getParent()).removeView(undoNow);
-    LinearLayout line = new LinearLayout(this);
-    line.setGravity(Gravity.CENTER_VERTICAL);
-    android.graphics.drawable.GradientDrawable face = new android.graphics.drawable.GradientDrawable();
-    face.setColor(ink());
-    face.setCornerRadius(dp(12));
-    line.setBackground(face);
-    line.setPadding(dp(16), 0, dp(4), 0);
-    TextView words = new TextView(this);
-    words.setText(text);
-    words.setTextColor(paper());
-    words.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-    words.setPadding(0, dp(12), 0, dp(12));
-    line.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-    TextView back = new TextView(this);
-    back.setText(word);
-    back.setTextColor(0xFF000000 | (dark ? light : night)); // the line has the colors of the other look
-    back.setTypeface(medium());
-    back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-    back.setGravity(Gravity.CENTER);
-    back.setMinHeight(dp(48));
-    back.setMinWidth(dp(48));
-    back.setPadding(dp(12), 0, dp(12), 0);
-    back.setClickable(true);
-    back.setFocusable(true);
-    back.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-      @Override public void onInitializeAccessibilityNodeInfo(View v, android.view.accessibility.AccessibilityNodeInfo i) {
-        super.onInitializeAccessibilityNodeInfo(v, i);
-        i.setClassName("android.widget.Button");
-      }
-    });
-    line.addView(back);
-    FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-    at.setMargins(dp(16), 0, dp(16), dp(16) + all.getPaddingBottom() + (bottom.getVisibility() == View.VISIBLE ? bottom.getHeight() : 0));
-    addContentView(line, at); // not in `place`, which is made again with each change
-    undoNow = line;
-    Runnable end = () -> {
-      if (line.getParent() != null) ((ViewGroup)line.getParent()).removeView(line);
-      if (undoNow == line) undoNow = null;
-    };
-    back.setOnClickListener(v -> {
-      end.run();
-      act(0, 'U', 0, 0, null);
-    });
-    line.announceForAccessibility(text);
-    int wait = 6000;
-    if (Build.VERSION.SDK_INT >= 29) wait = ((android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE)).getRecommendedTimeoutMillis(wait, android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT | android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
-    screen.postDelayed(end, wait);
-  }
-
-  // ---------- app.lock(after: ...) ----------
-  // The app is covered until the finger, the face or the PIN of the phone was right. A phone without a screen lock has nothing to ask.
-  static int lockAfter = -1; // seconds. -1: no lock
-  static long left = -1;     // when the person left the app. -1: it has just started
-  static boolean open;       // unlocked
-  static final int LOCK = 9;
-  android.app.Dialog cover; // a window of its own, so that nothing of the app is above it
-
-  static void locks(int seconds) {
-    lockAfter = seconds;
-    if (now != null) now.guard();
-  }
-
-  void guard() {
-    if (lockAfter < 0 || !((android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE)).isDeviceSecure()) return;
-    getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE); // nothing of it in the list of open apps
-    if (open || cover != null) return;
-    FrameLayout all = new FrameLayout(this);
-    all.setBackgroundColor(paper());
-    Button go = new Button(this);
-    go.setText("Unlock");
-    go.setOnClickListener(v -> askLock());
-    all.addView(go, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-    cover = new android.app.Dialog(this, dark ? android.R.style.Theme_DeviceDefault_NoActionBar : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
-    cover.setContentView(all);
-    cover.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    cover.setCancelable(false);
-    cover.setOnKeyListener((d, key, e) -> {
-      if (key != android.view.KeyEvent.KEYCODE_BACK) return false;
-      if (e.getAction() == android.view.KeyEvent.ACTION_UP) moveTaskToBack(true);
-      return true;
-    });
-    cover.show();
-    askLock();
-  }
-
-  void coverAgain() { // something of the app opened a window: the cover comes above it
-    if (cover == null) return;
-    cover.dismiss();
-    cover.show();
-  }
-
-  void askLock() {
-    Intent i = ((android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE)).createConfirmDeviceCredentialIntent(null, null);
-    if (i != null) startActivityForResult(i, LOCK); else unlocked();
-  }
-
-  void unlocked() {
-    open = true;
-    if (cover != null) cover.dismiss();
-    cover = null;
-  }
-
-  @Override protected void onStart() {
-    super.onStart();
-    if (lockAfter >= 0 && left >= 0 && SystemClock.elapsedRealtime() - left >= lockAfter * 1000L) open = false;
-    guard();
-  }
 
   static int light = 0x0A5C4C, night = 0x6FDCC0; // the main color of the app
   int main() { return 0xFF000000 | (dark ? night : light); }
@@ -593,14 +402,10 @@ public class Main extends Activity {
     Later.app = getApplicationContext();
     build();
     if (last != null) show(last);
-    if (hidden) {
-      hidden = false;
-      act(0, 'M', 0, 0, null);
-    }
     if (!started) {
       started = true;
       System.loadLibrary("app");
-      start(getFilesDir().getPath(), false);
+      start(getFilesDir().getPath());
       Later.check(Later.app); // a phone forgets them when the app was stopped by force
     }
     if (saved == null) Later.opened(getIntent());
@@ -618,15 +423,10 @@ public class Main extends Activity {
     else if (answers.length > 0) Later.answered(yes);
   }
 
-  @Override protected void onActivityResult(int code, int result, Intent data) {
-    if (code == LOCK) {
-      if (result == RESULT_OK) unlocked();
-    } else Phone.result(code, result, data);
-  }
+  @Override protected void onActivityResult(int code, int result, Intent data) { Phone.result(code, result, data); }
 
   @Override protected void onStop() {
     super.onStop();
-    if (open) left = Phone.asked != 0 ? -1 : SystemClock.elapsedRealtime(); // the camera of this app is not leaving it
     Phone.quiet(); // no sound when the person is in another app
   }
 
@@ -636,7 +436,6 @@ public class Main extends Activity {
       now = null;
     }
     for (More.Sheet s : sheets) s.close();
-    if (cover != null) cover.dismiss();
     super.onDestroy();
   }
 
@@ -805,26 +604,6 @@ public class Main extends Activity {
   ArrayList<More.Sheet> sheetsNow = new ArrayList<>();
   ArrayList<Pill> floats = new ArrayList<>(), floatsNow = new ArrayList<>(); // button(floating: true)
 
-  // phone.stayOn, phone.turned and phone.light of the screen that can be seen
-  boolean holdsOn, holdsTurned;
-  int holdsLight;
-  void holds(boolean on, boolean turned, int brightness) {
-    if (on != holdsOn) {
-      if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-      holdsOn = on;
-    }
-    if (turned != holdsTurned) {
-      holdsTurned = turned;
-      setRequestedOrientation(turned ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-    }
-    if (brightness != holdsLight) {
-      holdsLight = brightness;
-      WindowManager.LayoutParams p = getWindow().getAttributes();
-      p.screenBrightness = brightness == 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : brightness / 100f;
-      getWindow().setAttributes(p);
-    }
-  }
-
   static int number(String[] f, int i) { return Integer.parseInt(f[i]); }
 
   void show(String message) {
@@ -853,10 +632,7 @@ public class Main extends Activity {
           light = number(f, 1);
           night = number(f, 2);
           break;
-        case 'Z':
-          if (number(f, 1) >= 0) want = number(f, 1) == 1;
-          holds(f[2].equals("1"), f[3].equals("1"), number(f, 4));
-          break;
+        case 'Z': if (number(f, 1) >= 0) want = number(f, 1) == 1; break;
         default: own.add(p);
       }
     }

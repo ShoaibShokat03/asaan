@@ -91,8 +91,6 @@ typedef struct an_win {
   bool menu_changed, menu_open;
   int width, height, dpi, scroll, content;
   HFONT fonts[4];
-  bool want_on, want_turned, is_turned;  // phone.stayOn(...), phone.turned(...)
-  int64_t want_light;                    // phone.light(...)
   int want_dark;                         // darkMode(...): 1 or 0. -1: as Windows
   bool dark;
   an_pane_node *tabs;                    // at the bottom of a phone, and if there is space for them now
@@ -205,7 +203,6 @@ typedef struct an_win_job {
   bool of_text;   // the item is text
   an_win_tick *tick; // the timer that started it, or NULL
   an_win *window; // to make, or NULL
-  int phone_job;  // its number + 1, see an_phone_job. 0: none
   struct an_win_job *next;
 } an_win_job;
 
@@ -343,15 +340,13 @@ static bool an_win_sign_in(an_win *made) {
   return true;
 }
 
-static void an_phone_job_run(int which);
 static bool an_win_job_run(void *data) {
   an_win_job *j = data;
   int64_t turn = an_wins.rounds;
   if (j->window) {
     if (j->window->make(j->window->state)) j->window->ready = true;
     else if (!an_win_sign_in(j->window)) an_win_failed(), j->window->closing = true;
-  } else if (j->phone_job) an_phone_job_run(j->phone_job - 1);
-  else {
+  } else {
     if (j->item) ((void (*)(an_head *, void *))((an_fn *)j->event)->code)(j->event, j->item);
     else ((void (*)(an_head *))((an_fn *)j->event)->code)(j->event);
     if (an_failure && !an_win_sign_in(NULL)) an_win_failed();
@@ -1815,7 +1810,7 @@ static void an_win_show(an_win *w) {
   if (first) an_win_open_now(w);
   w->showing = true;
   an_pane = w;
-  w->root.gap = 3, w->root.padding = 4, w->root.back = w->root.ink = AN_NO_COLOR, w->want_dark = -1, w->want_on = w->want_turned = false, w->want_light = 0;
+  w->root.gap = 3, w->root.padding = 4, w->root.back = w->root.ink = AN_NO_COLOR, w->want_dark = -1;
   w->tabs = w->drawer = NULL, w->large = false;
   an_popups_forget(w);
   an_pane_enter(&w->root);
@@ -1823,7 +1818,7 @@ static void an_win_show(an_win *w) {
   an_pane_leave();
   an_pane = NULL;
   if (!w->drawer && w->drawer_open) an_phone_drawer(w, false); // it is gone
-  if (an_wins.phone && ((w->tabs != NULL) != w->bar || w->want_turned != w->is_turned)) w->bar = w->tabs != NULL, w->is_turned = w->want_turned, an_phone_resize(w);
+  if (an_wins.phone && (w->tabs != NULL) != w->bar) w->bar = w->tabs != NULL, an_phone_resize(w);
   an_win_menu(w);
   an_win_dress(w);
   w->showing = false;
@@ -1979,7 +1974,6 @@ static bool an_wins_run(void *open_main) {
     }
   for (an_win *w; (w = an_wins.first);) an_wins.first = w->next, an_win_free(w);
   for (an_win_job *j; (j = an_wins.done);) an_wins.done = j->next, free(j);
-  an_undo_forget();
   an_check_owner(0);
   return true;
 }

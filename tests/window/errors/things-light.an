@@ -1,2 +1,0 @@
-// expect: `phone.light` cannot be used in a function
-screen Main() { button("a", onClick: () => phone.light(3)) }

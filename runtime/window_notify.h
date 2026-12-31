@@ -12,14 +12,13 @@ typedef struct an_later {
 } an_later;
 
 static an_later *an_laters;
-static struct { HWND window; wchar_t title[200], text[600], buttons[3][60]; int count, progress; char *open; bool writes, undo; } an_card;
+static struct { HWND window; wchar_t title[200], text[600], buttons[3][60]; int count, progress; char *open; bool writes; } an_card;
 #define AN_CARD_HIGH 64
 #define AN_CARD_BUTTONS 40
 
 // The person chose the card, or one of its buttons
 static void an_card_open(int button) {
   char answer[200] = "", *open = an_card.open;
-  if (an_card.undo && button >= 0) an_undo_now();
   an_card.open = NULL;
   if (button >= 0 && !(an_card.writes && button == an_card.count - 1)) WideCharToMultiByte(CP_UTF8, 0, an_card.buttons[button], -1, answer, sizeof answer, NULL, NULL);
   if (open && *open && an_open_screen && an_wins.main) {
@@ -120,7 +119,6 @@ static void an_card_show(const an_card_words *c) {
     if (!(an_card.open = (malloc)(n))) an_no_memory();
     memcpy(an_card.open, c->open, n);
   }
-  an_card.undo = false;
   an_card.count = 0, an_card.progress = c->progress, an_card.writes = c->reply;
   for (const char *at = c->buttons; *at && an_card.count < 3; an_card.count++) { // one in each line
     int n = (int)strcspn(at, "\n"), wide = MultiByteToWideChar(CP_UTF8, 0, at, n, an_card.buttons[an_card.count], 59);

@@ -169,7 +169,7 @@ static an_str *an_record(void) {
 
 static void an_device_toast(const char *words) {
   an_str *text = an_from_c(words);
-  an_toast(text, NULL, NULL);
+  an_toast(text);
   an_release(text);
 }
 
@@ -197,71 +197,6 @@ static void an_device_print(const an_str *title, const an_str *text) {
 }
 
 static void an_device_buzz(void) { MessageBeep(MB_OK); }
-static bool an_device_saving_power(void) {
-  SYSTEM_POWER_STATUS s;
-  return GetSystemPowerStatus(&s) && s.SystemStatusFlag == 1;
-}
-
-// speak("Your tea is ready"), with the voice of Windows. It speaks on its own thread, and a new text takes the place of the old one.
-static struct { HANDLE ring; char *text; CRITICAL_SECTION lock; } an_voice;
-static DWORD WINAPI an_voice_run(void *unused) {
-  (void)unused;
-  static const GUID class = {0x96749377, 0x3391, 0x11D2, {0x9E, 0xE3, 0x00, 0xC0, 0x4F, 0x79, 0x73, 0x96}}, voice = {0x6C44DF74, 0x72B9, 0x4992, {0xA1, 0xEC, 0xEF, 0x99, 0x6E, 0x04, 0x22, 0xD4}};
-  HMODULE ole = LoadLibraryW(L"ole32.dll");
-  HRESULT(WINAPI *start)(void *, DWORD) = ole ? (void *)GetProcAddress(ole, "CoInitializeEx") : NULL;
-  HRESULT(WINAPI *make)(const GUID *, void *, DWORD, const GUID *, void **) = ole ? (void *)GetProcAddress(ole, "CoCreateInstance") : NULL;
-  void **it = NULL;
-  if (!start || !make || start(NULL, 0) < 0 || make(&class, NULL, 23, &voice, (void **)&it) < 0) it = NULL;
-  for (;;) {
-    WaitForSingleObject(an_voice.ring, INFINITE);
-    EnterCriticalSection(&an_voice.lock);
-    char *text = an_voice.text;
-    an_voice.text = NULL;
-    LeaveCriticalSection(&an_voice.lock);
-    wchar_t *wide = text && it ? (malloc)((strlen(text) + 1) * sizeof *wide) : NULL;
-    if (wide && MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, (int)strlen(text) + 1)) // ISpVoice::Speak: at once, instead of the last one, and as plain text
-      ((HRESULT(STDMETHODCALLTYPE *)(void *, const wchar_t *, DWORD, ULONG *))(*(void ***)it)[20])(it, wide, 1 | 2 | 16, NULL);
-    (free)(wide), (free)(text);
-  }
-}
-static void an_device_speak(const an_str *text) {
-  if (!an_voice.ring) {
-    InitializeCriticalSection(&an_voice.lock);
-    an_voice.ring = CreateEventW(NULL, FALSE, FALSE, NULL);
-    CloseHandle(CreateThread(NULL, 0, an_voice_run, NULL, 0, NULL));
-  }
-  char *copy = an_later_copy(text), *old;
-  EnterCriticalSection(&an_voice.lock);
-  old = an_voice.text, an_voice.text = copy;
-  LeaveCriticalSection(&an_voice.lock);
-  (free)(old);
-  SetEvent(an_voice.ring);
-}
-
-static void an_phone_worked(int which) { (void)which; }
-
-// What only a real phone has. F6 opens the screen of app.takeShared(...) with the text that was copied last.
-static char *an_shared_screen;
-static void an_app_shared(const an_str *open) { an_shared_screen = an_later_copy(open); }
-static void an_app_shortcut(const char *name, const an_str *open) { (void)name, (void)open; }
-static void an_app_phone(int shortcuts, int lock_after) { (void)shortcuts, (void)lock_after; }
-static void an_phone_shared(HWND window) {
-  if (!an_shared_screen || !an_open_screen || !an_wins.main) return;
-  char *text = NULL;
-  if (OpenClipboard(window)) {
-    HANDLE data = GetClipboardData(CF_UNICODETEXT);
-    const wchar_t *wide = data ? GlobalLock(data) : NULL;
-    int n = wide ? WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL) : 0;
-    if (n && (text = (malloc)((size_t)n))) WideCharToMultiByte(CP_UTF8, 0, wide, -1, text, n, NULL, NULL);
-    if (wide) GlobalUnlock(data);
-    CloseClipboard();
-  }
-  an_owner *owner = an_owner_use(&an_wins.main->root->memory);
-  an_open_screen(&(an_open_from){an_shared_screen, text ? text : "", (int64_t)strlen(an_shared_screen), text ? (int64_t)strlen(text) : 0});
-  an_owner_use(owner);
-  an_wins.dirty = true;
-  (free)(text);
-}
 
 static bool an_device_yes(const char *words) {
   an_str *text = an_from_c(words);

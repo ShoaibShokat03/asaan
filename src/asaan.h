@@ -369,7 +369,7 @@ typedef enum {
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
   B_IS_LOADING, B_ERROR_OF, B_RELOAD, // of: computed price = await getPrice(size)
-  B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_CAMERA, B_CHOOSE_PHOTO, B_RECORD, B_SOUND_PLAY, B_SOUND_STOP, B_BUZZ, B_CAN_NOTIFY, B_SAVING_POWER, B_STAY_ON, B_TURNED, B_LIGHT, B_PLACE, B_UNLOCK, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_TOAST, B_CELEBRATE, B_COPY, B_SPEAK, B_SHARE, B_PRINT_PAGE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
+  B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_CAMERA, B_CHOOSE_PHOTO, B_RECORD, B_SOUND_PLAY, B_SOUND_STOP, B_BUZZ, B_CAN_NOTIFY, B_PLACE, B_UNLOCK, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_TOAST, B_CELEBRATE, B_COPY, B_SHARE, B_PRINT_PAGE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART, // a screen part. op: its number in screen_parts
@@ -571,7 +571,6 @@ struct Fn {
   bool finishes_login; // calls finish of asaan/login, so this GET address may sign someone in
   bool is_window;  // window Main() { }. `is_view` is then true too
   bool is_screen;  // screen Main() { }, for a phone. `is_window` is then true too
-  bool on_phone;    // every 15 minutes on phone { }
   bool from_notice; // notify(..., open: Details(3)): a tap on a notification opens it
   unsigned char side; // SIDE_APP, SIDE_SERVER or both: who uses it. Only when a program has both, see sides.h
   const struct JsLibrary *js_library; // see js_library.h
@@ -1014,11 +1013,6 @@ typedef struct {
   Loc app_color_loc;
   const char *app_server; // app.server("https://myshop.com"): where a phone app finds its server
   Loc app_server_loc;
-  Node *takes_shared;     // app.takeShared(Save()): the screen that gets what other apps share
-  struct { const char *name; Node *screen; } shortcuts[4]; // app.shortcut("New note", open: Write())
-  int shortcut_count;
-  int lock_after;         // app.lock(after: "5 minutes"), in seconds + 1. 0: no
-  Loc phone_only_loc;     // of the first of these
   const char *app_title, *app_version, *app_icon, *app_maker, *app_id; // fixed texts, for apps with windows. NULL: not given
   Loc app_window_loc, app_icon_loc, single_page_loc; // the first: the first line that is only for windows
   Node **shared; // each `state` outside the pages. The pages and views that use one have a copy of it
@@ -1028,8 +1022,6 @@ typedef struct {
   bool uses_db, uses_env, uses_trash, uses_history;
   Fn **timed; // every 1 hour { }
   int timed_count, timed_cap;
-  Fn **phone_jobs; // every 15 minutes on phone { }
-  int phone_job_count, phone_job_cap;
   int hook_count, offline_fn_count;
   Step **steps; // before and after, in the order in which they run
   int step_count, step_cap, group_limits;

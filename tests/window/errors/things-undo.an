@@ -1,2 +1,0 @@
-// expect: `toast` is not used correctly
-screen Main() { button("a", onClick: () => toast("a", text: "b")) }

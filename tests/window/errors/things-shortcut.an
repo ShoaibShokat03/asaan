@@ -1,4 +1,0 @@
-// expect: `open` needs one of your screens
-app.shortcut("New", open: Three())
-screen Main() { text("a") }
-screen Two(id: int = 1) { text("{id}") }

@@ -1,3 +1,0 @@
-// expect: This is only for phone apps
-app.lock()
-window Main() { text("a") }

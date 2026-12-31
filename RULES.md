@@ -399,7 +399,6 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   An event that can start itself again is refused.
 - `webhook "/path" (event: Payment) secret env("NAME") { }` gets messages from other systems. The signature is checked first, and a
   message that comes twice runs once. `from stripe`, `from github` or `from "X-Header"` says how it is signed. It has no `allow` and no result.
-- `every "1 hour" on phone { }` runs in a phone app, also while it is closed: 15 minutes or more, at most 5. `app.lock`, `app.shortcut` and `app.takeShared` are only for phone apps.
 - `every 1 hour { }` runs in the website itself. It cannot answer a visitor, and its errors go to the window.
 - `status(...)`, `header(...)`, `sendText(...)`, `sendCsv(...)`, `cookie` and `visitor` work only inside a visit.
 - `server fn` runs on the server, but browser code can call it with `await`. It is always async.

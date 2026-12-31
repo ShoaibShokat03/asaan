@@ -88,40 +88,6 @@ static bool an_more_has(const an_list *list, const an_str *text) {
   return false;
 }
 
-// every 15 minutes on phone { }. A real phone starts it, also when the app is closed. On the computer, F7 does.
-typedef struct { void (*run)(void); int64_t seconds; } an_phone_job;
-static const an_phone_job *an_phone_jobs;
-static int an_phone_job_count;
-static void an_phone_worked(int which); // it is done
-
-static void an_phone_job_run(int which) { // in a task of its own
-  an_phone_jobs[which].run();
-  if (an_failure) { // nobody looks at the app now, so this is for the log
-    int line = an_failure_line;
-    const char *file = an_file_at(&line);
-    an_str *m = an_take_failure();
-    fprintf(stderr, "Error in `every`: %.*s\n  in %s, line %d\n", (int)m->len, m->data, file, line);
-    an_release(m);
-  }
-  an_phone_worked(which);
-}
-static void an_phone_job_start(int which) {
-  if (which >= 0 && which < an_phone_job_count) an_win_start(NULL, NULL, NULL, false)->phone_job = which + 1;
-}
-
-// toast("Deleted", undo: putBack): the function waits here until the text is gone.
-static an_head *an_undo_event;
-static void an_undo_forget(void) {
-  an_head *old = an_undo_event;
-  an_undo_event = NULL;
-  an_drop(old);
-}
-static void an_undo_now(void) { // the person pressed it
-  an_owner *owner = an_owner_use(&an_wins.main->root->memory);
-  if (an_undo_event) an_win_start(NULL, an_undo_event, NULL, false), an_undo_forget(), an_wins.dirty = true;
-  an_owner_use(owner);
-}
-
 // ---------- What a tap on a notification opens ----------
 // The app can be closed until then, so `open: Details(3, "tea")` is kept as text: Details:is:1:3,3:tea,
 

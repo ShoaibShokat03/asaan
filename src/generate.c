@@ -3140,7 +3140,6 @@ void generate(Program *p, Mode mode, Buf *result) {
       if (is_login(w)) EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
     }
     notice_screens(p);
-    phone_work(p);
     start_program(parts_from != 0); // the page of the parts has an empty database, as a test
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
     if (p->timed_count || ((p->uses_trash || p->uses_history) && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + ((p->uses_trash || p->uses_history) && p->route_count));

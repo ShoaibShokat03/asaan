@@ -1,2 +1,0 @@
-// expect: `button` needs `undo`
-screen Main() { button("a", onClick: () => toast("a", button: "b")) }

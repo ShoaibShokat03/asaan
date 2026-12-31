@@ -1,4 +1,0 @@
-// expect: Here an input must be a fixed value
-app.shortcut("New", open: Two(1 + 2))
-screen Main() { text("a") }
-screen Two(id: int = 1) { text("{id}") }
