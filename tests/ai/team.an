@@ -1,0 +1,44 @@
+// `ai.team`: a lead that gives work to agents, with the practice AI
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+tool findStock "Finds the stock" (): string allow public { return "Mint 3" }
+action remember "Writes a note" (text: string max 200) fails allow public without asking { try await db.insert<Note>(text: text) }
+
+async fn tell(work: Work) fails { try await db.insert<Note>(text: "{work.name} {work.state}") }
+
+ai.agent("Looker", goal: "Look at the stock", use: [findStock], steps: 4, limit: "1 dollar per day", allow: public)
+ai.agent("Writer", goal: "Write notes", use: [remember], steps: 4, limit: "1 dollar per day", allow: public)
+ai.team("Shop team", goal: "Care for the shop", members: ["Looker", "Writer"], steps: 5, limit: "1 dollar per day", allow: public, tell: tell)
+
+page "/" () allow public { ai.work() }
+
+test "the lead gives work, waits, and uses the answers" {
+  ai.practice("Your goal: Care for the shop", "give_work \{\"member\":\"Looker\",\"work\":\"please look\"}")
+  ai.practice("please look", "findStock \{}")
+  ai.practice("Mint 3", "Only 3 Mint are there")
+  ai.practice("Only 3 Mint", "give_work \{\"member\":\"Writer\",\"work\":\"write it down\"}")
+  ai.practice("write it down", "remember \{\"text\":\"buy Mint\"}")
+  ai.practice("Done", "It is written")
+  ai.practice("It is written", "The shop is fine")
+  let work = try await (try await ai.run("Shop team")).look()
+  expect(work.state == "done")
+  expect(work.result == "The shop is fine")
+  let notes = (try await db.all<Note>(sort: "id")).map((n) => n.text)
+  expect(notes == ["buy Mint", "agent_shop_team done"])
+  let page = try await visit("/")
+  expect(page.text.contains("Only 3 Mint are there"))
+}
+
+test "a member that is not there, and the same work twice" {
+  ai.practice("Your goal: Care for the shop", "give_work \{\"member\":\"Nobody\",\"work\":\"x\"}")
+  ai.practice("There is no such member", "give_work \{\"member\":\"Looker\",\"work\":\"say hello\"}")
+  ai.practice("say hello", "Hello there")
+  ai.practice("Hello there", "give_work \{\"member\":\"Looker\",\"work\":\"say hello\"}")
+  ai.practice("already did exactly this", "Then it is done")
+  let work = try await (try await ai.run("Shop team")).look()
+  expect(work.result == "Then it is done")
+}

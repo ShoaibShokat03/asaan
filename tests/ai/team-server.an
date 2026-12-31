@@ -1,0 +1,47 @@
+// A server for tests/ai/team.mjs: a lead with two members, one member after the other, and a lead that was taken over
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = ""
+}
+table users of User { id: auto, email: unique, max 100 }
+class Line {
+  id: int
+  text: string
+}
+table lines of Line { id: auto }
+
+async fn write(text: string) fails { try await db.insert<Line>(text: text) }
+
+tool lookAt "Shows the lines" (word: string max 100 = "") : [Line] fails allow role("boss") { return try await db.all<Line>((l) => l.text.contains(word), sort: "id") }
+action pay "Pays a bill" (name: string max 50, sum: int min 1 max 10000) fails allow role("boss") {
+  ask "Pay {name} Rs {sum}?" amount sum
+  try await write("{name} paid by {user.id}")
+}
+action secretThing "Only for the seller" () fails allow role("boss") without asking { try await write("secret") }
+
+ai.models(smart: claude("claude-opus-5-6"), limit: "50 dollars per day")
+ai.agent("Seller", goal: "Sell the tea", use: [lookAt, secretThing], steps: 5, limit: "20 dollars per day", allow: role("boss"))
+ai.agent("Accountant", goal: "Pay the bills", use: [lookAt, pay], steps: 5, limit: "20 dollars per day", askAbove: 100, allow: role("boss"))
+ai.team("Shop team", goal: "Plan the week", members: ["Seller", "Accountant"], use: [lookAt], steps: 8, limit: "20 dollars per day", allow: role("boss"))
+ai.team("Slow team", goal: "One by one", members: ["Seller", "Accountant"], together: false, steps: 8, limit: "20 dollars per day", allow: role("boss"))
+ai.team("Poor team", goal: "Work with little money", members: ["Seller"], steps: 8, limit: "3.2 cents per day", allow: role("boss"))
+
+page "/" () allow public { heading("Shop") }
+page "/login" () allow public { heading("Sign in") }
+page "/lines" () allow public { text((try await db.all<Line>(sort: "id")).map((l) => l.text).join("|")) }
+api POST "/in" (email: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email)
+  if user != null { try await auth.signIn(user) }
+}
+page "/team" () allow role("boss") { text("{(try await ai.run("Shop team")).id}") }
+page "/slow" () allow role("boss") { text("{(try await ai.run("Slow team")).id}") }
+page "/poor" () allow role("boss") { text("{(try await ai.run("Poor team")).id}") }
+page "/work" () allow user { ai.work() }
+page "/one" (id: int) allow user { ai.work(id) }
+
+if try await db.count<User>() == 0 {
+  try await db.insert<User>(email: "boss@x.pk", password: "x", role: "boss")
+  try await db.insert<User>(email: "ali@x.pk", password: "x")
+}

@@ -65,7 +65,7 @@ static void add_route(const Program *p, const Route *r) {
     const char *goal = task && task->turns && r->about ? strchr(r->about, ':') : NULL;
     if (goal) { // ai.agent("Buyer", goal: "...")
       const char *name = text_copy(r->about, (size_t)(goal - r->about));
-      return add(r->loc, name, text_format("ai.agent \"%s\"  %s  \"%s\"", name, who(r), cut_text(goal + 2, 80)));
+      return add(r->loc, name, text_format("ai.%s \"%s\"  %s  \"%s\"", task->is_team ? "team" : "agent", name, who(r), cut_text(goal + 2, 80)));
     }
     const char *starts = !task ? "" : task->when_row ? text_format(" when row %s", task->when_row) : task->when_file ? " when file" : task->is_timed ? " every" : "";
     return add(r->loc, r->tool, text_format("%s %s%s%s%s  %s%s", task ? task->turns ? "agent" : "task" : r->is_action ? "action" : "tool", r->tool, in, task ? "" : result_of(fn), starts, who(r), does));

@@ -259,6 +259,7 @@ static const LibFn library[] = {
   {"worker", "approved", "()", "string", "an_work_approved", NULL, 0, 0},
   {"worker", "ask", "(question: string)", NULL, "an_work_wait", NULL, 0, 0},
   {"worker", "more", "()", NULL, "an_work_more", NULL, 0, 0},
+  {"worker", "rest", "(seen: int)", NULL, "an_work_rest", NULL, 0, 0},
   {"worker", "kind", "(tool: string)", "string", "an_work_kind", NULL, 0, 0},
   {"worker", "turns", "(name: string)", "int", "an_work_turns", NULL, 0, 0},
   {"worker", "size", "(path: string)", "int", "an_work_size", NULL, 0, 0},

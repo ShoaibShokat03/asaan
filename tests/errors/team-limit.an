@@ -1,0 +1,4 @@
+// expect: An agent needs a limit of money
+ai.agent("Seller", goal: "Sell", use: [], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("T", goal: "x", members: ["Seller"], steps: 3, allow: public)
+page "/" () allow public { }

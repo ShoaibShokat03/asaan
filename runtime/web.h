@@ -108,6 +108,8 @@ typedef struct {
 typedef struct an_work_step {
   const char *task;
   int step;
+  int64_t seen; // of a team: how many members were done when the lead began to wait
+  bool rest;
   bool asks, sure, done, more, is_public; // sure: the yes for its question was used
   int64_t id, size;
   an_json kept;           // what the steps before have made: the name, and its JSON as text

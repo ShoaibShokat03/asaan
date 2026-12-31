@@ -128,9 +128,14 @@ static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_s
     if (r->is_second && step >= 0 && !w.question && !w.problem) w.done = true; // it can end with `return`
     if (w.question) state = "ask";
     else if (!w.problem && w.more) state = "more";
+    else if (!w.problem && w.rest) state = "rest";
     else if (!w.problem && (w.done || step < 0)) state = "done";
     else if (w.is_public) state = "no";
-    if (!w.question && !w.problem && !w.done && step >= 0) w.problem = an_from_c("This task has fewer steps than when the work started");
+    if (w.rest && !w.problem) {
+      char seen[24];
+      snprintf(seen, sizeof seen, "%lld", (long long)w.seen);
+      w.problem = an_from_c(seen);
+    } else if (!w.question && !w.problem && !w.done && step >= 0) w.problem = an_from_c("This task has fewer steps than when the work started");
   }
   const char *reason = NULL;
   an_str *first = an_from_c(state), *more = w.question ? w.question : w.problem ? w.problem : an_from_c(""), *all = r && w.out.bytes.len ? an_json_done(&w.out, &reason) : an_from_c("{}"), *sure = an_from_c(w.sure ? "sure" : ""), *sum = w.sum ? w.sum : an_from_c("");
@@ -143,6 +148,8 @@ static an_list *an_work_visit_step(const an_type *type, const an_str *name, an_s
 static int64_t an_work_id(void) { return an_work_here() ? an_work_here()->id : 0; }
 static an_str *an_work_approved(void) { return an_work_here() ? an_keep(an_work_here()->approved) : an_from_c(""); }
 static void an_work_wait(an_str *question) { if (an_work_here()) an_work_here()->question = an_keep(question); }
+// The lead of a team waits for its members, see agent.an
+static void an_work_rest(int64_t seen) { if (an_work_here()) an_work_here()->rest = true, an_work_here()->seen = seen; }
 static void an_work_more(void) { if (an_work_here()) an_work_here()->more = true; }
 
 // tool, asks (an action that asks first) or acts (one `without asking`)

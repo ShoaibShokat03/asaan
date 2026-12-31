@@ -1,0 +1,5 @@
+// expect: `T` is a team itself
+ai.agent("Seller", goal: "Sell", use: [], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("T", goal: "x", members: ["Seller"], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("All", goal: "x", members: ["T"], steps: 3, limit: "1 dollar per day", allow: public)
+page "/" () allow public { }
