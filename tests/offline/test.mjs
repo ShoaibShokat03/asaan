@@ -157,6 +157,15 @@ else {
     await start()
     for (let i = 0; i < 100 && await box(); i++) await sleep(200)
     equal('after the restart', (await rows()).filter((r) => /restart/.test(r)).length, 1)
+
+    // The server does it, but its answer does not come through, such as when the page closes at that moment
+    for (const status of [200, 409]) {
+      await run((status) => { const real = window.fetch; window.fetch = async (...all) => { await real(...all); window.fetch = real; return { status, ok: status === 200, text: () => Promise.reject(new TypeError('cut off')) } } }, status)
+      await write('half ' + status); await press('Add')
+      equal('the answer is cut off, ' + status, await until(box, '1 change is not sent yet'), '1 change is not sent yet')
+      await run(() => window.dispatchEvent(new Event('online')))
+      equal('and asked again, ' + status, [await until(box, ''), (await rows()).filter((r) => r.endsWith('half ' + status)).length], ['', 1])
+    }
     equal('no mistakes in the page', problems, [])
   } catch (e) { bad++; console.log('FAIL offline:', e) }
   stop(edge)

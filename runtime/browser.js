@@ -2248,7 +2248,7 @@ export function server(name, inputs, result) {
 }
 const failKinds = { public: "PublicError", server: "Error", badInput: "badInput", signedOut: "signedOut", notAllowed: "notAllowed", oldPage: "oldPage" }
 async function post(name, body) {
-  let answer, json = null
+  let answer, json = null, text = null // null: the answer did not come to its end
   try {
     answer = await fetch(new URL("/_an/call/" + name, home).href, {
       method: "POST",
@@ -2260,9 +2260,10 @@ async function post(name, body) {
       signal: AbortSignal.timeout(60000),
       keepalive: leaving && body.length < 60000, // the browser ends it also when the page is gone
     })
-    json = JSON.parse(await answer.text())
+    text = await answer.text()
+    json = JSON.parse(text)
   } catch { /* the caller sees it */ }
-  return { answer, json }
+  return { answer, json, isCut: text === null }
 }
 
 // ---------- Changes made without internet ----------
@@ -2331,8 +2332,9 @@ async function sendEach() {
     if (!one) break
     tried.add(one.id)
     if (Date.now() - one.time > LONGEST) { changeKept(one.id, (c) => { c.problem = "This is too old to be sent" }); continue }
-    const { answer, json } = await post(one.name, JSON.stringify({ ...one.body, "an-offline": { id: one.id, who: one.who, was: one.was ?? null } }))
-    if (!answer || (json === null && answer.status >= 500) || [408, 429, 503].includes(answer.status)) { // the internet or the server is away
+    const { answer, json, isCut } = await post(one.name, JSON.stringify({ ...one.body, "an-offline": { id: one.id, who: one.who, was: one.was ?? null } }))
+    // The server may have done it when its answer is cut off. It knows the number, so the change can be sent again.
+    if (isCut || (json === null && (answer.ok || answer.status >= 500)) || [408, 429, 503].includes(answer.status)) { // the internet or the server is away
       keepAll(unsentChanges().map((c) => ({ ...c, waits: true }))) // the others behind it wait too
       sendTimer = setTimeout(sendChanges, sendPause)
       sendPause = Math.min(60000, sendPause * 2)
