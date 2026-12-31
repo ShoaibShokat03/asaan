@@ -68,6 +68,7 @@ class Far implements Outside {
 
   async fn ready(): string fails { return "" }
   fn rules(): string { return about.trim() }
+  fn has(name: string): bool { return ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts", "list_computers"].contains(name) }
   async fn undo(words: string): Answer? fails { return null } // each computer has its own numbers, so the AI asks for which one
   async fn broken(): string { return "" }
 

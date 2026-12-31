@@ -35,6 +35,7 @@
 - [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
 - [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
 - [AI for a large company](ai-enterprise.md): the AI works on other computers, `LoginWith` with the login of your company, the log goes to your log system, and `asaan ai rules` shows what the AI was allowed on any day.
+- [`servers: [mcp("Calendar", ...)]`](ai-servers.md): the AI uses tools of other servers. Only those that you name, with a yes before each change, and never a tool that was changed in secret.
 
 ## Asaan 0.9.3
 

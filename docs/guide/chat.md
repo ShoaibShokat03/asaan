@@ -80,6 +80,7 @@ It stands in the main file, outside all functions and pages. Write only what you
 | `userLimit: "20 cents per day"` | The most for one person. Without it: 20 cents. A visitor without a login is counted by address |
 | `allow: role("admin")` | [Who may talk](#who-may-talk) |
 | `files: [folder("D:/bills")]` | [Files and programs](ai-system.md) of the computer, with a plan and `undo` |
+| `servers: [mcp("Calendar", ...)]` | [Tools of other servers](ai-servers.md), such as a calendar |
 
 You pay for the answers, not the visitor. So keep the limits.
 

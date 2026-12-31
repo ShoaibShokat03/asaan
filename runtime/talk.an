@@ -13,19 +13,18 @@ You are the helper of the app described above, and you talk with one of its user
 - Answer in the language of the person, shortly, and as plain text: no headings, no tables, no code marks.
 """
 
-const ownTools = ["find_files", "read_files", "change_files", "undo_changes", "run_program", "computer_facts", "list_computers"]
-
 export class Call {
   id: string
   name: string
   input: string // JSON
 }
 
-// What a helper with `files`, `programs` or `computer` can do on the computer. It is in runtime/system.an, so that no other program has it
+// What a helper with `files`, `programs`, `computer`, `computers` or `servers` can do outside the program. It is in system.an, far.an and mcp.an, so that no other program has it
 export interface Outside {
   async fn ready(): string fails
   fn rules(): string
   fn tools(): string
+  fn has(name: string): bool
   async fn run(name: string, input: string, yes: string): Answer fails
   async fn undo(words: string): Answer? fails
   async fn broken(): string
@@ -145,7 +144,8 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
   }
   let system = "{if rules == "" { "You are the helper of the app {json.text(title)}." } else { rules.trim() }}\n\n{guard.trim()}{if outside != null { "\n\n{outside.rules()}" } else { "" }}"
   var list = try talker.tools(tools)
-  if outside != null { list = if list == "[]" { "[{outside.tools()}]" } else { "{list.slice(0, list.length - 1)},{outside.tools()}]" } }
+  let more = outside?.tools() ?? "" // none, when all other servers are away
+  if more != "" { list = if list == "[]" { "[{more}]" } else { "{list.slice(0, list.length - 1)},{more}]" } }
   let talk = Talk(slug, "\"system\":{json.text(system)}{if list == "[]" { "" } else { ",\"tools\":{list}" }}", model, limit, person, outside)
   var text = try talker.open(id)
   if text == "busy" {
@@ -328,7 +328,7 @@ async fn run(talk: Talk, call: Call, yes: string, results: [string], rest: [Call
   aiRuns() catch err { fail Told(err.message) }
   if !talk.rules.contains("\"name\":{json.text(call.name)},\"description\"") { return result(call.id, "There is no such tool.", true) }
   let outside = talk.outside
-  if outside != null && ownTools.contains(call.name) {
+  if outside != null && outside.has(call.name) {
     if yes != "" { say("stop", "") }
     let done = try await outside.run(call.name, call.input, yes)
     if done.kind == "ask" {

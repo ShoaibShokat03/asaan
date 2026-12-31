@@ -1,0 +1,3 @@
+// expect: can change something on another server, but everybody can open the page
+ai.start(use: [], servers: [mcp("Calendar", address: "https://c.example.com/mcp", only: ["add"])])
+page "/" () allow public { ai.chat() }

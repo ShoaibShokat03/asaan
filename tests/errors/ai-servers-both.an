@@ -1,0 +1,3 @@
+// expect: The tool `add` is written twice
+ai.start(use: [], allow: user, servers: [mcp("Calendar", address: "https://c.example.com/mcp", read: ["add"], only: ["add"])])
+page "/" () allow public { ai.chat() }

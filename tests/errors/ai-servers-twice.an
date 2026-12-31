@@ -1,0 +1,3 @@
+// expect: There are two servers `calendar`
+ai.start(use: [], servers: [mcp("Calendar", address: "https://c.example.com/mcp", read: ["list"]), mcp("calendar", address: "https://c.example.com/mcp", read: ["x"])])
+page "/" () allow public { ai.chat() }
