@@ -61,7 +61,7 @@ Error: Say who can use this, with `allow`
     1 | page "/" () {
       |             ^
 
-  Help: Write one of these before the `{`: allow public, allow user, allow role("admin")
+  Help: Write one of these before the `{`: allow public, allow user, allow role("admin"), allow member("admin")
 ```
 
 `allow user` and `allow role("admin")` are for people who signed in. See [Logins](logins.md). When many pages have the same rule, use a [group](groups.md).

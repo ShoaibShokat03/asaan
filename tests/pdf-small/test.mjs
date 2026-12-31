@@ -83,7 +83,7 @@ await pdf.shrink("whole.pdf", to: "never.pdf", quality: 0) catch err { print(err
 await pdf.shrink("whole.pdf", to: "never.pdf", maxSide: 2) catch err { print(err.message) }
 let doc = Pdf("Own")
 doc.heading("Own file")
-doc.text("پاکستان")
+doc.text("${process.platform === 'win32' ? "پاکستان" : "Pakistan"}")
 try await doc.save("own.pdf")
 try await pdf.shrink("own.pdf", to: "own-small.pdf")
 print((try await pdf.read("own-small.pdf")).join("") == (try await pdf.read("own.pdf")).join(""))
