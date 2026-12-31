@@ -1,0 +1,3 @@
+// expect: This program has no `screen`
+every 1 hour on phone { print("a") }
+window Main() { text("a") }

@@ -16,6 +16,8 @@
 - [A text editor and a QR reader](text-editor.md) for your pages: `Editor` from `asaan/editor`, and `QrReader` from `asaan/qr`.
 - [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.
 - [Very large files, lists and texts](parallel.md#very-large-files-lists-and-texts): Asaan looks first if there is enough memory, and says how much is missing.
+- [Work on the phone while the app is closed](phone-reminders.md#work-while-the-app-is-closed): `every "1 hour" on phone { }`.
+- [More for phones](phone-sensors.md#speak-undo-and-the-screen): `toast("Deleted", undo: putBack)`, `speak`, a screen that stays on, wide or bright, lines on the icon, texts that other apps share, and a lock.
 
 ## Asaan 0.9.4
 

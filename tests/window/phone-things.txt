@@ -1,0 +1,34 @@
+window Things
+see Count 1, ?
+click Delete
+window Deleted
+clickAt 85
+window Things
+see Count 7, ?
+click Own word
+window Gone
+clickAt 20
+window Things
+see Count 7, ?
+click Own word
+window Gone
+clickAt 85
+window Things
+see Count 9, ?
+click Saved
+window Saved
+window Things
+click Power
+see Count 9, asked
+click Film
+window Film
+click Dark
+burger
+window Things
+press F6
+window Save it
+see Length known
+burger
+window Things
+close
+ends 0

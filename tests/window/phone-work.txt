@@ -1,0 +1,8 @@
+window Work
+see There are 0
+press F7
+click Look
+see There are 1
+close
+ends 0
+output two hours

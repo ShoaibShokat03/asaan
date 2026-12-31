@@ -3158,6 +3158,7 @@ void generate(Program *p, Mode mode, Buf *result) {
       if (is_login(w)) EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
     }
     notice_screens(p);
+    phone_work(p);
     start_program(parts_from != 0); // the page of the parts has an empty database, as a test
     if (uses_cache && p->route_count) {
       unsigned long long version = 0; // values that another version of the compiler wrote are not read
