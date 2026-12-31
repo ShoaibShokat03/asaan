@@ -77,6 +77,10 @@ for (let i = 0; i < 400; i++) {
   if (i < 100) b = b.subarray(0, luck(b.length)); else for (let k = 0; k <= i % 4; k++) b[luck(i < 250 ? 140 : b.length)] = luck(256)
   fs.writeFileSync(path.join(folder, 'broken', i + '.gif'), b)
 }
+// The size of the first word, which must be 1 to 8. It stands after the head, 32 colors, a note and the place of the part
+const sizeAt = 13 + 32 * 3 + 7 + 10
+is('the size is there', whole[sizeAt], 5)
+;[0, 9, 29, 45, 128, 255].forEach((n, i) => { const b = Buffer.from(whole); b[sizeAt] = n; fs.writeFileSync(path.join(folder, 'broken', 'size' + i + '.gif'), b) })
 fs.writeFileSync(path.join(folder, 'gif.an'), `for name in ${JSON.stringify(all.map(a => a.name))} {
   let picture = try await image.read("{name}.gif")
   print("{name} {picture.width} x {picture.height}")
@@ -91,6 +95,10 @@ for i in 0..399 {
   }
   let small = await picture.toBytes("png") catch err { continue }
   if small.length == 0 { print("empty {i}") }
+}
+for i in 0..5 {
+  let _picture = await image.read("broken/size{i}.gif") catch err { continue }
+  print("size {i} was read")
 }
 print(if said > 90 { "broken ones are refused" } else { "only {said} are refused" })
 `)

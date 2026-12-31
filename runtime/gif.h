@@ -46,16 +46,18 @@ static bool an_gif_look(const uint8_t *p, int64_t len, an_gif *g) {
 
 // `out` has w x h dots: blue, green, red, and how much each covers.
 static an_wp_result an_gif_read(const an_gif *g, uint32_t *out) {
+  int first = g->p[g->at];
+  if (first < 1 || first > 8) return AN_WP_BROKEN; // before any calculation with it
   typedef struct { uint16_t before[4096]; uint8_t last[4096], stack[4097]; } words;
   words *t = malloc(sizeof *t);
   if (!t) return AN_WP_MEMORY;
   memset(out, 0, (size_t)g->w * g->h * 4);
-  const uint8_t *p = g->p + g->at, *end = g->p + g->len;
-  int first = *p++, size = first + 1, next = (1 << first) + 2, old = -1, piece = 0, bits = 0, top = 0, start = 0;
+  const uint8_t *p = g->p + g->at + 1, *end = g->p + g->len;
+  int size = first + 1, next = (1 << first) + 2, old = -1, piece = 0, bits = 0, top = 0, start = 0;
   uint32_t kept = 0;
   int64_t left = (int64_t)g->wide * g->high;
   int x = 0, y = 0, round = 0;
-  bool ok = first >= 1 && first <= 8;
+  bool ok = true;
   for (int i = 0; ok && i < 1 << first; i++) t->last[i] = (uint8_t)i;
   while (ok && left) {
     while (ok && bits < size) {

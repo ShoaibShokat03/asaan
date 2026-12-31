@@ -28,7 +28,7 @@ jobs:
           - { name: linux-sanitize, os: ubuntu-latest, sanitize: true }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90 # the strict check (linux-sanitize) needs more than 45
     env:
       CC: ${{ matrix.cc || 'cc' }}
       JOBS: 3
