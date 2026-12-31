@@ -192,6 +192,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\members\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\freed\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\gif\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   powershell -NoProfile -ExecutionPolicy Bypass -File tests\https\run.ps1

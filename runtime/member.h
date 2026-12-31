@@ -87,7 +87,7 @@ static an_str *an_member_role(int64_t user, int64_t company, int line) {
   if (company < 1) return NULL;
   if (!an_data_do_in(&an_db_main, &rows, NULL, &e, "select %n from %n where %n = {} and %n = {}", an_member_field(an_members.role < 0 ? an_members.user : an_members.role), an_members.table->name, an_member_field(an_members.user), &u, an_member_field(an_members.in), &c))
     return an_member_failed(&e, line), NULL;
-  an_str *role = !rows.count ? NULL : an_members.role < 0 || !an_db_has_text(&rows.cells[0]) ? an_from_c("") : an_keep(rows.cells[0].s);
+  an_str *role = !rows.count ? NULL : an_members.role < 0 || !an_db_has_text(&rows.cells[0]) ? an_from_c("") : an_db_copy(rows.cells[0].s->data, rows.cells[0].s->len); // the rows give their own texts back
   an_db_rows_free(&rows);
   return role;
 }

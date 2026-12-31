@@ -61,7 +61,8 @@ jobs:
         if: matrix.sanitize
         run: |
           mkdir -p build
-          printf '#!/bin/sh\nexec /usr/bin/cc "$@" -g -fsanitize=address,undefined -fno-omit-frame-pointer\n' > build/cc-sanitize
+          # without -s, so that a report has the names of the functions
+          printf '#!/bin/sh\nfor a do shift; [ "$a" = -s ] || set -- "$@" "$a"; done\nexec /usr/bin/cc "$@" -g -fsanitize=address,undefined -fno-omit-frame-pointer\n' > build/cc-sanitize
           chmod +x build/cc-sanitize
           {
             echo "EXTRA_FLAGS=-g -fsanitize=address,undefined -fno-omit-frame-pointer"
