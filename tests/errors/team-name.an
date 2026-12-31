@@ -1,0 +1,4 @@
+// expect: needs the names of agents in quotes
+ai.agent("Seller", goal: "Sell", use: [], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("T", goal: "x", members: [Seller], steps: 3, limit: "1 dollar per day", allow: public)
+page "/" () allow public { }

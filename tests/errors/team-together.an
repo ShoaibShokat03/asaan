@@ -1,0 +1,4 @@
+// expect: `together` can only be true or false
+ai.agent("Seller", goal: "Sell", use: [], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("T", goal: "x", members: ["Seller"], together: 3, steps: 3, limit: "1 dollar per day", allow: public)
+page "/" () allow public { }

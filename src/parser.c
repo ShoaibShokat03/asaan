@@ -3000,7 +3000,7 @@ static bool is_ai_rule(void) {
   if (is_word(&tokens[at], "export")) at++;
   const Token *t = &tokens[at];
   if ((is_word(t, "tool") || is_word(t, "action") || is_word(t, "task")) && t[1].kind == T_NAME && t[2].kind == T_STRING) return true;
-  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "start") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
+  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "start") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "team") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
 }
 static void keep_ai_rule(int from, int to) {
   const char *text = source.text + from;
@@ -3121,7 +3121,8 @@ static void parse_file(void) {
     else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
     else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
     else if (check_ai_words(), starts_ai_call("models")) parse_ai_models();
-    else if (starts_ai_call("agent")) parse_agent();
+    else if (starts_ai_call("agent")) parse_agent(false);
+    else if (starts_ai_call("team")) parse_agent(true);
     else if (starts_ai_call("log")) parse_ai_log();
     else if (starts_ai_call("start")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());

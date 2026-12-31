@@ -1,0 +1,4 @@
+// expect: Say who is in the team
+ai.agent("Seller", goal: "Sell", use: [], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("T", goal: "x", steps: 3, limit: "1 dollar per day", allow: public)
+page "/" () allow public { }

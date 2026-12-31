@@ -1,0 +1,3 @@
+// expect: One agent has no members
+ai.agent("A", goal: "x", use: [], members: ["B"], steps: 3, limit: "1 dollar per day", allow: public)
+page "/" () allow public { }

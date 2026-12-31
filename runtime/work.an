@@ -10,7 +10,7 @@ export class Row {
   person: int               // whose work it is. 0: this program has no logins
   company: int
   inputs: string
-  state: string = "running" // running, waits, done, failed or stopped
+  state: string = "running" // running, waits, team (the lead waits for its members), done, failed or stopped
   step: int = 0
   kept: string = "\{}"      // what the steps have made, for the later ones
   question: string = ""     // while it waits
@@ -27,6 +27,10 @@ export class Row {
   turns: int = 0            // of an agent: how often it has asked the AI. See agent.an
   refused: string = ""      // of an agent: the question that got a no, until the AI knows it
   did: string = ""          // of an agent: its finished actions, one on each line
+  cost: int = 0             // of an agent, in millionths of a dollar
+  parent: int = 0           // of a member of a team: the work of its lead
+  asked: string = ""        // and the call of the lead that this work answers
+  purse: string = ""        // and the money of the whole team: "team agent_shop 2000000"
   madeAt: time
   changedAt: time
 }
@@ -35,6 +39,7 @@ table asaan_work of Row {
   name: max 200, index
   person: index
   state: max 20, index
+  parent: index
   madeAt: now
   changedAt: now
 }
@@ -68,6 +73,8 @@ export class Work {
   waitsFor: string // the role of the second person who must say yes, or ""
   canAnswer: bool  // may this visitor say yes or no to it?
   isMine: bool     // may this visitor stop it?
+  lead: int        // of a member of a team: the work of its lead, or 0
+  dollars: float   // what the AI has cost for it
 
   // Reads it again
   async fn look(): Work fails { return try await workGet(this.id) }
@@ -102,7 +109,7 @@ fn show(row: Row): Work {
   let at = if row.step < steps.length { steps[row.step] } else { "" }
   let turns = worker.turns(row.name)
   let done = if turns > 0 { row.turns } else { row.step }
-  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, done, if turns > 0 { turns } else { steps.length }, row.question, row.problem, row.result, row.did.lines().filter((l) => l != ""), row.changedAt, row.sum, row.approver, mayAnswer(row), mayUse(row))
+  return Work(row.id, row.name, if about.isEmpty() { row.name } else { about[0] }, row.state, at, done, if turns > 0 { turns } else { steps.length }, row.question, row.problem, row.result, row.did.lines().filter((l) => l != ""), row.changedAt, row.sum, row.approver, mayAnswer(row), mayUse(row), row.parent, float(row.cost) / 1000000.0)
 }
 
 // Each change is one line in ai-log
@@ -164,12 +171,41 @@ async fn add(name: string, person: int, values: string): int fails {
   return row.id
 }
 
+// ---------- The members of a team, see agent.an ----------
+
+// Gives "" or why this work cannot start. The member works for the same person as the lead, so a team can never do more than that person
+export async fn workGive(lead: Row, name: string, inputs: string, asked: string, purse: string): string fails {
+  let first = await worker.visit(name, inputs, "\{}", -1, 0, lead.person, "")
+  if first[0] != "done" { return if first[0] == "no" { first[1] } else { "This work could not start" } }
+  let id = lead.id
+  let row = try await db.transaction {
+    if try await db.exists<Row>((r) => r.id == id && r.state == "running") == false { fail PublicError("The team was stopped") }
+    let made = try await db.insert<Row>(name: name, person: lead.person, company: lead.company, inputs: inputs, parent: id, asked: asked, purse: purse, madeAt: time.now(), changedAt: time.now())
+    try worker.add(name, made.id, 0)
+    made
+  }
+  note(row, "started", "for the work {id}")
+  return ""
+}
+
+fn isOver(state: string): bool { return state == "done" || state == "failed" || state == "stopped" }
+
+// A member has ended. The lead looks at all of them itself, so it does not matter which one wakes it
+async fn wake(lead: int) fails {
+  if lead == 0 { return }
+  if try await db.update<Row>((r) => r.id == lead && r.state == "team", state: "running", changedAt: time.now()) == 0 { return }
+  let row = try await db.one<Row>(lead)
+  if row != null { try worker.add(row.name, lead, row.step) }
+}
+
+async fn membersOver(lead: int): int fails { return (try await db.all<Row>((r) => r.parent == lead)).filter((r) => isOver(r.state)).length }
+
 export async fn workTimed(name: string, robot: string) fails {
   let person = if robot == "" { 0 } else { worker.user(robot) }
   if robot != "" && person == 0 { fail "The task `{name}` works as {robot}, but there is no user with this email" }
   if worker.turns(name) > 0 && try aicore.halted() != null { return } // an agent while all AI is stopped: the next time is soon enough
   // The work of the last time is still there, for example because it waits for a yes. A second one would do everything twice
-  if try await db.exists<Row>((r) => r.name == name && (r.state == "running" || r.state == "waits")) { return }
+  if try await db.exists<Row>((r) => r.name == name && r.parent == 0 && (r.state == "running" || r.state == "waits" || r.state == "team")) { return }
   let _id = try await add(name, person, "\{}")
 }
 
@@ -221,6 +257,10 @@ export async fn workLook(name: string, folder: string, robot: string, input: str
 
 export async fn workStep(name: string, id: int, step: int) fails {
   let row = try await db.one<Row>(id)
+  if row != null && row.state == "team" && row.step == step { // the program ended after the lead began to wait
+    if !try await db.exists<Row>((r) => r.parent == id && (r.state == "running" || r.state == "waits")) { try await wake(id) }
+    return
+  }
   if row == null || row.state != "running" || row.step != step { return } // it was stopped, or this step is already done
   if row.begun && row.sure { // an agent has its own mark, see agent.an
     try await end(row, "failed", "The program ended after the yes, so it is not known if this step was done. Look first, and then try it again")
@@ -241,7 +281,10 @@ export async fn workStep(name: string, id: int, step: int) fails {
       let last = step + 1 >= steps
       let went = try await db.transaction {
         let changed = try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, step: step + 1, kept: if last { "\{}" } else { back[2] }, state: if last { "done" } else { "running" }, begun: false, sure: false, approved: "", tries: 0, cuts: 0, problem: "", changedAt: time.now())
-        if changed == 1 { try worker.add(if last { "{name}$tell" } else { name }, id, step + 1) }
+        if changed == 1 {
+          try worker.add(if last { "{name}$tell" } else { name }, id, step + 1)
+          if last { try await wake(row.parent) }
+        }
         changed
       }
       if went == 1 { note(row, if last { "done" } else { "step done" }) }
@@ -249,6 +292,11 @@ export async fn workStep(name: string, id: int, step: int) fails {
     "more" => {
       try await db.transaction {
         if try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, begun: false, tries: 0, cuts: 0, problem: "", changedAt: time.now()) == 1 { try worker.add(name, id, step) }
+      }
+    }
+    "rest" => { // two steps, so that a member which ends in between is seen by one of them
+      if try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, state: "team", begun: false, approved: "", tries: 0, cuts: 0, problem: "", changedAt: time.now()) == 1 {
+        if try await membersOver(id) > (back[1].toInt() ?? 0) { try await wake(id) }
       }
     }
     "ask" => { try await end(row, "waits", back[1], back[4], if needsSecond(worker.second(name), back[4]) { worker.second(name)[0] } else { "" }) }
@@ -270,7 +318,10 @@ async fn end(row: Row, state: string, text: string, sum: string = "", approver: 
   let step = row.step
   let went = try await db.transaction {
     let changed = try await db.update<Row>((r) => r.id == id && r.state == "running" && r.step == step, state: state, question: if state == "waits" { text } else { "" }, sum: sum, approver: approver, problem: if state == "failed" { text } else { "" }, begun: false, sure: false, approved: "", cuts: 0, changedAt: time.now())
-    if changed == 1 { try worker.add("{row.name}$tell", id, 0) }
+    if changed == 1 {
+      try worker.add("{row.name}$tell", id, 0)
+      if state == "failed" { try await wake(row.parent) }
+    }
     changed
   }
   if went == 1 { note(row, state, text) }
@@ -300,8 +351,18 @@ async fn answerRow(id: int, seen: string, yes: bool): bool fails {
 async fn stopRow(id: int) fails {
   let row = try await db.one<Row>(id)
   if row == null { return }
-  let went = try await db.update<Row>((r) => r.id == id && (r.state == "running" || r.state == "waits" || r.state == "failed"), state: "stopped", question: "", approver: "", approved: "", problem: "", changedAt: time.now())
-  if went == 1 { note(row, "stopped") }
+  let went = try await db.transaction {
+    let changed = try await db.update<Row>((r) => r.id == id && (r.state == "running" || r.state == "waits" || r.state == "team" || r.state == "failed"), state: "stopped", question: "", approver: "", approved: "", problem: "", changedAt: time.now())
+    if changed == 1 { // the lead stops with all its members, and a member alone only itself
+      try await db.update<Row>((r) => r.parent == id && (r.state == "running" || r.state == "waits" || r.state == "failed"), state: "stopped", question: "", approver: "", approved: "", problem: "", changedAt: time.now())
+      try await wake(row.parent)
+    }
+    changed
+  }
+  if went == 1 {
+    note(row, "stopped")
+    await worker.now()
+  }
 }
 
 async fn againRow(id: int) fails {
@@ -333,7 +394,11 @@ fn mayAnswer(row: Row): bool { return row.state == "waits" && (if row.approver =
 export async fn workList(only: int = 0): [Work] fails {
   if only != 0 {
     let row = try await db.one<Row>(only)
-    return if row != null && (mayUse(row) || mayAnswer(row)) { [show(row)] } else { [] }
+    if row == null || !(mayUse(row) || mayAnswer(row)) { return [] }
+    let members = (try await db.all<Row>((r) => r.parent == only, sort: "id")).filter((r) => mayUse(r) || mayAnswer(r))
+    var all = [show(row)]
+    all.addAll(members.map((r) => show(r)))
+    return all
   }
   let me = worker.who()
   let company = worker.company(me)
@@ -347,8 +412,17 @@ export async fn workList(only: int = 0): [Work] fails {
   if role != "" {
     for row in try await db.all<Row>((r) => r.approver == role && r.state == "waits" && r.company == company && r.person != me, sort: "-id", take: 50) { if !rows.any((r) => r.id == row.id) { rows.add(row) } }
   }
-  let order = ["waits", "failed", "running", "stopped", "done"]
-  return rows.sort((r) => (order.indexOf(r.state) ?? 9) * 1000000000 - r.id).slice(0, math.min(50, rows.length)).map((r) => show(r))
+  let order = ["waits", "failed", "running", "team", "stopped", "done"]
+  let place = (r: Row) => (order.indexOf(r.state) ?? 9) * 1000000000 - r.id
+  let sorted = rows.sort(place).slice(0, math.min(50, rows.length))
+  var all: [Row] = [] // the members of a team stand below their lead, and the team as far up as its first member
+  for r in sorted {
+    if all.any((x) => x.id == r.id) { continue }
+    let top = if r.parent == 0 { r } else { sorted.find((x) => x.id == r.parent) ?? r }
+    all.add(top)
+    all.addAll(sorted.filter((x) => x.parent == top.id && x.id != top.id).sort((x) => x.id))
+  }
+  return all.map((r) => show(r))
 }
 
 api POST "/ai/-work" (id: int, act: string max 10, seen: string max 100 = "", back: string max 1000 = "/") fails allow public {
@@ -380,27 +454,30 @@ fn button(work: Work, act: string, text: string, back: string): html {
 fn line(name: string, text: string): html { return if text == "" { html"" } else { html"""<p class="an-work-{name}">{text}</p>""" } }
 
 // The parser writes AiWork(try await workList(...), ...) for ai.work(...). runtime/work.js shows changes without a new visit
-export view AiWork(list: [Work], empty: string = "There is no work.", yes: string = "Yes", no: string = "No", stop: string = "Stop", again: string = "Try again", waits: string = "Waits for you", second: string = "Waits for a second person", running: string = "Works", done: string = "Done", failed: string = "Failed", stopped: string = "Stopped") {
+export view AiWork(list: [Work], empty: string = "There is no work.", yes: string = "Yes", no: string = "No", stop: string = "Stop", again: string = "Try again", waits: string = "Waits for you", second: string = "Waits for a second person", running: string = "Works", done: string = "Done", failed: string = "Failed", stopped: string = "Stopped", team: string = "Waits for its team") {
   let back = worker.path()
   let none = html""
   let all = list.map((work) => {
     let state = match work.state {
       "waits" => if work.canAnswer { waits } else { second }
       "running" => running
+      "team" => team
       "done" => done
       "failed" => failed
       else => stopped
     }
     let turns = worker.turns(work.name) > 0
     let now = if work.state == "done" || work.steps < 2 { "" } else if turns { "{work.done} / {work.steps}" } else { "{work.done + 1} / {work.steps}: {work.step}" }
+    let cents = int(math.ceil(work.dollars * 100.0))
+    let spent = if work.dollars == 0.0 { "" } else { "${div(cents, 100)}.{if cents % 100 < 10 { "0" } else { "" }}{cents % 100}" }
     let did = work.did.map((d) => html"<li>{d}</li>")
     let buttons = [
       if work.canAnswer { button(work, "yes", yes, back) } else { none },
       if work.canAnswer { button(work, "no", no, back) } else { none },
       if work.state == "failed" { button(work, "again", again, back) } else { none },
-      if work.isMine && (work.state == "running" || work.state == "failed" || (work.state == "waits" && (turns || !work.canAnswer))) { button(work, "stop", stop, back) } else { none },
+      if work.isMine && (work.state == "running" || work.state == "failed" || work.state == "team" || (work.state == "waits" && (turns || !work.canAnswer))) { button(work, "stop", stop, back) } else { none },
     ]
-    return html"""<article class="an-work-one an-work-is-{work.state}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>{line("step", now)}{if did.isEmpty() { none } else { html"""<ul class="an-work-did">{did}</ul>""" }}{line("result", work.result)}{line("problem", work.problem)}{line("ask", if work.sum == "" || work.question.contains(work.sum) { work.question } else { "{work.question} ({work.sum})" })}<div class="an-work-buttons">{buttons}</div></article>"""
+    return html"""<article class="an-work-one an-work-is-{work.state}{if work.lead != 0 { " an-work-member" } else { "" }}"><div class="an-work-top"><strong>{work.about}</strong><span>{state}</span></div>{line("step", if now == "" || spent == "" { "{now}{spent}" } else { "{now} · {spent}" })}{if did.isEmpty() { none } else { html"""<ul class="an-work-did">{did}</ul>""" }}{line("result", work.result)}{line("problem", work.problem)}{line("ask", if work.sum == "" || work.question.contains(work.sum) { work.question } else { "{work.question} ({work.sum})" })}<div class="an-work-buttons">{buttons}</div></article>"""
   })
   raw(html"""<section class="an-work" aria-live="polite">{if list.isEmpty() { line("empty", empty) } else { none }}{all}</section>""")
 }

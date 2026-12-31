@@ -1,0 +1,4 @@
+// expect: There is no `ai.agent("Buyer")`
+ai.agent("Seller", goal: "Sell", use: [], steps: 3, limit: "1 dollar per day", allow: public)
+ai.team("T", goal: "x", members: ["Buyer"], steps: 3, limit: "1 dollar per day", allow: public)
+page "/" () allow public { }

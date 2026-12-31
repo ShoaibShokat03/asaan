@@ -874,6 +874,7 @@ typedef struct {
   const char *task;     // the steps of a task: its name. Only the queue visits this address
   int retries;          // of a task
   int turns;            // of an agent
+  bool is_team;         // of an `ai.team`
   const char *when_row; // of a task: when row Order
   bool when_file;
   Loc when_loc;
