@@ -111,6 +111,12 @@ int file_count;
 static int file_cap;
 static Buf all_text;
 
+unsigned long long text_mark(int from, int to, unsigned long long with) {
+  unsigned long long mark = 14695981039346656037ull ^ with;
+  for (int i = from; i < to; i++) if (source.text[i] != '\r') mark = (mark ^ (unsigned char)source.text[i]) * 1099511628211ull;
+  return mark;
+}
+
 int file_of(int pos) {
   int low = 0, high = file_count - 1;
   while (low < high) {

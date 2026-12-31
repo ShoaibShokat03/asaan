@@ -51,6 +51,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq libturbojpeg || sudo apt-get install -y -qq libturbojpeg0 # the name depends on the system
             sudo apt-get install -y -qq libpng16-16 || sudo apt-get install -y -qq libpng16-16t64
+            sudo apt-get install -y -qq redis-server # for tests/features/many-servers.mjs
             sudo apt-get install -y -qq fonts-dejavu-core fonts-noto-core # with letters for Urdu, for the PDF tests
             apt-cache search turbojpeg
             ldconfig -p | grep -E 'turbojpeg|png16'

@@ -1,0 +1,57 @@
+// Several servers with one Redis: the cache, `every` and the pause. Run by many-servers.mjs
+enum Size {
+  small
+  other(cm: float, note: string?)
+}
+class Animal {
+  name: string
+  size: Size = Size.small
+}
+class Dog extends Animal {
+  age: int
+  friends: [Animal] = []
+  costs: {string: decimal} = {}
+}
+
+every "2 seconds" { print("tick") }
+every "1 second" {
+  print("long begins")
+  await sleep(2500)
+  print("long ends")
+}
+
+async fn load(name: string, ms: int): Animal fails {
+  print("made {name}")
+  await sleep(ms)
+  if name == "bad" { fail "not today" }
+  let cat = Animal(name: "Tom", size: Size.other(cm: 30.5, note: null))
+  return Dog(name: "Rex {name}", age: 4, friends: [cat, Dog(name: "Bo", age: 1)], costs: {"food": 12.50})
+}
+
+fn look(a: Animal): string {
+  let size = match a.size {
+    small => "small"
+    other(cm, note) => "{cm} {note ?? "-"}"
+  }
+  if a is Dog { return "{a.name} {size} {a.age} [{a.friends.map((f) => look(f)).join(",")}] {a.costs.length}" }
+  return "{a.name} {size}"
+}
+
+async fn big(): string {
+  print("made big")
+  return "x".repeat(3000000)
+}
+
+async fn count(): int {
+  print("made count")
+  return 7
+}
+
+page "/" () allow public { heading("Home") }
+api GET "/get/{name}" (name: string, ms: int = 300): string fails allow public {
+  return look(try await cache.get(name, minutes: 5, () => load(name, ms)))
+}
+api GET "/count/{name}" (name: string): int fails allow public { return try await cache.get(name, minutes: 5, () => count()) }
+api GET "/big" (): int fails allow public { return (try await cache.get("big", minutes: 5, () => big())).length }
+api GET "/remove/{name}" (name: string) allow public { cache.remove(name) }
+api GET "/clear" () allow public { cache.clear() }

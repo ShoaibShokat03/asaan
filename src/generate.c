@@ -3141,6 +3141,11 @@ void generate(Program *p, Mode mode, Buf *result) {
     }
     notice_screens(p);
     start_program(parts_from != 0); // the page of the parts has an empty database, as a test
+    if (uses_cache && p->route_count) {
+      unsigned long long version = 0; // values that another version of the compiler wrote are not read
+      for (const char *v = LANG_VERSION; *v; v++) version = version * 256 + (unsigned char)*v;
+      EMIT("an_cache_types = cache_types;\nan_cache_type_count = sizeof cache_types / sizeof *cache_types - 1;\nan_cache_program = %lluu;\n", text_mark(0, source.len, version));
+    }
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
     if (p->timed_count || ((p->uses_trash || p->uses_history) && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + ((p->uses_trash || p->uses_history) && p->route_count));
     if (p->code_count) EMIT("an_site_codes = code_files;\nan_site_code_count = %d;\n", p->code_count);
@@ -3222,6 +3227,11 @@ void generate(Program *p, Mode mode, Buf *result) {
   for (int i = 0; i < p->lambda_count; i++) capture_struct(&captures, p->lambdas[i]);
   // Describing one type can lead to others, so the count grows on the way.
   for (int i = 0; i < used_count; i++) describe_type(used_types[i], &choices);
+  if (uses_cache && p->route_count) {
+    buf_text(&tables, "__attribute__((unused)) static const an_type *const cache_types[] = {");
+    for (int i = 0; i < used_count; i++) buf_format(&tables, "&ty%d, ", i + 1);
+    buf_text(&tables, "NULL};\n");
+  }
   if (json_class.type->id) class_struct(&structs, &json_class), uses_json = true;
   for (int i = 0; i < core_class_count; i++) if (core_classes[i]->type->id) class_struct(&structs, core_classes[i]);
   if (picture_class.type->id) class_struct(&structs, &picture_class);

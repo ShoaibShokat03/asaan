@@ -21,6 +21,7 @@ typedef struct an_cache_item {
   int64_t state;                        // of the tables of the database, for `keep`. 0: not used
   bool forget;                          // cache.remove or cache.clear was called while it was being made
   int64_t until, size;
+  void *lease;                          // of an_servers: only this server makes the value now
   int minutes;
   char *data;
   uint64_t hash;
@@ -41,6 +42,25 @@ static struct {
 } an_cache;
 
 // ---------- A value as bytes ----------
+
+// All types of the program, set at its start. Their numbers are the same on every server with the same program.
+__attribute__((unused)) static const an_type *const *an_cache_types;
+static int64_t an_cache_type_count;
+static uint64_t an_cache_program;  // from the text of the program
+static bool an_cache_far, an_cache_near; // far: other servers may read what is written now. near: they cannot
+
+static int64_t an_cache_number(const an_type *t) {
+  static int64_t last;
+  if (last < an_cache_type_count && an_cache_types[last] == t) return last;
+  for (int64_t i = 0; i < an_cache_type_count; i++) if (an_cache_types[i] == t) return last = i;
+  return -1;
+}
+
+static bool an_cache_put_type(an_bytes *b, const an_type *t) {
+  int64_t number = an_cache_far ? an_cache_number(t) : -1;
+  if (number < 0) an_cache_near = true, number = (int64_t)(intptr_t)t; // a place in memory is never so low as a number
+  return an_grow_add(b, &number, sizeof number);
+}
 
 // False: it is too big or too deep to keep. The type of an object is that of the object itself, which can be a child class.
 static bool an_cache_write(an_bytes *b, const an_type *t, const void *place, int depth, int line) {
@@ -81,7 +101,7 @@ static bool an_cache_write(an_bytes *b, const an_type *t, const void *place, int
     }
     case AN_OBJECT: {
       const an_type *own = ((const an_head *)p)->type;
-      ok = an_grow_add(b, &own, sizeof own);
+      ok = an_cache_put_type(b, own);
       if (own->missing == an_json_mark) { // only its own part of the text
         const an_json_part *j = p;
         int64_t len = j->text ? j->len : -1;
@@ -164,8 +184,9 @@ static void an_cache_read(const char **from, const an_type *t, void *place) {
       break;
     }
     case AN_OBJECT: {
-      const an_type *own;
-      an_cache_take(from, &own, sizeof own);
+      int64_t number;
+      an_cache_take(from, &number, sizeof number);
+      const an_type *own = number < an_cache_type_count ? an_cache_types[number] : (const an_type *)(intptr_t)number;
       if (own->missing == an_json_mark) {
         int64_t len;
         an_cache_take(from, &len, sizeof len);
@@ -206,7 +227,10 @@ static an_cache_item *an_cache_at(const an_str *key, uint64_t hash) {
 
 static int64_t an_cache_size(const an_cache_item *i) { return (int64_t)sizeof *i + i->key_len + i->size; }
 
+static void an_cache_lease_end(an_cache_item *i, int64_t ms);
+
 static void an_cache_drop(an_cache_item *i) {
+  an_cache_lease_end(i, 0);
   an_cache_item **link = &an_cache.places[i->hash % AN_CACHE_PLACES];
   while (*link != i) link = &(*link)->next;
   *link = i->next;
@@ -249,17 +273,147 @@ static void an_cache_give_up(void *data) {
 
 typedef struct { an_cache_item *item; an_end *end; } an_cache_load; // between an_cache_find and an_cache_loaded
 
+// The value is there now. The item gets its own bytes, which belong to nobody. False: there is no memory
+static bool an_cache_keep(an_cache_load *l, const char *data, int64_t len, int64_t ms) {
+  an_cache_item *i = l->item;
+  an_owner *owner = an_owner_use(NULL);
+  i->data = malloc((size_t)len);
+  an_owner_use(owner);
+  bool ok = i->data != NULL;
+  if (ok) memcpy(i->data, data, (size_t)len), i->size = len;
+  an_end_done(l->end, !ok); // without memory, somebody who waits tries it
+  free(l);
+  if (!ok) return false;
+  i->until = an_net_ms() + ms;
+  i->loader = NULL;
+  for (an_cache_item *old = i->next, *next; i->state && old; old = next) { // the one before it
+    next = old->next;
+    if (!old->loader && old->hash == i->hash && old->key_len == i->key_len && !memcmp(old->key, i->key, (size_t)i->key_len)) an_cache_drop(old);
+  }
+  i->older = an_cache.newest;
+  if (i->older) i->older->newer = i; else an_cache.oldest = i;
+  an_cache.newest = i;
+  an_cache.size += an_cache_size(i);
+  an_cache_wake(i);
+  while (an_cache.size > AN_CACHE_ALL && an_cache.oldest != i) an_cache_drop(an_cache.oldest);
+  return true;
+}
+
+static _Noreturn void an_cache_other_type(const an_type *kept, const an_type *t, int line) {
+  char b[200];
+  snprintf(b, sizeof b, "The cache already has this key for a value of another type: `%.60s` and `%.60s`. Use another key", kept->name, t->name);
+  an_stop(line, b);
+}
+
+#ifdef AN_SERVERS_H
+// ---------- One value for all servers ----------
+// In Redis a name has either a lease (l), while one server makes the value, or the value (d). With it stands what cache.clear() wrote
+// last (g), so after a clear nothing old counts. cache.remove takes the name away, and with it the lease: then the value that is just
+// being made is already old, and an_cache_share keeps it nowhere.
+
+#define AN_CACHE_WAIT_MS 10000 // for the value of another server. After that, this one makes its own
+
+typedef struct { char name[96]; int64_t type; } an_cache_box; // before the value. After it comes a mark, as for news
+
+static an_view an_cache_name(char out[96], const char *key, int64_t len) {
+  static uint64_t program; // with the look of its types, because two builds of the same text can have other ones
+  if (!program) {
+    program = an_cache_program;
+    for (int64_t i = 0; i < an_cache_type_count; i++) {
+      const an_type *t = an_cache_types[i];
+      for (const char *c = t->name; *c; c++) program = (program ^ (unsigned char)*c) * 1099511628211u;
+      program = (program ^ (uint64_t)(t->size * 1000 + (size_t)t->field_count)) * 1099511628211u;
+    }
+  }
+  an_bytes b = {0};
+  an_grow_add(&b, &program, sizeof program), an_grow_add(&b, key, len);
+  an_view name = an_servers_name(out, "cache", b.data, (size_t)b.len);
+  an_grow_free(&b);
+  return name;
+}
+
+static void an_cache_lease_end(an_cache_item *i, int64_t ms) {
+  if (i->lease) an_servers_lease_end(i->lease, ms);
+  i->lease = NULL;
+}
+
+// True: `out` has the value of another server, or of this one before its restart. False: make it here.
+static bool an_cache_fetch(an_cache_load *l, const an_type *t, void *out, int line) {
+  static const char script[] = "local g=redis.call('GET',KEYS[2]) or '0' if redis.call('HGET',KEYS[1],'g')==g then local d=redis.call('HGET',KEYS[1],'d') "
+    "if d then return redis.call('PTTL',KEYS[1])..':'..d end return 'w' end "
+    "redis.call('DEL',KEYS[1]) redis.call('HSET',KEYS[1],'g',g,'l',ARGV[1]) redis.call('PEXPIRE',KEYS[1],ARGV[2]) return 'm'";
+  an_cache_item *i = l->item;
+  char name[96], all[96], ms[24];
+  if (!an_servers.up || !an_task_now || an_cache_number(t) < 0) return false;
+  an_servers_lease *lease = i->lease = an_servers_lease_new(an_cache_name(name, i->key, i->key_len));
+  if (!lease) return false;
+  an_view words[] = {an_view_of("EVAL"), an_view_of(script), an_view_of("2"), an_view_of(lease->name), an_servers_all(all), an_view_of(lease->word), an_servers_digits(ms, AN_SERVERS_LEASE_MS)};
+  int rest = 20;
+  for (int64_t until = an_net_ms() + AN_CACHE_WAIT_MS; an_net_ms() < until;) {
+    an_str *got = NULL;
+    i->forget = false; // what was removed before this question is not in its answer
+    if (!an_servers_ask(7, words, NULL, &got)) return an_cache_lease_end(i, 0), false; // it can have the lease all the same
+    char first = got && got->len ? *got->data : 0;
+    if (first == 'm') return an_release(got), false;
+    if (first == 'w') {
+      an_release(got);
+      an_sleep(rest);
+      rest = rest < 125 ? rest * 2 : 250;
+      continue;
+    }
+    const char *data = first ? memchr(got->data, ':', (size_t)got->len) : NULL;
+    int64_t left = data ? strtoll(got->data, NULL, 10) : 0, len = data ? got->len - (++data - got->data) - AN_HASH : 0;
+    unsigned char mark[AN_HASH];
+    an_cache_box box = {.type = -1};
+    if (len > (int64_t)sizeof box && left > 0 && an_hmac(an_servers.key, AN_HASH, data, (size_t)len, mark) && an_same_secret((const char *)mark, data + len, AN_HASH)) memcpy(&box, data, sizeof box);
+    if (memcmp(box.name, lease->name, strlen(lease->name) + 1) || box.type < 0 || box.type >= an_cache_type_count) { // too big to share, or somebody else wrote it
+      if (got) an_release(got);
+      break;
+    }
+    if (!an_cache_same_type(an_cache_types[box.type], t)) an_cache_other_type(an_cache_types[box.type], t, line);
+    if (i->forget) { an_release(got); continue; } // removed since then
+    const char *from = data + sizeof box;
+    an_cache_read(&from, t, out);
+    an_cache_lease_end(i, -1);
+    an_cache_keep(l, data + sizeof box, len - (int64_t)sizeof box, left);
+    an_release(got);
+    return true;
+  }
+  an_cache_lease_end(i, -1);
+  return false;
+}
+
+// Gives it to the others. False: it was removed meanwhile, so it is already old.
+static bool an_cache_share(an_cache_item *i, const an_type *t, const an_bytes *value) {
+  static const char script[] = "local g=redis.call('GET',KEYS[2]) or '0' if redis.call('HGET',KEYS[1],'l')~=ARGV[1] or redis.call('HGET',KEYS[1],'g')~=g then return 0 end "
+    "redis.call('DEL',KEYS[1]) redis.call('HSET',KEYS[1],'g',g,'d',ARGV[2]) redis.call('PEXPIRE',KEYS[1],ARGV[3]) return 1";
+  an_servers_lease *lease = i->lease;
+  char all[96], ms[24];
+  int64_t taken = 1;
+  an_bytes b = {0};
+  if (value && value->len + (int64_t)sizeof(an_cache_box) + AN_HASH < AN_SERVERS_LONGEST) { // else an empty one: each server makes its own
+    an_cache_box box = {.type = an_cache_number(t)};
+    unsigned char mark[AN_HASH];
+    memcpy(box.name, lease->name, strlen(lease->name) + 1);
+    if (!an_grow_add(&b, &box, sizeof box) || !an_grow_add(&b, value->data, value->len) || !an_hmac(an_servers.key, AN_HASH, b.data, (size_t)b.len, mark) || !an_grow_add(&b, mark, AN_HASH)) b.len = 0;
+  }
+  an_view words[] = {an_view_of("EVAL"), an_view_of(script), an_view_of("2"), an_view_of(lease->name), an_servers_all(all), an_view_of(lease->word), {b.data, b.len}, an_servers_digits(ms, (int64_t)i->minutes * 60000)};
+  bool said = an_servers_ask(8, words, &taken, NULL);
+  an_grow_free(&b);
+  an_cache_lease_end(i, said ? -1 : 0);
+  return taken;
+}
+#else
+static void an_cache_lease_end(an_cache_item *i, int64_t ms) { (void)i, (void)ms; }
+#endif
+
 // True: `out` is filled. False: the caller must make the value now, and then call an_cache_loaded with `load`.
 // `state`: what is older than this is not used. For `keep`, an answer that is only old by time is given while one visitor makes a new one.
 static bool an_cache_find_at(const an_type *t, const an_str *key, int64_t minutes, int64_t state, void *out, void **load, int line) {
   if (minutes < 1 || minutes > 525600) an_stop(line, state ? "`keep` must be from 1 to 525600 minutes (one year)" : "`minutes` must be from 1 to 525600 (one year)");
   uint64_t hash = an_cache_hash(key);
   for (an_cache_item *i; (i = an_cache_at(key, hash));) {
-    if (!an_cache_same_type(i->type, t)) {
-      char b[200];
-      snprintf(b, sizeof b, "The cache already has this key for a value of another type: `%.60s` and `%.60s`. Use another key", i->type->name, t->name);
-      an_stop(line, b);
-    }
+    if (!an_cache_same_type(i->type, t)) an_cache_other_type(i->type, t, line);
     an_cache_item *old = i->loader && state ? i->next : NULL;
     while (old && (old->loader || old->hash != hash || old->key_len != key->len || memcmp(old->key, key->data, (size_t)key->len))) old = old->next;
     if (old && old->state == state) {
@@ -293,6 +447,9 @@ static bool an_cache_find_at(const an_type *t, const an_str *key, int64_t minute
   l->item = i;
   l->end = an_on_end(an_cache_give_up, i);
   if (!l->end) an_cache_drop(i), free(l), an_no_memory();
+#ifdef AN_SERVERS_H
+  if (!state && an_servers.on && an_cache_fetch(l, t, out, line)) return true;
+#endif
   *load = l;
   return false;
 }
@@ -304,36 +461,17 @@ static void an_cache_loaded(void *load, const an_type *t, const void *value, int
   an_cache_item *i = l->item;
   an_bytes b = {0};
   bool keep = false;
-  if (!an_failure && !i->forget) {
+  if (!an_failure && (!i->forget || i->lease)) { // these bytes belong to this task, because an_stop can end it
+    an_cache_far = i->lease != NULL, an_cache_near = false;
     keep = an_cache_write(&b, t, value, 0, line) && b.len <= AN_CACHE_ONE;
-    if (keep) { // the first copy belongs to this task, because an_stop can end it. The second belongs to nobody
-      an_owner *owner = an_owner_use(NULL);
-      i->data = malloc((size_t)b.len);
-      an_owner_use(owner);
-      keep = i->data != NULL;
-    }
-    if (keep) memcpy(i->data, b.data, (size_t)b.len), i->size = b.len;
-    an_grow_free(&b);
+#ifdef AN_SERVERS_H
+    if (i->lease && !an_cache_share(i, t, keep && !an_cache_near ? &b : NULL)) keep = false;
+#endif
+    keep = keep && !i->forget;
   }
-  if (!keep) {
-    an_end_done(l->end, true);
-    free(l);
-    return;
-  }
-  an_end_done(l->end, false);
-  free(l);
-  i->until = an_net_ms() + (int64_t)i->minutes * 60000;
-  i->loader = NULL;
-  for (an_cache_item *old = i->next, *next; i->state && old; old = next) { // the one before it
-    next = old->next;
-    if (!old->loader && old->hash == i->hash && old->key_len == i->key_len && !memcmp(old->key, i->key, (size_t)i->key_len)) an_cache_drop(old);
-  }
-  i->older = an_cache.newest;
-  if (i->older) i->older->newer = i; else an_cache.oldest = i;
-  an_cache.newest = i;
-  an_cache.size += an_cache_size(i);
-  an_cache_wake(i);
-  while (an_cache.size > AN_CACHE_ALL && an_cache.oldest != i) an_cache_drop(an_cache.oldest);
+  if (keep) an_cache_keep(l, b.data, b.len, (int64_t)i->minutes * 60000);
+  else an_end_done(l->end, true), free(l);
+  an_grow_free(&b);
 }
 
 static void an_cache_remove_here(const an_str *key) {
@@ -461,6 +599,10 @@ __attribute__((constructor)) static void an_cache_listen(void) { an_cores_cache 
 
 static void an_cache_remove(const an_str *key) {
   an_cache_remove_here(key);
+#ifdef AN_SERVERS_H
+  char name[96];
+  if (an_servers.on && !an_servers_send(2, (an_view[]){an_view_of("DEL"), an_cache_name(name, key->data, key->len)})) an_servers.dropped = true;
+#endif
 #ifdef AN_CORES_H
   if (key->len) an_cores_tell(AN_CORES_CACHE, an_str_view(key), (an_view){"", 0});
 #endif
@@ -468,6 +610,9 @@ static void an_cache_remove(const an_str *key) {
 
 static void an_cache_clear(void) {
   an_cache_clear_here();
+#ifdef AN_SERVERS_H
+  if (an_servers.on) an_servers_clear();
+#endif
 #ifdef AN_CORES_H
   an_cores_tell(AN_CORES_CACHE, (an_view){"", 0}, (an_view){"", 0});
 #endif

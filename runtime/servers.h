@@ -1,11 +1,15 @@
 // One website on several servers. A part of web.h, which includes it after cores.h.
 //
 // SHARED_REDIS=redis://name:password@host:6379 in .env, on each server. Then the servers share live messages, sockets with their
-// rooms, the limits, the mistakes of a form, what `cache.remove` takes away, and which tables were changed. The rest is in the database.
+// rooms, the limits, the mistakes of a form, the values of cache.get, who runs an `every`, the text of `asaan pause`, and which tables were
+// changed. The rest is in the database.
 //
 // Every copy of the website has one connection for commands. The first copy of each server has one more, which hears the news of
 // the others. All news carry a mark that only somebody with the SECRET_KEY can make, because their inside is trusted.
 // Without Redis each server goes on alone, and says so. When it is back, visitors connect again and nothing old is kept.
+//
+// Work that only one server may do, such as a value for cache.get or the turn of an `every`, has a lease: a name in Redis with a
+// word that only this one knows. It is made longer again and again. So when its server ends in the middle, another one can do it.
 #ifndef AN_SERVERS_H
 #define AN_SERVERS_H
 
@@ -15,6 +19,8 @@
 #define AN_SERVERS_ASK_MS 500         // a visitor waits no longer than this for Redis
 #define AN_SERVERS_ALIVE_MS 3000
 #define AN_SERVERS_GONE_MS 10000
+#define AN_SERVERS_LEASE_MS 8000
+#define AN_SERVERS_AGAIN_MS 2000      // so often a lease is made longer
 
 typedef struct an_servers_job { // one command
   struct an_servers_job *next;
@@ -25,6 +31,8 @@ typedef struct an_servers_job { // one command
   int64_t text_len, len;
   char data[];
 } an_servers_job;
+
+typedef struct an_servers_lease { struct an_servers_lease *next; int64_t told; char name[96], word[48]; } an_servers_lease;
 
 typedef struct { char magic[4]; int kind; uint64_t server, routes; int64_t one, two; } an_servers_head; // then one, two and the mark
 enum { AN_SERVERS_ALIVE = 100, AN_SERVERS_MISSED, AN_SERVERS_CHANGED };
@@ -39,6 +47,7 @@ static struct {
   an_servers_job *first, *last, *sent, *sent_last;
   int64_t waiting, told;
   an_task *writer;
+  an_servers_lease *leases;
   bool changes;
   unsigned char data[AN_DATA_TABLES + 1], remade[AN_REMAKES];
   struct { uint64_t server; int core; int64_t heard; } copies[AN_SERVERS_COPIES]; // only in the first copy
@@ -118,6 +127,70 @@ static an_view an_servers_name(char out[96], const char *kind, const void *data,
 }
 
 static an_view an_servers_digits(char out[24], int64_t n) { return (an_view){out, snprintf(out, 24, "%lld", (long long)n)}; }
+
+// ---------- Work that only one server does ----------
+
+static const char an_servers_longer[] = "if redis.call('HGET',KEYS[1],'l')==ARGV[1] and redis.call('PTTL',KEYS[1])<tonumber(ARGV[2]) then redis.call('PEXPIRE',KEYS[1],ARGV[2]) end return 0";
+static const char an_servers_give_back[] = "if redis.call('HGET',KEYS[1],'l')==ARGV[1] then if tonumber(ARGV[2])>0 then redis.call('PEXPIRE',KEYS[1],ARGV[2]) else redis.call('DEL',KEYS[1]) end end return 0";
+
+static bool an_servers_say_lease(const char *script, const an_servers_lease *l, int64_t ms) {
+  char b[24];
+  return an_servers_send(6, (an_view[]){an_view_of("EVAL"), an_view_of(script), an_view_of("1"), an_view_of(l->name), an_view_of(l->word), an_servers_digits(b, ms)});
+}
+
+// It counts only after the command that puts its word into Redis. NULL: no memory
+static an_servers_lease *an_servers_lease_new(an_view name) {
+  static int64_t count;
+  an_servers_lease *l = name.len ? an_shared_realloc(NULL, sizeof *l) : NULL;
+  if (!l) return NULL;
+  *l = (an_servers_lease){.next = an_servers.leases, .told = an_net_ms()};
+  snprintf(l->name, sizeof l->name, "%.*s", (int)name.len, name.data);
+  snprintf(l->word, sizeof l->word, "%016llx-%d-%lld", (unsigned long long)an_servers.server, an_core, (long long)++count);
+  return an_servers.leases = l;
+}
+
+// `ms`: so long nobody else may take the name. 0: at once. -1: Redis knows it already
+static void an_servers_lease_end(an_servers_lease *l, int64_t ms) {
+  if (ms >= 0) an_servers_say_lease(an_servers_give_back, l, ms);
+  an_servers_lease **place = &an_servers.leases;
+  while (*place != l) place = &(*place)->next;
+  *place = l->next;
+  free(l);
+}
+
+static void an_servers_lease_all(int64_t now) {
+  for (an_servers_lease *l = an_servers.leases; l; l = l->next)
+    if (now - l->told >= AN_SERVERS_AGAIN_MS) l->told = now, an_servers_say_lease(an_servers_longer, l, AN_SERVERS_LEASE_MS);
+}
+
+// The turn of an `every`. False: another server has it. `lease` is NULL when this server is alone.
+static bool an_servers_turn(uint64_t job, int64_t ms, an_servers_lease **lease) {
+  static const char script[] = "if redis.call('EXISTS',KEYS[1])==1 then return 0 end redis.call('HSET',KEYS[1],'l',ARGV[1]) redis.call('PEXPIRE',KEYS[1],ARGV[2]) return 1";
+  char name[96], b[24];
+  int64_t mine = 1;
+  *lease = NULL;
+  if (!an_servers.up) return true;
+  an_servers_lease *l = an_servers_lease_new(an_servers_name(name, "every", &job, sizeof job));
+  if (!l) return true;
+  an_view words[] = {an_view_of("EVAL"), an_view_of(script), an_view_of("1"), an_view_of(l->name), an_view_of(l->word), an_servers_digits(b, ms)};
+  if (an_servers_ask(6, words, &mine, NULL) && !mine) return an_servers_lease_end(l, -1), false;
+  *lease = l;
+  return true;
+}
+
+// ---------- The values of cache.get, see cache.h ----------
+
+static an_view an_servers_all(char out[96]) { return an_servers_name(out, "all", "", 0); } // cache.clear() changes what is written there
+
+static void an_servers_clear(void) {
+  char name[96];
+  unsigned char some[8];
+  uint64_t mark = (uint64_t)an_net_us();
+  if (an_random(some, sizeof some)) memcpy(&mark, some, sizeof mark);
+  char text[24];
+  snprintf(text, sizeof text, "%016llx", (unsigned long long)mark);
+  if (!an_servers_send(3, (an_view[]){an_view_of("SET"), an_servers_all(name), an_view_of(text)})) an_servers.dropped = true;
+}
 
 // ---------- News for the other servers ----------
 
@@ -306,6 +379,7 @@ static void an_servers_exchange(an_servers_line *l) {
     int64_t now = an_net_ms();
     if (!an_core && now - an_servers.told >= AN_SERVERS_ALIVE_MS) an_servers.told = now, an_servers_tell(AN_SERVERS_ALIVE, (an_view){0}, (an_view){0});
     an_servers_tell_changes();
+    an_servers_lease_all(now);
     if (an_servers_ends() && !an_servers.first) return;
     for (int turns = 0; an_servers.first && turns < 200; turns++) {
       an_servers_job *j = an_servers.first;
@@ -362,7 +436,7 @@ static bool an_servers_work(void *unused) {
     if (!reason) {
       an_servers.up = true;
       an_servers_say(NULL);
-      if (an_servers.dropped) an_servers.dropped = false, an_servers_tell(AN_SERVERS_MISSED, (an_view){0}, (an_view){0});
+      if (an_servers.dropped) an_servers.dropped = false, an_servers_clear(), an_servers_tell(AN_SERVERS_MISSED, (an_view){0}, (an_view){0});
       an_servers_exchange(l);
       reason = "ended the connection";
       an_servers_down();
@@ -383,6 +457,7 @@ static void an_servers_worked(an_root *root, void *unused) {
 // ---------- The task that hears the others: only in the first copy ----------
 
 static void an_servers_news(const an_servers_head *h, an_view one, an_view two); // see the end of web.h
+static void an_servers_give(int kind, an_view one, an_view two);
 static void an_servers_look(bool all); // copies of servers that are gone
 static void an_servers_joined(bool again);
 
@@ -392,8 +467,11 @@ static void an_servers_heard(an_view text) {
   if (text.len < (int64_t)sizeof h + AN_HASH) return;
   memcpy(&h, text.data, sizeof h);
   int64_t len = text.len - AN_HASH;
-  if (h.server == an_servers.server || memcmp(h.magic, "asn1", 4) || !an_hmac(an_servers.key, AN_HASH, text.data, (size_t)len, mark) || !an_same_secret((const char *)mark, text.data + len, AN_HASH)) return;
+  // Another copy of this server could take an old value from Redis, just before it was removed there. So the copies hear it again.
+  bool own = h.server == an_servers.server, again = own && an_cores && (h.kind == AN_CORES_CACHE || h.kind == AN_SERVERS_MISSED);
+  if ((own && !again) || memcmp(h.magic, "asn1", 4) || !an_hmac(an_servers.key, AN_HASH, text.data, (size_t)len, mark) || !an_same_secret((const char *)mark, text.data + len, AN_HASH)) return;
   if (h.one < 0 || h.two < 0 || h.one > len || h.two > len || (int64_t)sizeof h + h.one + h.two != len) return;
+  if (again) return an_servers_give(AN_CORES_CACHE, (an_view){text.data + sizeof h, h.kind == AN_CORES_CACHE ? h.one : 0}, an_view_of(""));
   an_servers_news(&h, (an_view){text.data + sizeof h, h.one}, (an_view){text.data + sizeof h + h.one, h.two});
 }
 
@@ -513,13 +591,15 @@ static void an_servers_start(const unsigned char key[32], uint64_t routes) {
   an_data_told = an_servers_data;
 }
 
+static bool an_pause_share(void *unused); // see pause.h
+
 // When the server listens.
 static void an_servers_go(void) {
   if (!an_servers.on) return;
   if (!an_core && an_data && an_data_kind == AN_DB_SQLITE)
     fprintf(stderr, "Note: all servers need the same database. SQLite is a file on one computer, so with several computers use PostgreSQL or MySQL\n");
   static const an_limits plenty = {.memory = 256 << 20};
-  if (!an_root_start(&plenty, an_servers_work, NULL, an_servers_worked) || (!an_core && !an_root_start(&plenty, an_servers_hear, NULL, NULL))) an_stop(0, "This server cannot talk to the others");
+  if (!an_root_start(&plenty, an_servers_work, NULL, an_servers_worked) || (!an_core && (!an_root_start(&plenty, an_servers_hear, NULL, NULL) || !an_root_start(&plenty, an_pause_share, NULL, NULL)))) an_stop(0, "This server cannot talk to the others");
 }
 
 // ---------- Limits that count on all servers ----------

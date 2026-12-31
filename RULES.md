@@ -379,7 +379,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   page is open. `send(text)` answers this visitor, and `sendAll(text)` goes to everybody on this address.
 - `api GET "/numbers" (): stream allow public { await send("1") }` sends its answer in parts, while it is still working.
 - `try await email.send(to: ..., subject: ..., text: ...)` sends an email through your own mail server.
-- `try await cache.get("top", minutes: 10, () => loadTop())` works something out once, and gives the same answer for 10 minutes.
+- `try await cache.get("top", minutes: 10, () => loadTop())` works something out once, and gives the same answer for 10 minutes. With `SHARED_REDIS`, all servers share it.
   The cache is in memory and all visitors share it: never keep the data of one person under a name that others use too.
 - `job name(inputs) retry 3 { }` is work for the background. `name.add(...)` puts it in the queue, a table in the database.
   It needs a website. A job can run twice when the program stops in the middle. `job name() every "1 day" { }` starts by itself.

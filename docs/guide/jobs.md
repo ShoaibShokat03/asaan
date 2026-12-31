@@ -56,7 +56,7 @@ every 30 minutes {
 page "/" () allow public { heading("Hello") }
 ```
 
-You can use `seconds`, `minutes`, `hours` and `days`. It never runs twice at the same time.
+You can use `seconds`, `minutes`, `hours` and `days`. It never runs twice at the same time. With [several servers](many-servers.md#work-at-fixed-times), one of them does it.
 
 ## Rules
 

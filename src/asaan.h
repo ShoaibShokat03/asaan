@@ -74,6 +74,7 @@ extern Source source;
 extern SourceFile *files; // the first one is the main file
 extern int file_count;
 int file_of(int pos);
+unsigned long long text_mark(int from, int to, unsigned long long with); // the same number for the same text of the program, on every system
 int add_file(const char *path, const char *name, const char *text, int len);
 
 // Reads a file for `import`. `name` is seen from the folder of the main file. Gives NULL and
@@ -560,6 +561,7 @@ struct Fn {
   int own_number; // its place in `own_fns`, for a name in C and JavaScript of its own
   bool is_change; // change "name" { }: a planned change of the database
   int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
+  unsigned long long mark; // of every 1 hour { }: its name for all servers
   int queue;       // a job: its place in the list of jobs, from 1
   int retries;     // a job: how often it is tried again
   Fn *starts;      // the job of a task: what monthReport.start(...) calls

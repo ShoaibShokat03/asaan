@@ -453,17 +453,35 @@ static void an_web_answer_live(an_web_call *c) {
 
 // ---------- every 1 hour { } ----------
 
-typedef struct { void (*run)(void); int64_t seconds; int line; } an_web_job;
+typedef struct { void (*run)(void); int64_t seconds; int line; uint64_t name; } an_web_job; // name: the same on all servers, made from its code
 static const an_web_job *an_web_jobs;
 static int an_web_job_count;
 static bool an_web_jobs_end;
+
+typedef struct { const an_web_job *job; int64_t from, next; an_servers_lease *lease; } an_web_turn;
+
+static void an_web_turn_end(void *data) {
+  an_web_turn *t = data;
+  int64_t left = t->next - an_net_ms();
+  if (t->lease) an_servers_lease_end(t->lease, left > 0 ? left : 0);
+  t->lease = NULL;
+}
 
 static bool an_web_job_run(void *data) {
   const an_web_job *job = data;
   an_sleep(job->seconds * 1000);
   while (!an_web_jobs_end && an_paused()) an_sleep(AN_PAUSE_LOOK);
   if (an_web_jobs_end) return true;
+  an_web_turn turn = {.job = job, .from = an_net_ms()};
+  an_end *end = NULL;
+  if (an_servers.on) { // another server can have done it. A little earlier than the full time, because no two clocks are the same
+    int64_t ms = job->seconds * 1000;
+    turn.next = turn.from + ms - (ms / 10 < 5000 ? ms / 10 : 5000);
+    if (!an_servers_turn(job->name, turn.next - turn.from, &turn.lease)) return true;
+    if (turn.lease && !(end = an_on_end(an_web_turn_end, &turn))) an_web_turn_end(&turn);
+  }
   job->run();
+  if (end) an_end_done(end, true);
   if (an_failure) {
     int line = an_failure_line;
     an_str *m = an_take_failure();

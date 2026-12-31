@@ -54,7 +54,9 @@ static Fn *parse_every(void) {
   fn->result = &type_nothing;
   fn->is_async = fn->fails = true; // what fails is written to the window of the program
   fn->seconds = parse_seconds("Write it like: every 1 hour { }, or: every 30 minutes { }");
+  int from = peek()->loc.pos;
   fn->body = parse_block();
+  fn->mark = text_mark(from, tokens[now - 1].loc.pos + tokens[now - 1].loc.len, (unsigned long long)fn->seconds);
   uses_web = program->uses_env = true;
   return fn;
 }

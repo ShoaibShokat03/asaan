@@ -235,6 +235,7 @@ static void queue_list(void) {
 // every 1 hour { }
 static void timed_jobs(void) {
   for (int i = 0; i < program->timed_count; i++) {
+    for (int k = 0; k < i; k++) if (program->timed[k]->mark == program->timed[i]->mark) program->timed[i]->mark++, k = -1; // two with the same words
     start_code(program->timed[i], &type_nothing);
     EMIT("\nstatic void timed%d(void) ", i);
     block(program->timed[i]->body);
@@ -242,7 +243,7 @@ static void timed_jobs(void) {
   bool cleans = (program->uses_trash || program->uses_history) && program->route_count;
   if (!program->timed_count && !cleans) return;
   EMIT("\nstatic const an_web_job jobs[] = {");
-  for (int i = 0; i < program->timed_count; i++) EMIT("{timed%d, %d, %d}, ", i, program->timed[i]->seconds, place_of(program->timed[i]->loc.pos));
-  if (cleans) EMIT("{an_past_clean, 3600, 0}, ");
+  for (int i = 0; i < program->timed_count; i++) EMIT("{timed%d, %d, %d, %lluu}, ", i, program->timed[i]->seconds, place_of(program->timed[i]->loc.pos), program->timed[i]->mark);
+  if (cleans) EMIT("{an_past_clean, 3600, 0, 1}, ");
   EMIT("};\n");
 }
