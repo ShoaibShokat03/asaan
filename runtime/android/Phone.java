@@ -91,6 +91,14 @@ public final class Phone {
   static void ask(String all) { // the number of the task, and what it wants
     String[] f = all.split("\u001f", -1);
     int id = Integer.parseInt(f[0]);
+    if (f[1].equals("8")) { // phone.savingPower()
+      answer(id, ((android.os.PowerManager)app().getSystemService(Context.POWER_SERVICE)).isPowerSaveMode() ? "yes" : null);
+      return;
+    }
+    if (f[1].equals("7")) { // phone.canNotify()
+      answer(id, app().getSystemService(android.app.NotificationManager.class).areNotificationsEnabled() ? "yes" : null);
+      return;
+    }
     if (asked != 0 || Main.now == null) { // one at a time
       answer(id, null);
       return;
@@ -289,6 +297,7 @@ public final class Phone {
     box.setCanceledOnTouchOutside(false);
     box.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     box.show();
+    Main.now.coverAgain();
     time.start();
   }
 
@@ -388,11 +397,48 @@ public final class Phone {
 
   // ---------- Without an answer: copy, share, print and buzz ----------
 
+  // speak("..."), with the voice of the phone. The first time it takes a moment to start.
+  static android.speech.tts.TextToSpeech voice;
+  static boolean speaks;
+  static String wanted;
+  static void speak(String text) {
+    wanted = text;
+    if (voice == null) voice = new android.speech.tts.TextToSpeech(app(), status -> {
+      speaks = status == android.speech.tts.TextToSpeech.SUCCESS;
+      if (speaks && wanted != null) speak(wanted);
+      else if (!speaks) {
+        voice = null;
+        say("This phone cannot speak");
+      }
+    });
+    if (!speaks) return;
+    wanted = null;
+    int urdu = 0, letters = 0;
+    for (int i = 0; i < text.length(); i++) if (Character.isLetter(text.charAt(i))) {
+      letters++;
+      if (Character.UnicodeScript.of(text.charAt(i)) == Character.UnicodeScript.ARABIC) urdu++;
+    }
+    Locale own = Locale.getDefault();
+    boolean ownArabic = "ur ar fa ps sd".contains(own.getLanguage());
+    voice.setLanguage(urdu * 2 > letters ? ownArabic ? own : new Locale("ur", "PK") : ownArabic ? Locale.ENGLISH : own);
+    voice.speak(text.length() > 3900 ? text.substring(0, 3900) : text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "asaan");
+  }
+
   static void told(String[] f) {
     try {
-      if (f[0].equals("copy")) ((ClipboardManager)app().getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("", f[1]));
+      if (f[0].equals("jobs")) Main.Work.plan(f);
+      else if (f[0].equals("worked")) Main.Work.worked(Integer.parseInt(f[1]));
+      else if (f[0].equals("copy")) ((ClipboardManager)app().getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("", f[1]));
       else if (f[0].equals("buzz")) ((Vibrator)app().getSystemService(Context.VIBRATOR_SERVICE)).vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));
-      else if (Main.now == null) return;
+      else if (f[0].equals("say")) speak(f[1]);
+      else if (f[0].equals("takes")) {
+        Main.Later.takes = f[1];
+        Main.Later.share();
+      } else if (f[0].equals("shortcut")) Main.Later.shortcuts.add(f);
+      else if (f[0].equals("app")) {
+        Main.Later.shortcuts();
+        Main.locks(Integer.parseInt(f[2]));
+      } else if (Main.now == null) return;
       else if (f[0].equals("share")) Main.now.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, f[1]), null));
       else ((PrintManager)Main.now.getSystemService(Context.PRINT_SERVICE)).print(f[1], new Pages(f[1], f[2]), null);
     } catch (RuntimeException e) {
@@ -463,6 +509,7 @@ public final class Phone {
   static int turn;
 
   static void quiet() {
+    if (voice != null) voice.stop();
     turn++;
     if (player != null) player.release();
     player = null;

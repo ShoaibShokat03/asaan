@@ -1,0 +1,4 @@
+// expect: The screen `Two` needs an input `shared`
+app.takeShared(Two())
+screen Main() { text("a") }
+screen Two(id: int = 1) { text("{id}") }

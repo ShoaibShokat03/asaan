@@ -31,14 +31,14 @@ static const char *window_bind(Node *n, Value *object) {
   return text_format("(an_head *)%s, &%s", object->c, field_place(object->c, n->a->type->class, n->name));
 }
 
-// slider(...), chart(...) and all the others that only a phone has. They go to the program in one way, see an_more in runtime/window_extra.h
+// slider(...), chart(...) and all the others that only a phone has. They go to the program in one way, see an_pane_much in runtime/window_extra.h
 static const char *const more_parts = " slider stepper rating choice radio chips tags like slideTo refresh sensor ring progress counter done ticker loading badge alert spark heat chart qr avatar avatars bubble steps ";
 
 static void window_more(const Node *n, const Value *all, int site, const char *bound) {
   const char *name = screen_parts[n->op].name;
   bool few = !strcmp(name, "steps");
   const char *text = window_value(n, all, "text", window_value(n, all, !strcmp(name, "avatar") ? "name" : "title", "NULL"));
-  EMIT("an_pane_more(%d, &(an_more){.name = \"%s\", .text = %s, .label = %s, .kind = %s, .image = %s", site, name, text, window_value(n, all, "label", "NULL"), window_value(n, all, "kind", "NULL"), window_value(n, all, "image", "NULL"));
+  EMIT("an_pane_more(%d, &(an_pane_much){.name = \"%s\", .text = %s, .label = %s, .kind = %s, .image = %s", site, name, text, window_value(n, all, "label", "NULL"), window_value(n, all, "kind", "NULL"), window_value(n, all, "image", "NULL"));
   EMIT(", .value = (double)%s, .min = (double)%s, .max = (double)%s, .step = (double)%s", window_value(n, all, few ? "at" : "value", "0"), window_value(n, all, "min", "0"), window_value(n, all, "max", !strcmp(name, "rating") ? "5" : !strcmp(name, "stepper") ? "1000000" : "100"), window_value(n, all, "step", "1"));
   EMIT(", .texts = %s, .numbers = %s", window_value(n, all, "options", !strcmp(name, "avatar") ? "NULL" : window_value(n, all, "names", "NULL")), window_value(n, all, "values", "NULL"));
   EMIT(", .disabled = %s, .on = %s, .event = (an_head *)%s", window_value(n, all, "disabled", "false"), window_value(n, all, "mine", "false"), window_value(n, all, "onClick", "NULL"));
@@ -125,19 +125,89 @@ static void window_timer(Node *n) {
   done_with(every, n->a->type);
 }
 
+static int notice_kind(const Input *input) { // the letters of an_open_make
+  int kind = input->type->kind;
+  return kind == TY_STRING ? !strcmp(input->name, "answer") || !strcmp(input->name, "shared") ? 'a' : 's' : kind == TY_BOOL ? 'b' : kind == TY_TIME ? 't' : 'i';
+}
+
+static const char *notice_kinds(const Fn *fn) {
+  char *kinds = mem((size_t)fn->input_count + 1);
+  for (int i = 0; i < fn->input_count; i++) kinds[i] = (char)notice_kind(&fn->inputs[i]);
+  return kinds;
+}
+
+// open: Details(note.id), as text
+static Value notice_open(Node *call) {
+  const Fn *fn = call->fn;
+  Value *inputs = inputs_of(call, fn);
+  const char *name = new_name();
+  EMIT("an_str *%s = an_open_make(\"%s\", \"%s\", (const an_open_part[]){", name, fn->name, notice_kinds(fn));
+  for (int i = 0; i < fn->input_count; i++) EMIT(fn->inputs[i].type->kind == TY_STRING ? "{.text = %s}, " : "{.number = %s}, ", inputs[i].c);
+  EMIT("{0}});\n");
+  for (int i = fn->input_count - 1; i >= 0; i--) done_with(inputs[i], fn->inputs[i].type);
+  return hold(name, &type_string);
+}
+
+// Opens a screen from that text, also in an app that has just started
+static void notice_screens(const Program *p) {
+  bool any = false;
+  for (int i = 0; i < p->window_count; i++) any |= p->windows[i]->from_notice;
+  if (!any) return;
+  EMIT("\nstatic void open_notice(const an_open_from *from) {\nint64_t n[13];\nan_str *s[13];\n(void)n, (void)s;\n");
+  for (int i = 0; i < p->window_count; i++) {
+    const Fn *w = p->windows[i];
+    if (!w->from_notice) continue;
+    int id = w->hidden->id;
+    EMIT("if (an_open_read(from, \"%s\", \"%s\", n, s)) {\nan_head *w = an_new(%s, sizeof(c%d));\n", w->name, notice_kinds(w), type_ref(w->hidden->type), id);
+    for (int k = 0; k < w->input_count; k++) EMIT("((c%d *)w)->f_%s = %s[%d];\n", id, w->inputs[k].name, w->inputs[k].type->kind == TY_STRING ? "s" : "n", k);
+    EMIT("an_win_open(w, win_make%d, win_show%d);\nreturn;\n}\n", id, id);
+  }
+  EMIT("}\n");
+}
+
+// every 15 minutes on phone { }
+static void phone_work(const Program *p) {
+  if (!p->phone_job_count) return;
+  for (int i = 0; i < p->phone_job_count; i++) {
+    start_code(p->phone_jobs[i], &type_nothing);
+    EMIT("\nstatic void phone_job%d(void) ", i);
+    block(p->phone_jobs[i]->body);
+  }
+  EMIT("\nstatic const an_phone_job phone_jobs[] = {");
+  for (int i = 0; i < p->phone_job_count; i++) EMIT("{phone_job%d, %d}, ", i, p->phone_jobs[i]->seconds);
+  EMIT("};\n");
+}
+
+static void notice_ready(const Program *p) {
+  if (p->phone_job_count) EMIT("an_phone_jobs = phone_jobs, an_phone_job_count = %d;\n", p->phone_job_count);
+  for (int i = 0; i < p->window_count; i++) if (p->windows[i]->from_notice) { EMIT("an_open_screen = open_notice;\n"); break; }
+  if (p->takes_shared) {
+    Value v = notice_open(p->takes_shared);
+    EMIT("an_app_shared(%s);\n", v.c), done_with(v, &type_string);
+  }
+  for (int i = 0; i < p->shortcut_count; i++) {
+    Value v = notice_open(p->shortcuts[i].screen);
+    EMIT("an_app_shortcut("), c_string(out, p->shortcuts[i].name), EMIT(", %s);\n", v.c), done_with(v, &type_string);
+  }
+  if (p->is_phone) EMIT("an_app_phone(%d, %d);\n", p->shortcut_count, p->lock_after - 1);
+}
+
 static Value notify_word(Node *n) {
-  Value v[5] = {{0}};
+  Value v[14] = {{0}};
   const char *every = n->op ? text_format("'%c'", n->op) : "0";
-  for (int i = 0; i < n->arg_count; i++) if (n->args[i].input != 4) v[n->args[i].input] = value(n->args[i].value);
+  for (int i = 0; i < n->arg_count; i++) if (n->args[i].input != 4) v[n->args[i].input] = n->args[i].input == 5 ? notice_open(n->args[i].value) : value(n->args[i].value);
+  const char *news = text_format("&(an_notice){.name = %s, .title = %s, .text = %s, .open = %s, .kind = %s, .quiet = %s, .image = %s, .progress = %s, .buttons = %s, .reply = %s}", v[2].c ? v[2].c : "NULL", v[0].c, v[1].c ? v[1].c : "NULL",
+    v[5].c ? v[5].c : "NULL", v[6].c ? v[6].c : "NULL", v[7].c ? v[7].c : "false", v[8].c ? v[8].c : "NULL", v[9].c ? v[9].c : "-1", v[10].c ? v[10].c : "NULL", v[11].c ? v[11].c : "NULL");
   for (int i = 0; i < 4; i++) if (!v[i].c) v[i].c = "NULL";
-  if (n->builtin == B_NOTIFY) EMIT("an_notify(%s, %s, %s);\n", v[2].c, v[0].c, v[1].c);
-  else if (n->builtin == B_REMIND) EMIT("an_remind(%s, %s, %s, %s, %s);\n", v[2].c, v[0].c, v[1].c, v[3].c, every);
-  else if (n->builtin == B_TOAST) EMIT("an_toast(%s);\n", v[0].c);
+  if (n->builtin == B_NOTIFY) EMIT("an_notify(%s);\n", news);
+  else if (n->builtin == B_REMIND) EMIT("an_remind(%s, %s, %s);\n", news, v[3].c, every);
+  else if (n->builtin == B_TOAST) EMIT("an_toast(%s, (an_head *)%s, %s);\n", v[0].c, v[12].c ? v[12].c : "NULL", v[13].c ? v[13].c : "NULL");
+  else if (n->builtin == B_SPEAK) EMIT("an_device_speak(%s);\n", v[0].c);
   else if (n->builtin == B_CELEBRATE) EMIT("an_celebrate();\n");
   else if (n->builtin == B_COPY || n->builtin == B_SHARE) EMIT("an_device_%s(%s);\n", n->builtin == B_COPY ? "copy" : "share", v[0].c);
   else if (n->builtin == B_PRINT_PAGE) EMIT("an_device_print(%s, %s);\n", v[0].c, v[1].c);
   else EMIT("an_remind_stop(%s);\n", v[0].c);
-  for (int i = n->arg_count - 1; i >= 0; i--) if (n->args[i].input != 4) done_with(v[n->args[i].input], n->args[i].value->type);
+  for (int i = n->arg_count - 1; i >= 0; i--) if (n->args[i].input != 4) done_with(v[n->args[i].input], n->args[i].input == 5 ? &type_string : n->args[i].value->type);
   return (Value){"", PLAIN};
 }
 
@@ -176,6 +246,11 @@ static Value window_word(Node *n) {
     case B_SOUND_PLAY: EMIT("an_sound_play(%s);\n", a.c); break;
     case B_SOUND_STOP: EMIT("an_sound_stop();\n"); break;
     case B_BUZZ: EMIT("an_device_buzz();\n"); break;
+    case B_STAY_ON: EMIT("an_pane->want_on = %s;\n", a.c); break;
+    case B_TURNED: EMIT("an_pane->want_turned = %s;\n", a.c); break;
+    case B_LIGHT: EMIT("an_pane->want_light = %s;\n", a.c); break;
+    case B_SAVING_POWER: answer = new_name(), EMIT("bool %s = an_device_saving_power();\n", answer); break;
+    case B_CAN_NOTIFY: answer = new_name(), EMIT("bool %s = an_device_can_notify();\n", answer); break;
     case B_UNLOCK: answer = new_name(), EMIT("bool %s = an_device_unlock(%s);\n", answer, a.c); break;
     case B_MESSAGE: EMIT("an_message(%s);\n", a.c); break;
     default:

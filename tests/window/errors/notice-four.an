@@ -1,0 +1,5 @@
+// expect: A notification has at most 3 buttons
+screen Details(answer: string = "") { text(answer) }
+screen Main() {
+  button("Go", onClick: () => notify("Hi", open: Details(), buttons: ["1", "2", "3", "4"]))
+}

@@ -8,7 +8,7 @@ static const an_list *an_suggest_wanted; // for the next field
 static void an_pane_suggest_next(const an_list *words) { an_suggest_wanted = words; }
 
 static void an_popup_text(wchar_t *to, int room, const an_str *s) {
-  wchar_t *text = an_wide(s);
+  wchar_t *text = an_wtext(s);
   wcsncpy(to, text, (size_t)room - 1);
   to[room - 1] = 0;
   free(text);

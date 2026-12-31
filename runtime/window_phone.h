@@ -277,7 +277,7 @@ static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw) {
     RECT r = {0};
     SendMessageW(n->control, 0x100E /* LVM_GETITEMRECT */, d->item, (LPARAM)&r);
     an_look_fill(d->dc, &r, an_ph(w, AN_PH_QUIET));
-    wchar_t *text = an_wide(title);
+    wchar_t *text = an_wtext(title);
     r.left += an_px(w, 14), r.right -= an_px(w, 14);
     an_look_words(d->dc, text, r, side, an_ph(w, AN_PH_SOFT));
     free(text), an_release(title);
@@ -307,10 +307,10 @@ static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw) {
     }
     words.left += size + an_px(w, 12);
   }
-  wchar_t *text = an_wide(an_pane_cell(n, (int)d->item, 0)), *second = NULL;
+  wchar_t *text = an_wtext(an_pane_cell(n, (int)d->item, 0)), *second = NULL;
   if (n->second) {
     an_str *more = an_pane_more_text(n->second, item);
-    second = an_wide(more);
+    second = an_wtext(more);
     an_release(more);
   }
   if (second && *second) {
@@ -325,9 +325,12 @@ static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw) {
 
 static void an_phone_resize(an_win *w) {
   int wide = an_wins.large ? 412 : 360, high = an_wins.large ? 860 : 640;
-  w->width = an_wins.turned ? high : wide, w->height = (an_wins.turned ? wide : high) - AN_PHONE_BAR - (w->bar ? AN_PHONE_TABS : 0);
+  bool turned = an_wins.turned != w->is_turned;
+  w->width = turned ? high : wide, w->height = (turned ? wide : high) - AN_PHONE_BAR - (w->bar ? AN_PHONE_TABS : 0);
   an_win_resize(w);
 }
+
+static void an_phone_shared(HWND window);
 
 static bool an_phone_key(an_win *w, int key) {
   if (key == VK_ESCAPE || key == VK_BROWSER_BACK) an_phone_go_back(w);
@@ -335,6 +338,8 @@ static bool an_phone_key(an_win *w, int key) {
     if (key == VK_F2) an_wins.large = !an_wins.large; else an_wins.turned = !an_wins.turned;
     for (an_win *o = an_wins.first; o; o = o->next) if (o->window) an_phone_resize(o);
   } else if (key == VK_F4) an_wins.phone_look = w->dark ? 1 : 2, an_wins.dirty = true;
+  else if (key == VK_F7) for (int i = 0; i < an_phone_job_count; i++) an_phone_job_start(i);
+  else if (key == VK_F6) an_phone_shared(w->window);
   else return false;
   return true;
 }

@@ -1,0 +1,5 @@
+// expect: "buttons" needs `open`
+screen Details(id: int) { text("{id}") }
+screen Main() {
+  button("Go", onClick: () => notify("Hi", buttons: ["Yes"]))
+}

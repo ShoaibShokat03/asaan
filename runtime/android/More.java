@@ -1082,6 +1082,7 @@ class More extends LinearLayout {
         Main.act(getId(), 'V', ++turn, 0, null);
       });
       box.show();
+      app.coverAgain();
     }
     void close() {
       if (box != null) box.dismiss(); // does not call the listener above

@@ -237,22 +237,27 @@ static void build_android(const char *code, const char *output, bool for_store) 
   bool notifies = strstr(code, "an_notify(") || strstr(code, "an_remind("), reminds = strstr(code, "an_remind(") != NULL;
   // The camera app of the phone writes the photo into a file of this app, so this app needs no permission. The same for chosen photos.
   const char *camera = strstr(code, "an_camera(") ? text_format("<provider android:name=\"asaan.app.Phone$Photos\" android:authorities=\"%s.photo\" android:exported=\"false\" android:grantUriPermissions=\"true\"/>", package) : "";
+  const char *speaks = strstr(code, "an_device_speak(") ? "<queries><intent><action android:name=\"android.intent.action.TTS_SERVICE\"/></intent></queries>\n" : "";
   const char *hardware = text_format("%s%s%s%s", strstr(code, "an_device_buzz(") ? "<uses-permission android:name=\"android.permission.VIBRATE\"/>\n" : "",
     strstr(code, "an_device_unlock(") ? "<uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n" : "",
     strstr(code, "an_device_place(") ? "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>\n<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>\n<uses-feature android:name=\"android.hardware.location\" android:required=\"false\"/>\n<uses-feature android:name=\"android.hardware.location.gps\" android:required=\"false\"/>\n" : "",
     uses_steps ? "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\"/>\n" : "");
-  const char *may = text_format("%s%s%s%s%s", hardware, strstr(code, "an_record(") ? "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\"/>\n" : "", uses_calls || uses_parallel ? "<uses-permission android:name=\"android.permission.INTERNET\"/>\n" : "", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
+  const char *may = text_format("%s%s%s%s%s%s", speaks, hardware, strstr(code, "an_record(") ? "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\"/>\n" : "", uses_calls || uses_parallel ? "<uses-permission android:name=\"android.permission.INTERNET\"/>\n" : "", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
     reminds && for_store ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/>\n" : reminds ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\"/>\n<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\"/>\n" : "");
   // Starts again after the phone was off, after an update of the app, and when its owner allows exact times.
   const char *later = reminds ? "<receiver android:name=\"asaan.app.Main$Later\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/>"
     "<action android:name=\"android.intent.action.TIME_SET\"/><action android:name=\"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED\"/></intent-filter></receiver>" : "";
+  if (last_program->phone_job_count) {
+    later = text_format("%s<service android:name=\"asaan.app.Main$Work\" android:exported=\"true\" android:permission=\"android.permission.BIND_JOB_SERVICE\"/>", later);
+    if (!reminds) may = text_format("%s<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n", may);
+  }
   const char *manifest = text_format(
     "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"%s\" android:versionCode=\"%d\" android:versionName=\"%s\">\n"
     "<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"36\"/>\n%s"
     "<application android:label=\"%s\" android:icon=\"@mipmap/icon\" android:theme=\"@style/App\" android:allowBackup=\"false\" android:supportsRtl=\"true\" android:enableOnBackInvokedCallback=\"false\"%s%s>\n"
     "<activity android:name=\"asaan.app.Main\" android:exported=\"true\" android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\" android:configChanges=\"orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation\">\n"
-    "<intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity>%s%s</application></manifest>\n",
-    package, android_number(), xml_text(app_number()), may, xml_text(last_program->app_title ? last_program->app_title : title), uses_calls && !strncmp(last_program->app_server, "http:", 5) ? " android:usesCleartextTraffic=\"true\"" : "", uses_parallel ? " android:extractNativeLibs=\"true\"" : "", later, camera);
+    "<intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter>%s</activity>%s%s</application></manifest>\n",
+    package, android_number(), xml_text(app_number()), may, xml_text(last_program->app_title ? last_program->app_title : title), uses_calls && !strncmp(last_program->app_server, "http:", 5) ? " android:usesCleartextTraffic=\"true\"" : "", uses_parallel ? " android:extractNativeLibs=\"true\"" : "", last_program->takes_shared ? "<intent-filter><action android:name=\"android.intent.action.SEND\"/><category android:name=\"android.intent.category.DEFAULT\"/><data android:mimeType=\"text/plain\"/></intent-filter>" : "", later, camera);
   if (!write_texts(text_format("%s/AndroidManifest.xml", folder), &manifest, 1)) stop("Cannot write into the folder ", folder);
   write_android_look(folder, last_program->app_title ? last_program->app_title : title);
   ANDROID("reading the icon", t->aapt, "compile", "--dir", "res", "-o", "res.zip");

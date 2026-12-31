@@ -1,0 +1,48 @@
+window Orders
+click Ask
+see May: yes
+click Plain
+window Nothing to open
+clickAt 30
+window Orders
+noWindow Order 7
+click Order
+window Order ready
+clickAt 30
+window Order 7
+see 7|a:b,c "d" چائے|true|2020-05-06|none
+burger
+window Orders
+click Choice
+window Tea time
+clickAt 85,300
+window Order 8
+see 8|-|false|2020-05-06|Later
+burger
+window Orders
+click Choice
+window Tea time
+clickAt 85
+window Order 8
+see 8|-|false|2020-05-06|Done
+burger
+window Orders
+click Answer
+window Ali wrote
+clickAt 85
+window Order 9
+see 9|-|false|2020-05-06|none
+burger
+window Orders
+click Loading
+window Loading
+window Orders
+click Soon
+window Drink
+clickAt 85
+window Order 10
+see 10|-|false|2026-01-31|Yes
+burger
+window Orders
+close
+ends 0

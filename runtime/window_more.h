@@ -19,7 +19,7 @@ static void an_more_say(int site, an_str *text, int64_t level) {
 }
 
 // A button that changes the state of the part.
-static void an_more_button(int site, const an_str *text, bool main, bool disabled, const an_more *m, int64_t number) {
+static void an_more_button(int site, const an_str *text, bool main, bool disabled, const an_pane_much *m, int64_t number) {
   an_str *kind = main ? an_from_c("main") : NULL;
   an_pane_button(site, text, kind, disabled, NULL, 0, 0, NULL);
   an_release(kind);
@@ -37,7 +37,7 @@ static an_str *an_more_words(const an_list *all, const char *between) { // to re
   return text;
 }
 
-static void an_more_numbers(int site, const an_more *m) {
+static void an_more_numbers(int site, const an_pane_much *m) {
   const double *all = (const double *)m->numbers->data;
   for (int64_t i = 0; i < m->numbers->len && i < 12; i++) {
     if (m->texts && i < m->texts->len) an_more_say(site, an_more_text("%.*s: %.10g", AN_FIRST(((an_str **)m->texts->data)[i], 200), all[i]), 0);
@@ -49,7 +49,7 @@ static void an_more_numbers(int site, const an_more *m) {
   an_more_say(site, an_more_text("%s", line), 0);
 }
 
-static void an_pane_more(int site, const an_more *m) {
+static void an_pane_more(int site, const an_pane_much *m) {
   const char *is = m->name;
   const an_str *label = m->label ? m->label : m->text;
 #define IS(word) !strcmp(is, word)
@@ -133,7 +133,7 @@ static void an_pane_cells(int site, int64_t columns) { (void)columns, an_pane_pl
 static bool an_pane_sheet(int site, const an_str *title, an_head *object, bool *place) {
   if (!*place) return false;
   an_pane_card(site, title, 3);
-  an_more m = {.set = 'b', .object = object, .place = place};
+  an_pane_much m = {.set = 'b', .object = object, .place = place};
   an_str *close = an_from_c("Close");
   an_more_button(site, close, false, false, &m, 0);
   an_release(close);
@@ -152,10 +152,12 @@ static bool an_pane_opens(int site, const an_str *title, bool open) {
   return false;
 }
 
-static void an_toast(const an_str *text) {
-  char *t = an_later_copy(text);
-  an_card_show(t, "");
-  (free)(t);
+static void an_toast(const an_str *text, an_head *undo, const an_str *button) {
+  char *t = an_later_copy(text), *words = button ? an_later_copy(button) : NULL;
+  an_undo_forget();
+  an_card_show(&(an_card_words){.title = t, .text = "", .buttons = !undo ? "" : words ? words : "Undo", .progress = -1});
+  if (undo) an_undo_event = an_share(undo), an_card.undo = true;
+  (free)(t), (free)(words);
 }
 
 static void an_celebrate(void) {} // only a real phone has this

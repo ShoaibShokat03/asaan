@@ -1,0 +1,3 @@
+// expect: A phone starts such work at most every 15 minutes
+every 5 minutes on phone { print("a") }
+screen Main() { text("a") }

@@ -1,0 +1,5 @@
+// expect: `remind` is not used correctly
+screen Details(id: int) { text("{id}") }
+screen Main() {
+  button("Go", onClick: () => remind("Hi", at: time.tomorrow, progress: 4))
+}

@@ -2567,7 +2567,7 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color and server."
+#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color, server, shortcut, takeShared and lock."
 
 // app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
 static void parse_app_text(const Token *name, const char **place, const char *example) {
@@ -2712,6 +2712,37 @@ static void parse_app_setting(const Token *name) {
     parse_app_text(name, &program->app_server, "https://myshop.com");
     program->app_window_loc = window; // the file has also a website
     return check_app_server(program->app_server_loc);
+  }
+  if (!strcmp(name->text, "takeShared") || !strcmp(name->text, "shortcut")) {
+    bool takes = *name->text == 't';
+    const char *help = takes ? "Write it like: app.takeShared(Save()), with: screen Save(shared: string = \"\") { }" : "Write it like: app.shortcut(\"New note\", open: Write())";
+    if (!program->phone_only_loc.len) program->phone_only_loc = name->loc;
+    if (takes) {
+      if (program->takes_shared) fatal_at(name->loc, "Keep only one of them.", "`takeShared` is written twice");
+      if (!is(T_NAME)) fatal_at(name->loc, help, "`takeShared` needs one of your screens");
+      program->takes_shared = parse_value();
+      return;
+    }
+    if (program->shortcut_count == 4) fatal_at(name->loc, "Keep the most important ones.", "An app can have at most 4 shortcuts");
+    if (!is(T_STRING) || peek()->part_count != 1 || !*peek()->parts[0].text) fatal_at(name->loc, help, "`shortcut` needs its words");
+    program->shortcuts[program->shortcut_count].name = next()->parts[0].text;
+    if (!take(',') || !is_word(next(), "open") || !take(':')) fatal_at(name->loc, help, "`shortcut` needs the screen that it opens");
+    program->shortcuts[program->shortcut_count++].screen = parse_value();
+    return;
+  }
+  if (!strcmp(name->text, "lock")) { // app.lock() or app.lock(after: "5 minutes")
+    int number = 0, used = 0;
+    char unit[12] = "";
+    if (program->lock_after) fatal_at(name->loc, "Keep only one of them.", "`lock` is written twice");
+    if (!program->phone_only_loc.len) program->phone_only_loc = name->loc;
+    program->lock_after = 1;
+    if (is(')')) return;
+    const Token *t = is_word(next(), "after") && take(':') && is(T_STRING) && peek()->part_count == 1 ? next() : NULL;
+    if (t && sscanf(t->parts[0].text, "%4d %11[a-z]%n", &number, unit, &used) == 2 && !t->parts[0].text[used] && number > 0) {
+      int each = !strcmp(unit, "seconds") ? 1 : !strcmp(unit, "minute") || !strcmp(unit, "minutes") ? 60 : !strcmp(unit, "hour") || !strcmp(unit, "hours") ? 3600 : 0;
+      if (each) { program->lock_after = number * each + 1; return; }
+    }
+    fatal_at(name->loc, "Write it like: app.lock(after: \"5 minutes\"), or app.lock() for each time.", "`lock` needs a time");
   }
   if (!strcmp(name->text, "color")) return program->app_color_loc = peek()->loc, parse_app_text(name, &program->app_color, "#0a5c4c");
   if (!strcmp(name->text, "icon")) return program->app_icon_loc = peek()->loc, parse_app_text(name, &program->app_icon, "logo.png");
@@ -3113,7 +3144,10 @@ static void parse_file(void) {
     }
     else if (starts_task()) parse_task(exported);
     else if (is_word(t, "job") && after == T_NAME) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_job());
-    else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) LIST_ADD(p->timed, p->timed_count, p->timed_cap, parse_every());
+    else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) {
+      Fn *fn = parse_every();
+      if (fn->on_phone) LIST_ADD(p->phone_jobs, p->phone_job_count, p->phone_job_cap, fn); else LIST_ADD(p->timed, p->timed_count, p->timed_cap, fn);
+    }
     else if (is_word(t, "change") && after == T_STRING) {
       LIST_ADD(p->changes, p->change_count, p->change_cap, parse_test(false));
       p->uses_db = uses_web = true;

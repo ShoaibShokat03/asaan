@@ -30,7 +30,7 @@ static const char *const parts[][3] = {
   {"file", "read", "try await file.read(path)"}, {"file", "write", "try await file.write(path, text)"},
   {"sound", "play", "sound.play(\"done.mp3\")"}, {"sound", "stop", "sound.stop()"},
   {"window", "width", "window.width: how wide the window is, on a website"}, {"window", "height", "window.height"}, {"window", "isDark", "window.isDark: the visitor sees dark colors"}, {"window", "language", "window.language, such as \"ur-PK\""}, {"window", "isOnline", "window.isOnline: the internet is there"}, {"window", "isActive", "window.isActive: the page is in front"},
-  {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
+  {"phone", "buzz", "phone.buzz()"}, {"phone", "stayOn", "phone.stayOn(true)"}, {"phone", "turned", "phone.turned(true)"}, {"phone", "light", "phone.light(80)"}, {"phone", "savingPower", "if await phone.savingPower() { }"}, {"phone", "canNotify", "if await phone.canNotify() { }"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
   {"markdown", "read", "try await markdown.read(\"posts/first.md\")"}, {"markdown", "all", "try await markdown.all(\"posts\")"}, {"markdown", "toHtml", "markdown.toHtml(text)"},
   {"ai", "computers", "ai.computers(\"Office\")"}, {"ai", "computer", "ai.computer(\"Shop PC\", server: \"https://office.example.com\", files: [folder(\"C:/export\")])"}, {"ai", "log", "ai.log(to: \"https://logs.example.com/in\", key: env(\"LOG_KEY\"), keep: \"2 years\")"}, {"ai", "stop", "try await ai.stop(\"We look at a mistake\")"}, {"ai", "go", "try await ai.go()"}, {"ai", "stopped", "try await ai.stopped()"}, {"ai", "team", "ai.team(\"Shop team\", goal: \"Plan the week\", members: [\"Seller\", \"Buyer\"], steps: 10, limit: \"2 dollars per day\", allow: role(\"admin\"))"}, {"ai", "start", "ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\", limit: \"2 dollars per day\")"}, {"ai", "models", "ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"), backup: openai(\"gpt-5\", price: \"1.25 in, 10 out\"))"}, {"ai", "chat", "page \"/\" () allow public { ai.chat() }"},
   {"ai", "write", "let text = try await ai.write(\"Thank {name} for the order\", most: 50 words)"}, {"ai", "read", "let bill = try await ai.read<Bill>(photo)"}, {"ai", "choose", "let mood = try await ai.choose<Mood>(message)"}, {"ai", "practice", "ai.practice(\"thank\", \"Thank you!\")"},
@@ -364,6 +364,7 @@ static void walk_all(Program *p, int pos) {
   }
   for (int i = 0; i < p->step_count; i++) walk_fn(p->steps[i]->fn);
   for (int i = 0; i < p->timed_count; i++) walk_fn(p->timed[i]);
+  for (int i = 0; i < p->phone_job_count; i++) walk_fn(p->phone_jobs[i]);
   for (int i = 0; i < p->test_count; i++) walk_fn(p->tests[i]);
   if (loose) walk_fn(loose);
 }
