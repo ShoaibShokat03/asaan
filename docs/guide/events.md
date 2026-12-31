@@ -1,7 +1,5 @@
 # Events: mouse, finger, keys and scrolling
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 These are parts of [live screens](live-screens.md). Read that page first.
 
 Each part of a page can have events. The function runs in the browser:

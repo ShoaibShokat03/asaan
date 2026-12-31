@@ -1,7 +1,5 @@
 # An AI with a goal: `ai.agent`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A [`task`](tasks.md) has steps that you write. An agent gets a goal and finds its steps itself, with the tools that you give it:
 
 ```js website

@@ -1,7 +1,5 @@
 # Talk with your app: `ai.start` and `ai.chat`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 People write what they want, and your app does it. You say what the app is for, and which of your functions it may use:
 
 ```js website

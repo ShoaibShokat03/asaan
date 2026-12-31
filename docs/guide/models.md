@@ -1,7 +1,5 @@
 # Tables as models
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A shop thinks "the orders of Ali", and not "all orders where the user is 5". You can write it like that. You need no extra class: the
 `table` lines already say what belongs together.
 

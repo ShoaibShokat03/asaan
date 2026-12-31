@@ -117,8 +117,6 @@ It only makes the code easier to read. A `UserId` is still an `int`.
 
 ## Rules for a type: `min`, `max` and `email`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Write the rule once, and Asaan checks it everywhere:
 
 ```js

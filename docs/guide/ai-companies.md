@@ -1,7 +1,5 @@
 # AI for a company
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 When many people of a company work with an AI, a company wants to know five things: who says yes to big sums, what it costs, what the AI knows, what it did, and how to stop it. This page shows all five in one program:
 
 ```js website

@@ -1,7 +1,5 @@
 # Answers from an AI: `ai`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 An AI can write a text, read a photo of a bill, or say what a message is about. You get the answer as a normal value of your program:
 
 ```js

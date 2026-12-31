@@ -97,8 +97,6 @@ second time, and the same website opens again.
 
 ## The guide in the terminal: `guide`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 ```text
 asaan guide                         all topics
 asaan guide lists                   one topic, short
@@ -155,8 +153,6 @@ With warnings, the program still runs. Start a name with `_` to keep it without 
 `asaan run` does not.
 
 ### Simple mistakes repair themselves: `--fix`
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 ```text
 asaan check --fix shop.an
@@ -248,8 +244,6 @@ data.an:11  Order.total: decimal
 
 - The code must have no mistakes. If it has some, they are shown first.
 - Parts of the files in `packages` are left out.
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 ## What went wrong: `logs`
 

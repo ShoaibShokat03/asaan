@@ -1,7 +1,5 @@
 # Several agents together: `ai.team`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 [One agent](agents.md) is the normal way: it is cheaper, faster and easier to understand. Use a team when the work has clear parts that need different tools or rules.
 
 ```js website

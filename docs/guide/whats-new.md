@@ -1,101 +1,72 @@
 # What is new
 
-## For the next version, after 0.9.3
-
-- [Notifications on the phone](phone-reminders.md#open-the-right-screen) open the right screen, and have buttons, a written answer, a picture, a line for progress, and kinds that a person can switch off.
-- [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
-- [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
-- [Events for every part](events.md): `onHover`, `onMove`, `onSwipe`, `onSeen`, `onReorder`, `onChange` with `wait: 300`, and `shortcut "Ctrl+S" { }` for the whole page.
-- [`as: search`](events.md#work-with-one-part-as) gives a part a name: `search.focus()`, `film.play()`, `help.open()`.
-- [The window and the browser](browser.md): `window.width`, `window.isOnline`, `address state tab = "all"`, `goBack()`, `onLeavePage { }`, `copy`, `share`, `printPage`, `download`, `notify`, `speak`, `sound.play`, `await phone.place()`, `await camera()` and `await record()`.
-- [`app.start(ownJavaScript: false)`](without-javascript.md): the program allows no JavaScript of its own. `asaan check --web` shows each place with JavaScript, and the Asaan word for it.
-- [ZIP files with a password](zip-and-excel.md#a-zip-file-with-a-password): `zip.make("a.zip", files, password: word)`.
-- [`use browser library "./map.js" { }`](browser-libraries.md): a JavaScript library with types. Others use it like a normal part.
-- [`offline fn`](offline.md#changes-made-without-internet-offline-fn): a change made without internet is kept in the browser, sent later, and saved only once. When two people changed the same row, the person chooses.
-- [Smaller pages](from-javascript.md#what-asaan-sends-to-the-browser): the browser gets only what a page uses. A page with one button needs less than 10 KB of JavaScript.
-- [A `layout` can change too](layout.md#a-menu-a-search-box-or-a-cart): a menu, a search box or a cart with `state`, and it stays on the next page.
-- [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
-- [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.
-- [Filters for a shop](data-table.md#filters-above-your-own-cards): `between` for prices and days, how many each choice would find, and your own cards with `show`.
-- [`select` with search](forms.md#choices-with-search-select): objects, groups, several choices, and long lists from the server.
-- [More rules](server.md#rules-for-inputs): `length`, `digits`, `letters`, `like "AAA-0000"`, `phone`, `url`, `date`, `time`, `one of`, `step`, `same as`, and [your own with `check`](server.md#a-rule-of-your-own-check).
-- [`asaan ai setup`](editor.md#ai-tools): your AI tool knows how to write Asaan. [`asaan guide forms`](commands.md#the-guide-in-the-terminal-guide) is this guide in the terminal, short.
-- [`asaan check --fix`](commands.md#simple-mistakes-repair-themselves---fix) repairs simple mistakes, and your editor shows a light bulb.
-- [A package may only use what you allow](packages.md#what-a-package-may-use): files, internet, settings, database, programs, email. `asaan allow shop files`.
-- [Tests with `random` values](tests.md#random-values-random) find the cases that you forgot, and show the smallest one.
-- [`use fake clock`](tests.md#without-the-real-clock-files-network-and-email-use-fake), also files, network, email and random: test 31 days in less than a second.
-- [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.
-- [`first(...)`](async.md#the-first-answer-wins) gives the quickest good answer, and [`within("2 seconds", ...)`](async.md#a-time-limit) is a time limit for any call.
-- [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
-- [`openai`, `gemini`, `service` and `local`](ai.md#other-services): choose which AI answers, also a model on your own computer, and a `backup` for when a service is down.
-- [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
-- [`files: [folder("D:/bills", change: true)]`](ai-system.md): the AI sorts files in the folders that you name. You see the plan first, and `undo 17` brings everything back.
-- [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
-- [`asaan map`](commands.md#the-whole-project-in-a-few-lines-map): the whole project in a few lines, and where a function or a field is used.
-- [`asaan mcp`](editor.md#the-ai-tool-uses-asaan-itself-asaan-mcp): your AI tool checks, tests and looks things up by itself.
-- [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
-- [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
-- [`ai.team`](teams.md): several agents together. A lead gives them work, and you see what each one does and costs.
-- [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
-- [AI for a large company](ai-enterprise.md): the AI works on other computers, `LoginWith` with the login of your company, the log goes to your log system, and `asaan ai rules` shows what the AI was allowed on any day.
-- [`servers: [mcp("Calendar", ...)]`](ai-servers.md): the AI uses tools of other servers. Only those that you name, with a yes before each change, and never a tool that was changed in secret.
-
-## Asaan 0.9.3
+## Asaan 0.9.4
 
 One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
 
 ### New in this version
 
-**Websites**
+**AI in your program**
 
-- [`dataTable`](data-table.md): a table with search, filters, sorting, pages and CSV, made by the database from one line.
-- [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
-- [`asaan parts site.an`](own-parts.md#see-all-your-parts-asaan-parts) opens a page with all parts, your own ones too, and the code to copy.
-- [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
-- [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
-- [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen, as WebP when the browser knows it. Programs can [read and write WebP](images.md#webp-the-same-photo-in-a-smaller-file).
-- [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
-- [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
-- [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.
-- [`asaan pause site.an "Back at 9"`](pause.md): visitors see one page, and you go on looking. `asaan resume` opens the website again, without a restart.
+- [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
+- [`openai`, `gemini`, `service` and `local`](ai.md#other-services): choose which AI answers, also a model on your own computer, and a `backup` for when a service is down.
+- [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
+- [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
+- [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
+- [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
+- [`ai.team`](teams.md): several agents together. A lead gives them work, and you see what each one does and costs.
+- [`files: [folder("D:/bills", change: true)]`](ai-system.md): the AI sorts files in the folders that you name. You see the plan first, and `undo 17` brings everything back.
+- [`servers: [mcp("Calendar", ...)]`](ai-servers.md): the AI uses tools of other servers. Only those that you name, with a yes before each change, and never a tool that was changed in secret.
+- [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
+- [AI for a large company](ai-enterprise.md): the AI works on other computers, `LoginWith` with the login of your company, the log goes to your log system, and `asaan ai rules` shows what the AI was allowed on any day.
 
-**Data**
+**Pages and forms**
 
-- [`company`](companies.md): rows of one company can never be seen by another. With [`app.companyDatabases()`](companies.md#a-database-for-each-company), each company has its own database.
-- [`trash`](trash.md): deleted rows can come back.
-- [`history`](history.md): who changed what in a table, and when.
-- [`testData { add 50 User }`](test-data.md) and `asaan testdata site.an`: rows to try your website with.
-- [`event` and `on`](events.md): one thing happens, and several jobs follow.
+- [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
+- [Events for every part](events.md): `onHover`, `onMove`, `onSwipe`, `onSeen`, `onReorder`, `onChange` with `wait: 300`, and `shortcut "Ctrl+S" { }` for the whole page.
+- [`as: search`](events.md#work-with-one-part-as) gives a part a name: `search.focus()`, `film.play()`, `help.open()`.
+- [The window and the browser](browser.md): `window.width`, `window.isOnline`, `address state tab = "all"`, `goBack()`, `onLeavePage { }`, `copy`, `share`, `printPage`, `download`, `notify`, `speak`, `sound.play`, `await phone.place()`, `await camera()` and `await record()`.
+- [A `layout` can change too](layout.md#a-menu-a-search-box-or-a-cart): a menu, a search box or a cart with `state`, and it stays on the next page.
+- [`offline fn`](offline.md#changes-made-without-internet-offline-fn): a change made without internet is kept in the browser, sent later, and saved only once. When two people changed the same row, the person chooses.
+- [`form(order) { }`](forms.md#a-form-for-a-server-fn) sends to a `server fn`: types, rules and messages come from the function. It works without JavaScript too.
+- [More for forms](forms.md#rows-that-the-visitor-can-add-rows): `rows` to add and remove, `showWhen`, `step`, drafts, stars, phone, money and codes, pictures before sending, and `form.isValid`.
+- [`select` with search](forms.md#choices-with-search-select): objects, groups, several choices, and long lists from the server.
+- [More rules](server.md#rules-for-inputs): `length`, `digits`, `letters`, `like "AAA-0000"`, `phone`, `url`, `date`, `time`, `one of`, `step`, `same as`, and [your own with `check`](server.md#a-rule-of-your-own-check).
+- [Filters for a shop](data-table.md#filters-above-your-own-cards): `between` for prices and days, how many each choice would find, and your own cards with `show`.
+- [Smaller pages](from-javascript.md#what-asaan-sends-to-the-browser): the browser gets only what a page uses. A page with one button needs less than 10 KB of JavaScript.
+- [`app.start(ownJavaScript: false)`](without-javascript.md): the program allows no JavaScript of its own. `asaan check --web` shows each place with JavaScript, and the Asaan word for it.
+- [`use browser library "./map.js" { }`](browser-libraries.md): a JavaScript library with types. Others use it like a normal part.
 
-**Files and messages**
+**Data and files**
 
-- [ZIP, Excel and Word files](zip-and-excel.md): `zip.make`, `excel.read<Product>`, `excel.write`, `word.fill`, and `compress` for smaller data.
-- [`pdf.read("bill.pdf")`](pdf.md#read-a-pdf-file-pdfread): the text of a PDF file, page by page. `pdf.from(upload.bytes)` for a file of a visitor.
-- [`video`](video.md): makes films smaller, and takes a picture or the sound out of them, with the free program FFmpeg.
-- [`notify`](notify.md): a message in the page, by email, SMS, WhatsApp and on a phone.
-- [`Storage`](storage.md) for files outside your server, also for [large files](storage.md#large-files), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md), also with [live changes](supabase.md#live-changes-follow). [`openSocket`](tcp.md#a-websocket-of-another-server) connects to a WebSocket of another server.
+- [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
+- [One person in several companies](companies.md#one-person-in-several-companies-member) with `member`, [invitations](companies.md#inviting-people), [the limits of a plan](companies.md#the-limits-of-a-plan), and [an address for each company](companies.md#each-company-at-its-own-address).
+- [A bell that changes by itself](notify.md#a-bell-that-changes-by-itself), and [each user chooses](notify.md#each-user-chooses-the-ways) how messages come.
+- [`pdf.shrink`](pdf.md#make-a-pdf-file-smaller-pdfshrink) makes a scanned PDF file much smaller, and Asaan reads [GIF pictures](images.md#gif).
+- [ZIP files with a password](zip-and-excel.md#a-zip-file-with-a-password): `zip.make("a.zip", files, password: word)`.
+- Firestore: [several changes together](firebase.md#several-changes-together-together), and [all documents of a collection](firebase.md#copying-firestore-into-db-each) in parts.
 
-**Speed and large websites**
+**Phone apps**
 
-- [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
-- [Lists of small numbers](lists.md#lists-of-small-numbers), such as `[uint8]`, need up to 8 times less memory. Loops over many `float` numbers work on several at once.
-- [`app.memory`](parallel.md#how-much-memory-appmemory) says how much memory a program may use.
-- [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
-- [Several servers](many-servers.md) for one website: with `SHARED_REDIS` they share live messages, sockets, limits and changes. Your code stays the same.
-- `parallel`, `background` and `shared` for phone apps.
+- [Notifications on the phone](phone-reminders.md#open-the-right-screen) open the right screen, and have buttons, a written answer, a picture, a line for progress, and kinds that a person can switch off.
 
-**The language**
+**The language and its tools**
 
-- [`int(text)`, `int(text, 0)`](numbers.md#the-short-way-inttext) and the same for `float`, `decimal`, `bool` and [enums](enums.md#a-choice-from-text): a value from text without `catch`.
-- [`json(value)` and `json<Product>(text)`](json.md#the-short-way-jsonvalue), `string(value)` and `text.toTime()`.
-- [Small functions](ready-functions.md#short-words-for-text): `isEmpty`, `isNumber`, `words`, `average`, `random`, and `round`, `abs`, `min` and `max` without `math`.
-- [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
-- [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
+- [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.
+- [`first(...)`](async.md#the-first-answer-wins) gives the quickest good answer, and [`within("2 seconds", ...)`](async.md#a-time-limit) is a time limit for any call.
+- [Tests with `random` values](tests.md#random-values-random) find the cases that you forgot, and show the smallest one.
+- [`use fake clock`](tests.md#without-the-real-clock-files-network-and-email-use-fake), also files, network, email and random: test 31 days in less than a second.
+- [`asaan check --fix`](commands.md#simple-mistakes-repair-themselves---fix) repairs simple mistakes, and your editor shows a light bulb.
+- [`asaan ai setup`](editor.md#ai-tools): your AI tool knows how to write Asaan. [`asaan guide forms`](commands.md#the-guide-in-the-terminal-guide) is this guide in the terminal, short.
+- [`asaan mcp`](editor.md#the-ai-tool-uses-asaan-itself-asaan-mcp): your AI tool checks, tests and looks things up by itself.
+- [`asaan map`](commands.md#the-whole-project-in-a-few-lines-map): the whole project in a few lines, and where a function or a field is used.
+- [A package may only use what you allow](packages.md#what-a-package-may-use): files, internet, settings, database, programs, email. `asaan allow shop files`.
+- [Learn the language](../tutorials/learn-hello-world.md): lessons from hello world to a big project, each with a real example.
 
 **Good to know when you update**
 
-- Your own SQL with [rows that have an owner](logins.md) is checked more exactly: each `select` needs its own `user_id = {user.id}` after `where`. When an old program gets this error, it could show rows of others.
-- `json.text` does not take a whole `HttpReply` any more. Write the part that you need, such as `reply.text`.
+- A project with packages goes on working. `asaan check` shows a warning, with the line that [allows](packages.md#what-a-package-may-use) what each package uses.
+- AI answers need a key of an AI company, or a model on your own computer. The practice AI for tests needs nothing.
 
 ### The language
 
@@ -105,6 +76,11 @@ One setup gives you the language, the web server, the database, the design and t
 - [Errors](errors.md) that you cannot forget, and [`async`](async.md) without callbacks.
 - [`parallel`](parallel.md) gives heavy work to all cores. [`Big`](numbers.md#numbers-of-any-size-big) has whole numbers of any size.
 - A program is one small, fast file. See [the numbers](../speed.md).
+- [`int(text)`, `int(text, 0)`](numbers.md#the-short-way-inttext) and the same for `float`, `decimal`, `bool` and [enums](enums.md#a-choice-from-text): a value from text without `catch`.
+- [`json(value)` and `json<Product>(text)`](json.md#the-short-way-jsonvalue), `string(value)` and `text.toTime()`.
+- [Small functions](ready-functions.md#short-words-for-text): `isEmpty`, `isNumber`, `words`, `average`, `random`, and `round`, `abs`, `min` and `max` without `math`.
+- [`bytes`](bytes.md) can be read, changed and built: `data[0]`, `Bytes()`, and numbers with an exact size, such as `data.readUint32(2)`.
+- [C libraries](c-libraries.md) without extra C code: `struct`, values that C fills in with `out`, functions that C calls, handles that close by themselves, and `asaan c-header`.
 
 ### Websites
 
@@ -118,6 +94,16 @@ One setup gives you the language, the web server, the database, the design and t
 - [`app.spa()`](pages.md#a-single-page-app): a page that was seen opens again at once.
 - [Email](email.md), [uploads](uploads.md), [pictures](images.md), [PDF](pdf.md), [jobs](jobs.md) and [several languages](languages.md).
 - [Tools for AI assistants](ai-tools.md), and [a page that explains your apis](api.md#a-page-that-explains-your-apis-apidocs).
+- [`dataTable`](data-table.md): a table with search, filters, sorting, pages and CSV, made by the database from one line.
+- [Your own parts](own-parts.md) can have other parts inside them, take a `style:` and a `class:`, and have an input with a few fixed words.
+- [`asaan parts site.an`](own-parts.md#see-all-your-parts-asaan-parts) opens a page with all parts, your own ones too, and the code to copy.
+- [Styles](styles.md) reach the pieces of a ready part, know `press`, `focus`, `first` and `dark`, can come from another style, and have more words. Parts can move with `animate` and `appear`.
+- [`dropdown`, `tooltip`, `empty`, `dateRange` and `toast`](design.md#small-helpers) for websites.
+- [Pictures](own-files.md#fast-pictures) are sent in the size that fits the screen, as WebP when the browser knows it. Programs can [read and write WebP](images.md#webp-the-same-photo-in-a-smaller-file).
+- [`markdown`](markdown.md): a blog from a folder of text files, and safe comments with **bold**, lists and links.
+- [Login with Google, GitHub, Microsoft and Facebook](outside-logins.md).
+- [`before` and `after`](before.md): code that runs around many pages. A [group](groups.md#rules-for-the-whole-group) can have `limit` and `from`, and can be without an address.
+- [`asaan pause site.an "Back at 9"`](pause.md): visitors see one page, and you go on looking. `asaan resume` opens the website again, without a restart.
 
 ### Database
 
@@ -127,6 +113,28 @@ One setup gives you the language, the web server, the database, the design and t
 - [Search, filters and long lists](database.md#search-filters-and-long-lists), [answers that are kept](database.md#keep-an-answer-keep), and [`db.save`, `db.add` and `db.insertAll`](database.md#save-count-and-many-rows).
 - [Everything or nothing](database.md#all-or-nothing-dbtransaction) with `db.transaction`, and [several databases](databases.md) in one program.
 - [`asaan db`](database-page.md) shows and changes your rows in the browser.
+- [`company`](companies.md): rows of one company can never be seen by another. With [`app.companyDatabases()`](companies.md#a-database-for-each-company), each company has its own database.
+- [`trash`](trash.md): deleted rows can come back.
+- [`history`](history.md): who changed what in a table, and when.
+- [`testData { add 50 User }`](test-data.md) and `asaan testdata site.an`: rows to try your website with.
+- [`event` and `on`](event-and-on.md): one thing happens, and several jobs follow.
+
+### Files and messages
+
+- [ZIP, Excel and Word files](zip-and-excel.md): `zip.make`, `excel.read<Product>`, `excel.write`, `word.fill`, and `compress` for smaller data.
+- [`pdf.read("bill.pdf")`](pdf.md#read-a-pdf-file-pdfread): the text of a PDF file, page by page. `pdf.from(upload.bytes)` for a file of a visitor.
+- [`video`](video.md): makes films smaller, and takes a picture or the sound out of them, with the free program FFmpeg.
+- [`notify`](notify.md): a message in the page, by email, SMS, WhatsApp and on a phone.
+- [`Storage`](storage.md) for files outside your server, also for [large files](storage.md#large-files), [Redis](redis.md), [Supabase](supabase.md) and [Firebase](firebase.md), also with [live changes](supabase.md#live-changes-follow). [`openSocket`](tcp.md#a-websocket-of-another-server) connects to a WebSocket of another server.
+
+### Speed and large websites
+
+- [All cores](parallel.md): `parallel` takes short functions and sends large lists much faster. [`background`](parallel.md#one-job-in-the-background-background) does one heavy job while the program goes on, and [`shared`](parallel.md#one-value-for-all-cores-shared) is a value that all cores can change.
+- [Lists of small numbers](lists.md#lists-of-small-numbers), such as `[uint8]`, need up to 8 times less memory. Loops over many `float` numbers work on several at once.
+- [`app.memory`](parallel.md#how-much-memory-appmemory) says how much memory a program may use.
+- [`asaan profile`](commands.md#what-makes-my-program-slow-profile) shows the slow lines, and [`/-numbers`](live-numbers.md) shows how a live website is doing.
+- [Several servers](many-servers.md) for one website: with `SHARED_REDIS` they share live messages, sockets, limits and changes. Your code stays the same.
+- `parallel`, `background` and `shared` for phone apps.
 
 ### Windows apps
 

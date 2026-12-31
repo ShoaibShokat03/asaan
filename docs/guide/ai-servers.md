@@ -1,7 +1,5 @@
 # Tools of other servers: `servers`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Many services have tools for an AI: a calendar, mail, payments, a shop system. They speak *MCP* (Model Context Protocol). The helper of [`ai.start`](chat.md) can use them. You name the server and the tools:
 
 ```js check

@@ -1,7 +1,5 @@
 # Work with steps: `task`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A `task` is work that takes longer than one visit. It has steps, goes on after a restart, and can wait for days until a person says yes:
 
 ```js website

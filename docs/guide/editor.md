@@ -66,11 +66,9 @@ A tool such as Claude, Copilot or ChatGPT does not know Asaan well by itself. Te
 asaan ai setup
 ```
 
-This writes the short file `AGENTS.md`. Many AI tools read it by themselves, and `CLAUDE.md` points Claude Code to it. It says which rules are different, and that the tool looks things up with [`asaan guide`](commands.md#the-guide-in-the-terminal-guide), then runs `asaan check` and `asaan test` after each change. A file that you have changed is never overwritten. A new project from `asaan new` has it from the start. **`ai setup` and `guide` need the next version of Asaan, after 0.9.3.**
+This writes the short file `AGENTS.md`. Many AI tools read it by themselves, and `CLAUDE.md` points Claude Code to it. It says which rules are different, and that the tool looks things up with [`asaan guide`](commands.md#the-guide-in-the-terminal-guide), then runs `asaan check` and `asaan test` after each change. A file that you have changed is never overwritten. A new project from `asaan new` has it from the start.
 
 ### The AI tool uses Asaan itself: `asaan mcp`
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 Many AI tools can use other programs as their tools. They speak MCP (Model Context Protocol). Then the AI checks and tests its code by itself, and you see good code sooner. For Claude Code, write once in the folder of your project:
 

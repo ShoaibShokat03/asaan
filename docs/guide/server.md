@@ -19,7 +19,7 @@ api POST "/order" (name: string min 2 max 50, email: string email, count: int mi
 | `max 50` | at most 50 letters | at most 50 | at most 50 items |
 | `email` | an email address | | |
 
-**These need the next version of Asaan, after 0.9.3:**
+More rules:
 
 | Rule | What it allows |
 |---|---|
@@ -78,8 +78,6 @@ The visitor gets **all** mistakes at once, with status 400:
 To show mistakes next to the fields of a form, see [Forms](forms.md#when-something-is-wrong).
 
 ## A rule of your own: `check`
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 Write a function that takes the value, and gives what is wrong, or `null`:
 

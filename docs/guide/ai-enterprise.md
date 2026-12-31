@@ -1,7 +1,5 @@
 # AI for a large company
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 This page goes on after [AI for a company](ai-companies.md): the AI works on other computers, people sign in with the login of the company, the log goes to its log system, and you can see what the AI was allowed on any day.
 
 ## The AI works on other computers

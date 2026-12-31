@@ -1,7 +1,5 @@
 # Websites without JavaScript of your own
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 You write only Asaan. Where the browser needs JavaScript, Asaan makes it. Own JavaScript with [`script(js"...")`](own-files.md#css-and-javascript-in-your-code) stays possible, but you do not need it.
 
 ## Find what is left

@@ -1,7 +1,5 @@
 # JavaScript libraries: `use browser library`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Some large things exist only in JavaScript, such as a map or a text editor. One person writes a small Asaan file around it. All others use it like a normal part, and write no JavaScript.
 
 ## The file around it

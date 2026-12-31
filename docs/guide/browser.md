@@ -1,7 +1,5 @@
 # The window and the browser
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 These words are for websites. Where a [phone app](phone-sensors.md) can do the same, the word is the same.
 
 ## The window

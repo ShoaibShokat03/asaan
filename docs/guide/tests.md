@@ -159,8 +159,6 @@ shows that line. The JavaScript of [live pages](live-screens.md) does not run in
 
 ## Random values: `random`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 You often forget the difficult cases: an empty list, 0, a number below 0, a very long text. Let Asaan look for them. Write the values in `( )` after the name, with `random` before the type:
 
 ```js check
@@ -212,8 +210,6 @@ ok    the total is never negative, with 100 random cases
 Numbers go up to 1,000,000,000. In a test with the database, the rows of all 100 tries stay there until the end. A test that passes is not a proof: it only says that these 100 cases were good.
 
 ## Without the real clock, files, network and email: `use fake`
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 A bill is late after 31 days, but a test cannot wait so long. Write `use fake clock` at the start of the test, and move the time yourself:
 

@@ -1,7 +1,5 @@
 # Work with files: an AI with folders and programs
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 The helper of [`ai.start`](chat.md) can sort files, read them, pack them and start a program. It gets only the folders and programs that you name:
 
 ```js check

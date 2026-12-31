@@ -7,8 +7,6 @@ A form lets a visitor send something to you. There are two ways:
 
 ## A form for a `server fn`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Write the name of the function in `form`. The rules stand once, at the inputs of the function:
 
 ```js website
@@ -145,8 +143,6 @@ More rules, such as `phone`, `url`, `like "AAA-0000"`, `date from "today"` and `
 
 ### Choices with search: `select`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 `options` can be a list of texts, as before, or a list of objects. Then say what the visitor sees, and what the server gets:
 
 ```js website
@@ -249,8 +245,6 @@ There is no such city
 
 ### Rows that the visitor can add: `rows`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A bill has several lines, an order has several products. Write a class for one row, and a list of it in the function:
 
 ```js website
@@ -293,8 +287,6 @@ must be at least 1
 
 ### Fields that come only sometimes: `showWhen`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 ```js website
 enum Kind {
   person
@@ -327,8 +319,6 @@ page "/" () allow public {
 
 ### A long form in steps: `step`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 ```js website
 server fn apply(name: string min 1, city: string min 1, about: string max 500) fails allow public {
   print("{name} from {city}")
@@ -356,8 +346,6 @@ page "/" () allow public {
 
 ### Special fields
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 | Write | What the visitor gets |
 |---|---|
 | `rating(label: "Stars", name: "stars", max: 5)` | stars. The input is an `int` |
@@ -372,8 +360,6 @@ page "/" () allow public {
 - For a file, a small picture is shown. While it is sent, the visitor sees how far it is, and can stop it.
 
 ### The form in your page: `form.isValid`
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 On a page, `form.isValid`, `form.isSending`, `form.isChanged` and `form.mistakes` (a number) say how the form is now:
 

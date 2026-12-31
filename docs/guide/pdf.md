@@ -101,8 +101,6 @@ api POST "/bill" () fails allow public {
 
 ## Make a PDF file smaller: `pdf.shrink`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A scanned paper can have many megabytes, because its pictures have far more dots than anybody sees:
 
 ```

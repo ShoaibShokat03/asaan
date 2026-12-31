@@ -34,8 +34,6 @@ try await picture.save("public/drawing.webp", quality: 100)
 
 ## GIF
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Asaan reads GIF files too. Of a moving one, it takes the first picture, which is good for a small preview. It does not write GIF: save it as png or webp.
 
 Photos of an iPhone can be HEIC files, and some websites give AVIF files. Asaan cannot read these. Most browsers of iPhones change a HEIC photo into a jpg by themselves when a form asks for `.jpg`.

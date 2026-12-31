@@ -50,8 +50,6 @@ Also `style:`, `class:` and the other [words for the look](design.md) work. The 
 
 ## Filters above your own cards
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A shop shows cards, not a table. With `show` you say what stands for each row. Search, filters, order and pages stay the same:
 
 ```js website

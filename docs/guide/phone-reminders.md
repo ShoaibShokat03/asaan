@@ -41,8 +41,6 @@ Messages that a server sends to a phone (push) do not exist yet.
 
 ## Open the right screen
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 `open` says which screen a tap opens, with its inputs. It also works when the app was closed:
 
 ```js check

@@ -1,6 +1,6 @@
 # The Asaan guide
 
-This is the complete guide to Asaan 0.9.3: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
+This is the complete guide to Asaan 0.9.4: one page for each subject. Many parts are new, and nobody has used them for long. So try them well before you trust them.
 
 **New to programming?** [Learn the language](../tutorials/learn-hello-world.md) first, step by step, from hello world to the end. Come back here when you want to know more.
 
@@ -120,7 +120,7 @@ When you need more:
 
 Work with others, and in the background:
 
-1. [Jobs](jobs.md), and [events](events.md): `event`, `on`
+1. [Jobs](jobs.md), and [events in your program](event-and-on.md): `event`, `on`
 2. [Webhooks](webhooks.md)
 3. [Sending email](email.md)
    - [PDF files](pdf.md)

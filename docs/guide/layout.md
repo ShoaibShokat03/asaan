@@ -52,8 +52,6 @@ page "/prices" () allow public { heading("Prices") }
 
 ## A menu, a search box or a cart
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A layout can use `state`, `live` and events, as a page:
 
 ```js website

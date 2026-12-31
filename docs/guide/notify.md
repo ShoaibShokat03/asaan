@@ -57,8 +57,6 @@ api POST "/ready" () fails allow user {
 
 ## A bell that changes by itself
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Write [`live`](live-data.md) in place of `let`. When a new message comes, the number changes while the page is open:
 
 ```
@@ -69,8 +67,6 @@ page "/" () allow user {
 ```
 
 ## Each user chooses the ways
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 Some want an email, and others only the message in the page. `chooseWays` saves it, and `notify` then leaves out what this user does not want:
 

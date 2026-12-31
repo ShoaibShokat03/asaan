@@ -154,8 +154,6 @@ To ask other websites, see [Other servers](http.md).
 
 ## The first answer wins
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Two places know the same thing, and you want the quicker answer. `first` starts all calls together and gives the first good answer. The others stop:
 
 ```js
@@ -177,8 +175,6 @@ two: 280
 - **Use it only for reading.** Two calls that save could both be done before one of them stops. Asaan warns you when it sees this.
 
 ## A time limit
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 `within` gives an error when a call takes too long:
 

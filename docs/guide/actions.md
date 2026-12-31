@@ -1,7 +1,5 @@
 # Nothing happens without a yes: `action`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 An `action` changes, orders, sends or deletes something. Before that, it asks the person, by itself:
 
 ```js website

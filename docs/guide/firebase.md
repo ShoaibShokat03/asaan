@@ -36,8 +36,6 @@ Google takes money for each document that you read, so `all` always has a limit.
 
 ## Several changes together: `together`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 All of them are saved, or none. They can be in different collections:
 
 ```
@@ -50,8 +48,6 @@ try await fire.together([
 At most 500 changes go together. With `ticket: person.ticket`, the rules of Firestore count for that person.
 
 ## Copying Firestore into `db`: `each`
-
-**This needs the next version of Asaan, after 0.9.3.**
 
 `each` goes over all documents of a collection, in parts of 300. So you can leave Firestore, or make reports with SQL:
 

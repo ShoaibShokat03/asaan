@@ -40,8 +40,6 @@ All of them need `try await`. The names in the ZIP file are the paths as you wri
 
 ### A ZIP file with a password
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 ```js check
 let word = env("ZIP_PASSWORD") ?? ""
 try await zip.make("bills.zip", ["bills"], password: word)

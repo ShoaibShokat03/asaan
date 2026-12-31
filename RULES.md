@@ -55,7 +55,7 @@ You must write them for function inputs, function results and class fields.
 - Dividing by zero is an error, for every number type.
 - `1_000_000` is the same number as `1000000`.
 - `type UserId = int` outside functions gives a type another name. It is not a new type: a `UserId` is still an `int`.
-- `type Percent = int min 0 max 100` is a type of its own (also `float`, `decimal`, and `string` with `min`, `max`, `email`). A `Percent` fits where an `int` is wanted, not the other way round. A number or text in the code is checked by the compiler. Other values need `try Percent.from(value)`. After a calculation it is an `int` again. Values from forms, JSON, the database, Excel and an AI are checked. Not in `string | int` types. (After 0.9.3.)
+- `type Percent = int min 0 max 100` is a type of its own (also `float`, `decimal`, and `string` with `min`, `max`, `email`). A `Percent` fits where an `int` is wanted, not the other way round. A number or text in the code is checked by the compiler. Other values need `try Percent.from(value)`. After a calculation it is an `int` again. Values from forms, JSON, the database, Excel and an AI are checked. Not in `string | int` types.
 - `bytes` is not text. `data.length` counts bytes, `"Salam".toBytes()` makes bytes from text, and `try data.toText()` makes text
   and fails when it is not real text. Read and save them with `file.readBytes` and `file.writeBytes`. They cannot be shown,
   and they cannot go into JSON, the database or the browser.
@@ -318,7 +318,7 @@ fn show(id: int | string): string {
   program, as text. When the input has ended, the program stops with an error. Not for a `page`, an
   `api` or a test.
 - `test "name" { expect(1 + 1 == 2) }` can be written in any file.
-- (After 0.9.3.) `test "name" (orders: random [Order]) { }` runs 100 times with random values that follow the rules of their types, and shows the smallest failing values; `asaan test shop.an --again 48213` repeats them. `use fake clock, fake files, fake network, fake email, fake random` inside a test: `clock.forward("31 days")`, `clock.set(time)`, `network.answer(url, text, status: 200, after: "3 seconds")`, `network.stop(url)`, `network.asked(url)`, `email.sent(address)`, `email.last()`. All of this only works in a `test`.
+- `test "name" (orders: random [Order]) { }` runs 100 times with random values that follow the rules of their types, and shows the smallest failing values; `asaan test shop.an --again 48213` repeats them. `use fake clock, fake files, fake network, fake email, fake random` inside a test: `clock.forward("31 days")`, `clock.set(time)`, `network.answer(url, text, status: 200, after: "3 seconds")`, `network.stop(url)`, `network.asked(url)`, `email.sent(address)`, `email.last()`. All of this only works in a `test`.
 
 - `asaan check` and `asaan build` also show warnings: names that are never used, and code that never
   runs. A name that starts with `_` gives no warning.

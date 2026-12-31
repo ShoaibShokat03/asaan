@@ -41,7 +41,7 @@ GET /
 <p>Buy milk</p>
 ```
 
-**Easier, after 0.9.3:** `db.notes.all()` instead of `db.all<Note>()`, and `ali.orders()` for the orders of one user. See [Tables as models](models.md).
+**Easier:** `db.notes.all()` instead of `db.all<Note>()`, and `ali.orders()` for the orders of one user. See [Tables as models](models.md).
 
 ## A table
 

@@ -1,7 +1,5 @@
 # Data that stays new: `live`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 Two people have the same page open. One of them saves something, and the other sees it at once, without loading the page again:
 
 ```js website

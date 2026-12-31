@@ -69,8 +69,6 @@ This catches a forgotten check. It does not understand every possible SQL comman
 
 ## One person in several companies: `member`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 An accountant works for five shops, and each shop wants to invite its own people. Then a table says who is in which company. Write `member` at the field with the user:
 
 ```js website check

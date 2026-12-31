@@ -32,8 +32,6 @@ page "/notes" () allow public {
 
 ## Changes made without internet: `offline fn`
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 A driver writes down a delivery where the phone has no internet. With `offline fn` in place of `server fn`, the browser keeps the change and sends it later:
 
 ```js website check

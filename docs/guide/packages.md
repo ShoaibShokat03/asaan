@@ -90,8 +90,6 @@ What Asaan does for you:
 
 ## What a package may use
 
-**This needs the next version of Asaan, after 0.9.3.**
-
 When you get a package, Asaan asks:
 
 ```text
