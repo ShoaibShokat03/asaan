@@ -116,8 +116,10 @@ static void an_image_swap(unsigned char *dots, int64_t count) { // red and blue
 }
 static an_image_result an_image_read_webp(const an_image_job *j, unsigned char *dots) {
   an_webp file;
-  an_wp_result r = an_webp_look(j->data, j->len, &file);
-  if (r == AN_WP_GOOD) r = an_webp_read(&file, (uint32_t *)dots);
+  an_gif moving;
+  bool gif = an_gif_is(j->data, j->len);
+  an_wp_result r = !gif ? an_webp_look(j->data, j->len, &file) : an_gif_look(j->data, j->len, &moving) ? an_gif_read(&moving, (uint32_t *)dots) : AN_WP_BROKEN;
+  if (r == AN_WP_GOOD && !gif) r = an_webp_read(&file, (uint32_t *)dots);
   if (r == AN_WP_GOOD) an_image_swap(dots, (int64_t)j->file_w * j->file_h);
   return r == AN_WP_GOOD ? AN_IMAGE_GOOD : r == AN_WP_MEMORY ? AN_IMAGE_MEMORY : AN_IMAGE_BROKEN;
 }
@@ -125,7 +127,7 @@ static an_image_result an_image_read_webp(const an_image_job *j, unsigned char *
 // A camera writes in the EXIF part how it was held: 1 to 8.
 static int an_image_direction(const unsigned char *p, int64_t len) {
   an_webp file;
-  if (an_image_is_png(p, len)) return 1;
+  if (an_image_is_png(p, len) || an_gif_is(p, len)) return 1;
   if (an_webp_is(p, len)) return an_webp_look(p, len, &file) == AN_WP_GOOD ? file.turn : 1;
   for (int64_t at = 2; len - at >= 4 && p[at] == 0xFF;) {
     int kind = p[at + 1];
@@ -269,7 +271,7 @@ static bool an_image_write(an_image_job *j, unsigned char *dots, int size) {
 static an_image_result an_image_do(an_image_job *j) {
   static pthread_once_t once = PTHREAD_ONCE_INIT;
   pthread_once(&once, an_image_load);
-  bool png = an_image_is_png(j->data, j->len), webp = an_webp_is(j->data, j->len);
+  bool png = an_image_is_png(j->data, j->len), webp = an_webp_is(j->data, j->len) || an_gif_is(j->data, j->len);
   if (!(webp || (png ? an_png_works : an_jpg_works)) || (j->save && !(j->kind == AN_IMAGE_WEBP || (j->kind ? an_png_works : an_jpg_works)))) return AN_IMAGE_NO_GDIP;
   unsigned char *dots = an_system_memory((size_t)j->file_w * j->file_h * 4);
   if (!dots) return AN_IMAGE_MEMORY;

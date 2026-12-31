@@ -1,3 +1,4 @@
+import { notify, newMessages, messagesSeen, Bell } from "asaan/notify"
 class Company {
   id: int
   name: string
@@ -103,3 +104,11 @@ page "/many" () allow public {
 }
 
 api POST "/tick" () fails allow public { try await db.insert<Tick>(text: "tick") }
+
+// A bell with a live number: both functions are in a package
+page "/bell" () allow user {
+  live count = try await newMessages(user.id)
+  Bell(count)
+}
+api POST "/tell" (to: int) fails allow user { try await notify(to, title: "Ready") }
+api POST "/looked" () fails allow user { try await messagesSeen(user.id) }

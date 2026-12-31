@@ -19,6 +19,10 @@ async fn teas() fails {
 
 async fn notes() fails {
   let fire = Firebase("shop")
+  let first = Collection<Note>(fire, "notes")
+  let many = Collection<Note>(fire, "many")
+  try await many.each(async (one) => print("many {one.id} {one.text}"))
+  try await fire.together([try first.saving("a b", Note(text: "He said \"hi\"", at: 3)), try many.removing("m1")])
   await Collection<Note>(fire, "notes").follow("at", async (note) => print("note {note.id} {note.text}"), seconds: 1) catch err { print(err.message) }
 }
 

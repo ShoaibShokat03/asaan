@@ -87,6 +87,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   excel_text runtime\excel.h ^
   word_text runtime\word.h ^
   pdf_read_text runtime\pdf_read.h ^
+  pdf_small_text runtime\pdf_small.h ^
   process_text runtime\program_run.h ^
   parallel_text runtime\parallel.h ^
   window_text runtime\window.h ^

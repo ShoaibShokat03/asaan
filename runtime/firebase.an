@@ -57,6 +57,20 @@ export class Firebase {
     try check(reply.status, reply.text)
   }
 
+  // Several changes together: all of them are saved, or none. Make them with `notes.saving(id, note)` and `notes.removing(id)`.
+  // `ticket`: of a person who signed in, so that the rules of Firestore count.
+  async fn together(changes: [FirestoreChange], ticket: string = "") fails {
+    if changes.length == 0 { return }
+    if changes.length > 500 { fail "Firestore takes at most 500 changes together, and these are {changes.length}" }
+    let writes = changes.map((one) => {
+      let name = json.text("projects/{this.project}/databases/(default)/documents/{one.path}")
+      return if one.isRemoval { "\{\"delete\":{name}}" } else { "\{\"update\":\{\"name\":{name},{one.fields.slice(1)}}" }
+    })
+    let who = if ticket == "" { try await this.serverTicket() } else { ticket }
+    let reply = try await http.post("{documentsOf(this.project)}:commit", "\{\"writes\":[{writes.join(",")}]}", headers: { "Authorization": "Bearer {who}", "Content-Type": "application/json" })
+    try check(reply.status, reply.text)
+  }
+
   // Of the server, from the key file. It is asked for once an hour.
   async fn serverTicket(): string fails {
     if env("FIRESTORE_EMULATOR_HOST") != null { return "owner" }
@@ -123,6 +137,24 @@ export class Collection<T> {
     let reply = try await http.post(this.place(), fieldsText(try json.read(json.text(value))), headers: try await this.headers())
     try check(reply.status, reply.text)
     return ((try json.read(reply.text))["name"].text ?? "").split("/").last() ?? ""
+  }
+
+  // For `fire.together([...])`
+  fn saving(id: string, value: T): FirestoreChange fails { return FirestoreChange("{this.name}/{try nameOf(id)}", fieldsText(try json.read(json.text(value)))) }
+  fn removing(id: string): FirestoreChange fails { return FirestoreChange("{this.name}/{try nameOf(id)}", isRemoval: true) }
+
+  // Calls `work` for every document, such as to copy all of them into `db`. They come in parts, so a large collection does not fill the memory.
+  // Google takes money for each of them.
+  async fn each(work: async fn(T) fails, size: int = 300) fails {
+    var next = ""
+    while true {
+      let reply = try await http.get("{this.place()}?pageSize={size}{if next == "" { "" } else { "&pageToken={url.encode(next)}" }}", headers: try await this.headers())
+      try check(reply.status, reply.text)
+      let part = try json.read(reply.text)
+      for document in part["documents"].list { try await work(try json.parse<T>(documentText(document))) }
+      next = part["nextPageToken"].text ?? ""
+      if next == "" { return }
+    }
   }
 
   async fn remove(id: string) fails {
@@ -193,17 +225,31 @@ export class Collection<T> {
     }
   }
 
-  private fn base(): string {
-    let own = env("FIRESTORE_EMULATOR_HOST")
-    let start = if own != null { "http://{own}" } else { "https://firestore.googleapis.com" }
-    return "{start}/v1/projects/{url.encode(this.from.project)}/databases/(default)/documents"
-  }
+  private fn base(): string { return documentsOf(this.from.project) }
   private fn place(): string { return "{this.base()}/{url.encode(this.name)}" }
 
   private async fn headers(): {string: string} fails {
     let ticket = if this.ticket == "" { try await this.from.serverTicket() } else { this.ticket }
     return { "Authorization": "Bearer {ticket}", "Content-Type": "application/json" }
   }
+}
+
+// One change for `fire.together`
+export class FirestoreChange {
+  path: string
+  fields: string = ""
+  isRemoval: bool = false
+}
+
+fn documentsOf(project: string): string {
+  let own = env("FIRESTORE_EMULATOR_HOST")
+  let start = if own != null { "http://{own}" } else { "https://firestore.googleapis.com" }
+  return "{start}/v1/projects/{url.encode(project)}/databases/(default)/documents"
+}
+
+fn nameOf(id: string): string fails {
+  if id == "" || id.contains("/") { fail "The name of a document cannot be empty, and has no `/`" }
+  return id
 }
 
 class Claim {

@@ -7,6 +7,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 
+
 static an_auth an_login_auth;
 static struct { const an_type *type; const an_db_table *table; int id, role, email, password; } an_login_users; // -1 without one
 static int an_login_line; // of the call that is running
@@ -80,6 +81,8 @@ static an_auth_visit *an_login_visit(void) {
 static const void *an_login_field(const void *user, int i) { return (const char *)user + an_login_users.type->fields[i].offset; }
 static int64_t an_login_id(const void *user) { return *(const int64_t *)an_login_field(user, an_login_users.id); }
 
+static bool an_member_fit(void *user, int line);
+
 // Reads the account again from the database. NULL when it is gone, or with an_failure.
 static void *an_login_load(int64_t id, int line) {
   const an_db_table *t = an_login_users.table;
@@ -99,6 +102,7 @@ static void *an_login_load(int64_t id, int line) {
   void *user = an_data_one(&an_db_main, an_login_users.type, NULL, &(an_query){1, pieces, &value, 0}, NULL, NULL, line);
   an_release(pieces[0]);
   an_release(pieces[1]);
+  if (user && !an_member_fit(user, line)) return an_drop(user), NULL;
   return user;
 }
 
@@ -127,6 +131,8 @@ static bool an_login_mark(const void *user, const char *what, int64_t until, uns
 }
 
 static void *an_login_token_now(int line);
+static void *an_login_now(int line);
+#include "member.h"
 
 // Who is signed in? NULL for nobody, or with an_failure.
 static void *an_login_now(int line) {
@@ -240,8 +246,11 @@ static void *an_login_need(an_web_call *c, const char *role, int line) {
     else an_web_refuse(c, 401, "Please sign in first");
     return NULL;
   }
-  const an_str *has = role ? *(an_str *const *)an_login_field(user, an_login_users.role) : NULL;
-  if (role && (has->len != (int64_t)strlen(role) || memcmp(has->data, role, (size_t)has->len))) an_web_refuse(c, 403, "Your account cannot use this");
+  bool in = role && !strncmp(role, "member ", 7), may = !in || an_member_may(user, role + 7, line);
+  if (an_failure) return an_drop(user), NULL;
+  const an_str *has = role && !in ? *(an_str *const *)an_login_field(user, an_login_users.role) : NULL;
+  if (!may) an_web_refuse(c, 403, "Your account cannot use this in this company");
+  else if (has && (has->len != (int64_t)strlen(role) || memcmp(has->data, role, (size_t)has->len))) an_web_refuse(c, 403, "Your account cannot use this");
   else if ((c->route->socket || an_web_reads_body(c)) && !c->request->as && !an_web_from_app(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
   else return user;
   an_drop(user);

@@ -365,7 +365,7 @@ static bool an_ai_may(const an_str *path) {
     const an_web_route *r = &an_web_all.routes[i];
     if ((int64_t)strlen(r->path) != path->len || memcmp(r->path, path->data, (size_t)path->len)) continue;
     an_str *role = NULL;
-    bool well = r->needs_user && an_docs_who && an_docs_who(&role) && (!r->role || (role && role->len == (int64_t)strlen(r->role) && !memcmp(role->data, r->role, (size_t)role->len)));
+    bool well = r->needs_user && an_docs_who && an_docs_who(&role) && an_docs_is(role, r->role);
     if (role) an_release(role);
     return well;
   }

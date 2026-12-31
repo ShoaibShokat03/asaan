@@ -1,0 +1,180 @@
+// People in several companies, invitations, roles in a company, and the limits of a plan. Run by test.mjs
+class Company {
+  id: int
+  name: string
+  maxInvoices: int? = 2
+  maxMembers: int = 3
+}
+table companies of Company { id: auto }
+
+class User {
+  id: int
+  companyId: int = 0
+  email: string
+  role: string = "user"
+  secret passwordHash: string
+}
+table users of User {
+  id: auto
+  companyId: company
+  email: unique, max 255
+}
+
+class Member {
+  id: int
+  userId: int
+  companyId: int
+  role: string = "user"
+}
+table members of Member {
+  id: auto
+  userId: member
+  companyId: company limit maxMembers
+  unique(userId, companyId)
+}
+
+class Invoice {
+  id: int
+  companyId: int
+  text: string
+}
+table invoices of Invoice {
+  id: auto
+  companyId: company limit maxInvoices
+}
+
+page "/login" () allow public { text("sign in") }
+page "/" () fails allow user {
+  for company in try await auth.companies() { text("[{company.name}]") }
+  text("in {user.companyId}")
+  let me = try await auth.member()
+  text(me?.role ?? "nobody")
+}
+page "/invoices" () allow member {
+  for invoice in try await db.all<Invoice>() { text(invoice.text) }
+}
+page "/settings" () allow member("admin") { text("settings") }
+page "/owner" () allow role("admin") { text("the owner of the website") }
+page "/people" () allow member {
+  for m in try await db.all<Member>() {
+    let who = try await db.one<User>(m.userId, anyCompany: true)
+    text("{who?.email ?? ""}")
+  }
+}
+api POST "/start" (name: string) fails allow user {
+  let company = try await db.insert<Company>(name: name)
+  try await db.insert<Member>(userId: user.id, companyId: company.id, role: "admin")
+  try await auth.switchCompany(company.id)
+}
+api POST "/add" (text: string) fails allow member { try await db.insert<Invoice>(text: text) }
+api POST "/add-many" (count: int) fails allow member {
+  var list: [Invoice] = []
+  for i in 1..count { list.add(Invoice(id: 0, companyId: 0, text: "many {i}")) }
+  try await db.insertAll(list)
+}
+api POST "/switch" (id: int) fails allow user { try await auth.switchCompany(id) }
+api POST "/invite" (email: string, role: string): string fails allow member("admin") { return try await auth.invite(email, role: role) }
+api POST "/join" (code: string) fails allow user { try await auth.join(code) }
+api POST "/remove" (id: int) fails allow member("admin") { try await db.delete<Member>(id) }
+
+async fn clear() fails {
+  try await db.delete<Invoice>(sql"id > 0", anyCompany: true)
+  try await db.delete<Member>(sql"id > 0", anyCompany: true)
+  try await db.delete<User>(sql"id > 0", anyCompany: true)
+  try await db.delete<Company>(sql"id > 0", anyCompany: true)
+}
+async fn at(name: string): int fails { return (try await db.one<Company>(sql"select * from companies where name = {name}", anyCompany: true))?.id ?? 0 }
+// `return` of an api gives JSON, so there are quotes around the text
+fn plain(text: string): string { return text.replace("\"", "") }
+async fn person(email: string): User fails {
+  return try await db.insert<User>(email: email, passwordHash: "x")
+}
+async fn invoicesOf(company: int): int fails { return try await db.count<Invoice>(sql"company_id = {company}", anyCompany: true) }
+
+test "a new user is in no company, and then starts one" {
+  try await clear()
+  let ali = try await person("ali@a.pk")
+  expect((try await visit("/", user: ali)).text == "in 0 nobody")
+  expect((try await visit("/invoices")).status == 403)
+  expect((try await visit("/add", send: { "text": "x" })).status == 403)
+  expect((try await visit("/start", send: { "name": "Ali Traders" })).status < 400)
+  expect((try await visit("/")).text == "[Ali Traders] in {try await at("Ali Traders")} admin")
+  expect((try await visit("/settings")).status == 200)
+  expect((try await visit("/owner")).status == 403) // the admin of a customer is not the admin of the website
+}
+
+test "company A sees nothing of company B" {
+  try await clear()
+  let ali = try await person("ali@a.pk")
+  let sara = try await person("sara@b.pk")
+  try await visit("/start", user: ali, send: { "name": "A" })
+  try await visit("/add", send: { "text": "secret of A" })
+  try await visit("/start", user: sara, send: { "name": "B" })
+  try await visit("/add", send: { "text": "secret of B" })
+  expect((try await visit("/invoices")).text == "secret of B")
+  expect((try await visit("/people")).text == "sara@b.pk")
+  expect((try await visit("/switch", send: { "id": "{try await at("A")}" })).status == 400)
+  expect((try await visit("/invoices")).text == "secret of B")
+  try await db.update<User>(sara.id, companyId: try await at("A"), anyCompany: true) // also when the number in the account is wrong
+  expect((try await visit("/invoices")).status == 403)
+  expect((try await visit("/invoices", user: ali)).text == "secret of A")
+}
+
+test "invitations" {
+  try await clear()
+  let ali = try await person("ali@a.pk")
+  let sara = try await person("sara@b.pk")
+  let zain = try await person("zain@c.pk")
+  try await visit("/start", user: ali, send: { "name": "A" })
+  let old = plain((try await visit("/invite", send: { "email": "Sara@b.pk", "role": "user" })).text)
+  let code = plain((try await visit("/invite", send: { "email": "Sara@b.pk", "role": "user" })).text)
+  expect(code.length > 30)
+  expect((try await visit("/join", user: zain, send: { "code": code })).status == 400) // for another address
+  expect((try await visit("/join", user: sara, send: { "code": old })).status == 400) // the new one takes its place
+  expect((try await visit("/join", send: { "code": "nonsense" })).status == 400)
+  expect((try await visit("/join", send: { "code": code })).status < 400)
+  expect((try await visit("/")).text == "[A] in {try await at("A")} user")
+  expect((try await visit("/settings")).status == 403)
+  expect((try await visit("/invite", send: { "email": "x@x.pk", "role": "admin" })).status == 403)
+  expect((try await visit("/join", send: { "code": code })).status == 400) // only once
+  try await visit("/start", send: { "name": "B" })
+  expect((try await visit("/")).text == "[A] [B] in {try await at("B")} admin")
+  expect((try await visit("/switch", send: { "id": "{try await at("A")}" })).status < 400)
+  expect((try await visit("/")).text == "[A] [B] in {try await at("A")} user")
+  // who is removed is out at once, although still signed in
+  let a = try await at("A")
+  try await visit("/remove", user: ali, send: { "id": "{(try await db.one<Member>(sql"select * from members where user_id = {sara.id} and company_id = {a}"))?.id ?? 0}" })
+  expect((try await visit("/invoices", user: sara)).status == 403)
+  expect((try await visit("/")).text == "[B] in 0 nobody")
+}
+
+test "limits of a plan" {
+  try await clear()
+  let ali = try await person("ali@a.pk")
+  try await visit("/start", user: ali, send: { "name": "A" })
+  expect((try await visit("/add", send: { "text": "1" })).status < 400)
+  expect((try await visit("/add", send: { "text": "2" })).status < 400)
+  let full = try await visit("/add", send: { "text": "3" })
+  expect(full.status == 400)
+  expect(full.text.contains("limit of 2"))
+  expect(try await invoicesOf(try await at("A")) == 2)
+  try await db.update<Company>(try await at("A"), maxInvoices: 5)
+  expect((try await visit("/add-many", send: { "count": "4" })).status == 400) // all of them, or none
+  expect(try await invoicesOf(try await at("A")) == 2)
+  expect((try await visit("/add-many", send: { "count": "3" })).status < 400)
+  try await db.update<Company>(try await at("A"), maxInvoices: null) // no limit
+  expect((try await visit("/add-many", send: { "count": "9" })).status < 400)
+  expect(try await invoicesOf(try await at("A")) == 14)
+}
+
+test "no place for another member" {
+  try await clear()
+  let ali = try await person("ali@a.pk")
+  let sara = try await person("sara@b.pk")
+  try await visit("/start", user: ali, send: { "name": "A" })
+  try await db.update<Company>(try await at("A"), maxMembers: 1)
+  let code = plain((try await visit("/invite", send: { "email": "sara@b.pk", "role": "user" })).text)
+  expect((try await visit("/join", user: sara, send: { "code": code })).status == 400)
+  try await db.update<Company>(try await at("A"), maxMembers: 2)
+  expect((try await visit("/join", send: { "code": code })).status < 400) // the invitation still works
+}

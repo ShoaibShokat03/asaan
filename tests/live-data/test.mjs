@@ -66,6 +66,12 @@ try {
   // A page that follows a `state`
   const f = await v[0].open('/', { least: '25' }); await wait(300)
   ok('state', f.data.values.orders.every(o => o.total >= 25) && f.data.values.orders.length === 5, f.data.values)
+  // A bell of the package asaan/notify
+  const bell = await v[1].open('/bell'), quiet = await v[2].open('/bell')
+  await v[0].call('/tell', { to: 2 }); await wait(400)
+  ok('live bell', bell.data.values.count === 1 && quiet.data.values.count === 0, [bell.data.values, quiet.data.values])
+  await v[1].call('/looked', {}); await wait(400)
+  ok('looked at', bell.data.values.count === 0, bell.data.values)
   // What is taken back is never shown
   before = a.text.length; await v[0].call('/undone', {}); await wait(700)
   ok('undone', !/UNDONE/.test(a.text) && a.text.length === before, a.text.slice(before))

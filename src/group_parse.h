@@ -162,7 +162,7 @@ static void parse_inner_allow(Group *g) {
   group = NULL; // else parse_allow takes the one of the group
   parse_allow(own);
   group = around;
-  bool same = own->needs_token == outer->needs_token && (!outer->role || (own->role && !strcmp(own->role, outer->role)));
+  bool same = own->needs_token == outer->needs_token && role_is_inside(own->role, outer->role);
   if (outer->needs_user && !(own->needs_user && same)) fatal_at(loc, "An inner group can only be for fewer people: `allow user` inside `allow public`, or `allow role(\"admin\")` inside `allow user`. Else put it outside this group.", "This opens what the group around it closes");
 }
 

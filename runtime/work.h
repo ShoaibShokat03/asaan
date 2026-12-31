@@ -229,7 +229,7 @@ static int64_t an_work_rights(const an_str *name, int line) {
   if (!r->role) return 1;
   an_str *role = NULL;
   (void)line;
-  bool same = an_docs_who && an_docs_who(&role) && role && role->len == (int64_t)strlen(r->role) && !memcmp(role->data, r->role, (size_t)role->len);
+  bool same = an_docs_who && an_docs_who(&role) && an_docs_is(role, r->role);
   if (role) an_release(role);
   return same ? 2 : 0;
 }

@@ -18,6 +18,7 @@ static const an_db_table an_trash_table = {.name = "asaan_trash", .count = 8, .f
 static bool an_trash_used; // does this program have a table with `trash`?
 
 static bool an_data_do_in(an_database *b, an_db_rows *rows, int64_t *changed, an_db_error *e, const char *sql, ...);
+static bool an_data_limit(an_database *b, const an_db_table *t, int64_t company, int64_t adding, int line);
 static bool an_data_fill(const an_db_field *f, an_db_value *v);
 static void an_data_fill_end(an_db_value *v);
 static an_db_value an_data_now(an_db_type type);
@@ -474,6 +475,7 @@ static int64_t an_data_restore(an_database *b, const an_db_table *t, const an_da
   }
   an_db_rows_free(&found);
   an_db_rows_free(&all);
+  if (ok && gone && t->limit && w->own && !an_data_limit(b, t, w->user, 0, line)) return an_data_undo(b), 0;
   if (ok) return an_data_commit(b, line), gone;
   an_data_undo(b);
   return an_data_fail(b, &e, line), 0;

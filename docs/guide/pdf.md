@@ -99,6 +99,24 @@ api POST "/bill" () fails allow public {
 - A file with a password cannot be read.
 - Some old files do not say which letters they show. Then you get `�` for these letters.
 
+## Make a PDF file smaller: `pdf.shrink`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+A scanned paper can have many megabytes, because its pictures have far more dots than anybody sees:
+
+```
+try await pdf.shrink("scan.pdf", to: "small.pdf")
+```
+
+The pages look the same. The text can still be searched and copied, and links and forms still work.
+
+- A picture gets at most 1600 dots on its longer side, and is saved as a jpg with the quality 70. To choose yourself: `pdf.shrink("scan.pdf", to: "small.pdf", maxSide: 2400, quality: 85)`. For print, take more.
+- Drawings and pictures of a screen stay as they are, because a jpg would blur them. Black and white scans in the form of a fax stay too.
+- Parts that no page uses are left out.
+- When the file cannot get smaller, `small.pdf` is the same as `scan.pdf`.
+- A file with a password, or with a signature, gives an error.
+
 ## What does not work yet
 
 - Hindi, Bengali, Tamil and other languages of India, and some more, such as Burmese and Khmer. Their letters have rules of their own.

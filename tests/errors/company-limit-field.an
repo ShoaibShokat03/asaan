@@ -1,0 +1,14 @@
+// expect: needs a field `maxRows` of type `int` in `Company`
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int = 0
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, companyId: company limit maxRows }
+page "/login" () allow public { }

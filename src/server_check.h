@@ -174,6 +174,7 @@ static Type *check_server(Node *n, const char *group) {
     n->items[i] = given[i];
   }
   if (!strcmp(call->code, "listen") || !strcmp(call->code, "send_message")) check_company_name(given[0], "This room");
+  if (!strcmp(call->code, "send_file")) check_company_file(given[0], given[1]);
   if (call->page_only) {
     Fn *fn = current;
     while (fn->outer) fn = fn->outer;

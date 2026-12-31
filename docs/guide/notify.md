@@ -52,9 +52,36 @@ api POST "/ready" () fails allow user {
 - Set up [email](email.md) first. The email is a [job](jobs.md), so nobody waits for it, and it is tried again when it fails.
 - A `link` leads only to a page of your website. For the email, set `SITE_URL`.
 - Asaan makes the table `user_messages` by itself.
-- For a bell that changes while the page is open, listen to the message `"messages of {user.id}"`. See [Live screens](live-screens.md).
 - Numbers start with `+` and the code of the country. Spaces and `-` are fine.
 - When a company says no, for example because the number is wrong, it is not tried again. The reason is in the [log](commands.md#what-went-wrong-logs).
+
+## A bell that changes by itself
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Write [`live`](live-data.md) in place of `let`. When a new message comes, the number changes while the page is open:
+
+```
+page "/" () allow user {
+  live count = try await newMessages(user.id)
+  Bell(count)
+}
+```
+
+## Each user chooses the ways
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Some want an email, and others only the message in the page. `chooseWays` saves it, and `notify` then leaves out what this user does not want:
+
+```
+api POST "/ways" (email: bool = false, sms: bool = false) fails allow user {
+  try await chooseWays(user.id, email: email, sms: sms)
+  goTo("/settings")
+}
+```
+
+`messageWays(userId)` gives what they chose, for the ticks in your form: `email`, `sms`, `whatsapp` and `phone`. Who chose nothing gets everything. The message in the page is always there. Send important mail, such as a new password, with `email.send`, because nobody can switch that off.
 
 ## SMS
 

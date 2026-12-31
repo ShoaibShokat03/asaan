@@ -28,10 +28,15 @@ static const Fn *outer_fn(void) {
 
 // ---------- allow user, allow role ----------
 
+#include "member_check.h"
+
 static void check_allow(const Route *r) {
   const Fn *fn = r->fn;
   if (!fn->needs_user || !need_users(fn->allow_loc)) return;
-  if (fn->role) {
+  if (fn->role && !strncmp(fn->role, MEMBER_ROLE, strlen(MEMBER_ROLE))) {
+    if (!program->members) error_at(fn->allow_loc, MEMBER_HELP, "`allow member` needs a table that says who is in which company");
+    else if (strcmp(fn->role, MEMBER_ROLE) && !find_field(program->members->class, "role")) error_at(fn->allow_loc, text_format("Add to the class %s: role: string = \"user\"", program->members->class->name), "`allow member(...)` needs the field `role`");
+  } else if (fn->role) {
     const Class *c = program->users->class;
     const Field *role = find_field(c, "role");
     if (!role || role->type != &type_string || role->is_secret) error_at(fn->allow_loc, "Add to the class User: role: string = \"user\"", "`allow role(...)` needs a field `role` of type `string` in `User`");
@@ -51,8 +56,8 @@ static void check_allow(const Route *r) {
 // The page or api that calls such a `server fn` already asked who the visitor is, so it gives that user along.
 static void give_user(Node *n, const Fn *fn) {
   const Fn *from = outer_fn();
-  const char *allow = fn->role ? text_format("allow role(\"%s\")", fn->role) : "allow user";
-  if (!from || !from->needs_user || (fn->role && (!from->role || strcmp(fn->role, from->role)))) {
+  const char *allow = fn->role ? text_format("allow %s", allow_text(fn->role)) : "allow user";
+  if (!from || !from->needs_user || !role_is_inside(from->role, fn->role)) {
     error_at(n->loc, text_format("Write `%s` here too, or call it from an event.", allow), "`%s` is only for `%s`, and this code can run for others", fn->name, allow);
     return;
   }
@@ -126,6 +131,20 @@ static void check_company_name(const Node *n, const char *what) {
   if (!company_field() || !fn || !fn->user_var || !n || has_error(n->type) || is_company_id(n) || is_user_id(n)) return;
   for (int i = 0; n->kind == N_STRING && i < n->item_count; i++) if (n->items[i]->kind != N_TEXT && (is_company_id(n->items[i]) || is_user_id(n->items[i]))) return;
   error_at(n->loc, text_format("Put the company into the name, like: \"orders {user.%s}\". If all companies may share it, put this call into a normal `fn`.", company_field()), "%s would be shared by all companies", what);
+}
+
+// The name of a file that the visitor chooses: "bills/{id}.pdf" also gives the bills of the other companies. `folder` can be NULL.
+static void check_company_file(const Node *folder, const Node *name) {
+  const Fn *fn = outer_fn();
+  if (!company_field() || !fn || !fn->user_var) return;
+  bool sent = false, apart = false;
+  for (int k = 0; k < 2; k++) {
+    const Node *n = k ? name : folder;
+    if (!n || has_error(n->type)) continue;
+    if (n->kind != N_STRING) sent |= is_sent(n);
+    for (int i = 0; n->kind == N_STRING && i < n->item_count; i++) if (n->items[i]->kind != N_TEXT) sent |= is_sent(n->items[i]), apart |= is_company_id(n->items[i]) || is_user_id(n->items[i]);
+  }
+  if (sent && !apart) warn_at(name->loc, text_format("Put the company into the folder, like: \"files/{user.%s}\". Or take the name from a row of the database.", company_field()), "The visitor chooses this file, so it can be one of another company");
 }
 
 // Tests, and code that only the owner of the website starts, can use everything.
@@ -544,14 +563,26 @@ static Type *check_auth(Node *n) {
     {"newCode", {0}, "let secret = auth.newCode()"},
     {"codeImage", {"secret", "name"}, "raw(auth.codeImage(user.codeSecret, name: user.email))"},
     {"checkCode", {"code", "secret", "login"}, "try await auth.checkCode(code, user.codeSecret, login: user.email)"},
+    {"companies", {0}, "for company in try await auth.companies() { }"},
+    {"member", {0}, "let member = try await auth.member()"},
+    {"switchCompany", {"id"}, "try await auth.switchCompany(company.id)"},
+    {"invite", {"email", "role"}, "let code = try await auth.invite(email, role: \"user\")"},
+    {"join", {"code"}, "try await auth.join(code)"},
+    {"companyOfAddress", {0}, "let company = try await auth.companyOfAddress()"},
   };
   int call = sizeof calls / sizeof *calls - 1;
   while (call && strcmp(calls[call].name, n->name)) call--;
   bool right = call && n->kind == N_METHOD && !n->flag && !n->declared;
   if (!right || !need_users(n->loc)) {
     check_args_only(n);
-    if (!call) error_at(n->loc2, "`auth` has: hash, check, signIn, signOut, user, resetCode, userOfCode, token, endToken, newCode, codeImage and checkCode.", "`auth` has nothing called `%s`", n->name);
+    if (!call) error_at(n->loc2, "`auth` has: hash, check, signIn, signOut, user, resetCode, userOfCode, token, endToken, newCode, codeImage and checkCode. For companies: companies, member, switchCompany, invite, join and companyOfAddress.", "`auth` has nothing called `%s`", n->name);
     else if (!right) error_at(n->loc, text_format("Use it like: %s", calls[call].usage), "`auth.%s` is not used correctly", n->name);
+    if (awaited == n) awaited = NULL;
+    fail_seen = true;
+    return &type_error;
+  }
+  if (call >= AUTH_COMPANIES && !check_member_call(n, call)) {
+    check_args_only(n);
     if (awaited == n) awaited = NULL;
     fail_seen = true;
     return &type_error;
@@ -576,18 +607,19 @@ static Type *check_auth(Node *n) {
   *make = (Fn){.name = text_format("auth.%s", n->name), .loc = n->loc, .result = &type_nothing, .fails = !quick, .inputs = mem(sizeof(Input) * 4)};
   for (; make->input_count < 4 && calls[call].inputs[make->input_count]; make->input_count++) {
     const char *name = calls[call].inputs[make->input_count];
-    Type *t = !strcmp(name, "user") ? user : !strcmp(name, "everywhere") ? &type_bool : !strcmp(name, "days") ? &type_int : !strcmp(name, "hash") || !strcmp(name, "secret") || !strcmp(name, "goTo") ? optional_of(&type_string) : &type_string;
+    Type *t = !strcmp(name, "user") ? user : !strcmp(name, "everywhere") ? &type_bool : !strcmp(name, "days") || !strcmp(name, "id") ? &type_int : !strcmp(name, "hash") || !strcmp(name, "secret") || !strcmp(name, "goTo") ? optional_of(&type_string) : &type_string;
     make->inputs[make->input_count] = (Input){.name = name, .loc = n->loc, .type = t};
   }
   // An input that can be left out is written here, as null or false.
-  const char *extra = call == AUTH_SIGN_IN ? "goTo" : call == AUTH_SIGN_OUT ? "everywhere" : call == AUTH_TOKEN ? "days" : NULL;
+  const char *extra = call == AUTH_SIGN_IN ? "goTo" : call == AUTH_SIGN_OUT ? "everywhere" : call == AUTH_TOKEN ? "days" : call == AUTH_INVITE ? "role" : NULL;
   bool given = n->arg_count >= make->input_count;
   for (int i = 0; i < n->arg_count; i++) given |= extra && n->args[i].name && !strcmp(n->args[i].name, extra);
   if (extra && !given) {
     Arg *args = mem(sizeof *args * (size_t)(n->arg_count + 1));
     for (int i = 0; i < n->arg_count; i++) args[i] = n->args[i];
-    args[n->arg_count++] = (Arg){.name = extra, .loc = n->loc, .value = new_node(call == AUTH_SIGN_IN ? N_NULL : call == AUTH_TOKEN ? N_INT : N_BOOL, n->loc)};
+    args[n->arg_count++] = (Arg){.name = extra, .loc = n->loc, .value = new_node(call == AUTH_SIGN_IN ? N_NULL : call == AUTH_TOKEN ? N_INT : call == AUTH_INVITE ? N_TEXT : N_BOOL, n->loc)};
     if (call == AUTH_TOKEN) args[n->arg_count - 1].value->name = "30";
+    if (call == AUTH_INVITE) args[n->arg_count - 1].value->name = "user";
     n->args = args;
   }
   Node *hash = NULL;
@@ -605,5 +637,9 @@ static Type *check_auth(Node *n) {
   n->a = NULL;
   n->fn = make;
   if (!quick) can_fail(n, text_format("`auth.%s`", n->name));
+  if (call == AUTH_COMPANIES) return make->result = list_of(company_table()->class->type);
+  if (call == AUTH_COMPANY_OF_ADDRESS) return make->result = optional_of(company_table()->class->type);
+  if (call == AUTH_MEMBER) return make->result = optional_of(program->members->class->type);
+  if (call == AUTH_INVITE) return make->result = &type_string;
   return make->result = call == AUTH_CODE_IMAGE ? &type_html : call == AUTH_NEW_CODE ? &type_string : call == AUTH_CHECK_CODE ? &type_bool : call == AUTH_HASH || call == AUTH_RESET_CODE || call == AUTH_TOKEN ? &type_string : call == AUTH_CHECK ? &type_bool : call == AUTH_USER || call == AUTH_USER_OF_CODE ? optional_of(user) : &type_nothing;
 }

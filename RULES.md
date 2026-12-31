@@ -332,6 +332,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 | `allow public` | Anyone |
 | `allow user` | Signed-in people. The code gets `user` |
 | `allow role("admin")` | People with that role. The code gets `user` |
+| `allow member`, `allow member("admin")` | People in the company that they have chosen, or only those with that role in it. The code gets `user` |
 | `allow token` | Programs that send a login token. The code gets `user`. Only for an `api` |
 
 - A signed-out visitor to a protected page goes to `/login`.
@@ -623,6 +624,12 @@ table users of User {
   A table has `owner` or `company`, not both.
 - `app.companyDatabases()` gives each company its own database. `User` and `Company` stay in `db`. One command is then about one
   company, and `anyCompany: true` needs `company_id = {company.id}` in the SQL.
+- `userId: member` in a table with a `company` field says who is in which company. It needs `unique(userId, companyId)`, and `companyId` in
+  `User` needs a normal value (0). That field is the chosen company. It is checked with the table each time the account is read, and is 0
+  for who is not a member. The role `member("...")` is that of the member; `role("...")` is that of the `User`.
+- `auth.invite` gives a code for one email address, once, for 7 days. Only its hash is saved. `auth.join` adds the member.
+- `company limit field` counts the rows of the company in the same transaction that adds one. The field is an `int` or `int?` of `Company`.
+- `app.companyAddress("myapp.com")` finds the company by the name in the `Host` header. An unknown name below the own address gives company 0.
 - `where id in {ids}` takes a list, so related rows need one command and not one for each row.
 - `db.transaction { ... }` runs several changes together: all of them happen, or none. It is undone
   when something in it fails or stops. A transaction inside another one joins it: when the inner one

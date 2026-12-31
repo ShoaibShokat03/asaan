@@ -1,0 +1,20 @@
+// expect: With `member`, a new `User` is in no company yet
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, companyId: company }
+class Member {
+  id: int
+  userId: int
+  companyId: int
+}
+table members of Member { id: auto, userId: member, companyId: company, unique(userId, companyId) }
+page "/login" () allow public { }

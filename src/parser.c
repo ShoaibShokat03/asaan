@@ -2006,7 +2006,7 @@ static Enum *parse_enum(void) {
 
 // table notes of Note { id: auto }
 static Table *parse_table(void) {
-  static const char *const help = "The choices are: auto, unique, max 255, references other_table, delete together, owner, company, now, changed, index, was oldName, removed";
+  static const char *const help = "The choices are: auto, unique, max 255, references other_table, delete together, owner, company, company limit maxRows, member, now, changed, index, was oldName, removed";
   next();
   Table *table = mem(sizeof *table);
   Token *name = expect_name("a table name");
@@ -2057,7 +2057,10 @@ static Table *parse_table(void) {
       if (take_word("auto")) f.is_auto = true;
       else if (take_word("unique")) f.is_unique = true;
       else if (take_word("owner")) f.is_owner = true;
-      else if (take_word("company")) f.is_owner = f.is_company = true;
+      else if (take_word("company")) {
+        f.is_owner = f.is_company = true;
+        if (take_word("limit")) f.limit = expect_name("a field of the class Company, like: company limit maxInvoices")->text;
+      } else if (take_word("member")) f.is_member = true;
       else if (take_word("now")) f.is_now = true;
       else if (take_word("changed")) f.is_changed = f.is_now = true;
       else if (take_word("index")) f.is_index = true;
@@ -2119,7 +2122,7 @@ static const char *parse_path(void) {
 static const char *in_group(const char *path) { return !group || !*group->path ? path : strcmp(path, "/") ? text_format("%s%s", group->path, path) : group->path; }
 
 static void parse_allow(Fn *fn) {
-  static const char *const help = "Write one of these before the `{`: allow public, allow user, allow role(\"admin\")";
+  static const char *const help = "Write one of these before the `{`: allow public, allow user, allow role(\"admin\"), allow member(\"admin\")";
   if (group) {
     if (is_word(peek(), "allow")) fatal_at(peek()->loc, "Remove it. Or put this part outside the group, with its own `allow`.", "The group already says who can use this");
     if (group->allow.needs_token && fn->is_page) fatal_at(fn->loc, "Put the page outside the group. A browser signs in with a cookie, so a page needs `allow user`.", "A page cannot be in a group with `allow token`");
@@ -2139,7 +2142,12 @@ static void parse_allow(Fn *fn) {
     if (fn->is_server) fatal_at(peek()->loc, "Write: allow user", "A `server fn` is called by the pages of this website, and they have no token");
     next();
     fn->needs_user = fn->needs_token = true;
-  } else if (take_word("role")) {
+  } else if (is_word(peek(), "member") && peek_after()->kind != '(') { // everybody in the company
+    next();
+    fn->needs_user = true;
+    fn->role = MEMBER_ROLE;
+  } else if (is_word(peek(), "role") || is_word(peek(), "member")) {
+    bool member = is_word(next(), "member");
     expect_token('(', "`(`", help);
     Token *t = peek();
     if (t->kind != T_STRING || t->part_count > 1 || (t->part_count && !t->parts[0].text)) fatal_at(t->loc, help, "Expected the name of a role as plain text, but found %s", describe(t));
@@ -2147,6 +2155,8 @@ static void parse_allow(Fn *fn) {
     fn->needs_user = true;
     fn->role = t->part_count ? t->parts[0].text : "";
     if (!*fn->role) fatal_at(t->loc, help, "The name of the role is empty");
+    if (member) fn->role = text_format(MEMBER_ROLE "%s", fn->role);
+    else if (!strncmp(fn->role, MEMBER_ROLE, strlen(MEMBER_ROLE))) fatal_at(t->loc, "Choose another name.", "The name of a role cannot start with `member `");
     expect_token(')', "`)`", help);
   } else if (!take_word("public")) fatal_at(peek()->loc, help, "Expected who can use this, but found %s", describe(peek()));
 }
@@ -2668,6 +2678,14 @@ static void parse_app_setting(const Token *name) {
   if (!strcmp(name->text, "companyDatabases")) {
     if (!is(')')) fatal_at(name->loc, "Write it like: app.companyDatabases()", "`companyDatabases` takes no value");
     program->company_bases = true, program->company_bases_loc = name->loc;
+    return;
+  }
+  if (!strcmp(name->text, "companyAddress")) {
+    const Loc window = program->app_window_loc;
+    parse_app_text(name, &program->company_address, "myapp.com");
+    program->app_window_loc = window, program->company_address_loc = name->loc;
+    const char *a = program->company_address;
+    if (!*a || strspn(a, "abcdefghijklmnopqrstuvwxyz0123456789.-") != strlen(a) || *a == '.' || a[strlen(a) - 1] == '.') fatal_at(name->loc, "Write only the name, in small letters: app.companyAddress(\"myapp.com\"). Then the company `ali` is at ali.myapp.com.", "\"%s\" is not the name of a website", a);
     return;
   }
   if (!strcmp(name->text, "version")) return parse_app_text(name, &program->app_version, "1.0.0");
