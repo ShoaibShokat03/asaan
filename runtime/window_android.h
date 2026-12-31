@@ -43,6 +43,8 @@ typedef struct an_win {
   bool (*make)(an_head *state); // gives the state its first values. False when it failed
   void (*show)(an_head *state);
   an_pane_node root;
+  bool want_on, want_turned; // phone.stayOn(...), phone.turned(...)
+  int64_t want_light;        // phone.light(...). 0: as the phone
   int id, want_dark; // darkMode(...): 1 or 0. -1: as the phone
   bool ready, closing;
   bool making, waited; // it gets its first values now. That takes long, so a person sees that it works
@@ -58,8 +60,12 @@ typedef struct an_win_job {
   bool of_text;   // the item is text
   an_win_tick *tick; // the timer that started it, or NULL
   an_win *window;    // to make, or NULL
+  int phone_job;  // its number + 1, see an_phone_job. 0: none
   struct an_win_job *next;
 } an_win_job;
+
+static bool an_app_hidden;          // the phone started the app only for `every ... on phone`, and nobody looks at it
+static void (*an_app_open)(void); // opens the first screen
 
 typedef struct { char *data; size_t len, cap; } an_note;
 
@@ -179,6 +185,7 @@ static bool an_win_sign_in(an_win *made) {
   return true;
 }
 
+static void an_phone_job_run(int which);
 static bool an_win_job_run(void *data) {
   an_win_job *j = data;
   int64_t turn = an_wins.rounds;
@@ -194,7 +201,8 @@ static bool an_win_job_run(void *data) {
       w->failed = an_take_failure();
       __android_log_print(ANDROID_LOG_ERROR, "asaan", "%.*s, in %s, line %d", (int)w->failed->len, w->failed->data, file, line);
     }
-  } else {
+  } else if (j->phone_job) an_phone_job_run(j->phone_job - 1);
+  else {
     if (j->item) ((void (*)(an_head *, void *))((an_fn *)j->event)->code)(j->event, j->item);
     else ((void (*)(an_head *))((an_fn *)j->event)->code)(j->event);
     if (an_failure && !an_win_sign_in(NULL)) an_win_failed();
@@ -714,7 +722,7 @@ static void an_win_show(void) {
   for (an_win *o = an_wins.first; o; o = o->next) if (an_win_seen(o)) AN_NOTE('K', NULL, o->id); // their views are kept
   AN_NOTE('Y', NULL, an_wins.color, an_wins.dark_color);
   an_pane = w;
-  w->want_dark = -1;
+  w->want_dark = -1, w->want_on = w->want_turned = false, w->want_light = 0;
   an_pane_enter(&w->root);
   if (w->ready) w->show(w->state);
   else {
@@ -722,7 +730,7 @@ static void an_win_show(void) {
     AN_NOTE('V', w->failed ? w->failed : &an_no_text, w->id, w->failed != NULL);
   }
   an_pane_close();
-  AN_NOTE('Z', NULL, w->want_dark);
+  AN_NOTE('Z', NULL, w->want_dark, w->want_on, w->want_turned, w->want_light < 0 ? 0 : w->want_light > 100 ? 100 : w->want_light);
   an_pane = NULL;
   an_note *now = &an_wins.now, *last = &an_wins.last;
   if (now->len == last->len && !memcmp(now->data, last->data, now->len)) return;
@@ -858,6 +866,11 @@ static void an_wins_taps(void) {
     next = t->next;
     an_win *top = an_win_top();
     if (t->what == 'H' || t->what == 'A') an_java_answered(t);
+    else if (t->what == 'U') an_undo_now();
+    else if (t->what == 'J') an_phone_job_start(t->a);
+    else if (t->what == 'M') { // now a person opens it
+      if (an_app_hidden) an_app_hidden = false, an_app_open(), an_wins.dirty = true;
+    }
     else if (t->what == 'N') { // a notification: the text of an_open_make, and the answer behind it
       if (an_open_screen && t->a >= 0 && t->a <= t->len) an_open_screen(&(an_open_from){t->text, t->text + t->a, t->a, t->len - t->a}), an_wins.dirty = true;
     }
@@ -898,8 +911,9 @@ static void an_win_after_login(void) {
 
 static bool an_wins_run(void *open_main) {
   an_task *me = an_wins.main = an_task_now;
-  ((void (*)(void))open_main)();
-  while (an_wins.first) {
+  an_app_open = (void (*)(void))open_main;
+  if (!an_app_hidden) an_app_open();
+  while (an_wins.first || an_app_hidden) {
     an_park(0, false);
     an_wins.turns = 1; // this one is not a reason to show them again
     an_wins.dirty = false;
@@ -917,6 +931,7 @@ static bool an_wins_run(void *open_main) {
   for (an_win *w; (w = an_wins.first);) an_wins.first = w->next, an_win_free(w);
   for (an_win_job *j; (j = an_wins.done);) an_wins.done = j->next, free(j);
   free(an_wins.now.data), free(an_wins.last.data);
+  an_undo_forget();
   an_check_owner(0);
   return true;
 }
@@ -990,7 +1005,14 @@ static void an_remind(const an_notice *n, int64_t when, char every) {
 }
 static void an_remind_stop(const an_str *name) { an_news_add('C', "", &name, 1); }
 
-static void an_toast(const an_str *text) { an_news_add('T', "", &text, 1); }
+static void an_toast(const an_str *text, an_head *undo, const an_str *button) {
+  an_undo_forget();
+  if (!undo) return an_news_add('T', "", &text, 1);
+  an_undo_event = an_share(undo);
+  an_str *own = button ? NULL : an_from_c("Undo");
+  an_news_add('T', "", (const an_str *[]){text, button ? button : own}, 2);
+  an_release(own);
+}
 static void an_celebrate(void) { an_news_add('F', "", NULL, 0); }
 
 // The camera, photos and the microphone: the name of the new file, or NULL. See Phone.java.
@@ -1030,6 +1052,33 @@ static bool an_device_place(double *latitude, double *longitude, int64_t *within
   if (text) an_release(text);
   *within = meters;
   return found;
+}
+static void an_device_speak(const an_str *text) { an_news_add('G', "say", &text, 1); }
+static void an_app_shared(const an_str *open) { an_news_add('G', "takes", &open, 1); }
+static void an_app_shortcut(const char *name, const an_str *open) {
+  an_str *words = an_from_c(name);
+  an_news_add('G', "shortcut", (const an_str *[]){words, open}, 2);
+  an_release(words);
+}
+static void an_app_phone(int shortcuts, int lock_after) { // after the shortcuts, so that old ones go away
+  char numbers[60];
+  snprintf(numbers, sizeof numbers, "app\x1f%d\x1f%d", shortcuts, lock_after);
+  an_news_add('G', numbers, NULL, 0);
+  char jobs[200] = "jobs";
+  for (int i = 0; i < an_phone_job_count; i++) snprintf(jobs + strlen(jobs), sizeof jobs - strlen(jobs), "\x1f%lld", (long long)an_phone_jobs[i].seconds);
+  if (an_phone_job_count) an_news_add('G', jobs, NULL, 0);
+  an_news_send(); // before the first screen can be seen
+}
+static void an_phone_worked(int which) {
+  char number[30];
+  snprintf(number, sizeof number, "worked\x1f%d", which);
+  an_news_add('G', number, NULL, 0);
+}
+static bool an_device_saving_power(void) {
+  an_str *text = an_device_ask("\x1f" "8");
+  bool saving = text != NULL;
+  if (text) an_release(text);
+  return saving;
 }
 static bool an_device_can_notify(void) {
   an_str *text = an_device_ask("\x1f" "7");
@@ -1107,7 +1156,8 @@ static void *an_app_output(void *from) {
   return NULL;
 }
 
-JNIEXPORT void Java_asaan_app_Main_start(JNIEnv *e, jclass c, jstring folder) {
+JNIEXPORT void Java_asaan_app_Main_start(JNIEnv *e, jclass c, jstring folder, jboolean hidden) {
+  an_app_hidden = hidden;
   int both[2];
   pthread_t thread;
   pthread_attr_t how;

@@ -152,10 +152,12 @@ static bool an_pane_opens(int site, const an_str *title, bool open) {
   return false;
 }
 
-static void an_toast(const an_str *text) {
-  char *t = an_later_copy(text);
-  an_card_show(&(an_card_words){.title = t, .text = "", .buttons = "", .progress = -1});
-  (free)(t);
+static void an_toast(const an_str *text, an_head *undo, const an_str *button) {
+  char *t = an_later_copy(text), *words = button ? an_later_copy(button) : NULL;
+  an_undo_forget();
+  an_card_show(&(an_card_words){.title = t, .text = "", .buttons = !undo ? "" : words ? words : "Undo", .progress = -1});
+  if (undo) an_undo_event = an_share(undo), an_card.undo = true;
+  (free)(t), (free)(words);
 }
 
 static void an_celebrate(void) {} // only a real phone has this

@@ -1,0 +1,4 @@
+// expect: `lock` needs a time
+app.lock(after: "soon")
+screen Main() { text("a") }
+screen Two(id: int = 1) { text("{id}") }

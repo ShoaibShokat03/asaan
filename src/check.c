@@ -5297,6 +5297,7 @@ void check(Program *p, Mode mode) {
   for (int i = 0; i < p->test_count; i++) check_fn(p->tests[i]);
   for (int i = 0; i < p->change_count; i++) check_fn(p->changes[i]);
   for (int i = 0; i < p->timed_count; i++) check_fn(p->timed[i]);
+  for (int i = 0; i < p->phone_job_count; i++) check_fn(p->phone_jobs[i]);
   for (int i = 0; i < p->step_count; i++) check_fn(p->steps[i]->fn);
   check_copies();
   if (p->timed_count && !p->route_count) error_at(p->timed[0]->loc, "Add a page, like: page \"/\" () allow public { }", "`every` needs a website, because other programs end after their last line");

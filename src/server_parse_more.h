@@ -54,6 +54,14 @@ static Fn *parse_every(void) {
   fn->result = &type_nothing;
   fn->is_async = fn->fails = true; // what fails is written to the window of the program
   fn->seconds = parse_seconds("Write it like: every 1 hour { }, or: every 30 minutes { }");
+  if (is_word(peek(), "on") && is_word(peek_after(), "phone")) {
+    next(), next();
+    if (fn->seconds < 900) fatal_at(fn->loc, "Write 15 minutes or more. While the app is open, use a `timer` in the screen.", "A phone starts such work at most every 15 minutes");
+    if (program->phone_job_count == 5) fatal_at(fn->loc, "Put them together. Each one costs battery.", "An app can have at most 5 of these");
+    fn->on_phone = true;
+    fn->body = parse_block();
+    return fn;
+  }
   fn->body = parse_block();
   uses_web = program->uses_env = true;
   return fn;

@@ -111,6 +111,7 @@ static void choose_side(void) {
   for (int i = 0; i < p->fn_count; i++) servers += p->fns[i]->queue != 0;
   for (int i = 0; i < p->table_count && !screens; i++)
     if (p->tables[i]->on_phone.len) fatal_at(p->tables[i]->on_phone, "Leave out `on phone`, or make a screen: screen Main() { }", "This program has no `screen`, so it has no phone");
+  if (!screens && p->phone_job_count) fatal_at(p->phone_jobs[0]->loc, "Leave out `on phone`, or make a screen: screen Main() { }", "This program has no `screen`, so it has no phone");
   if (!screens && p->app_server) fatal_at(p->app_server_loc, "Leave it out. The pages of a website always ask their own server.", "`app.server` is only for phone apps");
   if (!screens) return;
   if (screens != p->window_count) {
@@ -125,6 +126,7 @@ static void choose_side(void) {
   Names of_app = {0}, of_server = {0};
   on_phone = true;
   for (int i = 0; i < p->window_count; i++) add_names(&of_app, p->windows[i]->body);
+  for (int i = 0; i < p->phone_job_count; i++) p->phone_jobs[i]->side = SIDE_APP, add_names(&of_app, p->phone_jobs[i]->body);
   reach(&of_app, SIDE_APP);
   on_phone = false;
   if (has_two_sides) {
@@ -163,6 +165,7 @@ static void choose_side(void) {
   if (!app) {
     p->window_count = 0, uses_window = false;
     p->app_window_loc.len = 0, p->app_icon = p->app_version = p->app_maker = p->app_id = p->app_color = NULL;
+    p->takes_shared = NULL, p->shortcut_count = p->lock_after = p->phone_job_count = 0, p->phone_only_loc.len = 0;
     p->uses_db = p->table_count || p->change_count || p->database_count || p->connect_loc.len;
     return;
   }

@@ -123,6 +123,37 @@ screen Main() {
 }
 ```
 
+## Work while the app is closed
+
+This needs the next version of Asaan, after 0.9.3.
+
+```js check
+class Price {
+  id: int
+  text: string
+}
+
+table prices of Price on phone { id: auto }
+
+every "1 hour" on phone {
+  let page = try await http.get("https://example.com/price.txt", timeoutMs: 20000)
+  try await db.insert<Price>(text: page.text)
+  notify("There is a new price", text: page.text, name: "price", quiet: true)
+}
+
+screen Main() {
+  state prices = try await db.all<Price>()
+  title("Prices")
+  for p in prices { item(p.text) }
+}
+```
+
+- The phone chooses the moment. It can come later than you wrote, mostly at night or with little battery. For a fixed time, use `remind`.
+- 15 minutes is the shortest time, and an app can have at most 5 of these.
+- It has no screen, so it cannot ask the person something. What fails is tried again at the next time.
+- The app must have been open once. When the person stops it by force in the settings, it waits until the app is opened again.
+- On your computer, press F7: then all of them run at once.
+
 ## When a reminder does not come
 
 | Reason | What helps |
