@@ -1,0 +1,156 @@
+// import { SignIn, SignUp, Welcome, Settings, Notices, About } from "asaan/screens": screens that nearly every phone app needs.
+// They call the functions of the program, and save and send nothing themselves. All words can be changed, for other languages.
+
+fn looksLikeEmail(text: string): bool {
+  let parts = text.trim().split("@")
+  return parts.length == 2 && parts[0] != "" && !text.trim().contains(" ") && parts[1].contains(".") && !parts[1].startsWith(".") && !parts[1].endsWith(".")
+}
+
+// app.login(SignIn(signIn)) or SignIn(signIn, join: signUp).open(). It closes after a good login.
+export screen SignIn(work: async fn(string, string) fails, join: (async fn(string, string, string) fails)? = null, name: string = "Sign in", email: string = "Email", password: string = "Password", newHere: string = "Make an account", wrongEmail: string = "Write your whole email address, like sara@example.com") {
+  state mail = ""
+  state word = ""
+  state problem = ""
+  title(name)
+  input(label: email, type: "email", bind: mail)
+  input(label: password, type: "password", bind: word)
+  if problem != "" { alert(problem, kind: "bad") }
+  button(name, kind: "main", disabled: mail.trim() == "" || word == "", onClick: async () => {
+    problem = looksLikeEmail(mail) ? "" : wrongEmail
+    if problem != "" { return }
+    try {
+      try await work(mail.trim(), word)
+      word = ""
+      close()
+    } catch err { problem = err.message }
+  })
+  if join != null {
+    button(newHere, onClick: () => { if join != null { SignUp(join, name: newHere, email: email, password: password, wrongEmail: wrongEmail).open() } })
+  }
+}
+
+// SignUp(signUp).open(). `work` gets the name, the email and the password.
+export screen SignUp(work: async fn(string, string, string) fails, name: string = "Make an account", person: string = "Your name", email: string = "Email", password: string = "Password", again: string = "The same password again", min: int = 8, wrongEmail: string = "Write your whole email address, like sara@example.com", tooShort: string = "The password is too short. Letters it needs at least:", different: string = "The two passwords are not the same") {
+  state who = ""
+  state mail = ""
+  state first = ""
+  state second = ""
+  state problem = ""
+  title(name)
+  input(label: person, bind: who)
+  input(label: email, type: "email", bind: mail)
+  input(label: password, type: "password", bind: first)
+  input(label: again, type: "password", bind: second)
+  if problem != "" { alert(problem, kind: "bad") }
+  button(name, kind: "main", disabled: who.trim() == "" || mail.trim() == "" || first == "", onClick: async () => {
+    if !looksLikeEmail(mail) { problem = wrongEmail }
+    else if first.length < min { problem = "{tooShort} {min}" }
+    else if first != second { problem = different }
+    else { problem = "" }
+    if problem != "" { return }
+    try {
+      try await work(who.trim(), mail.trim(), first)
+      first = ""
+      second = ""
+      close()
+    } catch err { problem = err.message }
+  })
+}
+
+// Welcome([Hint("Your notes", "They stay on this phone.", icon: "star")], onDone: keepSeen).open()
+export class Hint {
+  title: string
+  text: string
+  icon: string = "star"
+}
+
+export screen Welcome(pages: [Hint], onDone: fn()? = null, name: string = "Welcome", next: string = "Next", start: string = "Start", skip: string = "Skip") {
+  state at = 0
+  title(name)
+  if at < pages.length {
+    icon(pages[at].icon)
+    heading(pages[at].title)
+    text(pages[at].text)
+  }
+  if pages.length > 1 { steps(pages.map((page) => page.title), at: at) }
+  button(at + 1 < pages.length ? next : start, kind: "main", onClick: () => {
+    if at + 1 < pages.length { at += 1 }
+    else {
+      if onDone != null { onDone() }
+      close()
+    }
+  })
+  if at + 1 < pages.length {
+    button(skip, onClick: () => {
+      if onDone != null { onDone() }
+      close()
+    })
+  }
+}
+
+// Notices(await myNotices(), onOpen: read).open(). New ones have a bell.
+export class Notice {
+  id: int
+  title: string
+  text: string = ""
+  day: string = ""
+  var isRead: bool = false
+}
+
+export screen Notices(all: [Notice], onOpen: fn(Notice)? = null, onReadAll: fn()? = null, name: string = "Notices", empty: string = "Nothing new", readAll: string = "Mark all as read") {
+  state list = all
+  title(name)
+  if list.length == 0 { text(empty) }
+  if list.any((one) => !one.isRead) {
+    button(readAll, icon: "check", onClick: () => {
+      for one in list { one.isRead = true }
+      list = [...list]
+      if onReadAll != null { onReadAll() }
+    })
+  }
+  for one in list {
+    item(one.title, text: [one.day, one.text].filter((part) => part != "").join(" · "), icon: one.isRead ? "check" : "bell", onClick: () => {
+      one.isRead = true
+      list = [...list]
+      if onOpen != null { onOpen(one) }
+    })
+  }
+}
+
+// Settings(dark: dark, onDark: keepDark, person: "Sara", onSignOut: leave).open()
+export screen Settings(dark: bool = false, onDark: fn(bool)? = null, news: bool = true, onNews: fn(bool)? = null, person: string = "", onSignOut: (async fn() fails)? = null, about: string = "", version: string = "", name: string = "Settings", darkWords: string = "Dark look", newsWords: string = "Notifications", signOut: string = "Sign out", sure: string = "Do you want to sign out?", yes: string = "Yes, sign out") {
+  state isDark = dark
+  state hasNews = news
+  state asks = false
+  title(name)
+  if person != "" { item(person, icon: "user") }
+  if onDark != null { switch(label: darkWords, bind: isDark, onChange: () => { if onDark != null { onDark(isDark) } }) }
+  if onNews != null { switch(label: newsWords, bind: hasNews, onChange: () => { if onNews != null { onNews(hasNews) } }) }
+  if about != "" { item(about, text: version, icon: "info") }
+  if onSignOut != null {
+    button(signOut, kind: "danger", icon: "logout", onClick: () => asks = true)
+    sheet(sure, bind: asks) {
+      button(yes, kind: "danger", onClick: async () => {
+        if onSignOut == null { return }
+        try await onSignOut()
+        asks = false
+        close()
+      })
+    }
+  }
+}
+
+// About("Tea House", version: "1.2", text: "Tea and small food", email: "hello@example.com").open()
+export screen About(app: string, version: string = "", about: string = "", email: string = "", web: string = "", name: string = "About", versionWord: string = "Version", copied: string = "Copied") {
+  title(name)
+  heading(app)
+  if version != "" { text("{versionWord} {version}") }
+  if about != "" { text(about) }
+  if email != "" {
+    item(email, icon: "mail", onClick: () => {
+      copy(email)
+      toast(copied)
+    })
+  }
+  if web != "" { qr(web, label: web) }
+}

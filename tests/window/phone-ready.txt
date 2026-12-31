@@ -1,0 +1,64 @@
+window Main
+see Nothing
+click In
+window Sign in
+type Email=sara
+type Password=tee
+click Sign in
+see Write your whole email address, like sara@example.com
+type Email=sara@example.com
+click Sign in
+see Wrong email or password
+type Password=tea
+click Sign in
+window Main
+click In
+window Sign in
+click Make an account
+window Make an account
+type Your name=Ali
+type Email=ali@example.com
+type Password=long word 1
+type The same password again=long word
+click Make an account
+see The two passwords are not the same
+type The same password again=long word 1
+click Make an account
+window Sign in
+burger
+window Main
+click Hello
+window Welcome
+see Hot tea
+click Next
+see Big cups
+click Start
+window Main
+see Seen
+click Bell
+window Notices
+click Mark all as read
+gone Mark all as read
+burger
+window Main
+see All read
+click Empty
+window Notices
+see Nothing new
+burger
+window Main
+click Set
+window Settings
+click Dark look
+checked Dark look
+click Sign out
+see Do you want to sign out?
+click Yes, sign out
+window Main
+see Out
+click Shop
+window About
+see Version 1.2
+see Tea and small food
+close
+ends 0

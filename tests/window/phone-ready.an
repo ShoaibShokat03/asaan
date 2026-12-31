@@ -1,0 +1,26 @@
+// The ready screens of asaan/screens, and functions that are given to a screen
+import { About, Hint, Notice, Notices, Settings, SignIn, Welcome } from "asaan/screens"
+
+async fn enter(email: string, password: string) fails {
+  if password != "tea" { fail "Wrong email or password" }
+  print("in as {email}")
+}
+
+async fn join(name: string, email: string, password: string) fails { print("new: {name}, {email}, {password.length}") }
+
+screen Main() {
+  state news = "Nothing"
+  state isDark = false
+  title("Main")
+  darkMode(isDark)
+  text(news)
+  button("In", onClick: () => SignIn(enter, join: join).open())
+  button("Hello", onClick: () => Welcome([Hint("Tea", "Hot tea"), Hint("Cups", "Big cups")], onDone: () => news = "Seen").open())
+  button("Bell", onClick: () => Notices([Notice(1, "Order 7", text: "Is ready"), Notice(2, "Milk", day: "Today", isRead: true)], onOpen: (one) => news = "Read {one.title}", onReadAll: () => news = "All read").open())
+  button("Empty", onClick: () => Notices([]).open())
+  button("Set", onClick: () => Settings(dark: isDark, onDark: (on) => {
+    isDark = on
+    news = "Dark {on}"
+  }, person: "Sara", onSignOut: async () => { news = "Out" }).open())
+  button("Shop", onClick: () => About("Tea House", version: "1.2", about: "Tea and small food").open())
+}

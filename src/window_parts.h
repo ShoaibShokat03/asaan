@@ -11,7 +11,7 @@ static const struct { const char *part, *inputs; } window_parts[] = {
 
 // What only a phone has, or has more than a window.
 static const struct { const char *part, *inputs; } phone_parts[] = {
-  {"button", " text kind icon floating color disabled onClick width "}, {"switch", " label disabled bind "}, {"tab", " title icon "},
+  {"button", " text kind icon floating color disabled onClick width "}, {"switch", " label disabled bind onChange "}, {"tab", " title icon "},
   {"card", " title gap "}, {"icon", " name label color "}, {"item", " title text icon image onClick "},
   {"list", " items row text group icon label empty bind onOpen onSwipe width height "},
   {"input", " label type placeholder suggest disabled bind width "}, {"image", " src label moves width "},
@@ -253,6 +253,11 @@ static void check_window_part(Node *n) {
     if (at < 0 && !strcmp(name, "icon")) {
       check_as(a->value, &type_string);
       check_choice(a->value, "icon", icon_choices());
+      a->input = LOOK_LATER;
+      continue;
+    }
+    if (at < 0 && !strcmp(name, "onChange")) {
+      check_event(a->value, fn_type(NULL, 0, &type_nothing, false));
       a->input = LOOK_LATER;
       continue;
     }

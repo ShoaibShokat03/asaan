@@ -2112,7 +2112,7 @@ static void check_inputs(Node *n, Fn *fn) {
     given[arg->input] = true;
     if (gives_part(arg->value, fn->inputs[arg->input].type)) continue;
     if (is_places(fn->inputs[arg->input].type)) check_place_block(arg->value, n, fn->inputs[arg->input].type);
-    else if (fn->is_view && fn->inputs[arg->input].type->kind == TY_FN) check_event(arg->value, fn->inputs[arg->input].type);
+    else if (fn->is_view && plain(fn->inputs[arg->input].type)->kind == TY_FN && arg->value->kind != N_NULL) check_event(arg->value, plain(fn->inputs[arg->input].type));
     else if (!arg->checked) check_needed(arg->value, fn->inputs[arg->input].type);
     require(arg->value, fn->inputs[arg->input].type);
     if (fn->inputs[arg->input].choices) check_word(arg->value, &fn->inputs[arg->input]);
@@ -5146,7 +5146,7 @@ static void check_view(Fn *fn) {
   for (int i = 0; i < fn->input_count; i++) if (fn->inputs[i].choices && fn->inputs[i].fallback) check_choice(fn->inputs[i].fallback->value, fn->inputs[i].name, fn->inputs[i].choices);
   for (int i = 0; i < fn->input_count; i++) {
     const Type *t = fn->inputs[i].type;
-    if (plain(fn->inputs[i].type)->kind != TY_FN || is_places(t)) continue;
+    if (plain(fn->inputs[i].type)->kind != TY_FN || is_places(t) || fn->is_window) continue;
     if (t->kind == TY_OPTIONAL || t->result->kind != TY_NOTHING || fn->inputs[i].fallback) error_at(fn->inputs[i].loc, "Write it like: onRemove: fn()", "A function that is given to a `view` is for events, so it is always needed and gives nothing back");
   }
 }

@@ -127,6 +127,7 @@ static void choose_side(void) {
   on_phone = true;
   for (int i = 0; i < p->window_count; i++) add_names(&of_app, p->windows[i]->body);
   for (int i = 0; i < p->phone_job_count; i++) p->phone_jobs[i]->side = SIDE_APP, add_names(&of_app, p->phone_jobs[i]->body);
+  if (p->login_screen) add_names(&of_app, p->login_screen);
   reach(&of_app, SIDE_APP);
   on_phone = false;
   if (has_two_sides) {
@@ -165,7 +166,7 @@ static void choose_side(void) {
   if (!app) {
     p->window_count = 0, uses_window = false;
     p->app_window_loc.len = 0, p->app_icon = p->app_version = p->app_maker = p->app_id = p->app_color = NULL;
-    p->takes_shared = NULL, p->shortcut_count = p->lock_after = p->phone_job_count = 0, p->phone_only_loc.len = 0;
+    p->takes_shared = p->login_screen = NULL, p->shortcut_count = p->lock_after = p->phone_job_count = 0, p->phone_only_loc.len = 0;
     p->uses_db = p->table_count || p->change_count || p->database_count || p->connect_loc.len;
     return;
   }

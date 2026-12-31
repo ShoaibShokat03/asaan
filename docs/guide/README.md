@@ -62,13 +62,14 @@ What changed in this version: [What is new](whats-new.md).
 1. [Phone apps](phone-apps.md): the first screen, and which page shows what
 2. [Parts of a phone screen](phone-parts.md): buttons, fields, lists, charts
 3. [Moving between screens](phone-screens.md): open, close, tabs
-4. [The look of an app](phone-look.md): color, icon, dark, Urdu
-5. [Saving on the phone](phone-saving.md): tables without internet
-6. [Notifications and reminders](phone-reminders.md)
-7. [Camera, photos and sound](phone-camera.md)
-8. [Sensors and the phone](phone-sensors.md): steps, compass, place, sharing
-9. [A server for your app](phone-backend.md): accounts, and data for every phone
-10. [On a phone, and in the store](phone-store.md): .apk, the Play Store
+4. [Ready screens](phone-ready.md): sign in, settings, notices, welcome, about
+5. [The look of an app](phone-look.md): color, icon, dark, Urdu
+6. [Saving on the phone](phone-saving.md): tables without internet
+7. [Notifications and reminders](phone-reminders.md)
+8. [Camera, photos and sound](phone-camera.md)
+9. [Sensors and the phone](phone-sensors.md): steps, compass, place, sharing
+10. [A server for your app](phone-backend.md): accounts, and data for every phone
+11. [On a phone, and in the store](phone-store.md): .apk, the Play Store
 
 ## Websites
 

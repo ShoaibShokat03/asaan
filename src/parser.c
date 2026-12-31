@@ -2741,6 +2741,13 @@ static void parse_app_setting(const Token *name) {
     program->shortcuts[program->shortcut_count++].screen = parse_value();
     return;
   }
+  if (!strcmp(name->text, "login")) { // app.login(SignIn(signIn))
+    if (program->login_screen) fatal_at(name->loc, "Keep only one of them.", "`login` is written twice");
+    if (!program->phone_only_loc.len) program->phone_only_loc = name->loc;
+    if (!is(T_NAME)) fatal_at(name->loc, "Write it like: app.login(SignIn(signIn))", "`app.login` needs one of your screens");
+    program->login_screen = parse_value();
+    return;
+  }
   if (!strcmp(name->text, "lock")) { // app.lock() or app.lock(after: "5 minutes")
     int number = 0, used = 0;
     char unit[12] = "";
@@ -2941,7 +2948,7 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], pictures_an[], editor_an[], editor_js[], qr_reader_an[], qr_reader_js[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], service_an[], talk_an[], system_an[], work_an[], agent_an[], halt_an[], knows_an[], far_an[], mcp_an[], near_an[], logs_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], pictures_an[], screens_an[], editor_an[], editor_js[], qr_reader_an[], qr_reader_js[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], service_an[], talk_an[], system_an[], work_an[], agent_an[], halt_an[], knows_an[], far_an[], mcp_an[], near_an[], logs_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
@@ -2949,7 +2956,7 @@ bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, st
 static const char *own_script(const char *name) { return !strcmp(name, "editor.js") ? editor_js : !strcmp(name, "qr_reader.js") ? qr_reader_js : NULL; }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"pictures", pictures_an}, {"editor", editor_an}, {"qr", qr_reader_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"service", service_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}, {"halt", halt_an}, {"knows", knows_an}, {"far", far_an}, {"mcp", mcp_an}, {"near", near_an}, {"logs", logs_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"pictures", pictures_an}, {"screens", screens_an}, {"editor", editor_an}, {"qr", qr_reader_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"service", service_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}, {"halt", halt_an}, {"knows", knows_an}, {"far", far_an}, {"mcp", mcp_an}, {"near", near_an}, {"logs", logs_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2961,7 +2968,7 @@ static int find_file(const char *name, Loc loc) {
     if (!strcmp(files[i].name, name)) return i;
   if (!strncmp(name, OWN_FOLDER, strlen(OWN_FOLDER))) {
     const char *own = own_file(name + strlen(OWN_FOLDER));
-    if (!own) fatal_at(loc, "The language itself has: asaan/big, asaan/net, asaan/storage, asaan/pictures, asaan/editor, asaan/qr, asaan/redis, asaan/login, asaan/supabase, asaan/firebase and asaan/notify.", "There is no `%.*s`", (int)(strlen(name) - strlen(LANG_EXT) - 2), text_format("asaan/%s", name + strlen(OWN_FOLDER)));
+    if (!own) fatal_at(loc, "The language itself has: asaan/big, asaan/net, asaan/storage, asaan/pictures, asaan/screens, asaan/editor, asaan/qr, asaan/redis, asaan/login, asaan/supabase, asaan/firebase and asaan/notify.", "There is no `%.*s`", (int)(strlen(name) - strlen(LANG_EXT) - 2), text_format("asaan/%s", name + strlen(OWN_FOLDER)));
     return add_file(name, name, own, (int)strlen(own));
   }
   int len = 0;

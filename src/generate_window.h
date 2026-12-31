@@ -89,7 +89,7 @@ static Value window_part(Node *n) {
   else if (!strcmp(name, "select")) EMIT("an_pane_select(%d, %s, %s, %s, %s, %s);\n", site, label, GIVEN("options", ""), disabled, bound, width);
   else if (!strcmp(name, "image")) EMIT("an_pane_image(%d, %s, %s, %s);\n", site, GIVEN("src", ""), label, width);
   else if (!strcmp(name, "menu")) EMIT("an_pane_menu(%d, %s);\n", site, GIVEN("name", ""));
-  else if (!strcmp(name, "switch")) EMIT("an_pane_switch(%d, %s, %s, %s);\n", site, label, disabled, bound);
+  else if (!strcmp(name, "switch")) EMIT("an_pane_switch(%d, %s, %s, %s, (an_head *)%s);\n", site, label, disabled, bound, GIVEN("onChange", "NULL"));
   else if (!strcmp(name, "card")) EMIT("an_pane_card(%d, %s, %s);\n", site, GIVEN("title", "NULL"), GIVEN("gap", "3"));
   else if (!strcmp(name, "icon")) EMIT("an_pane_icon(%d, %s, %s);\n", site, GIVEN("name", ""), label);
   else if (!strcmp(name, "item")) EMIT("an_pane_entry(%d, %s, %s, %s, %s, (an_head *)%s);\n", site, GIVEN("title", ""), GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("image", "NULL"), GIVEN("onClick", "NULL"));
@@ -352,7 +352,24 @@ static void window_code(const Fn *fn) {
 }
 
 // `screen Login()` opens by itself when the server says that nobody is signed in.
-static bool is_login(const Fn *w) { return uses_calls && w->is_screen && !strcmp(w->name, "Login") && !w->input_count; }
+// Or the screen of app.login(...).
+static bool is_login(const Fn *w) {
+  if (uses_calls && program->login_screen) return w == program->login_screen->fn;
+  return uses_calls && w->is_screen && !strcmp(w->name, "Login") && !w->input_count;
+}
+
+static void login_code(const Fn *w) {
+  if (!program->login_screen) {
+    EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
+    return;
+  }
+  Node open = {.kind = N_METHOD, .name = "open", .loc = program->login_screen->loc, .a = program->login_screen, .fn = program->login_screen->fn, .type = &type_nothing};
+  start_code(w, &type_nothing);
+  EMIT("\nstatic void open_login(void) {\n");
+  open_window(&open);
+  release_down_to(0);
+  EMIT("}\n");
+}
 
 static void app_server(const Program *p) {
   if (!uses_calls) return;

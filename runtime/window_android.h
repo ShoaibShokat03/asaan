@@ -427,7 +427,10 @@ static void an_pane_check(char kind, int site, const an_str *label, bool disable
 }
 
 static void an_pane_checkbox(int site, const an_str *label, bool disabled, an_head *object, bool *place, int key, const char *keys) { (void)key, (void)keys, an_pane_check('X', site, label, disabled, object, place); }
-static void an_pane_switch(int site, const an_str *label, bool disabled, an_head *object, bool *place) { an_pane_check('W', site, label, disabled, object, place); }
+static void an_pane_switch(int site, const an_str *label, bool disabled, an_head *object, bool *place, an_head *event) {
+  an_pane_check('W', site, label, disabled, object, place);
+  an_pane_hold(&an_pane_in->last->event, event);
+}
 
 // card("Tea") { }
 static void an_pane_card(int site, const an_str *title, int64_t gap) {
@@ -800,7 +803,7 @@ static void an_pane_tap(an_win *top, const an_tap *t) {
     memcpy(text->data, t->text, (size_t)t->len);
     n->turn = t->a;
     an_pane_put(n, text);
-  } else if (t->what == 'C' && n->kind == AN_UI_CHECKBOX) n->turn = t->a, *(bool *)n->place = t->b != 0;
+  } else if (t->what == 'C' && n->kind == AN_UI_CHECKBOX) n->turn = t->a, *(bool *)n->place = t->b != 0, n->event ? an_pane_press(n) : (void)0;
   else if (t->what == 'P' && n->kind == AN_UI_SELECT) {
     n->turn = t->a;
     if (t->b >= 0 && t->b < all->len) an_pane_put(n, an_keep(((an_str **)all->data)[t->b]));

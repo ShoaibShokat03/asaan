@@ -44,6 +44,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   net_an runtime\net.an ^
   storage_an runtime\storage.an ^
   pictures_an runtime\pictures.an ^
+  screens_an runtime\screens.an ^
   editor_an runtime\editor.an ^
   editor_js runtime\editor.js ^
   qr_reader_an runtime\qr_reader.an ^

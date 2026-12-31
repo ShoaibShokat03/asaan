@@ -18,6 +18,9 @@
 - [Very large files, lists and texts](parallel.md#very-large-files-lists-and-texts): Asaan looks first if there is enough memory, and says how much is missing.
 - [Work on the phone while the app is closed](phone-reminders.md#work-while-the-app-is-closed): `every "1 hour" on phone { }`.
 - [More for phones](phone-sensors.md#speak-undo-and-the-screen): `toast("Deleted", undo: putBack)`, `speak`, a screen that stays on, wide or bright, lines on the icon, texts that other apps share, and a lock.
+- [Ready screens for phone apps](phone-ready.md): `SignIn`, `SignUp`, `Settings`, `Notices`, `Welcome` and `About` from `asaan/screens`, `app.login(SignIn(enter))`, and [screens that take a function](phone-ready.md#your-own-ready-screens).
+- A `switch` in a phone app can have `onChange`: `switch(label: "News", bind: news, onChange: save)`.
+- Repaired: a phone app that calls its own server could not be built in 0.9.4.
 
 ## Asaan 0.9.4
 

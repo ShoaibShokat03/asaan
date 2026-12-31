@@ -3155,7 +3155,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     for (int i = 0; i < p->window_count; i++) {
       const Fn *w = p->windows[i];
       if (!strcmp(w->name, "Main")) EMIT("\nstatic void open_main(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
-      if (is_login(w)) EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
+      if (is_login(w)) login_code(w);
     }
     notice_screens(p);
     phone_work(p);

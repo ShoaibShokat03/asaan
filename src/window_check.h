@@ -252,6 +252,20 @@ static bool is_for_websites(const Node *n) {
   return is_tag(n) && find_screen_part(n->name) < 0;
 }
 
+// app.login(SignIn(signIn)): the screen that opens when the server says that nobody is signed in
+static void check_app_login(Node *n) {
+  here = file_of(n->loc.pos);
+  Fn *fn = n->kind == N_CALL ? find_fn_to_use(n->name) : NULL;
+  if (!fn || !fn->is_window) {
+    error_at(n->loc, "Write it like: app.login(SignIn(signIn))", "`app.login` needs one of your screens");
+    return;
+  }
+  for (int i = 0; i < program->window_count; i++) if (!strcmp(program->windows[i]->name, "Login") && program->windows[i] != fn) error_at(n->loc, "Keep one of them.", "The screen `Login` opens by itself, so `app.login` is not needed");
+  n->fn = fn;
+  n->type = &type_nothing;
+  check_inputs(n, fn);
+}
+
 // app.shortcut(...), app.takeShared(...): what they open is fixed, because the phone knows it before the app starts.
 static void check_app_screen(Node *n, bool takes) {
   here = file_of(n->loc.pos);
@@ -272,6 +286,7 @@ static void check_windows(Mode mode) {
   Fn *first = NULL, *main = find_fn("main");
   if (p->phone_only_loc.len && !p->is_phone) here = file_of(p->phone_only_loc.pos), error_at(p->phone_only_loc, "Leave it out.", "This is only for phone apps");
   if (p->takes_shared) check_app_screen(p->takes_shared, true);
+  if (p->login_screen) check_app_login(p->login_screen);
   for (int i = 0; i < p->shortcut_count; i++) check_app_screen(p->shortcuts[i].screen, false);
   here = 0;
   if (p->app_icon) {
@@ -290,8 +305,10 @@ static void check_windows(Mode mode) {
   for (int i = 0; i < p->view_count; i++) if (p->views[i]->is_window && !strcmp(p->views[i]->name, "Main")) first = p->views[i];
   for (int i = 0; i < p->window_count; i++) {
     here = file_of(p->windows[i]->loc.pos);
-    for (int k = 0; k < p->windows[i]->input_count; k++)
-      if (plain(p->windows[i]->inputs[k].type)->kind == TY_FN) error_at(p->windows[i]->inputs[k].loc, "Give the window an object, and change that. The other windows show it at once.", "A window cannot take a function");
+    for (int k = 0; k < p->windows[i]->input_count; k++) {
+      Type *t = p->windows[i]->inputs[k].type;
+      if (plain(t)->kind == TY_FN && is_places(plain(t))) error_at(p->windows[i]->inputs[k].loc, "Take this input away, and write the parts in the window.", "A window cannot take parts");
+    }
   }
   here = 0;
   if (!first && mode == MODE_PROGRAM) error_at(p->windows[0]->loc, "Call the first one Main: window Main() { }", "The program does not know which window opens first");

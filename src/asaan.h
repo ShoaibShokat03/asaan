@@ -1026,6 +1026,7 @@ typedef struct {
   Loc app_color_loc;
   const char *app_server; // app.server("https://myshop.com"): where a phone app finds its server
   Loc app_server_loc;
+  Node *login_screen;     // app.login(SignIn(signIn))
   Node *takes_shared;     // app.takeShared(Save()): the screen that gets what other apps share
   struct { const char *name; Node *screen; } shortcuts[4]; // app.shortcut("New note", open: Write())
   int shortcut_count;

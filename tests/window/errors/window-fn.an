@@ -1,3 +1,0 @@
-// expect: A window cannot take a function
-window Main() { button("a", onClick: () => B(() => print("x")).open()) }
-window B(f: fn()) { button("b", onClick: f) }

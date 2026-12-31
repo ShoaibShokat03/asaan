@@ -679,7 +679,7 @@ static bool an_call_ended(an_call *c) {
 }
 
 // Gives the error of the call `first` to the task that waited, and forgets the others. -1: forgets all.
-static void an_call_failed(int count, an_call *calls, int first) {
+static void an_calls_failed(int count, an_call *calls, int first) {
   for (int i = 0; i < count; i++) if (i != first && calls[i].failure) an_release(calls[i].failure), an_drop(calls[i].object);
   if (first < 0) return;
   an_fail(calls[first].failure, calls[first].is_public, calls[first].line);
@@ -692,7 +692,7 @@ static void an_call_all(int count, an_call *calls, bool (*const *run)(void *)) {
   for (int i = 0; i < count; i++) jobs[i] = (an_job){.run = run[i], .data = &calls[i]};
   int first = an_all(count, jobs);
   free(jobs);
-  an_call_failed(count, calls, first);
+  an_calls_failed(count, calls, first);
 }
 
 // `await first(...)`. Gives the number of the call that counts, or -1 with `an_failure` when all have failed.
@@ -702,7 +702,7 @@ static __attribute__((unused)) int an_call_first(int count, an_call *calls, bool
   bool late;
   int good = an_all_within(count, jobs, 0, &late, true);
   free(jobs);
-  an_call_failed(count, calls, good < 0 ? an_task_now->first_failed : -1);
+  an_calls_failed(count, calls, good < 0 ? an_task_now->first_failed : -1);
   return good;
 }
 
@@ -711,7 +711,7 @@ static __attribute__((unused)) void an_call_within(an_call *call, bool (*const *
   an_job job = {.run = run[0], .data = call};
   bool late;
   an_all_within(1, &job, ms, &late, false);
-  if (job.state == AN_JOB_FAILED) an_call_failed(1, call, 0);
+  if (job.state == AN_JOB_FAILED) an_calls_failed(1, call, 0);
   else if (job.state != AN_JOB_OK) an_fail(an_from_c(problem), false, line);
 }
 

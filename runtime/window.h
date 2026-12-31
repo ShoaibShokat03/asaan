@@ -814,9 +814,10 @@ static void an_pane_checkbox(int site, const an_str *label, bool disabled, an_he
   n->place = place;
 }
 
-static void an_pane_switch(int site, const an_str *label, bool disabled, an_head *object, bool *place) {
+static void an_pane_switch(int site, const an_str *label, bool disabled, an_head *object, bool *place, an_head *event) {
   an_pane_checkbox(site, label, disabled, object, place, 0, NULL);
   an_pane_in->last->is_switch = true;
+  an_pane_hold(&an_pane_in->last->event, event);
 }
 
 static void an_pane_select(int site, const an_str *label, const an_list *options, bool disabled, an_head *object, an_str **place, int64_t width) {
@@ -1580,6 +1581,7 @@ static void an_pane_used(an_win *w, HWND control, int what) {
   }
   if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && (n->event || n->set == 't') && w->drawer_open && an_phone_in_drawer(n)) an_phone_drawer(w, false);
   if (n->kind == AN_UI_CHECKBOX && what == BN_CLICKED) *(bool *)n->place = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED, an_wins.dirty = true;
+  if (n->is_switch && n->event && what == BN_CLICKED) an_pane_press(n);
   an_str *text = NULL;
   if (n->kind == AN_UI_INPUT && what == EN_CHANGE) n->typed = true;
   if ((n->kind == AN_UI_INPUT || n->kind == AN_UI_TEXTAREA) && what == EN_CHANGE) {

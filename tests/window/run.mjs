@@ -5,7 +5,7 @@ import { execFile } from "child_process"
 import fs from "fs"
 import path from "path"
 import { testSetup } from "./setup.mjs"
-const here = "tests/window", work = path.resolve("build/window-test"), asaan = path.resolve("build/asaan.exe")
+const here = "tests/window", work = path.resolve("build/window-test"), asaan = path.resolve(process.env.ASAAN_EXE ?? "build/asaan.exe")
 const only = process.argv.slice(2)
 fs.rmSync(work, { recursive: true, force: true })
 fs.mkdirSync(work, { recursive: true })
@@ -42,6 +42,13 @@ for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
     say(`${name} with asaan run`, !quick.code, quick.text)
   })
 }
+// A phone app with its own server, with the screen Login and with app.login(...). They use the same port, so one after the other.
+if (!only.length || only.includes("calls")) jobs.push(async () => {
+  for (const word of ["Login", "login"]) {
+    const used = await run(process.execPath, [`${here}/calls.mjs`, word])
+    say(word === "login" ? "calls with app.login" : "calls", !used.code, used.text)
+  }
+})
 // One file with a website and screens: both run, the phone ends alone, and the phone has no code or words of the server.
 if (!only.length || only.includes("sides")) jobs.push(async () => {
   const file = path.resolve(`${here}/sides.an`), folder = path.join(work, "sides")

@@ -1,5 +1,5 @@
 // Starts a phone app together with its server, reads what both print, and then asks the server like a stranger would.
-// node tests/window/calls.mjs (the server uses port 8123)
+// node tests/window/calls.mjs (the server uses port 8123). With the word "login": the same with app.login(...) in place of the screen Login
 import { spawn, execFileSync } from 'child_process'
 import http from 'http'
 import fs from 'fs'
@@ -7,7 +7,9 @@ import path from 'path'
 import os from 'os'
 const here = path.dirname(process.argv[1]), compiler = path.resolve(here, '../../build/asaan.exe')
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'asaan-calls-'))
-fs.copyFileSync(path.join(here, 'calls.an'), path.join(folder, 'calls.an'))
+let source = fs.readFileSync(path.join(here, 'calls.an'), 'utf8')
+if (process.argv[2] === 'login') source = source.replace('screen Login() {', 'app.login(Enter("a long password", signUp))\n\nscreen Enter(secretWord: string, work: async fn(string, string) fails) {').replace('try await signUp("sara@example.com", "a long password")', 'try await work("sara@example.com", secretWord)')
+fs.writeFileSync(path.join(folder, 'calls.an'), source)
 let bad = 0, all = ''
 const check = (name, ok, more = '') => { console.log(ok ? 'good  ' : 'FAILED', name, ok ? '' : more); bad += !ok }
 const program = spawn(compiler, ['run', 'calls.an'], { cwd: folder })
