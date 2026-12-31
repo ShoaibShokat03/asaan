@@ -1,6 +1,7 @@
 // The commands that store.h makes for MySQL and PostgreSQL, with a FALSE driver that only writes them down.
 // It does NOT prove that a real server accepts them.
 #include "check.h"
+#include "../../runtime/task.h"
 #include "../../runtime/store.h"
 
 static char seen[20000];
