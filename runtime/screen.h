@@ -66,6 +66,8 @@ typedef struct {
   an_bytes look;  // the classes of the next part, with `class:`
   bool styled;
   bool own_size;  // the next picture gets its size from a look or a class
+  const an_str *from;   // the same, for a picture: the folder of the file
+  const an_map *sizes;  // the same: a width and an address for each size
   an_more field;
   void *rows;     // an_rows_part: the `rows` that are written now
 } an_page;

@@ -97,7 +97,7 @@ if (!built.status) {
     let page
     for (let i = 0; i < 100 && !page; i++) page = await get('/', 'text/html').catch(() => new Promise(r => setTimeout(r, 100)))
     const html = await page.text()
-    if (windows) {
+    {
       for (const n of ['big.jpg', 'draw.png', 'other.webp']) {
         is(`${n} has small copies`, html.includes(`/${n}?w=640 640w`), true)
         const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[n.split('.')[1]]

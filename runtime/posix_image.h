@@ -32,6 +32,7 @@ static struct {
   void (*png_image_free)(an_png *);
 } an_libpng;
 static bool an_jpg_works, an_png_works;
+static pthread_once_t an_image_once = PTHREAD_ONCE_INIT;
 
 static bool an_image_library(const char *const *files, void *calls, const char *const *names, size_t count) {
   void *library = an_library_open(files);
@@ -269,8 +270,7 @@ static bool an_image_write(an_image_job *j, unsigned char *dots, int size) {
 }
 
 static an_image_result an_image_do(an_image_job *j) {
-  static pthread_once_t once = PTHREAD_ONCE_INIT;
-  pthread_once(&once, an_image_load);
+  pthread_once(&an_image_once, an_image_load);
   bool png = an_image_is_png(j->data, j->len), webp = an_webp_is(j->data, j->len) || an_gif_is(j->data, j->len);
   if (!(webp || (png ? an_png_works : an_jpg_works)) || (j->save && !(j->kind == AN_IMAGE_WEBP || (j->kind ? an_png_works : an_jpg_works)))) return AN_IMAGE_NO_GDIP;
   unsigned char *dots = an_system_memory((size_t)j->file_w * j->file_h * 4);

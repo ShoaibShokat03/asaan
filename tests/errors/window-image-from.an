@@ -1,0 +1,4 @@
+// expect: `image` has no `from` in a window
+window Main() {
+  image("tea.jpg", label: "Tea", from: "uploads")
+}

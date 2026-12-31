@@ -774,7 +774,7 @@ struct Table {
 
 // ---------- Screens (style.c) ----------
 
-typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_LIST, PART_NUMBERS, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
+typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_LIST, PART_NUMBERS, PART_SIZES, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
   PART_KEY, // an event that gets the name of a key
   PART_DRAG, PART_DROP } PartKind; // what a box takes along, and the event that gets it
 
@@ -786,7 +786,7 @@ typedef struct {
   bool needed;
   const char *normal;  // when it is not given, as C code. NULL: no value
   const char *choices; // PART_CHOICE: such as "post;get;"
-  bool more;           // goes into `field` of the page, see an_more in screen.h
+  char more;           // 1: goes into `field` of the page, see an_more in screen.h. 2: into the page itself, before the part
 } PartInput;
 
 typedef struct {

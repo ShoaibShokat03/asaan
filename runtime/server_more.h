@@ -319,7 +319,9 @@ static void an_server_send_file(const an_str *folder, const an_str *file, const 
   if (name || !show) an_web_download_name(name ? name : file);
 }
 
+static bool an_web_answer_small(an_web_call *c); // see picture_sizes.h
 static void an_web_answer_file(an_web_call *c) {
+  if (an_web_answer_small(c)) return;
   if (!an_view_is(an_web_name_end(an_str_view(c->file)), "pdf")) // the PDF reader of a browser does not work inside it
     an_http_set_header(c->response, an_view_of("Content-Security-Policy"), an_view_of("default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"));
   if (an_http_file(c->request, c->response, c->folder->data, an_str_view(c->file)) && c->file->len) return;

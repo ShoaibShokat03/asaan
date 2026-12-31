@@ -1814,6 +1814,25 @@ static bool an_http_file_path_ok(an_view path) {
   return true;
 }
 
+// The file `name` in `folder`, or NULL: there is none, or visitors may not have it. Close it with an_http_file_close.
+static an_http_open_file *an_http_open_in(const char *folder, an_view name) {
+  if (!name.len || name.len > 1000 || !an_http_file_path_ok(name)) return NULL;
+  an_http_open_file *f = malloc(sizeof *f);
+  if (!f) return NULL;
+  f->file = INVALID_HANDLE_VALUE;
+#ifdef _WIN32
+  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data, (int)name.len, f->path, AN_FILE_ROOM - 1);
+  bool ok = n > 0 && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, folder, -1, f->folder, AN_FILE_ROOM);
+  if (ok) f->path[n] = 0;
+  for (wchar_t *c = f->path; ok && *c; c++) if (*c == L'/') *c = L'\\';
+#else
+  bool ok = true;
+  memcpy(f->path, name.data, (size_t)name.len), f->path[name.len] = 0, f->folder = folder;
+#endif
+  if (ok) an_http_file_open(f);
+  return f->file == INVALID_HANDLE_VALUE ? free(f), NULL : f;
+}
+
 static bool an_http_same_etag(an_view list, an_view tag) {
   an_view one;
   while (an_view_next(&list, ',', &one)) {

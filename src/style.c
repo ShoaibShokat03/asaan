@@ -53,7 +53,7 @@ const ScreenPart screen_parts[] = {
   {"text", "text(\"Hello\")", 0, 1, NULL, {NEEDED("text", PART_TEXT)}},
   {"link", "link(\"Home\", to: \"/\")", 0, 2, NULL, {NEEDED("text", PART_TEXT), NEEDED("to", PART_TEXT), CHOICE("kind", "main;button;")}},
   {"button", "button(\"Save\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", "main;plain;danger;"), FLAG("disabled"), {"onClick", PART_EVENT, false, NULL, NULL, false}}},
-  {"image", "image(\"/tea.jpg\", label: \"A cup of tea\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT), FLAG("first")}},
+  {"image", "image(\"/tea.jpg\", label: \"A cup of tea\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT), FLAG("first"), {"from", PART_TEXT, false, NULL, NULL, 2}, {"sizes", PART_SIZES, false, NULL, NULL, 2}}},
   {"video", "video(\"/film.mp4\", label: \"How we bake\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT)}},
   {"icon", "icon(\"cart\")", 0, 1, NULL, {NEEDED("name", PART_ICON), TEXT("label")}},
   {"badge", "badge(\"New\", kind: \"good\")", 0, 1, NULL, {NEEDED("text", PART_TEXT), CHOICE("kind", MOODS)}},
@@ -456,6 +456,7 @@ static Type *input_type(PartKind kind) {
     case PART_LIST: return NULL;
     case PART_ROWS: return list_of(list_of(&type_string));
     case PART_NUMBERS: return list_of(&type_float);
+    case PART_SIZES: return map_of(&type_int, &type_string);
     default: return &type_string;
   }
 }

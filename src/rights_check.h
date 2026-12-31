@@ -8,7 +8,7 @@
 static unsigned rights_of_own(int file) {
   static const struct { const char *name; unsigned rights; } own[] = {
     {"ai", MAY_INTERNET | MAY_FILES}, {"firebase", MAY_INTERNET | MAY_FILES}, {"login", MAY_INTERNET}, {"markdown", MAY_FILES}, {"net", MAY_INTERNET},
-    {"notify", MAY_INTERNET | MAY_DATABASE | MAY_EMAIL}, {"redis", MAY_INTERNET}, {"storage", MAY_INTERNET | MAY_FILES}, {"supabase", MAY_INTERNET},
+    {"notify", MAY_INTERNET | MAY_DATABASE | MAY_EMAIL}, {"redis", MAY_INTERNET}, {"storage", MAY_INTERNET | MAY_FILES}, {"pictures", MAY_INTERNET | MAY_FILES}, {"supabase", MAY_INTERNET},
     {"talk", MAY_ALL}, {"system", MAY_ALL}, {"work", MAY_ALL}, {"video", MAY_FILES | MAY_PROGRAMS}, {"big", 0},
   };
   if (!is_own_file(file)) return 0;

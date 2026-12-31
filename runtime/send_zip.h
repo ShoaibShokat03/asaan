@@ -70,23 +70,7 @@ static int an_send_zip_order(const void *a, const void *b) {
 
 // ---------- On another thread ----------
 
-static void an_send_zip_next(an_send_zip *z, const an_str *name) { // opens it. z->open stays NULL when it cannot be opened
-  an_http_open_file *f = malloc(sizeof *f);
-  if (!f) return;
-  f->file = INVALID_HANDLE_VALUE;
-  bool ok = name->len && name->len < 1000 && an_http_file_path_ok(an_str_view(name));
-#ifdef _WIN32
-  int n = ok ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name->data, (int)name->len, f->path, AN_FILE_ROOM - 1) : 0;
-  ok = n > 0 && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, z->folder, -1, f->folder, AN_FILE_ROOM);
-  if (ok) f->path[n] = 0;
-  for (wchar_t *c = f->path; ok && *c; c++) if (*c == L'/') *c = L'\\';
-#else
-  if (ok) memcpy(f->path, name->data, (size_t)name->len), f->path[name->len] = 0, f->folder = z->folder;
-#endif
-  if (ok) an_http_file_open(f);
-  if (f->file == INVALID_HANDLE_VALUE) free(f);
-  else z->open = f;
-}
+static void an_send_zip_next(an_send_zip *z, const an_str *name) { z->open = an_http_open_in(z->folder, an_str_view(name)); }
 
 // Are all files there? Asked before the first byte is sent, because after that nobody can be told.
 static void an_send_zip_check(void *data) {

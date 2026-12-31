@@ -1,0 +1,62 @@
+// Pictures in the storage, in several sizes: import { Pictures } from "asaan/pictures"
+//
+//   fn photos(): Pictures { return Pictures(files(), folder: "photos") }     // files() gives a Storage
+//   let name = try await photos().save(photo.bytes)                          // photos/3f...e1_1600x1200.webp
+//   image(photos().link(name), label: "Tea", sizes: photos().links(name))    // each screen gets the size that fits
+
+import { Storage } from "asaan/storage"
+
+export class Pictures {
+  files: Storage
+  folder: string = "photos"
+  most: int = 1920 // the longest side of the largest picture that is kept
+  address: string = "" // of a public bucket, such as "https://cdn.myshop.com". Then no links with a time are needed
+
+  // Keeps the picture as WebP, and smaller ones for smaller screens. Gives its name, which nobody can guess.
+  // It fails when the data is not a picture.
+  async fn save(data: bytes, quality: int = 80): string fails {
+    let whole = (try await image.from(data)).fit(this.most, this.most)
+    let name = "{this.folder}/{random.uuid().replace("-", "")}_{whole.width}x{whole.height}.webp"
+    try {
+      for width in smaller(whole.width) {
+        await this.files.save(sized(name, width), await whole.fit(width, 30000).toBytes("webp", quality: quality), type: "image/webp")
+      }
+      await this.files.save(name, await whole.toBytes("webp", quality: quality), type: "image/webp")
+    } catch err {
+      await this.remove(name) catch second { log.warn("A picture stays in the storage: {second.message}", name: name) }
+      fail err
+    }
+    return name
+  }
+
+  // All sizes of it: the width, and the address. For `image(..., sizes: )`
+  fn links(name: string, minutes: int = 60): {int: string} {
+    var all: {int: string} = {}
+    let width = widthOf(name)
+    for small in smaller(width) { all[small] = this.at(sized(name, small), minutes) }
+    if width > 0 { all[width] = this.at(name, minutes) }
+    return all
+  }
+
+  // The address of the largest one
+  fn link(name: string, minutes: int = 60): string { return this.at(name, minutes) }
+
+  // It is fine when it does not exist
+  async fn remove(name: string) fails {
+    for small in smaller(widthOf(name)) { try await this.files.remove(sized(name, small)) }
+    try await this.files.remove(name)
+  }
+
+  private fn at(name: string, minutes: int): string {
+    if this.address == "" { return this.files.link(name, minutes: minutes) }
+    return "{if this.address.endsWith("/") { this.address.slice(0, this.address.length - 1) } else { this.address }}/{name.split("/").map((part) => url.encode(part)).join("/")}"
+  }
+}
+
+fn smaller(width: int): [int] { return [320, 640, 960, 1280, 1920].filter((one) => one < width) }
+
+// photos/a_1600x1200.webp is 1600 wide
+fn widthOf(name: string): int { return ((name.split("_").last() ?? "").split("x").first() ?? "").toInt() ?? 0 }
+
+// photos/a_1600x1200.webp for 640 is photos/a_1600x1200-640.webp
+fn sized(name: string, width: int): string { return "{if name.endsWith(".webp") { name.slice(0, name.length - 5) } else { name }}-{width}.webp" }

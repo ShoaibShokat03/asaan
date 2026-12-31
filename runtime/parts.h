@@ -105,16 +105,39 @@ static void an_part_group(an_page *p, const char *tag, const char *kind, const c
   an_part_put(p, ">");
 }
 
+// The size of the file behind the address, when it is in the folder public or in `from`
+static bool an_part_picture(const an_page *p, const an_str *src, int *wide, int *high) {
+  return p->from ? an_upload_picture(p->from, an_str_view(src), wide, high) : an_site_picture(an_str_view(src), wide, high);
+}
+
+// sizes: {640: "https://...", 1280: "https://..."}. An address that cannot stand in such a list is left out.
+static void an_part_sizes(an_page *p, const an_map *sizes, bool first) {
+  bool any = false;
+  for (int64_t i = 0; i < sizes->used; i++) {
+    const an_str *to = ((an_str *const *)(void *)sizes->values)[i];
+    if (!sizes->hashes[i] || sizes->keys[i].i < 1 || sizes->keys[i].i > 100000 || !to->len || !an_web_link_ok(to) || strchr(",#", to->data[0]) || to->data[to->len - 1] == ',') continue;
+    bool ok = true;
+    for (int64_t k = 0; k < to->len; k++) ok &= (unsigned char)to->data[k] > 32 && !strchr("\"'<>`\\", to->data[k]);
+    if (!ok) continue;
+    an_part_put(p, any ? ", " : " srcset=\"");
+    any = true;
+    for (int64_t k = 0; k < to->len; k++) if (to->data[k] == '&') an_part_put(p, "&amp;"); else an_grow_add(&p->body, to->data + k, 1);
+    an_part_format(p, " %dw", (int)sizes->keys[i].i);
+  }
+  if (any) an_part_format(p, "\" sizes=\"%s100vw\"", first || !an_web_now->has_picture ? "" : "auto, ");
+}
+
 // The first picture of a page is mostly the biggest thing that people see, so the browser gets it at once.
 // The others wait until they are nearly on the screen.
 static void an_part_image_tag(an_page *p, const char *kind, const char *look, const an_str *src, const an_str *label, bool first) {
   an_ui_start(p, "img", kind, look);
   an_part_address(p, "src", src);
   int wide, high;
-  if (!an_web_now->live && an_site_shrinks(src) && an_site_picture(an_str_view(src), &wide, &high) && wide > an_site_widths[0]) { // the browser chooses the size that fits
+  if (p->sizes) an_part_sizes(p, p->sizes, first);
+  else if (!an_web_now->live && an_site_shrinks(src) && an_part_picture(p, src, &wide, &high) && wide > an_site_widths[0]) { // the browser chooses the size that fits
     an_part_put(p, " srcset=\"");
-    for (int i = 0; i < AN_SITE_WIDTHS && an_site_widths[i] < wide; i++) an_part_put(p, src->data), an_part_format(p, "?w=%d %dw, ", an_site_widths[i], an_site_widths[i]);
-    an_part_put(p, src->data), an_part_format(p, " %dw\" sizes=\"%s100vw\"", wide, first || !an_web_now->has_picture ? "" : "auto, ");
+    for (int i = 0; i < AN_SITE_WIDTHS && an_site_widths[i] < wide; i++) an_part_put_text(p, src), an_part_format(p, "?w=%d %dw, ", an_site_widths[i], an_site_widths[i]);
+    an_part_put_text(p, src), an_part_format(p, " %dw\" sizes=\"%s100vw\"", wide, first || !an_web_now->has_picture ? "" : "auto, ");
   }
   an_ui_attribute(p, "alt", label);
   an_part_put(p, first || !an_web_now->has_picture ? " fetchpriority=\"high\" decoding=\"async\">" : " loading=\"lazy\" decoding=\"async\">");
@@ -362,15 +385,28 @@ static void an_part_button(an_page *p, const char *look, const an_str *text, con
   an_part_close(p, "</button>\n");
 }
 
+// A name such as photos/a_1600x1200.webp says how big the picture is. See pictures.an
+static bool an_part_name_size(const an_str *src, int *wide, int *high) {
+  int64_t len = 0, at;
+  while (len < src->len && src->data[len] != '?' && src->data[len] != '#') len++;
+  for (at = len; at && src->data[at - 1] != '_' && src->data[at - 1] != '/';) at--;
+  char end[40];
+  if (!at || src->data[at - 1] != '_' || len - at >= (int64_t)sizeof end) return false;
+  memcpy(end, src->data + at, (size_t)(len - at)), end[len - at] = 0;
+  int used = 0;
+  return sscanf(end, "%5dx%5d%n", wide, high, &used) == 2 && used && end[used] == '.' && *wide > 0 && *high > 0;
+}
+
 static void an_part_image(an_page *p, const char *look, const an_str *src, const an_str *label, bool first) {
   int wide, high;
-  if (!p->own_size && an_site_picture(an_str_view(src), &wide, &high)) {
+  if (!p->own_size && (an_part_picture(p, src, &wide, &high) || (p->sizes && an_part_name_size(src, &wide, &high)))) {
     char size[60];
     snprintf(size, sizeof size, " width=\"%d\" height=\"%d\"", wide, high);
     an_page_put(&p->more, size);
   }
   p->own_size = false;
   an_part_image_tag(p, "an-image", look, src, label, first);
+  p->from = NULL, p->sizes = NULL;
   an_part_close(p, "\n");
 }
 

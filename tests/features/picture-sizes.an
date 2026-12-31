@@ -1,0 +1,26 @@
+// The right size of an uploaded picture and of one in the storage. Run by picture-sizes.mjs
+import { Storage } from "asaan/storage"
+import { Pictures } from "asaan/pictures"
+
+fn files(): Storage { return Storage(env("STORAGE_URL") ?? "", bucket: "shop", key: "k", secretKey: "s") }
+fn photos(): Pictures { return Pictures(files()) }
+fn cdn(): Pictures { return Pictures(files(), address: "https://cdn.myshop.com/") }
+
+api GET "/photos/{file}" (file: string) allow public { sendFile("uploads", file) }
+api GET "/photos/{user}/{file}" (user: int, file: string) allow public { sendFile("uploads/{user}", file) }
+
+api POST "/keep" (photo: Upload max 20 mb only ".jpg .png") fails allow public {
+  sendText(try await photos().save(photo.bytes))
+}
+api POST "/forget" (name: string) fails allow public { try await photos().remove(name) }
+
+page "/uploads" (file: string, user: int = 0) allow public {
+  image(if user > 0 { "/photos/{user}/{file}" } else { "/photos/{file}" }, label: "A photo", from: if user > 0 { "uploads/{user}" } else { "uploads" })
+  image("/photos/{file}", label: "Again")
+}
+
+page "/stored" (name: string) allow public {
+  image(photos().link(name), label: "Stored", sizes: photos().links(name))
+  image(cdn().link(name), label: "Public", sizes: cdn().links(name))
+  image("/a.png", label: "Wrong", sizes: { 300: "javascript:alert(1)", 400: "/a b.png", 500: "/ok.png?a=1&b=2", -5: "/minus.png" })
+}

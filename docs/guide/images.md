@@ -40,6 +40,8 @@ Photos of an iPhone can be HEIC files, and some websites give AVIF files. Asaan 
 
 ## Good to know
 
+- On Linux and Mac, jpg and png need two small libraries: `sudo apt install libturbojpeg0 libpng16-16` (on Ubuntu, the first is `libturbojpeg`), or `brew install jpeg-turbo libpng`. WebP and GIF need nothing, and Windows needs nothing.
+- To show a photo in the right size on each screen, you need no code: see [Uploads](uploads.md#the-right-size-for-each-screen).
 - A file that is broken, or is not a jpg, png, webp or gif, gives an error that you can catch.
 - The limits are 50 MB and 50 million dots (width x height). Bigger pictures are refused before they are opened.
 - A photo that was taken sideways is turned the right way.

@@ -38,6 +38,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   big_an runtime/big.an \
   net_an runtime/net.an \
   storage_an runtime/storage.an \
+  pictures_an runtime/pictures.an \
   redis_an runtime/redis.an \
   login_an runtime/login.an \
   supabase_an runtime/supabase.an \

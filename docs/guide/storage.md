@@ -49,6 +49,43 @@ try await files().readFile("films/tea.mp4", to: "work/copy.mp4")
 
 When your server itself stops in the middle, the parts stay in the storage, and they can cost money. Most services have a rule that removes unfinished uploads after some days. Switch it on.
 
+## Pictures in several sizes
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+`Pictures` keeps each photo as WebP in up to six sizes, so a phone gets a small one:
+
+```js website check
+import { Storage } from "asaan/storage"
+import { Pictures } from "asaan/pictures"
+
+fn files(): Storage { return Storage(env("STORAGE_URL") ?? "", bucket: "my-shop", key: env("STORAGE_KEY") ?? "", secretKey: env("STORAGE_SECRET") ?? "") }
+fn photos(): Pictures { return Pictures(files(), folder: "photos") }
+
+api POST "/photo" (photo: Upload max 10 mb only ".jpg .png .webp") fails allow public {
+  let name = try await photos().save(photo.bytes)
+  goTo("/photo?name={url.encode(name)}")
+}
+
+page "/photo" (name: string) allow public {
+  image(photos().link(name), label: "Your photo", sizes: photos().links(name))
+}
+```
+
+| Write | What it does |
+|---|---|
+| `photos.save(data, quality: 80)` | keeps all sizes, and gives the name. Save this name in your table |
+| `photos.links(name, minutes: 60)` | the address of each size, for `sizes` |
+| `photos.link(name, minutes: 60)` | the address of the largest one |
+| `photos.remove(name)` | deletes all sizes |
+
+- The longest side is at most 1920 dots. For another limit, write `Pictures(files(), most: 1280)`.
+- Is the bucket public? Write its address: `Pictures(files(), address: "https://cdn.my-shop.com")`. Then the links never end, and browsers can keep the pictures longer.
+- The name holds the width and height, such as `photos/3f..e1_1600x1200.webp`. So the page does not jump.
+- When the storage fails in the middle, the sizes that are already there are removed.
+
+`sizes` also works with pictures that somebody else made in several sizes: `sizes: { 640: "https://cdn.x.com/a-640.jpg", 1280: "https://cdn.x.com/a-1280.jpg" }`.
+
 ## Private files
 
 Keep the bucket private, and give each visitor a link that soon stops working. First check that the file belongs to this visitor:

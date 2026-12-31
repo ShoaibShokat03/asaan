@@ -1166,7 +1166,7 @@ static Value screen_part(Node *n) {
     own_size |= n->args[i].input == LOOK_CLASS || (n->args[i].name && strstr(n->args[i].name, "eight"));
   if (own_size) EMIT("an_ui->own_size = true;\n");
   for (int i = 0; part->inputs[i].name; i++)
-    if (part->inputs[i].more && part->inputs[i].kind != PART_EVENT && inputs[i]) EMIT("an_ui->field.%s = %s;\n", part->inputs[i].name, inputs[i]);
+    if (part->inputs[i].more && part->inputs[i].kind != PART_EVENT && inputs[i]) EMIT("an_ui->%s%s = %s;\n", part->inputs[i].more == 2 ? "" : "field.", part->inputs[i].name, inputs[i]);
   bool rows = !strcmp(part->name, "rows");
   EMIT("an_part_%s(an_ui, %s", part->name, look);
   for (int i = 0; part->inputs[i].name; i++) {
@@ -2665,7 +2665,7 @@ static void start_program(bool is_test) {
     for (int i = 0; i < file_count; i++) c_string(out, files[i].path), EMIT(", ");
     EMIT("};\nan_debug_start(places, debug_files, %d);\n", file_count);
   }
-  if (shrinks_uploads) EMIT("an_web_shrink = an_image_shrink;\n");
+  if (shrinks_uploads) EMIT("an_web_shrink = an_image_shrink;\nan_web_can_shrink = an_image_can;\n");
   if (uses_web) EMIT("an_lang_version = \"" LANG_VERSION "\";\n");
   if (program->route_count && fail_texts.len) EMIT("an_web_fail_texts = fails;\n");
   if (uses_flash) EMIT("an_flash_used = true;\n");

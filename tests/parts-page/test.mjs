@@ -29,7 +29,7 @@ await open(['shop.an'], async (get, said) => {
   const own = async n => { const r = await get(`/own/${n}`); return `${r.status} ${(await r.text()).replace(/[\s\S]*<main[^>]*>|<\/main>[\s\S]*/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}` }
   is('Price', await own(1), '200 Sara Khan 12 rupees')
   is('Panel', await own(2), '200 A title What you write between the brackets')
-  is('Show', await own(3), `200 Sara Khan 2.5 2 ${new Date().getFullYear()}`)
+  is('Show', await own(3), `200 Sara Khan 2.5 2 ${new Date().getUTCFullYear()}`)
   is('Wrong', (await own(4)).slice(0, 3), '500')
   is('Count', await own(5), '200 Clicked 12')
   is('Work is not shown', (await own(6)).slice(0, 3), '404')

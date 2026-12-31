@@ -1022,6 +1022,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
 }
 
 #include "send_zip.h"
+#include "picture_sizes.h"
 #include "steps.h"
 #include "mcp.h"
 #include "docs.h"

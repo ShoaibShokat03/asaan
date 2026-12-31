@@ -257,6 +257,21 @@ typedef struct an_site_small { struct an_site_small *next; char *data; int64_t l
 static an_site_small *an_site_all_small;
 static int64_t an_site_small_size;
 #define AN_SITE_SMALL_MOST (32 << 20)
+#define AN_SITE_UPLOAD "\1" // before the name of an upload: there can be very many, so the oldest makes room
+
+static bool an_site_small_room(void) {
+  while (an_site_small_size > AN_SITE_SMALL_MOST - (2 << 20)) {
+    an_site_small **last = NULL;
+    for (an_site_small **link = &an_site_all_small; *link; link = &(*link)->next) if (*(*link)->path == *AN_SITE_UPLOAD) last = link;
+    if (!last) return false;
+    an_site_small *s = *last;
+    *last = s->next;
+    an_site_small_size -= s->len + (int64_t)sizeof *s;
+    if (s->data) HeapFree(GetProcessHeap(), 0, s->data);
+    HeapFree(GetProcessHeap(), 0, s);
+  }
+  return true;
+}
 
 // Puts the compressed file in the answer. False: send the file as it is. `path` and `tag` name this version of it.
 static bool an_site_send_small(an_http_response *out, const char *path, const char *tag, HANDLE *file, const char *data, int64_t len) {
@@ -305,20 +320,18 @@ static bool an_site_send_small(an_http_response *out, const char *path, const ch
 #define AN_SITE_WIDTHS 5
 static const int an_site_widths[AN_SITE_WIDTHS] = {320, 640, 960, 1280, 1920};
 static an_str *(*an_web_shrink)(const an_str *data, const char *ending, int64_t width, int64_t height, int64_t quality, int line); // set when the program uses pictures
+static bool (*an_web_can_shrink)(const char *ending); // is what it needs on this computer?
 
 // Its name must be plain, because it stands in a list of addresses.
 static bool an_site_shrinks(const an_str *src) {
-#ifdef _WIN32
   if (!an_web_shrink || src->len < 6 || src->len > 250 || src->data[0] != '/') return false;
   for (int64_t i = 0; i < src->len; i++) {
     char c = src->data[i];
     if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr("/._-", c)))) return false;
   }
-  const char *end = src->data + src->len - 4;
-  return !strcasecmp(end, ".jpg") || !strcasecmp(end, ".png") || !strcasecmp(end - 1, ".jpeg") || !strcasecmp(end - 1, ".webp");
-#else
-  return (void)src, false;
-#endif
+  const char *end = src->data + src->len - 4; // no 0 comes after it
+  if (!strncasecmp(end, ".jpg", 4) || !strncasecmp(end - 1, ".jpeg", 5)) return an_web_can_shrink("jpg");
+  return !strncasecmp(end, ".png", 4) ? an_web_can_shrink("png") : !strncasecmp(end - 1, ".webp", 5) && an_web_can_shrink("webp");
 }
 
 typedef struct { HANDLE file; char *data; int64_t len; bool ok; } an_site_load;
@@ -363,7 +376,7 @@ static bool an_site_send_width(const an_http_request *r, an_http_response *out, 
       an_http_set_header(out, an_view_of("Content-Type"), an_view_of(to_webp ? "image/webp" : type));
       return an_http_write(out, (an_view){s->data, s->len});
     }
-    if (turn || an_site_shrinking || an_site_small_size > AN_SITE_SMALL_MOST - (2 << 20)) return false;
+    if (turn || an_site_shrinking || !an_site_small_room()) return false;
     an_site_load *l = malloc(sizeof *l);
     if (!l) return false;
     *l = (an_site_load){.file = f->handle, .len = f->size, .data = f->data ? NULL : HeapAlloc(heap, 0, (size_t)f->size)};

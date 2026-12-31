@@ -35,7 +35,7 @@ page "/" () allow public {
 With `image(...)`, Asaan does these things by itself:
 
 - It writes the width and height of a picture in `public` (PNG, JPEG, GIF or WebP). So the browser keeps its place free, and the page does not jump.
-- On Windows, a phone gets a small copy of a large JPEG, PNG or WebP in `public`, and not the whole photo. A browser that knows WebP gets the copy as WebP, because that is smaller. Asaan makes each copy once and keeps it in memory.
+- A phone gets a small copy of a large JPEG, PNG or WebP in `public`, and not the whole photo. A browser that knows WebP gets the copy as WebP, because that is smaller. Asaan makes each copy once and keeps it in memory. Up to 0.9.4, only on Windows. Linux and Mac need [two small libraries](images.md#good-to-know) for jpg and png.
 - The first picture of a page comes at once. The others wait until the visitor is near them.
 
 Is another picture the big one at the top? Say it:
@@ -47,7 +47,7 @@ page "/" () allow public {
 }
 ```
 
-- For a picture from another website or an [upload](uploads.md), Asaan does not know the size. Give its shape: `image(photo, label: "Tea", ratio: "4:3")`.
+- For an upload, say where the file is: [`from: "uploads"`](uploads.md#the-right-size-for-each-screen). For a picture from another website, Asaan does not know the size. Give its shape: `image(photo, label: "Tea", ratio: "4:3")`.
 - With a `class` or a `height`, Asaan writes no size, because your own look decides.
 - Does your own CSS set only the height of all pictures? Then also write there `width: auto`.
 - In `html"..."` you write the size yourself. [`asaan check --web --fix`](commands.md#is-my-website-easy-to-use---web) can do it for you.

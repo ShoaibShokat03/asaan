@@ -357,6 +357,15 @@ static an_image_result an_image_do(an_image_job *j) {
 
 #endif
 
+static bool an_image_can(const char *ending) {
+#ifdef _WIN32
+  return (void)ending, an_gdip_ready();
+#else
+  pthread_once(&an_image_once, an_image_load);
+  return *ending == 'w' || (*ending == 'j' ? an_jpg_works : an_png_works);
+#endif
+}
+
 static void an_image_work(void *data) {
   an_image_job *j = data;
   bool big = (int64_t)j->file_w * j->file_h > AN_IMAGE_BIG || (j->save && j->width * j->height > AN_IMAGE_BIG);

@@ -104,6 +104,29 @@ api GET "/photos/{file}" (file: string) allow public {
 - `sendFile("bills", "7.pdf", name: "bill.pdf")` is always saved by the browser, with that name.
 - Many files at once: [`sendZip`](zip-and-excel.md#send-many-files-as-one-zip-file).
 
+### The right size for each screen
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+A phone needs only a small copy of a large photo. Say with `from` in which folder the file is:
+
+```js website check
+api GET "/photos/{file}" (file: string) allow public { sendFile("uploads", file) }
+
+page "/tea" (file: string) allow public {
+  image("/photos/{file}", label: "A cup of tea", from: "uploads")
+}
+```
+
+- Asaan looks into the file and writes the width and height, so the page does not jump.
+- The browser chooses a width, and asks for `/photos/tea.jpg?w=640`. `sendFile` makes this copy once and keeps it in memory, as with the [pictures in `public`](own-files.md#fast-pictures). You write nothing for it.
+- The name of the file must be the last part of the address. For a folder of each user: `from: "uploads/{user.id}"`.
+- When `file` is missing or not a picture, the page still works, without a size.
+
+For pictures in a storage service, see [Pictures in several sizes](storage.md#pictures-in-several-sizes).
+
+### Who may see it
+
 When only some people may see a file, write `allow user` and check first who owns it. See [Logins](logins.md).
 
 ## More than one file

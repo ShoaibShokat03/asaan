@@ -331,7 +331,7 @@ static Content *fetch(const char *from, const char **version) {
 // What a package can do, for the person who gets it. It looks at words, so it can say too much, but not too little.
 static const char *powers_of(const Content *c) {
   static const char *const words[][2] = {{"file", "files"}, {"image", "files"}, {"zip", "files"}, {"excel", "files"}, {"word", "files"}, {"pdf", "files"}, {"sendZip", "files"}, {"sendFile", "files"}, {"save", "files"}, {"http", "the internet"}, {"email", "email"}, {"env", "settings"}, {"program", "programs"}, {"ai", "the internet"}, {"ai", "files"}, {"video", "files"}, {"video", "programs"}, {"markdown", "files"},
-    {"asaan/net", "the internet"}, {"asaan/storage", "the internet"}, {"asaan/storage", "files"}, {"asaan/redis", "the internet"}, {"asaan/login", "the internet"}, {"asaan/supabase", "the internet"},
+    {"asaan/net", "the internet"}, {"asaan/storage", "the internet"}, {"asaan/storage", "files"}, {"asaan/pictures", "the internet"}, {"asaan/pictures", "files"}, {"asaan/redis", "the internet"}, {"asaan/login", "the internet"}, {"asaan/supabase", "the internet"},
     {"asaan/firebase", "the internet"}, {"asaan/firebase", "files"},
     {"db", "the database"}, {"Database", "the database"}, {"auth", "logins"}, {"cookie", "cookies"}, {"visitor", "data of visitors"}, {"js", "JavaScript"}, {"script", "JavaScript"}, {"raw", "its own HTML"}};
   Buf out = {0};
