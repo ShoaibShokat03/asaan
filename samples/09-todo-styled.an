@@ -1,5 +1,5 @@
 // Sample 9: a styled to-do list with a reusable view.
-// The end shows that plain HTML, CSS and JavaScript still work.
+// The end shows that plain HTML and CSS still work.
 
 theme { primary: "#2456e6", surface: "#ffffff", muted: "#667085" }
 

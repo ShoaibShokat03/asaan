@@ -1,0 +1,6 @@
+// expect: allows no JavaScript of its own
+use browser library "./lib/small.js" { fn go(a: int): int }
+page "/" () allow public {
+  text("a")
+}
+app.start(ownJavaScript: false)

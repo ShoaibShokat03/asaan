@@ -1,0 +1,6 @@
+// expect: must be the name of a part
+use browser library "./lib/small.js" { fn go(a: Part) }
+page "/" () allow public {
+  button("A", onClick: () => go("x"))
+}
+app.start()

@@ -1,0 +1,14 @@
+// The site for test.mjs in this folder.
+import { Board } from "./board"
+
+page "/" () allow public {
+  state picked = "nothing"
+  title("Library")
+  Board(["tea", "bread"], onPick: (word) => { picked = word })
+  text("picked: {picked}")
+  link("Other", to: "/other")
+}
+
+page "/other" () allow public { text("Other") }
+
+app.start(port: 3444)

@@ -1,0 +1,6 @@
+// expect: cannot give a function
+use browser library "./lib/small.js" { fn go(): fn() }
+page "/" () allow public {
+  text("a")
+}
+app.start()

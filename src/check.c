@@ -2065,6 +2065,22 @@ static void use_default(Default *d) {
 static Type *check_lambda(Node *n, Type *want);
 static void empty_places(Node *n, const Fn *fn, const bool *given);
 static void check_place_block(Node *n, const Node *view, Type *want);
+// showMap(place, 31.5): the name of a part, for a browser library
+static bool gives_part(Node *n, const Type *want) {
+  if (want != &type_part) return false;
+  Var *var = n->kind == N_NAME ? find_var(n->name) : NULL;
+  n->type = &type_part;
+  if (!var || !var->part) error_at(n->loc, "Give a part a name, like: box(height: 60, as: place), and write that name here.", "This must be the name of a part");
+  else n->var = var, var->used = true, use_var(var);
+  return true;
+}
+
+static void check_js_call(const Node *n, const Fn *fn) {
+  bool later = in_event();
+  for (Fn *f = current; f; f = f->outer) if (f->is_local) f->changes = later = true;
+  if (!later) error_at(n->loc, text_format("Use it in an event, or when the page is there: onMount { %s(...) }", fn->name), "`%s` runs in the browser, so it cannot be used here", fn->name);
+}
+
 static void check_inputs(Node *n, Fn *fn) {
   pack_rest(n, fn);
   bool *given = mem((size_t)fn->input_count + 1);
@@ -2087,6 +2103,7 @@ static void check_inputs(Node *n, Fn *fn) {
     }
     if (given[arg->input]) error_at(arg->loc, NULL, "The input `%s` is given twice", fn->inputs[arg->input].name);
     given[arg->input] = true;
+    if (gives_part(arg->value, fn->inputs[arg->input].type)) continue;
     if (is_places(fn->inputs[arg->input].type)) check_place_block(arg->value, n, fn->inputs[arg->input].type);
     else if (fn->is_view && fn->inputs[arg->input].type->kind == TY_FN) check_event(arg->value, fn->inputs[arg->input].type);
     else if (!arg->checked) check_needed(arg->value, fn->inputs[arg->input].type);
@@ -2387,6 +2404,7 @@ static Type *check_call(Node *n) {
     if (fn->is_async) takes_time(n, fn->name);
     check_inputs(n, fn);
     if (fn->library) check_c_places(n, fn);
+    if (fn->js_library) check_js_call(n, fn);
     if (fn->needs_user && !in_event()) give_user(n, fn);
     if (fn->is_remote || (fn->is_server && in_event())) can_fail(n, text_format("`%s` asks the server, so it", fn->name));
     else if (fn->fails) can_fail(n, text_format("`%s`", fn->name));
@@ -3872,6 +3890,10 @@ static Type *check_name(Node *n, Type *want) {
       }
       return check_lambda(n, NULL);
     }
+    if (fn->js_library) {
+      error_at(n->loc, text_format("Write a function around it, like: () => %s(...)", fn->name), "`%s` is a function of a browser library, so it is not a value", fn->name);
+      return &type_error;
+    }
     if (fn->library) {
       error_at(n->loc, text_format("Write a function around it, like: () => unsafe %s(...)", fn->name), "`%s` is a C function, so it is not a value", fn->name);
       return &type_error;
@@ -4588,7 +4610,8 @@ static void check_block(Node *block) {
 }
 
 static void check_fn(Fn *fn) {
-  if (fn->library || fn->is_remote) { // C code, or code of the server: there is nothing to check
+  if (fn->js_library && program->no_js && !package_top(here = file_of(fn->loc.pos))) error_at(fn->js_library->loc, "Put it into a package, or remove `ownJavaScript: false`.", "This program allows no JavaScript of its own");
+  if (fn->library || fn->js_library || fn->is_remote) { // C code, or code of the server: there is nothing to check
     for (int i = 0; i < fn->input_count; i++) { // never seen by other code, so any name is fine
       Input *in = &fn->inputs[i];
       in->var = mem(sizeof *in->var);

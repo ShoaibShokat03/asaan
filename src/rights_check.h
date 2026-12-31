@@ -28,6 +28,7 @@ static unsigned rights_of_library(const LibFn *f) {
 
 static unsigned rights_of(const Node *n) {
   unsigned rights = 0;
+  if (n->fn && n->fn->js_library) return MAY_INTERNET;
   if (n->fn && !n->fn->library) rights |= rights_of_own(file_of(n->fn->loc.pos));
   if (n->kind == N_NEW && n->class) rights |= rights_of_own(file_of(n->class->loc.pos));
   switch (n->kind) {

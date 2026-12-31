@@ -311,6 +311,10 @@ int split_js(Buf *out, const char *app, JsPage **pages) {
     }
     buf_text(&text, "import * as an from \"./browser.js\"\n");
     if (has_word(&used, "lib", 3)) buf_text(&text, "import * as lib from \"./library.js\"\n");
+    for (int i = 0; i < program_now->js_library_count; i++) {
+      const char *own = text_format("js%d", i + 1);
+      if (has_word(&used, own, (int)strlen(own))) buf_format(&text, "import * as %s from \"./%s.js\"\n", own, own);
+    }
     if (names.len) buf_format(&text, "import { %s } from \"./app.js\"\n", names.data);
     buf_add(&text, code.data, code.len);
     int number = atoi(all[page].text + 8);

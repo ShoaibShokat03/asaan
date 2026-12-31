@@ -471,6 +471,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
 - `window.width` and others (see `src/browser_words.h`) follow the window. The server uses fixed first values.
 - `address state name = value` stands at the top of a `page`. It is also an input of the page, so `goTo("/", name: value)` works. The first value is not in the address.
 - Words such as `copy`, `share`, `camera` and `phone.place` have the same names on phones and websites. A function of your own with this name comes first.
+- `use browser library "./a.js" { fn name(place: Part): int }`: the module must export each name. Its functions run only in the browser, cannot be exported or used as values, and their answers are checked. `Part` exists only there.
 - `app.start(ownJavaScript: false)`: `script(...)`, and `<script>` in `html"..."`, are errors in this program.
 - `shortcut "Ctrl+Shift+P" { }` stands at the top of a page, layout or view.
 - `as: name` gives a part a name in its page or view. `name.focus()` and others are for events only. It cannot stand in a loop.

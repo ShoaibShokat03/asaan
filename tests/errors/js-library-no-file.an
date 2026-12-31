@@ -1,0 +1,6 @@
+// expect: There is no file
+use browser library "./lib/none.js" { fn go() }
+page "/" () allow public {
+  text("a")
+}
+app.start()

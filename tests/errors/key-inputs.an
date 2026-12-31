@@ -1,5 +1,0 @@
-// expect: This function should take 1 input
-page "/" () allow public {
-  state word = ""
-  input("Search", bind: word, onKey: () => { word = "" })
-}

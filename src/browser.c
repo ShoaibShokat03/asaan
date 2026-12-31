@@ -802,6 +802,33 @@ static Js call(Js function, Node *n, Fn *fn) {
   return text_format("%s%s(%s)", waits ? "await " : "", function, inputs);
 }
 
+// showMap(place, 31.5) of a browser library. Its answer is looked at, because nobody knows what JavaScript gives.
+static Js js_call(Node *n) {
+  const Fn *fn = n->fn;
+  Js *values = mem(sizeof *values * (size_t)(n->arg_count + 1)), all[64] = {0};
+  Node **nodes = mem(sizeof *nodes * (size_t)(n->arg_count + 1));
+  Buf b = {0};
+  int most = 0;
+  for (int i = 0; i < n->arg_count; i++) nodes[i] = n->args[i].value;
+  many(nodes, n->arg_count, values, false);
+  for (int i = 0; i < n->arg_count; i++) {
+    int at = n->args[i].input;
+    const Type *t = fn->inputs[at].type;
+    if (at >= 64) continue;
+    all[at] = t == &type_part ? text_format("%s.el", safe_name(nodes[i]->name)) : t->kind == TY_FN ? values[i] : text_format("%s.write(%s)", type_name(fn->inputs[at].type, n->loc), values[i]);
+    if (at >= most) most = at + 1;
+  }
+  for (int i = 0; i < most; i++) buf_format(&b, "%s%s", i ? ", " : "", all[i] ? all[i] : "undefined");
+  program->js_libraries[fn->js_library->number - 1]->used = true;
+  Js made = text_format("%sjs%d.%s(%s)", fn->is_async ? "await " : "", fn->js_library->number, fn->name, b.len ? b.data : "");
+  awaits |= fn->is_async;
+  follows = true;
+  compound = fn->is_async;
+  if (fn->result->kind == TY_NOTHING) return made;
+  compound = false;
+  return text_format("an.fromLibrary(%s, %s, %s)", type_name(fn->result, n->loc), made, quoted(fn->name));
+}
+
 // These fields never leave the server.
 static bool is_hidden(const Field *f) { return f->is_private || f->is_secret; }
 
@@ -1110,6 +1137,7 @@ static Js value_of(Node *n) {
       if (n->builtin) return call_builtin(n);
       if (n->fn->library) return cannot(n, text_format("The C function `%s`", n->fn->name));
       if (is_ai_fn(n->fn)) return cannot(n, "`ai`");
+      if (n->fn->js_library) return js_call(n);
       return call(n->fn->is_local ? safe_name(n->fn->name) : fn_name(n->fn), n, n->fn);
     case N_CALL_VALUE: {
       Js *v = mem(sizeof *v * (size_t)(n->arg_count + 2));
@@ -2017,6 +2045,7 @@ void browser(Program *p) {
   for (int i = 0; i < p->class_count; i++) p->classes[i]->written = false;
   buf_text(&app, "import * as an from \"./browser.js\"\n");
   if (uses_library_js) buf_text(&app, "import * as lib from \"./library.js\"\n");
+  for (int i = 0; i < p->js_library_count; i++) if (p->js_libraries[i]->used) buf_format(&app, "import * as js%d from \"./js%d.js\"\n", i + 1, i + 1);
   for (int i = 0; all_icons && icon_name(i); i++) use_icon(icon_name(i));
   if (icon_list.len) buf_format(&app, "an.icons({ %.*s })\n", (int)icon_list.len - 2, icon_list.data);
   const Buf *const all[] = {&classes, &enums, &types, &servers, &functions, &pages};

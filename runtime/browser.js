@@ -941,18 +941,17 @@ function stayInside(dialog) {
 // ----- The window and the browser, see src/browser_words.h -----
 
 //? windowNow {
-const visitorLooks = matchMedia("(prefers-color-scheme: dark)")
-const WINDOW = { // what the server uses, how it is now, and who says that it changed
+const WINDOW = (visitorLooks) => ({ // what the server uses, how it is now, and who says that it changed
   width: [1024, () => innerWidth, [window, "resize"]],
   height: [768, () => innerHeight, [window, "resize"]],
   isDark: [false, () => (document.documentElement.dataset.look ? document.documentElement.dataset.look === "dark" : visitorLooks.matches), [visitorLooks, "change"]],
   language: ["en", () => navigator.language || "en", [window, "languagechange"]],
   isOnline: [true, () => navigator.onLine, [window, "online", "offline"]],
   isActive: [true, () => document.visibilityState === "visible", [document, "visibilitychange"]],
-}
+})
 const windowStates = new Map()
 export function windowNow(name) {
-  const [first, read, [who, ...events]] = WINDOW[name]
+  const [first, read, [who, ...events]] = WINDOW(matchMedia("(prefers-color-scheme: dark)"))[name]
   let s = windowStates.get(name)
   if (!s) {
     windowStates.set(name, s = state(connecting ? first : read()))
@@ -1154,6 +1153,11 @@ export async function record() {
     for (const track of sound.getTracks()) track.stop()
     box.remove()
   }
+}
+
+// What a function of `use browser library` gave.
+export function fromLibrary(t, value, name) {
+  try { return t.read(value ?? null) } catch { stop(`\`${name}\` of the browser library gave a value of another type`) }
 }
 
 // ----- A part with a name: input("Search", as: search), and then search.focus() -----

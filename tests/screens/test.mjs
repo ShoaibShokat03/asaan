@@ -77,7 +77,8 @@ async function open(html, app, path = "/", before) {
   quiet.warnings.length = quiet.errors.length = 0
   await import(pathToFileURL(join(dir, "app.js")).href)
   const an = await import(pathToFileURL(join(dir, "browser.js")).href)
-  const changed = log.changes
+  const changed = log.changes, own_page = `./page-${JSON.parse(/id="an-data">([^]*?)<\/script>/.exec(html)?.[1] ?? "{}").page}.js`.slice(2)
+  if (own[own_page]) await import(pathToFileURL(join(dir, own_page)).href) // a slow file is no mistake of the page
   await wait()
   return { page, root: page.getElementById("an"), an, location, history, window, changed }
 }
@@ -296,7 +297,7 @@ await test("sample 8: counting", async () => {
   console.log(`     app.js of sample 8: ${app.length} bytes`)
 })
 
-await test("sample 9: styles, a view, and plain HTML, CSS and JavaScript", async () => {
+await test("sample 9: styles, a view, and plain HTML and CSS", async () => {
   const { html, app } = await get("/", STYLED), page = new Page(html)
   const { root } = await open(html, app)
   equal(quiet.warnings.length, 0, quiet.warnings.join())
@@ -307,7 +308,6 @@ await test("sample 9: styles, a view, and plain HTML, CSS and JavaScript", async
   const files = [...page.querySelectorAll("link").map((e) => e.getAttribute("href")), ...page.querySelectorAll("script[src]").map((e) => e.getAttribute("src"))]
   const all = await Promise.all(files.map(async (f) => (await realFetch(STYLED + f)).text()))
   check(all.some((t) => t.includes(".note { font-style: italic; }")), "the css is a file")
-  check(all.some((t) => t.includes("Plain JavaScript works too")), "the js is a file")
 })
 
 await test("a layout around pages that change", async () => {

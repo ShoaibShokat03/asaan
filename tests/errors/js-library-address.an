@@ -1,0 +1,6 @@
+// expect: starts with `./`
+use browser library "https://example.com/a.js" { fn go() }
+page "/" () allow public {
+  text("a")
+}
+app.start()

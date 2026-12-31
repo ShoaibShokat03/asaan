@@ -1,0 +1,19 @@
+// The part that wraps board.js. Others only use Board.
+
+use browser library "./board.js" {
+  fn makeBoard(element: Part, words: [string], onPick: fn(string, int))
+  fn countWords(element: Part): int
+  async fn longest(words: [string]): string?
+  fn wrong(): int
+}
+
+export view Board(words: [string], onPick: fn(string)) {
+  state last = ""
+  onMount { makeBoard(place, words, (word, count) => { last = "{word} of {count}" }) }
+  watch last { onPick(last) }
+  box(padding: 2, as: place) { }
+  text("last: {last}")
+  button("Count", onClick: () => { last = "{countWords(place)} words" })
+  button("Longest", onClick: async () => { last = await longest(words) ?? "none" })
+  button("Wrong", onClick: () => { last = "{wrong()}" })
+}

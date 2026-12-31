@@ -1210,7 +1210,7 @@ static bool can_travel(const char *app) {
 }
 
 static void screen_files(void) {
-  int most = 10 + program->route_count;
+  int most = 10 + program->route_count + program->js_library_count;
   Buf *all = mem((size_t)most * sizeof *all);
   const char **names = mem((size_t)most * sizeof *names);
   const char *apart = "0";
@@ -1246,6 +1246,8 @@ static void screen_files(void) {
       apart = text_format("%s%d, ", apart, pages[i].number);
     }
     if (page_count) apart = text_format("%s0", apart);
+    for (int i = 0; i < program->js_library_count; i++)
+      if (program->js_libraries[i]->used) names[count] = text_format("js%d.js", i + 1), buf_text(&all[count++], program->js_libraries[i]->text);
     names[count] = "browser.js", small_js(&all[count++], text.data, app, "an", needs.data ? needs.data : "", text_format("%s%s", can_travel(app) ? "$pages " : "", page_count ? "apart" : ""), &needs);
   }
   for (int i = 0; i < count; i++)
@@ -2441,6 +2443,7 @@ static void start_code(const Fn *fn, const Type *result) {
 #include "server_call.h"
 
 static void function(const Fn *fn) {
+  if (fn->js_library) return;
   if (fn->is_remote) return server_call(fn);
   start_code(fn, gives_nothing(fn) ? &type_nothing : fn->result);
   EMIT("\n");

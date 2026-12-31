@@ -317,7 +317,10 @@ static Type *parse_union(Type *first) {
   return t;
 }
 
+static bool in_js_library;
+extern Type type_part;
 static Type *parse_type(void) {
+  if (in_js_library && is_word(peek(), "Part")) return next(), &type_part;
   go_deeper();
   Type *t = parse_plain_type();
   if (is(T_DEFAULT)) fatal_at(peek()->loc, NULL, "One `?` is enough");
@@ -2962,6 +2965,7 @@ static void find_own_class(int k) {
 }
 
 #include "unsafe_parse.h"
+#include "js_library.h"
 
 // const taxRate: decimal = 0.17
 static Constant *parse_constant(void) {
@@ -3018,7 +3022,7 @@ static void parse_file(void) {
   simplify_chat();
   find_tasks();
   find_agents();
-  in_screen = allow_params = in_server_fn = in_each = false;
+  in_js_library = in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
   own_picture = makes_type(tokens, token_count, "Picture");
@@ -3082,6 +3086,7 @@ static void parse_file(void) {
     }
     else if (is_word(t, "type") && after == T_NAME && tokens[now + 2].kind == '<') fatal_at(tokens[now + 2].loc, "Write a class with types in < >.", "Another name for a type cannot have types in < >");
     else if (is_word(t, "enum")) LIST_ADD(p->enums, p->enum_count, p->enum_cap, parse_enum());
+    else if (is_word(t, "use") && is_word(peek_after(), "browser") && is_word(&tokens[now + 2], "library")) parse_js_library();
     else if (is_word(t, "test") && peek_after()->kind == T_STRING) LIST_ADD(p->tests, p->test_count, p->test_cap, parse_test(true));
     else if (is_word(t, "testData") && after == '{') {
       if (p->test_data) fatal_at(t->loc, "Put all lines with `add` in one.", "A program can have only one `testData`");

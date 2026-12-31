@@ -465,7 +465,7 @@ const char *read_file(const char *path, int *len) {
   return b.data ? b.data : "";
 }
 
-const char *main_folder; // with a slash at the end, or empty
+const char *main_folder = ""; // with a slash at the end, or empty
 static const char *read_import_file(const char *name, int *len, const char **problem) { return read_from(main_folder, name, len, problem); }
 
 // Reads the main file of a program, and gets ready to read the files that it imports.
