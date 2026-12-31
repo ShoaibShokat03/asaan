@@ -47,6 +47,7 @@ void check_own_path(const char *name, int file, Loc loc); // stops when a path g
 void check_package_part(const Token *t); // packages cannot have pages and the like
 extern const char **used_packages; // the names of the packages that the last program uses
 extern int used_package_count;
+extern const char **used_mains; // the main file of each of them
 // Is the content still the one of asaan.json? Gives a problem, or NULL. The command line sets this.
 extern const char *(*check_package)(const Need *need, const char **help);
 

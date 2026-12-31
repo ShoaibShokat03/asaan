@@ -165,6 +165,33 @@ page "/" () allow public {
 
 Pages of several files can also share one address and one rule: see [One group in several files](groups.md#one-group-in-several-files). The [shop tutorial](../tutorials/7-shop.md) shows a website with several files.
 
+## Pass on names
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+One file can be the door to several others. Here `tools.an` passes on what `size.an` has. Save this as `size.an`:
+
+```js file size.an
+export fn area(width: int, height: int): int { return width * height }
+```
+
+And this as `tools.an`:
+
+```js file tools.an
+export { area } from "./size.an"
+```
+
+```js check
+import { area } from "./tools.an"
+print(area(2, 3))
+```
+
+- `export { area as size } from "./size.an"` gives it another name.
+- `tools.an` itself can use `area` too. No second `import` is needed.
+- The other file must share the name with `export`.
+- These lines stand at the top of the file, like `import`.
+- It is most useful in a [package](packages.md#each-component-in-its-own-file).
+
 ## When a name is private
 
 ```js

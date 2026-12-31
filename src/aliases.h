@@ -44,12 +44,40 @@ static bool makes_type(const Token *t, int count, const char *name) {
   return false;
 }
 
+// export { Star } from "./parts/star.an": the file that really has the name. `own` becomes the name that it has there.
+static int follow_export(int from, const char **own) {
+  for (int tries = 0; tries < 50; tries++) {
+    const Scan s = *scan(from);
+    int next_file = -1;
+    for (int i = 0; next_file < 0 && i + 1 < s.count; i++) {
+      if (!is_word(&s.tokens[i], "export") || s.tokens[i + 1].kind != '{' || (i && s.tokens[i - 1].kind != T_NEWLINE)) continue;
+      const char *found = NULL;
+      for (i += 2; i < s.count && s.tokens[i].kind != T_STRING && s.tokens[i].kind != '}'; i++) {
+        const Token *t = &s.tokens[i];
+        if (t->kind != T_NAME) continue;
+        if (i + 2 < s.count && is_word(&t[1], "as")) i += 2;
+        if (is_word(&s.tokens[i], *own)) found = t->text;
+      }
+      if (!found || i + 2 >= s.count || s.tokens[i + 2].kind != T_STRING) continue;
+      int outer = file;
+      file = from;
+      next_file = find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc);
+      file = outer;
+      *own = found;
+    }
+    if (next_file < 0) break;
+    from = next_file;
+  }
+  return from;
+}
+
 // The file that a name in `file` comes from, when its imports are not read yet. `name` becomes the name that it has there.
 static int scanned_file(const char **own) {
   const char *name = *own;
   Scan s = *scan(file);
   for (int i = 0; i < s.count; i++) {
-    if (!is_word(&s.tokens[i], "import") || (i && s.tokens[i - 1].kind != T_NEWLINE)) continue;
+    bool passes = is_word(&s.tokens[i], "export") && i + 1 < s.count && s.tokens[i + 1].kind == '{';
+    if ((!passes && !is_word(&s.tokens[i], "import")) || (i && s.tokens[i - 1].kind != T_NEWLINE)) continue;
     const char *found = NULL;
     for (i++; i < s.count && s.tokens[i].kind != T_STRING && s.tokens[i].kind != '}'; i++) {
       const Token *t = &s.tokens[i];
@@ -58,7 +86,7 @@ static int scanned_file(const char **own) {
       if (is_word(&s.tokens[i], name)) found = t->text;
     }
     if (found) *own = found;
-    if (found && i + 2 < s.count && s.tokens[i + 2].kind == T_STRING) return find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc);
+    if (found && i + 2 < s.count && s.tokens[i + 2].kind == T_STRING) return follow_export(find_file(import_name(&s.tokens[i + 2]), s.tokens[i + 2].loc), own);
   }
   if ((!strcmp(name, "Json") || !strcmp(name, "Pdf") || !strcmp(name, "ProgramResult") || !strcmp(name, "Database") || !strcmp(name, "DatabaseStatus") || !strcmp(name, "Shared") || !strcmp(name, "Background")) && !makes_type(s.tokens, s.count, name)) return JSON_FILE;
   if (!strcmp(name, "Picture") && !makes_type(s.tokens, s.count, "Picture")) return PICTURE_FILE;

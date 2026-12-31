@@ -135,12 +135,68 @@ Good to know:
 | Yes | No |
 |---|---|
 | `fn`, `async fn`, `class`, `interface`, `enum`, `error`, `type`, `const` | `page`, `api`, `server fn`, `webhook`, `socket`, `group` |
-| `view` and `style`, for parts of a page | `table`, `change`, `job`, `every`, `theme`, `layout` |
+| `view` and `style`, for [parts of a page](#components-for-pages) | `table`, `change`, `job`, `every`, `theme`, `layout` |
 | `test`. Only its author runs them | code outside functions |
 
 So a package can never add a page to your website that you did not write.
 
 Pictures and other files in its folder `public` are at `/packages/shop/`, such as `image("/packages/shop/logo.png", label: "Logo")`.
+
+## Components for pages
+
+A package can share your own [parts](own-parts.md): a `view` with `export`. It can have `state`, events, and places for other parts:
+
+```js file stars.an
+style line { gap: 2 }
+export style big { fontSize: 6 }
+
+export view Stars(onPick: fn(int), count: int = 5) {
+  state chosen = 0
+  row(style: line) {
+    for i in 1..count {
+      button(i <= chosen ? "★" : "☆", onClick: () => {
+        chosen = i
+        onPick(i)
+      })
+    }
+  }
+}
+```
+
+A program uses it like a ready part:
+
+```text
+import { Stars, big } from "stars"
+
+page "/" () allow public {
+  state rating = 0
+  Stars(onPick: (n) => { rating = n }, style: big)
+  text("You gave {rating}")
+}
+```
+
+- **To save something**, give a function: `onPick: (n) => { try await save(n) }`. The `server fn` belongs to the program, so you decide what is saved.
+- **Colours**: use `theme.primary` and the like in a `style`. Then the component gets the colours of each website.
+- `asaan parts main.an` shows all components of your packages, with the code to copy. In the folder of a package, `asaan parts stars.an` shows its own ones.
+
+These need the next version of Asaan, after 0.9.4:
+
+- **Each package has its own styles.** Your program and two packages can all have a `style line`, and nothing gets mixed. In 0.9.4, that is an error.
+- `export style big` shares a style. When two packages share the same name: `import { big as bigStars } from "stars"`.
+- Components in several files, and components of packages in `asaan parts`.
+
+### Each component in its own file
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+The main file passes them on:
+
+```text
+export { Stars, big } from "./parts/stars.an"
+export { Badge as Tag } from "./parts/badge.an"
+```
+
+Everybody can then write `import { Stars, Tag } from "my-parts"`. What the main file does not pass on stays private. See [Pass on names](imports.md#pass-on-names).
 
 ## Make a package
 
@@ -193,4 +249,4 @@ move an old tag: everybody who uses that version then gets an error.
 
 - Other places than GitHub, and private repositories.
 - Packages of npm or Composer.
-- Importing from another file of a package than its main file.
+- Importing from another file of a package than its main file. The main file can [pass names on](#each-component-in-its-own-file).

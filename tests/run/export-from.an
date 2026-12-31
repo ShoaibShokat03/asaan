@@ -1,0 +1,12 @@
+// A file passes on names of other files with: export { } from
+import { Size, sizeLabel, useOwn, twice, third as drei } from "./parts/kit/door.an"
+import { Boxes } from "./parts/kit/deep.an"
+
+fn show(size: Size): string { return sizeLabel(size) }
+fn full(box: Boxes): int { return box.count }
+
+print(show(Size.small))
+print(useOwn())
+print(21.twice())
+print(drei())
+print(full(Boxes(4)))

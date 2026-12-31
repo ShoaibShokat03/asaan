@@ -1,0 +1,2 @@
+export style open { gap: 1 }
+style shut { gap: 2 }

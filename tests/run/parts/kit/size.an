@@ -1,0 +1,8 @@
+export enum Size {
+  small
+  big
+}
+export type Count = int
+export fn label(size: Size): string { return size == Size.big ? "large" : "little" }
+export fn int.twice(): int { return this * 2 }
+export class Box { count: Count }

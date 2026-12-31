@@ -1,0 +1,4 @@
+// expect: Expected `from`
+export { total }
+fn total(): int { return 1 }
+print(total())

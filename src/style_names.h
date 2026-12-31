@@ -11,8 +11,8 @@ static Style *named_style(const Node *n) {
     error_at(n->loc, "Write it like: style: card, or: style: [card, sale]", "`style` needs the name of a style");
     return NULL;
   }
-  Style *s = find_style(name, &best);
-  if (!s) error_at(n->loc, best ? text_format("Did you mean `%s`?", best) : "Make it at the top level of the file, like: style card { padding: 4 }", "There is no style called `%s`", name);
+  Style *s = find_style(file_of(n->loc.pos), name, &best);
+  if (!s) error_at(n->loc, best, "There is no style called `%s`", name);
   else if (text) error_at(n->loc, text_format("Write it without quotes: style: %s", name), "`style` needs a name, not text");
   return s;
 }
@@ -24,7 +24,7 @@ static Style *mixed_style(const Node *n) {
   for (int i = 0; i < n->item_count; i++) {
     Style *one = named_style(n->items[i]);
     if (!one) return NULL;
-    buf_format(&name, "%s%s", name.len ? "-" : "", one->name);
+    buf_format(&name, "%s%s", name.len ? "-" : "", style_class(one));
     Style own = *one;
     take_style(&own, s);
     s->parts = own.parts, s->part_count = own.part_count;
@@ -33,10 +33,10 @@ static Style *mixed_style(const Node *n) {
     error_at(n->loc, "Write the names in it, like: style: [card, sale]", "This list has no styles");
     return NULL;
   }
-  for (int i = 0; i < mixed_count; i++) if (!strcmp(mixed[i]->name, name.data)) return mixed[i];
-  s->name = name.data, s->loc = n->loc, s->state = 2;
+  for (int i = 0; i < mixed_count; i++) if (!strcmp(mixed[i]->class, name.data)) return mixed[i];
+  s->name = s->class = name.data, s->loc = n->loc, s->state = 2;
   check_style_values(s);
-  put_rules(&style_rules, s, text_format(".s-%s", s->name), -1);
+  put_rules(&style_rules, s, text_format(".s-%s", s->class), -1);
   LIST_ADD(mixed, mixed_count, mixed_cap, s);
   return s;
 }
@@ -55,7 +55,7 @@ static void check_style_name(Buf *classes, const Node *n, const int *parts, int 
     }
     (passed ? s->passed : s->on)[parts[k]] = true;
   }
-  buf_format(classes, "%s%s-%s", classes->len ? " " : "", passed ? "o" : "s", s->name);
+  buf_format(classes, "%s%s-%s", classes->len ? " " : "", passed ? "o" : "s", style_class(s));
 }
 
 static Node *last_value(const Node *n, int side) {

@@ -1,6 +1,7 @@
 // The look of pages: the ready parts of the screen, `style`, `theme`, and the CSS for them.
 #include "asaan.h"
 #include "tools.h"
+#include "packages.h"
 #include "../runtime/icons.h"
 #include "../runtime/style.h"
 #include <stdlib.h>

@@ -1,0 +1,4 @@
+// Passes on what other files have
+export { Size, label as sizeLabel, twice } from "./size.an"
+export { third } from "./deep.an"
+export fn useOwn(): string { return sizeLabel(Size.big) }

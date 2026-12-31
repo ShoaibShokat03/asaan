@@ -279,6 +279,60 @@ r = await run(f, 'build', 'main.an'); check('build a website', r.code === 0 && r
 for (const [name, v] of [['run', await visit(asaan, ['run', 'main.an'])], ['build', await visit(path.join(f, `main${exe}`), [])]])
   check(`files of a package, ${name}`, v && v.page.includes('Pen') && v.logo[0] === 200 && v.logo[1] === 'image/svg+xml' && [v.code, v.code2, v.none, v.up, v.main].every(x => x[0] === 404), v)
 
+// ---------- Components ----------
+
+const kit = {
+  'kit.an': `export { Star, Badge as Tag, loud } from "./parts/star.an"
+import { Star } from "./parts/star.an"
+
+style frame { padding: 4 }
+style shut { gap: 1 }
+export style quiet { opacity: 80 }
+
+export view Panel(title: string, content: parts) {
+  state open = true
+  box(style: frame) {
+    button(title, onClick: () => { open = !open })
+    if open { content() }
+  }
+}
+view Inner() { text("inner") }
+export view Rating(onPick: fn(int)) {
+  Star(true, () => onPick(1))
+  Inner()
+}
+`,
+  'parts/star.an': `export style loud from frame { background: "#ffeecc" }
+export view Star(on: bool, pick: fn()) { button(on ? "full" : "empty", onClick: () => pick()) }
+export view Badge(label: string) { text(label) }
+view Inner() { text("other inner") }
+` }, two = { 'two.an': 'style frame { padding: 9 }\nexport style quiet { opacity: 10 }\nview Star() { text("star of two") }\nexport view Panel(title: string) {\n  box(style: frame) {\n    text(title)\n    Star()\n  }\n}\n' }
+const kits = async main => {
+  const at = project({ 'main.an': main }), from = path.basename(at)
+  put(at, Object.fromEntries([['kit', kit], ['two', two]].flatMap(([k, files]) => Object.entries(files).map(([n, t]) => [`../${from}-src/${k}/${n}`, t]))))
+  for (const k of ['kit', 'two']) { const r = await run(at, 'add', `../${from}-src/${k}`); if (r.code) check('add components', false, r) }
+  return at
+}
+const page = body => `page "/" () allow public {\n${body}\n}\ntest "page" { print((try await visit("/")).html) }\n`
+f = await kits('import { Panel, Tag, Rating, loud, quiet as soft } from "kit"\nimport { Panel as Box2 } from "two"\nstyle frame { padding: 1 }\n' + page('  Panel("A", style: loud) { text("in", style: [frame, soft]) }\n  Box2("B")\n  Tag("New")\n  Rating(onPick: (n) => { print(n) })'))
+r = await run(f, 'test', 'main.an')
+check('components of two packages with the same names', r.code === 0 && ['s-3kit-frame o-3kit-loud', 's-frame-3kit-quiet', 's-3two-frame', 'star of two', 'New', 'full', '>inner<'].every(t => r.out.includes(t)) && !r.out.includes('other inner'), r)
+r = await run(f, 'format', '--check', 'packages/kit/kit.an'); check('the style of `export { } from`', r.code === 0, r)
+{
+  const p = spawn(asaan, ['parts', 'main.an'], { cwd: f, env: { ...env, ASAAN_NO_BROWSER: '1' }, ...alone }); let said = ''
+  p.stdout.on('data', d => said += d); p.stderr.on('data', d => said += d)
+  try {
+    for (let i = 0; i < 300 && !/ready: http/.test(said); i++) await new Promise(d => setTimeout(d, 100))
+    const html = await fetch(said.match(/http:\/\/localhost:\d+/)?.[0] ?? 'http://localhost:1').then(a => a.text()).catch(e => '' + e), names = [...html.matchAll(/<hr id='part-(\w+)'>/g)].map(m => m[1])
+    check('asaan parts shows the components of packages', ['Panel', 'Box2', 'Tag', 'Rating', 'Star'].every(n => names.includes(n)) && !names.includes('Inner') && !names.includes('Badge'), [said, names.slice(0, 9)])
+  } finally { endAll(p) }
+}
+for (const [what, main, want] of [
+  ['a style that two packages have', 'import { Tag } from "kit"\nimport { Panel } from "two"\n' + page('  Panel("A", style: quiet)\n  Tag("B")'), 'More than one package has it'],
+  ['a private style', 'import { shut } from "kit"\n' + page('  box(style: shut) { }'), '`shut` is private in the package `kit`'],
+  ['a component that is not passed on', 'import { Badge } from "kit"\n' + page('  Badge("A")'), 'the package `kit` has nothing called `Badge`'],
+]) { r = await run(await kits(main), 'check', 'main.an'); check(what, r.code === 1 && r.out.includes(want), r) }
+
 // ---------- asaan dev ----------
 {
   f = project({ 'main.an': 'import { a } from "live"\nprint("got {a()}")\n', '../live/live.an': 'export fn a(): int { return 10 }\n' }); await run(f, 'add', '../live')

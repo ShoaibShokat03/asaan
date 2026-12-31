@@ -188,25 +188,57 @@ static void check_style_values(Style *s) {
   }
 }
 
-static Style *find_style(const char *name, const char **best) {
-  int limit = 3;
-  *best = NULL;
-  for (int i = 0; i < program->style_count; i++) {
-    if (!strcmp(program->styles[i]->name, name)) return program->styles[i];
-    closer(name, program->styles[i]->name, best, &limit);
-  }
+// The files of the program share their styles. So do the files of each package.
+static bool share_styles(int a, int b) {
+  size_t top = package_top(a);
+  return top == package_top(b) && !strncmp(files[a].name, files[b].name, top);
+}
+
+Style *style_in(const Program *p, int file, const char *name) {
+  for (int i = 0; i < p->style_count; i++)
+    if (!strcmp(p->styles[i]->name, name) && share_styles(file, file_of(p->styles[i]->loc.pos))) return p->styles[i];
   return NULL;
+}
+
+// The style that a name in this file means: its own one, one of an `import`, or else the only one with this name
+// or NULL, and then a text that helps.
+static Style *find_style(int file, const char *name, const char **help) {
+  int limit = 3, count = 0;
+  const char *best = NULL;
+  Style *found = style_in(program, file, name), *other = NULL;
+  for (int i = 0; i < program->import_count && !found; i++)
+    if (program->imports[i].file == file && !strcmp(program->imports[i].name, name)) found = style_in(program, program->imports[i].from, program->imports[i].own);
+  if (found) return found;
+  for (int i = 0; i < program->style_count; i++) {
+    Style *s = program->styles[i];
+    if (!strcmp(s->name, name)) other = s, count++;
+    if (share_styles(file, file_of(s->loc.pos))) closer(name, s->name, &best, &limit);
+  }
+  *help = "Make it at the top level of a file, like: style card { padding: 4 }";
+  if (best) *help = text_format("Did you mean `%s`?", best);
+  if (count > 1) { // `other` is of a package, because only one of them can be of the program
+    int from = file_of(other->loc.pos);
+    *help = text_format("More than one package has it. Say which one, like: import { %s } from \"%.*s\"", name, (int)package_top(from) - 10, files[from].name + 9);
+  }
+  return count == 1 ? other : NULL;
+}
+
+// The name in the CSS file. That of a package starts with a digit, so it is never the one of another style.
+static const char *style_class(Style *s) {
+  int file = file_of(s->loc.pos), len = (int)package_top(file) - 10; // packages/kit/
+  if (!s->class) s->class = len > 0 ? text_format("%d%.*s-%s", len, len, files[file].name + 9, s->name) : s->name;
+  return s->class;
 }
 
 static void check_style(Style *s) {
   if (s->state) return;
   s->state = 1;
   for (int i = 0; i < program->style_count && program->styles[i] != s; i++)
-    if (!strcmp(program->styles[i]->name, s->name)) error_at(s->loc, "Choose another name. All files of a program share their styles.", "The style `%s` already exists", s->name);
+    if (!strcmp(program->styles[i]->name, s->name) && share_styles(file_of(s->loc.pos), file_of(program->styles[i]->loc.pos))) error_at(s->loc, package_top(file_of(s->loc.pos)) ? "Choose another name. All files of a package share their styles." : "Choose another name. All files of a program share their styles.", "The style `%s` already exists", s->name);
   if (s->from) {
     const char *best;
-    Style *from = find_style(s->from, &best);
-    if (!from) error_at(s->from_loc, best ? text_format("Did you mean `%s`?", best) : "Make it at the top level of a file, like: style card { padding: 4 }", "There is no style called `%s`", s->from);
+    Style *from = find_style(file_of(s->loc.pos), s->from, &best);
+    if (!from) error_at(s->from_loc, best, "There is no style called `%s`", s->from);
     else {
       int before = error_count;
       check_style(from);
@@ -215,14 +247,14 @@ static void check_style(Style *s) {
     }
   }
   check_style_values(s);
-  put_rules(&style_rules, s, text_format(".s-%s", s->name), -1);
+  put_rules(&style_rules, s, text_format(".s-%s", style_class(s)), -1);
   s->state = 2;
 }
 
 // What depends on the ready parts that a style is used on. A style that was given to an own part, as in
 // Panel(style: sale), wins from the one that the part has itself: its class is written twice.
 static void put_style_uses(Buf *out, const Style *s) {
-  const char *class = text_format(".s-%s", s->name), *given = text_format(".o-%s.o-%s", s->name, s->name);
+  const char *class = text_format(".s-%s", s->class), *given = text_format(".o-%s.o-%s", s->class, s->class);
   bool passed = false;
   for (int i = 0; i < PART_COUNT; i++) {
     if (s->on[i]) put_rules(out, s, class, i);

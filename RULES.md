@@ -292,6 +292,8 @@ fn show(id: int | string): string {
 
 - `export` shares something from a file. `import { User } from "./user.an"` uses it.
 - `import { total as shopTotal } from "./shop.an"` gives it another name in this file. A `table` keeps its name.
+- `export { Star, Badge as Tag } from "./parts/star.an"` passes names on: others can import them from this file, and this file can use them.
+  In a package, it lets each component have its own file. There is no `export *`.
 - `import "./orders.an"` brings in a file that has only pages, apis or tests. It gives no names.
 - The ending `.an` may be left out: `"./shop"` is the same file as `"./shop.an"`. Another ending is a mistake.
 - A path starts with `./` (the folder of this file) or `../` (the folder above it). It can never
@@ -521,7 +523,8 @@ style card {
 
 - Use it with `box(style: card)`, or give single values such as `column(gap: 2)`.
 - Size numbers are steps of 4 pixels, so `padding: 4` is 16 pixels.
-- Themes and styles belong to the whole program, so they are not exported or imported.
+- A theme belongs to the whole program, so it is not exported or imported. The files of a program share their styles, and so do the files
+  of each package. So two packages can have a style with the same name. `export style big` in a package lets a program import it.
 - Colors are written for light mode, and the dark ones are made from them. Letters that are hard to
   read on their background do not compile.
 - Every page uses the same ready parts, such as `card`, `grid`, `menu`, `tabs`, `dialog`, `table` and

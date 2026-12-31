@@ -4,6 +4,7 @@
 // Then parts_only leaves out everything that the program itself would do: its pages, jobs, settings and databases.
 #include "asaan.h"
 #include "tools.h"
+#include "packages.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -246,6 +247,59 @@ static const char *write_page(const char *text, int len, const char *imports, co
   return b.data;
 }
 
+// Does the text of the main file use this word?
+static bool word_in_main(const char *word) {
+  size_t len = strlen(word);
+  #define IS_LETTER(c) (((c) | 32) >= 'a' && ((c) | 32) <= 'z') || ((c) >= '0' && (c) <= '9') || (c) == '_'
+  for (int i = files[0].start; i + (int)len <= files[0].end; i++) {
+    char before = i > files[0].start ? source.text[i - 1] : ' ', after = i + (int)len < files[0].end ? source.text[i + (int)len] : ' ';
+    if (!strncmp(source.text + i, word, len) && !(IS_LETTER(before)) && !(IS_LETTER(after))) return true;
+  }
+  #undef IS_LETTER
+  return false;
+}
+
+// The components of the packages that the program itself uses. A name that is taken gets the one of the package before it: KitPanel
+static void package_parts(OwnPart *all, int *count, Buf *imports) {
+  const Program *p = last_program;
+  for (int m = 0; m < used_package_count; m++) {
+    int door = 0;
+    bool direct = false;
+    for (int i = 1; i < file_count; i++) if (!strcmp(files[i].name, used_mains[m])) door = i;
+    for (int i = 0; i < p->import_count; i++) direct |= p->imports[i].door == door && !in_package(p->imports[i].file);
+    if (!door || !direct) continue;
+    for (int i = 0; i < p->view_count; i++) {
+      const Fn *fn = p->views[i];
+      int from = file_of(fn->loc.pos);
+      const char *shared = from == door && fn->is_exported ? fn->name : NULL;
+      bool known = false;
+      for (int k = 0; k < p->import_count; k++) {
+        const Import *one = &p->imports[k];
+        if (one->from != from || strcmp(one->own, fn->name)) continue;
+        known |= !one->file; // the main file has it, so own_parts did it
+        if (one->file == door && one->passes) shared = one->name;
+      }
+      if (!shared || known || fn->is_window || fn->is_place || fn->is_local) continue;
+      const char *name = shared;
+      bool taken = word_in_main(name);
+      for (int k = 0; k < *count; k++) taken |= !strcmp(all[k].name, name);
+      if (taken) {
+        Buf b = {0};
+        bool big = true;
+        for (const char *c = used_packages[m]; *c; c++) {
+          if (*c == '-' || *c == '_') big = true;
+          else buf_format(&b, "%c", big && *c >= 'a' && *c <= 'z' ? *c - 32 : *c), big = false;
+        }
+        name = text_format("%s%s", b.data, shared);
+        for (int k = 0; k < *count; k++) if (!strcmp(all[k].name, name)) name = NULL, k = *count;
+        if (!name || word_in_main(name)) continue;
+      }
+      buf_format(imports, name == shared ? "import { %s } from \"%s\"\n" : "import { %s as %s } from \"%s\"\n", shared, name == shared ? used_packages[m] : name, used_packages[m]);
+      all[(*count)++] = (OwnPart){.name = name, .code = example_of_own(fn, name), .fn = fn, .file = from};
+    }
+  }
+}
+
 // Finds the own parts of the program that was checked last. `imports` gets a line for those of other files.
 static OwnPart *own_parts(int *count, Buf *imports) {
   const Program *p = last_program;
@@ -263,6 +317,7 @@ static OwnPart *own_parts(int *count, Buf *imports) {
     }
     all[(*count)++] = (OwnPart){.name = name, .code = example_of_own(fn, name), .fn = fn, .file = from};
   }
+  package_parts(all, count, imports);
   return all;
 }
 

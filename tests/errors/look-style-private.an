@@ -1,0 +1,3 @@
+// expect: `shut` is private in parts/looks.an
+import { shut } from "./parts/looks.an"
+page "/" () allow public { box(style: shut) { text("Hello") } }

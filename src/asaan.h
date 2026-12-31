@@ -833,6 +833,8 @@ typedef struct {
   int state;        // 1: it is checked now, 2: it was checked
   bool *on;         // the ready parts that it is used on, for its pieces
   bool *passed;     // the same, for a style that is given to an own part
+  const char *class; // the name in the CSS file, after check
+  bool is_exported;
 } Style;
 
 // group "/admin" allow user limit 100 per minute { }
@@ -908,6 +910,8 @@ typedef struct {
   const char *name, *own; // in this file (shopTotal), and in the file that has it (total). Mostly the same
   Loc loc, as_loc; // as_loc: of `name`
   int file, from; // which file uses it, and which file has it
+  int door;       // the file of the `import` line. Another one than `from`, when that file passes it on with: export { total } from "./shop.an"
+  bool passes;    // it is such an `export`
 } Import;
 
 typedef struct { Fn *from, *to; Loc loc; } LocalCall;
@@ -1107,6 +1111,7 @@ void closer(const char *name, const char *candidate, const char **best, int *bes
 void screen_start(Program *program);              // checks `theme` and `style`
 void check_screen_part(Node *n);                  // all but its block
 void check_choice(const Node *n, const char *name, const char *choices); // choices: "small;big;"
+Style *style_in(const Program *p, int file, const char *name); // the `style` that this file shares with the other files of its program or package, or NULL
 Node *passed_style(Node *n, const int *parts, int count); // the names of styles, for an own part, as classes
 bool screen_part_inside(const char *name);        // is this part around the one that is checked now?
 void screen_enter(const Node *n);

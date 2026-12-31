@@ -4,6 +4,8 @@
 
 - [One group in several files](groups.md#one-group-in-several-files): `export group admin "/admin" allow role("admin")`, and `group admin { }` in every file that adds pages.
 - [`import "./orders.an"`](imports.md#pages-in-other-files) for a file that has only pages.
+- [Components in packages](packages.md#components-for-pages): each package has its own styles, `export style` shares one, and `asaan parts` shows the components of your packages.
+- [`export { Stars } from "./parts/stars.an"`](imports.md#pass-on-names): a file passes on names of other files.
 
 ## Asaan 0.9.4
 

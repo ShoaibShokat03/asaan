@@ -352,7 +352,7 @@ static bool is_offered(Loc loc) {
   int file = file_of(loc.pos);
   if (file == here || !in_package(file)) return file != here;
   for (int i = 0; i < program->import_count; i++)
-    if (program->imports[i].file == here && program->imports[i].from == file) return true;
+    if (program->imports[i].file == here && program->imports[i].door == file) return true;
   return package_top(here) == package_top(file) && package_top(file) && !strncmp(files[here].name, files[file].name, package_top(file));
 }
 
@@ -4849,6 +4849,11 @@ static void check_imports(void) {
     for (int k = 0; k < program->table_count; k++)
       if (file_of(program->tables[k]->loc.pos) == import->from && !strcmp(program->tables[k]->name, import->own)) table = program->tables[k];
     if (g && file_of(g->loc.pos) != import->from) g = NULL; // that file has only imported it
+    const Style *look = !g && !table ? style_in(program, import->from, import->own) : NULL;
+    if (look && file_of(look->loc.pos) == import->from) {
+      if (!look->is_exported) error_at(import->loc, in_package(import->from) ? "Only its author can share it, with `export`." : text_format("Write `export` before it on line %d of %s.", line_of(look->loc.pos), from), "`%s` is private in %s", import->own, package_called(import->from));
+      continue;
+    }
     if (!g && !table && on_other_side(import->from, import->own)) continue;
     bool exported = (g && (g->fn ? g->fn->is_exported : g->class ? g->class->is_exported : g->constant ? g->constant->is_exported : g->alias ? g->alias->is_exported : g->choices->is_exported)) || (table && table->is_exported);
     if (own && strcmp(import->name, import->own)) error_at(import->as_loc, text_format("Write only: %s", import->own), "`%s` is a function of `%s`, and keeps its name", import->own, own->on->name);
@@ -4863,6 +4868,11 @@ static void check_imports(void) {
         if (each_type(k)->kind == TY_NAMED && each_type(k)->file == import->from && !strcmp(each_type(k)->name, import->own)) each_type(k)->kind = TY_ERROR;
     }
     const Global *old = find_global(import->name);
+    if (old && g && old->loc.pos == g->loc.pos) { // an `import` and an `export { } from` of the same name
+      bool passes = import->passes;
+      for (int k = 0; k < i; k++) passes |= program->imports[k].file == import->file && program->imports[k].passes && !strcmp(program->imports[k].name, import->name);
+      if (passes) continue;
+    }
     bool renamed = strcmp(import->name, import->own), taken = false;
     if (old) error_at(import->as_loc, "Give it another name here, like: import { total as shopTotal }", "`%s` already exists on %s", import->name, line_text(old->loc.pos));
     if (renamed && table && !g) error_at(import->as_loc, text_format("Write only: %s", import->own), "A table has one name everywhere, because `sql` uses it");

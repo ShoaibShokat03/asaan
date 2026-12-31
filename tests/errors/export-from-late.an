@@ -1,0 +1,3 @@
+// expect: `export { } from` must be at the top of the file
+print(1)
+export { a } from "./parts/lib.an"

@@ -2928,9 +2928,13 @@ static int find_file(const char *name, Loc loc) {
 }
 
 // import { total, Product } from "./shop.an"
+#define PASS_HELP "Write it like: export { Star } from \"./parts/star.an\". For a part of this file, write `export` before it, as in: export fn total()"
+
 // import "./about.an": a file that has only pages, apis or tests
+// export { Star } from "./parts/star.an": an import that others can import from this file too
 static void parse_import(void) {
-  next();
+  bool passes = is_word(next(), "export");
+  const char *help = passes ? PASS_HELP : IMPORT_HELP;
   if (is(T_STRING)) {
     Token *path = next();
     const char *name = import_name(path);
@@ -2938,7 +2942,7 @@ static void parse_import(void) {
     if (find_file(name, path->loc) == file) fatal_at(path->loc, "Remove it. Everything in this file can already be used here.", "A file cannot import from itself");
     return;
   }
-  if (!is('{')) fatal_at(peek()->loc, IMPORT_HELP, "Expected `{`, but found %s", describe(peek()));
+  if (!is('{')) fatal_at(peek()->loc, help, "Expected `{`, but found %s", describe(peek()));
   next();
   int first = program->import_count;
   for (skip_newlines(); !is('}'); skip_newlines()) {
@@ -2946,19 +2950,23 @@ static void parse_import(void) {
     if (take_word("as")) t = expect_name("a new name");
     for (int i = first; i < program->import_count; i++)
       if (!strcmp(program->imports[i].name, t->text)) fatal_at(t->loc, NULL, "`%s` is written twice", t->text);
-    LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = t->text, .own = own->text, .loc = own->loc, .as_loc = t->loc, .file = file}));
+    LIST_ADD(program->imports, program->import_count, program->import_cap, ((Import){.name = t->text, .own = own->text, .loc = own->loc, .as_loc = t->loc, .file = file, .passes = passes}));
     skip_newlines();
-    if (!take(',') && !is('}')) fatal_at(peek()->loc, IMPORT_HELP, "Expected `,` or `}`, but found %s", describe(peek()));
+    if (!take(',') && !is('}')) fatal_at(peek()->loc, help, "Expected `,` or `}`, but found %s", describe(peek()));
   }
-  if (program->import_count == first) fatal_at(peek()->loc, IMPORT_HELP, "There is no name to import");
+  if (program->import_count == first) fatal_at(peek()->loc, help, "There is no name to import");
   next();
-  if (!take_word("from")) fatal_at(peek()->loc, IMPORT_HELP, "Expected `from`, but found %s", describe(peek()));
+  if (!take_word("from")) fatal_at(peek()->loc, help, "Expected `from`, but found %s", describe(peek()));
   Token *path = peek();
-  if (path->kind != T_STRING) fatal_at(path->loc, IMPORT_HELP, "Expected the path of a file, but found %s", describe(path));
+  if (path->kind != T_STRING) fatal_at(path->loc, help, "Expected the path of a file, but found %s", describe(path));
   next();
   int from = find_file(import_name(path), path->loc);
   if (from == file) fatal_at(path->loc, "Remove it. Everything in this file can already be used here.", "A file cannot import from itself");
-  for (int i = first; i < program->import_count; i++) program->imports[i].from = from;
+  for (int i = first; i < program->import_count; i++) {
+    const char *own = program->imports[i].own;
+    int real = follow_export(from, &own);
+    program->imports[i].door = from, program->imports[i].from = real, program->imports[i].own = own;
+  }
 }
 
 // markdown.read(...) is a function of the class `Markdown` in runtime/markdown.an, which is imported by itself. A program can
@@ -3057,7 +3065,8 @@ static void parse_file(void) {
   bool only_imports = true;
   for (skip_newlines(); !is(T_EOF); skip_newlines()) {
     Token *t = peek();
-    if (is_word(t, "import")) {
+    if (is_word(t, "import") || (is_word(t, "export") && peek_after()->kind == '{')) {
+      if (!only_imports && is_word(t, "export")) fatal_at(t->loc, "Move this line to the top. For a part of this file, write `export` before it, as in: export fn total()", "`export { } from` must be at the top of the file, before all other code");
       if (!only_imports) fatal_at(t->loc, "Move this line to the top.", "`import` must be at the top of the file, before all other code");
       parse_import();
       if (!is(T_NEWLINE) && !is(T_EOF)) fatal_at(peek()->loc, "Put the next part on a new line.", "Unexpected %s", describe(peek()));
@@ -3071,8 +3080,8 @@ static void parse_file(void) {
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || starts_event() || (is_word(t, "group") && peek_after()->kind == T_NAME && !is_word(peek_after(), "allow")) || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || starts_task() || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
-      if (!can) fatal_at(t->loc, is_word(t, "group") ? "Give it a name, so that another file can import it: export group admin \"/admin\" allow role(\"admin\")" : is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
+      bool can = (is_word(t, "style") && peek_after()->kind == T_NAME) || starts_database() || starts_event() || (is_word(t, "group") && peek_after()->kind == T_NAME && !is_word(peek_after(), "allow")) || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || starts_task() || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      if (!can) fatal_at(t->loc, t->kind == '*' ? "Write the names: export { Star, Badge } from \"./parts.an\"" : is_word(t, "group") ? "Give it a name, so that another file can import it: export group admin \"/admin\" allow role(\"admin\")" : is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
     if (in_package(file)) check_package_part(t);
@@ -3180,6 +3189,7 @@ static void parse_file(void) {
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
       else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
+      else if (is_word(t, "style")) p->styles[p->style_count - 1]->is_exported = true;
       else if (is_view_word(t)) p->views[p->view_count - 1]->is_exported = true;
       else if (is_word(t, "server") || is_word(t, "offline") || is_word(t, "job")) p->fns[p->fn_count - 1]->is_exported = true;
     }

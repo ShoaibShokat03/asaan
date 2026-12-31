@@ -1,0 +1,3 @@
+// expect: parts/lib.an has nothing called `nothing`
+export { nothing } from "./parts/lib.an"
+print(1)

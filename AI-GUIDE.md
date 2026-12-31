@@ -77,6 +77,7 @@ With a terminal: `asaan guide forms` shows one topic, `asaan guide "send email"`
 - To look at the saved rows and change them, the person types `asaan db site.an`: it opens the tables in their browser. Do not write an own page only for that.
 - More files: `export fn ...` in one file, `import { total } from "./shop.an"` at the top of the other. The path starts with `./` or `../`. The ending `.an` may be left out: `"./shop"`.
   Another name: `import { total as shopTotal }`, not for a `table`.
+  Pass on names of another file: `export { Star, Badge as Tag } from "./parts/star.an"`, at the top. This file can use them too.
   Only the main file has code outside functions.
 - Packages: `asaan add github.com/user/shop`, then `import { total } from "shop"` (no `./`, no `.an`). `asaan.json` lists them, `asaan install`
   gets them again. Never edit the folder `packages`, and never write a `sha256` yourself. A package has no `page`, `api`, `job` or `table`.

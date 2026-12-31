@@ -147,7 +147,7 @@ static Known *known;
 static int known_count, known_cap;
 
 const char **used_packages;
-static const char **used_mains;
+const char **used_mains;
 int used_package_count;
 static int used_cap, main_count;
 const char *(*check_package)(const Need *need, const char **help);
