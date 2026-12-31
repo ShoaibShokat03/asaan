@@ -34,6 +34,53 @@ A field `id: string` gets the name of the document.
 
 Google takes money for each document that you read, so `all` always has a limit.
 
+## Several changes together: `together`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+All of them are saved, or none. They can be in different collections:
+
+```
+try await fire.together([
+  try orders.saving("7", order),
+  try carts.removing(user.id),
+])
+```
+
+At most 500 changes go together. With `ticket: person.ticket`, the rules of Firestore count for that person.
+
+## Copying Firestore into `db`: `each`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+`each` goes over all documents of a collection, in parts of 300. So you can leave Firestore, or make reports with SQL:
+
+```js check
+import { Firebase, Collection } from "asaan/firebase"
+
+class Note {
+  id: string = ""
+  text: string
+}
+
+class SavedNote {
+  id: int
+  code: string
+  text: string
+}
+table saved_notes of SavedNote {
+  id: auto
+  code: unique, max 200
+}
+
+let fire = try Firebase.open(try await file.read("firebase.json"))
+try await Collection<Note>(fire, "notes").each(async (note) => {
+  try await db.save<SavedNote>(by: "code", code: note.id, text: note.text)
+})
+```
+
+You can run it again: `db.save` changes the rows that are there already. Each run reads every document, and Google takes money for that.
+
 ## Accounts and phones
 
 | Write | What it does |

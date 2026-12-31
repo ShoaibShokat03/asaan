@@ -12,11 +12,16 @@ let good = 0, bad = 0
 const is = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) good++; else bad++, console.log(`FAIL ${name}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) }
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
 
-const asked = [], queries = []
+const asked = [], queries = [], commits = []
 let answers = {}, notes = [], firestoreStatus = 200
 const server = createServer(async (q, r) => {
   let body = ''
   for await (const part of q) body += part
+  if (q.url.includes('/documents/many?')) { // three pages
+    const page = +(new URL(q.url, 'http://x').searchParams.get('pageToken') ?? 0)
+    return r.end(JSON.stringify({ documents: [0, 1].map(i => ({ name: `projects/shop/databases/(default)/documents/many/m${page * 2 + i}`, fields: { text: { stringValue: 'T' + (page * 2 + i) }, at: { integerValue: '1' } } })), ...(page < 2 && { nextPageToken: String(page + 1) }) }))
+  }
+  if (q.url.endsWith(':commit')) { commits.push(JSON.parse(body)); return r.end('{}') }
   if (q.url.endsWith(':runQuery')) {
     const ask = JSON.parse(body).structuredQuery, after = ask.where?.fieldFilter
     queries.push(ask)
@@ -155,6 +160,9 @@ try {
   lines[1]?.change({ type: 'INSERT', record: { id: 8, name: 'Black' }, old_record: {} })
   await f.until(() => /Black/.test(f.text), 10)
   is('teas', f.text.split(/\r?\n/).filter(l => l.startsWith('tea')), ['tea insert 7 Chai "é"', 'tea update 7 Green', 'tea delete 7 -', 'tea missed  -', 'tea insert 8 Black'])
+  is('each', f.text.split(/\r?\n/).filter(l => l.startsWith('many')), ['many m0 T0', 'many m1 T1', 'many m2 T2', 'many m3 T3', 'many m4 T4', 'many m5 T5'])
+  const at = 'projects/shop/databases/(default)/documents/'
+  is('together', commits, [{ writes: [{ update: { name: at + 'notes/a b', fields: { id: { stringValue: '' }, text: { stringValue: 'He said "hi"' }, at: { integerValue: '3' } } } }, { delete: at + 'many/m1' }] }])
   is('notes', f.text.split(/\r?\n/).filter(l => l.startsWith('note')), ['note a New', 'note b Newer', 'note c Last'])
   await f.until(() => said.some(m => m.event === 'heartbeat'), 30)
   is('it says that it is still there', said.some(m => m.event === 'heartbeat'), true)

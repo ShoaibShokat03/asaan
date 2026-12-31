@@ -24,6 +24,18 @@ export table user_messages of UserMessage {
   sentAt: now
 }
 
+// What a user does not want. Without a row, every way is fine
+export class MessageWays {
+  id: int
+  userId: int
+  email: bool = true
+  sms: bool = true
+  whatsapp: bool = true
+  phone: bool = true
+}
+
+export table user_message_ways of MessageWays { id: auto, userId: unique }
+
 job sendByEmail(to: string, title: string, text: string) retry 3 {
   try await email.send(to: to, subject: title, text: text)
 }
@@ -47,11 +59,13 @@ export async fn notify(userId: int, title: string, text: string = "", link: stri
   if link != "" && (!link.startsWith("/") || link.startsWith("//") || link.contains("\\")) { fail "The link of a message must be a page of this website, like \"/orders/7\"" }
   try await db.insert<UserMessage>(userId: userId, title: title.slice(0, 300), text: text, link: link, sentAt: time.now())
   messages.send("messages of {userId}", "new")
-  if email != null { sendByEmail.add(email, title.slice(0, 300), if link == "" { text } else { "{text}\n\n{siteUrl()}{link}" }) }
+  if email == null && sms == null && whatsapp == null && phone == null { return }
+  let ways = try await messageWays(userId)
+  if email != null && ways.email { sendByEmail.add(email, title.slice(0, 300), if link == "" { text } else { "{text}\n\n{siteUrl()}{link}" }) }
   let long = "{title.slice(0, 300)}{if text == "" { "" } else { ": {text}" }}{if link == "" { "" } else { " {siteUrl()}{link}" }}"
-  if sms != null { sendBySms.add(try phoneNumber(sms), long) }
-  if whatsapp != null { sendByWhatsApp.add(try phoneNumber(whatsapp), title.slice(0, 300), "{text}{if link == "" { "" } else { " {siteUrl()}{link}" }}".trim()) }
-  if phone != null { sendToPhone.add(phone, title.slice(0, 300), text) }
+  if sms != null && ways.sms { sendBySms.add(try phoneNumber(sms), long) }
+  if whatsapp != null && ways.whatsapp { sendByWhatsApp.add(try phoneNumber(whatsapp), title.slice(0, 300), "{text}{if link == "" { "" } else { " {siteUrl()}{link}" }}".trim()) }
+  if phone != null && ways.phone { sendToPhone.add(phone, title.slice(0, 300), text) }
 }
 
 // Sends one SMS now, without a message in the page
@@ -140,6 +154,15 @@ export async fn messagesFor(userId: int, take: int = 50): [UserMessage] fails { 
 
 // After the user looked at them
 export async fn messagesSeen(userId: int) fails { try await db.update<UserMessage>((m) => m.userId == userId && m.isNew, isNew: false) }
+
+// Which ways this user wants. The message in the page is always there
+export async fn messageWays(userId: int): MessageWays fails {
+  return (try await db.all<MessageWays>((w) => w.userId == userId, take: 1)).first() ?? MessageWays(id: 0, userId: userId)
+}
+
+export async fn chooseWays(userId: int, email: bool = true, sms: bool = true, whatsapp: bool = true, phone: bool = true) fails {
+  try await db.save<MessageWays>(by: "userId", userId: userId, email: email, sms: sms, whatsapp: whatsapp, phone: phone)
+}
 
 fn siteUrl(): string { return env("SITE_URL") ?? "" }
 
