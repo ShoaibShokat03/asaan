@@ -325,10 +325,10 @@ static const LibFn library[] = {
   {"string", "compress", "()", "bytes", "an_compress", NULL, L_LINE, 0},
   {"bytes", "compress", "()", "bytes", "an_compress", NULL, L_LINE, 0},
   {"bytes", "expand", "(max: string = \"50 mb\")", "bytes", "an_expand_bytes", NULL, L_FAILS | L_LINE, 0},
-  {"zip", "make", "(path: string, files: [string])", NULL, "an_zip_make", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"zip", "make", "(path: string, files: [string], password: string = \"\")", NULL, "an_zip_make", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"zip", "list", "(path: string)", "[string]", "an_zip_list", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
-  {"zip", "read", "(path: string, name: string, max: string = \"50 mb\")", "bytes", "an_zip_read", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
-  {"zip", "open", "(path: string, to: string, max: string = \"500 mb\", maxFiles: int = 10000)", NULL, "an_zip_open", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"zip", "read", "(path: string, name: string, max: string = \"50 mb\", password: string = \"\")", "bytes", "an_zip_read", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"zip", "open", "(path: string, to: string, max: string = \"500 mb\", maxFiles: int = 10000, password: string = \"\")", NULL, "an_zip_open", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"excel", "rows", "(path: string, sheet: string = \"\", max: string = \"100 mb\")", "[[string]]", "an_excel_rows", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0}, // for the others, see excel_check.h
   {"excel", "sheets", "(path: string)", "[string]", "an_excel_sheets", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"word", "read", "(path: string, max: string = \"50 mb\")", "string", "an_word_read", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
