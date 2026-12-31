@@ -1,0 +1,101 @@
+// OpenAI, Gemini, a local model, any other service and the backup, for tests/ai/services.mjs. All of them are one stand-in.
+class User {
+  id: int
+  email: string
+  secret password: string
+}
+table users of User { id: auto, email: unique, max 100 }
+
+class Product {
+  id: int
+  name: string
+  price: int
+}
+table products of Product { id: auto }
+
+class Order {
+  id: int
+  productId: int
+  count: int
+}
+table orders of Order { id: auto }
+
+enum Mood {
+  happy
+  angry
+}
+
+class Bill {
+  shop: string
+  total: decimal
+  day: time?
+}
+
+ai.models(
+  smart: openai("gpt-5", price: "1.25 in, 10 out"),
+  google: gemini("gemini-2.5-flash", price: "0.30 in, 2.50 out"),
+  home: local("llama3.2"),
+  other: service("some/model", address: "http://127.0.0.1:28150/other/v1", key: env("OTHER_KEY"), price: "1 in, 2 out"),
+  deep: claude("claude-opus-5-6"),
+  backup: claude("claude-haiku-5-5"),
+  limit: "50 dollars per day"
+)
+
+ai.start("Smart", rules: "You help customers.", model: smart, use: [findTeas, order], userLimit: "20 dollars per day")
+ai.start("Google", rules: "You help customers.", model: google, use: [findTeas], userLimit: "20 dollars per day")
+ai.start("Home", model: home, use: [findTeas], userLimit: "20 dollars per day")
+ai.start("Deep", model: deep, use: [findTeas], userLimit: "20 dollars per day")
+
+tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
+  return try await db.all<Product>(search: word, in: ["name"])
+}
+
+action order "Orders a tea" (id: int, count: int min 1) fails allow public {
+  let tea = try await db.one<Product>(sql"select * from products where id = {id}")
+  if tea == null { fail PublicError("There is no such tea") }
+  ask "Order {count} {tea.name}, Rs {tea.price * count}?"
+  try await db.insert<Order>(productId: id, count: count)
+}
+
+view ProductCard(product: Product) { card(product.name) { text("Rs {product.price}") } }
+
+page "/" () allow public { ai.chat("Smart") }
+page "/google" () allow public { ai.chat("Google") }
+page "/home" () allow public { ai.chat("Home") }
+page "/deep" () allow public { ai.chat("Deep") }
+
+async fn write(what: string, which: string): string fails {
+  if which == "" { return try await ai.write(what) }
+  if which == "google" { return try await ai.write(what, use: google) }
+  if which == "home" { return try await ai.write(what, use: home) }
+  if which == "other" { return try await ai.write(what, use: other) }
+  return try await ai.write(what, use: deep)
+}
+
+api POST "/write" (what: string, which: string = ""): string fails allow public {
+  return await write(what, which) catch err { return "error: {err.message}" }
+}
+api POST "/bill" (what: string, home: bool = false): string fails allow public {
+  let bill = await readBill(what, home) catch err { return "error: {err.message}" }
+  return "{bill.shop} {bill.total} {bill.day == null}"
+}
+async fn readBill(what: string, atHome: bool): Bill fails {
+  if atHome { return try await ai.read<Bill>(what, use: home) }
+  return try await ai.read<Bill>(what)
+}
+api POST "/photo" (pdf: bool = false, which: string = ""): string fails allow public {
+  let bytes = try await file.readBytes(if pdf { "a.pdf" } else { "photo.png" })
+  let bill = await photo(bytes, which) catch err { return "error: {err.message}" }
+  return bill.shop
+}
+async fn photo(bytes: bytes, which: string): Bill fails {
+  if which == "google" { return try await ai.read<Bill>(bytes, use: google) }
+  return try await ai.read<Bill>(bytes)
+}
+api POST "/mood" (what: string): string fails allow public { return "{try await ai.choose<Mood>(what)}" }
+api GET "/orders" (): int fails allow public { return try await db.count<Order>() }
+
+if try await db.count<Product>() == 0 {
+  try await db.insert<Product>(name: "Mint tea", price: 95)
+  try await db.insert<Product>(name: "Green tea", price: 80)
+}

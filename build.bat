@@ -51,6 +51,7 @@ build\embed.exe build\runtime_text.c runtime_text runtime\runtime.h ^
   markdown_an runtime\markdown.an ^
   video_an runtime\video.an ^
   ai_an runtime\ai.an ^
+  service_an runtime\service.an ^
   ai_text runtime\ai.h ^
   talk_an runtime\talk.an ^
   talk_text runtime\talk.h ^

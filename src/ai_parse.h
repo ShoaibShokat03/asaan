@@ -88,25 +88,8 @@ static long long parse_ai_money(const char *name) {
   return (long long)limit;
 }
 
+static bool ai_next_setting(void);
 static bool starts_ai_service(void) { return is(T_NAME) && peek_after()->kind == '('; }
-
-// claude("claude-opus-5-6") or practice(). Gives "claude claude-opus-5-6"
-static const char *parse_ai_service(void) {
-  static const char *const help = "Write it like: claude(\"claude-opus-5-6\")";
-  const Token *service = expect_name("the service");
-  bool claude = is_word(service, "claude");
-  if (!claude && !is_word(service, "practice")) fatal_at(service->loc, "Now there are: claude(\"claude-opus-5-6\"), and practice() to try a program without a key.", "The service `%s` is not known", service->text);
-  expect_token('(', "`(`", help);
-  const char *model = "practice";
-  if (claude) {
-    const Token *text = next();
-    model = text->kind == T_STRING && text->part_count == 1 && text->parts[0].text ? text->parts[0].text : "";
-    if (!strncmp(model, "sk-", 3)) fatal_at(text->loc, "Write it into the file .env: ANTHROPIC_API_KEY=... Here comes only the name of the model. Make a new key if others have seen this one.", "This is a key, and a key must never be in the code");
-    if (!*model || strpbrk(model, " \n\t")) fatal_at(text->loc, help, "`claude` needs the name of the model, such as \"claude-opus-5-6\"");
-  }
-  expect_token(')', "`)`", help);
-  return text_format("%s %s", service->text, model);
-}
 
 // After one setting. False at the end of the brackets
 static bool ai_next_setting(void) {
@@ -115,6 +98,75 @@ static bool ai_next_setting(void) {
   if (!take(',')) return false;
   skip_newlines();
   return !is(')');
+}
+
+static const struct { const char *name, *help, *key; } ai_services[] = { // what each one can do: runtime/service.an
+  {"claude", "Write it like: claude(\"claude-opus-5-6\")", "ANTHROPIC_API_KEY"},
+  {"openai", "Write it like: openai(\"gpt-5\", price: \"1.25 in, 10 out\")", "OPENAI_API_KEY"},
+  {"gemini", "Write it like: gemini(\"gemini-2.5-flash\", price: \"0.30 in, 2.50 out\")", "GEMINI_API_KEY"},
+  {"local", "Write it like: local(\"llama3.2\")", "-"},
+  {"service", "Write it like: service(\"model-name\", address: \"https://ai.example.com/v1\", key: env(\"MY_AI_KEY\"), price: \"1 in, 2 out\")", "-"},
+  {"practice", "Write it like: practice()", "-"},
+};
+
+static const char *ai_plain(const char *name, const char *help) {
+  const Token *t = next();
+  const char *text = t->kind == T_STRING && t->part_count == 1 ? t->parts[0].text : NULL;
+  if (!text || !*text || strpbrk(text, " \r\n\t")) fatal_at(t->loc, help, "`%s` needs a plain text without spaces", name);
+  return text;
+}
+
+// openai("gpt-5", price: "1.25 in, 10 out"): the dollars for a million tokens. Gives "openai gpt-5 1.25 10 OPENAI_API_KEY -", and "claude claude-opus-5-6"
+static const char *parse_ai_service(void) {
+  const Token *service = expect_name("the service");
+  size_t k = 0, count = sizeof ai_services / sizeof *ai_services;
+  while (k < count && !is_word(service, ai_services[k].name)) k++;
+  if (k == count) fatal_at(service->loc, "There are: claude(...), openai(...), gemini(...), local(...) for a model on your own computer, service(...) for every other one, and practice() to try a program without a key.", "The service `%s` is not known", service->text);
+  const char *help = ai_services[k].help;
+  bool claude = k == 0, local = k == 3, any = k == 4;
+  Loc open = peek()->loc;
+  expect_token('(', "`(`", help);
+  if (k == 5) return expect_token(')', "`)`", help), "practice practice";
+  skip_newlines();
+  if (!is(T_STRING)) fatal_at(peek()->loc, help, "`%s` needs the name of the model", service->text);
+  const Token *text = peek();
+  const char *model = text->part_count == 1 && text->parts[0].text ? text->parts[0].text : "";
+  if (!strncmp(model, "sk-", 3) || !strncmp(model, "AIza", 4)) fatal_at(text->loc, text_format("Write it into the file .env: %s=... Here comes only the name of the model. Make a new key if others have seen this one.", any || local ? "MY_AI_KEY" : ai_services[k].key), "This is a key, and a key must never be in the code");
+  model = ai_plain(service->text, help);
+  const char *key = ai_services[k].key, *address = "-";
+  Loc address_loc = {0};
+  double into = 0, out = 0;
+  bool priced = false;
+  for (bool more = ai_next_setting(); more; more = ai_next_setting()) {
+    const Token *word = next();
+    if (word->kind != T_NAME || next()->kind != ':') fatal_at(word->loc, help, "Write each setting of `%s` with its name", service->text);
+    skip_newlines();
+    if (is_word(word, "price") && !claude && !local) {
+      const Token *t = next();
+      const char *price = t->kind == T_STRING && t->part_count == 1 ? t->parts[0].text : NULL;
+      int end = 0;
+      if (!price || sscanf(price, "%lf in , %lf out %n", &into, &out, &end) != 2 || !end || price[end] || !(into >= 0 && into <= 10000) || !(out >= 0 && out <= 10000))
+        fatal_at(t->loc, text_format("%s. These are the dollars for a million tokens: what goes in, and what comes out.", help), "The price is not correct");
+      priced = true;
+    } else if (is_word(word, "address") && (local || any)) {
+      address_loc = peek()->loc;
+      address = ai_plain("address", help);
+      if (strncmp(address, "http://", 7) && strncmp(address, "https://", 8)) fatal_at(address_loc, help, "The address must begin with https:// or http://");
+      if (strstr(address, "/chat/completions")) fatal_at(address_loc, "Leave out `/chat/completions` at the end: Asaan adds it.", "This address is too long");
+    } else if (is_word(word, "key") && any) {
+      if (is(T_STRING)) fatal_at(peek()->loc, "Put it in the file .env, and write: key: env(\"MY_AI_KEY\")", "A key may not be written in the code");
+      if (!is_word(peek(), "env") || peek_after()->kind != '(') fatal_at(peek()->loc, help, "Say in which setting of .env the key is");
+      next(), next();
+      key = ai_plain("env", help);
+      expect_token(')', "`)`", help);
+    } else fatal_at(word->loc, claude ? "Asaan knows the prices of Claude, so only the name of the model is needed." : local ? "It has only `address`. A model on your own computer costs nothing and needs no key." : help, "`%s` has nothing called `%s`", service->text, word->text);
+  }
+  expect_close(')', "`)`", open);
+  if (claude) return text_format("claude %s", model);
+  if (any && !address_loc.len) fatal_at(service->loc, help, "`service` needs the `address` of the service");
+  if (any && *key != '-' && !strncmp(address, "http://", 7) && strncmp(address, "http://localhost", 16) && strncmp(address, "http://127.0.0.1", 16)) fatal_at(address_loc, "Write https:// in the address.", "Without https, others could read the key on its way");
+  if (!local && !priced) fatal_at(service->loc, text_format("%s. These are the dollars for a million tokens, and the service has them on its website.", help), "`%s` needs its `price`, because `limit` counts with it", service->text);
+  return text_format("%s %s %g %g %s %s", service->text, model, into, out, key, address);
 }
 
 // companyLimit: "20 dollars per day", departmentLimit: "5 dollars per day". They count for all that the AI does in the program
@@ -155,6 +207,7 @@ static void parse_ai_models(void) {
   }
   expect_close(')', "`)`", open);
   if (!models.len) fatal_at(start, help, "`ai.models` has no model");
+  if (!strncmp(models.data, "backup ", 7) && !strchr(models.data, '\n')[1]) fatal_at(start, "Add the model that it stands in for, like: ai.models(smart: claude(\"claude-opus-5-6\"), backup: openai(\"gpt-5\", price: \"1.25 in, 10 out\"))", "`backup` needs another model that it helps");
   buf_format(&ai_models, "%s%s", ai_limits(limit), models.data);
 }
 

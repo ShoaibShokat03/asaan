@@ -1,0 +1,2 @@
+// expect: The price is not correct
+ai.models(smart: gemini("gemini-2.5-flash", price: "cheap"))

@@ -185,6 +185,8 @@ for group; do
       if [ $? = 0 ]; then echo "website/ai-company: ok"; else bad=1; echo "FAIL website/ai-company"; head -n 60 "$log/ai-company.txt" | cut -c1-900; fi
       limit 300 node --no-warnings tests/ai/computers.mjs >"$log/ai-computers.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/ai-computers: ok"; else bad=1; echo "FAIL website/ai-computers"; head -n 60 "$log/ai-computers.txt" | cut -c1-900; fi
+      limit 300 node --no-warnings tests/ai/services.mjs >"$log/ai-services.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-services: ok"; else bad=1; echo "FAIL website/ai-services"; head -n 60 "$log/ai-services.txt" | cut -c1-900; fi
       limit 500 node --no-warnings tests/ai/office.mjs >"$log/ai-office.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/ai-office: ok"; else bad=1; echo "FAIL website/ai-office"; head -n 60 "$log/ai-office.txt" | cut -c1-900; fi
       limit 300 node --no-warnings tests/helper/tools.mjs >"$log/tools.txt" 2>&1 </dev/null

@@ -1,7 +1,8 @@
 // A talk with the helper of `ai.start(...)`, on a page with ai.chat() or in the terminal with `asaan talk`.
 // One visit is one message of the person, with all steps until the AI is done or needs a yes. The talk is kept on the server
 // and only grows at its end: the service checks that nothing before its own thoughts was changed.
-import { aiShares, aiRuns, aiModel, aiLimit, aiPrices, aiLine } from "asaan/ai"
+import { aiShares, aiRuns, aiModel, aiLimit, aiPrices, aiLine, aiBackup } from "asaan/ai"
+import { Model, Down, chatAddress, chatKey, chatMost, chatBody, chatHeard, callId, wrongKey, withoutThinking, problemOf } from "asaan/service"
 
 const guard = """
 You are the helper of the app described above, and you talk with one of its users. You are an AI, and say so when somebody asks.
@@ -397,10 +398,37 @@ export async fn think(talk: Talk, extra: string): Reply fails {
     if last != null && last.startsWith(mine) && m.startsWith(mine) { messages[messages.length - 1] = "{last.slice(0, last.length - 2)},{m.slice(mine.length)}" } else { messages.add(m) }
   }
   if model.service == "practice" { return try practise(talk, messages) }
-  return try await claude(talk, messages, model.model)
+  let other = aiBackup(model)
+  return await service(talk, messages, model, other != null) catch err {
+    if !(err is Down) { fail err }
+    log.error("The AI {model.model} cannot answer now", reason: err.message)
+    if other != null {
+      // Thoughts belong to the model that had them
+      let reply = await service(talk, messages.map((m) => withoutThoughts(m)), other, false) catch second {
+        if !(second is Down) { fail second }
+        log.error("The backup {other.model} cannot answer now either", reason: second.message)
+        fail Busy(notNow)
+      }
+      return Reply(withoutThoughts(reply.message), reply.text, reply.calls)
+    }
+    fail Busy(notNow)
+  }
 }
 
-// ---------- Claude ----------
+const notNow = "The helper cannot answer now. Please try again in a minute."
+
+// ---------- One question to a service ----------
+
+// Only Gemini gets its own marks back, and Claude refuses them
+fn forClaude(text: string): string {
+  if !text.contains("\"extra_content\"") { return text }
+  let old = json.read(text) catch _ { return text }
+  return message(old["role"].text ?? "", old["content"].list.map((p) => if p["type"].text == "tool_use" { useOf(callOf(p)) } else { json.text(p) }))
+}
+
+fn useOf(call: Call, extra: string = ""): string {
+  return "\{\"type\":\"tool_use\",\"id\":{json.text(call.id)},\"name\":{json.text(call.name)},\"input\":{call.input}{if extra == "" { "" } else { ",\"extra_content\":{extra}" }}}"
+}
 
 class Part {
   kind: string
@@ -409,16 +437,19 @@ class Part {
   var mark: string = ""
 }
 
-async fn claude(talk: Talk, messages: [string], model: string): Reply fails {
-  let key = env("ANTHROPIC_API_KEY") ?? ""
-  if key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in place of claude(...)" }
-  let address = env("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"
-  let spare = model.startsWith("claude-opus-5") || model.startsWith("claude-sonnet-5") || model.startsWith("claude-fable-5")
-  let rest = "{talk.rules},\"messages\":[{messages.join(",")}],\"stream\":true,\"cache_control\":\{\"type\":\"ephemeral\"},\"output_config\":\{\"effort\":\"low\"}{if spare { ",\"fallbacks\":\"default\"" } else { "" }}}"
+// `spare`: another model waits to take over
+async fn service(talk: Talk, messages: [string], m: Model, spare: bool): Reply fails {
+  let model = m.model
+  let mine = m.service == "claude"
+  let key = if mine { env("ANTHROPIC_API_KEY") ?? "" } else { try chatKey(m) }
+  if mine && key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in place of claude(...)" }
+  let address = if mine { "{env("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"}/v1/messages" } else { chatAddress(m) }
+  let other = mine && (model.startsWith("claude-opus-5") || model.startsWith("claude-sonnet-5") || model.startsWith("claude-fable-5"))
+  let rest = if !mine { try chatBody(m, talk.rules, messages) } else { "{talk.rules},\"messages\":[{messages.map((x) => forClaude(x)).join(",")}],\"stream\":true,\"cache_control\":\{\"type\":\"ephemeral\"},\"output_config\":\{\"effort\":\"low\"}{if other { ",\"fallbacks\":\"default\"" } else { "" }}}" }
   if rest.length > 400000 { fail Told("This talk is very long now. Please start a new one.") }
-  let prices = aiPrices(model)
-  let into = int(prices[0] * 1.25 * float(div(rest.length, 3) + 500)) + 1 // millionths of a dollar. A new place in the cache costs a quarter more
-  let out = math.max(int(prices[1]), 1)
+  let prices = aiPrices(m, model)
+  let into = int(prices[0] * (if mine { 1.25 } else { 1.0 }) * float(div(rest.length, 3) + 500)) + 1 // millionths of a dollar. A new place in the cache costs a quarter more
+  let out = math.max(int(math.ceil(prices[1])), 1)
   let who = "{talk.slug} {talker.person()}"
   let app = "app {talk.slug}{try aiShares()}"
   for turn in 1..3 {
@@ -429,32 +460,39 @@ async fn claude(talk: Talk, messages: [string], model: string): Reply fails {
     if tokens < 0 { fail Told("The helper has worked a lot today, and is back tomorrow.") }
     let most = into + tokens * out
     let start = time.now()
-    let reply = try await talker.ask("{address}/v1/messages", key, if spare { "server-side-fallback-2026-07-01" } else { "" }, "\{\"model\":{json.text(model)},\"max_tokens\":{tokens},{rest}", who, app, most, into, out)
+    let reply = try await talker.ask(address, key, if !mine { "chat" } else if other { "server-side-fallback-2026-07-01" } else { "" }, "\{\"model\":{json.text(model)},{if mine { "\"max_tokens\":{tokens}" } else { chatMost(m, tokens) }},{rest}", who, app, most, into, out)
     let end = reply.indexOf("\n") ?? 0
     let head = reply.slice(0, end).words()
     let status = head[0].toInt() ?? 0
+    if status == 0 { // nobody there. The money is counted already, because it may have been worked on
+      aiLine("talk", talk.slug, model, "no answer", 0, 0, 0.0, start)
+      fail Down(reply.slice(end + 1))
+    }
     if status != 200 {
       talker.give(who, app, most, 0)
       aiLine("talk", talk.slug, model, "status {status}", 0, 0, 0.0, start)
-      if (status == 429 || status >= 500) && turn < 3 {
+      let busy = status == 429 || status >= 500
+      if busy && turn < 3 && !spare {
         let wait = head[1].toInt() ?? -1
         await sleep(math.min(if wait >= 0 { wait } else { turn * 2 }, 20) * 1000)
         continue
       }
-      let why = (json.read(reply.slice(end + 1)) catch _ { fail "The AI refused the question with status {status}" })["error"]["message"].text ?? ""
-      if status == 401 { fail "The key for the AI is not right. Look at ANTHROPIC_API_KEY in the file .env" }
+      if busy { fail Down("The AI has too much to do, or a problem: status {status}") }
+      if status == 401 { fail wrongKey(m) }
+      let why = problemOf(json.read(reply.slice(end + 1)) catch _ { fail "The AI refused the question with status {status}" })
       fail "The AI refused the question with status {status}: {why}"
     }
-    return try read(talk, model, reply, who, app, most, start)
+    if !mine { return try heard(talk, m, reply, who, app, most, start) }
+    return try read(talk, m, reply, who, app, most, start)
   }
   fail Busy("Many people are asking now. Please try again in a minute.")
 }
 
 // Makes the message out of its pieces. It is sent back later exactly like this
-fn read(talk: Talk, asked: string, reply: string, who: string, app: string, most: int, start: time): Reply fails {
+fn read(talk: Talk, asked: Model, reply: string, who: string, app: string, most: int, start: time): Reply fails {
   var parts: [Part] = []
   var why = ""
-  var model = asked
+  var model = asked.model
   var usage = { "input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0 }
   var broken = ""
   for line in reply.lines() {
@@ -463,7 +501,7 @@ fn read(talk: Talk, asked: string, reply: string, who: string, app: string, most
     var counts = e["usage"]
     match e["type"].text ?? "" {
       "message_start" => {
-        model = e["message"]["model"].text ?? asked
+        model = e["message"]["model"].text ?? asked.model
         counts = e["message"]["usage"]
       }
       "content_block_start" => {
@@ -487,7 +525,7 @@ fn read(talk: Talk, asked: string, reply: string, who: string, app: string, most
       if n != null { usage[name] = n }
     }
   }
-  let prices = aiPrices(model)
+  let prices = aiPrices(asked, model)
   let fresh = usage["input_tokens"] ?? 0
   let out = usage["output_tokens"] ?? 0
   let made = usage["cache_creation_input_tokens"] ?? 0
@@ -516,7 +554,7 @@ fn read(talk: Talk, asked: string, reply: string, who: string, app: string, most
         if i > last {
           let call = Call(p.start["id"].text ?? "", p.start["name"].text ?? "", if p.text.trim() == "" { "\{}" } else { json.text(try json.read(p.text)) })
           calls.add(call)
-          content.add("\{\"type\":\"tool_use\",\"id\":{json.text(call.id)},\"name\":{json.text(call.name)},\"input\":{call.input}}")
+          content.add(useOf(call))
         }
       }
       "redacted_thinking" => { if i > last { content.add(json.text(p.start)) } }
@@ -525,6 +563,35 @@ fn read(talk: Talk, asked: string, reply: string, who: string, app: string, most
   }
   if content.isEmpty() { fail Told("The helper gave no answer. Please ask again.") }
   return Reply(message("assistant", content), text, if why == "tool_use" { calls } else { [] })
+}
+
+// A wrong input becomes an empty one: then the tool says what is missing, and the AI can repair it
+fn inputOf(text: string): string {
+  let input = json.read(text) catch _ { return "\{}" }
+  return if input.keys.isEmpty() { "\{}" } else { json.text(input) }
+}
+
+// The answer of another service, kept in the same form as one of Claude
+fn heard(talk: Talk, m: Model, reply: string, who: string, app: string, most: int, start: time): Reply fails {
+  let h = chatHeard(reply)
+  let known = h.into >= 0 && h.out >= 0
+  let cost = if known { (m.into * float(h.into) + m.out * float(h.out)) / 1000000.0 } else if m.into + m.out == 0.0 { 0.0 } else { float(most) / 1000000.0 } // not said: the most counts
+  talker.give(who, app, most, int(cost * 1000000.0) + 1)
+  aiLine("talk", talk.slug, m.model, if h.broken != "" { "broken" } else if h.why == "" { "no end" } else { h.why }, math.max(h.into, 0), math.max(h.out, 0), cost, start)
+  if h.broken != "" || h.why == "" { fail Busy("The answer broke off. Please ask again.") }
+  if h.why == "content_filter" { fail Told("The helper does not want to answer this.") }
+  if h.why == "length" { fail Told("The answer became too long. Please ask for a smaller part.") }
+  let text = withoutThinking(h.text)
+  var content: [string] = []
+  var calls: [Call] = []
+  if text.trim() != "" { content.add(block(text)) }
+  for i, c in h.calls {
+    let call = Call(callId(c.id, i), c.name, inputOf(c.input))
+    calls.add(call)
+    content.add(useOf(call, c.extra))
+  }
+  if content.isEmpty() { fail Told("The helper gave no answer. Please ask again.") }
+  return Reply(message("assistant", content), if text.trim() == "" { "" } else { text }, calls)
 }
 
 // ---------- The practice AI ----------

@@ -1,0 +1,2 @@
+// expect: Without https, others could read the key on its way
+ai.models(smart: service("a", address: "http://ai.example.com/v1", key: env("MY_KEY"), price: "1 in, 2 out"))
