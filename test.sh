@@ -32,8 +32,8 @@ one() {
       want=${file%.an}.out
       [ $kind = samples ] && want=tests/samples/$name.out
       tr -d '\r' <"$want" >"$base.want"
-      if [ $kind = checks ]; then # the names of files: from the main folder, and with /
-        sed "s|$root/||g" "$base.stdout" >"$base.new" && mv "$base.new" "$base.stdout"
+      if [ $kind = checks ]; then # the names of files: from the main folder, and with /. A CSV file has \r\n also here
+        tr -d '\r' <"$base.stdout" | sed "s|$root/||g" >"$base.new" && mv "$base.new" "$base.stdout"
         sed '/^  tests/s|\\|/|g' "$base.want" >"$base.new" && mv "$base.new" "$base.want"
       fi
       right=0

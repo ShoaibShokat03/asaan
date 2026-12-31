@@ -62,7 +62,10 @@ const server = http.createServer((r, a) => {
 })
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const program = folder + (windows ? '/files.exe' : '/files')
-const made = spawnSync(compiler, ['build', 'tests/storage/files.an', '-o', program], { encoding: 'utf8' })
+// AddressSanitizer keeps freed memory for a while, so its programs cannot have a small limit
+let source = 'tests/storage/files.an'
+if (process.env.ASAAN_SANITIZED) fs.writeFileSync(folder + '/files.an', fs.readFileSync(source, 'utf8').replace(/^app\.memory.*$/m, '')), source = folder + '/files.an'
+const made = spawnSync(compiler, ['build', source, '-o', program], { encoding: 'utf8' })
 if (made.status) { console.log('FAIL storage: build', made.stdout + made.stderr); process.exit(1) }
 const run = (...words) => new Promise(done => {
   seen.length = 0

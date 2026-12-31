@@ -179,20 +179,28 @@ static void broken_system(void) {
   fail_in = -1;
 }
 
+static int by_size(const void *a, const void *b) {
+  double x = *(const double *)a, y = *(const double *)b;
+  return x < y ? -1 : x > y;
+}
+
+// The speed of a processor can jump, so the middle of many turns counts, and each turn begins with another one.
 static void timing(void) {
+  enum { TURNS = 12 };
   char a[AN_PASSWORD_TEXT];
   CHECK(an_password_hash("correct horse", 13, NULL, a));
-  double best[4] = {1e9, 1e9, 1e9, 1e9};
-  for (int turn = 0; turn < 4; turn++)
-    for (int k = 0; k < 4; k++) {
+  double times[4][TURNS], middle[4];
+  for (int turn = 0; turn < TURNS; turn++)
+    for (int i = 0; i < 4; i++) {
+      int k = (turn + i) % 4;
       const char *stored = k == 1 ? NULL : k == 2 ? "broken" : a;
       double t = now_ms();
       an_password_check(k == 3 ? "correct horse" : "wrong", k == 3 ? 13 : 5, stored, stored ? strlen(stored) : 0, NULL);
-      t = now_ms() - t;
-      if (t < best[k]) best[k] = t;
+      times[k][turn] = now_ms() - t;
     }
-  printf("     one password: wrong %.0f ms, no account %.0f ms, broken hash %.0f ms, right %.0f ms\n", best[0], best[1], best[2], best[3]);
-  for (int k = 1; k < 4; k++) CHECK(best[k] > best[0] * 0.8 && best[k] < best[0] * 1.25);
+  for (int k = 0; k < 4; k++) qsort(times[k], TURNS, sizeof(double), by_size), middle[k] = (times[k][TURNS / 2 - 1] + times[k][TURNS / 2]) / 2;
+  printf("     one password: wrong %.0f ms, no account %.0f ms, broken hash %.0f ms, right %.0f ms\n", middle[0], middle[1], middle[2], middle[3]);
+  for (int k = 1; k < 4; k++) CHECK(middle[k] > middle[0] * 0.8 && middle[k] < middle[0] * 1.25);
 }
 
 int main(void) {
