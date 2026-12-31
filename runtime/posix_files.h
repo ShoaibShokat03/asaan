@@ -176,7 +176,11 @@ static bool an_file_do_read(an_file_job *j, int folder, const char *name) {
     if (j->len == room) {
       int64_t more = room ? room * 2 : info.st_size > 0 ? info.st_size + 1 : 4096;
       char *bigger = AN_SYS(realloc(j->data, (size_t)more), NULL);
-      if (!bigger) { ok = an_file_bad(j, AN_FILE_MEMORY); break; }
+      if (!bigger) {
+        ok = an_file_bad(j, AN_FILE_MEMORY);
+        if (info.st_size > j->len) j->len = info.st_size; // for the message
+        break;
+      }
       j->data = bigger;
       room = more;
     }
