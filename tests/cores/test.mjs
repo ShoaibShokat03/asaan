@@ -21,7 +21,8 @@ const visit = (path, how = {}) => new Promise(done => {
   r.on('error', fail); r.setTimeout(3000, () => r.destroy(new Error('too slow'))); r.end(body)
 })
 const many = (n, make) => Promise.all(Array.from({ length: n }, (_, i) => make(i)))
-const names = async n => { const all = []; for (let i = 0; i < n; i += 30) all.push(...(await many(30, () => visit('/copy'))).map(a => a.text)); return new Set(all) }
+// The system decides which copy gets a visit, so one copy can get none for a while: at least n visits, and more until all three answered.
+const names = async n => { const all = new Set(); for (let i = 0; i < n || (all.size < 3 && i < 3000); i += 30) for (const a of await many(30, () => visit('/copy'))) all.add(a.text); return all }
 const copies = id => windows
   ? execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${id}" | Where-Object Name -eq 'site.exe').ProcessId`], { encoding: 'utf8' }).split(/\s+/).filter(Boolean).map(Number)
   : spawnSync('pgrep', ['-P', '' + id], { encoding: 'utf8' }).stdout.split(/\s+/).filter(Boolean).map(Number)
@@ -54,7 +55,7 @@ check('limit counts together', few.filter(a => a.status === 200).length === 5 &&
 const old = await names(150)
 await visit('/forget', { body: {} }); await wait(300)
 const now = await names(150)
-check('cache.remove is for all', now.size === 3 && ![...now].some(n => old.has(n)), [old.size, now.size])
+check('cache.remove is for all', now.size === 3 && ![...now].some(n => old.has(n)), { before: [...old], after: [...now], stillOld: [...now].filter(n => old.has(n)) })
 
 // Live messages: 12 listeners hear every message once, whichever copy it came from
 const heard = Array.from({ length: 12 }, () => '')
