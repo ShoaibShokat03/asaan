@@ -1,0 +1,4 @@
+// expect: A key may not be written in the code
+ai.models(
+  smart: service("a", address: "https://ai.example.com/v1", key: "abc", price: "1 in, 2 out")
+)

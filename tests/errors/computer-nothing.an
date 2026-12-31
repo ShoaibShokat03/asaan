@@ -1,0 +1,2 @@
+// expect: Say what is allowed on this computer
+ai.computer("PC", server: "https://a.pk")

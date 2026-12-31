@@ -12,6 +12,8 @@ typedef struct {
   Loc made;         // where it was made. len 0: not known
 } About;
 About editor_about(int pos); // after `compile`
+// Tells each place that uses something of the program, and where that was made. After `compile`, for `asaan map`.
+void editor_uses(Program *p, void (*use)(Loc at, Loc made));
 
 typedef struct {
   const char *name, *detail;

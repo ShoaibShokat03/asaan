@@ -136,8 +136,12 @@ Work with others, and in the background:
 10. [Nothing happens without a yes](actions.md): `action`
 11. [Talk with your app](chat.md): `ai.start`, `ai.chat` and `asaan talk`
 12. [Work with files](ai-system.md): folders and programs for the AI, a plan, and `undo`
-13. [Supabase](supabase.md)
-14. [Firebase](firebase.md)
+13. [Work with steps](tasks.md): `task`, and the list `ai.work`
+14. [An AI with a goal](agents.md): `ai.agent`
+15. [AI for a company](ai-companies.md): a second person, limits, documents, the log and a stop for all
+16. [AI for a large company](ai-enterprise.md): other computers, the login of the company, and rules with versions
+17. [Supabase](supabase.md)
+18. [Firebase](firebase.md)
 
 ## Coming from HTML, CSS and JavaScript
 

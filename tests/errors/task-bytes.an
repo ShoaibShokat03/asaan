@@ -1,0 +1,5 @@
+// expect: A later step uses `data`, but `bytes` cannot be saved until then
+task report "Makes a report" () allow public {
+  step "One" { let data = "abc".toBytes() }
+  step "Two" { print(data.length) }
+}

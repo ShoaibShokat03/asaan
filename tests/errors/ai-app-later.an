@@ -1,3 +1,3 @@
-// expect: `knows` is not possible yet
-ai.start(knows: ["docs"])
+// expect: `voice` is not possible yet
+ai.start(voice: "on")
 page "/" () allow public { ai.chat() }

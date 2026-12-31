@@ -1,0 +1,69 @@
+// ai.log(to: "https://logs.example.com/in", key: env("LOG_KEY"), keep: "2 years"): sends the lines of ai-log to the log system of the
+// company, and removes old days. Each server does it for its own folder, once a minute. The parser makes the `every` for it.
+
+const folder = "ai-log"
+const mostBytes = 500000 // in one message
+
+fn dayFile(name: string): bool { return name.length == 16 && name.endsWith(".jsonl") }
+
+async fn days(): [string] fails { return (try await file.list(folder)).filter((n) => dayFile(n)).sort((n) => n) }
+
+fn day(text: string): int { return text.slice(0, math.min(10, text.length)).replace("-", "").toInt() ?? 0 } // 20261231
+
+fn sizeOf(name: string): int { return (aicore.mark("{folder}/{name}").split(" ").get(1) ?? "0").toInt() ?? 0 }
+
+export async fn logWork(place: string?, secret: string?, keep: int) fails {
+  let to = (place ?? "").trim() // empty: this program sends nothing, for example at home
+  let key = secret ?? ""
+  if to != "" && key == "" { fail "`key` of ai.log is missing. Write it into the file .env" }
+  if aicore.mark(folder) != "folder" { return }
+  if to != "" { try await send(to, key) }
+  if keep > 0 { try await clean(keep, to != "") }
+}
+
+// "2026-12-31.jsonl 5120": up to where all is sent
+async fn sentTo(): [string] { return (await file.read("{folder}/sent") catch " 0").trim().split(" ") }
+
+async fn send(to: string, key: string) fails {
+  let near = ["http://localhost", "http://127.0.0.1"].any((n) => to.startsWith("{n}:") || to.startsWith("{n}/"))
+  if !near && !to.startsWith("https://") { fail "`to` of ai.log needs an address with https://" }
+  let old = await sentTo()
+  let first = old[0]
+  var from = (old.get(1) ?? "0").toInt() ?? 0
+  for name in try await days() {
+    if day(name) < day(first) { continue }
+    if name != first { from = 0 }
+    if sizeOf(name) <= from { continue }
+    let all = (try await file.readBytes("{folder}/{name}"))
+    while from < all.length {
+      var end = math.min(from + mostBytes, all.length)
+      while end > from && all[end - 1] != 10 { end -= 1 } // only whole lines
+      if end == from {
+        if all.length - from <= mostBytes { break } // the program writes it right now
+        end = all.length
+      }
+      let reply = await http.post(to, all.slice(from, end), headers: { "Content-Type": "application/x-ndjson", "Authorization": "Bearer {key}" }, timeoutMs: 20000) catch err { fail "The log system does not answer, so the lines wait here: {err.message}" }
+      if reply.status < 200 || reply.status > 299 { fail "The log system answers with status {reply.status}, so the lines wait here" }
+      from = end
+      try await file.write("{folder}/sent", "{name} {from}")
+    }
+  }
+}
+
+// Old days go as whole files. A line in the log says up to where, so `asaan ai log` still knows that nobody else removed them
+async fn clean(keep: int, sends: bool) fails {
+  let limit = day("{time.now().addDays(-keep)}")
+  let sent = await sentTo()
+  let old = (try await days()).filter((n) => day(n) < limit && (!sends || day(n) < day(sent[0])))
+  if old.isEmpty() { return }
+  let lines = (try await file.read("{folder}/{old[old.length - 1]}")).lines().filter((l) => l.trim() != "")
+  var to = 0
+  var seal = ""
+  for line in lines {
+    let all = json.read(line) catch _ { continue } // half a line after a power cut
+    to = all["n"].int ?? to
+    seal = all["check"].text ?? seal
+  }
+  aicore.note("\{\"time\":{json.text(time.now())},\"kind\":\"log\",\"step\":\"removed\",\"files\":{old.length},\"to\":{to},\"seal\":{json.text(seal)}}")
+  for n in old { try await file.remove("{folder}/{n}") }
+}

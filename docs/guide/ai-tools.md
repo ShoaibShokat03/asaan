@@ -20,6 +20,7 @@ page "/" () allow public { heading("Notes") }
 The assistant reads the name, the sentence, the inputs and their rules. Then it decides when to call it. So write the sentence well.
 
 - The address is `/mcp`. It speaks *MCP* (Model Context Protocol), which many assistants know.
+- Do you want help from an AI while you write your program? That is [`asaan mcp`](editor.md#the-ai-tool-uses-asaan-itself-asaan-mcp), and not this.
 - To try it on your computer with Claude Code: `claude mcp add --transport http notes http://localhost:3000/mcp`
 - Everything that an `api` can do works here: `fails`, `fail PublicError("...")`, `limit`, classes, lists and enums.
 

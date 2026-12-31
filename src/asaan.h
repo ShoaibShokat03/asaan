@@ -283,6 +283,8 @@ struct Var {
   bool is_loose;  // in a window: it is a `var`, or made from one, so only the lines below it know its value
   bool is_answer; // computed price = await getPrice(size)
   const char *choices; // of an input: see Input
+  const Node *step; // made in this step of a task, and that step is over
+  bool kept;        // a later step uses it, so it is saved
   Node *line; // let chat = connect("/chat"): the call. Its value says if the page is connected
   const char *part; // input(..., as: search): the kind of part that has this name, see part_names.h
   const Node *in; // the loop with FOR_EACH whose block it was made in, or NULL
@@ -360,6 +362,7 @@ typedef enum {
   N_YIELD,     // yield a
   N_TRY_BLOCK, // try { b } catch name { c }. flag: optimistic { b } catch name { c }
   N_LOCAL_FN, // fn, inside a page or view
+  N_STEP,     // step "Add up" { }, only in a task. name; b: the block; op: its number, from 0; flag: it has an `ask`
   N_WATCH,    // watch a { }. b is a short function. flag: timer a { }. op: onMount { } or onDestroy { }, without a; shortcut "Ctrl+S" { }, with a
   N_TRANSLATE // t"Hello {name}". items, like N_STRING. After check: name is the text to look for
 } NodeKind;
@@ -469,7 +472,7 @@ struct Node {
   Method method;
   const LibFn *lib;
   const char *look; // a screen part: its CSS classes, or NULL
-  bool is_live;     // N_LET with LET_LOAD: `live`
+  bool is_live;     // N_LET with LET_LOAD: `live`. N_STEP: it is the code of an action, so it can have `return`
   int island;       // a line of the `layout` that changes in the browser: its number, from 1
   char shared;      // N_LET with LET_STATE, written outside the pages: SHARED_...
   struct DataTable *data; // the part `dataTable`, and the calls of the database that it makes
@@ -559,6 +562,7 @@ struct Fn {
   int seconds;     // every 1 hour { }, or job name() every "1 day" { }: the time between
   int queue;       // a job: its place in the list of jobs, from 1
   int retries;     // a job: how often it is tried again
+  Fn *starts;      // the job of a task: what monthReport.start(...) calls
   struct Event *event;  // event OrderPaid(order: Order): the compiler writes its body
   const char *on_event; // on OrderPaid { }: the name of the event. `id` is its number
   bool gives_json; // an api with the result `json`. Its `result` is then the finished text
@@ -853,7 +857,8 @@ typedef struct {
   bool is_call, is_form; // is_form: a `server fn` that a form goes to
   const char *method, *path;
   int special; // RouteKind
-  bool only_talk;       // an `ai.start` without a page
+  bool has_computers;   // an `ai.start` with `computers: true`
+  bool only_talk;       // an `ai.start` without a page, or a tool of `knows`
   const char *show;     // of a tool: the view for each row, or NULL
   Loc show_loc;
   Fn *show_fn;
@@ -866,6 +871,19 @@ typedef struct {
   bool is_hook; // webhook "/payment" (event: Payment) from stripe secret env("NAME") { }
   const char *hook_from, *hook_secret; // stripe, github, the name of a header, or NULL; the name of the setting
   const char *from; // other websites that may use it, with a space between, or *
+  const char *task;     // the steps of a task: its name. Only the queue visits this address
+  int retries;          // of a task
+  int turns;            // of an agent
+  const char *when_row; // of a task: when row Order
+  bool when_file;
+  Loc when_loc;
+  const char *robot;    // of a task: as "robot@shop.com", or NULL
+  Loc robot_loc;
+  const char *second;       // approve by role("boss") above 50000: who must say yes too. Of an action and of a task
+  const char *second_above; // or NULL: always
+  Loc second_loc;
+  bool is_second;       // the hidden task of such an action
+  bool is_timed;        // of a task: it has `every`
   const char *tool, *about; // tool findNotes "Finds notes by a word" (word: string): [Note] allow token { }
   bool is_action, asks; // action order "Orders a tea" (id: int) allow user { ask "Order it?" }. asks: not with `without asking`
   bool is_socket; // socket "/chat" (message: string) allow user { }. `fn` is its part `message`
@@ -951,7 +969,12 @@ typedef struct {
   Table **tables;
   int table_count, table_cap;
   Route **routes;
-  struct AiApp { const char *name, *slug, *use; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
+  long long ai_shares[2]; // companyLimit and departmentLimit, in millionths of a dollar
+  bool knows_role, has_ai_log;
+  int talk_days; // ai.log(talks: "90 days")
+  Buf ai_rules;  // the source of all that says what the AI may do, see an_ai_rules in runtime/ai.h
+  Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
+  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; bool no_name, has_allow, has_system; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
@@ -1080,7 +1103,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *work_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern int parts_from; // `asaan parts`, see parts_page.c
@@ -1148,7 +1171,8 @@ extern bool uses_fakes; // a test with `use fake clock`
 extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern const char *const text_rules[]; // the names of an_rule_kind
-extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system;
+void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]); // SHA-256 of all parts, one after the other. See tools.c
+extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system, uses_work, uses_ai_stop;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile

@@ -1,0 +1,62 @@
+// A server for tests/ai/company.mjs: limits of companies and departments, documents, the switch, and a second person
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret password: string
+  role: string = "clerk"
+  department: string = ""
+}
+table users of User { id: auto, companyId: company, email: unique, max 100 }
+class Bill {
+  id: int
+  companyId: int
+  price: int
+  paid: int = 0
+}
+table bills of Bill { id: auto, companyId: company }
+
+action pay "Pays a bill" (id: int) allow user approve by role("boss") above 1000 {
+  let bill = try await db.one<Bill>(id)
+  if bill == null { fail PublicError("There is no such bill") }
+  ask "Pay {bill.price}?" amount bill.price
+  try await db.update<Bill>((b) => b.id == id, paid: bill.paid + 1)
+}
+action wipe "Removes all bills" () allow user { try await db.delete<Bill>((b) => b.id > 0) }
+
+ai.models(smart: claude("claude-opus-5-6"), limit: "500 dollars per day", companyLimit: "1 dollar per day", departmentLimit: "50 cents per day")
+ai.start("Helper", model: smart, use: [pay, wipe], knows: [folder("handbook"), folder("salaries", allow: role("boss"))], userLimit: "50 dollars per day", allow: user)
+
+page "/" () allow public { heading("Shop") }
+page "/login" () allow public { heading("Sign in") }
+api POST "/in" (email: string) fails allow public {
+  let user = try await db.one<User>((u) => u.email == email, anyCompany: true)
+  if user != null { try await auth.signIn(user) }
+}
+api GET "/write" (): string fails allow public { return try await ai.write("Hello") }
+api POST "/stop" (why: string) fails allow role("boss") { try await ai.stop(why) }
+api POST "/go" () fails allow role("boss") { try await ai.go() }
+api GET "/is" (): string fails allow public { return (try await ai.stopped()) ?? "works" }
+api GET "/bills" (): string fails allow user { return (try await db.all<Bill>()).map((b) => "{b.id}:{b.paid}").join(",") }
+page "/work" () allow user { ai.work() }
+
+if try await db.count<Company>() == 0 {
+  for n in 1..6 {
+    let firm = try await db.insert<Company>(name: "Firm {n}")
+    for role in ["boss", "clerk", "other"] { try await db.insert<User>(companyId: firm.id, email: "{role}{n}@x.pk", password: "x", role: if role == "boss" { "boss" } else { "clerk" }, department: if role == "boss" { "Head" } else { "Sales {"x".repeat(n)}" }) }
+    try await db.insert<Bill>(companyId: firm.id, price: 5000)
+  }
+  let doc = Pdf("Prices")
+  doc.text("The first page")
+  doc.newPage()
+  doc.text("Mint tea costs 95 rupees")
+  try await doc.save("handbook/prices.pdf")
+  try await file.write("word/document.xml", "<?xml version=\"1.0\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Parking is behind the house</w:t></w:r></w:p></w:body></w:document>")
+  try await file.write("[Content_Types].xml", "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>")
+  try await zip.make("handbook/parking.docx", ["word", "[Content_Types].xml"])
+}

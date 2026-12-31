@@ -1,0 +1,2 @@
+// expect: `openai` needs its `price`, because `limit` counts with it
+ai.start(model: openai("gpt-5"))

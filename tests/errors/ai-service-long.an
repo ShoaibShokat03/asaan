@@ -1,0 +1,2 @@
+// expect: This address is too long
+ai.models(smart: local("a", address: "http://localhost:1234/v1/chat/completions"))

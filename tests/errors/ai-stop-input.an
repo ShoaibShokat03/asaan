@@ -1,0 +1,2 @@
+// expect: `ai.stop` needs the reason
+page "/" () allow public { try await ai.stop() }

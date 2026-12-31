@@ -69,9 +69,18 @@ static void route_options(const Route *r) {
   if (r->fn->file_bytes) EMIT(", .file_bytes = %lldLL", (long long)r->fn->file_bytes);
   if (r->fn->gives_stream) EMIT(", .is_stream = true");
   if (r->only_talk) EMIT(", .only_talk = true");
-  bool docs = has_docs();
-  if (docs && r->fn->needs_user) EMIT(", .needs_user = true");
-  if (docs && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);
+  bool docs = has_docs() || r->task;
+  if (r->task) {
+    EMIT(", .task = \"%s\", .about = ", r->task), c_string(out, r->about);
+    EMIT(", .retries = %d, .task_steps = (const char *const[]){", r->retries);
+    for (int i = 0; i < r->fn->body->item_count; i++) c_string(out, r->fn->body->items[i]->name), EMIT(", ");
+    EMIT("NULL}");
+    if (r->turns) EMIT(", .turns = %d", r->turns);
+    if (r->is_second) EMIT(", .is_second = true");
+  }
+  if (r->second) EMIT(", .second = "), c_string(out, r->second), EMIT(", .second_above = \"%s\"", r->second_above ? r->second_above : "");
+  if ((docs || r->has_computers) && r->fn->needs_user) EMIT(", .needs_user = true");
+  if ((docs || r->has_computers) && r->fn->role) EMIT(", .role = "), c_string(out, r->fn->role);
   if (docs && !r->fn->is_page && !r->fn->gives_json && !r->fn->gives_stream && r->fn->result->kind != TY_NOTHING) EMIT(", .result = %s", type_ref(r->fn->result));
   if (r->tool || docs) {
     unsigned long long needed = 0;
@@ -174,6 +183,34 @@ static Value call_on(Node *n) {
 }
 
 // job name(inputs) { }: reads the inputs from the queue
+// step "Add up" { } in a task. What the steps before have made is read first, and what later steps need is saved at the end
+static void lines_of(Node *n, int from);
+static void task_step(Node *n) {
+  int start = held_count, names = debug.count, line = place_of(n->loc.pos);
+  const Node *steps = current->body;
+  EMIT("if (an_step_here(%d, %s)) {\n", n->op, n->flag ? "true" : "false");
+  for (int i = 0; i < n->op; i++) {
+    const Node *block = steps->items[i]->b;
+    for (int k = 0; k < block->item_count; k++) {
+      const Var *v = block->items[k]->kind == N_LET ? block->items[k]->var : NULL;
+      if (!v || !v->kept) continue;
+      EMIT("%s %s%s = {0};\nan_step_get(\"%s\", %s, &%s, %d);\nif (an_failure) return;\n", c_type(v->type), var_name(v), !is_counted(v->type) ? "" : is_text(v->type) ? " AN_TEXT_NAME" : " AN_NAME", v->name, type_ref(v->type), var_name(v), line);
+    }
+  }
+  EMIT("{\n");
+  lines_of(n->b, 0);
+  for (int k = 0; k < n->b->item_count; k++) {
+    const Var *v = n->b->items[k]->kind == N_LET ? n->b->items[k]->var : NULL;
+    if (v && v->kept) EMIT("an_step_keep(\"%s\", %s, &%s, %d);\n", v->name, type_ref(v->type), var_name(v), line);
+  }
+  release_down_to(start);
+  held_count = start;
+  debug.count = names;
+  const bool gives = current->result->kind != TY_NOTHING;
+  EMIT("an_step_done();\n}\nreturn%s;\n}\n", gives ? text_format(" (%s){0}", c_type(current->result)) : "");
+  if (gives) EMIT("return (%s){0};\n", c_type(current->result)); // the hidden task of an action, and nobody reads its answer
+}
+
 static void queue_list(void) {
   if (!program->job_count) return;
   Buf list = {0};

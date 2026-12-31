@@ -1,0 +1,137 @@
+// Every AI service with the form of "chat completions": OpenAI, Gemini, many others, and the programs for models on the own computer
+// such as Ollama. A talk is always kept in the form of runtime/talk.an, so it can go on with another service. Here it is translated.
+
+export class Model {
+  name: string          // smart
+  service: string       // claude, openai, gemini, local, service or practice. The words are in src/ai_parse.h
+  model: string
+  into: float = 0.0     // dollars for a million tokens. Of claude: see `price` in ai.an
+  out: float = 0.0
+  key: string = ""      // the name in .env
+  address: string = ""  // of `service`
+}
+
+export error Down { }   // the service cannot answer now, so `backup` may
+
+// "smart openai gpt-5 1.25 10 OPENAI_API_KEY -"
+export fn modelOf(line: string): Model? {
+  let w = line.words()
+  if w.length < 3 || w[0] == "limit" { return null }
+  if w.length < 7 { return Model(w[0], w[1], w[2]) }
+  return Model(w[0], w[1], w[2], w[3].toFloat() ?? 0.0, w[4].toFloat() ?? 0.0, if w[5] == "-" { "" } else { w[5] }, if w[6] == "-" { "" } else { w[6] })
+}
+
+export fn chatAddress(m: Model): string {
+  var start = match m.service {
+    "openai" => env("OPENAI_BASE_URL") ?? "https://api.openai.com/v1"
+    "gemini" => env("GEMINI_BASE_URL") ?? "https://generativelanguage.googleapis.com/v1beta/openai"
+    "local" => env("LOCAL_AI_URL") ?? "http://localhost:11434/v1"
+    else => ""
+  }
+  if m.address != "" { start = m.address }
+  return "{if start.endsWith("/") { start.slice(0, start.length - 1) } else { start }}/chat/completions"
+}
+
+// A local model needs no key
+export fn chatKey(m: Model): string fails {
+  if m.key == "" { return "" }
+  let key = env(m.key) ?? ""
+  if key == "" { fail "The key for the AI is missing. Write it into the file .env: {m.key}=... To try your program without a key, use practice() in place of {m.service}(...)" }
+  return key
+}
+
+export fn wrongKey(m: Model): string { return "The key for the AI is not right. Look at {if m.service == "claude" { "ANTHROPIC_API_KEY" } else if m.key == "" { "the settings of your local AI" } else { m.key }} in the file .env" }
+
+// OpenAI has a newer name for the most tokens, and the others know the old one
+export fn chatMost(m: Model, most: int): string { return if m.service == "openai" { "\"max_completion_tokens\":{most}" } else { "\"max_tokens\":{most}" } }
+
+fn textOf(value: Json): string { return value.text ?? value.list.map((p) => p["text"].text ?? "").join("\n") }
+
+// One message of a talk can become several: each answer of a tool is a message of its own
+fn chatMessage(text: string): [string] fails {
+  let m = try json.read(text)
+  let parts = m["content"].list
+  var all: [string] = []
+  let words = parts.filter((p) => p["type"].text == "text").map((p) => p["text"].text ?? "").join("\n")
+  if m["role"].text == "assistant" {
+    let calls = parts.filter((p) => p["type"].text == "tool_use").map((p) => {
+      let extra = if p["extra_content"].exists { ",\"extra_content\":{json.text(p["extra_content"])}" } else { "" } // Gemini wants its own mark back
+      return "\{\"id\":{json.text(p["id"].text ?? "")},\"type\":\"function\",\"function\":\{\"name\":{json.text(p["name"].text ?? "")},\"arguments\":{json.text(json.text(p["input"]))}}{extra}}"
+    })
+    all.add("\{\"role\":\"assistant\",\"content\":{if words == "" && !calls.isEmpty() { "null" } else { json.text(words) }}{if calls.isEmpty() { "" } else { ",\"tool_calls\":[{calls.join(",")}]" }}}")
+    return all
+  }
+  for p in parts {
+    if p["type"].text != "tool_result" { continue }
+    let said = textOf(p["content"])
+    all.add("\{\"role\":\"tool\",\"tool_call_id\":{json.text(p["tool_use_id"].text ?? "")},\"content\":{json.text(if p["is_error"].bool == true { "Error: {said}" } else { said })}}")
+  }
+  if words != "" { all.add("\{\"role\":\"user\",\"content\":{json.text(words)}}") }
+  return all
+}
+
+// Without the model and the most tokens. `rules` is the JSON of the rules and the tools, as in talk.an: "system":"...","tools":[...]
+export fn chatBody(m: Model, rules: string, messages: [string]): string fails {
+  let both = try json.read("\{{rules}}")
+  var all = ["\{\"role\":\"system\",\"content\":{json.text(both["system"].text ?? "")}}"]
+  for text in messages { all.addAll(try chatMessage(text)) }
+  let tools = both["tools"].list.map((t) => "\{\"type\":\"function\",\"function\":\{\"name\":{json.text(t["name"])},\"description\":{json.text(t["description"])},\"parameters\":{json.text(t["input_schema"])}}}")
+  return "\"messages\":[{all.join(",")}]{if tools.isEmpty() { "" } else { ",\"tools\":[{tools.join(",")}]" }},\"stream\":true,\"stream_options\":\{\"include_usage\":true}}"
+}
+
+export class Heard { // one answer, put together from its pieces
+  var text: string = ""
+  var calls: [HeardCall] = []
+  var why: string = ""    // stop, length, tool_calls, content_filter
+  var into: int = -1      // -1: the service did not say it
+  var out: int = -1
+  var broken: string = ""
+}
+
+export class HeardCall {
+  at: int
+  var id: string = ""
+  var name: string = ""
+  var input: string = ""
+  var extra: string = ""  // JSON
+}
+
+export fn chatHeard(reply: string): Heard {
+  let h = Heard()
+  for line in reply.lines() {
+    if !line.startsWith("data:") { continue }
+    let e = json.read(line.slice(5)) catch _ { continue } // [DONE] too
+    if e["error"].exists { h.broken = e["error"]["message"].text ?? "error" }
+    h.into = e["usage"]["prompt_tokens"].int ?? h.into
+    h.out = e["usage"]["completion_tokens"].int ?? h.out
+    let c = e["choices"][0]
+    h.why = c["finish_reason"].text ?? h.why
+    h.text = "{h.text}{c["delta"]["content"].text ?? c["delta"]["refusal"].text ?? ""}"
+    for i, t in c["delta"]["tool_calls"].list {
+      let at = t["index"].int ?? h.calls.length + i // some leave it out, and send each call in one piece
+      let old = h.calls.find((x) => x.at == at)
+      let call = old ?? HeardCall(at)
+      if old == null { h.calls.add(call) }
+      if call.id == "" { call.id = t["id"].text ?? "" }
+      call.name = "{call.name}{t["function"]["name"].text ?? ""}"
+      call.input = "{call.input}{t["function"]["arguments"].text ?? ""}"
+      if t["extra_content"].exists { call.extra = json.text(t["extra_content"]) }
+    }
+  }
+  return h
+}
+
+// The number of a call must be fine for every service, because a talk can go on with another one
+export fn callId(id: string, at: int): string {
+  let good = id != "" && id.length <= 64 && id.matches("[a-zA-Z0-9_-]+")
+  return if good { id } else { "call_{at}_{random.text(8)}" }
+}
+
+// Some models on the own computer write what they think before the answer
+export fn withoutThinking(text: string): string {
+  let end = text.indexOf("</think>")
+  return if end != null && text.trim().startsWith("<think>") { text.slice(end + 8).trim() } else { text }
+}
+
+// What a service says about a problem. Gemini puts it into a list
+export fn problemOf(data: Json): string { return data["error"]["message"].text ?? data[0]["error"]["message"].text ?? data["error"].text ?? "" }

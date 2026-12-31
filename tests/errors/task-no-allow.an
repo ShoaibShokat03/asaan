@@ -1,0 +1,2 @@
+// expect: Say who can start this task, with `allow`
+task report "Makes a report" () { step "One" { print("one") } }

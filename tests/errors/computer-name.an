@@ -1,0 +1,2 @@
+// expect: begins with the name
+ai.computer(server: "https://a.pk")

@@ -18,7 +18,7 @@ static int show_routes(const Program *p) {
   for (int i = 0; i < p->route_count; i++) {
     const Route *r = p->routes[i];
     const Fn *fn = r->fn;
-    if (r->special) continue;
+    if (r->special || r->task) continue; // only the queue visits the steps of a task. People start it with its action
     const char **row = rows[count++];
     row[METHOD] = r->is_socket ? "SOCKET" : r->is_call ? "CALL" : r->method;
     row[ADDRESS] = r->is_call ? text_format("%s()", fn->name) : r->path;

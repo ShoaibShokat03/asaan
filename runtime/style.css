@@ -456,6 +456,28 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-chat-form { display: flex; align-items: flex-end; gap: 8px; margin: 0; padding: 10px; border-top: 1px solid var(--t-border-edge); }
 .an-chat-form textarea { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--t-muted-edge); border-radius: var(--an-radius); background: var(--t-surface-behind); color: inherit; font: inherit; line-height: 1.4; resize: none; }
 
+/*= work */
+.an-work { display: grid; gap: 12px; width: 100%; }
+.an-work > * { margin: 0; }
+.an-work-empty { color: var(--t-muted); }
+.an-work-one { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--t-border-edge); border-radius: var(--an-radius); background: var(--t-surface-behind); overflow-wrap: anywhere; }
+.an-work-one > * { margin: 0; }
+.an-work-is-waits { border-color: var(--t-primary-edge); }
+.an-work-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.an-work-top span, .an-work-step { color: var(--t-muted); font-size: .9375rem; }
+.an-work-is-waits .an-work-top span { color: var(--t-primary); font-weight: 600; }
+.an-work-problem, .an-work-is-failed .an-work-top span { color: var(--t-danger); }
+.an-work-ask { white-space: pre-wrap; font-weight: 600; }
+.an-work-result { white-space: pre-wrap; }
+.an-work-did { padding-inline-start: 20px; color: var(--t-muted); font-size: .9375rem; }
+.an-computer-add label { display: grid; gap: 4px; }
+.an-work-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.an-work-buttons:empty { display: none; }
+.an-work-buttons form { margin: 0; }
+.an-work-buttons button { min-height: 44px; padding: 0 18px; border: 1px solid var(--t-primary-edge); border-radius: var(--an-radius); background: none; color: var(--t-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.an-work-buttons .an-work-yes { background: var(--t-primary-behind); color: var(--t-primary-on); }
+.an-work-buttons button:disabled { opacity: .6; cursor: default; }
+
 /*= dataTable */
 .an-data { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .an-data[aria-busy] .an-data-box { opacity: .6; transition: opacity .2s .15s; }

@@ -105,6 +105,18 @@ typedef struct {
   const char *secret; // the name of the setting
 } an_webhook;
 
+typedef struct an_work_step {
+  const char *task;
+  int step;
+  bool asks, sure, done, more, is_public; // sure: the yes for its question was used
+  int64_t id, size;
+  an_json kept;           // what the steps before have made: the name, and its JSON as text
+  an_json_out out;        // the same, for the next step
+  const an_str *approved; // the question that got a yes, or "". With `amount` also the sum, on the next line
+  an_str *sum;            // of the question that waits, or NULL
+  an_str *question, *problem;
+} an_work_step;
+
 typedef struct { int number, limit, seconds; } an_web_limit;
 typedef struct {
   const char *method, *path; // the path can have parts such as {id}
@@ -124,9 +136,15 @@ typedef struct {
   bool is_stream; // see stream.h
   int64_t file_bytes; // the most that request.file(...) takes
   const struct an_web_socket *socket; // see socket.h, or NULL
+  const char *task;         // the steps of a task: only the queue visits them. See work.h
+  const char *const *task_steps; // their names. The last one is NULL
+  int retries;              // of a task
+  const char *second, *second_above; // approve by role("boss") above 50000: the role, and the sum or ""
+  bool is_second;           // the hidden task of an action with `approve`
+  int turns;                // of an agent: how often it may ask the AI
   const char *tool, *about; // for AI programs: its name, and what it does. See mcp.h
   bool action, asks;        // see ai.h. asks: the person must say yes first
-  bool only_talk;           // an `ai.start` without a page: only for `asaan talk`
+  bool only_talk;           // an `ai.start` without a page: only for `asaan talk`. Or a tool that only the AI of this program has, see knows.an
   uint64_t needed;          // of a tool: a bit for each input that must be given
   bool needs_user;          // this and the next two are only for the documents, see docs.h
   const char *role;
@@ -210,6 +228,7 @@ struct an_web_call {
   bool said_yes;
   bool talked;           // this is the address of an `ai.start`
   int ask_status;
+  an_str *asked_sum;     // `amount` of the question that got a yes, or NULL
   an_str *ask_answer;    // the question of an action, as JSON
   // For talk.h:
   void *talk;
@@ -581,7 +600,7 @@ static void an_web_send_page(an_web_call *c, an_http_response *out, int status) 
   }
   if (c->has_table || (an_web_site_look->single && an_web_site_look->table)) an_web_put_file(b, "<script defer src=\"", "table.js", "\"></script>\n");
   if (c->has_form_part || (an_web_site_look->form && (an_web_site_look->single || c->data_text))) an_web_put_file(b, "<script defer src=\"", "form.js", "\"></script>\n");
-  if (an_web_site_look->chat && (an_web_site_look->single || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-chat\""))))) an_web_put_file(b, "<script defer src=\"", "chat.js", "\"></script>\n");
+  if (an_web_site_look->chat && (an_web_site_look->single || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-chat\""))) || (c->body.len && an_http_find((an_view){c->body.data, c->body.len}, an_view_of("class=\"an-work\""))))) an_web_put_file(b, "<script defer src=\"", "chat.js", "\"></script>\n");
   if (an_offline_count) an_web_put_file(b, "<script defer src=\"", "offline.js", "\"></script>\n");
   an_site_send_page(c->request, out, status, &c->head, &c->body, c->language, c->styled);
 }
@@ -652,6 +671,8 @@ static void an_web_clear(an_web_call *c) {
   free(c->said.data);
   c->said = (an_buf){0};
   c->ask_answer = NULL;
+  if (c->asked_sum) an_release(c->asked_sum);
+  c->asked_sum = NULL;
   an_site_head_free(&c->head);
   free(c->body.data);
   c->body = (an_buf){0};
@@ -867,11 +888,11 @@ static void an_web_read_body(an_web_call *c) {
   }
   bool files = c->route->file_bytes > 0;
   for (int i = 0; i < c->route->input_count; i++) files |= c->route->inputs[i].rules && c->route->inputs[i].rules->only;
-  if (!files && c->request->body.len > an_web_setup.max_body) {
+  if (!files && !c->request->work && c->request->body.len > an_web_setup.max_body) {
     an_web_refuse(c, 413, "The request is too big");
     return;
   }
-  if (an_view_is(first, "application/json")) {
+  if (an_view_is(first, "application/json") || c->request->work) {
     an_json_error e;
     c->has_json = an_json_parse_bytes(c->request->body.data, c->request->body.len, NULL, &c->json, &e);
     if (!c->has_json) an_web_refuse(c, 400, "The JSON is not correct in line %d: %s", e.line, e.reason);
@@ -956,6 +977,7 @@ static void an_web_answer_question(an_web_call *c, an_http_response *out) {
   out->status = 204;
 }
 
+static void (*an_web_work_over)(an_web_call *c); // set by work.h
 static void (*an_action_over)(const an_web_call *c, bool worked); // set by ai.h
 static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   if (c->ask_answer) { // the person must say yes first
@@ -1043,7 +1065,8 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   an_web_call c = an_web_find(&asked, site, allowed);
   c.request = r;
   c.response = out;
-  if (c.route && c.route->only_talk && !an_talk_here && !an_web_testing) c.route = NULL, *allowed = 0;
+  if (c.route && c.route->only_talk && !r->shown && !an_talk_here && !(an_web_testing && !c.route->tool)) c.route = NULL, *allowed = 0;
+  if (c.route && c.route->task && !r->work) c.route = NULL, *allowed = 0;
   an_language_choose(&c);
 #ifdef AN_DEV
   if (an_dev_answer(r, out)) return;
@@ -1120,6 +1143,7 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
 
   if (!c.status && !c.hook_repeated) an_web_run(&c, c.route);
   bool worked = !an_failure && !c.status;
+  if (r->work && an_web_work_over) an_web_work_over(&c);
   if (c.route->action && an_action_over && !c.status) an_action_over(&c, worked);
   int status = c.answer_status ? c.answer_status : 200;
   bool sent = false; // a page without a mistake

@@ -4,10 +4,11 @@ Asaan is a typed language for websites, programs and apps. Files end in `.an`. I
 
 ## How to work
 
-1. Before you write: `asaan guide` shows all topics, `asaan guide forms` one topic, `asaan guide "send email"` searches.
-2. After each change: `asaan check main.an`. The messages say what to write. `asaan check --fix main.an` repairs simple mistakes.
-3. Then `asaan test main.an`. Write a test for each new function: `test "adds" { expect(add(1, 2) == 3) }`.
-4. At the end: `asaan format main.an`.
+1. In a project that you do not know: `asaan map main.an` shows all pages, tables, classes and functions. `asaan map main.an Order.total` shows where a name is used.
+2. Before you write: `asaan guide` shows all topics, `asaan guide forms` one topic, `asaan guide "send email"` searches.
+3. After each change: `asaan check main.an`. The messages say what to write. `asaan check --fix main.an` repairs simple mistakes.
+4. Then `asaan test main.an`. Write a test for each new function: `test "adds" { expect(add(1, 2) == 3) }`.
+5. At the end: `asaan format main.an`.
 
 For tools: `asaan check --json main.an` gives all mistakes with place, code and repair.
 
@@ -30,7 +31,7 @@ page "/" () allow public {
 }
 ```
 
-- The database is made from the code: `table notes: Note`, then `try await db.all<Note>()`. Values in SQL go in `{ }`: sql"select * from notes where id = {id}".
+- The database is made from the code: `table notes of Note { id: auto }`, then `try await db.all<Note>()`. Values in SQL go in `{ }`: sql"select * from notes where id = {id}".
 
 ## Never do this
 

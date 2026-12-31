@@ -1,0 +1,7 @@
+// expect: `return` cannot be used in a step
+task report "Makes a report" () allow public {
+  step "One" {
+    if time.year > 2020 { return }
+    print("one")
+  }
+}

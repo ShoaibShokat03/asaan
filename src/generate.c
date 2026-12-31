@@ -1223,7 +1223,12 @@ static void screen_files(void) {
   if (can_switch) names[count] = "look.js", buf_text(&all[count++], look_js_text);
   if (uses_table) names[count] = "table.js", short_js(&all[count++], table_js_text);
   if (uses_form) names[count] = "form.js", form_js(&all[count++]);
-  if (uses_chat) names[count] = "chat.js", short_js(&all[count++], chat_js_text);
+  if (uses_chat || uses_work) {
+    names[count] = "chat.js";
+    if (uses_chat) short_js(&all[count], chat_js_text);
+    if (uses_work) short_js(&all[count], work_js_text);
+    count++;
+  }
   if (uses_browser) {
     const char *app = app_js();
     Buf text = {0}, needs = {0};
@@ -1250,7 +1255,7 @@ static void screen_files(void) {
   for (int i = 0; i < count; i++)
     LIST_ADD(program->codes, program->code_count, program->code_cap, ((__typeof__(*program->codes)){text_format("%016llx/%s", (unsigned long long)hash, names[i]), all[i].len ? all[i].data : ""}));
   bool styled = all[1].len; // else the browser would ask for an empty file
-  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s, (const int[]){%s}, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat ? "true" : "false", uses_form ? "true" : "false", apart, program->offline_fn_count ? "true" : "false");
+  EMIT("\nstatic const an_web_look look = {\"/_an/%016llx/\", %s, %s, %s, %s, %s, %s, (const int[]){%s}, %s};\n", (unsigned long long)hash, can_switch ? "true" : "false", program->single_page ? "true" : "false", styled ? "true" : "false", uses_table ? "true" : "false", uses_chat || uses_work ? "true" : "false", uses_form ? "true" : "false", apart, program->offline_fn_count ? "true" : "false");
 }
 
 #include "generate_window.h"
@@ -2218,6 +2223,7 @@ static void give_back(const char *c) {
   }
 }
 
+static void task_step(Node *n);
 static void statement(Node *n) {
   debug_line(n);
   switch (n->kind) {
@@ -2254,6 +2260,7 @@ static void statement(Node *n) {
       break;
     case N_TRY_BLOCK: try_block(n); break;
     case N_BLOCK: block(n); break;
+    case N_STEP: task_step(n); break;
     case N_YIELD: yield(n); break;
     case N_WHILE: {
       Loop outer = loop;
@@ -2524,7 +2531,8 @@ static void visit(const Route *r, int id) {
   if (!fn->is_page) {
     EMIT("if (an_failure) return;\n");
     if (r->is_call) EMIT("an_browser_line = %d;\n", place_of(r->loc.pos));
-    if (fn->gives_json) EMIT("call->answer = an_keep(answer);\n");
+    if (r->is_second) gives = false;
+    if (fn->gives_json && gives) EMIT("call->answer = an_keep(answer);\n");
     else if (gives) EMIT("an_web_answer(call, %s, &answer);\n", type_ref(fn->result));
     else EMIT("an_web_answer(call, NULL, NULL);\n");
     if (r->show_fn) {
@@ -2701,7 +2709,16 @@ static void start_program(bool is_test) {
   if (uses_ask && is_test) EMIT("an_no_person = true;\n");
   if (uses_ai && is_test) EMIT("an_ai_testing = true;\n");
   if (uses_ai && uses_web) EMIT("an_action_start();\n");
+  if (uses_ai_stop) EMIT("an_ai_stop_table = true;\n");
+  if (uses_ai && !is_test && program->ai_rules.len) EMIT("an_ai_rules("), c_string(out, program->ai_rules.data), EMIT(");\n");
+  if (uses_talk && program->talk_days) EMIT("an_talk_days = %d;\n", program->talk_days);
   if (uses_talk) EMIT("an_talk_start();\n");
+  if (uses_work) {
+    EMIT("an_work_start();\n");
+    for (int i = 0; i < program->route_count; i++)
+      for (int k = 0; program->routes[i]->when_row && k < program->table_count; k++)
+        if (!strcmp(program->tables[k]->class_name.name, program->routes[i]->when_row)) EMIT("an_work_watch(&table%d, \"%s\");\n", program->tables[k]->id, program->routes[i]->task);
+  }
   if (uses_login) start_login();
   if (fills_tables) EMIT(uses_task ? "an_run_main(fill_task, NULL);\n" : "fill_tables();\n"); // nothing else of the program runs
 }

@@ -25,9 +25,16 @@
 - [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.
 - [`first(...)`](async.md#the-first-answer-wins) gives the quickest good answer, and [`within("2 seconds", ...)`](async.md#a-time-limit) is a time limit for any call.
 - [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
+- [`openai`, `gemini`, `service` and `local`](ai.md#other-services): choose which AI answers, also a model on your own computer, and a `backup` for when a service is down.
 - [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
 - [`files: [folder("D:/bills", change: true)]`](ai-system.md): the AI sorts files in the folders that you name. You see the plan first, and `undo 17` brings everything back.
 - [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
+- [`asaan map`](commands.md#the-whole-project-in-a-few-lines-map): the whole project in a few lines, and where a function or a field is used.
+- [`asaan mcp`](editor.md#the-ai-tool-uses-asaan-itself-asaan-mcp): your AI tool checks, tests and looks things up by itself.
+- [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
+- [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.
+- [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
+- [AI for a large company](ai-enterprise.md): the AI works on other computers, `LoginWith` with the login of your company, the log goes to your log system, and `asaan ai rules` shows what the AI was allowed on any day.
 
 ## Asaan 0.9.3
 

@@ -1,0 +1,3 @@
+// expect: `ai.log` has only
+ai.log(place: "x")
+page "/" () allow public { }

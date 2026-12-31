@@ -210,9 +210,18 @@ static const LibFn library[] = {
   {"mark", "html", "(text: string)", "html", "an_mark_html", NULL, 0, 0}, // only for runtime/markdown.an
   {"mark", "missing", "()", NULL, "an_mark_missing", NULL, L_FAILS | L_LINE, 0},
   {"an action", "ask", "(text: string)", NULL, "an_action_ask", NULL, L_FAILS | L_LINE, 0}, // made by the parser, see ai_parse.h
-  {"aicore", "begin", "(most: int, limit: int)", "bool", "an_ai_begin", NULL, L_FAILS | L_LINE, 0}, // only for runtime/ai.an
-  {"aicore", "end", "(most: int, real: int)", NULL, "an_ai_end", NULL, 0, 0},
+  {"an action", "askSum", "(text: string, sum: decimal)", NULL, "an_action_ask_sum", NULL, L_FAILS | L_LINE, 0},
+  {"aicore", "begin", "(most: int, limit: int, shares: string)", "int", "an_ai_begin", NULL, L_FAILS | L_LINE, 0}, // only for runtime/ai.an
+  {"aicore", "end", "(most: int, real: int, shares: string)", NULL, "an_ai_end", NULL, 0, 0},
+  {"aicore", "shares", "(company: int, department: int)", "string", "an_ai_shares", NULL, L_FAILS | L_LINE, 0},
+  {"aicore", "halted", "()", "string?", "an_ai_halted", NULL, L_FAILS | L_LINE, 0},
   {"aicore", "note", "(line: string)", NULL, "an_ai_note", NULL, 0, 0},
+  {"aicore", "company", "()", "int", "an_ai_company", NULL, L_LINE, 0},
+  {"aicore", "may", "(path: string)", "bool", "an_ai_may", NULL, 0, 0},
+  {"aicore", "path", "()", "string", "an_ai_path", NULL, 0, 0},
+  {"aicore", "role", "()", "string", "an_ai_role", NULL, 0, 0},
+  {"aicore", "mark", "(path: string)", "string", "an_ai_mark", NULL, L_STD, 0},
+  {"aicore", "who", "()", "int", "an_ai_who", NULL, 0, 0},
   {"aicore", "practice", "()", "bool", "an_ai_practice", NULL, 0, 0},
   {"aicore", "teach", "(word: string, answer: string)", NULL, "an_ai_teach", NULL, 0, 0},
   {"aicore", "taught", "(question: string)", "string?", "an_ai_taught", NULL, 0, 0},
@@ -233,6 +242,27 @@ static const LibFn library[] = {
   {"talker", "here", "()", "bool", "an_talk_is_here", NULL, 0, 0},
   {"talker", "halt", "(id: string)", NULL, "an_talk_halt", NULL, 0, 0},
   {"talker", "stopped", "()", "bool", "an_talk_stopped", NULL, 0, 0},
+  {"worker", "who", "()", "int", "an_work_who", NULL, 0, 0}, // only for runtime/work.an
+  {"worker", "user", "(email: string)", "int", "an_work_user", NULL, L_LINE, 0},
+  {"worker", "company", "(person: int)", "int", "an_work_company", NULL, L_LINE, 0},
+  {"worker", "rights", "(name: string)", "int", "an_work_rights", NULL, L_LINE, 0},
+  {"worker", "about", "(name: string)", "[string]", "an_work_about", NULL, L_TYPE, 0},
+  {"worker", "names", "()", "[string]", "an_work_names", NULL, L_TYPE, 0},
+  {"worker", "visit", "(name: string, inputs: string, kept: string, step: int, id: int, person: int, approved: string)", "[string]", "an_work_visit_step", NULL, L_TYPE | L_LINE | L_WAITS, 0},
+  {"worker", "second", "(tool: string)", "[string]", "an_work_second", NULL, L_TYPE, 0},
+  {"worker", "role", "(person: int)", "string", "an_work_role", NULL, L_LINE, 0},
+  {"worker", "sum", "()", "string", "an_work_sum", NULL, 0, 0},
+  {"worker", "waits", "(answer: string)", NULL, "an_work_waits", NULL, L_FAILS | L_LINE, 0},
+  {"worker", "add", "(job: string, id: int, step: int)", NULL, "an_work_add", NULL, L_FAILS | L_LINE, 0},
+  {"worker", "now", "()", NULL, "an_work_now", NULL, L_WAITS, 0},
+  {"worker", "id", "()", "int", "an_work_id", NULL, 0, 0},
+  {"worker", "approved", "()", "string", "an_work_approved", NULL, 0, 0},
+  {"worker", "ask", "(question: string)", NULL, "an_work_wait", NULL, 0, 0},
+  {"worker", "more", "()", NULL, "an_work_more", NULL, 0, 0},
+  {"worker", "kind", "(tool: string)", "string", "an_work_kind", NULL, 0, 0},
+  {"worker", "turns", "(name: string)", "int", "an_work_turns", NULL, 0, 0},
+  {"worker", "size", "(path: string)", "int", "an_work_size", NULL, 0, 0},
+  {"worker", "path", "()", "string", "an_work_path", NULL, 0, 0},
   {"talker", "looks", "()", NULL, "an_talk_only_looks", NULL, 0, 0},
   {"ground", "act", "(what: string, root: string, name: string, toRoot: string, to: string, data: string)", "string", "an_ground_act", NULL, L_WAITS, 0}, // only for runtime/system.an
   {"ground", "look", "(what: string, root: string, name: string)", "string", "an_ground_look", NULL, L_FAILS | L_LINE | L_WAITS, 0},
@@ -367,7 +397,7 @@ const char *library_group(int i) {
 bool is_library_group(const char *name) {
   for (int i = 0; library_group(i); i++)
     if (!strcmp(library_group(i), name)) return true;
-  return !strcmp(name, "a fake") || !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "an action");
+  return !strcmp(name, "a fake") || !strcmp(name, "sock") || !strcmp(name, "disk") || !strcmp(name, "mark") || !strcmp(name, "aicore") || !strcmp(name, "talker") || !strcmp(name, "ground") || !strcmp(name, "worker") || !strcmp(name, "an action");
 }
 
 const LibFn *find_library(const char *on, const char *name) {
@@ -514,7 +544,7 @@ static const struct { const char *on, *name, *help; } others[] = {
   {"list", "unshift", "list.insert(0, item)"}, {"list", "prepend", "list.insert(0, item)"}, {"list", "splice", "list.remove(position) or list.insert(position, item)"},
   {"list", "includes", "list.contains(item)"}, {"list", "has", "list.contains(item)"}, {"list", "some", "list.any((item) => item > 2)"}, {"list", "every", "list.all((item) => item > 2)"},
   {"list", "forEach", "for item in list { }"}, {"list", "each", "for item in list { }"}, {"list", "reduce", "list.sum((item) => item.price), or a loop: for item in list { }"},
-  {"list", "implode", "list.join(\", \")"}, {"list", "sortBy", "list.sort((item) => item.name)"}, {"list", "toSorted", "list.sort()"}, {"list", "toReversed", "list.reverse()"}, {"list", "at", "list.get(position)"},
+  {"list", "implode", "list.join(\", \")"}, {"list", "sortBy", "list.sort((item) => item.name)"}, {"list", "take", "list.slice(0, 10)"}, {"list", "limit", "list.slice(0, 10)"}, {"list", "skip", "list.slice(10)"}, {"list", "drop", "list.slice(10)"}, {"list", "toSorted", "list.sort()"}, {"list", "toReversed", "list.reverse()"}, {"list", "at", "list.get(position)"},
   {"list", "empty", "list.isEmpty()"}, {"list", "avg", "list.average()"}, {"list", "mean", "list.average()"}, {"list", "distinct", "list.unique()"}, {"list", "flatten", "list.flat()"}, {"list", "group", "list.groupBy((item) => item.kind)"}, {"list", "where", "list.filter((item) => item > 2)"}, {"list", "delete", "list.remove(position)"},
   {"map", "size", "map.length"}, {"map", "count", "map.length"}, {"map", "delete", "map.remove(key)"}, {"map", "contains", "map.has(key)"}, {"map", "includes", "map.has(key)"},
   {"map", "add", "map[key] = value"}, {"map", "put", "map[key] = value"}, {"map", "entries", "for key, value in map { }"}, {"map", "forEach", "for key, value in map { }"}, {"map", "items", "for key, value in map { }"},

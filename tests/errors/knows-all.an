@@ -1,0 +1,3 @@
+// expect: Give only the folder with the documents
+ai.start(knows: [folder(".")])
+page "/" () allow public { ai.chat() }

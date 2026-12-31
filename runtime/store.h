@@ -976,7 +976,7 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
   const an_type *object = list->head.type->item;
   int columns = t->count - 1, part = columns > 0 ? 2000 / columns : 500;
   if (part > 500) part = 500;
-  if (t->history) part = 1; // each row needs its own id
+  if (t->history || an_row_is_watched(t)) part = 1; // each row needs its own id
   if (part < 1) part = 1;
   if (!list->len) return;
   an_data_begin(b, line);
@@ -1020,12 +1020,16 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
       }
       an_data_put(&s, ")");
     }
-    if (ok) ok = an_data_go(&s, NULL, 0, NULL, &e) && (!t->history || an_past_added_last(b, t, &e));
+    if (ok) ok = an_data_go(&s, NULL, 0, NULL, &e) && ((!t->history && !an_row_is_watched(t)) || an_past_added_last(b, t, &e));
     else an_data_forget_sql(&s);
     while (text_count) an_release(texts[--text_count]);
   }
   free(texts);
-  if (ok) return an_data_commit(b, line);
+  if (ok) {
+    an_data_commit(b, line);
+    if (!an_failure && an_row_is_watched(t)) an_row_over();
+    return;
+  }
   an_data_undo(b);
   an_data_fail(b, &e, line);
 }

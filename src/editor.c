@@ -32,7 +32,7 @@ static const char *const parts[][3] = {
   {"window", "width", "window.width: how wide the window is, on a website"}, {"window", "height", "window.height"}, {"window", "isDark", "window.isDark: the visitor sees dark colors"}, {"window", "language", "window.language, such as \"ur-PK\""}, {"window", "isOnline", "window.isOnline: the internet is there"}, {"window", "isActive", "window.isActive: the page is in front"},
   {"phone", "buzz", "phone.buzz()"}, {"phone", "place", "let place = await phone.place()"}, {"phone", "unlock", "if await phone.unlock(\"Open your notes\") { }"},
   {"markdown", "read", "try await markdown.read(\"posts/first.md\")"}, {"markdown", "all", "try await markdown.all(\"posts\")"}, {"markdown", "toHtml", "markdown.toHtml(text)"},
-  {"ai", "start", "ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\", limit: \"2 dollars per day\")"}, {"ai", "models", "ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"))"}, {"ai", "chat", "page \"/\" () allow public { ai.chat() }"},
+  {"ai", "computers", "ai.computers(\"Office\")"}, {"ai", "computer", "ai.computer(\"Shop PC\", server: \"https://office.example.com\", files: [folder(\"C:/export\")])"}, {"ai", "log", "ai.log(to: \"https://logs.example.com/in\", key: env(\"LOG_KEY\"), keep: \"2 years\")"}, {"ai", "stop", "try await ai.stop(\"We look at a mistake\")"}, {"ai", "go", "try await ai.go()"}, {"ai", "stopped", "try await ai.stopped()"}, {"ai", "start", "ai.start(model: claude(\"claude-opus-5-6\"), rules: \"You help customers of a tea shop.\", limit: \"2 dollars per day\")"}, {"ai", "models", "ai.models(smart: claude(\"claude-opus-5-6\"), quick: claude(\"claude-haiku-5-5\"), backup: openai(\"gpt-5\", price: \"1.25 in, 10 out\"))"}, {"ai", "chat", "page \"/\" () allow public { ai.chat() }"},
   {"ai", "write", "let text = try await ai.write(\"Thank {name} for the order\", most: 50 words)"}, {"ai", "read", "let bill = try await ai.read<Bill>(photo)"}, {"ai", "choose", "let mood = try await ai.choose<Mood>(message)"}, {"ai", "practice", "ai.practice(\"thank\", \"Thank you!\")"},
   {"video", "read", "let film = try await video.read(\"film.mp4\")"}, {"video", "convert", "try await video.convert(\"film.mov\", to: \"film.mp4\", height: 720)"}, {"video", "picture", "let picture = try await video.picture(\"film.mp4\", second: 3.0)"}, {"video", "sound", "try await video.sound(\"film.mp4\", to: \"song.mp3\")"},
   {"file", "append", "try await file.append(path, text)"}, {"file", "exists", "await file.exists(path)"},
@@ -70,6 +70,7 @@ static Node *marked;       // the part a.marker
 static Var **scope, **seen;
 static int scope_count, scope_cap, seen_count;
 static bool has_scope;
+static void (*every_use)(Loc at, Loc made); // not one place, but all: see editor_uses
 
 static bool holds(Loc loc, int pos) { return loc.pos <= pos && pos <= loc.pos + loc.len; }
 
@@ -89,10 +90,11 @@ static void end_scope(Loc loc, int start) {
 }
 
 static void found_at(Loc at, Loc made, const char *text) {
+  if (every_use) { every_use(at, made); return; }
   if (holds(at, wanted) && !found.text) found = (About){.text = text, .at = at, .made = made};
 }
 
-static bool asked(Loc at) { return holds(at, wanted) && !found.text; }
+static bool asked(Loc at) { return every_use ? at.len > 0 : holds(at, wanted) && !found.text; }
 
 static const char *type_name(const Type *t) { return t ? t->name : "?"; }
 
@@ -364,6 +366,12 @@ static void walk_all(Program *p, int pos) {
   if (loose) walk_fn(loose);
 }
 
+void editor_uses(Program *p, void (*use)(Loc at, Loc made)) {
+  every_use = use;
+  walk_all(p, -1);
+  every_use = NULL;
+}
+
 // ---------- The word under the mouse ----------
 
 // Which file has this name, when it is used in the main file? `name` becomes the name that it has there.
@@ -545,7 +553,7 @@ static const char *name_here(const Program *p, const char *own, Loc made) {
 static void suggest_names(Program *p) {
   static const char *const words[] = {"let", "var", "fn", "if", "else", "while", "do", "for", "foreach", "in", "break", "continue", "return", "true", "false", "null",
                                       "class", "interface", "enum", "match", "try", "catch", "fail", "fails", "async", "await", "import", "as", "export", "this", "const", "error", "is", "type", "with", "step", "yield", "each", "static fn", "get", "unsafe",
-                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "computed", "load", "live", "watch", "server fn", "offline fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "socket", "group", "before", "after", "every", "timer", "use browser library", "shortcut", "address state", "onLeavePage", "onMount", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
+                                      "page", "static page", "page 404", "layout", "sitemap", "view", "window", "screen", "on phone", "state", "saved state", "page state", "address state", "computed", "load", "live", "watch", "server fn", "offline fn", "style", "theme", "api", "table", "test", "testData", "job", "event", "on", "webhook", "tool", "action", "ask", "without asking", "task", "step", "approve by role(\"boss\") above", "when row", "when file", "tell", "retry", "socket", "group", "before", "after", "every", "timer", "use browser library", "shortcut", "onMount", "onLeavePage", "onDestroy", "optimistic", "translate", "offline", "allow public", "allow user", "allow role(\"admin\")", "allow token", "secret", "private", "owner", "auto", "unique", "max", "references", "trash", "history", "limit", "from",
                                       "db", "auth", "file", "markdown", "video", "ai", "json", "http", "env", "cache", "email", "image", "program", "parallel", "request", "visitor", "server", "app"};
   static const char *const types[] = {"int", "float", "decimal", "bool", "string", "time", "bytes", "html", "Upload", "Set", "Bytes", "Database", "parts"};
   const char *as;
@@ -553,7 +561,7 @@ static void suggest_names(Program *p) {
     for (int i = seen_count - 1; i >= 0; i--)
       if (seen[i]->loc.pos < wanted) suggest(seen[i]->name, type_name(seen[i]->type), VARIABLE);
     for (int i = 0; i < p->fn_count; i++)
-      if (!p->fns[i]->is_loose && !p->fns[i]->copy && !p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && (as = name_here(p, p->fns[i]->name, p->fns[i]->loc))) suggest(as, about_fn(p->fns[i]), FUNCTION);
+      if (!p->fns[i]->is_loose && !p->fns[i]->copy && !p->fns[i]->owner && !p->fns[i]->of_enum && !p->fns[i]->on && !strchr(p->fns[i]->name, '$') && (as = name_here(p, p->fns[i]->name, p->fns[i]->loc))) suggest(as, about_fn(p->fns[i]), FUNCTION);
     for (int i = 0; i < p->constant_count; i++)
       if ((as = name_here(p, p->constants[i]->name, p->constants[i]->loc))) suggest(as, about_constant(p->constants[i], NULL), VARIABLE);
     for (int i = 0; i < p->generic_fn_count; i++)

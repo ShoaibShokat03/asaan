@@ -1,2 +1,2 @@
-// expect: The service `openai` is not known
-ai.models(smart: openai("gpt"))
+// expect: The service `robot` is not known
+ai.models(smart: robot("gpt"))

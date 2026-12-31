@@ -1,6 +1,8 @@
 // Answers of an AI: ai.write, ai.read<Bill> and ai.choose<Mood>. Which AI it is, says `ai.start` or `ai.models` in the main file.
 // Without that, the practice AI answers: it needs no key, costs nothing, and knows nothing.
 
+import { Model, Down, modelOf, chatAddress, chatKey, chatMost, wrongKey, withoutThinking, problemOf } from "asaan/service"
+
 export class Ai {
   // let text = try await ai.write("Thank {name} for the order", most: 50 words)
   static async fn write(ask: string, from: string | bytes | Picture = "", most: int = 300, use: string = ""): string fails {
@@ -48,12 +50,6 @@ class Job {
   most: int      // tokens, with those for thinking
 }
 
-class Model {
-  name: string    // smart
-  service: string // claude or practice
-  model: string
-}
-
 class Line { // of the log. Never the question, the answer or the picture
   time: time
   kind: string
@@ -66,27 +62,48 @@ class Line { // of the log. Never the question, the answer or the picture
   milliseconds: int
 }
 
-// The compiler writes the models in here: "limit 1000000", and "smart claude claude-opus-5-6"
-fn aiModels(): string { return "limit 1000000" }
+// The compiler writes the models in here: "limit 1000000 company 0 department 0", "smart claude claude-opus-5-6",
+// and "cheap openai gpt-5 1.25 10 OPENAI_API_KEY -", see modelOf in service.an
+fn aiModels(): string { return "limit 1000000 company 0 department 0" }
 
 // For runtime/talk.an
 export fn aiModel(use: string): Model fails { return try choose(use) }
 export fn aiLimit(): int { return (aiModels().lines()[0].words()[1]).toInt() ?? 0 }
-export fn aiPrices(model: string): [float] { return price(model) }
+// The limits of the company and the department of this person, see an_ai_shares in ai.h
+export fn aiShares(): string fails {
+  let words = aiModels().lines()[0].words() // limit 1000000 company 20000000 department 5000000
+  return try aicore.shares(words[3].toInt() ?? 0, words[5].toInt() ?? 0)
+}
+// Fails while the AI is stopped, see halt.an
+export fn aiRuns() fails {
+  let why = try aicore.halted()
+  if why != null { fail "The AI is stopped: {why}" }
+}
+// The model that takes over when `model` cannot answer now. A local model never does this with a service: its questions stay here
+export fn aiBackup(model: Model): Model? {
+  let other = models().find((m) => m.name == "backup")
+  if other == null || other.name == model.name || (model.service == "local" && other.service != "local") { return null }
+  return other
+}
+// `real` is the model that answered. Claude can take another one than was asked
+export fn aiPrices(model: Model, real: string): [float] { return if model.service == "claude" { price(real) } else { [model.into, model.out] } }
+fn models(): [Model] {
+  var all: [Model] = []
+  for line in aiModels().lines() {
+    let m = modelOf(line)
+    if m != null { all.add(m) }
+  }
+  return all
+}
 export fn aiLine(kind: string, name: string, model: string, step: string, into: int, out: int, cost: float, start: time) {
   aicore.note(json.text(Line(time.now(), kind, name, model, step, into, out, cost, time.now().toMilliseconds() - start.toMilliseconds())))
 }
 
 fn choose(use: string): Model fails {
-  let lines = aiModels().lines()
-  var models: [Model] = []
-  for line in lines {
-    let words = line.words()
-    if words.length == 3 { models.add(Model(words[0], words[1], words[2])) }
-  }
-  if aicore.practice() || models.isEmpty() { return Model("practice", "practice", "practice") }
-  if use == "" { return models[0] }
-  let found = models.find((m) => m.name == use)
+  let all = models()
+  if aicore.practice() || all.isEmpty() { return Model("practice", "practice", "practice") }
+  if use == "" { return all.find((m) => m.name != "backup") ?? all[0] }
+  let found = all.find((m) => m.name == use)
   if found == null { fail "There is no model `{use}` in `ai.models`" }
   return found
 }
@@ -94,9 +111,15 @@ fn choose(use: string): Model fails {
 fn inside(text: string): string fails { return json.text((try json.read(text))["answer"]) }
 
 async fn answer(job: Job, from: string | bytes | Picture, use: string): string fails {
+  try aiRuns()
   let model = try choose(use)
   if model.service == "practice" { return try practise(job, from) }
-  return try await claude(model, job, from)
+  let other = aiBackup(model)
+  if other == null { return try await service(model, job, from, false) }
+  return await service(model, job, from, true) catch err {
+    if !(err is Down) { fail err.message }
+    return try await service(other, job, from, false)
+  }
 }
 
 // ---------- The practice AI ----------
@@ -141,8 +164,8 @@ fn price(model: string): [float] {
   return [10.0, 50.0]
 }
 
-fn dollars(model: string, into: int, out: int): float {
-  let both = price(model)
+fn dollars(model: Model, real: string, into: int, out: int): float {
+  let both = aiPrices(model, real)
   return (float(into) * both[0] + float(out) * both[1]) / 1000000.0
 }
 
@@ -171,7 +194,13 @@ async fn photo(picture: Picture): string fails {
   return "\{\"type\":\"image\",\"source\":\{\"type\":\"base64\",\"media_type\":\"image/jpeg\",\"data\":\"{(try await small.toBytes("jpg")).toBase64()}\"}}"
 }
 
-async fn claude(model: Model, job: Job, from: string | bytes | Picture): string fails {
+class Question {
+  address: string
+  body: string
+  headers: {string: string}
+}
+
+async fn toClaude(model: Model, job: Job, from: string | bytes | Picture): Question fails {
   let key = env("ANTHROPIC_API_KEY") ?? ""
   if key == "" { fail "The key for the AI is missing. Write it into the file .env: ANTHROPIC_API_KEY=... To try your program without a key, use practice() in place of claude(...)" }
   let address = env("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"
@@ -181,36 +210,93 @@ async fn claude(model: Model, job: Job, from: string | bytes | Picture): string 
   let body = "\{\"model\":{json.text(model.model)},\"max_tokens\":{job.most},\"system\":{json.text(job.rules)},\"messages\":[\{\"role\":\"user\",\"content\":[{content}]}],\"output_config\":\{\"effort\":\"{job.effort}\"{format}}{spare}}"
   var headers = { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21" }
   if spare != "" { headers["anthropic-beta"] = "server-side-fallback-2026-07-01" }
+  return Question("{address}/v1/messages", body, headers)
+}
+
+// ---------- The other services, see service.an ----------
+
+async fn chatParts(model: Model, job: Job, from: string | bytes | Picture): [string] fails {
+  var all: [string] = []
+  for text in try await parts(job, from) {
+    let p = try json.read(text)
+    let data = p["source"]["data"].text ?? ""
+    match p["type"].text ?? "" {
+      "image" => { all.add("\{\"type\":\"image_url\",\"image_url\":\{\"url\":\"data:image/jpeg;base64,{data}\"}}") }
+      "document" => {
+        if model.service != "openai" { fail "This model cannot read a PDF file. Use claude(...) or openai(...) for it" }
+        all.add("\{\"type\":\"file\",\"file\":\{\"filename\":\"file.pdf\",\"file_data\":\"data:application/pdf;base64,{data}\"}}")
+      }
+      else => { all.add(text) }
+    }
+  }
+  return all
+}
+
+async fn toChat(model: Model, job: Job, from: string | bytes | Picture): Question fails {
+  let content = (try await chatParts(model, job, from)).join(",")
+  let format = if job.shape == "" { "" } else { ",\"response_format\":\{\"type\":\"json_schema\",\"json_schema\":\{\"name\":\"answer\",\"strict\":true,\"schema\":{job.shape}}}" }
+  let body = "\{\"model\":{json.text(model.model)},{chatMost(model, job.most)},\"messages\":[\{\"role\":\"system\",\"content\":{json.text(job.rules)}},\{\"role\":\"user\",\"content\":[{content}]}]{format}}"
+  var headers = { "content-type": "application/json" }
+  let key = try chatKey(model)
+  if key != "" { headers["authorization"] = "Bearer {key}" }
+  return Question(chatAddress(model), body, headers)
+}
+
+// ---------- One question, with its limits ----------
+
+// `spare`: another model waits to take over, so nobody waits long for this one
+async fn service(model: Model, job: Job, from: string | bytes | Picture, spare: bool): string fails {
+  let mine = model.service == "claude"
+  let q = if mine { try await toClaude(model, job, from) } else { try await toChat(model, job, from) }
   // The most that this can cost: a page of a PDF or a picture is less than its base64 text
-  let most = int(dollars(model.model, div(body.length, 2) + 5000, job.most) * 1000000.0) + 1
+  let most = int(dollars(model, model.model, div(q.body.length, 2) + 5000, job.most) * 1000000.0) + 1
   let limit = (aiModels().lines()[0].words()[1]).toInt() ?? 0
+  let shares = try aiShares()
   for turn in 1..3 {
-    if !try aicore.begin(most, limit) { fail "The AI has reached its limit for today: {float(limit) / 1000000.0} dollars. Change it in your program, like: limit: \"5 dollars per day\"" }
+    let reached = try aicore.begin(most, limit, shares)
+    if reached == 2 { fail PublicError("Your company has used its AI money for today. It is back tomorrow.") }
+    if reached == 3 { fail PublicError("Your department has used its AI money for today. It is back tomorrow.") }
+    if reached != 0 { fail "The AI has reached its limit for today: {float(limit) / 1000000.0} dollars. Change it in your program, like: limit: \"5 dollars per day\"" }
     let start = time.now()
-    let reply = await http.post("{address}/v1/messages", body, headers: headers, timeoutMs: 600000) catch err {
+    let reply = await http.post(q.address, q.body, headers: q.headers, timeoutMs: if spare { 120000 } else { 600000 }) catch err {
       note(model, job, "no answer", 0, 0, 0.0, start) // the most stays counted: it may have been worked on
-      fail "The AI cannot be reached: {err.message}"
+      fail Down("The AI cannot be reached: {err.message}")
     }
     let data = json.read(reply.text) catch _ {
-      aicore.end(most, 0)
+      aicore.end(most, 0, shares)
       note(model, job, "status {reply.status}", 0, 0, 0.0, start)
       fail "The AI gave an answer that cannot be read, with status {reply.status}"
     }
     if reply.status != 200 {
-      aicore.end(most, 0)
+      aicore.end(most, 0, shares)
       note(model, job, "status {reply.status}", 0, 0, 0.0, start)
       let busy = reply.status == 429 || reply.status >= 500
-      if busy && turn < 3 {
+      if busy && turn < 3 && !spare {
         await sleep(math.min((reply.headers.get("retry-after") ?? "").toInt() ?? turn * 2, 20) * 1000)
         continue
       }
-      if reply.status == 401 { fail "The key for the AI is not right. Look at ANTHROPIC_API_KEY in the file .env" }
-      fail "The AI refused the question with status {reply.status}: {data["error"]["message"].text ?? ""}"
+      if busy { fail Down("The AI has too much to do, or a problem: status {reply.status}") }
+      if reply.status == 401 { fail wrongKey(model) }
+      fail "The AI refused the question with status {reply.status}: {problemOf(data)}"
+    }
+    if !mine {
+      let c = data["choices"][0]
+      let text = c["message"]["content"].text ?? ""
+      let into = data["usage"]["prompt_tokens"].int
+      let out = data["usage"]["completion_tokens"].int
+      let cost = if into == null || out == null { float(most) / 1000000.0 } else { dollars(model, model.model, into, out) } // not said: the most counts
+      aicore.end(most, int(cost * 1000000.0) + 1, shares)
+      let why = c["finish_reason"].text ?? ""
+      note(model, job, if why == "stop" { "done" } else { why }, into ?? 0, out ?? 0, cost, start)
+      if (c["message"]["refusal"].text ?? "") != "" || why == "content_filter" { fail "The AI does not want to answer this" }
+      if why == "length" { fail "The answer of the AI was too long, so it was cut off" }
+      if text == "" { fail "The AI gave an empty answer" }
+      return if job.shape == "" { withoutThinking(text) } else { plainJson(withoutThinking(text)) }
     }
     let into = (data["usage"]["input_tokens"].int ?? 0) + (data["usage"]["cache_creation_input_tokens"].int ?? 0) + (data["usage"]["cache_read_input_tokens"].int ?? 0)
     let out = data["usage"]["output_tokens"].int ?? 0
-    let cost = dollars(data["model"].text ?? model.model, into, out)
-    aicore.end(most, int(cost * 1000000.0) + 1)
+    let cost = dollars(model, data["model"].text ?? model.model, into, out)
+    aicore.end(most, int(cost * 1000000.0) + 1, shares)
     let why = data["stop_reason"].text ?? ""
     note(model, job, if why == "end_turn" { "done" } else { why }, into, out, cost, start)
     if why == "schema_enforcement_failed" && turn < 3 { continue }
@@ -220,6 +306,14 @@ async fn claude(model: Model, job: Job, from: string | bytes | Picture): string 
     return data["content"].list.filter((part) => part["type"].text == "text").map((part) => part["text"].text ?? "").join("")
   }
   fail "The AI did not answer"
+}
+
+// Some models put JSON between marks for code
+fn plainJson(text: string): string {
+  let t = text.trim()
+  if !t.startsWith("```") { return t }
+  let lines = t.lines()
+  return lines.slice(1, math.max(1, lines.length - 1)).join("\n")
 }
 
 fn note(model: Model, job: Job, step: string, into: int, out: int, cost: float, start: time) {

@@ -1,0 +1,10 @@
+// expect: `role(...)` in `knows` needs a field `role`
+ai.start(knows: [folder("a", allow: role("boss"))], allow: user)
+class User {
+  id: int
+  email: string
+  secret password: string
+}
+table users of User { id: auto, email: unique, max 100 }
+page "/login" () allow public { }
+page "/" () allow user { ai.chat() }

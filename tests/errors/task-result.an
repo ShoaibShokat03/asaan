@@ -1,0 +1,2 @@
+// expect: A task does not give a value back, because it can take days
+task report "Makes a report" (): int allow public { step "One" { print(1) } }

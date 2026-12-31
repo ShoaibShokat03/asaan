@@ -1,0 +1,2 @@
+// expect: `service` needs the `address` of the service
+ai.models(smart: service("a", price: "1 in, 2 out"))

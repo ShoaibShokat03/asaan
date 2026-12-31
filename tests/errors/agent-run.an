@@ -1,0 +1,4 @@
+// expect: There is no `ai.agent("Seller")`
+tool look "Looks" (): string allow public { return "x" }
+ai.agent("Buyer", goal: "Keep the stock", use: [look], steps: 5, limit: "1 dollar per day", allow: public)
+page "/" () allow public { text("{(try await ai.run("Seller")).id}") }

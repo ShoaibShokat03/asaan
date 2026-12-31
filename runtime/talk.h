@@ -7,7 +7,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 
 #define AN_TALK_ID 32
-#define AN_TALK_DAYS 30
+static int an_talk_days = 30; // ai.log(talks: "90 days")
 #define AN_TALK_MOST (4 << 20) // of one kept talk
 
 static int64_t an_talk_who(void) { return an_web_who && an_web_now ? an_web_who() : 0; }
@@ -40,7 +40,7 @@ typedef struct {
 typedef struct an_talk_tested { struct an_talk_tested *next; char id[AN_TALK_ID + 1]; an_buf text; } an_talk_tested;
 static an_talk_tested *an_talk_tests;
 
-#define an_talk_now ((an_talk *)an_web_now->talk)
+#define an_talk_now (an_web_now ? (an_talk *)an_web_now->talk : NULL) // none in a program without visits, see near.an
 
 static void an_talk_path(char out[80], const char *id) { snprintf(out, 80, "ai-log/talks/%s", id); }
 
@@ -58,7 +58,7 @@ static void an_talk_close(void *data) {
 
 static void an_talk_over(void *talk) { an_end_done(((an_talk *)talk)->end, true); } // the visit is over
 
-static void an_talk_old(void) { // talks of more than 30 days
+static void an_talk_old(void) { // talks of more than 30 days, or what ai.log says
 #ifdef _WIN32
   WIN32_FIND_DATAA f;
   FILETIME now;
@@ -68,7 +68,7 @@ static void an_talk_old(void) { // talks of more than 30 days
   do {
     uint64_t a = (uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime, b = (uint64_t)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime;
     char path[80];
-    if ((strlen(f.cFileName) != AN_TALK_ID && !strstr(f.cFileName, ".stop")) || strlen(f.cFileName) > 60 || a < b || a - b < (uint64_t)AN_TALK_DAYS * 86400 * 10000000) continue;
+    if ((strlen(f.cFileName) != AN_TALK_ID && !strstr(f.cFileName, ".stop")) || strlen(f.cFileName) > 60 || a < b || a - b < (uint64_t)an_talk_days * 86400 * 10000000) continue;
     an_talk_path(path, f.cFileName);
     DeleteFileA(path);
   } while (FindNextFileA(all, &f));
@@ -81,7 +81,7 @@ static void an_talk_old(void) { // talks of more than 30 days
     struct stat s;
     if ((strlen(f->d_name) != AN_TALK_ID && !strstr(f->d_name, ".stop")) || strlen(f->d_name) > 60) continue;
     an_talk_path(path, f->d_name);
-    if (!stat(path, &s) && now - s.st_mtime > AN_TALK_DAYS * 86400) unlink(path);
+    if (!stat(path, &s) && now - s.st_mtime > (time_t)an_talk_days * 86400) unlink(path);
   }
   if (all) closedir(all);
 #endif
@@ -358,7 +358,7 @@ static an_list *an_talk_call(const an_type *type, const an_str *name, an_str *in
     an_str *path = an_from_c(r->path);
     an_http_request inside = *me->request;
     inside.path = path, inside.target = an_str_view(path), inside.body = an_str_view(inputs), inside.method = an_view_of("POST");
-    inside.shown = &shown, inside.yes = yes->len ? yes : NULL, inside.looks = me->talk && ((an_talk *)me->talk)->looks;
+    inside.shown = &shown, inside.yes = yes->len ? yes : NULL, inside.looks = (me->talk && ((an_talk *)me->talk)->looks) || (me->request->work && me->route->task);
     an_web_handle(&inside, &answer, (void *)&an_web_all);
     an_now->visit = me;
     snprintf(status, sizeof status, "%d", answer.status ? answer.status : 200);
@@ -372,7 +372,7 @@ static an_list *an_talk_call(const an_type *type, const an_str *name, an_str *in
   return out;
 }
 
-// ---------- The question to Claude, with the answer word by word ----------
+// ---------- The question to the AI, with the answer word by word ----------
 
 // The most tokens that the answer can have now, and takes the money for them. 0: a limit is reached, and `which` says which one.
 static int64_t an_talk_take(const an_str *who, int64_t who_limit, const an_str *app, int64_t app_limit, int64_t limit, int64_t into, int64_t out, int line) {
@@ -381,9 +381,10 @@ static int64_t an_talk_take(const an_str *who, int64_t who_limit, const an_str *
   an_ai_state *s = d.state;
   an_ai_today(s);
   int64_t *mine = an_ai_purse(s, who), *all = an_ai_purse(s, app);
-  int64_t left[3] = {limit - s->spent, app_limit - *all, who_limit - *mine}, tokens = 8000;
+  int64_t left[5] = {limit - s->spent, app_limit - *all, who_limit - *mine, INT64_MAX, INT64_MAX}, tokens = 8000; // the company and the department: see an_ai_shares
+  an_ai_share(s, app, 0, left + 3);
   int short_of = 0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 5; i++) {
     int64_t can = (left[i] - into) / (out > 0 ? out : 1);
     if (can < tokens) tokens = can, short_of = i;
   }
@@ -391,6 +392,7 @@ static int64_t an_talk_take(const an_str *who, int64_t who_limit, const an_str *
   else {
     int64_t most = into + tokens * out;
     s->spent += most, *mine += most, *all += most;
+    an_ai_share(s, app, most, NULL);
   }
   an_ai_close(&d, tokens > 0);
   return tokens;
@@ -402,11 +404,13 @@ static void an_talk_give(const an_str *who, const an_str *app, int64_t most, int
   if (d.state->day == an_ai_day()) {
     int64_t *all[] = {&d.state->spent, an_ai_purse(d.state, who), an_ai_purse(d.state, app)};
     for (int i = 0; i < 3; i++) if ((*all[i] += real - most) < 0) *all[i] = 0;
+    an_ai_share(d.state, app, real - most, NULL);
   }
   an_ai_close(&d, true);
 }
 
-typedef struct { an_buf line, all; an_str *who, *app; int64_t most, into, out; bool over; } an_talk_ear;
+// `chat`: a service with the form of "chat completions", see service.an. `think`: 0 it is not clear yet if the answer begins with <think>, 1 it thinks, 2 it speaks
+typedef struct { an_buf line, all, held; an_str *who, *app; int64_t most, into, out; bool over, chat, said; int think; } an_talk_ear;
 
 static void an_talk_left(void *data) { // the person closed the page in the middle: what came so far is counted
   an_talk_ear *ear = data;
@@ -414,9 +418,48 @@ static void an_talk_left(void *data) { // the person closed the page in the midd
     int64_t real = ear->into + (ear->all.len / 8 + 200) * ear->out;
     an_talk_give(ear->who, ear->app, ear->most, real < ear->most ? real : ear->most);
   }
-  free(ear->line.data), free(ear->all.data);
+  free(ear->line.data), free(ear->all.data), free(ear->held.data);
   an_release(ear->who), an_release(ear->app);
   free(ear);
+}
+
+static void an_talk_word_came(an_talk_ear *ear, const char *s, int64_t len) {
+  if (!len) return;
+  an_buf b = {0};
+  an_put(&b, s, len);
+  an_str *text = an_buf_text(&b);
+  an_json_out o = {0};
+  const char *reason;
+  an_json_open(&o, '{');
+  an_json_put_name(&o, "say", 3), an_json_put_text(&o, text);
+  an_json_close(&o, '}');
+  an_str *event = an_json_done(&o, &reason);
+  if (event) ear->said = true, an_talk_say(event), an_release(event);
+  an_release(text);
+}
+
+// Some models on the own computer write what they think as <think>...</think> before the answer. The person does not see it
+static void an_talk_chat_word(an_talk_ear *ear, const char *s, int64_t len, bool end) {
+  static const char open[] = "<think>", close[] = "</think>";
+  if (ear->think == 2) { an_talk_word_came(ear, s, len); return; }
+  an_put(&ear->held, s, len);
+  const char *h = ear->held.data;
+  int64_t n = ear->held.len, at = 0;
+  while (at < n && (h[at] == ' ' || h[at] == '\n' || h[at] == '\r' || h[at] == '\t')) at++;
+  if (ear->think == 0) {
+    int64_t same = n - at < 7 ? n - at : 7;
+    if (same && memcmp(h + at, open, (size_t)same)) { ear->think = 2, an_talk_word_came(ear, h + at, n - at); return; }
+    if (same < 7) { if (end) an_talk_word_came(ear, h + at, n - at); return; }
+    ear->think = 1;
+  }
+  for (int64_t i = at; i + 8 <= n; i++) {
+    if (memcmp(h + i, close, 8)) continue;
+    for (i += 8; i < n && (h[i] == ' ' || h[i] == '\n' || h[i] == '\r' || h[i] == '\t');) i++;
+    ear->think = i < n ? 2 : 0; // 0: spaces can still come
+    if (i < n) an_talk_word_came(ear, h + i, n - i);
+    ear->held.len = 0;
+    return;
+  }
 }
 
 static void an_talk_heard(void *data, int status, const char *s, int64_t len) {
@@ -427,18 +470,18 @@ static void an_talk_heard(void *data, int status, const char *s, int64_t len) {
     if (s[i] != '\n') { an_put(&ear->line, s + i, 1); continue; }
     an_json e;
     an_json_error problem;
-    if (ear->line.len > 5 && !memcmp(ear->line.data, "data:", 5) && an_http_find((an_view){ear->line.data, ear->line.len}, an_view_of("text_delta")) &&
+    if (ear->line.len > 5 && !memcmp(ear->line.data, "data:", 5) && an_http_find((an_view){ear->line.data, ear->line.len}, an_view_of(ear->chat ? "\"content\"" : "text_delta")) &&
         an_json_parse_bytes(ear->line.data + 5, ear->line.len - 5, NULL, &e, &problem)) {
-      const an_json *delta = e.kind == AN_JSON_OBJECT ? an_json_find(&e, "delta", 5) : NULL, *kind = delta && delta->kind == AN_JSON_OBJECT ? an_json_find(delta, "type", 4) : NULL;
-      const an_json *text = kind && kind->kind == AN_JSON_TEXT && an_is_name(kind->text, "text_delta") ? an_json_find(delta, "text", 4) : NULL;
+      const an_json *from = &e;
+      if (ear->chat) {
+        const an_json *all = e.kind == AN_JSON_OBJECT ? an_json_find(&e, "choices", 7) : NULL;
+        from = all && all->kind == AN_JSON_LIST && all->count ? all->items : NULL;
+      }
+      const an_json *delta = from && from->kind == AN_JSON_OBJECT ? an_json_find(from, "delta", 5) : NULL, *kind = delta && delta->kind == AN_JSON_OBJECT ? an_json_find(delta, "type", 4) : NULL;
+      const an_json *text = ear->chat ? delta && delta->kind == AN_JSON_OBJECT ? an_json_find(delta, "content", 7) : NULL : kind && kind->kind == AN_JSON_TEXT && an_is_name(kind->text, "text_delta") ? an_json_find(delta, "text", 4) : NULL;
       if (text && text->kind == AN_JSON_TEXT && text->text->len) {
-        an_json_out o = {0};
-        const char *reason;
-        an_json_open(&o, '{');
-        an_json_put_name(&o, "say", 3), an_json_put_text(&o, text->text);
-        an_json_close(&o, '}');
-        an_str *event = an_json_done(&o, &reason);
-        if (event) an_talk_say(event), an_release(event);
+        if (ear->chat) an_talk_chat_word(ear, text->text->data, text->text->len, false);
+        else an_talk_word_came(ear, text->text->data, text->text->len);
       }
       an_json_free(&e);
     }
@@ -447,16 +490,24 @@ static void an_talk_heard(void *data, int status, const char *s, int64_t len) {
 }
 
 // Gives "200 0" or "429 5" (the status, and the seconds to wait) and then the whole answer from the second line on.
+// "0 0" and the reason: the service cannot be reached, and the person has seen nothing yet. `beta` is "chat" for the other services.
 static an_str *an_talk_ask(const an_str *address, const an_str *key, const an_str *beta, const an_str *body, an_str *who, an_str *app, int64_t most, int64_t into, int64_t out, int line) {
   an_http_pairs headers = {0};
   an_fetch_answer answer = {0};
   an_fetch_error e = {0};
   an_talk_ear *ear = calloc(1, sizeof *ear);
   if (!ear) an_no_memory();
-  *ear = (an_talk_ear){.who = an_keep(who), .app = an_keep(app), .most = most, .into = into, .out = out};
+  *ear = (an_talk_ear){.who = an_keep(who), .app = an_keep(app), .most = most, .into = into, .out = out, .chat = an_is_name(beta, "chat")};
   an_end *end = an_on_end(an_talk_left, ear);
   if (!end) an_stop(line, "There is not enough memory");
-  bool ok = an_http_pairs_add(&headers, an_from_c("Content-Type"), an_from_c("application/json")) && an_http_pairs_add(&headers, an_from_c("x-api-key"), an_keep((an_str *)key)) &&
+  bool ok = an_http_pairs_add(&headers, an_from_c("Content-Type"), an_from_c("application/json"));
+  if (ear->chat) {
+    if (ok && key->len) {
+      an_str *bearer = an_from_c("Bearer ");
+      ok = an_http_pairs_add(&headers, an_from_c("Authorization"), an_join2(bearer, key));
+      an_release(bearer);
+    }
+  } else ok = ok && an_http_pairs_add(&headers, an_from_c("x-api-key"), an_keep((an_str *)key)) &&
             an_http_pairs_add(&headers, an_from_c("anthropic-version"), an_from_c("2026-10-21")) && (!beta->len || an_http_pairs_add(&headers, an_from_c("anthropic-beta"), an_keep((an_str *)beta)));
   if (!ok) an_no_memory();
   an_fetch_options o = {.method = "POST", .headers = &headers, .body = an_str_view(body), .time_ms = 600000, .max_size = 40 << 20, .redirects = -1, .piece = an_talk_heard, .piece_data = ear};
@@ -464,9 +515,16 @@ static an_str *an_talk_ask(const an_str *address, const an_str *key, const an_st
   an_str *text = NULL;
   if (!ok) {
     an_str *a = an_from_c("The AI cannot be reached: "), *b = an_from_c(e.message);
-    an_fail(an_join2(a, b), false, line);
+    an_str *why = an_join2(a, b);
     an_release(a), an_release(b);
+    if (ear->said) an_fail(why, false, line);
+    else {
+      an_str *none = an_from_c("0 0\n");
+      text = an_join2(none, why);
+      an_release(none), an_release(why);
+    }
   } else {
+    if (ear->chat && answer.status == 200 && ear->think == 0) an_talk_chat_word(ear, "", 0, true);
     char first[40];
     const an_str *wait = an_fetch_header(&answer, "retry-after");
     snprintf(first, sizeof first, "%d %d\n", answer.status, wait ? atoi(wait->data) : -1);

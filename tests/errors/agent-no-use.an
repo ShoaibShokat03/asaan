@@ -1,0 +1,2 @@
+// expect: Say which tools and actions the agent may use
+ai.agent("Buyer", goal: "Keep the stock", steps: 5, limit: "1 dollar per day", allow: public)

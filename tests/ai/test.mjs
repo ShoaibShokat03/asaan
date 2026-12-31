@@ -76,7 +76,7 @@ const three = await Promise.all(['e', 'e', 'e'].map(f => ask('many', {}, f)))
 check('3 programs together', three.reduce((a, b) => a + Number(b), 0) > 40, three.join())
 fs.writeFileSync(path.join(place, 'c/ai-log/state'), 'broken')
 check('a damaged file stops everything', (await ask('x', {}, 'c')).includes('damaged'))
-const log = fs.readdirSync(path.join(place, 'a/ai-log')).find(f => f.endsWith('.jsonl')), lines = fs.readFileSync(path.join(place, 'a/ai-log', log), 'utf8').trim().split('\n').map(JSON.parse)
+const log = fs.readdirSync(path.join(place, 'a/ai-log')).find(f => f.endsWith('.jsonl')), lines = fs.readFileSync(path.join(place, 'a/ai-log', log), 'utf8').trim().split('\n').map(JSON.parse).filter(l => l.kind !== 'rules') // the first line is the version of the rules
 check('the log', lines[0].name === 'write' && lines[0].step === 'done' && lines[0].inTokens === 1000 && lines[0].outTokens === 100 && Math.abs(lines[0].dollars - 0.006) < 1e-9 && !JSON.stringify(lines).includes('Ali'), JSON.stringify(lines[0]))
 server.close()
 fs.rmSync(place, { recursive: true, force: true })

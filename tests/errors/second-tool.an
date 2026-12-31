@@ -1,0 +1,10 @@
+// expect: A tool only reads, so nobody has to approve it
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "x"
+}
+table users of User { id: auto }
+tool find "Finds" (sum: int): int allow user approve by role("boss") { return sum }
+page "/login" () allow public { }

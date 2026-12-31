@@ -1,0 +1,3 @@
+// expect: An agent needs a limit of money, because it works alone
+tool look "Looks" (): string allow public { return "x" }
+ai.agent("Buyer", goal: "Keep the stock", use: [look], steps: 5, allow: public)

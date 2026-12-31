@@ -1,0 +1,2 @@
+// expect: `backup` needs another model that it helps
+ai.models(backup: practice())

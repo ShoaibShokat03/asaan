@@ -1,0 +1,2 @@
+// expect: `when` needs a row of a table, or a folder for files
+task look "Looks" (id: int) when email "x" allow public { step "One" { print(id) } }

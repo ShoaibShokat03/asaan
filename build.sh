@@ -46,9 +46,19 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   markdown_an runtime/markdown.an \
   video_an runtime/video.an \
   ai_an runtime/ai.an \
+  service_an runtime/service.an \
   ai_text runtime/ai.h \
   talk_an runtime/talk.an \
   talk_text runtime/talk.h \
+  work_an runtime/work.an \
+  halt_an runtime/halt.an \
+  knows_an runtime/knows.an \
+  far_an runtime/far.an \
+  near_an runtime/near.an \
+  logs_an runtime/logs.an \
+  agent_an runtime/agent.an \
+  work_text runtime/work.h \
+  work_js runtime/work.js \
   system_an runtime/system.an \
   system_text runtime/system.h \
   chat_js runtime/chat.js \

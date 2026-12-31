@@ -130,6 +130,7 @@ static void *an_login_token_now(int line);
 
 // Who is signed in? NULL for nobody, or with an_failure.
 static void *an_login_now(int line) {
+  if (an_web_now && an_web_now->request && (an_web_now->request->as || an_web_now->request->work)) return an_web_now->request->as ? an_login_load(an_web_now->request->as, line) : NULL; // see work.h
   if (an_web_now && an_web_now->route && an_web_now->route->by_token) return an_login_token_now(line); // never the cookie
   an_auth_error e = {0};
   an_auth_visit *v = an_login_visit();
@@ -163,6 +164,45 @@ static void an_login_next(an_web_call *c, an_view to) {
 }
 
 static an_head *an_login_number(int64_t id) { return an_login_load(id, 0); } // for `asaan talk --as`
+
+// For work.h
+static void *an_login_of_email(const an_str *email, int line);
+static int64_t an_login_number_of(const an_str *email, int line) {
+  void *user = an_login_of_email(email, line);
+  int64_t id = user ? an_login_id(user) : 0;
+  if (user) an_drop(user);
+  return id;
+}
+// For ai.h: the company and the department of the person of this visit
+static int an_login_company = -1, an_login_department = -1; // fields of the class User
+static int an_login_share(char kind, an_buf *out, int line) {
+  int field = kind == 'c' ? an_login_company : an_login_department;
+  void *user = field >= 0 && an_web_now ? an_login_now(line) : NULL;
+  if (an_failure || !user) return 0;
+  const an_type *t = an_login_users.type;
+  char text[60];
+  if (kind == 'd' && an_login_company >= 0) snprintf(text, sizeof text, "%lld ", (long long)*(const int64_t *)an_login_field(user, an_login_company)), an_put_c(out, text);
+  if (kind == 'd' && t->fields[field].type->kind == AN_TEXT) {
+    const an_str *name = *(an_str *const *)an_login_field(user, field);
+    an_put(out, name->data, name->len);
+  } else snprintf(text, sizeof text, "%lld", (long long)*(const int64_t *)an_login_field(user, field)), an_put_c(out, text);
+  an_drop(user);
+  return 1;
+}
+static an_str *an_login_role_of(int64_t id, int line) {
+  void *user = an_login_users.role >= 0 ? an_login_load(id, line) : NULL;
+  if (an_failure || !user) return an_from_c("");
+  an_str *role = an_keep(*(an_str *const *)an_login_field(user, an_login_users.role));
+  an_drop(user);
+  return role;
+}
+static int64_t an_login_company_of(int64_t id, int field, int line) {
+  void *user = an_login_load(id, line);
+  if (an_failure || !user) return 0;
+  int64_t company = *(const int64_t *)an_login_field(user, field);
+  an_drop(user);
+  return company;
+}
 
 static void an_login_ask(an_web_call *c, int line) {
   an_login_next(c, c->request->target);
@@ -202,7 +242,7 @@ static void *an_login_need(an_web_call *c, const char *role, int line) {
   }
   const an_str *has = role ? *(an_str *const *)an_login_field(user, an_login_users.role) : NULL;
   if (role && (has->len != (int64_t)strlen(role) || memcmp(has->data, role, (size_t)has->len))) an_web_refuse(c, 403, "Your account cannot use this");
-  else if ((c->route->socket || an_web_reads_body(c)) && !an_web_from_app(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
+  else if ((c->route->socket || an_web_reads_body(c)) && !c->request->as && !an_web_from_app(c) && !an_auth_from_here(an_login_visit(), &e)) an_web_refuse(c, 403, "%s", e.message);
   else return user;
   an_drop(user);
   return NULL;

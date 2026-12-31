@@ -2881,12 +2881,12 @@ static bool same_letters(const char *a, const char *b) {
   return *a == *b;
 }
 
-extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], talk_an[], system_an[]; // made by tools/embed.c
+extern const char big_an[], net_an[], storage_an[], redis_an[], login_an[], supabase_an[], firebase_an[], notify_an[], markdown_an[], video_an[], ai_an[], service_an[], talk_an[], system_an[], work_an[], agent_an[], halt_an[], knows_an[], far_an[], near_an[], logs_an[]; // made by tools/embed.c
 
 bool is_own_file(int n) { return n > 0 && !strncmp(files[n].name, OWN_FOLDER, strlen(OWN_FOLDER)); }
 
 static const char *own_file(const char *name) {
-  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"talk", talk_an}, {"system", system_an}};
+  static const struct { const char *name, *text; } all[] = {{"big", big_an}, {"net", net_an}, {"storage", storage_an}, {"redis", redis_an}, {"login", login_an}, {"supabase", supabase_an}, {"firebase", firebase_an}, {"notify", notify_an}, {"markdown", markdown_an}, {"video", video_an}, {"ai", ai_an}, {"service", service_an}, {"talk", talk_an}, {"system", system_an}, {"work", work_an}, {"agent", agent_an}, {"halt", halt_an}, {"knows", knows_an}, {"far", far_an}, {"near", near_an}, {"logs", logs_an}};
   for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, text_format("%s%s", all[i].name, LANG_EXT))) return all[i].text;
   return NULL;
 }
@@ -2982,11 +2982,31 @@ static Constant *parse_constant(void) {
   return c;
 }
 
+// First the route, and then its place: an action with `approve` and an `ai.start` with `knows` add another one while they are read
+static void add_route(Route *r) { LIST_ADD(program->routes, program->route_count, program->route_cap, r); }
 #include "talk_parse.h"
+#include "work_parse.h"
+#include "agent_parse.h"
 
 static bool calls_main(const Fn *loose) {
   const Node *n = loose->body->items[0];
   return n->kind == N_EXPR && n->a->kind == N_CALL && !strcmp(n->a->name, "main");
+}
+
+// What says what the AI may do is kept as it is written, see an_ai_rules in runtime/ai.h
+static bool is_ai_rule(void) {
+  if (is_own_file(file)) return false;
+  int at = now;
+  if (is_word(&tokens[at], "export")) at++;
+  const Token *t = &tokens[at];
+  if ((is_word(t, "tool") || is_word(t, "action") || is_word(t, "task")) && t[1].kind == T_NAME && t[2].kind == T_STRING) return true;
+  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "start") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
+}
+static void keep_ai_rule(int from, int to) {
+  const char *text = source.text + from;
+  for (int i = 0; i < to - from; i++) if (text[i] != '\r') buf_format(&program->ai_rules, "%c", text[i]);
+  while (program->ai_rules.len && strchr(" \n\t", program->ai_rules.data[program->ai_rules.len - 1])) program->ai_rules.data[--program->ai_rules.len] = 0;
+  buf_text(&program->ai_rules, "\n\n");
 }
 
 static void parse_file(void) {
@@ -3000,6 +3020,8 @@ static void parse_file(void) {
   for (int k = 0; k < OWN_CLASSES; k++) find_own_class(k);
   simplify_own_classes();
   simplify_chat();
+  find_tasks();
+  find_agents();
   in_js_library = in_screen = allow_params = in_server_fn = in_each = false;
   allow_signs = SIGNS_NONE;
   own_json = makes_type(tokens, token_count, "Json");
@@ -3017,11 +3039,13 @@ static void parse_file(void) {
     }
     if (is('}')) fatal_at(t->loc, "Remove it, or add the missing `{` before it.", "This `}` has no matching `{`");
     only_imports = false;
+    int rules = is_ai_rule() ? t->loc.pos : -1;
+    if (starts_ai_call("computer")) parse_ai_computer(), t = peek();
     bool exported = is_word(t, "export");
     if (exported) {
       next();
       t = peek();
-      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
+      bool can = starts_database() || starts_event() || is_word(t, "fn") || (is_word(t, "job") && peek_after()->kind == T_NAME) || starts_task() || is_word(t, "class") || is_word(t, "interface") || is_word(t, "enum") || (is_view_word(t) && peek_after()->kind == T_NAME) || (is_word(t, "server") && is_word(peek_after(), "fn")) || (is_word(t, "async") && is_word(peek_after(), "fn")) || ((is_word(t, "table") || is_word(t, "const") || is_word(t, "error") || is_word(t, "type")) && peek_after()->kind == T_NAME);
       if (!can) fatal_at(t->loc, is_word(t, "unsafe") ? "Remove `export`. Write your own function around each C function, and export that." : is_word(t, "page") || is_word(t, "api") ? "Remove `export`. Visitors can use it without that." : is_word(t, "style") || is_word(t, "theme") || is_word(t, "state") || is_word(t, "saved") ? "Remove `export`. All files of the program can use it." : "`export` can come before fn, async fn, server fn, view, window, screen, class, interface, enum, error, type, const and table.", "%s cannot be exported", describe(t));
     }
     int after = peek_after()->kind;
@@ -3069,6 +3093,7 @@ static void parse_file(void) {
       if (file) fatal_at(t->loc, "Move it to the main file.", "`testData` can only be in the file that is started");
       LIST_ADD(p->fns, p->fn_count, p->fn_cap, p->test_data = parse_samples());
     }
+    else if (starts_task()) parse_task(exported);
     else if (is_word(t, "job") && after == T_NAME) LIST_ADD(p->fns, p->fn_count, p->fn_cap, parse_job());
     else if (is_word(t, "every") && (after == T_INT || after == T_STRING)) LIST_ADD(p->timed, p->timed_count, p->timed_cap, parse_every());
     else if (is_word(t, "change") && after == T_STRING) {
@@ -3093,10 +3118,12 @@ static void parse_file(void) {
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_special());
     else if (is_static_page() || (is_word(t, "page") && (after == T_STRING || after == T_INT || after == T_NAME)) || (is_word(t, "api") && (after == T_NAME || after == T_STRING)))
       LIST_ADD(p->routes, p->route_count, p->route_cap, parse_route());
-    else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
-    else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_tool());
+    else if (is_word(t, "tool") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
+    else if (is_word(t, "action") && after == T_NAME && tokens[now + 2].kind == T_STRING) add_route(parse_tool());
     else if (check_ai_words(), starts_ai_call("models")) parse_ai_models();
-    else if (starts_ai_call("start")) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_ai_app());
+    else if (starts_ai_call("agent")) parse_agent();
+    else if (starts_ai_call("log")) parse_ai_log();
+    else if (starts_ai_call("start")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group();
@@ -3122,6 +3149,7 @@ static void parse_file(void) {
       operators = 0;
       add_line(loose->body, &loose_cap, parse_statement());
     }
+    if (rules >= 0) keep_ai_rule(rules, peek()->loc.pos);
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;
       else if (is_word(t, "table")) p->tables[p->table_count - 1]->is_exported = true;
@@ -3181,9 +3209,9 @@ Program *parse(void) {
   pending = NULL; // the memory of the last program is gone
   pending_count = pending_cap = taken_count = made_count = 0;
   // An import adds a file to the end, so this also reads the files that other files need.
-  ai_start(), talk_parse_start();
+  ai_start(), talk_parse_start(), agent_parse_start();
   for (file = 0; file < file_count; file++) parse_file();
-  ai_finish(), talk_finish();
+  ai_finish(), talk_finish(), agent_finish();
   join_events();
   choose_side();
   for (int i = 0; i < p->table_count; i++) p->uses_trash |= p->tables[i]->trash > 0, p->uses_history |= p->tables[i]->history != 0;

@@ -1,0 +1,12 @@
+// expect: Write the name of the table and not of the class: references users
+class User {
+  id: int
+  name: string
+}
+table users of User { id: auto }
+class Task {
+  id: int
+  userId: int
+}
+table tasks of Task { id: auto, userId: references User }
+page "/" () allow public { heading("x") }

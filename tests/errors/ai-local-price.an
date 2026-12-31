@@ -1,0 +1,2 @@
+// expect: `local` has nothing called `price`
+ai.models(home: local("llama3.2", price: "1 in, 2 out"))

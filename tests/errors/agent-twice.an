@@ -1,0 +1,4 @@
+// expect: There are two agents `Buyer`
+tool look "Looks" (): string allow public { return "x" }
+ai.agent("Buyer", goal: "Keep the stock", use: [look], steps: 5, limit: "1 dollar per day", allow: public)
+ai.agent("Buyer", goal: "Keep the stock", use: [look], steps: 5, limit: "1 dollar per day", allow: public)

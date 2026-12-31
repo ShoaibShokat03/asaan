@@ -1,0 +1,2 @@
+// expect: `ai.computer` has only
+ai.computer("PC", server: "https://a.pk", rules: "x")

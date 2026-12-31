@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *form_more_js_text = "", *chat_js_text = "", *docs_js_text = "", *docs_css_text = "";
+const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *form_more_js_text = "", *chat_js_text = "", *work_js_text = "", *docs_js_text = "", *docs_css_text = "";
 
 // ---------- The parts ----------
 // parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.
@@ -696,6 +696,7 @@ static bool is_wanted(const char *names) {
     if (toast_used && len == 5 && !strncmp(names, "toast", 5)) return true;
     if (word ? words_used[word - an_style_words] : i >= 0 && used[i]) return true;
     if (!word && uses_chat && len == 4 && !memcmp(names, "chat", 4)) return true;
+    if (!word && uses_work && len == 4 && !memcmp(names, "work", 4)) return true;
     if (!word && uses_markdown && len == 8 && !memcmp(names, "markdown", 8)) return true;
     any = true;
     names += len;

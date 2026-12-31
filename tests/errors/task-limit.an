@@ -1,0 +1,2 @@
+// expect: A task has no `limit`
+task report "Makes a report" () allow public limit 5 per hour { step "One" { print(1) } }

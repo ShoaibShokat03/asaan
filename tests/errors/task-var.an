@@ -1,0 +1,5 @@
+// expect: `total` is a `var`, so a later step cannot use it
+task report "Makes a report" () allow public {
+  step "One" { var total = 1 }
+  step "Two" { print(total) }
+}

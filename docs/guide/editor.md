@@ -68,4 +68,34 @@ asaan ai setup
 
 This writes the short file `AGENTS.md`. Many AI tools read it by themselves, and `CLAUDE.md` points Claude Code to it. It says which rules are different, and that the tool looks things up with [`asaan guide`](commands.md#the-guide-in-the-terminal-guide), then runs `asaan check` and `asaan test` after each change. A file that you have changed is never overwritten. A new project from `asaan new` has it from the start. **`ai setup` and `guide` need the next version of Asaan, after 0.9.3.**
 
+### The AI tool uses Asaan itself: `asaan mcp`
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Many AI tools can use other programs as their tools. They speak MCP (Model Context Protocol). Then the AI checks and tests its code by itself, and you see good code sooner. For Claude Code, write once in the folder of your project:
+
+```text
+claude mcp add asaan -- asaan mcp
+```
+
+Other tools have a file for it, often with this form:
+
+```text
+{ "mcpServers": { "asaan": { "command": "asaan", "args": ["mcp"] } } }
+```
+
+| Tool | The same as |
+|---|---|
+| `check`, `fix` | `asaan check`, `asaan check --fix` |
+| `test`, `format` | `asaan test`, `asaan format` |
+| `guide` | `asaan guide` |
+| `map` | [`asaan map`](commands.md#the-whole-project-in-a-few-lines-map) |
+
+- It reads and changes only `.an` files in the folder where it was started.
+- It opens no website, and never your database. Tests have their own empty one.
+- Values from your `.env` are taken out of all answers. Do not trust this alone: a test is a program, and it can do what every program on your computer can do. So look at tests that an AI wrote.
+- A text in your project, such as a comment, can try to give orders to the AI. Look at what it wants to do before you say yes.
+
+This is something else than the address `/mcp` of your website. That one is for the visitors of your website, and has the [tools](ai-tools.md) that you wrote.
+
 Is the AI in a chat, without your files? Then give it the file [AI-GUIDE.md](../../AI-GUIDE.md) first.

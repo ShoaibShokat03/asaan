@@ -1,0 +1,31 @@
+// ai.stop("We look at a mistake"), ai.go() and ai.stopped(): one switch for all that the AI does in this program, on all its servers.
+// Every question to the AI and every tool looks at it first, see an_ai_halted in ai.h. The rest of the program goes on.
+// The owner of the server has a stronger one: asaan ai stop shop.an "..." makes a file, and ai.go() does not remove it.
+
+class Halt {
+  id: int
+  reason: string
+  at: time
+}
+table asaan_ai_stop of Halt { id: auto, reason: max 500, at: now }
+
+fn note(what: string, reason: string) {
+  aicore.note("\{\"time\":{json.text(time.now())},\"kind\":\"switch\",\"step\":{json.text(what)},\"person\":{aicore.who()},\"text\":{json.text(reason)}}")
+}
+
+export async fn aiStop(reason: string) fails {
+  let why = reason.trim()
+  if why == "" { fail "`ai.stop` needs a reason, which people can read, like: ai.stop(\"We look at a mistake\")" }
+  try await db.transaction {
+    try await db.delete<Halt>((h) => h.id > 0)
+    try await db.insert<Halt>(reason: why.slice(0, math.min(why.length, 500)))
+  }
+  note("stopped", why)
+}
+
+export async fn aiGo() fails {
+  if try await db.delete<Halt>((h) => h.id > 0) > 0 { note("goes on", "") }
+}
+
+// The reason, or null while the AI may work
+export async fn aiStopped(): string? fails { return try aicore.halted() }

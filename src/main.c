@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const char system_text[], talk_text[], chat_js[], ai_text[], pdf_read_text[], runtime_text[], samples_text[], tries_text[], fakes_text[], sock_text[], table_text[], table_js[], form_js[], form_more_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
+extern const char work_text[], work_js[], system_text[], talk_text[], chat_js[], ai_text[], pdf_read_text[], runtime_text[], samples_text[], tries_text[], fakes_text[], sock_text[], table_text[], table_js[], form_js[], form_more_js[], disk_text[], debug_text[], profile_text[], values_text[], task_text[], client_text[], std_text[], http_text[], web_text[], login_text[], keyboard_text[], memory_text[], args_text[], cache_text[], email_text[], image_text[], gzip_text[], style_text[], pdf_text[], expand_text[], zip_text[], office_xml_text[], excel_text[], word_text[], process_text[], parallel_text[], window_text[], setup_text[], markdown_text[], c_library_text[], library_text[], library_std_text[], calls_text[], style_css[], look_js[], docs_js[], docs_css[], browser_js[], library_js[], dev_js[], hot_js[], db_page_text[], db_page_html[], db_page_css[], db_page_js[], move_js[]; // made by tools/embed.c
 
 _Noreturn void stop(const char *message, const char *detail) {
   fprintf(stderr, "Error: %s%s\n", message, detail);
@@ -604,6 +604,7 @@ static int runtime_parts(const char **parts) {
   if (uses_ask) parts[n++] = keyboard_text;
   if (uses_talk && uses_ask) parts[n++] = "#define AN_TALK_HERE\n";
   if (uses_talk) parts[n++] = talk_text;
+  if (uses_work) parts[n++] = work_text;
   if (last_program->app_memory) parts[n++] = memory_text;
   if (uses_args) parts[n++] = args_text;
   if (uses_cache) parts[n++] = cache_text;
@@ -995,6 +996,7 @@ const char *ready_website(const char *home) {
 
 #include "routes.h"
 #include "pause.h"
+#include "ai_log.h"
 #include "c_header.h"
 
 // asaan build apk shop.an, asaan build windows, asaan build setup: easier to remember than --android and --installer.
@@ -1037,6 +1039,12 @@ static int usage(void) {
        "  " LANG " routes file" LANG_EXT "            All addresses of a website, and who may use them\n"
        "  " LANG " logs file" LANG_EXT "              The errors and slow pages of a website that runs, or ran\n"
        "  " LANG " pause file" LANG_EXT " \"Back at 9\"  Visitors see only this text, until: " LANG " resume file" LANG_EXT "\n"
+       "  " LANG " ai log file" LANG_EXT "            Was the log of the AI changed by somebody?\n"
+       "  " LANG " ai export file" LANG_EXT " log.csv Its lines as a table. Some days: --from 2027-01-01 --to 2027-01-31\n"
+       "  " LANG " ai rules file" LANG_EXT "          What the AI may do, and what it was allowed on a day: ai rules file" LANG_EXT " 2027-05-03\n"
+       "  " LANG " ai stop file" LANG_EXT " \"Why\"     Stop all AI of a website, until: " LANG " ai go file" LANG_EXT "\n"
+       "  " LANG " map file" LANG_EXT "               The whole project in a few lines, with file and line. Or where one name is used: map file" LANG_EXT " total\n"
+       "  " LANG " mcp                       For AI tools: they check, test, format and read the guide by themselves\n"
        "  " LANG " format file" LANG_EXT "            Write the code in one style. Only look: format --check\n"
        "  " LANG " build file" LANG_EXT " [-o app]    Make a finished, fast program\n"
        "  " LANG " build windows file" LANG_EXT "     The same: an .exe for Windows\n"
@@ -1079,7 +1087,7 @@ int main(int argc, char **argv) {
   look_js_text = look_js;
   table_js_text = table_js;
   form_js_text = form_js, form_more_js_text = form_more_js;
-  chat_js_text = chat_js;
+  chat_js_text = chat_js, work_js_text = work_js;
   docs_js_text = docs_js, docs_css_text = docs_css;
   browser_js_text = browser_js;
   move_js_text = move_js;
@@ -1091,6 +1099,11 @@ int main(int argc, char **argv) {
   if (!strcmp(argv[1], "logs") && argc < 4) return show_logs(argc == 3 ? argv[2] : NULL);
   if (!strcmp(argv[1], "pause") && (argc == 3 || argc == 4)) return pause_site(argv[2], argc == 4 ? argv[3] : NULL);
   if (!strcmp(argv[1], "resume") && argc == 3) return resume_site(argv[2]);
+  if (!strcmp(argv[1], "ai") && argc >= 4 && !strcmp(argv[2], "stop") && argc < 6) return stop_ai(argv[3], argc == 5 ? argv[4] : NULL);
+  if (!strcmp(argv[1], "ai") && argc == 4 && !strcmp(argv[2], "go")) return start_ai(argv[3]);
+  if (!strcmp(argv[1], "ai") && (argc == 4 || argc == 5) && !strcmp(argv[2], "log")) return check_ai_log(argv[3], argc == 5 ? argv[4] : NULL);
+  if (!strcmp(argv[1], "ai") && argc >= 4 && !strcmp(argv[2], "export")) return export_ai_log(argc, argv);
+  if (!strcmp(argv[1], "ai") && argc >= 4 && argc < 7 && !strcmp(argv[2], "rules")) return show_ai_rules(argc, argv);
   if (argc == 2 && !strcmp(argv[1], "key")) {
 #ifdef _WIN32
     return make_store_key();
@@ -1133,8 +1146,10 @@ int main(int argc, char **argv) {
   if (!strcmp(command, "debug")) command = "run", is_debug = true; // for editors
   if (!strcmp(command, "profile")) command = "run", is_debug = is_profile = true;
   bool is_run = !strcmp(command, "run"), is_test = !strcmp(command, "test"), is_build = !strcmp(command, "build");
-  bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes");
-  if (is_routes) is_check = true;
+  bool is_check = !strcmp(command, "check"), is_show = !strcmp(command, "show-c"), is_routes = !strcmp(command, "routes"), is_map = !strcmp(command, "map");
+  const char *map_name = is_map && argc == 4 ? argv[3] : NULL;
+  if (map_name) argc--;
+  if (is_routes || is_map) is_check = true;
   if (!is_run && !is_test && !is_build && !is_check && !is_show) return usage();
   // Used by the right-click menu, so the window does not close at once. Other words after the file are for the program.
   bool wait = is_run && argc == 4 && !strcmp(argv[3], "--wait");
@@ -1145,7 +1160,7 @@ int main(int argc, char **argv) {
     argc = 3;
   }
   bool with_setup = false, for_android = false, for_store = false, is_web = false, repairs = false;
-  while (is_check && !is_routes && argc > 3) {
+  while (is_check && !is_routes && !is_map && argc > 3) {
     if (!strcmp(argv[argc - 1], "--web")) is_web = true;
     else if (!strcmp(argv[argc - 1], "--fix")) repairs = true;
     else return usage();
@@ -1178,6 +1193,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (is_routes) return show_routes(last_program);
+  if (is_map) return show_map(last_program, map_name);
   if (is_web) {
     if (!last_program->route_count) stop("This program has no pages. --web is for a website", "");
     warning_count = 0, warning_text = (Buf){0};

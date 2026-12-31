@@ -1,0 +1,165 @@
+// `knows: [folder("handbook"), folder("salaries", allow: role("boss"))]` of ai.start and ai.agent: the AI looks into the documents
+// of the program itself. No outside service and no other database: the files are read, cut into passages, and searched by words.
+// The parser makes a tool out of it, which only the AI can use (see parse_ai_knows in src/talk_parse.h). What stands in a file is only data.
+
+const kinds = [".md", ".txt", ".pdf", ".docx"]
+const mostFiles = 3000
+const mostText = 30000000
+const kept = "ai-log/knows" // the text of PDF and Word files, so that they are read only once
+
+class Piece {
+  from: string
+  text: string
+  plain: string
+  var score: float = 0.0
+}
+
+// Letters that are written in two ways become one, and signs become spaces. So a word is found when a space stands before it
+fn plain(text: string): string {
+  var s = text.lower().replace("ي", "ی").replace("ى", "ی").replace("ك", "ک").replace("ۃ", "ہ").replace("ة", "ہ")
+  for sign in ["\n", "\t", ".", ",", ";", ":", "!", "?", "(", ")", "[", "]", "\"", "'", "/", "\\", "-", "_", "*", "#", "|", "`", "“", "”", "‘", "’", "–", "۔", "،", "؟", "؛", "«", "»"] { s = s.replace(sign, " ") }
+  return " {s} "
+}
+
+fn wordsOf(question: string): [string] {
+  let small = ["the", "a", "an", "is", "are", "was", "of", "to", "in", "for", "on", "and", "or", "i", "my", "me", "we", "you", "do", "does", "can", "how", "what", "when", "which", "who", "it", "this", "that", "with", "be", "at", "from", "by", "many", "much", "کا", "کی", "کے", "ہے", "ہیں", "میں", "سے", "کو", "کیا", "اور"]
+  let all = plain(question).words()
+  let some = all.filter((w) => !small.contains(w))
+  var out: [string] = []
+  for word in if some.isEmpty() { all } else { some } {
+    var stem = word
+    for end in ["ing", "ed", "es", "s", "y"] {
+      if word.length > end.length + 3 && word.endsWith(end) {
+        stem = word.slice(0, word.length - end.length)
+        break
+      }
+    }
+    if !out.contains(stem) { out.add(stem) }
+  }
+  return out.slice(0, math.min(out.length, 20))
+}
+
+fn allowed(rule: string): bool {
+  if rule == "" { return true }
+  if aicore.who() == 0 { return false }
+  return rule == "user" || rule == "role {aicore.role()}"
+}
+
+// All files in the folder and the folders in it. A link and a hidden file are left out: they could lead anywhere
+async fn filesOf(folder: string, inside: string, deep: int): [string] fails {
+  var out: [string] = []
+  if deep > 10 { return out }
+  for name in try await file.list(folder) {
+    let path = "{folder}/{name}"
+    let mark = aicore.mark(path)
+    if mark == "folder" { out.addAll(try await filesOf(path, "{inside}{name}/", deep + 1)) } else if mark != "" && kinds.any((k) => name.lower().endsWith(k)) { out.add("{inside}{name}") }
+    if out.length > mostFiles { fail "The folder `{folder}` in `knows` has more than {mostFiles} documents. Give a smaller folder" }
+  }
+  return out
+}
+
+async fn readOne(path: string): string fails { return if path.lower().endsWith(".pdf") { (try await pdf.read(path)).join("\u{c}") } else { try await word.read(path) } }
+
+// The text of a PDF or Word file, with a mark between the pages. It is kept until the file changes
+async fn textOf(path: string, mark: string): string fails {
+  let name = "{kept}/{hash.sha256(path)}.txt"
+  let top = "{path} {mark}\n"
+  let old = await file.read(name) catch ""
+  if old.startsWith(top) { return old.slice(top.length) }
+  let text = await readOne(path) catch err {
+    log.warn("`knows` cannot read a file", file: path, reason: err.message)
+    return ""
+  }
+  if text.trim() == "" { log.warn("`knows` found no text in a file. Is it a scanned picture?", file: path) }
+  try await file.makeFolder(kept)
+  try await file.write(name, "{top}{text}")
+  // The text of a document that is gone must not stay here
+  for one in try await file.list(kept) {
+    let head = (await file.read("{kept}/{one}") catch "").lines()[0]
+    let owner = head.split(" file ")[0]
+    if head != "" && aicore.mark(owner) == "" { await file.remove("{kept}/{one}") catch _ { continue } }
+  }
+  return text
+}
+
+class Cutter {
+  place: string
+  var head: string = ""
+  var lines: [string] = []
+  var size: int = 0
+  var out: [Piece] = []
+  fn cut() {
+    let all = this.lines.join("\n").trim()
+    let from = if this.head == "" { this.place } else { "{this.place}, {this.head}" }
+    if all != "" { this.out.add(Piece(from, all, plain("{from}\n{all}"))) }
+    this.lines = []
+    this.size = 0
+  }
+}
+
+fn piecesOf(name: string, text: string): [Piece] {
+  var out: [Piece] = []
+  let pages = text.split("\u{c}")
+  for number, page in pages {
+    let cutter = Cutter(if pages.length > 1 { "{name}, page {number + 1}" } else { name })
+    for line in page.lines() {
+      if line.startsWith("#") {
+        cutter.cut()
+        cutter.head = line.replace("#", "").trim()
+        continue
+      }
+      if (line.trim() == "" && cutter.size > 600) || cutter.size > 1200 { cutter.cut() }
+      var rest = line
+      while rest.length > 1500 { // a whole document in one line
+        cutter.lines.add(rest.slice(0, 1500))
+        rest = rest.slice(1500)
+        cutter.cut()
+      }
+      cutter.lines.add(rest)
+      cutter.size += rest.length
+    }
+    cutter.cut()
+    out.addAll(cutter.out)
+  }
+  return out
+}
+
+// spec: one line for each folder: its path, a tab, and who may see it (empty, "user" or "role boss")
+export async fn knowsFind(spec: string, words: string): [string] fails {
+  let search = wordsOf(words)
+  if search.isEmpty() { return [] }
+  var pieces: [Piece] = []
+  var size = 0
+  for line in spec.lines() {
+    let parts = line.split("\t")
+    if parts.length != 2 || !allowed(parts[1]) { continue }
+    let folder = parts[0]
+    if aicore.mark(folder) != "folder" { fail "The folder `{folder}` in `knows` is not there" }
+    let names = try await filesOf(folder, "", 0)
+    for name in names {
+      let path = "{folder}/{name}"
+      let low = name.lower()
+      let text = if low.endsWith(".pdf") || low.endsWith(".docx") { try await textOf(path, aicore.mark(path)) } else { await file.read(path) catch _ { continue } }
+      size += text.length
+      if size > mostText { fail "The documents in `knows` have too much text. Give a smaller folder" }
+      pieces.addAll(piecesOf(name, text))
+    }
+  }
+  var found: [int] = []
+  for w in search {
+    var there = 0
+    for p in pieces { if p.plain.contains(" {w}") { there += 1 } }
+    found.add(there)
+  }
+  for p in pieces {
+    let top = plain(p.from)
+    for i, w in search {
+      if found[i] == 0 || !p.plain.contains(" {w}") { continue }
+      let times = p.plain.split(" {w}").length - 1
+      let rare = math.sqrt(float(pieces.length) / float(found[i])) // a word that few passages have says more
+      p.score += rare * (float(times) / float(times + 1) + (if top.contains(" {w}") { 0.5 } else { 0.0 }) + 0.5)
+    }
+  }
+  let best = pieces.filter((p) => p.score > 0.0).sort((p) => 0.0 - p.score)
+  return best.slice(0, math.min(5, best.length)).map((p) => "From {p.from}:\n{p.text}")
+}

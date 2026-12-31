@@ -103,6 +103,14 @@ static bool has_person(int file) {
 }
 
 #include "packages_install.h"
+
+void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]) {
+  Sha sha = {0};
+  for (int i = 0; i < count; i++) if (sizes[i]) sha_add(&sha, parts[i], sizes[i]);
+  const char *text = sha_text(&sha);
+  unsigned byte;
+  for (int i = 0; i < 32; i++) sscanf(text + 2 * i, "%2x", &byte), out[i] = (unsigned char)byte;
+}
 #include "android_install.h"
 
 static int format_files(int count, char **paths, bool only_check) {
@@ -205,6 +213,7 @@ bool run_tool(int argc, char **argv, int *code) {
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[2], "--fix")) *code = check_and_fix(argv[3]);
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[3], "--fix")) *code = check_and_fix(argv[2]);
   else if (!strcmp(command, "guide")) *code = guide(argc - 2, argv + 2);
+  else if (!strcmp(command, "mcp") && argc == 2) *code = mcp_server();
   else if (!strcmp(command, "ai") && argc == 3 && !strcmp(argv[2], "setup")) *code = ai_setup();
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[2], "--json")) *code = check_json(argv[3]);
   else if (!strcmp(command, "check") && argc == 4 && !strcmp(argv[3], "--json")) *code = check_json(argv[2]);

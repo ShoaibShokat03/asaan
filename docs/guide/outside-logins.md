@@ -52,6 +52,10 @@ The first text of `LoginWith` is `"google"`, `"github"`, `"microsoft"` or `"face
 
 **Look at `emailIsSure` before you use the email.** Otherwise somebody could write your address there, and get into your account.
 
+## The login of your company
+
+With `company: ["shop.com"]`, `LoginWith` uses the login of your own company, and gives the groups of each person. See [AI for a large company](ai-enterprise.md#the-login-of-the-company).
+
 ## Safety
 
 Asaan does the hard part: the answer must come back to the same browser that asked, a code works only once, and the facts come straight from the service. It was tried with a program that acts like such a service. **Nobody has tried it yet with the real Google, GitHub, Microsoft or Facebook, and nobody outside the project has checked it.**

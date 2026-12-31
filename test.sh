@@ -177,6 +177,20 @@ for group; do
       if [ $? = 0 ]; then echo "website/ai-talk: ok"; else bad=1; echo "FAIL website/ai-talk"; head -n 60 "$log/ai-talk.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/ai/system.mjs >"$log/ai-system.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/ai-system: ok"; else bad=1; echo "FAIL website/ai-system"; head -n 60 "$log/ai-system.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/ai/work.mjs >"$log/ai-work.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-work: ok"; else bad=1; echo "FAIL website/ai-work"; head -n 60 "$log/ai-work.txt" | cut -c1-900; fi
+      limit 300 node --no-warnings tests/ai/agent.mjs >"$log/ai-agent.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-agent: ok"; else bad=1; echo "FAIL website/ai-agent"; head -n 60 "$log/ai-agent.txt" | cut -c1-900; fi
+      limit 300 node --no-warnings tests/ai/company.mjs >"$log/ai-company.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-company: ok"; else bad=1; echo "FAIL website/ai-company"; head -n 60 "$log/ai-company.txt" | cut -c1-900; fi
+      limit 300 node --no-warnings tests/ai/computers.mjs >"$log/ai-computers.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-computers: ok"; else bad=1; echo "FAIL website/ai-computers"; head -n 60 "$log/ai-computers.txt" | cut -c1-900; fi
+      limit 300 node --no-warnings tests/ai/services.mjs >"$log/ai-services.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-services: ok"; else bad=1; echo "FAIL website/ai-services"; head -n 60 "$log/ai-services.txt" | cut -c1-900; fi
+      limit 500 node --no-warnings tests/ai/office.mjs >"$log/ai-office.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ai-office: ok"; else bad=1; echo "FAIL website/ai-office"; head -n 60 "$log/ai-office.txt" | cut -c1-900; fi
+      limit 300 node --no-warnings tests/helper/tools.mjs >"$log/tools.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/tools: ok"; else bad=1; echo "FAIL website/tools"; head -n 60 "$log/tools.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/data-page/test.mjs >"$log/data-page.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/data-page: ok"; else bad=1; echo "FAIL website/data-page"; head -n 60 "$log/data-page.txt" | cut -c1-900; fi
       for f in 08-counter 09-todo-styled 10-notes-app 11-notes-website 12-private-notes 14-shop 15-shop-website 24-chat 26-live-extras; do

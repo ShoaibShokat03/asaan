@@ -1,0 +1,3 @@
+// expect: `to` needs a `key` too
+ai.log(to: "https://a.pk")
+page "/" () allow public { }

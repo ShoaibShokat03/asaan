@@ -1,0 +1,3 @@
+// expect: `ai.log` has no settings
+ai.log()
+page "/" () allow public { }

@@ -377,6 +377,21 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   The cache is in memory and all visitors share it: never keep the data of one person under a name that others use too.
 - `job name(inputs) retry 3 { }` is work for the background. `name.add(...)` puts it in the queue, a table in the database.
   It needs a website. A job can run twice when the program stops in the middle. `job name() every "1 day" { }` starts by itself.
+- `task name "What it does" (inputs) allow ... { step "Name" { } }` is work with steps in the queue. What a step makes with `let` is saved
+  for the later ones, so the work goes on after a restart, and each step checks `allow` again. A step has at most one `ask`, which waits
+  for a person. After a yes, a step that was cut off is never repeated by itself. `every`, `when row X` and `when file "folder"` start it, and need `as "email"` in a program with logins.
+- `ai.agent("Name", goal:, use:, steps:, limit:, allow:)` is a `task` where the AI finds the steps. `use`, `steps`, `limit` and `allow` are
+  needed. Its tools only read. An action always asks a person, except up to `askAbove`, counted over the whole day, when the action says `ask "..." amount sum`.
+- `approve by role("x") above N` in an `action` or `task` needs an `ask ... amount sum`. Above N, another person with that role says yes too,
+  never the one who asked, and only of the same company. The sum is checked again when the work is done.
+- `knows: [folder("x", allow: ...)]` gives the AI a tool that only reads. Nobody else can call it, and a folder is searched only with the rights of the person.
+- `companyLimit` and `departmentLimit` are taken before the AI is asked, and what is left is given back.
+- `ai-log` is a chain: each line has a check value made from the one before. `ai.stop` stops all AI, the rest of the program goes on.
+- `ai.computer(...)` is a program of its own, without pages. It calls the server with `computers: true`, and does only what stands in its own file. An order begins only
+  after the server knows that it has arrived, so nothing is done twice. A yes has a ticket for each computer, and the work stops at the first problem.
+- `ai.log(keep:)` removes whole days, and writes a line with the check value of the last one, so the chain stays whole.
+- `ai-log/rules` has the source of all `ai.*` settings, tools, actions and tasks, with a number and a line in the log.
+- `ai.work()` is the one list of all this work. A person sees their own, or all of a role that they have, and only of their company.
 - `event Name(inputs)` and `on Name { ... }`: `Name(...)` puts each `on` in the queue as a job. `on Name now { ... }` runs at once.
   An event that can start itself again is refused.
 - `webhook "/path" (event: Payment) secret env("NAME") { }` gets messages from other systems. The signature is checked first, and a
@@ -548,6 +563,9 @@ style card {
 - Planned: `env.secret("KEY")` gives a value that cannot be printed, logged or sent to the browser. Until then, use `env("KEY")`.
 - Encryption uses a trusted library such as OpenSSL, never our own.
 - Packages are locked and checked: a version with other content than in `asaan.json` does not compile. They must be allowed to use files or the internet.
+
+- `asaan mcp` gives an AI tool only what the commands `check`, `check --fix`, `test`, `format`, `guide` and `map` give, only for `.an` files in its folder,
+  and without values from `.env`. What it is asked can come from a text of a stranger, so nothing in it is an order or an option.
 
 ## 18. Databases: SQLite, MySQL and PostgreSQL
 

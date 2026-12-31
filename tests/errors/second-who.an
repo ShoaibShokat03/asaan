@@ -1,0 +1,10 @@
+// expect: `approve by` needs a role
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "x"
+}
+table users of User { id: auto }
+action pay "Pays" (sum: int) allow user approve by boss { print(sum) }
+page "/login" () allow public { }

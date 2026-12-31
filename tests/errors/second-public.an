@@ -1,0 +1,10 @@
+// expect: The second person must be somebody else than the first one, so the first one must be signed in
+class User {
+  id: int
+  email: string
+  secret password: string
+  role: string = "x"
+}
+table users of User { id: auto }
+action pay "Pays" (sum: int) allow public approve by role("boss") { print(sum) }
+page "/login" () allow public { }

@@ -1,0 +1,2 @@
+// expect: A task with `every` starts by itself, so nobody gives it inputs
+task report "Makes a report" (month: int) every "1 day" allow public { step "One" { print(month) } }

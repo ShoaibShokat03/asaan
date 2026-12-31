@@ -1,0 +1,2 @@
+// expect: A task has `every` or `when`, but not both
+task look "Looks" (path: string) when file "in" every "1 day" allow public { step "One" { print(path) } }

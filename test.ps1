@@ -152,6 +152,20 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\ai\system.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\work.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\agent.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\company.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\computers.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\services.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ai\office.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\helper\tools.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\memory\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   foreach ($name in 'clicks', 'speed-page', 'web-check') {

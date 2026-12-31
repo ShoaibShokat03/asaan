@@ -102,7 +102,7 @@ static void an_docs_api(an_json_out *o, const an_web_route *r) {
 }
 
 static bool an_docs_shows(const an_web_route *r, bool signed_in, const an_str *role) {
-  if (r->is_page || r->special || r->is_call || r->socket || r->hook || r->tool) return false;
+  if (r->is_page || r->special || r->is_call || r->socket || r->hook || r->tool || r->task || !strcmp(r->path, "/ai/-work")) return false;
   return !r->needs_user || (signed_in && (!r->role || (role && an_is_name(role, r->role))));
 }
 
