@@ -31,6 +31,7 @@ try {
   const did = () => run(() => window.did.splice(0))
   const page = await fetch(site + '/?tab=red&count=5').then((a) => a.text())
   equal('the first HTML', [page.includes('tab red 5 false 0'), page.includes('1024 false true true en')], [true, true])
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
   await send('Page.navigate', { url: site }); await sleep(1200)
   const [width, language] = await run(() => [innerWidth, navigator.language])
   equal('the window', (await texts())[1], `${width} false true true ${language}`)
