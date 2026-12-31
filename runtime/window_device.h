@@ -23,7 +23,7 @@ static an_str *an_choose_photo(void) {
   an_str *kinds[] = {an_from_c("jpg"), an_from_c("jpeg"), an_from_c("png")}, *chosen = an_choose_file(false, 3, (const an_str *const *)kinds), *name = NULL;
   for (int i = 0; i < 3; i++) an_release(kinds[i]);
   if (!chosen) return NULL;
-  wchar_t *path = an_wide(chosen);
+  wchar_t *path = an_wtext(chosen);
   int64_t len = 0;
   unsigned char *data = an_win_file(path, &len);
   free(path), an_release(chosen);
@@ -35,7 +35,7 @@ static an_str *an_choose_photo(void) {
   if (small) {
     DWORD put = 0;
     name = an_device_name("photos", ".jpg");
-    path = an_wide(name);
+    path = an_wtext(name);
     HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, small->data, (DWORD)small->len, &put, NULL) && put == small->len;
     if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
@@ -127,7 +127,7 @@ static void an_sound_play(const an_str *name) {
     return;
   }
   count += !count;
-  wchar_t *path = an_wide(name);
+  wchar_t *path = an_wtext(name);
   DWORD len = wcschr(path, L'"') ? 0 : GetFullPathNameW(path, MAX_PATH, file, NULL);
   free(path);
   if (len && len < MAX_PATH && GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES) an_sound_set(file, false);
@@ -155,7 +155,7 @@ static void an_record_run(void *data) {
 static an_str *an_record(void) {
   an_sound_stop();
   an_str *name = an_device_name("sounds", ".wav");
-  wchar_t *path = an_wide(name);
+  wchar_t *path = an_wtext(name);
   an_record_job j = {.file = path, .owner = an_win_front()};
   an_off_thread(an_record_run, &j);
   free(path);
@@ -174,7 +174,7 @@ static void an_device_toast(const char *words) {
 }
 
 static void an_device_copy(const an_str *text) {
-  wchar_t *wide = an_wide(text);
+  wchar_t *wide = an_wtext(text);
   size_t size = (wcslen(wide) + 1) * sizeof *wide;
   HGLOBAL kept = GlobalAlloc(GMEM_MOVEABLE, size);
   if (kept) memcpy(GlobalLock(kept), wide, size), GlobalUnlock(kept);

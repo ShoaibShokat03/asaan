@@ -90,7 +90,7 @@ static bool an_pane_sort(an_pane_node *n) {
       rows[i].kind = 0;
       continue;
     }
-    wchar_t *text = an_wide(s); // Windows makes a key of it: a is beside A, and "Room 9" is before "Room 10"
+    wchar_t *text = an_wtext(s); // Windows makes a key of it: a is beside A, and "Room 9" is before "Room 10"
     if (wcslen(text) > 500) text[500] = 0;
     int size = LCMapStringEx(NULL, LCMAP_SORTKEY | NORM_IGNORECASE | 8 /* numbers inside */, text, -1, NULL, 0, NULL, NULL, 0);
     if (used + (size_t)size + 1 > room) {

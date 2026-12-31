@@ -170,7 +170,7 @@ static void keep_file(Node *n, bool sound) {
   for (int i = 0; i < program->picture_count; i++) if (!strcmp(program->pictures[i], name)) return;
   LIST_ADD(program->pictures, program->picture_count, program->picture_cap, name);
 }
-static void keep_picture(Node *n) { keep_file(n, false); }
+void keep_picture(Node *n) { keep_file(n, false); }
 void keep_sound(Node *n) { keep_file(n, true); }
 
 // What can be in a menu, and where a menu can be.

@@ -11,6 +11,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -146,16 +147,17 @@ public class Main extends Activity {
 
     static void told(char kind, String[] f) {
       if (kind == 'N') {
-        if (may()) show(app, f[1], f[2], f[3]);
-        else if (asked) waiting.add(() -> show(app, f[1], f[2], f[3]));
+        final String[] more = Arrays.copyOfRange(f, 2, f.length);
+        if (may()) show(app, f[1], more);
+        else if (asked) waiting.add(() -> show(app, f[1], more));
       } else if (kind == 'C') {
         all(app).edit().remove(f[1]).apply();
         app.getSystemService(NotificationManager.class).cancel(f[1], 1);
         check(app);
-      } else { // when, every, name, title, text
+      } else { // when, every, name, and what show() wants
         long when = Long.parseLong(f[0]), at = when, now = System.currentTimeMillis();
         if (at <= now && !f[1].equals("-")) at = next(when, f[1].charAt(0), now);
-        all(app).edit().putString(f[2], at + "\u001f" + when + "\u001f" + f[1] + "\u001f" + f[3] + "\u001f" + f[4]).apply();
+        all(app).edit().putString(f[2], at + "\u001f" + when + "\u001f" + f[1] + "\u001f" + String.join("\u001f", Arrays.copyOfRange(f, 3, f.length))).apply();
         if (may()) check(app);
         else {
           if (asked) waiting.add(look);
@@ -196,7 +198,7 @@ public class Main extends Activity {
       for (java.util.Map.Entry<String, ?> one : all.getAll().entrySet()) {
         String[] f = ((String)one.getValue()).split("\u001f", -1);
         if (Long.parseLong(f[0]) > now) continue;
-        show(c, one.getKey(), f[3], f[4]);
+        show(c, one.getKey(), Arrays.copyOfRange(f, 3, f.length));
         if (f[2].equals("-")) change.remove(one.getKey());
         else {
           f[0] = "" + next(Long.parseLong(f[1]), f[2].charAt(0), now);
@@ -237,17 +239,71 @@ public class Main extends Activity {
 
     static int count = (int)(System.currentTimeMillis() / 100 % 1000000000) + 2;
 
-    static void show(Context c, String name, String title, String text) {
+    // Another app must not be able to open a screen with its own words, so what comes from a notification has a secret of this app.
+    static String secret(Context c) {
+      SharedPreferences own = c.getSharedPreferences("asaan", Context.MODE_PRIVATE);
+      String s = own.getString("notice", "");
+      if (s.isEmpty()) own.edit().putString("notice", s = java.util.UUID.randomUUID().toString()).commit();
+      return s;
+    }
+
+    static PendingIntent tap(Context c, String open, String answer, String tag, int id, boolean writes) {
+      Intent i = new Intent(c, Main.class).setAction("asaan.notice." + count++).putExtra("secret", secret(c)).putExtra("open", open).putExtra("tag", tag).putExtra("id", id);
+      if (answer != null) i.putExtra("answer", answer);
+      return PendingIntent.getActivity(c, count, i, writes && Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : writes ? 0 : PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void opened(Intent i) { // a tap on a notification, on one of its buttons, or an answer that was written there
+      if (i == null || i.getStringExtra("open") == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !secret(app).equals(i.getStringExtra("secret"))) return;
+      Bundle written = RemoteInput.getResultsFromIntent(i);
+      CharSequence words = written == null ? null : written.getCharSequence("answer");
+      String answer = words != null ? words.toString().trim() : i.getStringExtra("answer");
+      byte[] open = bytes(i.getStringExtra("open")), more = bytes(answer == null ? "" : answer), all = Arrays.copyOf(open, open.length + more.length);
+      System.arraycopy(more, 0, all, open.length, more.length);
+      app.getSystemService(NotificationManager.class).cancel(i.getStringExtra("tag"), i.getIntExtra("id", 0));
+      i.removeExtra("open"); // only once
+      act(0, 'N', open.length, 0, all);
+    }
+
+    static Bitmap photo(Context c, String name) {
+      BitmapFactory.Options o = new BitmapFactory.Options();
+      o.inJustDecodeBounds = true;
+      try {
+        for (int round = 0; ; round++)
+          try (InputStream in = name.startsWith("#") ? c.getAssets().open(name.substring(1)) : new FileInputStream(name.startsWith("/") ? name : c.getFilesDir() + "/" + name)) {
+            Bitmap b = BitmapFactory.decodeStream(in, null, o);
+            if (round == 1 || o.outWidth <= 0) return b;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = 1;
+            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1024) o.inSampleSize *= 2;
+          }
+      } catch (IOException | RuntimeException | OutOfMemoryError e) { return null; }
+    }
+
+    // title, text, open, kind, "q" for quiet and the progress, image, the buttons in lines, reply. An old reminder has only the first two
+    static void show(Context c, String name, String[] all) {
+      String[] f = Arrays.copyOf(all, 8);
+      for (int i = 0; i < f.length; i++) if (f[i] == null) f[i] = "";
+      String title = f[0], text = f[1];
+      boolean quiet = f[4].startsWith("q");
+      int progress = f[4].length() > (quiet ? 1 : 0) ? Integer.parseInt(f[4].substring(quiet ? 1 : 0)) : -1, id = name.isEmpty() ? count++ : 1;
+      String tag = name.isEmpty() ? null : name, channel = (f[3].isEmpty() ? "asaan" : "kind " + f[3]) + (quiet ? " quiet" : "");
       NotificationManager to = c.getSystemService(NotificationManager.class);
-      to.createNotificationChannel(new NotificationChannel("asaan", "Notifications", NotificationManager.IMPORTANCE_HIGH));
+      to.createNotificationChannel(new NotificationChannel(channel, (f[3].isEmpty() ? "Notifications" : f[3]) + (quiet ? " (quiet)" : ""), quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH));
       Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-      Notification.Builder n = new Notification.Builder(c, "asaan").setContentTitle(title).setAutoCancel(true).setShowWhen(true)
+      Notification.Builder n = new Notification.Builder(c, channel).setContentTitle(title).setAutoCancel(true).setShowWhen(true)
         .setSmallIcon(c.getResources().getIdentifier("bell", "drawable", c.getPackageName()))
         .setColor(c.getColor(c.getResources().getIdentifier("brand", "color", c.getPackageName())))
-        .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        .setContentIntent(!f[2].isEmpty() ? tap(c, f[2], null, tag, id, false) : PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
       if (!text.isEmpty()) n.setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text));
-      if (name.isEmpty()) to.notify(count++, n.build());
-      else to.notify(name, 1, n.build()); // takes the place of the one with the same name
+      if (progress >= 0) n.setProgress(100, progress, false).setOnlyAlertOnce(true);
+      if (!f[2].isEmpty()) {
+        for (String word : f[6].split("\n")) if (!word.isEmpty()) n.addAction(new Notification.Action.Builder(null, word, tap(c, f[2], word, tag, id, false)).build());
+        if (!f[7].isEmpty()) n.addAction(new Notification.Action.Builder(null, f[7], tap(c, f[2], null, tag, id, true)).addRemoteInput(new RemoteInput.Builder("answer").setLabel(f[7]).build()).build());
+      }
+      Bitmap photo = f[5].isEmpty() ? null : photo(c, f[5]);
+      if (photo != null) n.setLargeIcon(photo).setStyle(new Notification.BigPictureStyle().bigPicture(photo).bigLargeIcon((Bitmap)null));
+      to.notify(tag, id, n.build()); // takes the place of the one with the same name
     }
   }
 
@@ -352,6 +408,12 @@ public class Main extends Activity {
       start(getFilesDir().getPath());
       Later.check(Later.app); // a phone forgets them when the app was stopped by force
     }
+    if (saved == null) Later.opened(getIntent());
+  }
+
+  @Override protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    Later.opened(i);
   }
 
   @Override public void onRequestPermissionsResult(int code, String[] names, int[] answers) {

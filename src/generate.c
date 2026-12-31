@@ -3139,6 +3139,7 @@ void generate(Program *p, Mode mode, Buf *result) {
       if (!strcmp(w->name, "Main")) EMIT("\nstatic void open_main(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
       if (is_login(w)) EMIT("\nstatic void open_login(void) { an_win_open(an_new(%s, sizeof(c%d)), win_make%d, win_show%d); }\n", type_ref(w->hidden->type), w->hidden->id, w->hidden->id, w->hidden->id);
     }
+    notice_screens(p);
     start_program(parts_from != 0); // the page of the parts has an empty database, as a test
     if (p->job_count) EMIT("an_queue_jobs = queue;\nan_queue_job_count = %d;\n", p->job_count);
     if (p->timed_count || ((p->uses_trash || p->uses_history) && p->route_count)) EMIT("an_web_jobs = jobs;\nan_web_job_count = %d;\n", p->timed_count + ((p->uses_trash || p->uses_history) && p->route_count));
@@ -3147,7 +3148,7 @@ void generate(Program *p, Mode mode, Buf *result) {
     if (p->offline_count) EMIT("an_offline_pages = offline_pages;\nan_offline_count = %d;\n", p->offline_count);
     if (p->style_file) EMIT("an_site_styles = \"%s\";\n", p->style_file);
     if (has_main) EMIT(uses_task ? "an_run_main(main_task, NULL);\n" : "f_main();\nan_end_main();\n");
-    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), app_color(p), app_server(p), EMIT("an_run_windows(open_main, %s);\n", p->is_phone ? "true" : "false");
+    for (int i = 0; i < p->window_count; i++) if (!strcmp(p->windows[i]->name, "Main")) window_pictures(p), app_color(p), notice_ready(p), app_server(p), EMIT("an_run_windows(open_main, %s);\n", p->is_phone ? "true" : "false");
     const struct AiApp *talks = talk_with();
     if (talks) {
       EMIT("an_web_site_look = &look;\nan_web_all = (an_web_site){routes, %d};\nan_talk_as = %d;\n", p->route_count, talk_as);

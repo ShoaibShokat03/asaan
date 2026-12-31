@@ -2,6 +2,7 @@
 
 ## For the next version, after 0.9.3
 
+- [Notifications on the phone](phone-reminders.md#open-the-right-screen) open the right screen, and have buttons, a written answer, a picture, a line for progress, and kinds that a person can switch off.
 - [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
 - [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
 - [Events for every part](events.md): `onHover`, `onMove`, `onSwipe`, `onSeen`, `onReorder`, `onChange` with `wait: 300`, and `shortcut "Ctrl+S" { }` for the whole page.

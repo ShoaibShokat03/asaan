@@ -1,0 +1,8 @@
+// expect: `Details` is opened by a notification, so `note` can only be
+class Note {
+  id: int
+}
+screen Details(note: Note) { text("{note.id}") }
+screen Main() {
+  button("Go", onClick: () => notify("Hi", open: Details(Note(1))))
+}

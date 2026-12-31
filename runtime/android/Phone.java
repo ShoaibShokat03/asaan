@@ -91,6 +91,10 @@ public final class Phone {
   static void ask(String all) { // the number of the task, and what it wants
     String[] f = all.split("\u001f", -1);
     int id = Integer.parseInt(f[0]);
+    if (f[1].equals("7")) { // phone.canNotify()
+      answer(id, app().getSystemService(android.app.NotificationManager.class).areNotificationsEnabled() ? "yes" : null);
+      return;
+    }
     if (asked != 0 || Main.now == null) { // one at a time
       answer(id, null);
       return;

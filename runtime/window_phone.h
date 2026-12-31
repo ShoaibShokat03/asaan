@@ -277,7 +277,7 @@ static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw) {
     RECT r = {0};
     SendMessageW(n->control, 0x100E /* LVM_GETITEMRECT */, d->item, (LPARAM)&r);
     an_look_fill(d->dc, &r, an_ph(w, AN_PH_QUIET));
-    wchar_t *text = an_wide(title);
+    wchar_t *text = an_wtext(title);
     r.left += an_px(w, 14), r.right -= an_px(w, 14);
     an_look_words(d->dc, text, r, side, an_ph(w, AN_PH_SOFT));
     free(text), an_release(title);
@@ -307,10 +307,10 @@ static LRESULT an_phone_row(an_win *w, an_pane_node *n, void *draw) {
     }
     words.left += size + an_px(w, 12);
   }
-  wchar_t *text = an_wide(an_pane_cell(n, (int)d->item, 0)), *second = NULL;
+  wchar_t *text = an_wtext(an_pane_cell(n, (int)d->item, 0)), *second = NULL;
   if (n->second) {
     an_str *more = an_pane_more_text(n->second, item);
-    second = an_wide(more);
+    second = an_wtext(more);
     an_release(more);
   }
   if (second && *second) {

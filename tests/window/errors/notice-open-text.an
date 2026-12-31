@@ -1,0 +1,5 @@
+// expect: `open` needs one of your screens
+screen Details(id: int) { text("{id}") }
+screen Main() {
+  button("Go", onClick: () => notify("Hi", open: "Details"))
+}

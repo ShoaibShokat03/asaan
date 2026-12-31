@@ -612,7 +612,7 @@ static void an_note_list(const an_list *all, bool numbers) {
   for (int64_t i = 0; i < count; i++) if (numbers) an_note_number(((const double *)all->data)[i]); else an_note_text(((an_str **)all->data)[i]);
 }
 
-static void an_pane_more(int site, const an_more *m) {
+static void an_pane_more(int site, const an_pane_much *m) {
   an_pane_node *n = an_pane_next(AN_UI_MORE, site).node;
   n->disabled = m->disabled, n->set = m->set, n->place = m->place;
   an_pane_hold(&n->event, m->event);
@@ -858,6 +858,9 @@ static void an_wins_taps(void) {
     next = t->next;
     an_win *top = an_win_top();
     if (t->what == 'H' || t->what == 'A') an_java_answered(t);
+    else if (t->what == 'N') { // a notification: the text of an_open_make, and the answer behind it
+      if (an_open_screen && t->a >= 0 && t->a <= t->len) an_open_screen(&(an_open_from){t->text, t->text + t->a, t->a, t->len - t->a}), an_wins.dirty = true;
+    }
     else if (top) an_pane_tap(top, t), an_wins.dirty = true;
     (free)(t);
   }
@@ -969,11 +972,21 @@ static void an_news_send(void) {
   }
 }
 
-static void an_notify(const an_str *name, const an_str *title, const an_str *text) { an_news_add('N', "", (const an_str *[]){name, title, text}, 3); }
-static void an_remind(const an_str *name, const an_str *title, const an_str *text, int64_t when, char every) {
+static void an_notice_add(char way, const char *numbers, const an_str *name, const an_notice *n) { // see Later.show in Main.java
+  char more[40], inside[40];
+  int kept = -1;
+  for (int i = 0; n->image && i < an_win_kept.count; i++) if (strlen(an_win_kept.names[i]) == (size_t)n->image->len && !memcmp(an_win_kept.names[i], n->image->data, (size_t)n->image->len)) kept = i;
+  snprintf(more, sizeof more, "%s%lld", n->quiet ? "q" : "", (long long)(n->progress > 100 ? 100 : n->progress));
+  snprintf(inside, sizeof inside, "#%d", kept);
+  an_str *how = an_from_c(more), *image = an_from_c(kept < 0 ? "" : inside), *buttons = an_notice_buttons(n);
+  an_news_add(way, numbers, (const an_str *[]){name, n->title, n->text, n->open, n->kind, how, kept < 0 ? n->image : image, buttons, n->reply}, 9);
+  an_release(how), an_release(image), an_release(buttons);
+}
+static void an_notify(const an_notice *n) { an_notice_add('N', "", n->name, n); }
+static void an_remind(const an_notice *n, int64_t when, char every) {
   char numbers[40];
   snprintf(numbers, sizeof numbers, "%lld\x1f%c", (long long)when, every ? every : '-');
-  an_news_add('R', numbers, (const an_str *[]){name ? name : title, title, text}, 3);
+  an_notice_add('R', numbers, n->name ? n->name : n->title, n);
 }
 static void an_remind_stop(const an_str *name) { an_news_add('C', "", &name, 1); }
 
@@ -1017,6 +1030,12 @@ static bool an_device_place(double *latitude, double *longitude, int64_t *within
   if (text) an_release(text);
   *within = meters;
   return found;
+}
+static bool an_device_can_notify(void) {
+  an_str *text = an_device_ask("\x1f" "7");
+  bool can = text != NULL;
+  if (text) an_release(text);
+  return can;
 }
 static bool an_device_unlock(const an_str *why) {
   an_str *text = NULL;

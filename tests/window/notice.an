@@ -1,0 +1,18 @@
+// A tap on a notification opens a screen, and its buttons give an answer. See remind.an for the times.
+screen Main() {
+  title("Orders")
+  state can = "?"
+  text("May: {can}")
+  button("Ask", onClick: async () => { can = if await phone.canNotify() { "yes" } else { "no" } })
+  button("Plain", onClick: () => notify("Nothing to open"))
+  button("Order", onClick: () => notify("Order ready", text: "Table 4", open: Details(7, note: "a:b,c \"d\" چائے", good: true)))
+  button("Choice", onClick: () => notify("Tea time", open: Details(8), buttons: ["Done", "Later"], kind: "Tea", quiet: true))
+  button("Answer", onClick: () => notify("Ali wrote", open: Details(9), reply: "Your answer", name: "ali"))
+  button("Loading", onClick: () => notify("Loading", progress: 40, name: "load"))
+  button("Soon", onClick: () => remind("Drink", at: time.now.addSeconds(1), open: Details(10, at: time.of(2026, 1, 31)), buttons: ["Yes"]))
+}
+
+screen Details(id: int, note: string = "-", good: bool = false, at: time = time.of(2020, 5, 6), answer: string = "none") {
+  title("Order {id}")
+  text("{id}|{note}|{good}|{at.format("yyyy-MM-dd")}|{answer}")
+}

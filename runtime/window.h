@@ -167,7 +167,7 @@ static struct {
 static an_win *an_pane; // the window whose code runs now
 static an_pane_node *an_pane_in; // the column or row that gets the next part
 
-static wchar_t *an_wide(const an_str *s) {
+static wchar_t *an_wtext(const an_str *s) {
   int len = s ? (int)s->len : 0, n = len ? MultiByteToWideChar(CP_UTF8, 0, s->data, len, NULL, 0) : 0;
   wchar_t *w = an_get(((size_t)n + 1) * sizeof *w);
   if (n) MultiByteToWideChar(CP_UTF8, 0, s->data, len, w, n);
@@ -222,7 +222,7 @@ static void an_win_box_run(void *data) {
 
 // Shows a small window with a message and waits for the answer. The other windows stay alive.
 static bool an_win_ask(const an_str *text, UINT look) {
-  wchar_t title[200] = L"", *words = an_wide(text);
+  wchar_t title[200] = L"", *words = an_wtext(text);
   an_win_box b = {.text = words, .title = title, .owner = an_win_front(), .look = look};
   if (b.owner) GetWindowTextW(b.owner, title, 200);
   an_off_thread(an_win_box_run, &b);
@@ -273,7 +273,7 @@ static an_str *an_choose_file(bool save, int count, const an_str *const *texts) 
   enum { MOST = 32768 };
   wchar_t *path = an_get(MOST * sizeof *path), kinds[1200], names[500] = L"", ends[600] = L"", *first = NULL;
   for (int i = 0; i < count; i++) {
-    wchar_t *text = an_wide(texts[i]), *end = text;
+    wchar_t *text = an_wtext(texts[i]), *end = text;
     if (save) {
       if (wcslen(text) < 1000) wcscpy(path, text);
       for (wchar_t *c = path; *c; c++) if (*c == L'/') *c = L'\\'; else if (wcschr(L"*?\"<>|", *c)) *c = L'_';
@@ -511,7 +511,7 @@ static void an_pane_side(HWND h, const wchar_t *text, bool is_static) {
 }
 
 static void an_pane_label(an_pane_node *n, const an_str *label) {
-  if (an_pane_set(&n->label_text, an_wide(label)) && n->label) SetWindowTextW(n->label, n->label_text);
+  if (an_pane_set(&n->label_text, an_wtext(label)) && n->label) SetWindowTextW(n->label, n->label_text);
   if (!*n->label_text) {
     if (n->label) DestroyWindow(n->label), n->label = NULL;
     return;
@@ -534,7 +534,7 @@ static void an_pane_text(int site, const an_str *text, int64_t level, int64_t wi
 static void an_pane_title(const an_str *title, bool large) {
   an_pane->large = large;
   if (large) an_pane_text(-7, title, 1, 0);
-  wchar_t *text = an_wide(title);
+  wchar_t *text = an_wtext(title);
   if (!an_pane_set(&an_pane->title, text)) return;
   an_pane->from_right = an_from_right(an_pane->title);
   SetWindowTextW(an_pane->window, an_pane->title);
@@ -586,7 +586,7 @@ static void an_pane_text(int site, const an_str *text, int64_t level, int64_t wi
   n->mood = level > 6 ? (int)level - 6 : 0;
   int size = level < 0 || n->mood ? 0 : (int)level;
   n->width = an_pane_steps(width);
-  bool other = an_pane_set(&n->text, an_wide(text));
+  bool other = an_pane_set(&n->text, an_wtext(text));
   if (!n->control) n->level = size, n->control = an_pane_control(n, L"STATIC", n->text, SS_LEFT | SS_NOPREFIX, 0);
   else {
     if (other) SetWindowTextW(n->control, n->text);
@@ -597,7 +597,7 @@ static void an_pane_text(int site, const an_str *text, int64_t level, int64_t wi
 
 // In a button, & would underline the next letter.
 static wchar_t *an_pane_plain(const an_str *s) {
-  wchar_t *from = an_wide(s), *to = an_get((wcslen(from) * 2 + 1) * sizeof *to), *at = to;
+  wchar_t *from = an_wtext(s), *to = an_get((wcslen(from) * 2 + 1) * sizeof *to), *at = to;
   for (wchar_t *c = from; *c; c++) {
     if (*c == L'&') *at++ = L'&';
     *at++ = *c;
@@ -675,7 +675,7 @@ static void an_pane_input(int site, const an_str *label, const an_str *type, con
   an_pane_node *n = an_pane_next(AN_UI_INPUT, site);
   n->width = an_pane_steps(width);
   an_pane_label(n, label);
-  bool other = an_pane_set(&n->text, an_wide(*place));
+  bool other = an_pane_set(&n->text, an_wtext(*place));
   bool secret = type && type->len == 8 && !memcmp(type->data, "password", 8);
   if (!n->control) {
     n->control = an_pane_control(n, L"EDIT", n->text, WS_TABSTOP | ES_AUTOHSCROLL | (secret ? ES_PASSWORD : 0), WS_EX_CLIENTEDGE);
@@ -684,7 +684,7 @@ static void an_pane_input(int site, const an_str *label, const an_str *type, con
     SetWindowTextW(n->control, n->text);
     SendMessageW(n->control, EM_SETSEL, (WPARAM)wcslen(n->text), (LPARAM)wcslen(n->text));
   }
-  if (an_pane_set(&n->hint, an_wide(hint))) SendMessageW(n->control, 0x1501 /* EM_SETCUEBANNER */, FALSE, (LPARAM)n->hint);
+  if (an_pane_set(&n->hint, an_wtext(hint))) SendMessageW(n->control, 0x1501 /* EM_SETCUEBANNER */, FALSE, (LPARAM)n->hint);
   an_pane_side(n->control, *n->text ? n->text : n->hint, false);
   an_pane_enable(n, disabled);
   an_pane_hold(&n->object, object);
@@ -694,7 +694,7 @@ static void an_pane_input(int site, const an_str *label, const an_str *type, con
 
 // Windows wants \r\n at the end of a line, and a program \n.
 static wchar_t *an_pane_lines(const an_str *s) {
-  wchar_t *from = an_wide(s), *to = an_get((wcslen(from) * 2 + 1) * sizeof *to), *at = to;
+  wchar_t *from = an_wtext(s), *to = an_get((wcslen(from) * 2 + 1) * sizeof *to), *at = to;
   for (wchar_t *c = from; *c; c++) {
     if (*c == L'\r' && c[1] == L'\n') continue;
     if (*c == L'\n') *at++ = L'\r';
@@ -749,7 +749,7 @@ static bool an_pane_tab(int site, const an_str *title) {
   if (all->is_drawer) {
     an_pane_node *row = an_pane_next(AN_UI_BUTTON, site);
     row->is_entry = true, row->set = 't', row->set_number = at;
-    an_pane_set(&row->hint, an_wide(NULL));
+    an_pane_set(&row->hint, an_wtext(NULL));
     bool other = an_pane_set(&row->text, an_pane_plain(title)), picked = at == all->tab;
     if (!row->control) row->control = an_pane_control(row, L"BUTTON", row->text, BS_PUSHBUTTON | WS_TABSTOP, 0);
     else if (other) SetWindowTextW(row->control, row->text);
@@ -823,7 +823,7 @@ static void an_pane_select(int site, const an_str *label, const an_list *options
   an_str **from = (an_str **)options->data;
   wchar_t **now = an_get(((size_t)count + 1) * sizeof *now);
   bool same = count == n->option_count;
-  for (int i = 0; i < count; i++) now[i] = an_wide(from[i]), same = same && an_pane_same(now[i], n->options[i]);
+  for (int i = 0; i < count; i++) now[i] = an_wtext(from[i]), same = same && an_pane_same(now[i], n->options[i]);
   wchar_t **old = same ? now : n->options;
   for (int i = 0; i < (same ? count : n->option_count); i++) free(old[i]);
   free(old);
@@ -945,12 +945,12 @@ static void an_pane_list(int site, const an_list *columns, an_list *items, bool 
     if (an_list_second && !n->second && an_wins.taller) SendMessageW(n->control, 0x1003, 1, (LPARAM)an_wins.taller);
     an_pane_hold(&n->second, an_list_second), an_pane_hold(&n->sign, an_list_sign), an_pane_hold(&n->group, an_list_group);
     static const an_str nothing = {-1, 16, "Nothing here yet"};
-    if (an_pane_set(&n->empty, an_wide(an_list_empty ? an_list_empty : &nothing))) InvalidateRect(n->control, NULL, TRUE);
+    if (an_pane_set(&n->empty, an_wtext(an_list_empty ? an_list_empty : &nothing))) InvalidateRect(n->control, NULL, TRUE);
     an_list_second = an_list_sign = an_list_group = NULL, an_list_empty = NULL;
   }
   bool same = n->columns && count == n->column_count;
   wchar_t **now = an_get(((size_t)count + 1) * sizeof *now);
-  for (int i = 0; i < count; i++) now[i] = an_wide(table ? ((an_str **)columns->data)[i] : NULL), same = same && an_pane_same(now[i], n->columns[i]);
+  for (int i = 0; i < count; i++) now[i] = an_wtext(table ? ((an_str **)columns->data)[i] : NULL), same = same && an_pane_same(now[i], n->columns[i]);
   wchar_t **old = same ? now : n->columns;
   for (int i = 0; i < (same ? count : n->column_count); i++) free(old[i]);
   free(old);
@@ -1040,7 +1040,7 @@ static LRESULT an_pane_told(an_win *w, NMHDR *told) {
       an_lv_item *item = &((an_lv_wants *)told)->item;
       if (!(item->mask & 1) || !item->text || item->text_len < 1) return 0;
       an_str *title = an_pane_group_title(n, item->item);
-      wchar_t *text = an_wide(title ? title : an_pane_cell(n, item->item, item->column));
+      wchar_t *text = an_wtext(title ? title : an_pane_cell(n, item->item, item->column));
       an_release(title);
       wcsncpy(item->text, text, (size_t)item->text_len - 1);
       item->text[item->text_len - 1] = 0;
@@ -1078,7 +1078,7 @@ static LRESULT an_pane_told(an_win *w, NMHDR *told) {
       size_t len = find->flags & 2 && find->text ? wcslen(find->text) : 0;
       for (int i = 0; len && i < n->count && i < 20000; i++) {
         int at = (find->start + i) % n->count;
-        wchar_t *text = an_wide(an_pane_cell(n, at, 0));
+        wchar_t *text = an_wtext(an_pane_cell(n, at, 0));
         bool found = !_wcsnicmp(text, find->text, len);
         free(text);
         if (found) return at;
@@ -1146,7 +1146,7 @@ static unsigned char *an_win_file(const wchar_t *path, int64_t *len) {
 static void an_pane_read(an_pane_node *n, const an_str *source, wchar_t **name) {
   int kept = 0;
   while (kept < an_win_kept.count && (strlen(an_win_kept.names[kept]) != (size_t)source->len || memcmp(an_win_kept.names[kept], source->data, (size_t)source->len))) kept++;
-  bool inside = kept < an_win_kept.count, other = an_pane_set(name, an_wide(source));
+  bool inside = kept < an_win_kept.count, other = an_pane_set(name, an_wtext(source));
   if (!inside && **name) { // a file can be written again under the same name
     WIN32_FILE_ATTRIBUTE_DATA about = {0};
     GetFileAttributesExW(*name, GetFileExInfoStandard, &about);
@@ -1172,7 +1172,7 @@ static void an_pane_image(int site, const an_str *source, const an_str *label, i
   bool had = n->picture != NULL;
   n->width = an_pane_steps(width);
   an_pane_read(n, source, &n->hint); // here: which picture it is
-  bool renamed = an_pane_set(&n->text, an_wide(label));
+  bool renamed = an_pane_set(&n->text, an_wtext(label));
   if (n->control && had != (n->picture != NULL)) DestroyWindow(n->control), n->control = NULL, an_pane->changed = true;
   if (!n->control) {
     int level = n->level;
@@ -1209,7 +1209,7 @@ static void an_pane_entry(int site, const an_str *title, const an_str *text, con
   an_pane_node *n = an_pane_next(AN_UI_BUTTON, site);
   n->is_entry = true;
   bool other = an_pane_set(&n->text, an_pane_plain(title));
-  other |= an_pane_set(&n->hint, an_wide(text));
+  other |= an_pane_set(&n->hint, an_wtext(text));
   if (!n->control) n->control = an_pane_control(n, L"BUTTON", n->text, BS_PUSHBUTTON | (event ? WS_TABSTOP : 0), 0);
   else if (other) SetWindowTextW(n->control, n->text), InvalidateRect(n->control, NULL, TRUE);
   an_pane_icon_set(n, an_icon_find(icon) + 1);
@@ -1298,7 +1298,7 @@ static void an_pane_fit_columns(an_pane_space *s, an_pane_node *n) {
   for (int i = 0; i < count; i++) {
     want[i] = an_pane_measure(s, n->columns[i], 0, 0).cx + an_px(s->w, 24);
     for (int k = 0; k < n->count && k < 200; k++) {
-      wchar_t *text = an_wide(an_pane_cell(n, k, i));
+      wchar_t *text = an_wtext(an_pane_cell(n, k, i));
       int one = *text ? an_pane_measure(s, text, 0, 0).cx + an_px(s->w, 18) : 0;
       if (one > want[i]) want[i] = one;
       free(text);
