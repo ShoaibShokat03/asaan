@@ -129,7 +129,7 @@ check('no file in the storage', (said = await run('get', 'none', 'old.txt')) ===
 check('no folder to save in', (said = await run('get', 'note.txt', 'none/a.txt')) === 'server: The folder for the file `none/a.txt` was not found' && !seen.length, said)
 check('a folder is not a file', (said = await run('get', 'note.txt', '../storage-test')).endsWith('is a folder, not a file'), said)
 trouble = () => null
-if (!process.env.ASAAN_SANITIZED) check('the limit of memory is real', (said = await run('save', 'big', 'big.bin')).includes('not enough memory'), said)
+if (!process.env.ASAAN_SANITIZED) check('the limit of memory is real', (said = await run('save', 'big', 'big.bin')).includes('this program may use only 80 MB of memory'), said)
 
 // a visitor who leaves
 const site = folder + (windows ? '/site.exe' : '/site'), built = spawnSync(compiler, ['build', 'tests/storage/site.an', '-o', site], { encoding: 'utf8' })

@@ -6,6 +6,7 @@
 
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <malloc/malloc.h>
 #include <sys/sysctl.h>
 // Free now, with what the system can take back at once. 0: it does not say.
 static __attribute__((unused)) uint64_t an_apple_free_memory(void) {
@@ -22,6 +23,17 @@ static __attribute__((unused)) uint64_t an_apple_free_memory(void) {
 #define an_memory_full(more) false // Windows has a real limit, see memory.h
 #else
 static uint64_t an_memory_top, an_memory_seen, an_memory_since; // the limit or 0, used at the last look, asked for since then
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+// Memory that was given back can stay with the C library, and then it still counts. This really gives it to the system.
+static void an_memory_give_back(void) {
+#ifdef __APPLE__
+  malloc_zone_pressure_relief(NULL, 0);
+#elif defined __GLIBC__
+  malloc_trim(0);
+#endif
+}
 static uint64_t an_memory_now(void) {
 #ifdef __APPLE__
   task_vm_info_data_t own;
@@ -41,6 +53,7 @@ static __attribute__((noinline)) bool an_memory_look(uint64_t more) {
   uint64_t since = __atomic_add_fetch(&an_memory_since, more, __ATOMIC_RELAXED);
   if (__atomic_load_n(&an_memory_seen, __ATOMIC_RELAXED) + since <= an_memory_top) return false;
   uint64_t now = an_memory_now();
+  if (now + more > an_memory_top) an_memory_give_back(), now = an_memory_now();
   bool full = now + more > an_memory_top;
   __atomic_store_n(&an_memory_seen, now, __ATOMIC_RELAXED);
   __atomic_store_n(&an_memory_since, full ? 0 : more, __ATOMIC_RELAXED);
