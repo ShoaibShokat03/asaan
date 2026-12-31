@@ -1,0 +1,24 @@
+// The site for browser.mjs in this folder.
+import { Editor, LiveEditor } from "asaan/editor"
+import { QrReader } from "asaan/qr"
+server fn save(body: string max 20000, title: string) fails allow public { print("SAVED {title}: {body}") }
+page "/" () allow public {
+  form(save) {
+    input(label: "Title", name: "title")
+    Editor(name: "body", label: "Text", value: "Hello **you**", required: true)
+    button("Save")
+  }
+}
+page "/state" () allow public {
+  state now = "a"
+  LiveEditor(label: "Text", value: now, onChange: (t) => { now = t })
+  text("now: {now}")
+  button("Other", onClick: () => { now = "## New" })
+}
+page "/scan" () allow public {
+  state got = ""
+  QrReader(onRead: (t) => { got = t })
+  text("got: {got}")
+  link("Away", to: "/state")
+}
+page "/html" (text: string) allow public { raw(markdown.toHtml(text)) }

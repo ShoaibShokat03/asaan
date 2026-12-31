@@ -2,6 +2,8 @@
 
 Some large things exist only in JavaScript, such as a map or a text editor. One person writes a small Asaan file around it. All others use it like a normal part, and write no JavaScript.
 
+A text editor and a QR reader are [ready in Asaan](text-editor.md).
+
 ## The file around it
 
 The library is one `.js` file next to your Asaan file. This small one is `board.js`:

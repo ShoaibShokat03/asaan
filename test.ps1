@@ -140,6 +140,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\features\traces.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\ready-libraries\qr.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\ready-libraries\browser.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\features\supabase-login.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\storage\test.mjs

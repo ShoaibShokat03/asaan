@@ -58,7 +58,9 @@ static void parse_js_library(void) {
   for (int i = 0; i < p->js_library_count; i++) if (!strcmp(p->js_libraries[i]->name, library->name)) fatal_at(t->loc, "Put all functions of this file in one `use browser library`.", "This library is used twice");
   int len = 0;
   const char *problem = NULL;
-  library->text = read_import ? read_import(library->name, &len, &problem) : NULL;
+  bool own = !strncmp(library->name, OWN_FOLDER, strlen(OWN_FOLDER)); // asaan/editor and asaan/qr
+  library->text = own ? own_script(library->name + strlen(OWN_FOLDER)) : read_import ? read_import(library->name, &len, &problem) : NULL;
+  if (own && library->text) len = (int)strlen(library->text);
   if (!library->text) fatal_at(t->loc, "Check the name and the folder. The path starts at the folder of this file.", "There is no file `%s`", library->name);
   if (strlen(library->text) != (size_t)len) fatal_at(t->loc, NULL, "`%s` is not a text file", library->name);
   if (!is('{')) fatal_at(peek()->loc, JS_LIBRARY_HELP, "Expected `{`, but found %s", describe(peek()));

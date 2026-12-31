@@ -9,7 +9,7 @@ static unsigned rights_of_own(int file) {
   static const struct { const char *name; unsigned rights; } own[] = {
     {"ai", MAY_INTERNET | MAY_FILES}, {"firebase", MAY_INTERNET | MAY_FILES}, {"login", MAY_INTERNET}, {"markdown", MAY_FILES}, {"net", MAY_INTERNET},
     {"notify", MAY_INTERNET | MAY_DATABASE | MAY_EMAIL}, {"redis", MAY_INTERNET}, {"storage", MAY_INTERNET | MAY_FILES}, {"pictures", MAY_INTERNET | MAY_FILES}, {"supabase", MAY_INTERNET},
-    {"talk", MAY_ALL}, {"system", MAY_ALL}, {"work", MAY_ALL}, {"video", MAY_FILES | MAY_PROGRAMS}, {"big", 0},
+    {"talk", MAY_ALL}, {"system", MAY_ALL}, {"work", MAY_ALL}, {"video", MAY_FILES | MAY_PROGRAMS}, {"big", 0}, {"editor", 0}, {"qr", 0},
   };
   if (!is_own_file(file)) return 0;
   const char *name = files[file].name + strlen(OWN_FOLDER);
@@ -28,7 +28,7 @@ static unsigned rights_of_library(const LibFn *f) {
 
 static unsigned rights_of(const Node *n) {
   unsigned rights = 0;
-  if (n->fn && n->fn->js_library) return MAY_INTERNET;
+  if (n->fn && n->fn->js_library) return is_own_file(file_of(n->fn->loc.pos)) ? 0 : MAY_INTERNET; // asaan/editor and asaan/qr send nothing
   if (n->fn && !n->fn->library) rights |= rights_of_own(file_of(n->fn->loc.pos));
   if (n->kind == N_NEW && n->class) rights |= rights_of_own(file_of(n->class->loc.pos));
   switch (n->kind) {

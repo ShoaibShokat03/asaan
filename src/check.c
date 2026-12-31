@@ -4621,7 +4621,7 @@ static void check_block(Node *block) {
 }
 
 static void check_fn(Fn *fn) {
-  if (fn->js_library && program->no_js && !package_top(here = file_of(fn->loc.pos))) error_at(fn->js_library->loc, "Put it into a package, or remove `ownJavaScript: false`.", "This program allows no JavaScript of its own");
+  if (fn->js_library && program->no_js && !package_top(here = file_of(fn->loc.pos)) && !is_own_file(here)) error_at(fn->js_library->loc, "Put it into a package, or remove `ownJavaScript: false`.", "This program allows no JavaScript of its own");
   if (fn->library || fn->js_library || fn->is_remote) { // C code, or code of the server: there is nothing to check
     for (int i = 0; i < fn->input_count; i++) { // never seen by other code, so any name is fine
       Input *in = &fn->inputs[i];

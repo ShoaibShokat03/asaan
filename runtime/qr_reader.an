@@ -1,0 +1,10 @@
+// import { QrReader } from "asaan/qr": reads QR codes with the camera, or from a photo. The work is in qr_reader.js.
+
+use browser library "./qr_reader.js" {
+  fn startReader(place: Part, onRead: fn(string), words: string, photo: string, problem: string)
+}
+
+export view QrReader(onRead: fn(string), words: string = "Hold the code in front of the camera", photo: string = "Choose a photo", problem: string = "The camera cannot be used. Choose a photo of the code.") {
+  onMount { startReader(place, onRead, words, photo, problem) }
+  box(as: place) { }
+}

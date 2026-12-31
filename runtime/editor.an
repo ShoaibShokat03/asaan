@@ -1,0 +1,22 @@
+// import { Editor, LiveEditor } from "asaan/editor": a text field with buttons for bold, lists and links. What it gives is Markdown.
+// Show it with raw(markdown.toHtml(text)), which is safe for texts of visitors. The work is in editor.js.
+
+use browser library "./editor.js" {
+  fn startEditor(place: Part, area: Part, words: string, onChange: fn(string))
+  fn showText(area: Part, text: string)
+}
+
+// `words` are the names of the buttons, for other languages. In a form:
+export view Editor(name: string, label: string, value: string = "", rows: int = 8, required: bool = false, words: string = "Bold, Italic, Line through, Heading, Small heading, List, Numbered list, Quote, Code, Link, Address") {
+  onMount { startEditor(place, area, words, (text) => {}) }
+  box(as: place) { }
+  textarea(label: label, name: name, value: value, rows: rows, required: required, as: area)
+}
+
+// With a `state`: LiveEditor(label: "Text", value: note, onChange: (text) => { note = text })
+export view LiveEditor(label: string, value: string, onChange: fn(string), rows: int = 8, words: string = "Bold, Italic, Line through, Heading, Small heading, List, Numbered list, Quote, Code, Link, Address") {
+  onMount { startEditor(place, area, words, onChange) }
+  watch value { showText(area, value) }
+  box(as: place) { }
+  textarea(label: label, name: "text", value: value, rows: rows, as: area)
+}

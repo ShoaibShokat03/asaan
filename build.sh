@@ -39,6 +39,10 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   net_an runtime/net.an \
   storage_an runtime/storage.an \
   pictures_an runtime/pictures.an \
+  editor_an runtime/editor.an \
+  editor_js runtime/editor.js \
+  qr_reader_an runtime/qr_reader.an \
+  qr_reader_js runtime/qr_reader.js \
   redis_an runtime/redis.an \
   login_an runtime/login.an \
   supabase_an runtime/supabase.an \

@@ -165,6 +165,10 @@ for group; do
       if [ $? = 0 ]; then echo "website/picture-sizes: ok"; else bad=1; echo "FAIL website/picture-sizes"; head -n 60 "$log/picture-sizes.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/features/traces.mjs build/asaan >"$log/traces.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/traces: ok"; else bad=1; echo "FAIL website/traces"; head -n 60 "$log/traces.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/ready-libraries/qr.mjs build/asaan >"$log/ready-qr.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ready-qr: ok"; else bad=1; echo "FAIL website/ready-qr"; head -n 60 "$log/ready-qr.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/ready-libraries/browser.mjs build/asaan >"$log/ready-browser.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "website/ready-browser: ok"; else bad=1; echo "FAIL website/ready-browser"; head -n 60 "$log/ready-browser.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/features/supabase-login.mjs build/asaan >"$log/supabase-login.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "website/supabase-login: ok"; else bad=1; echo "FAIL website/supabase-login"; head -n 60 "$log/supabase-login.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/pdf-read/test.mjs build/asaan >"$log/pdf-read.txt" 2>&1 </dev/null
