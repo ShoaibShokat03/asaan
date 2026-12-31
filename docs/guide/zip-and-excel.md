@@ -163,6 +163,31 @@ api POST "/products" () fails allow public {
 }
 ```
 
+### Send many files as one ZIP file
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+`sendZip` makes the ZIP file while it sends it. The download starts at once, and the files can be bigger than the memory:
+
+```js website
+api GET "/photos.zip" (files: [string] max 200) fails allow public {
+  if files.length == 0 { fail PublicError("Choose a photo first") }
+  try sendZip("uploads", files, name: "photos.zip")
+}
+```
+
+- The address is `/photos.zip?files=cat.jpg&files=dog.jpg`, or a form with check boxes of the name `files`. When only some people may have a file, write `allow user` and take the names from the database.
+- The first value is the folder, as in [`sendFile`](uploads.md#show-the-files). Names from a visitor can never leave it, and a hidden file such as `.env` is never sent.
+- `try sendZip("bills/may")` sends the whole folder, with the folders in it. Hidden files stay out. Without `name`, the file is called `may.zip`.
+- When one of the files is missing, the visitor gets a 404 and nothing else. No files at all, or two names that differ only in big and small letters, give an error in your program.
+- Photos, videos and other files that are small already are not made smaller again, so they go out fast.
+- When a file changes while it is sent, the connection breaks. So the browser shows that the download failed, and nobody keeps half a file.
+- The browser cannot show how much is left, because the size is not known before the end.
+
+`sendZip` has no password. For a locked file, use [`zip.make`](#a-zip-file-with-a-password) and `sendFile`.
+
+### Excel files of visitors
+
 `max` is for the size after it is opened, because an Excel file is a ZIP file. It is 100 MB when you do not write it. More about files of visitors is in [Uploads](uploads.md).
 
 ## Word files
@@ -183,6 +208,6 @@ print(try await word.read("ali.docx"))
 
 - Excel files must be `.xlsx`, and Word files `.docx`. Open an old `.xls` or `.doc` in Excel or Word, and save it in the new form.
 - Excel and Word files with a password cannot be opened.
-- One ZIP, Excel or Word file can be at most 256 MB, and so can each file in it. The whole file is in memory while it is read or made.
+- One ZIP, Excel or Word file can be at most 256 MB, and so can each file in it. The whole file is in memory while it is read or made. Only `sendZip` has no such limit.
 - Colours, charts, pictures and new formulas in Excel files cannot be written. A file that you read and write again loses them.
 - These functions run on the server, in programs and in phone apps, not in the part of a page that runs in the browser.

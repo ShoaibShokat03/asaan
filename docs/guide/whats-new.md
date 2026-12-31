@@ -8,6 +8,7 @@
 - [`export { Stars } from "./parts/stars.an"`](imports.md#pass-on-names): a file passes on names of other files.
 - [Several servers](many-servers.md): one cache for all of them, `every 1 hour { }` runs on only one, and `asaan pause` closes all. And what happens [when Redis is away](many-servers.md#when-redis-is-away).
 - [`notify` in the language of each user](notify.md#in-the-language-of-each-user): `notify(user.id, title: t"Your order is ready")`. For emails and jobs: [`inLanguage(user.id, t"Come soon")`](languages.md#in-the-language-of-another-person).
+- [`sendZip("uploads", files, name: "photos.zip")`](zip-and-excel.md#send-many-files-as-one-zip-file): many files or a whole folder as one ZIP file, made while it is sent.
 
 ## Asaan 0.9.4
 

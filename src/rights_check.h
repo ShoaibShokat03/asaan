@@ -36,7 +36,7 @@ static unsigned rights_of(const Node *n) {
     case N_HTTP: return MAY_INTERNET;
     case N_DB: case N_DATABASE: case N_AUTH: return MAY_DATABASE;
     case N_CODE: return n->flag ? 0 : MAY_INTERNET; // js"...": it can send what the visitor writes
-    case N_SERVER: return n->name && (!strcmp(n->name, "send_file") || !strcmp(n->name, "save") || !strncmp(n->name, "upload_save", 11)) ? MAY_FILES : 0;
+    case N_SERVER: return n->name && (!strcmp(n->name, "send_file") || !strcmp(n->name, "send_zip") || !strcmp(n->name, "save") || !strncmp(n->name, "upload_save", 11)) ? MAY_FILES : 0;
     case N_LIBRARY: return rights | (n->lib ? rights_of_library(n->lib) : 0);
     case N_MORE:
       switch (n->op) {

@@ -25,7 +25,8 @@ static bool an_web_step_fits(const an_web_step *s, const an_web_call *c) {
 
 // sendText, sendFile and others.
 static bool an_web_answer_own(an_web_call *c, an_http_response *out, int status) {
-  if (c->file) an_web_answer_file(c);
+  if (c->zip) c->zip_answer(c);
+  else if (c->file) an_web_answer_file(c);
   else if (c->sent) {
     an_http_set_header(out, an_view_of("Content-Security-Policy"), an_view_of("default-src 'none'; sandbox"));
     an_http_send(out, status, c->sent_type, an_str_view(c->sent));

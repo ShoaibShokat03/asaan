@@ -20,4 +20,5 @@ Use it for a big list, or for work that shows its progress.
 | a normal answer | an [`api`](api.md) with a type |
 | a list as a file for Excel | [`sendCsv`](server.md#other-answers) |
 | a file from the disk | [`sendFile`](uploads.md#show-the-files). It already sends in pieces |
+| many files as one ZIP file | [`sendZip`](zip-and-excel.md#send-many-files-as-one-zip-file). It makes the file while it sends it |
 | messages when something happens | [live messages](server.md#live-messages) or a [socket](sockets.md) |

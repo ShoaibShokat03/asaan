@@ -1,0 +1,4 @@
+// expect: `sendZip` can fail
+api GET "/a" () allow public {
+  sendZip("files", ["a.txt"])
+}

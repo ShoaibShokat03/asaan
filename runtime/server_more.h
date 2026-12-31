@@ -307,8 +307,9 @@ static void an_server_send_file(const an_str *folder, const an_str *file, const 
   if (!folder->len) an_stop(line, "Write the folder first, like: sendFile(\"uploads\", name)");
   if (memchr(folder->data, 0, (size_t)folder->len)) an_stop(line, "The name of this folder is not correct");
   an_web_call *c = an_web_now;
+  if (c->zip) c->zip_free(c->zip), c->zip = NULL;
   if (c->folder) an_release(c->folder), an_release(c->file);
-  c->folder = an_keep((an_str *)folder);
+  c->folder = an_web_ended(an_str_view(folder));
   c->file = an_keep((an_str *)file);
   // Only what a browser shows without running code opens in the browser. The rest is saved.
   static const char *const shown[] = {"png", "jpg", "jpeg", "gif", "webp", "avif", "pdf", "txt", "mp3", "wav", "ogg", "mp4", "webm"};

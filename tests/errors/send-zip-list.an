@@ -1,0 +1,4 @@
+// expect: This must be `[string]`
+api GET "/a" () fails allow public {
+  try sendZip("files", "a.txt")
+}

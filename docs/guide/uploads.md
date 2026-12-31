@@ -102,6 +102,7 @@ api GET "/photos/{file}" (file: string) allow public {
 - `file` can only be a file inside `uploads`. A visitor cannot reach other folders, and never a hidden file such as `.env`.
 - Pictures, sound, video, PDF and text open in the browser. Other files are saved by the browser.
 - `sendFile("bills", "7.pdf", name: "bill.pdf")` is always saved by the browser, with that name.
+- Many files at once: [`sendZip`](zip-and-excel.md#send-many-files-as-one-zip-file).
 
 When only some people may see a file, write `allow user` and check first who owns it. See [Logins](logins.md).
 

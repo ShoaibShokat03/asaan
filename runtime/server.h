@@ -1115,6 +1115,7 @@ static void an_web_free_visit(an_web_call *c) {
   free(c->mistake_text.data);
   if (c->sent) an_release(c->sent);
   if (c->folder) an_release(c->folder), an_release(c->file);
+  if (c->zip) c->zip_free(c->zip);
   if (c->room) an_release(c->room);
   an_http_parts_free(&c->files);
   if (c->note_now) an_web_note_free(c->note_now), free(c->note_now);

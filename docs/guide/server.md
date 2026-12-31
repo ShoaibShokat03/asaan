@@ -117,6 +117,7 @@ An `api` answers with JSON. For something else, use one of these in the `api`:
 | `sendCsv(notes, name: "notes.csv")` | a list of objects as a file for Excel |
 | `sendBytes(data, name: "orders.xlsx")` | [`bytes`](bytes.md) as a file, such as [an Excel file](zip-and-excel.md#in-a-website) |
 | `sendFile("uploads", file)` | a file from a folder. See [Uploads](uploads.md#show-the-files) |
+| `try sendZip("uploads", files, name: "photos.zip")` | many files, or a whole folder, as [one ZIP file](zip-and-excel.md#send-many-files-as-one-zip-file) |
 | `status(201)` | another status number |
 | `header("Cache-Control", "max-age=60")` | a header |
 

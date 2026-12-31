@@ -233,16 +233,13 @@ static int an_gzip_find(an_gzip *z, int64_t at, int *distance) {
   return best < 3 || (best == 3 && *distance > 4096) ? 0 : best;
 }
 
-// The size of the result, or 0 when it does not fit in `room`. `len` is at most 1 GB.
-static int64_t an_gzip_run(an_gzip *z, const void *in, int64_t len, void *out, int64_t room) {
-  static const unsigned char start[10] = {0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF};
-  if (room < 18) return 0;
+// Packs all of `in` behind the first `at` bytes of `out`. `last`: nothing comes after it.
+static void an_gzip_pack(an_gzip *z, const void *in, int64_t len, void *out, int64_t room, int64_t at, bool last) {
   z->in = in, z->out = out, z->len = len, z->room = room;
-  z->at = 10, z->bits = 0, z->bit_count = z->token_count = 0, z->full = false;
+  z->at = at, z->bits = 0, z->bit_count = z->token_count = 0, z->full = false;
   memset(z->head, 0xFF, sizeof z->head);
   memset(z->lit_freq, 0, sizeof z->lit_freq);
   memset(z->dist_freq, 0, sizeof z->dist_freq);
-  memcpy(out, start, 10);
   int64_t from = 0, i = 0;
   int size = 0, distance = 0, next = 0, next_distance = 0, extra;
   bool found = false; // the search at `i` is done already
@@ -267,9 +264,27 @@ static int64_t an_gzip_run(an_gzip *z, const void *in, int64_t len, void *out, i
       i += size;
       found = false;
     }
-    if (z->token_count == AN_GZIP_TOKENS) an_gzip_block(z, from, i, i == len), from = i;
+    if (z->token_count == AN_GZIP_TOKENS) an_gzip_block(z, from, i, last && i == len), from = i;
   }
-  if (from < len || !len) an_gzip_block(z, from, len, true);
+  if (from < len || !len) an_gzip_block(z, from, len, last);
+}
+
+// One piece of something longer, for send_zip.h. Each piece ends at a whole byte.
+__attribute__((unused)) static int64_t an_gzip_part(an_gzip *z, const void *in, int64_t len, void *out, int64_t room) {
+  if (!len) return 0;
+  an_gzip_pack(z, in, len, out, room, 0, false);
+  an_gzip_put(z, 0, 3); // a block with nothing in it
+  an_gzip_align(z);
+  an_gzip_put(z, 0, 16), an_gzip_put(z, 0xFFFF, 16);
+  return z->full ? 0 : z->at;
+}
+
+// The size of the result, or 0 when it does not fit in `room`. `len` is at most 1 GB.
+static int64_t an_gzip_run(an_gzip *z, const void *in, int64_t len, void *out, int64_t room) {
+  static const unsigned char start[10] = {0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF};
+  if (room < 18) return 0;
+  memcpy(out, start, 10);
+  an_gzip_pack(z, in, len, out, room, 10, true);
   an_gzip_align(z);
   for (uint32_t k = 0; k < 256; k++) {
     uint32_t c = k;

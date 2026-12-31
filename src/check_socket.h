@@ -68,7 +68,7 @@ static Type *check_send(Node *n) {
 // status, cookie.set and others change the one answer of an `api`. A socket has none, and a stream has it already.
 // What `before` and `after` cannot do, and what only they can do.
 static bool step_cannot(const Node *n, const Fn *fn, const char *what, const char *code) {
-  static const char *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "go_to", "status", "set_language"};
+  static const char *const answers[] = {"send_text", "send_csv", "send_pdf", "send_file", "send_zip", "go_to", "status", "set_language"};
   int step = fn ? fn->step : 0;
   bool found = false;
   for (size_t i = 0; i < sizeof answers / sizeof *answers; i++) found |= !strcmp(answers[i], code);

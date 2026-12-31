@@ -1,0 +1,21 @@
+// sendZip: a ZIP file that is made while it is sent. Run by send-zip.mjs
+app.memory(most: "150 mb")
+
+api GET "/chosen" (files: [string]) fails allow public { try sendZip("files", files, name: "my photos ä.zip") }
+api GET "/all" () fails allow public { try sendZip("files/") }
+api GET "/inside" () fails allow public { try sendZip("files/deep") }
+api GET "/one/{part}" (part: string, name: string) allow public { sendFile("files/{part}", name) } // a folder that is made while the program runs
+api GET "/none" () fails allow public { try sendZip("empty") }
+api GET "/missing-folder" () fails allow public { try sendZip("nowhere") }
+api GET "/said" (one: string, two: string) allow public {
+  sendZip("files", [one, two]) catch err {
+    sendText(err.message)
+    return
+  }
+}
+api GET "/big" () fails allow public { try sendZip("big") }
+
+test "in a test" {
+  expect((try await visit("/chosen?files=a.txt")).status == 200)
+  expect((try await visit("/chosen?files=no.txt")).status == 404)
+}

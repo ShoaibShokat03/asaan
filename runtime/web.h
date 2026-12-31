@@ -211,6 +211,8 @@ struct an_web_call {
   void *note_now;
   an_http_parts files;
   an_str *folder, *file; // sendFile
+  void *zip;             // sendZip, see send_zip.h
+  void (*zip_free)(void *), (*zip_answer)(struct an_web_call *);
   an_str *room;          // messages.listen
   an_http_pairs row_mistakes; // see server_rows.h
   an_str *row_message;   // only to compare
@@ -340,6 +342,13 @@ static bool an_web_read_text(const an_type *t, const an_str *s, void *place) {
 
 #include "cores.h"
 #include "servers.h"
+// A copy with a 0 behind it, for the names of files and folders: a text of Asaan has none.
+static an_str *an_web_ended(an_view v) {
+  an_str *s = an_new_text(v.len + 1);
+  memcpy(s->data, v.data, (size_t)v.len);
+  s->data[s->len = v.len] = 0;
+  return s;
+}
 #include "server.h"
 #include "https.h"
 #include "flash.h"
@@ -1012,6 +1021,7 @@ static void an_web_answer_failure(an_web_call *c, an_http_response *out) {
   an_release(m);
 }
 
+#include "send_zip.h"
 #include "steps.h"
 #include "mcp.h"
 #include "docs.h"

@@ -374,6 +374,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   list, and one wrong value is a 400. It can hold simple values and enums without data. `sentAll("tags")` gives them back after a mistake.
 - A file from a visitor is an input of type `Upload`. It must say which kinds are allowed: `photo: Upload max 5 mb only ".jpg .png"`.
   `try await photo.save("uploads")` picks a random name. `sendFile("uploads", file)` can only reach files inside that folder.
+  `try sendZip("uploads", files, name: "photos.zip")` sends many files as one ZIP file, made while it is sent. Without `files`: the whole folder.
 - `messages.listen("room")` keeps the connection open, and `messages.send("room", text)` sends to all who listen.
 - `socket "/chat" (message: string) allow user { open { } message { } close { } }` is a WebSocket: messages go both ways while the
   page is open. `send(text)` answers this visitor, and `sendAll(text)` goes to everybody on this address.
