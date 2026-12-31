@@ -45,7 +45,7 @@ static const char *who(const Route *r) {
   const Fn *fn = r->fn;
   if (r->is_hook) return "only with its secret";
   const char *limit = r->limit ? text_format(" limit %d in %d s", r->limit, r->limit_seconds) : "";
-  if (fn->role) return text_format("allow role(\"%s\")%s", fn->role, limit);
+  if (fn->role) return text_format("allow %s%s", allow_text(fn->role), limit);
   return text_format("allow %s%s", fn->needs_token ? "token" : fn->needs_user ? "user" : "public", limit);
 }
 
@@ -100,6 +100,7 @@ static void add_table(const Table *t) {
     const TableField *f = &t->fields[i];
     if (!strcmp(f->name, "id")) continue;
     if (f->is_owner) buf_format(&b, ", %s: %s", f->name, f->is_company ? "company" : "owner");
+    if (f->is_member) buf_format(&b, ", %s: member", f->name);
     else if (f->references) buf_format(&b, ", %s: references %s", f->name, f->references);
     else if (f->is_unique) buf_format(&b, ", %s: unique", f->name);
   }

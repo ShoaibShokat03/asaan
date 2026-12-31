@@ -103,6 +103,7 @@ static void phone_field(Node *n); // see form_more_check.h
 static Type *check_form_word(Node *n);
 static bool in_cell; // in a cell of a `dataTable`: this code runs for each row
 static void check_company_name(const Node *n, const char *what); // see check_login.h
+static void check_company_file(const Node *folder, const Node *name);
 static void not_made_company(Loc loc, const Class *c);
 static void not_sent_company(Type *t, Loc loc);
 static void not_set_company(const Node *place);
@@ -2679,6 +2680,7 @@ static Type *check_file(Node *n) {
   uses_std = true;
   takes_time(n, text_format("file.%s", n->name));
   check_arg(n, 0, &type_string);
+  check_company_file(NULL, n->args[0].value);
   if (n->arg_count > 1) {
     Node *data = n->args[1].value;
     Type *want = call == FILE_WRITE_BYTES ? &type_bytes : &type_string, *t = check_needed(data, want);
@@ -3343,6 +3345,7 @@ static Type *check_library(Node *n, const LibFn *f, Type *self, Type *want) {
   if (!strcmp(f->on, "excel")) uses_task = uses_excel = true;
   if (!strcmp(f->on, "word")) uses_task = uses_word = true;
   if (!strcmp(f->on, "pdf")) uses_task = uses_pdf = uses_pdf_read = true; // a PDF file is read with the widths and letters of `Pdf`
+  if (!strcmp(f->c, "an_pdf_shrink")) uses_image = uses_pdf_small = true;
   for (int k = 0; k < count; k++) if (!strcmp(inputs[k].name, "max") && inputs[k].fallback && *inputs[k].fallback == '"') check_size(given[k].value);
   if (f->flags & L_FAILS) can_fail(n, text_format("`%s.%s`", f->on, f->name));
   if (!strcmp(f->name, "average") && types.u && types.u->kind == TY_DECIMAL) return library_type("decimal?", &types); // money stays exact
@@ -4173,7 +4176,7 @@ static bool does_something(const Node *n) {
   switch (n->kind) {
     case N_CALL: return n->builtin == B_NONE || n->builtin == B_ASK || n->builtin == B_PRINT || (n->builtin >= B_EXPECT && n->builtin != B_IS_LOADING && n->builtin != B_ERROR_OF);
     case N_CALL_VALUE: case N_SUPER: return true;
-    case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN;
+    case N_AUTH: return n->op == AUTH_SIGN_IN || n->op == AUTH_SIGN_OUT || n->op == AUTH_END_TOKEN || n->op == AUTH_SWITCH_COMPANY || n->op == AUTH_JOIN;
     case N_DB: return n->op != DB_ALL && n->op != DB_TRASH && n->op != DB_HISTORY && n->op != DB_ONE && (n->op < DB_COUNT || n->op > DB_MAX) && n->op != DB_VERSION && n->op != DB_STATUS && n->op != DB_KIND;
     case N_SERVER: return n->type->kind == TY_NOTHING;
     case N_ALL: case N_SLEEP: case N_HTTP: return true;

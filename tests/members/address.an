@@ -1,0 +1,43 @@
+// The company of an address: app.companyAddress. Run by test.mjs
+app.companyAddress("myapp.com")
+class Company {
+  id: int
+  name: string
+  address: string
+}
+table companies of Company { id: auto, address: unique, max 100 }
+class User {
+  id: int
+  companyId: int = 0
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, companyId: company, email: unique, max 255 }
+class Member {
+  id: int
+  userId: int
+  companyId: int
+}
+table members of Member { id: auto, userId: member, companyId: company, unique(userId, companyId) }
+
+api POST "/fill" () fails allow public {
+  if try await db.count<Company>(anyCompany: true) == 0 {
+    let a = try await db.insert<Company>(name: "Ali", address: "ali")
+    let b = try await db.insert<Company>(name: "Shop", address: "shop.com")
+    try await db.insert<Company>(name: "Other", address: "other")
+    let user = try await db.insert<User>(email: "a@a.pk", companyId: a.id, passwordHash: "x")
+    try await db.insert<Member>(userId: user.id, companyId: a.id)
+    try await db.insert<Member>(userId: user.id, companyId: b.id)
+  }
+}
+page "/login" () allow public { text("sign in") }
+page "/" () fails allow public {
+  let company = try await auth.companyOfAddress()
+  text("at {company?.name ?? "nobody"}")
+}
+api POST "/in" () fails allow public {
+  let user = try await db.one<User>(1, anyCompany: true)
+  if user != null { try await auth.signIn(user) }
+}
+api GET "/me" (): int allow user { return user.companyId }
+api GET "/member" (): int allow member { return user.companyId }

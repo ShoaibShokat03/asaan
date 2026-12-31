@@ -1,0 +1,15 @@
+// expect: is not the name of a website
+app.companyAddress("https://myapp.com")
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int = 0
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, companyId: company }
+page "/login" () allow public { }

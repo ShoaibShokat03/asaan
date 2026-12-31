@@ -1,0 +1,16 @@
+// expect: The visitor chooses this file, so it can be one of another company
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, companyId: company }
+page "/login" () allow public { }
+api GET "/good/{id}" (id: int) allow user { sendFile("bills/{user.companyId}", "{id}.pdf") }
+api GET "/bad/{id}" (id: int) allow user { sendFile("bills", "{id}.pdf") }

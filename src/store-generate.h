@@ -423,6 +423,10 @@ static void describe_table(const Table *t) {
     for (int i = 0; i < t->removed_count; i++) EMIT("%s\"%s\"", i ? ", " : "", t->removed[i]);
     EMIT("}");
   }
+  for (int i = 0; i < t->field_count; i++) if (t->fields[i].limit) for (int k = 0; k < program->table_count; k++) {
+    const Table *c = program->tables[k];
+    if (c->class && !strcmp(c->class->name, "Company")) EMIT(", .limit = &(const an_db_limit){%d, \"%s\", \"%s\", \"%s\"}", i, c->name, column_name(c->class->fields[c->auto_field]->name), column_name(t->fields[i].limit));
+  }
   if (t->history) EMIT(", .history = %lldLL", t->history < 0 ? -1LL : t->history * 1000LL);
   if (t->trash) EMIT(", .trash = %lldLL", t->trash * 1000LL);
   for (int i = 0; i < t->field_count; i++) if (t->fields[i].is_owner) EMIT(", .owner = %d", i + 1);

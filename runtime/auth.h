@@ -65,8 +65,13 @@ static const an_db_field an_auth_key_fields[] = {
 // The last step of 30 seconds that a two-step code was used for, so that each code works once. See twostep.h.
 static const an_db_field an_auth_code_fields[] = {
     {.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "code_key", .type = AN_DB_BYTES, .unique = true, .max = AN_HASH}, {.name = "step", .type = AN_DB_INT}};
-static const an_db_table an_auth_tables[] = {{.name = "asaan_sessions", .count = 6, .fields = an_auth_session_fields}, {.name = "asaan_user_tokens", .count = 8, .fields = an_auth_token_fields}, {.name = "asaan_keys", .count = 3, .fields = an_auth_key_fields}, {.name = "asaan_codes", .count = 3, .fields = an_auth_code_fields}};
+// Invitations into a company, see member.h
+static const an_db_field an_auth_invite_fields[] = {
+    {.name = "id", .type = AN_DB_INT, .automatic = true}, {.name = "code_key", .type = AN_DB_BYTES, .unique = true, .max = AN_HASH}, {.name = "company_id", .type = AN_DB_INT}, {.name = "email", .type = AN_DB_TEXT, .max = 255}, {.name = "role", .type = AN_DB_TEXT, .max = 100}, {.name = "until_ms", .type = AN_DB_INT}};
+static const an_db_table an_auth_tables[] = {{.name = "asaan_sessions", .count = 6, .fields = an_auth_session_fields}, {.name = "asaan_user_tokens", .count = 8, .fields = an_auth_token_fields}, {.name = "asaan_keys", .count = 3, .fields = an_auth_key_fields}, {.name = "asaan_codes", .count = 3, .fields = an_auth_code_fields}, {.name = "asaan_invites", .count = 6, .fields = an_auth_invite_fields}};
 #define AN_AUTH_TABLES 4
+#define AN_AUTH_INVITES 4 // only made when the program has members
+static bool an_auth_invites;
 
 // In a program, each command waits for a free connection, so that other visitors go on, or it uses the
 // connection of the open transaction. `db` is only for programs without store.h.
@@ -98,7 +103,7 @@ static bool an_auth_do(an_db *db, an_db_rows *rows, int64_t *changed, an_auth_er
 
 // Makes the tables that are missing.
 static bool an_auth_make_tables(an_db *db, an_auth_error *e) {
-  for (int i = 0; i < AN_AUTH_TABLES; i++) {
+  for (int i = 0; i < AN_AUTH_TABLES + an_auth_invites; i++) {
     an_db_error problem = {0};
     an_str *sql = an_db_table_sql(db->kind, &an_auth_tables[i], &problem);
     if (!sql) return an_auth_fail_db(e, &problem);

@@ -462,6 +462,7 @@ typedef struct {
 } an_db_index;
 
 typedef struct an_db_table an_db_table;
+typedef struct { int field; const char *companies, *id, *most; } an_db_limit; // company limit maxInvoices: the field with the company, and where its number is
 typedef struct { const an_db_table *table; int key; } an_db_child; // its rows go when the row goes that `key` points to
 
 struct an_db_table {
@@ -476,6 +477,7 @@ struct an_db_table {
   const char *const *removed;      // old columns that may be deleted
   int64_t trash;                   // deleted rows stay so many milliseconds in the trash. 0: they do not
   int64_t history;                 // how long its changes are kept. -1: for ever. 0: not at all
+  const an_db_limit *limit;        // how many rows a company can have, or NULL
   int owner;                       // the field with the owner of a row, from 1. 0: there is none
 };
 

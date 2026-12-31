@@ -134,6 +134,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE) { $failed++ }
   node tests\pdf-read\test.mjs
   if ($LASTEXITCODE) { $failed++ }
+  node tests\pdf-small\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
   node tests\webp\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\video\test.mjs
@@ -179,6 +181,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   node tests\types\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   node tests\companies\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\members\test.mjs
+  if ($LASTEXITCODE) { $failed++ }
+  node tests\gif\test.mjs
   if ($LASTEXITCODE) { $failed++ }
   powershell -NoProfile -ExecutionPolicy Bypass -File tests\https\run.ps1
   if ($LASTEXITCODE) { $failed++ }

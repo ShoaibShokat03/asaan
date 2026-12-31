@@ -79,6 +79,10 @@ static void check_table(Table *t) {
     if (f->is_index && is_text && (!f->max || f->max > 768)) error_at(f->loc, text_format("Write it like: %s: index, max 255", f->name), "A string with an `index` needs a `max` of 768 or less");
     if ((f->is_unique || f->is_index) && !is_sql_value(plain(type))) error_at(f->loc, NULL, "`%s` is saved as JSON, so it cannot be `%s`", f->name, f->is_unique ? "unique" : "index");
     if ((f->is_unique || f->is_index) && is_simple_enum(plain(type))) error_at(f->loc, NULL, "An enum cannot be `%s` yet", f->is_unique ? "unique" : "index");
+    if (f->is_member) {
+      if (type != &type_int || f->is_auto || f->references || f->is_owner) error_at(f->loc, "Write it like: userId: member", "The `member` field `%s` must be a plain `int`", f->name);
+      else if (need_users(f->loc)) f->references = fields[k].references = program->users->name, f->references_loc = fields[k].references_loc = f->loc;
+    }
     if (f->is_owner) {
       if (type != &type_int || f->is_auto || f->references) error_at(f->loc, NULL, "The `owner` field `%s` must be a plain `int`", f->name);
       else if (f->is_company) {
@@ -107,10 +111,11 @@ static void check_tables(void) {
     Table *t = program->tables[i];
     if (t->class && !strcmp(t->class->name, "Company") && t->auto_field >= 0) t->fields[t->auto_field].is_owner = t->fields[t->auto_field].is_company = true;
   }
+  check_member_tables();
   if (program->company_bases && !company_field()) error_at(program->company_bases_loc, "Add: class Company with a table, and `companyId: company` to the tables that belong to companies.", "`app.companyDatabases` needs tables with `company`");
   for (int i = 0; program->company_bases && i < program->table_count; i++) { // the accounts and the companies stay in `db`
     Table *t = program->tables[i];
-    if (!t->class || !strcmp(t->class->name, "User") || !strcmp(t->class->name, "Company")) continue;
+    if (!t->class || !strcmp(t->class->name, "User") || !strcmp(t->class->name, "Company") || t == program->members) continue;
     for (int k = 0; k < t->field_count; k++) if (t->fields[k].is_company && !t->base) t->base = COMPANY_BASE, t->fields[k].references = NULL;
   }
   for (int i = 0; i < program->table_count; i++) {

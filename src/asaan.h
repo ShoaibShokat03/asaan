@@ -386,7 +386,7 @@ typedef enum {
   MORE_EXCEL_READ, MORE_EXCEL_FROM, MORE_EXCEL_WRITE, MORE_EXCEL_BYTES // see excel_check.h
 } MoreCall;
 typedef enum { HTTP_URL, HTTP_BODY, HTTP_QUERY, HTTP_HEADERS, HTTP_TIMEOUT, HTTP_INPUTS } HttpInput;
-typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE } AuthCall;
+typedef enum { AUTH_NONE, AUTH_HASH, AUTH_CHECK, AUTH_SIGN_IN, AUTH_SIGN_OUT, AUTH_USER, AUTH_RESET_CODE, AUTH_USER_OF_CODE, AUTH_TOKEN, AUTH_END_TOKEN, AUTH_NEW_CODE, AUTH_CODE_IMAGE, AUTH_CHECK_CODE, AUTH_COMPANIES, AUTH_MEMBER, AUTH_SWITCH_COMPANY, AUTH_INVITE, AUTH_JOIN, AUTH_COMPANY_OF_ADDRESS } AuthCall;
 typedef enum { GROUP_ALL, GROUP_FIRST, GROUP_WITHIN } GroupCall;
 
 typedef enum { DB_NONE, DB_ALL, DB_ONE, DB_RUN, DB_INSERT, DB_UPDATE, DB_DELETE, DB_COUNT, DB_SUM, DB_EXISTS, DB_AVERAGE, DB_MIN, DB_MAX, DB_SAVE, DB_ADD, DB_INSERT_ALL, DB_TRASH, DB_RESTORE, DB_DELETE_FOREVER, DB_HISTORY, DB_BACKUP, DB_VERSION, DB_STATUS, DB_KIND, DB_TRANSACTION } DbCall;
@@ -712,6 +712,8 @@ typedef struct {
   bool is_auto, is_unique, is_now, is_index, is_removed;
   bool is_changed; // the time of the last change
   bool is_owner;   // the id of the User that the row belongs to
+  bool is_member;  // userId: member, see member_check.h
+  const char *limit; // company limit maxInvoices: the field of Company, or NULL
   bool is_company; // is_owner is also set: the row belongs to a company, see check_login.h
   const char *was; // its old name, or NULL
   int max; // 0: no limit
@@ -1041,6 +1043,10 @@ typedef struct {
   int code_count, code_cap, css_values;
   Buf html_styles;
   const char *style_file;
+  Table *members; // with userId: member, or NULL
+  int member_user, member_company; // its fields
+  const char *company_address; // app.companyAddress("myapp.com"), or NULL
+  Loc company_address_loc;
   Table *users; // of the class User, when logins are used
   Language *languages; // translate "ur" { }. After check: each language is there once
   int language_count, language_cap;
@@ -1156,6 +1162,9 @@ void check_js(Node *n);
 const char *add_code_file(const char *text, const char *ending); // gives its name: a hash
 const char *add_style(const char *css); // of a style attribute. Gives the name for data-an-style
 void finish_styles(void);
+#define MEMBER_ROLE "member " // allow member("admin") is the role "member admin". A place that knows only User.role never finds it, so it stays closed
+const char *allow_text(const char *role); // role("admin"), member or member("admin")
+bool role_is_inside(const char *role, const char *outer); // everybody with `role` also has `outer`
 extern Program *program_now; // the one that is being checked
 bool parse_decimal(const char *digits, unsigned __int128 *out);
 
@@ -1182,7 +1191,7 @@ bool is_own_file(int file);
 extern bool uses_c; // unsafe library "..." { }
 extern bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads; // program.args, cache.get(...), email.send(...) image.read(...) and Pdf(...)
 
-extern bool uses_expand, uses_zip, uses_excel, uses_word, uses_pdf_read; // data.compress(), zip.open(...), excel.read<Product>(...), word.read(...) and pdf.read(...)
+extern bool uses_expand, uses_zip, uses_excel, uses_word, uses_pdf_read, uses_pdf_small; // data.compress(), zip.open(...), excel.read<Product>(...), word.read(...) and pdf.read(...)
 
 // Runs all steps. Returns false when there were errors, which are in error_text.
 bool compile(const char *path, const char *text, int len, Mode mode, Buf *out);

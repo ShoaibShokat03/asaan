@@ -73,7 +73,7 @@ api POST "/avatar" (photo: Upload max 8 mb only ".jpg .png", old: string?) fails
 | `compress: true` | saves any other file as `.gz`, which is much smaller for text, CSV and JSON |
 
 - Only take the name for `replaces` or `name` from your own database, never from the visitor. Else a visitor could remove the files of others.
-- Pictures can be jpg, png and webp. `type: "webp"` makes small files. Other kinds of files are not changed into each other.
+- Pictures can be jpg, png, webp and gif. A gif is saved as one of the others. `type: "webp"` makes small files. Other kinds of files are not changed into each other.
 
 ## Files without an input
 

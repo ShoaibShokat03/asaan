@@ -9,7 +9,7 @@ try await picture.crop(200, 200).save("public/small.png")
 
 | Code | What it does |
 |---|---|
-| `try await image.read(path)` | opens a jpg, png or webp file |
+| `try await image.read(path)` | opens a jpg, png, webp or gif file |
 | `try await image.from(photo.bytes)` | opens the bytes of an upload |
 | `picture.fit(800, 600)` | fits inside this size. It keeps the shape, and never makes the picture bigger |
 | `picture.crop(200, 200)` | fills exactly this size, cut from the middle |
@@ -32,9 +32,17 @@ try await picture.save("public/drawing.webp", quality: 100)
 - A side can have at most 16383 dots.
 - Of a moving WebP, Asaan reads the first picture.
 
+## GIF
+
+**This needs the next version of Asaan, after 0.9.3.**
+
+Asaan reads GIF files too. Of a moving one, it takes the first picture, which is good for a small preview. It does not write GIF: save it as png or webp.
+
+Photos of an iPhone can be HEIC files, and some websites give AVIF files. Asaan cannot read these. Most browsers of iPhones change a HEIC photo into a jpg by themselves when a form asks for `.jpg`.
+
 ## Good to know
 
-- A file that is broken, or is not a jpg, png or webp, gives an error that you can catch.
+- A file that is broken, or is not a jpg, png, webp or gif, gives an error that you can catch.
 - The limits are 50 MB and 50 million dots (width x height). Bigger pictures are refused before they are opened.
 - A photo that was taken sideways is turned the right way.
 - Saved pictures do not say where the photo was taken.

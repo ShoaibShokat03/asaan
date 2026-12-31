@@ -5,6 +5,14 @@
 static const char *an_docs_js, *an_docs_css;
 static char an_docs_path[200]; // "" for none
 static bool (*an_docs_who)(an_str **role); // login.h: is somebody signed in, and with which role? NULL without logins
+static bool (*an_docs_member)(const char *role); // member.h: is the visitor a member of the company, with this role?
+
+// `role` is that of the account, and `wanted` that of the address. "member admin" is a role in the company of the visitor
+static bool an_docs_is(const an_str *role, const char *wanted) {
+  if (!wanted) return true;
+  if (!strncmp(wanted, "member ", 7)) return an_docs_member && an_docs_member(wanted + 7);
+  return role && role->len == (int64_t)strlen(wanted) && !memcmp(role->data, wanted, (size_t)role->len);
+}
 
 static void an_docs_run(an_web_call *c);
 static const an_web_route an_docs_route = {"GET", an_docs_path, .no_index = true, .run = an_docs_run};
@@ -103,7 +111,7 @@ static void an_docs_api(an_json_out *o, const an_web_route *r) {
 
 static bool an_docs_shows(const an_web_route *r, bool signed_in, const an_str *role) {
   if (r->is_page || r->special || r->is_call || r->socket || r->hook || r->tool || r->task || !strcmp(r->path, "/ai/-work")) return false;
-  return !r->needs_user || (signed_in && (!r->role || (role && an_is_name(role, r->role))));
+  return !r->needs_user || (signed_in && an_docs_is(role, r->role));
 }
 
 static void an_docs_run(an_web_call *c) {

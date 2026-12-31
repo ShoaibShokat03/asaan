@@ -68,7 +68,7 @@ typedef struct {
   an_pr_entry *entries;
   int entry_count, entry_room, deep;
   bool rebuilt, locked;
-  an_pr_obj *root;
+  an_pr_obj *root, info; // info: the title, who made it
   an_pr_obj *stack; // items of lists that are being read
   int64_t stacked, stack_room;
   char **opened; // unpacked streams
@@ -605,6 +605,7 @@ static const an_pr_obj *an_pr_load(an_pr *p, int number) {
 static void an_pr_trailer(an_pr *p, const an_pr_obj *t, bool newer) { // the first one that is read is the newest, but not after a rebuild
   const an_pr_obj *root = an_pr_raw(p, t, "Root"), *lock = an_pr_raw(p, t, "Encrypt");
   if (lock->kind == AN_PR_DICT || lock->kind == AN_PR_REF) p->locked = true;
+  if (p->info.kind != AN_PR_REF || newer) p->info = *an_pr_raw(p, t, "Info");
   if (root->kind != AN_PR_REF || (p->root && !newer)) return;
   if (!p->root && !(p->root = an_pr_get(p, &p->keep, sizeof *p->root))) return;
   *p->root = *root;
@@ -1499,13 +1500,18 @@ static bool an_pr_tree(an_pr *p, const an_pr_obj *ref, const an_pr_obj *with, in
   return p->result == AN_PR_GOOD;
 }
 
-static void an_pr_do(an_pr *p) {
+static bool an_pr_begin(an_pr *p) { // finds the start of the file, and where its objects are
   const char *start = p->data;
   int64_t look = p->len < 1024 ? p->len : 1024;
   while (start && !(p->data + p->len - start >= 5 && !memcmp(start, "%PDF-", 5))) start = start < p->data + look ? memchr(start + 1, '%', (size_t)(p->data + p->len - start - 1)) : NULL;
-  if (!start || start >= p->data + look) { p->result = AN_PR_OTHER; return; }
+  if (!start || start >= p->data + look) return an_pr_stop(p, AN_PR_OTHER);
   p->len -= start - p->data, p->data = start;
   an_pr_start(p);
+  return p->result == AN_PR_GOOD;
+}
+
+static void an_pr_do(an_pr *p) {
+  if (!an_pr_begin(p)) return;
   for (int i = 0; i < 2 && p->result == AN_PR_GOOD && !p->pages; i++) {
     if (i && p->rebuilt) break;
     if (i) an_pr_rebuild(p);
@@ -1528,9 +1534,14 @@ static void an_pr_work_all(void *data) { an_pr_do(data); }
 
 // ---------- What the program calls ----------
 
-static an_list *an_pdf_from(const an_type *type, const an_str *data, const an_str *max, int line) {
+static void an_pr_fail(an_pr_result r, int line) {
   static const char *const messages[] = {[AN_PR_OTHER] = "This is not a PDF file", [AN_PR_BROKEN] = "This PDF file is broken or not complete",
     [AN_PR_LOCKED] = "This PDF file is locked with a password. Save it without one, then read it", [AN_PR_TOO_MANY] = "This PDF file has too many pages. The limit is 10000"};
+  if (r == AN_PR_TOO_BIG) an_fail_as("badInput", an_from_c("There is too much inside this PDF file. Is it a trap? For a real one, write a higher max"), line);
+  else an_fail_as("badInput", an_from_c(messages[r]), line);
+}
+
+static an_list *an_pdf_from(const an_type *type, const an_str *data, const an_str *max, int line) {
   int64_t most = an_size_of_text(max, line);
   if (data->len > most) {
     an_std_error e;
@@ -1551,8 +1562,7 @@ static an_list *an_pdf_from(const an_type *type, const an_str *data, const an_st
   if (r == AN_PR_NO_MEMORY) an_pr_free(p), an_no_memory();
   if (r != AN_PR_GOOD) {
     an_pr_free(p);
-    if (r == AN_PR_TOO_BIG) an_fail_as("badInput", an_from_c("There is too much inside this PDF file. Is it a trap? For a real one, write a higher max"), line);
-    else an_fail_as("badInput", an_from_c(messages[r]), line);
+    an_pr_fail(r, line);
     return NULL;
   }
   an_list *pages = an_new_list(type, p->pages);

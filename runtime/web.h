@@ -192,6 +192,8 @@ struct an_web_call {
   int64_t message_len;
   an_http_response *response; // for cookies
   void *login;                // see login.h
+  bool company_known;
+  int64_t company;            // of the address, see member.h
   bool who_known;
   int64_t who;                // the signed-in user, for the history of a table
   // For server.h:

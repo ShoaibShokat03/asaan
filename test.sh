@@ -159,6 +159,10 @@ for group; do
       if [ $? = 0 ]; then echo "pdf-read: ok"; else bad=1; echo "FAIL pdf-read"; head -n 60 "$log/pdf-read.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/webp/test.mjs build/asaan >"$log/webp.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "webp: ok"; else bad=1; echo "FAIL webp"; head -n 60 "$log/webp.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/gif/test.mjs build/asaan >"$log/gif.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "gif: ok"; else bad=1; echo "FAIL gif"; head -n 60 "$log/gif.txt" | cut -c1-900; fi
+      limit 200 node --no-warnings tests/pdf-small/test.mjs build/asaan >"$log/pdf-small.txt" 2>&1 </dev/null
+      if [ $? = 0 ]; then echo "pdf-small: ok"; else bad=1; echo "FAIL pdf-small"; head -n 60 "$log/pdf-small.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/parts-page/test.mjs build/asaan >"$log/parts-page.txt" 2>&1 </dev/null
       if [ $? = 0 ]; then echo "parts-page: ok"; else bad=1; echo "FAIL parts-page"; head -n 60 "$log/parts-page.txt" | cut -c1-900; fi
       limit 200 node --no-warnings tests/client-sockets/test.mjs build/asaan >"$log/client-sockets.txt" 2>&1 </dev/null

@@ -1,0 +1,20 @@
+// expect: One user could be in the same company twice
+class Company {
+  id: int
+  name: string
+}
+table companies of Company { id: auto }
+class User {
+  id: int
+  companyId: int = 0
+  email: string
+  secret passwordHash: string
+}
+table users of User { id: auto, companyId: company }
+class Member {
+  id: int
+  userId: int
+  companyId: int
+}
+table members of Member { id: auto, userId: member, companyId: company }
+page "/login" () allow public { }

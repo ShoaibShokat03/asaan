@@ -856,7 +856,33 @@ static bool an_web_row_used(const an_db_table *t, int count, const int *fields, 
 #define an_web_row_used(table, count, fields, e, line) false
 #endif
 
-static void *an_data_insert(an_database *b, const an_type *object, const an_db_table *table, int count, const int *fields, const an_db_value *values, int line) {
+// company limit maxInvoices: fails when the company would have more than its number. `adding`: rows that are not saved yet.
+static bool an_data_limit(an_database *b, const an_db_table *t, int64_t company, int64_t adding, int line) {
+  const an_db_limit *l = t->limit;
+  an_db_rows most = {0}, now = {0};
+  an_db_error e = {0};
+  an_db_value c = an_db_int(company);
+  if (!l) return true;
+  // The lock on the company makes others wait who add a row at the same moment. In SQLite, only one can write at all.
+  if (!an_data_do_in(&an_db_main, &most, NULL, &e, an_db_main.kind == AN_DB_SQLITE ? "select %n from %n where %n = {}" : "select %n from %n where %n = {} for update", l->most, l->companies, l->id, &c)) return an_data_fail(&an_db_main, &e, line), false;
+  bool none = !most.count || most.cells[0].type == AN_DB_NULL; // null is no limit
+  int64_t limit = none ? 0 : most.cells[0].i;
+  an_db_rows_free(&most);
+  if (none) return true;
+  if (!an_data_do_in(b, &now, NULL, &e, "select count(*) from %n where %n = {}", t->name, t->fields[l->field].name, &c)) return an_data_fail(b, &e, line), false;
+  bool full = now.cells[0].i + adding > limit;
+  an_db_rows_free(&now);
+  if (!full) return true;
+  char text[120];
+  snprintf(text, sizeof text, "Your company has reached its limit of %lld", (long long)limit);
+  an_fail(an_from_c(text), true, line);
+  an_failure_about = "limit";
+  an_data_seat *open = an_data_open(b);
+  if (open) open->db->failed = true;
+  return false;
+}
+
+static void *an_data_insert_now(an_database *b, const an_type *object, const an_db_table *table, int count, const int *fields, const an_db_value *values, int line) {
   an_db_rows rows;
   an_db_error e = {0};
   if (!an_web_row_fits(table, count, fields, values, line)) {
@@ -883,6 +909,33 @@ static void *an_data_insert(an_database *b, const an_type *object, const an_db_t
   if (!result && an_web_row_used(table, count, fields, &e, line)) an_db_error_free(&e);
   else if (!result) an_data_fail(b, &e, line);
   return result;
+}
+
+// A table with a limit: the transaction begins before the rows are counted. For a company with an own database on a server, the
+// lock is in `db`, so that one begins first.
+static bool an_data_limit_begin(an_database *b, int line) {
+  bool two = b != &an_db_main && an_db_main.kind != AN_DB_SQLITE;
+  if (two) an_data_begin(&an_db_main, line);
+  if (an_failure) return false;
+  an_data_begin(b, line);
+  if (an_failure && two) an_data_undo(&an_db_main);
+  return !an_failure;
+}
+static void an_data_limit_end(an_database *b, bool ok, int line) {
+  bool two = b != &an_db_main && an_db_main.kind != AN_DB_SQLITE;
+  if (ok) an_data_commit(b, line); else an_data_undo(b);
+  if (two && ok && !an_failure) an_data_commit(&an_db_main, line); else if (two) an_data_undo(&an_db_main);
+}
+
+static void *an_data_insert(an_database *b, const an_type *object, const an_db_table *table, int count, const int *fields, const an_db_value *values, int line) {
+  int at = 0;
+  while (table->limit && at < count && fields[at] != table->limit->field) at++;
+  if (!table->limit || at == count) return an_data_insert_now(b, object, table, count, fields, values, line);
+  if (!an_data_limit_begin(b, line)) return NULL;
+  void *row = an_data_limit(b, table, values[at].i, 1, line) ? an_data_insert_now(b, object, table, count, fields, values, line) : NULL;
+  an_data_limit_end(b, row != NULL, line);
+  if (an_failure && row) an_drop(row), row = NULL;
+  return row;
 }
 
 // Gives how many rows were changed.
@@ -979,7 +1032,7 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
   if (t->history || an_row_is_watched(t)) part = 1; // each row needs its own id
   if (part < 1) part = 1;
   if (!list->len) return;
-  an_data_begin(b, line);
+  if (t->limit) an_data_limit_begin(b, line); else an_data_begin(b, line);
   if (an_failure) return;
   an_db_error e = {0};
   an_str **texts = an_db_zeroed((int64_t)part * t->count, sizeof *texts);
@@ -1025,12 +1078,18 @@ static void an_data_insert_all(an_database *b, const an_db_table *t, const an_li
     while (text_count) an_release(texts[--text_count]);
   }
   free(texts);
+  int64_t looked = 0;
+  for (int64_t r = 0; ok && t->limit && r < list->len; r++) { // all rows are there now, but not kept yet
+    int64_t company = w->own ? w->user : *(const int64_t *)(const void *)(((char *const *)list->data)[r] + object->fields[t->limit->field].offset);
+    if (company == looked) continue;
+    if (!an_data_limit(b, t, looked = company, 0, line)) { an_data_limit_end(b, false, line); return; }
+  }
   if (ok) {
-    an_data_commit(b, line);
+    if (t->limit) an_data_limit_end(b, true, line); else an_data_commit(b, line);
     if (!an_failure && an_row_is_watched(t)) an_row_over();
     return;
   }
-  an_data_undo(b);
+  if (t->limit) an_data_limit_end(b, false, line); else an_data_undo(b);
   an_data_fail(b, &e, line);
 }
 

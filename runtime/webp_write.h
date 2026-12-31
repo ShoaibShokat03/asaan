@@ -3,6 +3,7 @@
 #ifndef AN_WEBP_WRITE_H
 #define AN_WEBP_WRITE_H
 #include "webp.h"
+#include "gif.h"
 #include <math.h>
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"

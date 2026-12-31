@@ -334,6 +334,7 @@ static const LibFn library[] = {
   {"word", "fill", "(path: string, values: {string: string}, to: string, max: string = \"50 mb\")", NULL, "an_word_fill", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"pdf", "read", "(path: string, max: string = \"100 mb\")", "[string]", "an_pdf_read", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
   {"pdf", "from", "(data: bytes, max: string = \"100 mb\")", "[string]", "an_pdf_from", NULL, L_TYPE | L_FAILS | L_LINE | L_WAITS | L_STD, 0},
+  {"pdf", "shrink", "(path: string, to: string, maxSide: int = 1600, quality: int = 70, max: string = \"100 mb\")", NULL, "an_pdf_shrink", NULL, L_FAILS | L_LINE | L_WAITS | L_STD, 0},
 };
 #define LIBRARY_COUNT (int)(sizeof library / sizeof *library)
 

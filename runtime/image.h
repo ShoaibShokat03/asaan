@@ -163,11 +163,18 @@ static an_image_result an_image_look_webp(const unsigned char *p, int64_t len, u
   return r == AN_WP_GOOD ? AN_IMAGE_GOOD : r == AN_WP_OTHER ? AN_IMAGE_OTHER : AN_IMAGE_BROKEN;
 }
 
+static an_image_result an_image_look_gif(const unsigned char *p, int64_t len, uint32_t *w, uint32_t *h) {
+  an_gif file;
+  bool ok = an_gif_look(p, len, &file);
+  *w = (uint32_t)file.w, *h = (uint32_t)file.h;
+  return ok ? AN_IMAGE_GOOD : AN_IMAGE_BROKEN;
+}
+
 static an_image_result an_image_look(const unsigned char *p, int64_t len, uint32_t *w, uint32_t *h) {
-  bool png = an_image_is_png(p, len), webp = an_webp_is(p, len);
-  if (!png && !webp && !(len >= 3 && p[0] == 0xFF && p[1] == 0xD8 && p[2] == 0xFF)) return AN_IMAGE_OTHER;
+  bool png = an_image_is_png(p, len), webp = an_webp_is(p, len), gif = an_gif_is(p, len);
+  if (!png && !webp && !gif && !(len >= 3 && p[0] == 0xFF && p[1] == 0xD8 && p[2] == 0xFF)) return AN_IMAGE_OTHER;
   if (len > AN_IMAGE_FILE_MOST) return AN_IMAGE_BIG_FILE;
-  an_image_result r = png ? an_image_look_png(p, len, w, h) : webp ? an_image_look_webp(p, len, w, h) : an_image_look_jpg(p, len, w, h);
+  an_image_result r = png ? an_image_look_png(p, len, w, h) : webp ? an_image_look_webp(p, len, w, h) : gif ? an_image_look_gif(p, len, w, h) : an_image_look_jpg(p, len, w, h);
   // The size is known also when the rest is wrong. Too big is the more useful message.
   if (*w > AN_IMAGE_SIDE_MOST || *h > AN_IMAGE_SIDE_MOST || (int64_t)*w * *h > AN_IMAGE_DOTS_MOST) return AN_IMAGE_BIG_SIZE;
   return r == AN_IMAGE_GOOD && (!*w || !*h) ? AN_IMAGE_BROKEN : r;
@@ -248,22 +255,26 @@ static int an_image_direction(const unsigned char *p, int64_t len, void *image) 
   return n >= 1 && n <= 8 ? n : 1;
 }
 
+// Also for GIF
 static int an_image_open_webp(const unsigned char *p, int64_t len, void **image) {
-  an_webp file;
-  if (an_webp_look(p, len, &file) != AN_WP_GOOD) return 1;
+  an_webp file = {0};
+  an_gif moving = {0};
+  bool gif = an_gif_is(p, len);
+  if (gif ? !an_gif_look(p, len, &moving) : an_webp_look(p, len, &file) != AN_WP_GOOD) return 1;
+  if (gif) file.w = moving.w, file.h = moving.h;
   an_gdip_rect all = {0, 0, (INT)file.w, (INT)file.h};
   an_gdip_dots dots = {0};
   int bad = an_gdip.GdipCreateBitmapFromScan0((INT)file.w, (INT)file.h, 0, AN_GDIP_ARGB, NULL, image);
   if (!bad) bad = an_gdip.GdipBitmapLockBits(*image, &all, 2, AN_GDIP_ARGB, &dots); // its own dots, to write into
   if (bad) return bad;
-  an_wp_result r = dots.stride == file.w * 4 ? an_webp_read(&file, dots.dots) : AN_WP_BROKEN;
+  an_wp_result r = dots.stride == file.w * 4 ? gif ? an_gif_read(&moving, (uint32_t *)dots.dots) : an_webp_read(&file, dots.dots) : AN_WP_BROKEN;
   an_gdip.GdipBitmapUnlockBits(*image, &dots);
   return r == AN_WP_GOOD ? 0 : r == AN_WP_MEMORY ? 3 : 1;
 }
 
 // 0: it is open. 3: no memory. Free the image, and then the stream, also after a mistake.
 static int an_image_open(const unsigned char *p, int64_t len, an_stream_com **in, void **image) {
-  if (an_webp_is(p, len)) return an_image_open_webp(p, len, image);
+  if (an_webp_is(p, len) || an_gif_is(p, len)) return an_image_open_webp(p, len, image);
   *in = an_image_stream(p, len);
   return *in ? an_gdip.GdipCreateBitmapFromStream(*in, image) : 3;
 }
@@ -288,7 +299,7 @@ static bool an_image_collect(an_image_job *j, an_stream_com *s) {
 // Everything is drawn into a new picture, so the EXIF part (with the place of the photo) stays behind.
 static bool an_image_draw(an_image_job *j, void *image) {
   static const GUID jpg_kind = {0x557CF401, 0x1A04, 0x11D3, {0x9A, 0x73, 0, 0, 0xF8, 0x1E, 0xF3, 0x2E}}, png_kind = {0x557CF406, 0x1A04, 0x11D3, {0x9A, 0x73, 0, 0, 0xF8, 0x1E, 0xF3, 0x2E}};
-  bool clear = j->kind && (an_image_is_png(j->data, j->len) || an_webp_is(j->data, j->len));
+  bool clear = j->kind && (an_image_is_png(j->data, j->len) || an_webp_is(j->data, j->len) || an_gif_is(j->data, j->len));
   void *made = NULL, *graphics = NULL, *edges = NULL;
   bool ok = !an_gdip.GdipCreateBitmapFromScan0((INT)j->width, (INT)j->height, 0, clear ? AN_GDIP_ARGB : AN_GDIP_RGB, NULL, &made) && !an_gdip.GdipGetImageGraphicsContext(made, &graphics);
   ok = ok && !an_gdip.GdipGraphicsClear(graphics, clear ? 0 : 0xFFFFFFFF); // a jpg has no transparency: white
@@ -360,7 +371,7 @@ static void an_image_fail(const char *kind, const char *message, int line) { an_
 
 // Gives false after an error. Else free the job.
 static bool an_image_run(an_image_job *j, int line) {
-  static const char *const messages[] = {[AN_IMAGE_OTHER] = "This is not a jpg, png or webp picture", [AN_IMAGE_BROKEN] = "This picture is broken or not complete",
+  static const char *const messages[] = {[AN_IMAGE_OTHER] = "This is not a jpg, png, webp or gif picture", [AN_IMAGE_BROKEN] = "This picture is broken or not complete",
     [AN_IMAGE_BIG_FILE] = "This picture is too big. The limit is 50 MB", [AN_IMAGE_BIG_SIZE] = "This picture is too big. The limit is 50 million dots (width x height), and 30000 for one side",
     [AN_IMAGE_NO_GDIP] = AN_IMAGE_NOTHING, [AN_IMAGE_MEMORY] = "There is not enough memory for this picture"};
   j->result = an_image_look(j->data, j->len, &j->file_w, &j->file_h);
