@@ -927,16 +927,18 @@ static const char *language_now;
 static bool keeps_languages(void) { return program->user_languages && program->language_count && uses_login && program->uses_db; }
 
 static Value *inputs_of(Node *n, const Fn *fn) {
-  Value *inputs = mem(sizeof *inputs * (size_t)(fn->input_count + 1));
+  int most = fn->input_count > n->arg_count ? fn->input_count : n->arg_count; // (1, "a") has values, but its class names no inputs
+  Value *inputs = mem(sizeof *inputs * (size_t)(most + 1));
   for (int i = 0; i < fn->input_count; i++) if (is_view_event(fn, i)) inputs[i] = (Value){"", PLAIN};
   const char *outer = language_now;
-  if (n->for_user && keeps_languages()) { // who gets the message comes first, because the texts are in that language
+  bool has_first = n->for_user && keeps_languages();
+  if (has_first) { // who gets the message comes first, because the texts are in that language
     for (int i = 0; i < n->arg_count; i++) if (!n->args[i].input) inputs[0] = value(n->args[i].value);
     language_now = new_name();
     EMIT("int %s = an_user_language(%s);\n", language_now, inputs[0].c);
   }
   for (int i = 0; i < n->arg_count; i++)
-    if (!is_view_event(fn, n->args[i].input) && !inputs[n->args[i].input].c) inputs[n->args[i].input] = value(n->args[i].value);
+    if (!is_view_event(fn, n->args[i].input) && (n->args[i].input || !has_first)) inputs[n->args[i].input] = value(n->args[i].value);
   language_now = outer;
   for (int i = 0; i < fn->input_count; i++)
     if (!inputs[i].c) inputs[i] = default_of(fn->inputs[i].fallback);
