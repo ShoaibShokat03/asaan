@@ -1,7 +1,7 @@
 // The same websites in a real browser: node browser.mjs debug-port app counter notes styled layout shop website pasted
 const [port, APP, COUNTER, NOTES, STYLED, LAYOUT, SHOP, WEBSITE, PASTED] = process.argv.slice(2), sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 let target
-for (let i = 0; i < 100 && !target; i++) { target = (await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).catch(() => [])).find((t) => t.type === "page"); await sleep(100) }
+for (let i = 0; i < 300 && !target; i++) { target = (await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).catch(() => [])).find((t) => t.type === "page"); await sleep(100) }
 if (!target) { console.log("FAIL browser: it did not start"); process.exit(1) }
 const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(), problems = []
 let id = 0, bad = 0

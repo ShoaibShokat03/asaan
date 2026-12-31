@@ -17,7 +17,8 @@ const words = Array.from({ length: 90000 }, (_, i) => `row ${i}, ${i * 7919 % 10
 const files = { 'a.txt': 'hello', 'deep/more/words.csv': words, 'deep/photo.jpg': photo, 'deep/random.bin': randomBytes(300000), 'empty.txt': '', 'exact.txt': 'x'.repeat(262144), 'خط.txt': 'سلام' }
 for (const [name, data] of Object.entries(files)) put('files/' + name, data)
 put('files/.env', 'KEY=secret'), put('files/deep/.git/config', 'secret'), put('secret.txt', 'secret'), fs.mkdirSync(folder + '/empty')
-fs.copyFileSync('tests/features/send-zip.an', folder + '/site.an')
+// AddressSanitizer needs more memory itself, so its program has no limit
+fs.writeFileSync(folder + '/site.an', fs.readFileSync('tests/features/send-zip.an', 'utf8').replace(process.env.ASAAN_SANITIZED ? /^app\.memory.*$/m : /$^/, ''))
 const tests = spawnSync(compiler, ['test', folder + '/site.an'], { encoding: 'utf8', cwd: folder })
 is('asaan test', [tests.status, tests.status ? tests.stdout + tests.stderr : ''], [0, ''])
 const made = spawnSync(compiler, ['build', folder + '/site.an', '-o', program], { encoding: 'utf8' })
@@ -37,9 +38,9 @@ const open = b => {
 }
 const right = (got, want) => Object.keys(want).length === Object.keys(got).length && Object.entries(want).every(([name, data]) => got[name] && Buffer.compare(Buffer.from(got[name]), Buffer.from(data)) === 0)
 
-let said = ''
+let said = '', ended = ''
 const server = spawn(program, [], { cwd: folder, windowsHide: true, env: { ...process.env, PORT: port, CORES: 1, ASAAN_CHECK_MEMORY: '1' } })
-server.stdout.on('data', x => said += x); server.stderr.on('data', x => said += x)
+server.stdout.on('data', x => said += x); server.stderr.on('data', x => said += x); server.on('exit', (code, signal) => ended = `${code ?? signal}`)
 for (let i = 0; i < 200 && !said.includes('Ctrl+C'); i++) await wait(50)
 const get = (where, { method = 'GET', on } = {}) => new Promise(done => {
   const started = Date.now(), r = http.request({ port, path: where, method, agent: false }, a => {
@@ -90,10 +91,11 @@ is('the first bytes come at once', two.every(a => a.first < 2000), true)
 let cut = false
 got = await get('/big', { on(x, a) { if (cut) return; cut = true; a.pause(); try { fs.truncateSync(folder + '/big/log.txt', 1000) } catch { } setTimeout(() => a.resume(), 100) } })
 is('a file that changes', windows ? true : got.whole, windows ? true : false)
-const gone = await new Promise(done => { const r = http.get({ port, path: '/big', agent: false }, a => a.once('data', () => { r.destroy(); done(true) })) })
+const gone = await new Promise(done => { const r = http.get({ port, path: '/big', agent: false }, a => a.once('data', () => { r.destroy(); done(true) })); r.on('error', () => done(false)) })
 await wait(300)
 is('the visitor goes away, and the server goes on', [gone, (await get(list('a.txt'))).status], [true, 200])
 is('no mistakes in the log', said.split('\n').filter(l => /mistake in Asaan|not given back|AddressSanitizer/i.test(l)), [])
+if (bad || ended) console.log(`send-zip: the server ${ended ? 'stopped with ' + ended : 'still runs'}. The end of what it said:\n${said.slice(-3000)}`)
 server.kill('SIGKILL'); await wait(200)
 for (let i = 0; i < 20; i++) try { fs.rmSync(folder, { recursive: true, force: true }); break } catch { await wait(100) }
 console.log(`send-zip: ${count - bad} of ${count} good`)

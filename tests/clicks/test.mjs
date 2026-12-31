@@ -13,7 +13,7 @@ const edge = spawn(browser, ['--headless', '--disable-gpu', '--no-first-run', '-
 let bad = 0, count = 0
 try {
   let target
-  for (let i = 0; i < 100 && !target; i++) { target = (await fetch(`http://127.0.0.1:${port + 1}/json`).then((r) => r.json()).catch(() => [])).find((t) => t.type === 'page'); await sleep(100) }
+  for (let i = 0; i < 300 && !target; i++) { target = (await fetch(`http://127.0.0.1:${port + 1}/json`).then((r) => r.json()).catch(() => [])).find((t) => t.type === 'page'); await sleep(100) }
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(); let id = 0
   await new Promise((r) => (ws.onopen = r))
   ws.onmessage = (m) => { m = JSON.parse(m.data); waiting.get(m.id)?.(m.result) }
