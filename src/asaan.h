@@ -96,6 +96,12 @@ typedef struct { const char *code, *part, *topic, *why; } Mistake; // part: thes
 bool repair_of(const Problem *p, CodeRepair *r); // repair.c
 const Mistake *mistake_of(const char *message); // or NULL
 const Mistake *mistake_called(const char *code);
+void forget_parts(void); // needed_tests.c: the tests that a change cannot affect
+void add_top_part(int from, int to); // one thing at the top of a file
+bool is_outside_word(const char *word); // editor.c
+const char *tests_to_keep(const char *passed);
+extern const char *tests_before;
+extern int tests_left_out;
 void say_codes(void); // after the errors: where more about them is
 extern bool closest_is_alone; // of the last search with `closer`
 // The guide inside the program, made by tools/embed.c. The last one has no name.
@@ -1161,6 +1167,7 @@ void format(Buf *out);
 bool builtin_name(TypeKind on, int i, const char **name, const char **usage);
 void check(Program *program, Mode mode);
 void generate(Program *program, Mode mode, Buf *out);
+void leave_out_tests(Program *program); // needed_tests.c
 
 // ---------- Pages with JavaScript (browser.c) ----------
 

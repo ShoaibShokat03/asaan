@@ -3037,6 +3037,7 @@ static int for_server(Fn **fns, int count) {
 
 void generate(Program *p, Mode mode, Buf *result) {
   in_tests = mode == MODE_TEST;
+  if (in_tests) leave_out_tests(p);
   uses_fakes &= in_tests; // never in a finished program
   uses_samples = p->test_data && (in_tests || fills_tables);
   for (int i = 0; i < p->fn_count && p->test_data && !uses_samples; i++) if (p->fns[i] == p->test_data) {

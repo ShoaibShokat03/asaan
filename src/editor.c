@@ -677,3 +677,13 @@ Suggestion *editor_suggest(const char *path, const char *text, int len, int pos,
   *count = list_count;
   return list;
 }
+
+// A word of the language that can use something outside the program, such as file, db or email. See needed_tests.c
+bool is_outside_word(const char *word) {
+  const char *group, *name, *usage;
+  if (is_library_group(word) || !strcmp(word, "env") || !strcmp(word, "user")) return true;
+  for (size_t i = 0; i < sizeof parts / sizeof *parts; i++) if (!strcmp(parts[i][0], word)) return true;
+  for (int i = 0; server_name(i, &group, &name, &usage); i++) if (!strcmp(group ? group : name, word)) return true;
+  for (int i = 0; room_name(i, &name, &usage); i++) if (!strcmp(name, word)) return true;
+  return false;
+}

@@ -3134,7 +3134,7 @@ static void parse_file(void) {
   Program *p = program;
   static Fn *loose; // code outside functions becomes `main`
   static int loose_cap;
-  if (!file) loose = NULL, loose_cap = 0;
+  if (!file) loose = NULL, loose_cap = 0, forget_parts();
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
   simplify_page_words();
@@ -3156,11 +3156,13 @@ static void parse_file(void) {
       if (!only_imports && is_word(t, "export")) fatal_at(t->loc, "Move this line to the top. For a part of this file, write `export` before it, as in: export fn total()", "`export { } from` must be at the top of the file, before all other code");
       if (!only_imports) fatal_at(t->loc, "Move this line to the top.", "`import` must be at the top of the file, before all other code");
       parse_import();
+      add_top_part(t->loc.pos, peek()->loc.pos);
       if (!is(T_NEWLINE) && !is(T_EOF)) fatal_at(peek()->loc, "Put the next part on a new line.", "Unexpected %s", describe(peek()));
       continue;
     }
     if (is('}')) fatal_at(t->loc, "Remove it, or add the missing `{` before it.", "This `}` has no matching `{`");
     only_imports = false;
+    const int begins = t->loc.pos;
     int rules = is_ai_rule() ? t->loc.pos : -1;
     if (starts_ai_call("computer")) parse_ai_computer(), t = peek();
     bool exported = is_word(t, "export");
@@ -3275,6 +3277,7 @@ static void parse_file(void) {
       operators = 0;
       add_line(loose->body, &loose_cap, parse_statement());
     }
+    add_top_part(begins, peek()->loc.pos);
     if (rules >= 0) keep_ai_rule(rules, peek()->loc.pos);
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;

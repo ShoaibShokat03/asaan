@@ -170,6 +170,7 @@ static void call(const Json *params) {
     words[count++] = !strcmp(tool->name, "fix") ? "check" : tool->name;
     if (!strcmp(tool->name, "fix")) words[count++] = "--fix";
     words[count++] = file;
+    if (!strcmp(tool->name, "test")) words[count++] = "--all";
     const Json *part = json_get_text(given, "name");
     if (part && part->len) {
       bool good = part->len < 200 && part->text[0] != '-';

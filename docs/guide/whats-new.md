@@ -5,6 +5,7 @@
 - The settings of the AI now have the name [`ai.config(...)`](ai.md), so nobody mixes them up with `app.start(...)`. Programs with `ai.start(...)` still work.
 - [A signature](forms.md#a-signature-signature) in a form, drawn with a finger, a pen or the mouse: `signature(label: "Sign here", name: "sign")`.
 - [Widths of columns](zip-and-excel.md#write-an-excel-file) in an Excel file: `widths: [8, 30]`.
+- [`asaan test`](tests.md#only-the-tests-that-are-needed) leaves out the tests that your change cannot affect. `--all` runs all.
 - [Every mistake has a code](mistakes.md#codes): `asaan guide A104` explains it.
 - [`sound.pause()` and `sound.volume(50)`](browser.md#messages-speaking-and-sound) on a page.
 

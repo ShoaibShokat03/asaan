@@ -918,14 +918,46 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
 }
 
 // app.memory(): the program writes there how much it used, and the next run reads it. See runtime/memory.h
-static void remember_memory(const char *path) {
-  const char *top = cache_folder(), *folder = top ? text_format("%s/memory", top) : NULL, *full = path;
-  if (!folder) return;
+static const char *kept_file(const char *kind, const char *path) { // for this program, or NULL
+  const char *top = cache_folder(), *folder = top ? text_format("%s/%s", top, kind) : NULL, *full = path;
+  if (!folder) return NULL;
   make_folder(top), make_folder(folder); // they may exist already
   if (!is_full_path(path)) full = text_format("%s/%s", current_folder(), path);
   uint64_t hash = 14695981039346656037u;
   for (const char *c = full; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
-  const char *file = text_format("%s/%016llx", folder, (unsigned long long)hash);
+  return text_format("%s/%016llx", folder, (unsigned long long)hash);
+}
+
+// Which tests passed. The first line names this asaan: another one runs all tests again. See needed_tests.c
+static const char *tests_file, *tests_head;
+static const char *small_file(const char *path) {
+  FILE *f = open_file(path, "rb");
+  Buf b = {0};
+  char part[4096];
+  for (size_t n; f && (n = fread(part, 1, sizeof part, f)); ) for (size_t i = 0; i < n; i++) buf_format(&b, "%c", part[i]);
+  if (f) fclose(f);
+  return b.data ? b.data : "";
+}
+static void find_passed_tests(const char *path, bool all) {
+  const char *own = own_folder();
+  tests_file = own && !setting("ASAAN_CHECK_MEMORY") ? kept_file("tests", path) : NULL;
+  if (!tests_file) return;
+  tests_head = text_format("%s\n", stamp_of(text_format("%s/asaan" EXE, own)));
+  const char *old = small_file(tests_file);
+  tests_before = !all && !strncmp(old, tests_head, strlen(tests_head)) ? old + strlen(tests_head) : NULL;
+}
+static void keep_passed_tests(const char *folder) {
+  const char *place = text_format("%s/passed", folder);
+  if (!tests_file) return;
+  Buf b = {0};
+  buf_format(&b, "%s%s", tests_head, tests_to_keep(small_file(place)));
+  replace_file(tests_file, &b);
+  remove_file(place);
+}
+
+static void remember_memory(const char *path) {
+  const char *file = kept_file("memory", path);
+  if (!file) return;
 #ifdef _WIN32
   SetEnvironmentVariableW(L"ASAAN_MEMORY_FILE", wide(file));
 #else
@@ -1049,7 +1081,7 @@ static int usage(void) {
        "  " LANG " profile file" LANG_EXT "           Run it, and show which lines take the time and the memory\n"
        "  " LANG " testdata file" LANG_EXT "          Fill its tables with made-up rows, from: testData { add 50 User }\n"
        "  " LANG " talk file" LANG_EXT "              Talk with its AI helper here in the terminal. As a user: talk file" LANG_EXT " --as 1\n"
-       "  " LANG " test file" LANG_EXT "              Run the tests in a file\n"
+       "  " LANG " test file" LANG_EXT "              Run the tests in a file that a change can affect. All: --all\n"
        "  " LANG " check file" LANG_EXT "             Look for mistakes without running. For editors: check --json\n"
        "  " LANG " check --fix file" LANG_EXT "       Also repair the mistakes that are sure\n"
        "  " LANG " guide forms               One topic of the guide, short, here in the terminal. Or: guide \"send email\"\n"
@@ -1186,6 +1218,8 @@ int main(int argc, char **argv) {
     set_setting("ASAAN_AGAIN", argv[4]);
     argc = 3;
   }
+  bool all_tests = is_test && setting("ASAAN_AGAIN");
+  if (is_test && argc == 4 && !strcmp(argv[3], "--all")) all_tests = true, argc--;
   bool with_setup = false, for_android = false, for_store = false, is_web = false, repairs = false;
   while (is_check && !is_routes && !is_map && argc > 3) {
     if (!strcmp(argv[argc - 1], "--web")) is_web = true;
@@ -1213,6 +1247,7 @@ int main(int argc, char **argv) {
     text = parts_program(path, text, len), len = (int)strlen(text);
     open_parts();
   }
+  if (is_test) find_passed_tests(path, all_tests);
   if (!compile(path, text, len, is_check ? MODE_CHECK : is_test ? MODE_TEST : MODE_PROGRAM, &code)) {
     fputs(error_text.data, stderr);
     if (error_count > 1) fprintf(stderr, "\n%d errors found\n", error_count);
@@ -1279,6 +1314,8 @@ int main(int argc, char **argv) {
   if (is_build && last_program->is_phone) printf("This shows the phone on a computer. For a real phone: " LANG " build apk %s\n", path);
   if (is_build && has_two_sides && program_side == SIDE_SERVER) puts("This is the server. The screens are shown with: " LANG " run");
   const bool both = is_run && !fills_tables && has_two_sides && program_side == SIDE_SERVER;
+  const char *left_out = is_test && tests_left_out ? text_format("%d test%s left out: %s passed before, and no change can affect %s. To run all: " LANG " test %s --all", tests_left_out, tests_left_out == 1 ? " was" : "s were", tests_left_out == 1 ? "it" : "they", tests_left_out == 1 ? "it" : "them", path) : NULL;
+  if (left_out && !last_program->test_count) return puts(left_out), 0;
   const char *compiler = plain_name(find_c_compiler());
   const char *folder = new_temp_folder(), *exe = text_format("%s/program" EXE, folder);
   build(compiler, code.data, folder, is_build);
@@ -1316,7 +1353,10 @@ int main(int argc, char **argv) {
     (void)both;
 #endif
     if (last_program->app_memory) remember_memory(path);
+    if (tests_file) set_setting("ASAAN_TESTS_FILE", text_format("%s/passed", folder));
     result = run(args, &started);
+    if (is_test) keep_passed_tests(folder);
+    if (left_out) puts(left_out);
 #ifdef _WIN32
     if (screens) CloseHandle(screens); // ends them too
     if (both) remove_file(place);
