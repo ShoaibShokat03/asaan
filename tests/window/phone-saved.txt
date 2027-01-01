@@ -1,0 +1,36 @@
+window Saved
+click Tea
+see Notes: tea 1
+click Milk
+see Notes: tea 1,milk 2
+click Backup
+message
+file saved.db
+wait 300
+window Saved
+see Result: saved
+click Empty
+see Notes: 
+click Milk
+see Notes: milk 3
+click Restore
+message
+file saved.db
+wait 300
+window Saved
+see Result: restored
+see Notes: tea 1,milk 2
+click Restore
+message
+file phone.db
+wait 300
+window Saved
+see Result: not restored
+see Notes: tea 1,milk 2
+click Listen
+message
+click &Yes
+window Saved
+see Result: Two cups of tea
+close
+ends 0

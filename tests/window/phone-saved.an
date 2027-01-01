@@ -1,0 +1,39 @@
+// phone.backup(), phone.restore() and phone.listen()
+class Shop {
+  id: int
+  name: string
+}
+class Note {
+  id: int
+  text: string
+  shopId: int?
+}
+
+table shops of Shop on phone { id: auto }
+table notes of Note on phone {
+  id: auto
+  shopId: references shops
+}
+
+async fn add(text: string) fails {
+  let shop = try await db.insert<Shop>(name: "Shop \"{text}\"")
+  try await db.insert<Note>(text: text, shopId: shop.id)
+}
+
+screen Main() {
+  live notes = try await db.all<Note>(sort: "id")
+  state result = "nothing yet"
+
+  title("Saved")
+  text("Notes: {notes.map((n) => "{n.text} {n.shopId ?? 0}").join(",")}")
+  text("Result: {result}")
+  button("Tea", onClick: async () => { try await add("tea") })
+  button("Milk", onClick: async () => { try await add("milk") })
+  button("Empty", onClick: async () => {
+    for n in try await db.all<Note>() { try await db.delete<Note>(n.id) }
+    for s in try await db.all<Shop>() { try await db.delete<Shop>(s.id) }
+  })
+  button("Backup", onClick: async () => { result = await phone.backup() ? "saved" : "not saved" })
+  button("Restore", onClick: async () => { result = await phone.restore() ? "restored" : "not restored" })
+  button("Listen", onClick: async () => { result = await phone.listen() ?? "silence" })
+}

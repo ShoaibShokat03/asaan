@@ -174,7 +174,43 @@ The table keeps only the name of a photo. The file is beside it, inside the app.
 
 ## Do not lose it
 
-There is no copy of the phone data anywhere else. When the phone is lost, or the app is deleted, the rows are gone. If they are important, send them to your server too. The [photo diary](../tutorials/28-photo-diary.md) shows a way: each row has a field `sent`, so the app knows what the server has already.
+There is no copy of the phone data anywhere else. When the phone is lost, or the app is deleted, the rows are gone. Let the person make a [backup](#backup-and-restore). If the rows are important, also send them to your server too. The [photo diary](../tutorials/28-photo-diary.md) shows a way: each row has a field `sent`, so the app knows what the server has already.
+
+### Backup and restore
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+```js check
+class Note {
+  id: int
+  text: string
+}
+
+table notes of Note on phone { id: auto }
+
+screen Main() {
+  live notes = try await db.all<Note>()
+
+  title("My notes")
+  text("{notes.length} notes")
+  button("Save a backup", onClick: async () => {
+    if await phone.backup() { toast("Saved") }
+  })
+  button("Put a backup back", onClick: async () => {
+    if !await confirm("All notes in the app go away, and the notes of the backup come. Go on?") { return }
+    if await phone.restore() { toast("Your notes are back") }
+  })
+}
+```
+
+- **`await phone.backup()`** asks where the file goes: into the downloads, or into the cloud of the person. In the file are all tables of the app, and its photos and sounds.
+- **`await phone.restore()`** asks for such a file. **The rows in the app go away**, and those of the file come. So ask first, as above. A photo that is still in the app stays as it is.
+- Both give `false` when the person stops, or when it did not work. Then the phone says why.
+- It is all or nothing: a wrong or broken file changes nothing.
+- A backup of an old version of your app fits into a new one. New fields get their normal value. A new field without a normal value and without `?` cannot: then nothing changes.
+- `live` lines show the new rows at once. Other rows come when the screen opens again.
+- The file is not locked. Who has it can read it, so the person must keep it in a safe place.
+- On your computer, the same two lines ask for a file with the window of Windows.
 
 **Never keep a password or a secret key in a table on the phone.** A person with the right tools can read it. For a login you need nothing: the [phone keeps it](phone-backend.md#with-a-login), locked.
 

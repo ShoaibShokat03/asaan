@@ -6,7 +6,7 @@ static const char *app_title(const char *exe_name) { // the name for people
   return n > 4 && !strcasecmp(exe_name + n - 4, ".exe") ? text_copy(exe_name, n - 4) : exe_name;
 }
 
-static const char *app_number(void) {
+const char *app_number(void) {
   return last_program->app_version ? last_program->app_version : "1.0.0";
 }
 

@@ -1,0 +1,5 @@
+// expect: `phone.listen` takes time, so it needs `await`
+app.color("#0a7d55")
+screen Main() {
+  button("Say", onClick: () => { let words = phone.listen() })
+}

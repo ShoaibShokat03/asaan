@@ -72,7 +72,7 @@ import java.util.Locale;
 // camera(), choosePhoto(), record() and sound.play(...), see window_android.h. All of it runs on the thread of the screen.
 // The camera is the camera app of the phone, so this app needs no permission for it.
 public final class Phone {
-  static final int CAMERA = 1, CHOOSE = 2, RECORD = 3, PLACE = 4, UNLOCK = 5, STEPS = 6; // what a task asks. Also the numbers that Android gives back
+  static final int CAMERA = 1, CHOOSE = 2, RECORD = 3, PLACE = 4, UNLOCK = 5, STEPS = 6, BACKUP = 9, RESTORE = 10, LISTEN = 11; // what a task asks. Also the numbers that Android gives back
   static final int MOST = 1600; // the longest side of a photo
 
   static int asked, what; // the number of the task that waits, and what it waits for. 0: none
@@ -99,6 +99,10 @@ public final class Phone {
       answer(id, app().getSystemService(android.app.NotificationManager.class).areNotificationsEnabled() ? "yes" : null);
       return;
     }
+    if (f[1].equals("12")) { // app.update(...)
+      Server.look(id, f[2]);
+      return;
+    }
     if (asked != 0 || Main.now == null) { // one at a time
       answer(id, null);
       return;
@@ -110,15 +114,26 @@ public final class Phone {
       else if (what == CHOOSE) choose();
       else if (what == RECORD) record();
       else if (what == PLACE) place();
+      else if (what == BACKUP) Main.now.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, f[2]), BACKUP);
+      else if (what == RESTORE) Main.now.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), RESTORE);
+      else if (what == LISTEN) Main.now.startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), LISTEN);
+      else if (what == 13) newer(f[2], f[3], f[4]);
       else unlock(f[2]);
     } catch (ActivityNotFoundException e) {
-      say(what == CAMERA ? "This phone has no camera app" : "This phone has no app for photos");
+      say(what == CAMERA ? "This phone has no camera app" : what == LISTEN ? "This phone cannot listen" : what == BACKUP || what == RESTORE ? "This phone has no app for files" : "This phone has no app for photos");
       end(null);
     } catch (RuntimeException e) {
       Log.w("asaan", e);
       say("This does not work on this phone");
       end(null);
     }
+  }
+
+  // app.update(...): there is a new version. The browser gets it, and the person installs it.
+  static void newer(String title, String text, String url) {
+    new AlertDialog.Builder(Main.now).setTitle(title).setMessage(text).setNegativeButton("Later", null).setPositiveButton("Get it", (d, w) -> {
+      try { Main.now.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (ActivityNotFoundException e) { say("This phone has no browser"); }
+    }).setOnDismissListener(d -> end(null)).show();
   }
 
   // ---------- Photos ----------
@@ -145,6 +160,31 @@ public final class Phone {
   static void result(int code, int result, Intent data) {
     if (code == UNLOCK && what == UNLOCK) {
       end(result == Activity.RESULT_OK ? "yes" : null);
+      return;
+    }
+    if (asked != 0 && code == what && code == LISTEN) {
+      ArrayList<String> heard = result == Activity.RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+      end(heard == null || heard.isEmpty() || heard.get(0).isEmpty() ? null : heard.get(0));
+      return;
+    }
+    if (asked != 0 && code == what && (code == BACKUP || code == RESTORE)) {
+      Uri at = result == Activity.RESULT_OK && data != null ? data.getData() : null;
+      if (at == null) end(null); else Main.reader.execute(() -> {
+        boolean good = false;
+        File own = new File(app().getFilesDir(), "backup.tmp");
+        try (InputStream in = code == BACKUP ? new FileInputStream(own) : app().getContentResolver().openInputStream(at);
+             OutputStream out = code == BACKUP ? app().getContentResolver().openOutputStream(at, "wt") : new FileOutputStream(own)) {
+          byte[] part = new byte[65536];
+          for (int n; (n = in.read(part)) > 0;) out.write(part, 0, n);
+          out.flush();
+          good = true;
+        } catch (IOException | RuntimeException e) { Log.w("asaan", e); }
+        boolean worked = good;
+        Main.screen.post(() -> {
+          if (!worked) say(code == BACKUP ? "The file could not be written" : "This file cannot be read");
+          end(worked ? "yes" : null);
+        });
+      });
       return;
     }
     if (asked == 0 || code != what || (code != CAMERA && code != CHOOSE)) return;

@@ -210,11 +210,28 @@ screen Cook() {
 | `toast(text, undo: putBack)` | in an event | a text with the button "Undo" for a few seconds. `button: "Put back"` is your own word |
 | `speak(text)` | in an event | the phone reads the text aloud. A new text takes the place of the old one |
 | `await phone.savingPower()` | in an event | `true` when the phone saves battery. Then do less |
+| `await phone.listen()` | in an event | the person speaks, and you get the text. `null` when nothing was heard |
 | `phone.stayOn(true)` | in the screen | the phone does not go dark while this screen is open |
 | `phone.turned(true)` | in the screen | this screen is wide, as for a film |
 | `phone.light(100)` | in the screen | how bright this screen is, from 1 to 100. `0` is the phone's own light |
 
 The last three count for one screen only. They can use a `state`, like `phone.stayOn(playing)`. On your computer, only `phone.turned` can be seen.
+
+### The person speaks
+
+```js check
+screen Main() {
+  state words = ""
+
+  title("Shopping")
+  input("What do you need?", bind: words)
+  button("Say it", onClick: async () => {
+    words = await phone.listen() ?? words
+  })
+}
+```
+
+The phone shows its own window for speaking, in the language of the phone. So your app needs no permission for the microphone. The phone can send the voice to its maker to understand it. A few phones cannot listen: then the phone says so, and you get `null`. On your computer, a question takes the place of the voice.
 
 ## The icon, texts from other apps, and a lock
 

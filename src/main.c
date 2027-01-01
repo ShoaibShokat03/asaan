@@ -591,15 +591,15 @@ static int runtime_parts(const char **parts) {
   if (uses_fakes) parts[n++] = fakes_text;
   if (is_debug) parts[n++] = is_profile ? profile_text : debug_text;
   if (uses_library && uses_std) parts[n++] = library_std_text;
-  if (uses_web || uses_http || uses_calls || uses_pdf || needs_expand()) parts[n++] = gzip_text;
-  if (uses_web || uses_http || uses_calls) parts[n++] = http_text;
+  if (uses_web || uses_http || uses_calls || uses_update || uses_pdf || needs_expand()) parts[n++] = gzip_text;
+  if (uses_web || uses_http || uses_calls || uses_update) parts[n++] = http_text;
   if (uses_web || uses_window) parts[n++] = style_text;
   if (uses_web) parts[n++] = web_text;
   if (uses_markdown) parts[n++] = markdown_text;
   if (uses_ai) parts[n++] = ai_text;
   if (uses_table) parts[n++] = table_text;
   if (uses_login) parts[n++] = login_text;
-  if (uses_http || uses_calls) parts[n++] = client_text;
+  if (uses_http || uses_calls || uses_update) parts[n++] = client_text;
   if (uses_sock) parts[n++] = sock_text;
   if (uses_disk) parts[n++] = disk_text;
   if (uses_ask) parts[n++] = keyboard_text;
@@ -895,7 +895,7 @@ void build(const char *compiler, const char *code, const char *folder, bool fast
     if (uses_window && fast_program) args[count++] = "-Wl,--subsystem,windows"; // without a black window
     if (uses_window) args[count++] = "-luser32";
     if (uses_std) args[count++] = "-lbcrypt";
-    if (uses_http || uses_calls) args[count++] = "-lsecur32";
+    if (uses_http || uses_calls || uses_update) args[count++] = "-lsecur32";
 #endif
     result = run_gcc(args, folder, &started);
 #ifndef _WIN32

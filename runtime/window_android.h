@@ -935,6 +935,7 @@ static bool an_wins_run(void *open_main) {
   an_task *me = an_wins.main = an_task_now;
   an_app_open = (void (*)(void))open_main;
   if (!an_app_hidden) an_app_open();
+  if (an_app_started && !an_app_hidden) an_app_started();
   while (an_wins.first || an_app_hidden) {
     an_park(0, false);
     an_wins.turns = 1; // this one is not a reason to show them again
@@ -1114,6 +1115,29 @@ static bool an_device_unlock(const an_str *why) {
   if (text) an_release(text);
   return open;
 }
+
+// See Phone.java
+static an_str *an_device_ask_with(const char *what, int count, const an_str *const *texts) {
+  an_str *text = NULL;
+  if (an_java_ask('D', what, texts, count, 0, &text) == 1 && text) return text;
+  if (text) an_release(text);
+  return NULL;
+}
+static bool an_device_did(an_str *text) { return text && (an_release(text), true); }
+static bool an_saved_give(const an_str *name) { return an_device_did(an_device_ask_with("\x1f" "9", 1, &name)); }
+static bool an_saved_take(void) { return an_device_did(an_device_ask("\x1f" "10")); }
+static an_str *an_device_listen(void) { return an_device_ask("\x1f" "11"); }
+static an_str *an_update_get(const char *url) {
+  an_str *at = an_from_c(url), *text = an_device_ask_with("\x1f" "12", 1, (const an_str *[]){at});
+  an_release(at);
+  return text;
+}
+static void an_update_ask(const char *title, const char *words, const char *url) {
+  an_str *a = an_from_c(title), *b = an_from_c(words), *c = an_from_c(url);
+  an_device_did(an_device_ask_with("\x1f" "13", 3, (const an_str *[]){a, b, c}));
+  an_release(a), an_release(b), an_release(c);
+}
+#include "window_saved.h"
 
 static void an_java_icons(void);
 

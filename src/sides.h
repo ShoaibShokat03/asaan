@@ -166,7 +166,7 @@ static void choose_side(void) {
   if (!app) {
     p->window_count = 0, uses_window = false;
     p->app_window_loc.len = 0, p->app_icon = p->app_version = p->app_maker = p->app_id = p->app_color = NULL;
-    p->takes_shared = p->login_screen = NULL, p->shortcut_count = p->lock_after = p->phone_job_count = 0, p->phone_only_loc.len = 0;
+    p->app_update = NULL, uses_update = false, p->takes_shared = p->login_screen = NULL, p->shortcut_count = p->lock_after = p->phone_job_count = 0, p->phone_only_loc.len = 0;
     p->uses_db = p->table_count || p->change_count || p->database_count || p->connect_loc.len;
     return;
   }

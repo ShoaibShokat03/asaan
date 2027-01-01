@@ -109,6 +109,39 @@ This makes `shop.aab`. Send it at [play.google.com/console](https://play.google.
 | the app says there is no connection, but your computer has internet | the phone must reach the address in `app.server`. `localhost` does not work on a phone |
 | it works on the computer, but not on the phone | look at the log of the phone, or [tell us](https://github.com/ShoaibShokat03/asaan/issues) |
 
+## Tell people about a new version
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+In the Play Store, new versions come by themselves. When you give the `.apk` file to people yourself, the app can say that there is a new one:
+
+```js check
+app.version("1.2")
+app.update("https://myshop.com/app.json")
+
+screen Main() {
+  title("My shop")
+  text("Welcome")
+}
+```
+
+Put this file on your website, at that address:
+
+```json
+{
+  "version": "1.3",
+  "url": "https://myshop.com/myshop.apk",
+  "text": "Orders are faster now."
+}
+```
+
+- When the app opens, it reads the file. If the version there is higher than its own, it shows your text and the button "Get it". That opens the address in the browser. **The person installs the new version, the app never does it by itself.**
+- It asks at most once a day for the same version.
+- Without internet, or when the file is wrong, nothing happens.
+- Both addresses must start with `https://`.
+- Put the new `.apk` on your website first, then change `app.json`.
+- `asaan build aab` says an error: an app in the Play Store may not do this. Leave the line out there.
+
 ## Before you give it to others
 
 - Try it on a real phone, also turned, in the dark look, and with large letters.

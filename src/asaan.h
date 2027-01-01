@@ -371,7 +371,7 @@ typedef enum {
 
 typedef enum { B_NONE, B_ENV, B_ASK, B_PRINT, B_DIV, B_TO_INT, B_TO_FLOAT, B_TO_DECIMAL, B_EXPECT,
   B_IS_LOADING, B_ERROR_OF, B_RELOAD, // of: computed price = await getPrice(size)
-  B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_CAMERA, B_CHOOSE_PHOTO, B_RECORD, B_SOUND_PLAY, B_SOUND_STOP, B_BUZZ, B_CAN_NOTIFY, B_SAVING_POWER, B_STAY_ON, B_TURNED, B_LIGHT, B_PLACE, B_UNLOCK, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_TOAST, B_CELEBRATE, B_COPY, B_SPEAK, B_SHARE, B_PRINT_PAGE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
+  B_WIN_TITLE, B_WIN_SIZE, B_WIN_DARK, B_WIN_CLOSE, B_MESSAGE, B_CONFIRM, B_CHOOSE_FILE, B_CHOOSE_SAVE_FILE, B_CAMERA, B_CHOOSE_PHOTO, B_RECORD, B_SOUND_PLAY, B_SOUND_STOP, B_BUZZ, B_CAN_NOTIFY, B_SAVING_POWER, B_STAY_ON, B_TURNED, B_LIGHT, B_PLACE, B_UNLOCK, B_BACKUP, B_RESTORE, B_LISTEN, B_NOTIFY, B_REMIND, B_REMIND_STOP, B_TOAST, B_CELEBRATE, B_COPY, B_SPEAK, B_SHARE, B_PRINT_PAGE, B_WIN_OPEN, // Windows apps. B_WIN_OPEN: of a N_METHOD
   B_TITLE, B_RAW, B_GO_TO, // only in pages; B_GO_TO also in apis
   B_DESCRIPTION, B_CANONICAL, B_SHARE_IMAGE, B_NO_INDEX, B_JSON_LD, B_STYLESHEET, B_SCRIPT, B_META, B_HEAD_LINK,
   B_PART, // a screen part. op: its number in screen_parts
@@ -1027,6 +1027,8 @@ typedef struct {
   const char *app_server; // app.server("https://myshop.com"): where a phone app finds its server
   Loc app_server_loc;
   Node *login_screen;     // app.login(SignIn(signIn))
+  const char *app_update; // app.update("https://myshop.com/app.json")
+  Loc app_update_loc;
   Node *takes_shared;     // app.takeShared(Save()): the screen that gets what other apps share
   struct { const char *name; Node *screen; } shortcuts[4]; // app.shortcut("New note", open: Write())
   int shortcut_count;
@@ -1204,6 +1206,8 @@ bool parse_decimal(const char *digits, unsigned __int128 *out);
 // Which parts of the runtime the program needs: web and database, files and settings, JSON, ready functions, tasks,
 // http.get, and logins (which also need the first two).
 extern bool uses_reply_bytes, uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit;
+const char *app_number(void);
+extern bool uses_update; // app.update(...)
 extern bool uses_calls; // a screen calls a `server fn`
 extern bool uses_steps; // sensor("steps", ...): the phone asks the person first
 extern bool uses_run; // program.run(...)

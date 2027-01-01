@@ -1,0 +1,3 @@
+// expect: The address must start with https://
+app.update("http://myshop.com/app.json")
+screen Main() { text("Hi") }

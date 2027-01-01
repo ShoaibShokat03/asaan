@@ -2017,7 +2017,10 @@ static bool an_data_fit_now(an_database *b, const an_db_table *const *tables, in
 // the program. Everything happens in one transaction, and a second program that starts at the same time waits.
 // MySQL cannot undo changes to tables, so there each step is saved alone.
 // Tests get their own empty database, so they cannot change real data.
+static const an_db_table *const *an_data_all_tables; // the tables of the program, for phone.restore()
+static int an_data_table_count;
 static void an_data_start(const an_db_table *const *tables, int count, const an_data_change *changes, int change_count, bool is_test) {
+  an_data_all_tables = tables, an_data_table_count = count;
   an_db_error e = {0};
   an_str *url = is_test ? an_from_c("sqlite::memory:") : an_data_code_url ? an_data_code_url : an_web_setting("DATABASE_URL");
   if (!url) url = an_from_c("sqlite:app.db");

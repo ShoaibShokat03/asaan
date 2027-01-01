@@ -165,14 +165,14 @@ static Type *check_sound(Node *n) {
 
 // phone.buzz(), await phone.place() and await phone.unlock("Open your notes"), in the same way.
 static Type *check_phone(Node *n) {
-  static const char *const words[][2] = {{"stayOn", "phone.stayOn"}, {"turned", "phone.turned"}, {"light", "phone.light"}, {"savingPower", "phone.savingPower"}, {"canNotify", "phone.canNotify"}, {"buzz", "phone.buzz"}, {"place", "phone.place"}, {"unlock", "phone.unlock"}};
-  for (int i = 0; i < 8; i++) {
+  static const char *const words[][2] = {{"backup", "phone.backup"}, {"restore", "phone.restore"}, {"listen", "phone.listen"}, {"stayOn", "phone.stayOn"}, {"turned", "phone.turned"}, {"light", "phone.light"}, {"savingPower", "phone.savingPower"}, {"canNotify", "phone.canNotify"}, {"buzz", "phone.buzz"}, {"place", "phone.place"}, {"unlock", "phone.unlock"}};
+  for (int i = 0; i < (int)(sizeof words / sizeof *words); i++) {
     if (strcmp(words[i][0], n->name)) continue;
     n->kind = N_CALL, n->a = NULL;
     n->name = words[i][1];
     return check_window_word(n);
   }
-  error_at(n->loc2, "It has: phone.buzz(), phone.stayOn(true), phone.turned(true), phone.light(80), await phone.place(), await phone.canNotify(), await phone.savingPower() and await phone.unlock(\"Open your notes\")", "`phone` has nothing called `%s`", n->name);
+  error_at(n->loc2, "It has: phone.buzz(), phone.stayOn(true), phone.turned(true), phone.light(80), await phone.place(), await phone.canNotify(), await phone.savingPower(), await phone.listen(), await phone.backup(), await phone.restore() and await phone.unlock(\"Open your notes\")", "`phone` has nothing called `%s`", n->name);
   check_args_only(n);
   return &type_nothing;
 }
@@ -186,6 +186,7 @@ static Type *check_window_word(Node *n) {
     {"camera", B_CAMERA, 0, "let photo = await camera()"}, {"choosePhoto", B_CHOOSE_PHOTO, 0, "let photo = await choosePhoto()"}, {"record", B_RECORD, 0, "let recording = await record()"},
     {"sound.play", B_SOUND_PLAY, 1, "sound.play(\"done.mp3\")"}, {"sound.stop", B_SOUND_STOP, 0, "sound.stop()"},
     {"phone.buzz", B_BUZZ, 0, "phone.buzz()"}, {"phone.place", B_PLACE, 0, "let place = await phone.place()"}, {"phone.savingPower", B_SAVING_POWER, 0, "if await phone.savingPower() { }"}, {"phone.stayOn", B_STAY_ON, 1, "phone.stayOn(true)"}, {"phone.turned", B_TURNED, 1, "phone.turned(true)"}, {"phone.light", B_LIGHT, 1, "phone.light(80)"},
+    {"phone.backup", B_BACKUP, 0, "let saved = await phone.backup()"}, {"phone.restore", B_RESTORE, 0, "let done = await phone.restore()"}, {"phone.listen", B_LISTEN, 0, "let words = await phone.listen()"},
     {"phone.canNotify", B_CAN_NOTIFY, 0, "if await phone.canNotify() { }"}, {"phone.unlock", B_UNLOCK, 1, "if await phone.unlock(\"Open your notes\") { }"},
     {"notify", B_NOTIFY, 0, NULL}, {"remind", B_REMIND, 0, NULL}, {"cancelReminder", B_REMIND_STOP, 0, NULL},
     {"toast", B_TOAST, 0, NULL}, {"celebrate", B_CELEBRATE, 0, NULL}, {"copy", B_COPY, 0, NULL}, {"speak", B_SPEAK, 0, NULL}, {"share", B_SHARE, 0, NULL}, {"printPage", B_PRINT_PAGE, 0, NULL},
@@ -200,10 +201,10 @@ static Type *check_window_word(Node *n) {
   if (b <= B_WIN_CLOSE && !window) return NULL;
   n->builtin = b;
   if (b >= B_NOTIFY) return check_notify(n, b);
-  Type *gives = b == B_PLACE ? optional_of(place_class.type) : b == B_CONFIRM || b == B_UNLOCK || b == B_CAN_NOTIFY || b == B_SAVING_POWER ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE || b == B_CAMERA || b == B_CHOOSE_PHOTO || b == B_RECORD ? optional_of(&type_string) : &type_nothing;
+  Type *gives = b == B_PLACE ? optional_of(place_class.type) : b == B_CONFIRM || b == B_UNLOCK || b == B_BACKUP || b == B_RESTORE || b == B_CAN_NOTIFY || b == B_SAVING_POWER ? &type_bool : b == B_CHOOSE_FILE || b == B_CHOOSE_SAVE_FILE || b == B_CAMERA || b == B_CHOOSE_PHOTO || b == B_RECORD || b == B_LISTEN ? optional_of(&type_string) : &type_nothing;
   bool of_screen = b == B_STAY_ON || b == B_TURNED || b == B_LIGHT; // for as long as this screen is shown
   bool of_sound = b == B_SOUND_PLAY || b == B_SOUND_STOP || b == B_BUZZ; // done at once, without an answer
-  if (!program->is_phone && (of_sound || of_screen || b == B_SAVING_POWER || b == B_PLACE || b == B_UNLOCK || b == B_CAN_NOTIFY || b == B_CAMERA || b == B_CHOOSE_PHOTO || b == B_RECORD)) {
+  if (!program->is_phone && (of_sound || of_screen || b == B_SAVING_POWER || b == B_PLACE || b == B_UNLOCK || b == B_BACKUP || b == B_RESTORE || b == B_LISTEN || b == B_CAN_NOTIFY || b == B_CAMERA || b == B_CHOOSE_PHOTO || b == B_RECORD)) {
     error_at(n->loc, b == B_CHOOSE_PHOTO || b == B_CAMERA ? "In a window, use: await chooseFile(\"jpg\", \"png\")" : "Leave it out.", "`%s` is only for phone apps", n->name);
     check_args_only(n);
     return gives;
@@ -224,6 +225,7 @@ static Type *check_window_word(Node *n) {
   if (!fits) return gives;
   Type *want = b == B_WIN_SIZE || b == B_LIGHT ? &type_int : b == B_WIN_DARK || of_screen ? &type_bool : &type_string;
   for (int k = 0; k < (large ? 1 : n->arg_count); k++) check_needed(n->args[k].value, want), require(n->args[k].value, want);
+  if ((b == B_BACKUP || b == B_RESTORE) && !program->table_count) error_at(n->loc, "Make a table first: table notes of Note on phone { id: auto }", "This app has no table on the phone, so there is nothing to save");
   if (b == B_CAMERA || b == B_CHOOSE_PHOTO) uses_image = uses_std = true; // the phone on the computer makes the photo smaller
   if (b == B_SOUND_PLAY) keep_sound(n->args[0].value);
   if (of_sound) {

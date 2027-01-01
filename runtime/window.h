@@ -1672,6 +1672,7 @@ static bool an_win_key(an_win *w, const MSG *m) {
 #include "window_popup.h"
 #include "window_more.h"
 #include "window_device.h"
+#include "window_saved.h"
 
 static LRESULT CALLBACK an_win_proc(HWND h, UINT message, WPARAM a, LPARAM b) {
   an_win *w = (an_win *)GetWindowLongPtrW(h, GWLP_USERDATA);
@@ -1980,6 +1981,7 @@ static void an_win_after_login(void) {
 static bool an_wins_run(void *open_main) {
   an_task *me = an_wins.main = an_task_now;
   ((void (*)(void))open_main)();
+  if (an_app_started) an_app_started();
   while (an_wins.first) {
     an_park(0, false);
     an_wins.turns = 1; // this one is not a reason to show them again

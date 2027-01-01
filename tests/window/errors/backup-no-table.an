@@ -1,0 +1,5 @@
+// expect: This app has no table on the phone
+app.color("#0a7d55")
+screen Main() {
+  button("Save", onClick: async () => { let ok = await phone.backup() })
+}

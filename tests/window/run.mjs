@@ -6,6 +6,8 @@ import fs from "fs"
 import path from "path"
 import { testSetup } from "./setup.mjs"
 import { testPhone } from "./phone_command.mjs"
+import { testUpdate } from "./update.mjs"
+import { testBackup } from "./backup.mjs"
 const here = "tests/window", work = path.resolve(process.env.ASAAN_WORK ?? "build/window-test"), asaan = path.resolve(process.env.ASAAN_EXE ?? "build/asaan.exe")
 const only = process.argv.slice(2)
 fs.rmSync(work, { recursive: true, force: true })
@@ -45,6 +47,8 @@ for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
   })
 }
 // A phone app with its own server, with the screen Login and with app.login(...). They use the same port, so one after the other.
+if (!only.length || only.includes("update")) jobs.push(() => testUpdate({ run, asaan, driver, work, say }))
+if (!only.length || only.includes("backup")) jobs.push(() => testBackup({ run, asaan, driver, work, say }))
 if (!only.length || only.includes("live")) jobs.push(async () => {
   const used = await run(process.execPath, [`${here}/live.mjs`])
   say("live with a server", !used.code, used.text)

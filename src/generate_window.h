@@ -221,6 +221,7 @@ static void notice_ready(const Program *p) {
     Value v = notice_open(p->shortcuts[i].screen);
     EMIT("an_app_shortcut("), c_string(out, p->shortcuts[i].name), EMIT(", %s);\n", v.c), done_with(v, &type_string);
   }
+  if (p->app_update) EMIT("an_app_update("), c_string(out, p->app_update), EMIT(", "), c_string(out, app_number()), EMIT(");\n");
   if (p->is_phone) EMIT("an_app_phone(%d, %d);\n", p->shortcut_count, p->lock_after - 1);
 }
 
@@ -255,9 +256,9 @@ static Value window_word(Node *n) {
     for (int i = n->arg_count - 1; i >= 0; i--) done_with(all[i], &type_string);
     return hold(path, &type_string);
   }
-  if (n->builtin == B_CAMERA || n->builtin == B_CHOOSE_PHOTO || n->builtin == B_RECORD) {
+  if (n->builtin == B_CAMERA || n->builtin == B_CHOOSE_PHOTO || n->builtin == B_RECORD || n->builtin == B_LISTEN) {
     const char *path = new_name();
-    EMIT("an_str *%s = %s();\n", path, n->builtin == B_CAMERA ? "an_camera" : n->builtin == B_RECORD ? "an_record" : "an_choose_photo");
+    EMIT("an_str *%s = %s();\n", path, n->builtin == B_LISTEN ? "an_device_listen" : n->builtin == B_CAMERA ? "an_camera" : n->builtin == B_RECORD ? "an_record" : "an_choose_photo");
     return hold(path, &type_string);
   }
   if (n->builtin == B_PLACE) {
@@ -282,6 +283,8 @@ static Value window_word(Node *n) {
     case B_TURNED: EMIT("an_pane->want_turned = %s;\n", a.c); break;
     case B_LIGHT: EMIT("an_pane->want_light = %s;\n", a.c); break;
     case B_SAVING_POWER: answer = new_name(), EMIT("bool %s = an_device_saving_power();\n", answer); break;
+    case B_BACKUP: answer = new_name(), EMIT("bool %s = an_phone_backup();\n", answer); break;
+    case B_RESTORE: answer = new_name(), EMIT("bool %s = an_phone_restore();\n", answer); break;
     case B_CAN_NOTIFY: answer = new_name(), EMIT("bool %s = an_device_can_notify();\n", answer); break;
     case B_UNLOCK: answer = new_name(), EMIT("bool %s = an_device_unlock(%s);\n", answer, a.c); break;
     case B_MESSAGE: EMIT("an_message(%s);\n", a.c); break;

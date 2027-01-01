@@ -95,6 +95,7 @@ static int an_phone_job_count;
 static void an_phone_worked(int which); // it is done
 
 static void an_phone_job_run(int which) { // in a task of its own
+  if (which < 0) return an_app_looks();
   an_phone_jobs[which].run();
   if (an_failure) { // nobody looks at the app now, so this is for the log
     int line = an_failure_line;

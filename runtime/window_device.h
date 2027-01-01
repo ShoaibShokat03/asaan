@@ -270,6 +270,53 @@ static bool an_device_yes(const char *words) {
   return yes;
 }
 
+// ---------- phone.backup(), phone.restore(), phone.listen() and app.update(...), see window_saved.h ----------
+
+static bool an_saved_copy(const an_str *path, bool out) {
+  wchar_t *file = an_wtext(path);
+  bool ok = CopyFileW(out ? L"backup.tmp" : file, out ? file : L"backup.tmp", FALSE);
+  if (!ok) an_device_says(out ? "The file could not be written" : "This file cannot be read");
+  free(file);
+  return ok;
+}
+static bool an_saved_give(const an_str *name) {
+  an_str *path = an_choose_file(true, 1, &name);
+  bool ok = path && an_saved_copy(path, true);
+  if (path) an_release(path);
+  return ok;
+}
+static bool an_saved_take(void) {
+  an_str *end = an_from_c("db"), *path = an_choose_file(false, 1, (const an_str *[]){end});
+  bool ok = path && an_saved_copy(path, false);
+  if (path) an_release(path);
+  an_release(end);
+  return ok;
+}
+
+static an_str *an_device_listen(void) {
+  if (!an_device_yes("The app listens now. A phone writes what you say.\n\nYes: you say \"Two cups of tea\". No: you say nothing.")) return NULL;
+  return an_from_c("Two cups of tea");
+}
+
+static an_str *an_update_get(const char *url) {
+#ifdef AN_FETCH_H
+  an_fetch_answer got;
+  an_fetch_error e;
+  an_str *text = NULL;
+  if (!an_fetch(an_view_of(url), &(an_fetch_options){.method = "GET", .time_ms = 20000}, &got, &e)) return NULL;
+  if (got.status == 200 && got.body.len < 100000 && an_utf8_ok(got.body.data, got.body.len)) text = an_new_text(got.body.len), memcpy(text->data, got.body.data, (size_t)got.body.len);
+  an_fetch_answer_free(&got);
+  return text;
+#else
+  return (void)url, NULL;
+#endif
+}
+static void an_update_ask(const char *title, const char *words, const char *url) {
+  char all[700];
+  snprintf(all, sizeof all, "%s\n\n%s\n\nGet it now?", title, words);
+  if (an_device_yes(all)) printf("A phone opens %s\n", url), fflush(stdout);
+}
+
 static bool an_device_place(double *latitude, double *longitude, int64_t *within) { // always Lahore
   if (!an_device_yes("The app asks where the phone is.\n\nYes: in Lahore. No: you do not allow it.")) return false;
   *latitude = 31.5204, *longitude = 74.3587, *within = 20;

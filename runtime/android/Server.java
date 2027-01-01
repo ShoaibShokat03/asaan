@@ -58,6 +58,28 @@ final class Server {
     });
   }
 
+  // The file of app.update("https://...").
+  static void look(int id, String address) {
+    work.execute(() -> {
+      String text = null;
+      HttpURLConnection c = null;
+      try {
+        c = (HttpURLConnection) new URL(address).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(15000);
+        c.setUseCaches(false);
+        if (c.getResponseCode() == 200) try (InputStream in = c.getInputStream()) {
+          ByteArrayOutputStream all = new ByteArrayOutputStream();
+          byte[] part = new byte[4096];
+          for (int n; (n = in.read(part)) > 0 && all.size() < 100000;) all.write(part, 0, n);
+          text = new String(all.toByteArray(), StandardCharsets.UTF_8);
+        }
+      } catch (IOException | RuntimeException e) { } // without internet: the next time
+      finally { if (c != null) c.disconnect(); }
+      Phone.answer(id, text);
+    });
+  }
+
   // ---------- One question ----------
 
   static Answer send(String address, byte[] body, Map<String, String> cookies) {

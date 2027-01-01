@@ -7,6 +7,8 @@
 #ifndef AN_WINDOW_LIVE_H
 #define AN_WINDOW_LIVE_H
 
+static void (*an_app_started)(void), (*an_app_looks)(void); // app.update(...), see window_saved.h
+
 typedef struct an_win_live {
   struct an_win_live *next;   // of those that run now
   struct an_win_tick *tick;

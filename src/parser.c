@@ -2593,7 +2593,7 @@ static void simplify_page_words(void) {
   }
 }
 
-#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color, server, shortcut, takeShared and lock."
+#define APP_HELP "Write it like: app.start(port: 3000, spa: true). It has: spa, port, host, name, about, siteUrl, logs, saveLogs, aiAgents, maxBodyMb, maxSeconds, maxConnections, connectionsPerVisitor, socketMessages, socketKb, dbConnections, apiDocs, install, cores, zone, trustedProxy, httpsCert, httpsKey, httpPort and http2. An app with windows has: name, version, icon and maker. A phone app has also: color, server, shortcut, takeShared, lock and update."
 
 // app.version("1.2.0"), app.icon("logo.png"), app.maker("Sara"): the compiler puts these into the program, so they are fixed.
 static void parse_app_text(const Token *name, const char **place, const char *example) {
@@ -2765,6 +2765,15 @@ static void parse_app_setting(const Token *name) {
     program->shortcuts[program->shortcut_count].name = next()->parts[0].text;
     if (!take(',') || !is_word(next(), "open") || !take(':')) fatal_at(name->loc, help, "`shortcut` needs the screen that it opens");
     program->shortcuts[program->shortcut_count++].screen = parse_value();
+    return;
+  }
+  if (!strcmp(name->text, "update")) { // app.update("https://myshop.com/app.json")
+    if (!program->phone_only_loc.len) program->phone_only_loc = name->loc;
+    program->app_update_loc = peek()->loc;
+    parse_app_text(name, &program->app_update, "https://myshop.com/app.json");
+    const char *place = program->app_update;
+    if (strncmp(place, "https://", 8) && strncmp(place, "http://127.0.0.1:", 17)) fatal_at(program->app_update_loc, "Write it like: app.update(\"https://myshop.com/app.json\")", "The address must start with https://, so that nobody can change the answer");
+    uses_update = uses_task = true;
     return;
   }
   if (!strcmp(name->text, "login")) { // app.login(SignIn(signIn))

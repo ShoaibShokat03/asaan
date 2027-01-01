@@ -242,7 +242,7 @@ void fatal_at(Loc loc, const char *help, const char *fmt, ...) {
 // ---------- Compiling ----------
 
 bool uses_reply_bytes; // reply.bytes of http
-bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit, uses_calls;
+bool uses_web, uses_std, uses_json, uses_library, uses_task, uses_http, uses_login, uses_ask, uses_flash, uses_visit, uses_calls, uses_update;
 bool uses_form, uses_form_more, uses_table, uses_window, uses_c, uses_run, uses_parallel, uses_sock, uses_disk, uses_markdown, uses_samples, uses_tries, uses_fakes, is_debug, is_profile;
 bool uses_args, uses_cache, uses_email, uses_image, uses_pdf, shrinks_uploads;
 const char *allow_text(const char *role) {
@@ -294,7 +294,7 @@ int program_top;
 
 static bool compile_side(const char *path, const char *text, int len, Mode mode, Buf *out) {
   phone_words = has_two_sides = false;
-  uses_reply_bytes = uses_web = uses_std = uses_json = uses_library = uses_task = uses_http = uses_login = uses_ask = uses_flash = uses_visit = uses_calls = false;
+  uses_reply_bytes = uses_web = uses_std = uses_json = uses_library = uses_task = uses_http = uses_login = uses_ask = uses_flash = uses_visit = uses_calls = uses_update = false;
   uses_form = uses_form_more = uses_table = uses_window = uses_c = uses_run = uses_parallel = uses_sock = uses_disk = uses_markdown = uses_samples = uses_tries = uses_fakes = uses_args = uses_cache = uses_email = uses_image = uses_pdf = shrinks_uploads = false;
   uses_expand = uses_zip = uses_excel = uses_word = uses_pdf_read = uses_pdf_small = uses_ai = uses_talk = uses_chat = uses_system = uses_work = uses_ai_stop = false;
   if (is_debug) uses_task = uses_std = uses_library = true;

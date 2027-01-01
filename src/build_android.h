@@ -212,6 +212,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
   AndroidTools tools = find_android_tools(), *t = &tools;
   check_android(code);
   if (for_store) check_store();
+  if (for_store && last_program->app_update) stop("An app in the Play Store gets its new versions from there. Leave out app.update(...)", "");
   const char *folder = plain_name(new_temp_folder()), *name = output;
   for (const char *c = output; *c; c++) if (*c == '/' || *c == '\\' || *c == ':') name = c + 1;
   const char *title = text_copy(name, strlen(name) - 4), *package = last_program->app_id ? last_program->app_id : android_package(title);
@@ -245,7 +246,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
     strstr(code, "an_device_unlock(") ? "<uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n" : "",
     strstr(code, "an_device_place(") ? "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>\n<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>\n<uses-feature android:name=\"android.hardware.location\" android:required=\"false\"/>\n<uses-feature android:name=\"android.hardware.location.gps\" android:required=\"false\"/>\n" : "",
     uses_steps ? "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\"/>\n" : "");
-  const char *may = text_format("%s%s%s%s%s%s", speaks, hardware, strstr(code, "an_record(") ? "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\"/>\n" : "", uses_calls || uses_parallel ? "<uses-permission android:name=\"android.permission.INTERNET\"/>\n" : "", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
+  const char *may = text_format("%s%s%s%s%s%s", speaks, hardware, strstr(code, "an_record(") ? "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\"/>\n" : "", uses_calls || uses_update || uses_parallel ? "<uses-permission android:name=\"android.permission.INTERNET\"/>\n" : "", notifies ? "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n" : "",
     reminds && for_store ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/>\n" : reminds ? "<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n<uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\"/>\n<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\"/>\n" : "");
   // Starts again after the phone was off, after an update of the app, and when its owner allows exact times.
   const char *later = reminds ? "<receiver android:name=\"asaan.app.Main$Later\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/>"
