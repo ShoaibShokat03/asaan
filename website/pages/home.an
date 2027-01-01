@@ -94,39 +94,18 @@ fn programBox(): html {
 // Every example is a whole program. website/test.mjs checks each of them with `asaan check`.
 fn talkBox(): html {
   return html"""
-    <pre class='code' tabindex='0' aria-label='The code of a tea shop with an AI'><span class='k'>class</span> <span class='t'>Tea</span> \{
-      id: int
-      name: string
-      price: int
-    }
-    <span class='k'>class</span> <span class='t'>Order</span> \{
-      id: int
-      tea: string
-      count: int
-    }
-    <span class='k'>table</span> orders of <span class='t'>Order</span> \{ id: auto }
+    <pre class='code' tabindex='0' aria-label='The code of a website with an AI chat'>app.start(name: <span class='s'>"Tea House"</span>)
 
-    <span class='k'>fn</span> teas(): [<span class='t'>Tea</span>] \{ <span class='k'>return</span> [<span class='t'>Tea</span>(<span class='n'>1</span>, <span class='s'>"Mint tea"</span>, <span class='n'>95</span>), <span class='t'>Tea</span>(<span class='n'>2</span>, <span class='s'>"Green tea"</span>, <span class='n'>80</span>)] }
+    ai.start(
+      model: claude(<span class='s'>"claude-opus-5-6"</span>), <span class='c'>// or openai, gemini, local</span>
+      rules: <span class='s'>"You help the customers of a tea shop. Answer shortly."</span>,
+      limit: <span class='s'>"2 dollars per day"</span>
+    )
 
-    <span class='k'>tool</span> findTeas <span class='s'>"Finds teas"</span> (word: string max <span class='n'>50</span>): [<span class='t'>Tea</span>] <span class='k'>allow</span> <span class='k'>public</span> <span class='k'>show</span> <span class='t'>TeaCard</span> \{
-      <span class='k'>return</span> teas().filter((tea) =&gt; tea.name.lower().contains(word.lower()))
-    }
-
-    <span class='k'>action</span> order <span class='s'>"Orders a tea"</span> (id: int, count: int min <span class='n'>1</span>) <span class='k'>fails</span> <span class='k'>allow</span> <span class='k'>public</span> \{
-      <span class='k'>let</span> tea = teas().find((tea) =&gt; tea.id == id)
-      <span class='k'>if</span> tea == <span class='k'>null</span> \{ <span class='k'>fail</span> <span class='t'>PublicError</span>(<span class='s'>"There is no such tea"</span>) }
-      <span class='k'>ask</span> <span class='s'>"Order \{count} \{tea.name} for Rs \{tea.price * count}?"</span>
-      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Order</span>&gt;(tea: tea.name, count: count)
-    }
-
-    <span class='k'>view</span> <span class='t'>TeaCard</span>(tea: <span class='t'>Tea</span>) \{
-      card(tea.name) \{ text(<span class='s'>"Rs \{tea.price}"</span>) }
-    }
-
-    <span class='c'>// The practice AI answers. For a real one, add model: claude("claude-opus-5-6")</span>
-    ai.start(rules: <span class='s'>"You help customers of a tea shop."</span>, voice: <span class='k'>true</span>)
-
-    <span class='k'>page</span> <span class='s'>"/"</span> () <span class='k'>allow</span> <span class='k'>public</span> \{ ai.chat() }</pre>
+    <span class='k'>page</span> <span class='s'>"/"</span> () <span class='k'>allow</span> <span class='k'>public</span> \{
+      heading(<span class='s'>"Tea House"</span>)
+      ai.chat()
+    }</pre>
     """
 }
 fn booksBox(): html {
@@ -245,28 +224,21 @@ view Water() {
   }
 }
 
-// What the example with the AI answers, word for word, when nobody gives it a key: the practice AI.
+// How a talk in ai.chat() looks. The answers are written here, because no AI runs on this website.
 view TeaTalk() {
-  state said = ""
+  state asked: [int] = [] // the questions that were pressed, in this order
+  let questions = ["Which tea is good in the evening?", "How long does green tea need?"]
+  let answers = ["Mint tea. It has no caffeine.", "About two minutes, in water that does not boil any more."]
 
   box(class: "talk") {
-    text("find mint", class: "mine")
-    box(class: "tea") {
-      text("Mint tea")
-      text("Rs 95")
+    raw(html"<b class='shop'>Tea House</b>")
+    text("How can I help you?", class: "theirs")
+    for i in asked {
+      text(questions[i], class: "mine")
+      text(answers[i], class: "theirs")
     }
-    text("order two", class: "mine")
-    if said == "" {
-      box(class: "ask") {
-        text("Order 2 Mint tea for Rs 190?")
-        box(class: "choice") {
-          button("Yes", onClick: () => said = "It is done.")
-          button("No", kind: "plain", onClick: () => said = "All right, nothing was done.")
-        }
-      }
-    } else {
-      text(said, class: "theirs")
-      button("Start again", kind: "plain", onClick: () => said = "")
+    for i, question in questions {
+      if !asked.contains(i) { button(question, kind: "plain", onClick: () => asked.add(i)) }
     }
   }
 }
@@ -383,8 +355,8 @@ page "/" () allow public {
     raw(html"""
       <section class="hero"><div class="in">
         <a class="pill" href="/guide/whats-new">Version {version} is here<span>See what is new{sign("arrow")}</span></a>
-        <h1>The easy language for websites, apps and AI</h1>
-        <p>Easy to read, and hard to get wrong. Database, login, design and AI are already inside. You get one small file, and it works.</p>
+        <h1>Build AI-first apps, and much more</h1>
+        <p>Asaan is the easy language for AI, websites, Windows apps and phone apps. Database, login and design are already inside. You get one small file, and it works.</p>
         <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">Start in ten minutes{sign("arrow")}</a></p>
         <p class="small">Free and <a href="/about/license-programs">open source</a>. 22 MB, for 64-bit Windows 10 and 11. Also for <a href="/more/linux">Linux and Mac</a>, built from the code.</p>
         <p class="small">The setup is not signed yet. If Windows warns you, choose <b>More info</b>, then <b>Run anyway</b>.</p>
@@ -403,9 +375,9 @@ page "/" () allow public {
       box(class: "pane ai") {
         raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{talkBox()}</div>")
         box(class: "result") {
-          raw(html"<p class='hint'>Try it. This is what the practice AI answers.</p>")
+          raw(html"<p class='hint'>An example of a talk. Press a question.</p>")
           TeaTalk()
-          raw(html"<p class='hint rest'>This is the whole program. It runs without a key. <a href='/guide/chat'>How it works</a></p>")
+          raw(html"<p class='hint rest'>This is the whole program, with your key in the file <code>.env</code>. It can also <a href='/guide/actions'>order and ask first</a>. <a href='/guide/chat'>How it works</a></p>")
         }
       }
       box(class: "pane site") {
