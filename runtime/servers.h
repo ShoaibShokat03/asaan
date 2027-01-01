@@ -172,7 +172,7 @@ static bool an_servers_turn(uint64_t job, int64_t ms, an_servers_lease **lease) 
   if (!an_servers.up) return true;
   an_servers_lease *l = an_servers_lease_new(an_servers_name(name, "every", &job, sizeof job));
   if (!l) return true;
-  an_view words[] = {an_view_of("EVAL"), an_view_of(script), an_view_of("1"), an_view_of(l->name), an_view_of(l->word), an_servers_digits(b, ms)};
+  an_view words[] = {an_view_of("EVAL"), an_view_of(script), an_view_of("1"), an_view_of(l->name), an_view_of(l->word), an_servers_digits(b, ms > AN_SERVERS_LEASE_MS ? ms : AN_SERVERS_LEASE_MS)}; // never shorter than until the lease is made longer
   if (an_servers_ask(6, words, &mine, NULL) && !mine) return an_servers_lease_end(l, -1), false;
   *lease = l;
   return true;

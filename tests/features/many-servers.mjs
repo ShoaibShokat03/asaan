@@ -77,9 +77,12 @@ try {
   const count0 = times('tick'), t0 = Date.now(); await wait(9000)
   const ticks = times('tick') - count0
   check('every runs once for all servers', ticks >= 3 && ticks <= 5, `${ticks} in ${Date.now() - t0} ms`)
-  let open = 0, most = 0
-  for (const [, text] of servers.flatMap(s => s.at).filter(a => a[0] > t0).sort((a, b) => a[0] - b[0])) for (const word of text.match(/long (begins|ends)/g) ?? []) open += word === 'long begins' ? 1 : -1, most = Math.max(most, open)
-  check('a long one never runs twice at the same time', most <= 1, most)
+  const runs = [] // from, to. The lines of two servers can arrive a little late, so 300 ms do not count
+  for (const s of servers) for (const [at, text] of s.at.filter(a => a[0] > t0)) for (const word of text.match(/long (begins|ends)/g) ?? []) {
+    if (word === 'long begins') runs.push({ k: s.k, from: at, to: Infinity })
+    else { const own = runs.findLast(r => r.k === s.k && r.to === Infinity); if (own) own.to = at }
+  }
+  check('a long one runs, and never twice at the same time', runs.length >= 2 && !runs.some(a => runs.some(b => b !== a && b.from >= a.from && b.from < a.to - 300)), runs.map(r => [r.k, r.from - t0, r.to - t0]))
 
   let text = cli(1, 'pause', 'site.an', "Back at 9 o'clock")
   const secret = /\/-look\/([0-9a-f]{64})/.exec(text)?.[1]
