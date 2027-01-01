@@ -143,3 +143,17 @@ Error: Position 3 is not in this list. Its positions are 0 to 0
 - Make the program smaller until the mistake is gone. The last part that you removed has it.
 - "This is a mistake in the Asaan compiler" is not your fault. Please tell us, with the program:
   https://github.com/ShoaibShokat03/asaan/issues
+
+## Codes
+
+This needs the next version of Asaan, after 0.9.5.
+
+After the mistakes of your program, Asaan says where you can read more:
+
+```
+More: asaan guide A104
+```
+
+`asaan guide A104` explains this kind of mistake, and names the page of the guide. A code never changes its meaning, so you can also search for it or send it
+to somebody. Mistakes of the same kind have the same code. The rare ones have `A199`, and for them the help line under the mistake says everything. Editors get the
+code too, with `asaan check --json`.

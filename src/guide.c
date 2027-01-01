@@ -167,7 +167,8 @@ int guide(int count, char **words) {
   if (!count) return list_topics();
   const Mistake *m = count == 1 ? mistake_called(words[0]) : NULL;
   if (m) {
-    printf("%s: ...%s...\n\n%s\n\nMore: " LANG " guide %s\n", m->code, m->part, m->why, m->topic);
+    printf(strcmp(m->code, "A128") > 0 ? "%s\n\n" : "%s: ...%s...\n\n", m->code, m->part);
+    printf("%s\n\nMore: " LANG " guide %s\n", m->why, m->topic);
     return 0;
   }
   const GuidePage *page = page_called(words[0]);

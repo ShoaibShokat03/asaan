@@ -1,0 +1,29 @@
+// A signature in a form, and a sound that stops and goes on
+server fn accept(name: string min 2, sign: string min 1) fails allow public {
+  if name == "Nobody" { fail PublicError("Who is that?", field: "name") }
+  if sign.startsWith("data:image/png;base64,") {
+    let picture = try await image.from(try base64.toBytes(sign.split(",")[1]))
+    goTo("/done?all={name}-{picture.width}x{picture.height}")
+    return
+  }
+  goTo("/done?all={name} wrote {sign}")
+}
+
+page "/" () allow public {
+  form(accept) {
+    input(label: "Name", name: "name")
+    signature(label: "Sign here", name: "sign")
+    button("Accept")
+  }
+}
+
+page "/sound" () allow public {
+  state clicks = 0
+  button("Play", onClick: () => sound.play("/long.wav"))
+  button("Pause", onClick: () => sound.pause())
+  button("Go on", onClick: () => sound.play())
+  button("Quiet", onClick: () => sound.volume(25))
+  button("Count {clicks}", onClick: () => clicks += 1)
+}
+
+page "/done" (all: string) allow public { text(all) }

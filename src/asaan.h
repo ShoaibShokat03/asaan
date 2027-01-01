@@ -96,6 +96,7 @@ typedef struct { const char *code, *part, *topic, *why; } Mistake; // part: thes
 bool repair_of(const Problem *p, CodeRepair *r); // repair.c
 const Mistake *mistake_of(const char *message); // or NULL
 const Mistake *mistake_called(const char *code);
+void say_codes(void); // after the errors: where more about them is
 extern bool closest_is_alone; // of the last search with `closer`
 // The guide inside the program, made by tools/embed.c. The last one has no name.
 typedef struct { const char *name, *title, *note, *group, *text; } GuidePage;
@@ -1185,6 +1186,7 @@ int inputs_of_event(const Node *f);
 const char *event_name(int i); // see events.h
 bool event_fits(int i, const char *part);
 void check_shortcut(const Node *text);
+bool is_excel_widths(const Arg *a); // widths: [8, 30] of excel.write
 void check_event(Node *n, Type *want);
 Type *input_type_of(const char *fn, const char *input, int at); // of a function with this name, or NULL
 Type *asked_type(const Node *n, const char *name); // what the first function that gets this name takes, or NULL

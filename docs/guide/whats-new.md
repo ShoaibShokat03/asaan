@@ -1,5 +1,12 @@
 # What is new
 
+## For the next version, after 0.9.5
+
+- [A signature](forms.md#a-signature-signature) in a form, drawn with a finger, a pen or the mouse: `signature(label: "Sign here", name: "sign")`.
+- [Widths of columns](zip-and-excel.md#write-an-excel-file) in an Excel file: `widths: [8, 30]`.
+- [Every mistake has a code](mistakes.md#codes): `asaan guide A104` explains it.
+- [`sound.pause()` and `sound.volume(50)`](browser.md#messages-speaking-and-sound) on a page.
+
 ## Asaan 0.9.5
 
 One setup gives you the language, the web server, the database, the design and the tools. The most important news:

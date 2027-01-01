@@ -1216,6 +1216,7 @@ int main(int argc, char **argv) {
   if (!compile(path, text, len, is_check ? MODE_CHECK : is_test ? MODE_TEST : MODE_PROGRAM, &code)) {
     fputs(error_text.data, stderr);
     if (error_count > 1) fprintf(stderr, "\n%d errors found\n", error_count);
+    say_codes();
     if (wait) wait_for_enter();
     return 1;
   }

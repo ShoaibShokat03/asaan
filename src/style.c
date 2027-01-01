@@ -97,6 +97,7 @@ const ScreenPart screen_parts[] = {
   {"slider", "slider(label: \"Volume\", max: 100, bind: volume)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("min", PART_INT, "0"), NORMAL("max", PART_INT, "100"), NORMAL("step", PART_INT, "1"), FLAG("disabled"), BIND}},
   {"stepper", "stepper(label: \"Cups\", min: 1, max: 9, bind: cups)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("min", PART_INT, "0"), NORMAL("max", PART_INT, "1000000"), NORMAL("step", PART_INT, "1"), FLAG("disabled"), BIND}},
   {"rating", "rating(label: \"How was it?\", bind: stars)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("max", PART_INT, "5"), FLAG("disabled"), BIND}},
+  {"signature", "signature(label: \"Sign here\", bind: sign)", 0, 0, NULL, {NEEDED("label", PART_TEXT), FLAG("disabled"), BIND}},
   {"choice", "choice(label: \"Size\", options: [\"Small\", \"Big\"], bind: size)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NEEDED("options", PART_TEXTS), FLAG("disabled"), BIND}},
   {"chips", "chips(label: \"With\", options: [\"Milk\", \"Sugar\"], bind: extras)", 0, 0, NULL, {NEEDED("label", PART_TEXT), NEEDED("options", PART_TEXTS), FLAG("disabled"), BIND}},
   {"tags", "tags(label: \"Words\", bind: words)", 0, 0, NULL, {NEEDED("label", PART_TEXT), FLAG("disabled"), BIND}},

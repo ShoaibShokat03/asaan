@@ -141,6 +141,21 @@ static void json_place(Buf *b, int pos, const char *line_name, const char *place
   buf_format(b, ",\"%s\":%d,\"%s\":%d", line_name, line, place_name, column);
 }
 
+// "More: asaan guide A104", at most three. A199 explains nothing, so it is left out.
+void say_codes(void) {
+  const char *seen[3];
+  int count = 0;
+  for (int i = 0; i < problem_count && count < 3; i++) {
+    const Mistake *m = problems[i].is_warning ? NULL : mistake_of(problems[i].message);
+    bool new_one = m && strcmp(m->code, "A199");
+    for (int k = 0; k < count; k++) if (m && !strcmp(seen[k], m->code)) new_one = false;
+    if (!new_one) continue;
+    fprintf(stderr, count ? ", " LANG " guide %s" : "\nMore: " LANG " guide %s", m->code);
+    seen[count++] = m->code;
+  }
+  if (count) fputs("\n", stderr);
+}
+
 // The form is written down in docs/editor.md. Only add to it.
 static void json_problems(Buf *b, bool warnings) {
   bool any = false;

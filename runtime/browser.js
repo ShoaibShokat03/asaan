@@ -1087,12 +1087,16 @@ export function speak(text) {
   said.lang = document.documentElement.lang
   speechSynthesis.speak(said)
 }
-let playing = null
+let playing = null, loud = 1
 export function playSound(address) {
+  if (address === undefined) return void playing?.play().catch((e) => { if (e.name !== "AbortError") problem(e) }) // after sound.pause()
   stopSound()
   playing = new Audio(address.startsWith("data:audio/") ? address : ownAddress(address[0] === "/" ? address : "/" + address))
+  playing.volume = loud
   playing.play().catch((e) => { if (e.name !== "AbortError") problem(e) })
 }
+export function pauseSound() { playing?.pause() }
+export function soundVolume(n) { loud = Math.min(100, Math.max(0, n)) / 100; if (playing) playing.volume = loud }
 export function stopSound() { playing?.pause(); playing = null }
 export function buzz() { navigator.vibrate?.(60) }
 export const place = () => new Promise((done) => {

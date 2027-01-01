@@ -1,8 +1,8 @@
 // The second part of form.js, only for programs that need it: rows, showWhen, step, draft, files, a check while writing, and
 // fields that write themselves right. It stands inside the function of form.js.
   const ourWords = {
-    ur: { Next: "آگے", Back: "واپس", Stop: "روکیں", "Your draft is back": "آپ کا لکھا ہوا واپس آ گیا", "Start again": "نئے سرے سے", "This was stopped": "یہ روک دیا گیا", "This is not saved yet": "یہ ابھی محفوظ نہیں ہوا", Country: "ملک" },
-    ar: { Next: "التالي", Back: "رجوع", Stop: "إيقاف", "Your draft is back": "استعدنا ما كتبته", "Start again": "البدء من جديد", "This was stopped": "تم الإيقاف", "This is not saved yet": "لم يتم الحفظ بعد", Country: "الدولة" },
+    ur: { Next: "آگے", Back: "واپس", Stop: "روکیں", "Your draft is back": "آپ کا لکھا ہوا واپس آ گیا", "Start again": "نئے سرے سے", "This was stopped": "یہ روک دیا گیا", "This is not saved yet": "یہ ابھی محفوظ نہیں ہوا", Country: "ملک", "Write the name": "نام لکھیں", "Your name": "آپ کا نام" },
+    ar: { Next: "التالي", Back: "رجوع", Stop: "إيقاف", "Your draft is back": "استعدنا ما كتبته", "Start again": "البدء من جديد", "This was stopped": "تم الإيقاف", "This is not saved yet": "لم يتم الحفظ بعد", Country: "الدولة", "Write the name": "اكتب الاسم", "Your name": "اسمك" },
   }
   const say2 = (english) => ourWords[root.lang?.slice(0, 2)]?.[english] ?? english
   const make2 = (tag, look, set = {}) => Object.assign(document.createElement(tag), { className: look }, set)
@@ -110,7 +110,7 @@
 
   // ----- draft: true, and askToLeave: true -----
   const changed = new WeakSet()
-  const secret = (el) => /pass|secret|token|cvc|card|otp|(^|[._])(pin|code)$/i.test(el.name) || /^(password|file|hidden|submit|button)$/.test(el.type) || /^(cc-|one-time|current-|new-)/.test(el.autocomplete)
+  const secret = (el) => el.dataset.anAs === "signature" || /pass|secret|token|cvc|card|otp|(^|[._])(pin|code)$/i.test(el.name) || /^(password|file|hidden|submit|button)$/.test(el.type) || /^(cc-|one-time|current-|new-)/.test(el.autocomplete)
   const keyOf = (form) => `asaan-draft:${location.pathname}:${form.getAttribute("action")}`
   const kept = (form) => [...form.elements].filter((el) => el.name && !el.name.startsWith("-") && !secret(el) && !spare(el))
   const keep = (form) => {
@@ -250,6 +250,66 @@
     el.form?.addEventListener("reset", () => setTimeout(show))
     show()
   }
+  // The person draws, and the field gets the picture as a text. Without JavaScript the name is written in the field.
+  const signature = (el) => {
+    const all = make2("span", "an-sign"), paper = make2("canvas", "", { width: 900, height: 300, tabIndex: el.disabled ? -1 : 0 }), draw = paper.getContext("2d")
+    const label = el.closest(".an-field")?.querySelector(".an-label")?.textContent ?? ""
+    const line = make2("span", "an-sign-tools"), clear = make2("button", "", { type: "button", textContent: word("Clear") }), write = make2("button", "", { type: "button", textContent: say2("Write the name") })
+    const name = make2("input", "an-input", { type: "text", hidden: true, maxLength: 60, placeholder: say2("Your name"), autocomplete: "name" })
+    let last = null
+    const empty = () => { draw.fillStyle = "#fff"; draw.fillRect(0, 0, paper.width, paper.height); draw.fillStyle = draw.strokeStyle = "#14213d"; draw.lineWidth = 5; draw.lineCap = draw.lineJoin = "round" }
+    const keep = (text) => { el.value = text; tell(el, "input", "change") }
+    const back = () => { // the value that the server sent back, or an empty field
+      empty()
+      if (!el.value.startsWith("data:image/png;base64,")) return
+      const old = new Image()
+      old.onload = () => draw.drawImage(old, 0, 0, paper.width, paper.height)
+      old.src = el.value
+    }
+    const at = (event) => { const r = paper.getBoundingClientRect(); return [(event.clientX - r.left) * paper.width / r.width, (event.clientY - r.top) * paper.height / r.height] }
+    const go = (event) => {
+      draw.beginPath()
+      draw.moveTo(...last)
+      for (const one of event.getCoalescedEvents?.() ?? []) draw.lineTo(...at(one))
+      draw.lineTo(...(last = at(event)))
+      draw.stroke()
+    }
+    paper.setAttribute("role", "img")
+    paper.setAttribute("aria-label", label)
+    paper.addEventListener("pointerdown", (event) => {
+      if (el.disabled || event.button || last) return
+      event.preventDefault()
+      paper.setPointerCapture(event.pointerId)
+      last = at(event)
+      go(event) // a dot
+    })
+    paper.addEventListener("pointermove", (event) => { if (last && event.isPrimary) go(event) })
+    for (const end of ["pointerup", "pointercancel"]) paper.addEventListener(end, () => { if (last) last = null, keep(paper.toDataURL("image/png")) })
+    clear.addEventListener("click", (event) => { event.preventDefault(); name.value = ""; empty(); keep("") })
+    write.addEventListener("click", (event) => { event.preventDefault(); name.hidden = !name.hidden; if (!name.hidden) name.focus() })
+    name.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault() })
+    for (const type of ["input", "change"]) name.addEventListener(type, (event) => {
+      event.stopPropagation()
+      empty()
+      const text = name.value.trim()
+      let size = 120
+      do draw.font = `italic ${size}px cursive`; while (draw.measureText(text).width > 840 && (size -= 6) > 12)
+      draw.textAlign = "center"
+      draw.textBaseline = "middle"
+      draw.fillText(text, 450, 150)
+      keep(text ? paper.toDataURL("image/png") : "")
+    })
+    clear.disabled = write.disabled = el.disabled
+    line.append(clear, write)
+    all.append(paper, line, name)
+    all.addEventListener("click", (event) => { if (event.target === paper) event.preventDefault() }) // it stands in a label
+    el.classList.add("an-picked")
+    el.tabIndex = -1
+    el.after(all)
+    el.addEventListener("focus", () => paper.focus())
+    el.form?.addEventListener("reset", () => setTimeout(() => { name.value = ""; back() }))
+    back()
+  }
   const steps = (el) => {
     const sides = el.closest(".an-with")?.querySelectorAll(".an-side") ?? []
     sides.forEach((side, i) => {
@@ -343,7 +403,7 @@
     for (const el of document.querySelectorAll("[data-an-as]")) {
       if (done.has(el) || spare(el)) continue
       done.add(el)
-      ;({ stars, steps, phone, money })[el.dataset.anAs]?.(el)
+      ;({ stars, steps, phone, money, signature })[el.dataset.anAs]?.(el)
     }
     for (const el of document.querySelectorAll("[data-an-need]")) if (!spare(el)) el.required = true
     for (const form of forms()) {

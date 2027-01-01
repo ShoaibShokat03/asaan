@@ -45,6 +45,16 @@ let r = run('check', '--fix', 'a.an')
 check('two files, and one mistake left', r.code === 1 && read('a.an').includes('print(add(1))') && read('b.an') === 'export fn add(a: int): int { return a + 1 }\n' && r.out.includes('2 mistakes repaired') && r.out.includes('1 left:') && r.out.includes('b.an, line 1: ; removed') && r.out.includes('a.an, line 2: prnt -> print'), r)
 put('a.an', 'print("a")\n'); r = run('check', 'a.an', '--fix'); check('nothing to repair', r.code === 0 && r.out.includes('There is nothing to repair'), r)
 
+// ---------- Codes: each has its words and its page, and every error has one ----------
+{
+  const rows = [...fs.readFileSync('src/repair.c', 'utf8').matchAll(/\{"(A\d\d\d)", "((?:[^"\\]|\\.)*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\}/g)], seen = new Map()
+  for (const [, code, part, topic, why] of rows) { if (topic && why) { check(`${code} stands there two times`, !seen.has(code), code); seen.set(code, topic) } else check(`${code} has no words`, seen.has(code), part) }
+  for (const [code, topic] of seen) check(`the page of ${code}`, fs.existsSync(`docs/guide/${topic}.md`), topic)
+  check('the general one is the last', rows.at(-1)[1] === 'A199' && rows.at(-1)[2] === '', rows.at(-1))
+  for (const code of ['A104', 'a129', 'A155', 'A199']) { const r = run('guide', code); check(`guide ${code}`, r.code === 0 && r.out.startsWith(code.toUpperCase()) && r.out.includes('More: asaan guide '), r) }
+  put('a.an', 'fn a() {}\nfn a() {}\nprnt(1)\nprnt(2)\n'); const r = run('check', 'a.an'); check('the codes after the errors', /More: asaan guide A129, asaan guide A102\s*$|More: asaan guide A102, asaan guide A129\s*$|More: asaan guide A\d+\s*$/.test(r.out), r)
+}
+
 // ---------- JSON ----------
 put('a.an', 'prnt("a")\n'); let j = JSON.parse(run('check', '--json', 'a.an').out).errors[0]
 check('repair in JSON', j.code === 'A102' && JSON.stringify(j.repair) === '{"line":1,"column":1,"endLine":1,"endColumn":5,"old":"prnt","new":"print","sure":true}', j)

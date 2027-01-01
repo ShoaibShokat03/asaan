@@ -8,10 +8,13 @@ static Value call_excel(Node *n) {
   else {
     const char *sheets = new_name();
     EMIT("const an_excel_sheet %s[] = {", sheets);
-    for (int i = first; i < n->arg_count; i++) EMIT("{\"%s\", %s, %s}, ", n->args[i].name ? n->args[i].name : "Sheet1", type_ref(n->args[i].value->type), inputs[i].c);
+    int count = 0;
+    const char *widths = "NULL";
+    for (int i = first; i < n->arg_count; i++) if (is_excel_widths(&n->args[i])) widths = inputs[i].c;
+    for (int i = first; i < n->arg_count; i++) if (!is_excel_widths(&n->args[i])) count++, EMIT("{\"%s\", %s, %s}, ", n->args[i].name ? n->args[i].name : "Sheet1", type_ref(n->args[i].value->type), inputs[i].c);
     EMIT("};\n");
-    if (first) EMIT("an_excel_write(%s, %s, %d, %d);\n", inputs[0].c, sheets, n->arg_count - 1, line);
-    else EMIT("an_str *%s = an_excel_make(%s, %d, false, %d);\n", name, sheets, n->arg_count, line);
+    if (first) EMIT("an_excel_write(%s, %s, %d, %s, %d);\n", inputs[0].c, sheets, count, widths, line);
+    else EMIT("an_str *%s = an_excel_make(%s, %d, %s, false, %d);\n", name, sheets, count, widths, line);
   }
   for (int i = n->arg_count - 1; i >= 0; i--) done_with(inputs[i], n->args[i].value->type);
   check_failure();

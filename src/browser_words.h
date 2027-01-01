@@ -8,13 +8,13 @@ static const WindowValue window_values[] = {
 };
 #define WINDOW_VALUES (int)(sizeof window_values / sizeof *window_values)
 
-typedef struct { const char *name, *code, *takes, *usage; char gives; } BrowserWord; // takes: s text, S text that can be left out, T the same with the name `text`. gives: 0, p a place, s string?
+typedef struct { const char *name, *code, *takes, *usage; char gives; } BrowserWord; // takes: i a whole number, s text, S text that can be left out, T the same with the name `text`. gives: 0, p a place, s string?
 static const BrowserWord browser_words[] = {
   {"copy", "copy", "s", "copy(\"0300 1234567\")", 0}, {"share", "share", "s", "share(\"Look at this: https://example.com\")", 0},
   {"printPage", "printPage", "S", "printPage() or printPage(\"Bill 12\")", 0}, {"goBack", "goBack", "", "goBack()", 0},
   {"download", "download", "sT", "download(\"list.csv\", text: lines) or download(\"/files/price-list.pdf\")", 0},
   {"notify", "notify", "sT", "notify(\"Tea is ready\", text: \"It is in the kitchen\")", 0}, {"speak", "speak", "s", "speak(\"Your tea is ready\")", 0},
-  {"sound.play", "playSound", "s", "sound.play(\"/done.mp3\")", 0}, {"sound.stop", "stopSound", "", "sound.stop()", 0},
+  {"sound.play", "playSound", "S", "sound.play(\"/done.mp3\"), or sound.play() after a pause", 0}, {"sound.pause", "pauseSound", "", "sound.pause()", 0}, {"sound.volume", "soundVolume", "i", "sound.volume(50), from 0 to 100", 0}, {"sound.stop", "stopSound", "", "sound.stop()", 0},
   {"phone.buzz", "buzz", "", "phone.buzz()", 0}, {"phone.place", "place", "", "let place = await phone.place()", 'p'},
   {"camera", "camera", "", "let photo = await camera()", 's'}, {"record", "record", "", "let recording = await record()", 's'},
 };
@@ -32,7 +32,7 @@ static Type *check_browser_word(Node *n, const char *name) {
   for (int i = 0; i < n->arg_count && right; i++) right = w->takes[i] == 'T' ? n->args[i].name && !strcmp(n->args[i].name, "text") : !n->args[i].name;
   if (!right) return error_at(n->loc, text_format("Use it like: %s", w->usage), "`%s` is not used correctly", name), check_args_only(n), gives;
   if (!in_event()) error_at(n->loc, text_format("Use it in an event, like: button(\"...\", onClick: () => %s)", w->gives ? "work()) with an `async fn work()" : most ? text_format("%s(...)", name) : w->usage), "`%s` works in the browser, so it cannot be used here", name);
-  for (int i = 0; i < n->arg_count; i++) check_arg(n, i, &type_string);
+  for (int i = 0; i < n->arg_count; i++) check_arg(n, i, w->takes[i] == 'i' ? &type_int : &type_string);
   n->items = mem(sizeof *n->items * 2);
   for (int i = 0; i < n->arg_count; i++) n->items[n->item_count++] = n->args[i].value;
   if (w->gives) takes_time(n, name);
@@ -54,7 +54,7 @@ static Type *check_browser_member(Node *n) {
     Type *t = check_browser_word(n, text_format("%s.%s", on, n->name));
     if (t || (!is_in(true) && !in_event())) return t;
     check_args_only(n);
-    return error_at(n->loc2, !strcmp(on, "phone") ? "Write: phone.buzz() or await phone.place()" : "Write: sound.play(\"/done.mp3\") or sound.stop()", "On a website, `%s` has nothing called `%s`", on, n->name), &type_error;
+    return error_at(n->loc2, !strcmp(on, "phone") ? "Write: phone.buzz() or await phone.place()" : "Write: sound.play(\"/done.mp3\"), sound.pause(), sound.volume(50) or sound.stop()", "On a website, `%s` has nothing called `%s`", on, n->name), &type_error;
   }
   if (strcmp(on, "window") || (!is_in(true) && !in_event())) return NULL;
   Buf all = {0};
