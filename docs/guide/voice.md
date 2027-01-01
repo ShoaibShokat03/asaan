@@ -1,7 +1,5 @@
 # Speak with the AI: `voice`, `first` and `mood`
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ```js website
 class Tea {
   id: int

@@ -165,8 +165,6 @@ api POST "/products" () fails allow public {
 
 ### Send many files as one ZIP file
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 `sendZip` makes the ZIP file while it sends it. The download starts at once, and the files can be bigger than the memory:
 
 ```js website

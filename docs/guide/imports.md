@@ -161,13 +161,9 @@ page "/" () allow public {
 }
 ```
 
-**This needs the next version of Asaan, after 0.9.4.** In 0.9.4, give the file one small function with `export`, as `company` here, and use that in the main file.
-
 Pages of several files can also share one address and one rule: see [One group in several files](groups.md#one-group-in-several-files). The [shop tutorial](../tutorials/7-shop.md) shows a website with several files.
 
 ## Pass on names
-
-**This needs the next version of Asaan, after 0.9.4.**
 
 One file can be the door to several others. Here `tools.an` passes on what `size.an` has. Save this as `size.an`:
 

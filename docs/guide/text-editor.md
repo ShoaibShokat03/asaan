@@ -2,8 +2,6 @@
 
 Two parts for pages are ready in Asaan. There is nothing to install, and nothing comes from another website.
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ## A text field with buttons for bold and lists
 
 `Editor` stands in a form like a `textarea`. The visitor sees bold text, headings, lists, quotes, code and links while writing:

@@ -59,8 +59,6 @@ group "/api" allow user limit 100 per minute {
 
 ## One group in several files
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 Give the group a name, and other files can add to it. The rules stand in one place only. Save this as `admin.an`:
 
 ```js file admin.an

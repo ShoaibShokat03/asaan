@@ -51,8 +51,6 @@ When your server itself stops in the middle, the parts stay in the storage, and 
 
 ## Pictures in several sizes
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 `Pictures` keeps each photo as WebP in up to six sizes, so a phone gets a small one:
 
 ```js website check

@@ -1,7 +1,5 @@
 # Ready screens
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 Nearly every phone app needs the same screens: sign in, a new account, settings, notices, a welcome and an "About". You get them from `asaan/screens`, and give them your own functions:
 
 ```js check

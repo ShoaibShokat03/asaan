@@ -57,8 +57,6 @@ api POST "/ready" () fails allow user {
 
 ## In the language of each user
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 The person who sends a message can have another language than the one who gets it. Put a `t` before the texts, and give the other words in a [`translate`](languages.md):
 
 ```js check

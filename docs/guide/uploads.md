@@ -106,8 +106,6 @@ api GET "/photos/{file}" (file: string) allow public {
 
 ### The right size for each screen
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 A phone needs only a small copy of a large photo. Say with `from` in which folder the file is:
 
 ```js website check

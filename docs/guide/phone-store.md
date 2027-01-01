@@ -20,8 +20,6 @@ This makes `counter.apk`, an app for phones with Android 8 or newer and a 64-bit
 
 ### With one command
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 With the phone at a USB cable, one command makes the app, puts it on the phone, opens it, and shows what it prints:
 
 ```text
@@ -110,8 +108,6 @@ This makes `shop.aab`. Send it at [play.google.com/console](https://play.google.
 | it works on the computer, but not on the phone | look at the log of the phone, or [tell us](https://github.com/ShoaibShokat03/asaan/issues) |
 
 ## Tell people about a new version
-
-**This needs the next version of Asaan, after 0.9.4.**
 
 In the Play Store, new versions come by themselves. When you give the `.apk` file to people yourself, the app can say that there is a new one:
 

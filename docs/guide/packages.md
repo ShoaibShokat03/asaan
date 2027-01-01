@@ -179,15 +179,11 @@ page "/" () allow public {
 - **Colours**: use `theme.primary` and the like in a `style`. Then the component gets the colours of each website.
 - `asaan parts main.an` shows all components of your packages, with the code to copy. In the folder of a package, `asaan parts stars.an` shows its own ones.
 
-These need the next version of Asaan, after 0.9.4:
-
-- **Each package has its own styles.** Your program and two packages can all have a `style line`, and nothing gets mixed. In 0.9.4, that is an error.
+- **Each package has its own styles.** Your program and two packages can all have a `style line`, and nothing gets mixed.
 - `export style big` shares a style. When two packages share the same name: `import { big as bigStars } from "stars"`.
 - Components in several files, and components of packages in `asaan parts`.
 
 ### Each component in its own file
-
-**This needs the next version of Asaan, after 0.9.4.**
 
 The main file passes them on:
 

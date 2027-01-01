@@ -177,8 +177,6 @@ screen Main() {
 
 ## Speak, undo, and the screen
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ```js check
 screen Main() {
   state names = ["Milk", "Bread"]
@@ -235,7 +233,7 @@ The phone shows its own window for speaking, in the language of the phone. So yo
 
 ## The icon, texts from other apps, and a lock
 
-**This needs the next version of Asaan, after 0.9.4.** Write these lines outside the screens:
+Write these lines outside the screens:
 
 ```js check
 app.shortcut("New note", open: Write())

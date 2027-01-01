@@ -34,8 +34,6 @@ Files that visitors upload are on the disk of one server. Keep them in a [storag
 
 ## The cache of all servers
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ```js website check
 async fn loadPrices(): [string] {
   await sleep(2000) // slow work
@@ -59,15 +57,11 @@ Ten servers and a thousand visitors: `loadPrices` runs once. The others wait for
 
 ## Work at fixed times
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 `every 1 hour { }` runs on one of the servers, and never on two at the same time. If this server is off, another one does it the next time.
 
 For work that must not be lost, such as sending bills, use [`job ... every "1 day"`](jobs.md#at-fixed-times-every). It keeps its time in the database.
 
 ## One pause for all
-
-**This needs the next version of Asaan, after 0.9.4.**
 
 ```text
 asaan pause site.an "Back at 9 o'clock"

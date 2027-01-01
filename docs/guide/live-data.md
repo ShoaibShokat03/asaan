@@ -126,7 +126,7 @@ Do that in a `server fn`, and call it in `onMount`.
 | A page that nobody looks at | after a minute it stops following, and has the newest data when the visitor comes back |
 | Your own changes | an event may change a `live` value, as a `state`. The next answer of the server replaces it |
 
-`live` can be used only at the top of a `page` or a [`layout`](layout.md#a-menu-a-search-box-or-a-cart), not in a `view`. Give the value to the view. After 0.9.4, it also works in a [screen of a phone app](phone-backend.md#new-rows-come-by-themselves-live) and in a window of a Windows app.
+`live` can be used only at the top of a `page` or a [`layout`](layout.md#a-menu-a-search-box-or-a-cart), not in a `view`. Give the value to the view. It also works in a [screen of a phone app](phone-backend.md#new-rows-come-by-themselves-live) and in a window of a Windows app.
 
 For messages between people, such as a chat or "Ali is typing", use a [socket](sockets.md).
 

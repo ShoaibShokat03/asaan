@@ -42,8 +42,7 @@ away meanwhile, use nothing from it in `page 503` and in the layout.
 ## Where to type it
 
 Type it in the folder where you started the website, on the same computer. `asaan pause` writes the file `app.pause` there. With
-[several servers and `SHARED_REDIS`](many-servers.md#one-pause-for-all), type it on any one, and all of them follow. This needs the next version
-of Asaan, after 0.9.4. Before that, do it on each.
+[several servers and `SHARED_REDIS`](many-servers.md#one-pause-for-all), type it on any one, and all of them follow.
 
 Is Asaan not on that server? Make the file `app.pause` yourself, with your text in the first line. Delete it to open the website.
 Without `asaan pause` there is no secret address.

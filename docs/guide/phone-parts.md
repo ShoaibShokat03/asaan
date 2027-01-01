@@ -162,8 +162,6 @@ screen Main() {
 
 ## Days, photos and sounds
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ```js
 screen Main() {
   state day = ""
@@ -216,7 +214,7 @@ screen Main() {
 }
 ```
 
-With `letters: true`, the first letters of the rows stand at the side. A finger on a letter jumps to its first row. Sort the list by that text first. **This needs the next version of Asaan, after 0.9.4.** It looks at the first 5000 rows.
+With `letters: true`, the first letters of the rows stand at the side. A finger on a letter jumps to its first row. Sort the list by that text first. It looks at the first 5000 rows.
 
 ## Places for parts
 

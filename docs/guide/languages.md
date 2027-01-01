@@ -39,8 +39,6 @@ api POST "/urdu" () allow public {
 
 ## In the language of another person
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 `t"Welcome"` is in the language of the person who opens the page. An email goes to somebody else, and a [job](jobs.md) has no visitor at all. `inLanguage` takes the id of a user, and gives the text in the language of that user:
 
 ```js website check

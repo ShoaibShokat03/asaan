@@ -49,8 +49,6 @@ The fields of the class have the names of the columns.
 
 ## Your users sign in with Supabase
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 Keep the accounts at Supabase, and use [`allow user`](logins.md#who-may-come-in) and [`allow token`](tokens.md) as always. Each person also gets a row in your own table, with their number at Supabase:
 
 ```js website check

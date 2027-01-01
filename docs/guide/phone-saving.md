@@ -178,8 +178,6 @@ There is no copy of the phone data anywhere else. When the phone is lost, or the
 
 ### Backup and restore
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ```js check
 class Note {
   id: int

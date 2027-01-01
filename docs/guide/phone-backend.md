@@ -284,8 +284,6 @@ screen Main() {
 
 ## New rows come by themselves: `live`
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 Write `live` in place of `load`, and the screen follows your server. When somebody else adds an order, every phone that shows the list has it in about a second:
 
 ```js check

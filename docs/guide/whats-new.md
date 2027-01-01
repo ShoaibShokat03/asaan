@@ -1,6 +1,12 @@
 # What is new
 
-## For the next version, after 0.9.4
+## Asaan 0.9.5
+
+One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
+
+### New in this version
+
+**New in 0.9.5**
 
 - [One group in several files](groups.md#one-group-in-several-files): `export group admin "/admin" allow role("admin")`, and `group admin { }` in every file that adds pages.
 - [`import "./orders.an"`](imports.md#pages-in-other-files) for a file that has only pages.
@@ -11,6 +17,7 @@
 - [`sendZip("uploads", files, name: "photos.zip")`](zip-and-excel.md#send-many-files-as-one-zip-file): many files or a whole folder as one ZIP file, made while it is sent.
 - [Your users sign in with Supabase](supabase.md#your-users-sign-in-with-supabase): `app.tokens(ownerOf)` lets `allow token` take the tickets of another service.
 - The right picture size for each screen, now also for [uploads](uploads.md#the-right-size-for-each-screen) (`from: "uploads"`) and [a storage service](storage.md#pictures-in-several-sizes) (`asaan/pictures`), and on Linux and Mac.
+- Functions that only walk through objects, such as a search in a tree, are about a quarter faster.
 - Tables of numbers in one list, such as `list[row * width + i]`, are nearly two times faster in long loops.
 - `json.parse` reads JSON of more than 16 MB and more than a million values.
 - [A text editor and a QR reader](text-editor.md) for your pages: `Editor` from `asaan/editor`, and `QrReader` from `asaan/qr`.
@@ -27,13 +34,7 @@
 - [`records<Book>()`](phone-records.md): a list, details, a form and delete from a class and its table on the phone. `asaan new shop app` starts an app with it.
 - [`live` and `watch` in phone and Windows apps](phone-backend.md#new-rows-come-by-themselves-live): a new row on the server is on every open phone in about a second.
 - A `switch` in a phone app can have `onChange`: `switch(label: "News", bind: news, onChange: save)`.
-- Repaired: a phone app that calls its own server could not be built in 0.9.4.
-
-## Asaan 0.9.4
-
-One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
-
-### New in this version
+- Repaired: a phone app that calls its own server could not be built.
 
 **AI in your program**
 

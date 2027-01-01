@@ -1,7 +1,5 @@
 # Lists with details and a form
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 Most apps show rows of a table, and let a person open, add, change and delete them. `records` makes all these screens from your class and its table:
 
 ```js check

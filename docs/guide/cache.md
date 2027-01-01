@@ -34,5 +34,5 @@ The first visitor waits for `loadTop`. For the next 10 minutes, everybody gets t
 - When the work fails, nothing is kept.
 - The answers are in the memory of the program. They are gone when it stops.
 - With [more cores](settings.md#all-cores), each copy of your website has its own cache. `cache.remove` and `cache.clear` work for all of them.
-- With `SHARED_REDIS`, all copies on [all servers](many-servers.md#the-cache-of-all-servers) share one cache, and it stays after a restart. This needs the next version of Asaan, after 0.9.4.
+- With `SHARED_REDIS`, all copies on [all servers](many-servers.md#the-cache-of-all-servers) share one cache, and it stays after a restart.
 - Do not start with a cache. A page with a good `sql` command is often fast enough.

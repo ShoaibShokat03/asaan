@@ -12,8 +12,8 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan parts site.an` | Shows [all parts of a page](own-parts.md#see-all-your-parts-asaan-parts), your own ones too, with the code to copy |
 | `asaan dev --https site.an` | The same for a website, with [`https`](https.md#try-it-at-home) |
 | `asaan new shop` | Makes a folder with a new website |
-| `asaan new shop app` | The same with a phone app: a list, details, a form, settings and a dark look. After 0.9.4 |
-| `asaan phone app.an` | Puts an app on the [phone at the USB cable](phone-store.md#with-one-command), and shows what it prints. `asaan phone check` says if all is there. After 0.9.4 |
+| `asaan new shop app` | The same with a phone app: a list, details, a form, settings and a dark look |
+| `asaan phone app.an` | Puts an app on the [phone at the USB cable](phone-store.md#with-one-command), and shows what it prints. `asaan phone check` says if all is there |
 | `asaan test hello.an` | Runs the [tests](tests.md) in it |
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
 | `asaan check --fix hello.an` | Also [repairs](#simple-mistakes-repair-themselves---fix) the simple mistakes |

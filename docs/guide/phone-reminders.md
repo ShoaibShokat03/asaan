@@ -123,8 +123,6 @@ screen Main() {
 
 ## Work while the app is closed
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 ```js check
 class Price {
   id: int

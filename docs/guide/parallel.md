@@ -154,7 +154,7 @@ fn main() { print("Ready") }
 
 ### Very large files, lists and texts
 
-**This needs the next version of Asaan, after 0.9.4.** Asaan looks before it takes a large piece of memory:
+Asaan looks before it takes a large piece of memory:
 
 - A file that does not fit gives an error that you can catch: "The file `all.csv` has 210 MB, and only 90 MB of memory is free". Your program goes on.
 - A long list normally gets twice as much room when it is full. When there is not enough memory for that, it gets a quarter more.

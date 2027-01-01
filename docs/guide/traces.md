@@ -1,7 +1,5 @@
 # Follow a request through several servers
 
-**This needs the next version of Asaan, after 0.9.4.**
-
 A visitor says: "The order page is slow." Your shop asks the server for the stock, and that one asks a database. Which of them is slow? With `app.traces()` you see each request as one picture, through all servers:
 
 ```

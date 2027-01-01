@@ -35,7 +35,7 @@ page "/" () allow public {
 With `image(...)`, Asaan does these things by itself:
 
 - It writes the width and height of a picture in `public` (PNG, JPEG, GIF or WebP). So the browser keeps its place free, and the page does not jump.
-- A phone gets a small copy of a large JPEG, PNG or WebP in `public`, and not the whole photo. A browser that knows WebP gets the copy as WebP, because that is smaller. Asaan makes each copy once and keeps it in memory. Up to 0.9.4, only on Windows. Linux and Mac need [two small libraries](images.md#good-to-know) for jpg and png.
+- A phone gets a small copy of a large JPEG, PNG or WebP in `public`, and not the whole photo. A browser that knows WebP gets the copy as WebP, because that is smaller. Asaan makes each copy once and keeps it in memory. Linux and Mac need [two small libraries](images.md#good-to-know) for jpg and png.
 - The first picture of a page comes at once. The others wait until the visitor is near them.
 
 Is another picture the big one at the top? Say it:
