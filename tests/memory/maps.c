@@ -52,18 +52,18 @@ static void *work(void *arg) {
     if (p && (p[0] != all[i].with || p[had / 2] != all[i].with || p[had - 1] != all[i].with)) bad = 1;
     if (!p) {
       if (r >> 7 & 1) {
-        p = an_system_zero(1, size);
+        p = an_raw_zero(1, size);
         if (p[0] || p[size / 2] || p[size - 1]) bad = 2;
-      } else p = an_system_new(size);
+      } else p = an_raw_new(size);
     } else if (r >> 6 & 1) {
-      p = an_system_again(p, size);
+      p = an_raw_again(p, size);
       size_t both = had < size ? had : size;
       if (p[0] != all[i].with || (had / 2 < both && p[had / 2] != all[i].with) || (had <= both && p[had - 1] != all[i].with)) bad = 3;
-    } else an_system_free(p), p = NULL;
+    } else an_raw_free(p), p = NULL;
     all[i].p = p, all[i].size = p ? size : 0, all[i].with = with;
     if (p) p[0] = p[size / 2] = p[size - 1] = with;
   }
-  for (int i = 0; i < MANY; i++) an_system_free(all[i].p);
+  for (int i = 0; i < MANY; i++) an_raw_free(all[i].p);
   return NULL;
 }
 
@@ -78,7 +78,7 @@ int main(void) {
   }
   for (int i = 0; i < an_map_count; i++) if (an_maps[i].p) bad = 6;
   if (open_bytes) bad = 7;
-  an_system_free(NULL);
+  an_raw_free(NULL);
   if (bad) printf("FAIL maps: %d\n", bad);
   else printf("maps: good\n");
   return bad != 0;
