@@ -2,8 +2,7 @@
 // (needs Edge or Chrome, or ASAAN_TEST_BROWSER)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFile, spawn, spawnSync } from 'node:child_process'
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), root = path.resolve(here, '../..'), win = process.platform === 'win32'
-const browser = [process.env.ASAAN_TEST_BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && fs.existsSync(p))
-if (!browser) { console.log('voice: not tested, there is no browser'); process.exit(0) }
+const browser = [process.env.ASAAN_TEST_BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(p => p && fs.existsSync(p))
 const place = fs.mkdtempSync(path.join(os.tmpdir(), 'asaan-voice-')), exe = path.join(place, 'voice.exe'), port = 28160 + Math.floor(Math.random() * 10), site = `http://localhost:${port}`
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const second = path.join(place, 'told.an'), exe2 = path.join(place, 'told.exe') // the same program with a model, because without one the practice AI answers
@@ -15,7 +14,7 @@ if (made.status || made2.status) { console.log('FAIL build', made.text, made2.te
 const env = { ...process.env, PORT: port, ASAAN_NO_BROWSER: '1' }; delete env.ANTHROPIC_API_KEY
 const server = spawn(exe, [], { cwd: place, env, stdio: 'ignore' })
 for (let i = 0; i < 100; i++) { if (await fetch(site).then(a => a.ok, () => false)) break; await wait(100) }
-const edge = spawn(browser, ['--headless', '--disable-gpu', '--no-first-run', '--lang=en-US', '--remote-debugging-port=' + (port + 20), '--user-data-dir=' + place + '/browser', '--window-size=900,900', 'about:blank'], { stdio: 'ignore' })
+const edge = browser && spawn(browser, ['--headless', '--disable-gpu', '--no-first-run', '--lang=en-US', '--remote-debugging-port=' + (port + 20), '--user-data-dir=' + place + '/browser', '--window-size=900,900', 'about:blank'], { stdio: 'ignore' })
 const stop = p => win ? spawnSync('taskkill', ['/T', '/F', '/PID', String(p.pid)]) : p.kill()
 let good = 0, bad = 0
 const check = (name, ok, more = '') => { ok ? good++ : (bad++, console.log(`FAIL ${name} ${JSON.stringify(more)}`)) }
@@ -33,6 +32,12 @@ for (const name of ['shop', 'urdu', 'quiet', 'kind']) await fetch(`http://localh
 stop(asks), service.close(), service.closeAllConnections()
 check('the AI knows that it is heard', !!told.shop?.includes('You sell tea.') && told.shop.includes('read aloud') && told.urdu?.includes('calm, slow and patient'), told)
 check('mood, only where it is asked for', !!told.kind?.includes('sound angry') && !told.kind.includes('read aloud') && !!told.quiet && !told.quiet.includes('sound angry') && !told.quiet.includes('read aloud') && !told.shop?.includes('sound angry'), told)
+
+if (!browser) {
+  stop(server)
+  console.log(`${good} good, ${bad} bad. The part with a browser: not tested, there is no browser`)
+  process.exit(bad ? 1 : 0)
+}
 
 // ---------- The stand-in ----------
 const standIn = () => {
@@ -55,7 +60,7 @@ const standIn = () => {
 }
 try {
   let target
-  for (let i = 0; i < 100 && !target; i++) { target = (await fetch(`http://127.0.0.1:${port + 20}/json`).then(r => r.json()).catch(() => [])).find(t => t.type === 'page'); await wait(100) }
+  for (let i = 0; i < 300 && !target; i++) { target = (await fetch(`http://127.0.0.1:${port + 20}/json`).then(r => r.json()).catch(() => [])).find(t => t.type === 'page'); await wait(100) }
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(), problems = []
   let id = 0
   await new Promise(r => ws.onopen = r)
