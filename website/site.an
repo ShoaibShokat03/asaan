@@ -18,8 +18,9 @@ const github = "https://github.com/ShoaibShokat03/asaan"
 
 app.start(
   spa: true, // links change only what is different, without loading the whole page again
+  siteUrl: if env("ASAAN_LEARN") == null { "https://asaan.devatstack.com" } else { "" }, // for Google and shared links. `asaan learn` keeps the address of your computer
   name: "Asaan",
-  about: "Asaan is an easy, safe programming language for websites and programs. This is its home, with the complete guide and tutorials."
+  about: "Asaan is an easy, safe programming language for websites, Windows apps and phone apps. This is its home, with the complete guide and tutorials."
 )
 
 fn menuLink(name: string, to: string, path: string): html {

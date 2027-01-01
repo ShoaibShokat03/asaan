@@ -8,6 +8,7 @@ export class Found {
   address: string
   text: string
   points: int
+  instead: string // the word that was looked for, when the typed one had a mistake
 }
 async fn allParts(): [Found] fails {
   var list: [Found] = []
@@ -19,33 +20,109 @@ async fn allParts(): [Found] fails {
     let address = addressOf(path) ?? "/"
     for part in page.parts {
       let to = if part.id == "" { address } else { "{address}#{part.id}" }
-      list.add(Found(title: part.title, page: page.title, address: to, text: part.text, points: 0))
+      list.add(Found(title: part.title, page: page.title, address: to, text: part.text, points: 0, instead: ""))
     }
   }
   return list
 }
-export server fn search(typed: string): [Found] fails allow public {
-  let wanted = typed.slice(0, 80).lower().split(" ").filter((w) => w != "").slice(0, 6)
-  if wanted.length == 0 { return [] }
-  let parts = try await cache.get("search", minutes: 10, () => allParts())
+// Words that say nothing about the subject. They count only when nothing else was typed.
+const small = ["a", "an", "the", "how", "to", "do", "does", "i", "my", "can", "is", "are", "what", "with", "in", "on", "of", "for", "and", "it", "use", "make"]
+// Other words for the same thing.
+const same = { "download": "install", "setup": "install", "signin": "login", "foreach": "loop", "hosting": "online", "deploy": "online", "postgres": "postgresql", "apk": "android", "chatbot": "chat", "picture": "image", "photo": "image" }
+
+fn wordsOf(text: string): [string] { return text.lower().replacePattern("[^a-z0-9]+", " ").split(" ").filter((w) => w != "") }
+
+// How often each word is used in the guide, to find the right word for one with a mistake.
+async fn allWords(): {string: int} fails {
+  var counts: {string: int} = {}
+  for part in try await cache.get("search", minutes: 10, () => allParts()) {
+    for word in wordsOf("{part.title} {part.text}") {
+      if word.length >= 3 && word.length <= 20 { counts[word] = (counts[word] ?? 0) + 1 }
+    }
+  }
+  return counts
+}
+
+// How many letters are wrong, missing, too many, or changed with the next one. More than 2 is 3.
+fn mistakes(a: [string], b: [string]): int {
+  if math.abs(a.length - b.length) > 2 { return 3 }
+  var before: [int] = []
+  var above: [int] = []
+  for j in 0..b.length { above.add(j) }
+  for i in 1..a.length {
+    var row = [i]
+    for j in 1..b.length {
+      let change = if a[i - 1] == b[j - 1] { 0 } else { 1 }
+      var least = math.min(above[j - 1] + change, math.min(above[j], row[j - 1]) + 1)
+      if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] { least = math.min(least, before[j - 2] + 1) }
+      row.add(least)
+    }
+    before = above
+    above = row
+  }
+  return math.min(above[b.length], 3)
+}
+
+fn repaired(word: string, counts: {string: int}): string {
+  if word.length < 4 || word.length > 20 || (counts[word] ?? 0) > 0 { return word }
+  let letters = word.split("")
+  let allowed = if word.length < 6 { 1 } else { 2 }
+  var best = word
+  var least = 3
+  var often = 0
+  for other, count in counts {
+    if math.abs(other.length - word.length) > allowed { continue }
+    let wrong = mistakes(letters, other.split(""))
+    if wrong <= allowed && (wrong < least || (wrong == least && count > often)) {
+      best = other
+      least = wrong
+      often = count
+    }
+  }
+  return best
+}
+
+fn pointsOf(part: Found, word: string): int {
+  let title = part.title.lower().replacePattern("^[0-9]+\\. ", "")
+  if title == word { return 60 }
+  if title.startsWith(word) { return 40 }
+  if title.contains(word) { return 25 }
+  if part.page.lower().contains(word) { return 12 }
+  let times = part.text.lower().split(word).length - 1
+  return if times == 0 { 0 } else { 3 + math.min(times, 5) }
+}
+
+fn hitsOf(parts: [Found], wanted: [string], instead: string): [Found] {
   var hits: [Found] = []
   for part in parts {
-    let title = part.title.lower()
-    let page = part.page.lower()
-    let text = part.text.lower()
     var points = 0
     for word in wanted {
-      let now = if title == word { 60 } else if title.startsWith(word) { 40 } else if title.contains(word) { 25 } else if page.contains(word) { 12 } else if text.contains(word) { 4 } else { 0 }
-      if now == 0 {
+      var now = pointsOf(part, word)
+      let other = same[word]
+      if other != null { now = math.max(now, pointsOf(part, other) - 2) }
+      if now <= 0 {
         points = 0
         break
       }
       points += now
     }
     if points == 0 { continue }
-    let place = math.max(0, (text.indexOf(wanted[0]) ?? 0) - 50)
+    let place = math.max(0, (part.text.lower().indexOf(wanted[0]) ?? 0) - 50)
     let piece = part.text.slice(place, place + 170).trim()
-    hits.add(part with { points: points, text: if piece == "" { "" } else if place > 0 { "... {piece}" } else { piece } })
+    hits.add(part with { points: points, instead: instead, text: if piece == "" { "" } else if place > 0 { "... {piece}" } else { piece } })
   }
   return hits.sort((h) => h.points, descending: true).slice(0, 25)
+}
+
+export server fn search(typed: string): [Found] fails allow public {
+  let all = typed.slice(0, 80).lower().replacePattern("[?!,]", " ").split(" ").filter((w) => w != "")
+  let real = all.filter((w) => !small.contains(w))
+  let wanted = (if real.length > 0 { real } else { all }).slice(0, 6)
+  if wanted.length == 0 { return [] }
+  let parts = try await cache.get("search", minutes: 10, () => allParts())
+  let hits = hitsOf(parts, wanted: wanted, instead: "")
+  if hits.length > 0 { return hits }
+  let counts = try await cache.get("search words", minutes: 10, () => allWords())
+  let better = wanted.map((w) => repaired(w, counts: counts))
+  return if better == wanted { [] } else { hitsOf(parts, wanted: better, instead: better.join(" ")) }
 }

@@ -285,3 +285,27 @@ h1, h2, h3 { font-weight: 650; letter-spacing: -.022em; }
 /* The small cross that empties a search field, in our own look */
 .seek input::-webkit-search-cancel-button, .look input::-webkit-search-cancel-button { appearance: none; width: 18px; height: 18px; margin: 0; background: var(--soft); mask: url(cross.svg) center / contain no-repeat; cursor: pointer; }
 .count + h2, .steps + h2 { margin-top: 44px; font-size: 24px; }
+
+/* ========== The first page: the AI and the phone app ========== */
+.home .band, .home .band > .in { display: block; } .home .band .an-raw { display: contents; }
+.home .show { display: grid; margin-top: 48px; }
+.home .band .in > .an-raw > .small { max-width: 44em; margin: 20px auto 0; color: var(--soft); font-size: 15px; text-align: center; text-wrap: pretty; }
+.more-of { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 32px; margin: 40px 0 0; padding: 0; list-style: none; } .more-of li { margin: 0; }
+.more-of a { display: block; color: inherit; text-decoration: none; } .more-of b { display: block; margin-bottom: 4px; color: var(--green); font-weight: 600; } .more-of a:hover b { text-decoration: underline; } .more-of span { color: var(--soft); font-size: 15.5px; line-height: 1.55; } .more-of code { overflow-wrap: anywhere; }
+.talk { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; width: 100%; } .talk p { margin: 0; color: inherit; }
+.talk .mine { align-self: flex-end; max-width: 85%; padding: 10px 16px; border-radius: 18px 18px 4px 18px; background: var(--mark); } .talk .theirs { max-width: 85%; padding: 10px 16px; border: 1px solid var(--line); border-radius: 18px 18px 18px 4px; }
+.talk .tea { display: flex; flex-direction: row; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; } .talk .tea p:first-child { font-weight: 600; }
+.talk .ask { display: flex; flex-direction: column; gap: 14px; width: 100%; padding: 16px; border: 1px solid var(--green); border-radius: 12px; } .talk .ask > p { font-weight: 600; } .talk .choice { display: flex; flex-direction: row; gap: 10px; }
+.talk button { min-width: 84px; min-height: 44px; margin: 0; padding: 0 20px; border: 1px solid var(--main); border-radius: 999px; background: var(--main); color: var(--on-main); font-size: 16px; font-weight: 600; } .talk button.an-plain, .talk > button { border-color: var(--edge); background: none; color: var(--ink); }
+.books .head { display: flex; flex-direction: row; align-items: center; gap: 8px; } .books .head .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .books .head button { flex: none; min-height: 44px; margin: 0; padding: 0 8px 0 2px; border: 0; background: none; color: var(--green); font-size: 15px; }
+.books .rows { display: block; flex: 1; overflow: auto; scrollbar-width: none; } .books .rows button { display: block; width: 100%; min-height: 54px; margin: 0; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font-size: 16px; font-weight: 400; text-align: left; } .books .none { color: var(--soft); }
+.books .row { display: flex; flex-direction: row; justify-content: space-between; padding: 12px 2px; border-bottom: 1px solid var(--line); } .books .row p { margin: 0; color: inherit; }
+.books form { display: flex; flex-direction: column; gap: 14px; margin: 0; } .books input { width: 100%; min-height: 48px; margin: 0; padding: 0 14px; border: 1px solid var(--edge); border-radius: 12px; background: none; color: inherit; font-size: 16px; }
+.books > button, .books form button { min-height: 48px; margin: 0; border: 0; border-radius: 24px; background: var(--main); color: var(--on-main); font-size: 16px; font-weight: 500; } .books > button.add { margin-bottom: 28px; } .books > button.an-danger { background: none; border: 1px solid var(--bad); color: var(--bad); }
+@media (max-width: 1080px) { .more-of { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .more-of { grid-template-columns: minmax(0, 1fr); gap: 20px; } .home .show { margin-top: 32px; } }
+.instead { margin: 0 0 8px; color: var(--soft); }
+.home .band > .in > .an-raw > :is(h2, .lead) { text-align: center; margin-inline: auto; }
+.home .show:not(.mob) { min-height: 0; } .home .show .result { min-height: 380px; }
+.hero .small { max-width: 52em; text-wrap: balance; } .hero .small + .small { margin-top: 6px; }
+.books .sure { margin: 6px 2px 0; color: inherit; font-weight: 600; } .books > button.not { background: none; border: 1px solid var(--edge); color: inherit; }

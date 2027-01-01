@@ -42,6 +42,7 @@ page "/search" (q: string = "") allow public {
           }
         }
       } else {
+        if found[0].instead != "" { text("Nothing found for \"{typed.trim()}\". These are the results for \"{found[0].instead}\".", class: "instead") }
         for hit in found {
           box(class: "hit") {
             link(hit.title, to: hit.address)
