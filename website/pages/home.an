@@ -350,7 +350,7 @@ page "/" () allow public {
       <section class="hero"><div class="in">
         <a class="pill" href="/guide/whats-new">Version {version} is here<span>See what is new{sign("arrow")}</span></a>
         <h1>The easy language for websites and apps</h1>
-        <p>Asaan is easy to read and hard to get wrong. Pages, database, login and design are already inside. You get one small file, and it works.</p>
+        <p>Asaan is easy to read and hard to get wrong. Pages, database, login, design and AI are already inside. You get one small file, and it works.</p>
         <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">Start in ten minutes{sign("arrow")}</a></p>
         <p class="small">Free and <a href="/about/license-programs">open source</a>. For 64-bit Windows 10 and 11, 22 MB. <a href="/more/linux">On Linux and Mac</a> you build it from the code.</p>
         <p class="small">Windows can warn you, because the setup is not signed yet. Then choose <b>More info</b> and <b>Run anyway</b>.</p>
@@ -359,12 +359,21 @@ page "/" () allow public {
     box(class: "demo") {
       raw(html"""
         <div class="tabs" role="radiogroup" aria-label="Example">
-          <label><input type="radio" name="demo" id="demo-site" checked>Website</label>
+          <label><input type="radio" name="demo" id="demo-ai" checked>AI<span>&nbsp;app</span></label>
+          <label><input type="radio" name="demo" id="demo-site">Website</label>
           <label><input type="radio" name="demo" id="demo-app">Windows<span>&nbsp;app</span></label>
           <label><input type="radio" name="demo" id="demo-phone">Phone<span>&nbsp;app</span></label>
           <label><input type="radio" name="demo" id="demo-run">Program</label>
         </div>
         """)
+      box(class: "pane ai") {
+        raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{talkBox()}</div>")
+        box(class: "result") {
+          raw(html"<p class='hint'>Try it. An example, without a real AI.</p>")
+          TeaTalk()
+          raw(html"<p class='hint rest'>The code is a part of the program. <a href='/guide/chat'>See all of it</a></p>")
+        }
+      }
       box(class: "pane site") {
         raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{websiteBox()}</div>")
         box(class: "result") {
@@ -420,15 +429,8 @@ page "/" () allow public {
           <h2>An AI that asks first</h2>
           <p class="lead">People write or say what they want, and your app does it. The AI can only use the functions that you give it, and nothing is ordered, sent or deleted without a yes.</p>
           """)
-        box(class: "pane show") {
-          raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{talkBox()}</div>")
-          box(class: "result") {
-            raw(html"<p class='hint'>How it looks. An example, without a real AI.</p>")
-            TeaTalk()
-          }
-        }
         raw(html"""
-          <p class="small">This is a part of the program. <a href="/guide/chat">See all of it</a>. A practice AI is inside, so you can begin without a key. For a real AI you need a key, and you pay its company.</p>
+          <p class="small">A practice AI is inside, so you can begin without a key. For a real AI you need a key, and you pay its company.</p>
           <ul class="more-of">
             <li><a href="/guide/voice"><b>Speak with it</b><span>Hold a button, speak, and hear the answer. The browser does it.</span></a></li>
             <li><a href="/guide/ai"><b>Read and write</b><span>A photo of a bill becomes an object of your program.</span></a></li>
