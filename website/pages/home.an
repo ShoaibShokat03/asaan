@@ -333,7 +333,7 @@ class App {
   operatingSystem: string = "Windows, Linux, macOS"
   offers: Offer
 }
-const what = "Asaan is an easy and safe programming language for websites, Windows apps and phone apps. Database, login and design are built in, and you get one small file."
+const what = "Asaan is an easy and safe programming language for websites, Windows apps and phone apps. Database, login, design and AI are built in, and you get one small file."
 
 page "/" () allow public {
   load first = getFirst()
@@ -349,11 +349,11 @@ page "/" () allow public {
     raw(html"""
       <section class="hero"><div class="in">
         <a class="pill" href="/guide/whats-new">Version {version} is here<span>See what is new{sign("arrow")}</span></a>
-        <h1>The easy language for websites and apps</h1>
-        <p>Asaan is easy to read and hard to get wrong. Pages, database, login, design and AI are already inside. You get one small file, and it works.</p>
+        <h1>The easy language for websites, apps and AI</h1>
+        <p>Easy to read, and hard to get wrong. Database, login, design and AI are already inside. You get one small file, and it works.</p>
         <p class="do"><a class="main" href="{setup}">{sign("download")}Download for Windows</a><a href="/start">Start in ten minutes{sign("arrow")}</a></p>
-        <p class="small">Free and <a href="/about/license-programs">open source</a>. For 64-bit Windows 10 and 11, 22 MB. <a href="/more/linux">On Linux and Mac</a> you build it from the code.</p>
-        <p class="small">Windows can warn you, because the setup is not signed yet. Then choose <b>More info</b> and <b>Run anyway</b>.</p>
+        <p class="small">Free and <a href="/about/license-programs">open source</a>. 22 MB, for 64-bit Windows 10 and 11. Also for <a href="/more/linux">Linux and Mac</a>, built from the code.</p>
+        <p class="small">The setup is not signed yet. If Windows warns you, choose <b>More info</b>, then <b>Run anyway</b>.</p>
       </div></section>
       """)
     box(class: "demo") {
