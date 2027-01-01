@@ -1,0 +1,31 @@
+// How wide each column is: [8, 0, 40]. 0 and a missing number: as wide as the longest text
+class Order {
+  id: int
+  customerName: string
+  note: string
+}
+let orders = [Order(1, "A name with 30 letters, or more", "Call"), Order(2, "B", "No")]
+const path = "build/test-excel-widths.xlsx"
+
+async fn cols(sheet: int): string fails {
+  let text = try (try await zip.read(path, "xl/worksheets/sheet{sheet}.xml")).toText()
+  return text.split("<cols>")[1].split("</cols>")[0].split("width=").slice(1).map((p) => p.split(" ")[0]).join(" ")
+}
+
+try await excel.write(path, orders)
+print(try await cols(1))
+try await excel.write(path, orders, widths: [8, 0, 40])
+print(try await cols(1))
+try await excel.write(path, orders: orders, rows: [["Name", "Price"], ["Pen", "2"]], widths: [12])
+print(try await excel.sheets(path))
+print(try await cols(1))
+print(try await cols(2))
+let own = [5, 6, 7, 8, 9]
+try await file.writeBytes(path, try excel.toBytes(orders, widths: own))
+print(try await cols(1))
+// A sheet can still have this name
+try await excel.write(path, widths: [["a"], ["b"]], other: orders)
+print(try await excel.sheets(path))
+let wrong = [-1]
+await excel.write(path, orders, widths: wrong) catch err { print(err.message) }
+try await file.remove(path)

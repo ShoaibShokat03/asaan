@@ -192,7 +192,7 @@ POST /_an/call/order productId=1&extras=Milk&extras=Lemon
 | `group`, `detail`, `picture` | a title above some choices, a second line, a small picture |
 | `off: (p) => p.stock == 0` | it is shown, but nobody can choose it |
 | `search: true` | the visitor types to find a choice |
-| `many: true` | several choices, shown as small tags. The input is a list. `values: ["1"]` are chosen from the start |
+| `many: true` | several choices, shown as small tags. The input is a list. The open list has "Choose all" (only for what the search shows) and "Clear". `values: ["1"]` are chosen from the start |
 | `add: true` | the visitor can write a choice that is not in the list |
 | `chosen: product.id` | what is chosen from the start |
 
@@ -350,6 +350,7 @@ page "/" () allow public {
 |---|---|
 | `rating(label: "Stars", name: "stars", max: 5)` | stars. The input is an `int` |
 | `stepper(label: "Cups", name: "cups", min: 0, max: 9)` | a number with − and + |
+| `signature(label: "Sign here", name: "sign")` | a place to sign with a finger, a pen or the mouse. See below |
 | `tags(label: "Words", name: "words")` | own words, one after the other. The input is a `[string]` |
 | `input(label: "Phone", name: "phone", type: "phone", country: "PK")` | a phone number with a choice of the country. `+923001234567` is sent |
 | `input(label: "Total", name: "total", type: "money")` | `1,250.50` while reading, `1250.50` is sent |
@@ -358,6 +359,34 @@ page "/" () allow public {
 - A field with `like "AAA-0000"` writes the `-` by itself.
 - A field with your own [`check`](server.md#a-rule-of-your-own-check) is checked while the visitor writes. So everybody can ask this check: it must not tell a secret, such as whether an email has an account.
 - For a file, a small picture is shown. While it is sent, the visitor sees how far it is, and can stop it.
+
+### A signature: `signature`
+
+This needs the next version of Asaan, after 0.9.5.
+
+```js website
+server fn accept(name: string min 2, sign: string min 1) fails allow public {
+  if sign.startsWith("data:image/png;base64,") {
+    let picture = try base64.toBytes(sign.split(",")[1])
+    try await file.makeFolder("signatures")
+    try await file.writeBytes("signatures/{random.text(20)}.png", picture)
+  } else { print("{name} wrote: {sign}") }
+}
+
+page "/" () allow public {
+  form(accept, done: "Thank you") {
+    input(label: "Name", name: "name")
+    signature(label: "Sign here", name: "sign")
+    button("Accept")
+  }
+}
+```
+
+- The input is a `string` with a small PNG picture, dark lines on white. `image(sign)` shows it.
+- "Clear" makes the field empty. Somebody who cannot draw uses "Write the name": then the name becomes the picture.
+- Without JavaScript it is a normal field, and the visitor writes the name. So the text is not always a picture.
+- A draft never keeps it.
+- It only shows that somebody drew something. It does not prove who it was. Ask a lawyer what your country needs for a contract.
 
 ### The form in your page: `form.isValid`
 

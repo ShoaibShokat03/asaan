@@ -1,3 +1,3 @@
 // expect: cannot have an action that does not ask
-ai.start(use: [count], files: [folder("bills")])
+ai.config(use: [count], files: [folder("bills")])
 action count "Counts" () allow public without asking { }

@@ -41,10 +41,10 @@ ai.models(
   limit: "50 dollars per day"
 )
 
-ai.start("Smart", rules: "You help customers.", model: smart, use: [findTeas, order], userLimit: "20 dollars per day")
-ai.start("Google", rules: "You help customers.", model: google, use: [findTeas], userLimit: "20 dollars per day")
-ai.start("Home", model: home, use: [findTeas], userLimit: "20 dollars per day")
-ai.start("Deep", model: deep, use: [findTeas], userLimit: "20 dollars per day")
+ai.config("Smart", rules: "You help customers.", model: smart, use: [findTeas, order], userLimit: "20 dollars per day")
+ai.config("Google", rules: "You help customers.", model: google, use: [findTeas], userLimit: "20 dollars per day")
+ai.config("Home", model: home, use: [findTeas], userLimit: "20 dollars per day")
+ai.config("Deep", model: deep, use: [findTeas], userLimit: "20 dollars per day")
 
 tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
   return try await db.all<Product>(search: word, in: ["name"])

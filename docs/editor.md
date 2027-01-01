@@ -23,7 +23,7 @@ Two more parts are there when they are known:
 
 | Part | Meaning |
 |---|---|
-| `code` | A fixed code of a common mistake, such as `A104`. `asaan guide A104` explains it |
+| `code` | A fixed code, such as `A104`. `asaan guide A104` explains it. Every error has one. `A199` is for the rare ones, and explains nothing more |
 | `repair` | `line`, `column`, `endLine`, `endColumn`, the `old` text, the `new` text, and `sure`. When `sure` is `false`, ask the person first |
 
 `warnings` has the same parts as `errors`, for example for a name that is never used. A program with only warnings can run,

@@ -1,2 +1,2 @@
 // expect: A helper that works with the computer cannot be for everybody
-ai.start(files: [folder("bills")], allow: public)
+ai.config(files: [folder("bills")], allow: public)

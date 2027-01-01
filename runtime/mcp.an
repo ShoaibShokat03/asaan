@@ -1,4 +1,4 @@
-// `servers` of `ai.start`: tools of other MCP servers, such as a calendar. They were made by strangers, so:
+// `servers` of `ai.config`: tools of other MCP servers, such as a calendar. They were made by strangers, so:
 // - only the tools that the program names are used, and everything under `only` asks the person first, with a question made here
 // - how each tool looked the first time is kept. When its server changes it, it is not used until somebody looks at it in ai.servers()
 // - what a server says about its tools can make a rule stricter, and never weaker

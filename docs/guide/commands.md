@@ -14,7 +14,7 @@ You type these in a terminal, in the folder of your program. On Windows, open th
 | `asaan new shop` | Makes a folder with a new website |
 | `asaan new shop app` | The same with a phone app: a list, details, a form, settings and a dark look |
 | `asaan phone app.an` | Puts an app on the [phone at the USB cable](phone-store.md#with-one-command), and shows what it prints. `asaan phone check` says if all is there |
-| `asaan test hello.an` | Runs the [tests](tests.md) in it |
+| `asaan test hello.an` | Runs the [tests](tests.md) in it that a change can affect. All of them: `asaan test hello.an --all` |
 | `asaan check hello.an` | Finds mistakes without running, and shows warnings |
 | `asaan check --fix hello.an` | Also [repairs](#simple-mistakes-repair-themselves---fix) the simple mistakes |
 | `asaan guide lists` | Shows [this guide in the terminal](#the-guide-in-the-terminal-guide), short |

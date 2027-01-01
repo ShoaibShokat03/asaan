@@ -96,6 +96,13 @@ typedef struct { const char *code, *part, *topic, *why; } Mistake; // part: thes
 bool repair_of(const Problem *p, CodeRepair *r); // repair.c
 const Mistake *mistake_of(const char *message); // or NULL
 const Mistake *mistake_called(const char *code);
+void forget_parts(void); // needed_tests.c: the tests that a change cannot affect
+void add_top_part(int from, int to); // one thing at the top of a file
+bool is_outside_word(const char *word); // editor.c
+const char *tests_to_keep(const char *passed);
+extern const char *tests_before;
+extern int tests_left_out;
+void say_codes(void); // after the errors: where more about them is
 extern bool closest_is_alone; // of the last search with `closer`
 // The guide inside the program, made by tools/embed.c. The last one has no name.
 typedef struct { const char *name, *title, *note, *group, *text; } GuidePage;
@@ -872,8 +879,8 @@ typedef struct {
   bool is_call, is_form; // is_form: a `server fn` that a form goes to
   const char *method, *path;
   int special; // RouteKind
-  bool has_computers;   // an `ai.start` with `computers: true`
-  bool only_talk;       // an `ai.start` without a page, or a tool of `knows`
+  bool has_computers;   // an `ai.config` with `computers: true`
+  bool only_talk;       // an `ai.config` without a page, or a tool of `knows`
   const char *show;     // of a tool: the view for each row, or NULL
   Loc show_loc;
   Fn *show_fn;
@@ -992,7 +999,7 @@ typedef struct {
   int talk_days; // ai.log(talks: "90 days")
   Buf ai_rules;  // the source of all that says what the AI may do, see an_ai_rules in runtime/ai.h
   Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
-  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; const char *voice; bool first, no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
+  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; const char *voice; bool first, no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.config(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
@@ -1160,6 +1167,7 @@ void format(Buf *out);
 bool builtin_name(TypeKind on, int i, const char **name, const char **usage);
 void check(Program *program, Mode mode);
 void generate(Program *program, Mode mode, Buf *out);
+void leave_out_tests(Program *program); // needed_tests.c
 
 // ---------- Pages with JavaScript (browser.c) ----------
 
@@ -1185,6 +1193,7 @@ int inputs_of_event(const Node *f);
 const char *event_name(int i); // see events.h
 bool event_fits(int i, const char *part);
 void check_shortcut(const Node *text);
+bool is_excel_widths(const Arg *a); // widths: [8, 30] of excel.write
 void check_event(Node *n, Type *want);
 Type *input_type_of(const char *fn, const char *input, int at); // of a function with this name, or NULL
 Type *asked_type(const Node *n, const char *name); // what the first function that gets this name takes, or NULL
@@ -1219,7 +1228,7 @@ extern bool uses_samples; // the program fills its database: `asaan testdata`, o
 extern const char *const text_rules[]; // the names of an_rule_kind
 void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]); // SHA-256 of all parts, one after the other. See tools.c
 extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_voice, uses_system, uses_work, uses_ai_stop;
-extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
+extern const char *talk_app; // `asaan talk`: the name in `ai.config`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;

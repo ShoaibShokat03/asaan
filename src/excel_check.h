@@ -67,17 +67,30 @@ static Type *check_excel_read(Node *n) {
   return more(n, from ? MORE_EXCEL_FROM : MORE_EXCEL_READ, list_of(n->declared));
 }
 
+// widths: [8, 30] is no sheet: a list of numbers can never be one.
+bool is_excel_widths(const Arg *a) { return a->name && !strcmp(a->name, "widths") && a->value->type->kind == TY_LIST && a->value->type->item->kind == TY_INT; }
+
 static Type *check_excel_write(Node *n) {
   bool write = !strcmp(n->name, "write"), right = n->kind == N_METHOD && !n->flag && !n->declared && n->arg_count > write;
   const char *help = write ? EXCEL_WRITE_HELP : EXCEL_BYTES_HELP;
   Type *result = write ? &type_nothing : &type_bytes;
   if (right && write) right = !n->args[0].name;
-  for (int i = write; right && i < n->arg_count; i++) right = n->args[i].name || n->arg_count == write + 1;
+  int widths = -1;
+  for (int i = write; i < n->arg_count; i++) if (n->args[i].name && !strcmp(n->args[i].name, "widths")) widths = i;
+  for (int i = write; right && i < n->arg_count; i++) right = n->args[i].name || n->arg_count == write + 1 + (widths >= 0);
   if (!right) return wrong_excel(n, help, result);
   if (write) takes_time(n, "excel.write"), check_arg(n, 0, &type_string);
   for (int i = write; i < n->arg_count; i++) {
     const Arg *a = &n->args[i];
-    Type *t = check_needed(a->value, NULL);
+    Type *t = check_needed(a->value, i == widths && a->value->kind == N_LIST && !a->value->item_count ? list_of(&type_int) : NULL);
+    if (i == widths && is_excel_widths(a)) {
+      const Node *v = a->value;
+      if (n->arg_count == write + 1) error_at(a->loc, help, "`widths` needs a sheet");
+      for (int k = 0; v->kind == N_LIST && k < v->item_count; k++)
+        if (v->items[k]->kind == N_NEGATE || (v->items[k]->kind == N_INT && strtod(v->items[k]->name, NULL) > 255)) error_at(v->items[k]->loc, "0 means: as wide as the longest text.", "The width of a column is a number from 0 to 255");
+      continue;
+    }
+    if (i == widths) for (int k = write; k < n->arg_count; k++) if (!n->args[k].name) { error_at(a->value->loc, "Write how many letters each column has, like: widths: [8, 30]. 0 means: as wide as the longest text.", "`widths` must be a list of whole numbers"); break; }
     if (has_error(t)) continue;
     if (t->kind == TY_OPTIONAL) may_be_null(a->value);
     else if (t->kind != TY_LIST) error_at(a->value->loc, help, "This must be a list, but it is `%s`", t->name);
@@ -85,7 +98,7 @@ static Type *check_excel_write(Node *n) {
     else if (t->item->kind == TY_CLASS) fits_in_row(t->item, a->value->loc);
     if (a->name && strlen(a->name) > 31) error_at(a->loc, NULL, "The name of a sheet can have at most 31 letters");
     if (a->name && !strcasecmp(a->name, "history")) error_at(a->loc, "Choose another name.", "Excel does not allow a sheet with the name `%s`", a->name);
-    for (int k = write; a->name && k < i; k++) if (!strcasecmp(a->name, n->args[k].name)) error_at(a->loc, "Excel sees no difference between big and small letters.", "Two sheets have the name `%s`", a->name);
+    for (int k = write; a->name && k < i; k++) if (!is_excel_widths(&n->args[k]) && !strcasecmp(a->name, n->args[k].name)) error_at(a->loc, "Excel sees no difference between big and small letters.", "Two sheets have the name `%s`", a->name);
   }
   can_fail(n, text_format("`excel.%s`", n->name));
   uses_std = uses_task = uses_excel = true;

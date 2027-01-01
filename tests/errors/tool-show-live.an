@@ -5,5 +5,5 @@ view TeaCard(tea: Tea) {
   button(tea.name, onClick: () => { open = true })
 }
 tool find "Finds" (): [Tea] allow public show TeaCard { return [] }
-ai.start()
+ai.config()
 page "/" () allow public { ai.chat() }

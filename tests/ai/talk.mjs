@@ -1,4 +1,4 @@
-// ai.start(...) and ai.chat() with a stand-in for the service, which streams its answers and plays tricks. No key, no cost.
+// ai.config(...) and ai.chat() with a stand-in for the service, which streams its answers and plays tricks. No key, no cost.
 // node tests/ai/talk.mjs
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { spawn } from 'node:child_process'
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), root = path.resolve(here, '../..')

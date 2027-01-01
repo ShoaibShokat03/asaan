@@ -34,7 +34,7 @@ for (const page of pages) {
   jobs.push({ page, folder, steps })
 }
 const run = (cwd, file) => new Promise(done => { let out = ''; const p = spawn(asaan, ['check', file], { cwd }); p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('close', code => done({ code, out: out.replace(/\r/g, '').trim() })) })
-const clean = t => t.trim().split('\n').map(l => l.trimEnd()).join('\n')
+const clean = t => t.replace(/\n+More: asaan guide A.*\s*$/, '').trim().split('\n').map(l => l.trimEnd()).join('\n')
 async function worker() {
   for (let job; (job = jobs.shift());) for (const s of job.steps) {
     if (s.code.includes('cover("garden.jpg"')) for (const name of s.code.match(/[a-z]+\.(jpg|mp3)/g)) fs.copyFileSync(name.endsWith('jpg') ? 'tests/window/green.jpg' : 'tests/window/tone.wav', path.join(job.folder, name))

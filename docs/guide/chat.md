@@ -1,4 +1,4 @@
-# Talk with your app: `ai.start` and `ai.chat`
+# Talk with your app: `ai.config` and `ai.chat`
 
 People write what they want, and your app does it. You say what the app is for, and which of your functions it may use:
 
@@ -24,7 +24,7 @@ class Order {
 }
 table orders of Order { id: auto }
 
-ai.start(
+ai.config(
   model: practice(),
   rules: "You help customers of a tea shop. Answer shortly.",
   limit: "2 dollars per day",
@@ -65,7 +65,9 @@ asaan talk shop.an --as 1
 
 `--as 1` talks as the user with the number 1. The orders are real: they go into the database of your program. Write `new` for a new talk, and `exit` to stop.
 
-## What stands in `ai.start`
+## What stands in `ai.config`
+
+The name `ai.config` needs the next version of Asaan, after 0.9.5. In 0.9.5, write `ai.start`. Programs with `ai.start` still work later.
 
 It stands in the main file, outside all functions and pages. Write only what you need:
 
@@ -107,14 +109,14 @@ ai.models(
   limit: "3 dollars per day"
 )
 
-ai.start("Shop office",
+ai.config("Shop office",
   rules: "You help the people in the office of a tea shop.",
   allow: role("admin"),
   use: [],
   limit: "1 dollar per day"
 )
 
-ai.start("Teacher",
+ai.config("Teacher",
   rules: "You teach children to count. Be kind.",
   model: quick,
   use: [],
@@ -128,7 +130,7 @@ page "/" () allow user {
 }
 ```
 
-Here `limit` in `ai.start` is only for this helper, and the one in `ai.models` for all together. In the terminal, say the name: `asaan talk shop.an "Teacher"`.
+Here `limit` in `ai.config` is only for this helper, and the one in `ai.models` for all together. In the terminal, say the name: `asaan talk shop.an "Teacher"`.
 
 Without a name, the chat has the name of your app from `app.start(name: "Tea House")`. The other texts of `ai.chat`: `send`, `yes`, `no`, `newTalk`, `signIn` and `note`. The `note` tells people that this is an AI. If you change it, still say so.
 

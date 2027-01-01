@@ -1,11 +1,11 @@
-// Part of parser.c: ai.write, ai.read<Bill>, `ai.models(...)` and `action`. `ai.start(...)` is in talk_parse.h. What they do is in runtime/ai.an and runtime/ai.h.
+// Part of parser.c: ai.write, ai.read<Bill>, `ai.models(...)` and `action`. `ai.config(...)` is in talk_parse.h. What they do is in runtime/ai.an and runtime/ai.h.
 #include <stdlib.h>
 
 static struct { const char *name; Loc loc; } *ai_uses; // use: smart
 static int ai_use_count, ai_use_cap;
 static Buf ai_models;       // what aiModels() in runtime/ai.an gives
 static Loc ai_models_loc;
-static struct { Loc loc, model_loc; int count; long long limit, shares[2]; Loc shares_loc; const char *model; } ai_one; // the `model:` and `limit:` of `ai.start`, for a program without `ai.models`
+static struct { Loc loc, model_loc; int count; long long limit, shares[2]; Loc shares_loc; const char *model; } ai_one; // the `model:` and `limit:` of `ai.config`, for a program without `ai.models`
 static int asks_seen;       // `ask` in the action that is read now, also deep inside
 static bool in_action;
 static void agent_run(int i); // see agent_parse.h
@@ -28,9 +28,10 @@ static void ai_remove(int i, int count) {
 // In the brackets, `most: 50 words` becomes 50, and `use: smart` a text.
 static void simplify_ai(int i) {
   Token *name = &tokens[i + 2];
+  if (is_word(name, "start") && tokens[i + 3].kind == '(') name->text = "config"; // the word of 0.9.5, which still works
   bool read = is_word(name, "read"), choose = is_word(name, "choose");
   if (is_word(name, "run") && tokens[i + 3].kind == '(') return agent_run(i);
-  if (is_word(name, "start") || is_word(name, "models")) { // settings of the whole program
+  if (is_word(name, "config") || is_word(name, "models")) { // settings of the whole program
     int level = 0;
     for (int k = 0; k < i; k++) level += tokens[k].kind == '{' ? 1 : tokens[k].kind == '}' ? -1 : 0;
     if (level > 0) fatal_at(name->loc, "Write it in the main file, outside all functions and pages.", "`ai.%s` is a setting of the whole program", name->text);
@@ -66,7 +67,7 @@ static void work_read(const char *text, Loc loc, const WorkPart *parts);
 static WorkPart work_text(const char *text, Loc loc);
 static void talk_import(const char *name, const char *from_file, Loc loc);
 
-// ai.models( or ai.start( outside all functions. `Ai`: this file has nothing own with the name `ai`
+// ai.models( or ai.config( outside all functions. `Ai`: this file has nothing own with the name `ai`
 static bool starts_ai_call(const char *name) { return is_word(peek(), "Ai") && peek_after()->kind == '.' && is_word(&tokens[now + 2], name) && tokens[now + 3].kind == '('; }
 
 // "20 cents per day". Gives millionths of a dollar
@@ -270,7 +271,7 @@ static void parse_ai_log(void) {
 // After all files are read
 static void ai_finish(void) {
   if (ai_one.model && ai_models.data) fatal_at(ai_one.model_loc, "Put this model there too, and write only its name here, like: model: smart", "This program has `ai.models`, so all its models stand there");
-  if (ai_one.model && ai_one.count > 1) fatal_at(ai_one.model_loc, "Write them once: ai.models(smart: claude(\"claude-opus-5-6\")). Then: model: smart", "With more than one `ai.start`, the models stand in `ai.models`");
+  if (ai_one.model && ai_one.count > 1) fatal_at(ai_one.model_loc, "Write them once: ai.models(smart: claude(\"claude-opus-5-6\")). Then: model: smart", "With more than one `ai.config`, the models stand in `ai.models`");
   program->ai_shares[0] = ai_one.shares[0], program->ai_shares[1] = ai_one.shares[1], program->ai_shares_loc = ai_one.shares_loc;
   if (ai_one.count > 1) ai_one.limit = 0;
   if (ai_one.count && !ai_models.data && (ai_one.model || ai_one.limit || ai_one.shares[0] || ai_one.shares[1])) // one number to think about: it counts for ai.write too

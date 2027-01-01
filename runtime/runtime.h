@@ -2125,7 +2125,10 @@ static void an_test_failure(void) {
   an_release(an_take_failure());
 }
 
+static char *an_test_marks; // 1 for each test that passed and 0 for the others, for needed_tests.c
 static void an_test_done(const char *name) {
+  if (an_tests % 1024 == 0) an_test_marks = realloc(an_test_marks, (size_t)an_tests + 1025);
+  if (an_test_marks) an_test_marks[an_tests] = an_failed_checks ? '0' : '1';
   an_tests++;
   an_failed_tests += an_failed_checks > 0;
   printf("%s  %s\n", an_failed_checks ? "FAIL" : "ok  ", name);
@@ -2178,6 +2181,10 @@ static int an_finish_tests(void) {
   printf("\n%d passed, %d failed\n", an_tests - an_failed_tests, an_failed_tests);
   if (an_test_stopped) an_check_memory = false;
   int result = an_finish();
+  const char *place = getenv("ASAAN_TESTS_FILE");
+  FILE *f = place && !result && an_test_marks ? fopen(place, "wb") : NULL;
+  if (f) fwrite(an_test_marks, 1, (size_t)an_tests, f), fclose(f);
+  free(an_test_marks);
   return an_failed_tests ? 1 : result;
 }
 

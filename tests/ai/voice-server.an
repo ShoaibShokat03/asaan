@@ -7,10 +7,10 @@ table teas of Tea { id: auto }
 tool findTeas "Finds teas" (): [Tea] fails allow public { return try await db.all<Tea>() }
 action order "Orders a tea" (count: int min 1) fails allow public { ask "Order {count} teas?" }
 
-ai.start("Shop", rules: "You sell tea.", voice: true, use: [findTeas, order])
-ai.start("Urdu", voice: { language: "ur-PK", speed: 1.2, style: "calm", speak: true, onlyHere: true }, use: [])
-ai.start("Quiet", use: [])
-ai.start("Kind", rules: "You sell tea.", mood: true, use: [])
+ai.config("Shop", rules: "You sell tea.", voice: true, use: [findTeas, order])
+ai.config("Urdu", voice: { language: "ur-PK", speed: 1.2, style: "calm", speak: true, onlyHere: true }, use: [])
+ai.config("Quiet", use: [])
+ai.config("Kind", rules: "You sell tea.", mood: true, use: [])
 
 page "/" () allow public { ai.chat("Shop") }
 page "/urdu" () allow public { ai.chat("Urdu", hold: "بولیں", aloud: "سنائیں") }

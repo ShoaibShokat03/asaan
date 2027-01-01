@@ -1,2 +1,2 @@
 // expect: `anything` needs a reason
-ai.start(programs: [anything("python")])
+ai.config(programs: [anything("python")])

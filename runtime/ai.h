@@ -300,7 +300,7 @@ static void an_ai_note(const an_str *line) {
   an_ai_close(&d, ok);
 }
 
-// The rules of the AI with a number: ai-log/rules/3.txt is the source of each `ai.start`, tool and action, as it was from a day on.
+// The rules of the AI with a number: ai-log/rules/3.txt is the source of each `ai.config`, tool and action, as it was from a day on.
 // A line in the log says when, with the check value of the text. So later it can be seen what was allowed on 3 May.
 static void an_ai_rules(const char *text) {
   char name[60], sum[65], old[80] = "", now[24] = "";
@@ -358,7 +358,7 @@ static int64_t an_ai_company(int line) {
   return company;
 }
 
-// May this visitor use the address of an `ai.start`? Only for those with `computers`, which have their rules here
+// May this visitor use the address of an `ai.config`? Only for those with `computers`, which have their rules here
 static bool an_ai_may(const an_str *path) {
 #ifdef AN_WEB_H
   for (int i = 0; i < an_web_all.count; i++) {

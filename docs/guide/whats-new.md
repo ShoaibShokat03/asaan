@@ -1,5 +1,14 @@
 # What is new
 
+## For the next version, after 0.9.5
+
+- The settings of the AI now have the name [`ai.config(...)`](ai.md), so nobody mixes them up with `app.start(...)`. Programs with `ai.start(...)` still work.
+- [A signature](forms.md#a-signature-signature) in a form, drawn with a finger, a pen or the mouse: `signature(label: "Sign here", name: "sign")`.
+- [Widths of columns](zip-and-excel.md#write-an-excel-file) in an Excel file: `widths: [8, 30]`.
+- [`asaan test`](tests.md#only-the-tests-that-are-needed) leaves out the tests that your change cannot affect. `--all` runs all.
+- [Every mistake has a code](mistakes.md#codes): `asaan guide A104` explains it.
+- [`sound.pause()` and `sound.volume(50)`](browser.md#messages-speaking-and-sound) on a page.
+
 ## Asaan 0.9.5
 
 One setup gives you the language, the web server, the database, the design and the tools. The most important news:
@@ -63,7 +72,7 @@ Everything else is below, by subject.
 
 - [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
 - [`openai`, `gemini`, `service` and `local`](ai.md#other-services): choose which AI answers, also a model on your own computer, and a `backup` for when a service is down.
-- [`ai.start`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
+- [`ai.config`](chat.md) and `ai.chat()`: people talk with your app. It uses your tools, shows cards, and asks for a yes. Or in the terminal: `asaan talk shop.an`.
 - [`action`](actions.md): nothing is ordered, sent or deleted before the person has said yes, to exactly these values.
 - [`task`](tasks.md): work with steps that goes on after a power cut, waits for a yes, and starts at a time, for a new row or for a new file. `ai.work()` shows all of it.
 - [`ai.agent`](agents.md): an AI with a goal that finds its own steps, with limits for steps and money, and a yes above a sum.

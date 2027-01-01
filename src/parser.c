@@ -3103,7 +3103,7 @@ static Constant *parse_constant(void) {
   return c;
 }
 
-// First the route, and then its place: an action with `approve` and an `ai.start` with `knows` add another one while they are read
+// First the route, and then its place: an action with `approve` and an `ai.config` with `knows` add another one while they are read
 static void add_route(Route *r) { LIST_ADD(program->routes, program->route_count, program->route_cap, r); }
 #include "talk_parse.h"
 #include "work_parse.h"
@@ -3121,7 +3121,7 @@ static bool is_ai_rule(void) {
   if (is_word(&tokens[at], "export")) at++;
   const Token *t = &tokens[at];
   if ((is_word(t, "tool") || is_word(t, "action") || is_word(t, "task")) && t[1].kind == T_NAME && t[2].kind == T_STRING) return true;
-  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "start") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "team") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
+  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "config") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "team") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
 }
 static void keep_ai_rule(int from, int to) {
   const char *text = source.text + from;
@@ -3134,7 +3134,7 @@ static void parse_file(void) {
   Program *p = program;
   static Fn *loose; // code outside functions becomes `main`
   static int loose_cap;
-  if (!file) loose = NULL, loose_cap = 0;
+  if (!file) loose = NULL, loose_cap = 0, forget_parts();
   tokens = lex(files[file].start, files[file].end, false, &token_count);
   now = depth = height = operators = param_count = 0;
   simplify_page_words();
@@ -3156,11 +3156,13 @@ static void parse_file(void) {
       if (!only_imports && is_word(t, "export")) fatal_at(t->loc, "Move this line to the top. For a part of this file, write `export` before it, as in: export fn total()", "`export { } from` must be at the top of the file, before all other code");
       if (!only_imports) fatal_at(t->loc, "Move this line to the top.", "`import` must be at the top of the file, before all other code");
       parse_import();
+      add_top_part(t->loc.pos, peek()->loc.pos);
       if (!is(T_NEWLINE) && !is(T_EOF)) fatal_at(peek()->loc, "Put the next part on a new line.", "Unexpected %s", describe(peek()));
       continue;
     }
     if (is('}')) fatal_at(t->loc, "Remove it, or add the missing `{` before it.", "This `}` has no matching `{`");
     only_imports = false;
+    const int begins = t->loc.pos;
     int rules = is_ai_rule() ? t->loc.pos : -1;
     if (starts_ai_call("computer")) parse_ai_computer(), t = peek();
     bool exported = is_word(t, "export");
@@ -3249,7 +3251,7 @@ static void parse_file(void) {
     else if (starts_ai_call("agent")) parse_agent(false);
     else if (starts_ai_call("team")) parse_agent(true);
     else if (starts_ai_call("log")) parse_ai_log();
-    else if (starts_ai_call("start")) add_route(parse_ai_app());
+    else if (starts_ai_call("config")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group(exported);
@@ -3275,6 +3277,7 @@ static void parse_file(void) {
       operators = 0;
       add_line(loose->body, &loose_cap, parse_statement());
     }
+    add_top_part(begins, peek()->loc.pos);
     if (rules >= 0) keep_ai_rule(rules, peek()->loc.pos);
     if (exported) {
       if (is_word(t, "enum")) p->enums[p->enum_count - 1]->is_exported = true;

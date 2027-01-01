@@ -1,2 +1,2 @@
 // expect: `rules` is written twice
-ai.start(rules: "a", rules: "b")
+ai.config(rules: "a", rules: "b")

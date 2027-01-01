@@ -12,7 +12,7 @@ table users of User { id: auto, email: unique, max 100 }
 ai.log(to: env("LOG_TO") ?? "", key: env("LOG_KEY"), keep: "30 days", talks: "3 days")
 ai.models(smart: claude("claude-opus-5-6"), limit: "5 dollars per day")
 action pay "Pays a bill" (id: int) allow role("boss") { ask "Pay bill {id}?" }
-ai.start("Office", model: smart, rules: "You help the office.", use: [pay], allow: user)
+ai.config("Office", model: smart, rules: "You help the office.", use: [pay], allow: user)
 
 fn office(): LoginWith {
   return LoginWith(env("SSO") ?? "", id: env("SSO_ID"), secret: env("SSO_SECRET"), back: "/login/office/done", company: ["shop.com"])

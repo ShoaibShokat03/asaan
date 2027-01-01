@@ -62,7 +62,7 @@ A step can have one `ask`. Before it there can only be `let` and `if`, as in an 
 
 `allow` works as everywhere. The work runs with the rights of the person who started it, and these are checked again before each step. With `allow role("admin")`, all admins see the work and can answer. With `allow user`, each person sees only their own.
 
-An AI can start a task too, because each task is also an `action`: it asks "Makes the monthly report?" first. Write `without asking` after `allow` to leave that out. In a talk with [`ai.start`](chat.md), people can then also ask how far their work is, and stop it.
+An AI can start a task too, because each task is also an `action`: it asks "Makes the monthly report?" first. Write `without asking` after `allow` to leave that out. In a talk with [`ai.config`](chat.md), people can then also ask how far their work is, and stop it.
 
 ## By itself: `every` and `when`
 

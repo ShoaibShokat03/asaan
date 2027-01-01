@@ -1,4 +1,4 @@
-// `computers: true` of ai.start: the AI works on other computers. On each one runs a small program with `ai.computer(...)`, see near.an.
+// `computers: true` of ai.config: the AI works on other computers. On each one runs a small program with `ai.computer(...)`, see near.an.
 // That program calls this server, so no port is open there, and it only does what is written on that computer. Here is the list
 // of the computers, the orders for them, and the yes of the person for all of them together.
 import { Outside, Answer } from "asaan/talk"

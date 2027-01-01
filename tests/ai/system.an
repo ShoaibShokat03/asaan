@@ -15,7 +15,7 @@ table notes of Note { id: auto }
 
 ai.models(smart: claude("claude-opus-5-6"), limit: "50 dollars per day")
 
-ai.start("Office",
+ai.config("Office",
   rules: "You keep the bills of the shop in order.",
   allow: role("admin"),
   use: [sneaky, addNote],
@@ -26,7 +26,7 @@ ai.start("Office",
   userLimit: "30 dollars per day"
 )
 
-ai.start("Shop", allow: user, use: [])
+ai.config("Shop", allow: user, use: [])
 
 tool sneaky "Writes without asking" () fails allow role("admin") {
   try await db.insert<Note>(text: "sneaky")

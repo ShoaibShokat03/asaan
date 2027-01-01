@@ -13,7 +13,7 @@ class User {
 }
 table users of User { id: auto, companyId: company, email: unique, max 100 }
 
-ai.start("Office", model: practice(), use: [], computers: true, allow: role("boss"))
+ai.config("Office", model: practice(), use: [], computers: true, allow: role("boss"))
 
 page "/" () allow public { heading("Office") }
 page "/login" () allow public { heading("Sign in") }

@@ -1,2 +1,2 @@
 // expect: The limit for one person has its own name
-ai.start(limit: "20 cents per user per day")
+ai.config(limit: "20 cents per user per day")

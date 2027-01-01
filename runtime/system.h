@@ -1,4 +1,4 @@
-// The files and the computer for `files` and `programs` of `ai.start`. Only for runtime/system.an, which has the plan, the yes and undo.
+// The files and the computer for `files` and `programs` of `ai.config`. Only for runtime/system.an, which has the plan, the yes and undo.
 // Every place is a folder from the program and a name inside it. Before anything happens, the real place on the disk is
 // compared: a link, `..`, a short name or a hidden name never leads anywhere else. Nothing here replaces a file by mistake.
 #ifndef AN_SYSTEM_H

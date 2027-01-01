@@ -47,7 +47,7 @@ task bonus "Pays a bonus" (sum: int) allow user approve by role("boss") above 10
   }
 }
 
-ai.start("Helper", rules: "You help.", use: [pay], allow: user)
+ai.config("Helper", rules: "You help.", use: [pay], allow: user)
 ai.agent("Payer", goal: "Pay the bills", use: [pay], steps: 5, limit: "1 dollar per day", askAbove: 1000000, allow: role("clerk"))
 
 page "/login" () allow public { }

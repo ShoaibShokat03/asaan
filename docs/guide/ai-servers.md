@@ -1,6 +1,6 @@
 # Tools of other servers: `servers`
 
-Many services have tools for an AI: a calendar, mail, payments, a shop system. They speak *MCP* (Model Context Protocol). The helper of [`ai.start`](chat.md) can use them. You name the server and the tools:
+Many services have tools for an AI: a calendar, mail, payments, a shop system. They speak *MCP* (Model Context Protocol). The helper of [`ai.config`](chat.md) can use them. You name the server and the tools:
 
 ```js check
 class User {
@@ -10,7 +10,7 @@ class User {
 }
 table users of User { id: auto, email: unique, max 200 }
 
-ai.start(
+ai.config(
   model: claude("claude-opus-5-6"),
   rules: "You help the people in our office.",
   allow: user,
@@ -72,7 +72,7 @@ class User {
 }
 table users of User { id: auto, email: unique, max 200 }
 
-ai.start(use: [], allow: user, servers: [
+ai.config(use: [], allow: user, servers: [
   mcp("Mail", address: "https://mail.example.com/mcp", key: env("MAIL_KEY"), read: ["find_mail"])
 ])
 

@@ -612,7 +612,7 @@ static void an_excel_file(an_zip_out *o, const char *name, an_bytes *b, bool wai
 }
 
 // NULL, or why it does not fit in Excel.
-static const char *an_excel_put_sheet(an_bytes *out, const an_excel_sheet *s) {
+static const char *an_excel_put_sheet(an_bytes *out, const an_excel_sheet *s, const an_list *widths) {
   static const an_type text = {.name = "string", .kind = AN_TEXT, .size = sizeof(an_str *)};
   const an_type *t = s->type->item;
   an_bytes b = {0};
@@ -642,7 +642,9 @@ static const char *an_excel_put_sheet(an_bytes *out, const an_excel_sheet *s) {
   an_xml_put_c(out, AN_XML_HEAD "<worksheet xmlns=\"" AN_XML_SHEET "\">");
   if (most) an_xml_put_c(out, "<cols>");
   for (int i = 0; i < most; i++) {
-    snprintf(part, sizeof part, "<col min=\"%d\" max=\"%d\" width=\"%d\" customWidth=\"1\"/>", i + 1, i + 1, (wide[i] < 6 ? 6 : wide[i]) + 3);
+    int64_t own = widths && i < widths->len ? ((const int64_t *)widths->data)[i] : 0; // widths: [8, 30]. 0: as wide as the longest text
+    if (own < 0 || own > 255) wrong = "The width of a column is a number from 0 to 255";
+    snprintf(part, sizeof part, "<col min=\"%d\" max=\"%d\" width=\"%d\" customWidth=\"1\"/>", i + 1, i + 1, own > 0 && own < 256 ? (int)own : (wide[i] < 6 ? 6 : wide[i]) + 3);
     an_xml_put_c(out, part);
   }
   an_xml_put_c(out, most ? "</cols><sheetData>" : "<sheetData>");
@@ -654,7 +656,7 @@ static const char *an_excel_put_sheet(an_bytes *out, const an_excel_sheet *s) {
   return wrong;
 }
 
-static an_str *an_excel_make(const an_excel_sheet *sheets, int count, bool wait, int line) {
+static an_str *an_excel_make(const an_excel_sheet *sheets, int count, const an_list *widths, bool wait, int line) {
   static const char styles[] = AN_XML_HEAD "<styleSheet xmlns=\"" AN_XML_SHEET "\"><numFmts count=\"3\"><numFmt numFmtId=\"164\" formatCode=\"yyyy\\-mm\\-dd\"/><numFmt numFmtId=\"165\" formatCode=\"yyyy\\-mm\\-dd\\ hh:mm\"/>"
     "<numFmt numFmtId=\"166\" formatCode=\"#,##0.00##########\"/></numFmts><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
     "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
@@ -686,7 +688,7 @@ static an_str *an_excel_make(const an_excel_sheet *sheets, int count, bool wait,
   an_excel_file(&o, "xl/styles.xml", &look, wait);
   for (int i = 1; !wrong && i <= count; i++) {
     an_bytes sheet = {0};
-    wrong = an_excel_put_sheet(&sheet, &sheets[i - 1]);
+    wrong = an_excel_put_sheet(&sheet, &sheets[i - 1], widths);
     if (!wrong && sheet.len > AN_EXPAND_MOST) wrong = "This is too much for one Excel file";
     snprintf(part, sizeof part, "xl/worksheets/sheet%d.xml", i);
     if (!wrong) an_excel_file(&o, part, &sheet, wait);
@@ -698,8 +700,8 @@ static an_str *an_excel_make(const an_excel_sheet *sheets, int count, bool wait,
   return NULL;
 }
 
-static void an_excel_write(const an_str *path, const an_excel_sheet *sheets, int count, int line) {
-  an_str *made = an_excel_make(sheets, count, true, line);
+static void an_excel_write(const an_str *path, const an_excel_sheet *sheets, int count, const an_list *widths, int line) {
+  an_str *made = an_excel_make(sheets, count, widths, true, line);
   if (!made) return;
   an_std_save(AN_FILE_WRITE, path, made, line);
   an_release(made);

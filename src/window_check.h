@@ -296,7 +296,7 @@ static void check_windows(Mode mode) {
     const char *end = n > 4 ? p->app_icon + n - 4 : "";
     here = file_of(p->app_icon_loc.pos);
     if (strcasecmp(end, ".png") && strcasecmp(end, ".ico") && strcasecmp(end, ".jpg")) error_at(p->app_icon_loc, "Best is a square .png picture of 256 x 256, like: app.icon(\"logo.png\")", "An icon is a png, jpg or ico file");
-    else if (strchr(p->app_icon, ':') || *p->app_icon == '/' || *p->app_icon == '\\') error_at(p->app_icon_loc, "Put it beside your program, and write: app.icon(\"logo.png\")", "The name of a picture starts at the folder of your program");
+    else if (strchr(p->app_icon, ':') || *p->app_icon == '/' || *p->app_icon == '\\') error_at(p->app_icon_loc, strstr(p->app_icon, "://") ? "The icon becomes a part of the app, so it cannot come from the internet. Save the picture beside your program, and write: app.icon(\"logo.png\")" : "Put it beside your program, and write: app.icon(\"logo.png\")", "The name of a picture starts at the folder of your program");
     else if (!file_exists(text_format("%s%s", main_folder ? main_folder : "", p->app_icon))) error_at(p->app_icon_loc, "The name starts at the folder of your main file, like: app.icon(\"pictures/logo.png\")", "There is no picture `%s`", p->app_icon);
   }
   if (p->app_color) {

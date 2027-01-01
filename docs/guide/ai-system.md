@@ -1,6 +1,6 @@
 # Work with files: an AI with folders and programs
 
-The helper of [`ai.start`](chat.md) can sort files, read them, pack them and start a program. It gets only the folders and programs that you name:
+The helper of [`ai.config`](chat.md) can sort files, read them, pack them and start a program. It gets only the folders and programs that you name:
 
 ```js check
 class User {
@@ -11,7 +11,7 @@ class User {
 }
 table users of User { id: auto, email: unique, max 200 }
 
-ai.start(
+ai.config(
   model: claude("claude-opus-5-6"),
   rules: "You keep the bills of the shop in order.",
   allow: role("admin"),

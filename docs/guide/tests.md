@@ -23,6 +23,26 @@ You see this with `asaan test hello.an`. `asaan run` does not run the tests.
 
 `expect` needs a condition that is `true`. Tests stand in the same file as the code, or in a file that is imported.
 
+## Only the tests that are needed
+
+This needs the next version of Asaan, after 0.9.5.
+
+In a large program, a small change needs only a few tests. So `asaan test` leaves out a test that passed before, when nothing that it uses has changed:
+
+```
+ok    total
+
+1 passed, 0 failed
+41 tests were left out: they passed before, and no change can affect them. To run all: asaan test shop.an --all
+```
+
+- When Asaan is not sure, the test runs. So a test with `await`, the time, random values or a database runs each time.
+- A test that failed runs again, until it passes.
+- After a new version of Asaan, all tests run once.
+- `asaan test shop.an --all` runs all of them. Use it before you put a program online. `asaan mcp` always runs all.
+
+Asaan remembers only which tests passed, in its own folder on your computer, and not in your project.
+
 ## When a test fails
 
 ```js

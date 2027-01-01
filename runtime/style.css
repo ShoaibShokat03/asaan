@@ -599,6 +599,12 @@ button.an-side { min-width: 44px; justify-content: center; border: 0; border-rad
 .an-stars { display: flex; }
 .an-stars button { min-width: 40px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--t-border-edge); font-size: 1.75rem; line-height: 1; cursor: pointer; }
 .an-stars .an-on { color: #d98a00; }
+.an-sign { display: flex; flex-direction: column; gap: 6px; max-width: 480px; }
+.an-sign > canvas { width: 100%; height: auto; aspect-ratio: 3; border: 1px solid var(--t-border-edge); border-radius: var(--an-radius); background: #fff; cursor: crosshair; touch-action: none; }
+.an-sign > canvas:focus-visible { outline: 2px solid var(--t-primary-edge); }
+.an-picked[aria-invalid="true"] + .an-sign > canvas { border-color: var(--t-danger); }
+.an-sign-tools { display: flex; gap: 12px; }
+.an-sign-tools > button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--t-primary-edge); font: inherit; cursor: pointer; }
 .an-steps { min-width: 44px; justify-content: center; font-size: 1.25rem; cursor: pointer; user-select: none; }
 .an-with:has([data-an-as="steps"]) .an-input { text-align: center; appearance: textfield; -moz-appearance: textfield; }
 .an-with [data-an-as="steps"]::-webkit-inner-spin-button { appearance: none; }

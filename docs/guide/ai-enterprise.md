@@ -15,7 +15,7 @@ class User {
 }
 table users of User { id: auto, email: unique, max 200 }
 
-ai.start("Office",
+ai.config("Office",
   model: claude("claude-opus-5-6"),
   rules: "You look after the computers of our shops.",
   computers: true,
@@ -120,7 +120,7 @@ For a table program: `asaan ai export site.an log.csv --from 2027-01-01 --to 202
 
 ## What was the AI allowed on 3 May?
 
-Each time the program starts with other rules, it keeps them with a number: every `ai.start`, `ai.agent`, `ai.models`, `tool`, `action` and `task`, as you wrote it.
+Each time the program starts with other rules, it keeps them with a number: every `ai.config`, `ai.agent`, `ai.models`, `tool`, `action` and `task`, as you wrote it.
 
 | Write | What you see |
 |---|---|

@@ -1,4 +1,4 @@
 // expect: There is no tool or action `fnd`
 tool find "Finds" (word: string): [string] allow public { return [word] }
-ai.start(use: [fnd])
+ai.config(use: [fnd])
 page "/" () allow public { ai.chat() }

@@ -1,0 +1,3 @@
+// expect: `widths` must be a list of whole numbers
+class Order { id: int }
+try await excel.write("a.xlsx", [Order(1)], widths: [["wide"]])

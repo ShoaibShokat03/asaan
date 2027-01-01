@@ -1,4 +1,4 @@
-// A talk with the helper of `ai.start(...)`, on a page with ai.chat() or in the terminal with `asaan talk`.
+// A talk with the helper of `ai.config(...)`, on a page with ai.chat() or in the terminal with `asaan talk`.
 // One visit is one message of the person, with all steps until the AI is done or needs a yes. The talk is kept on the server
 // and only grows at its end: the service checks that nothing before its own thoughts was changed.
 import { aiShares, aiRuns, aiModel, aiLimit, aiPrices, aiLine, aiBackup } from "asaan/ai"

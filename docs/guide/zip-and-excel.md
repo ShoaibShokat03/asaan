@@ -136,6 +136,20 @@ try await excel.write("shop.xlsx", orders: orders, prices: prices)
 
 A list of lists works too. Its first row is bold.
 
+Each column is as wide as its longest text. To choose it yourself, write how many letters each column has. This needs the next version of Asaan, after 0.9.5.
+
+```js check
+class Order {
+  id: int
+  customerName: string
+  note: string
+}
+let orders = [Order(1, "Ali", "Please call first")]
+try await excel.write("orders.xlsx", orders, widths: [8, 0, 40])
+```
+
+The numbers are for the columns from the left, in every sheet. `0`, and a column without a number, is as wide as its longest text. `excel.toBytes` has `widths` too.
+
 Text always stays text: `=1+1` is not run as a formula. A whole number of more than 15 digits is written as text, because Excel would change its last digits.
 
 ## In a website

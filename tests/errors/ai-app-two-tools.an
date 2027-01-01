@@ -1,5 +1,5 @@
-// expect: Say which tools `Shop` may use, because this program has more than one `ai.start`
+// expect: Say which tools `Shop` may use, because this program has more than one `ai.config`
 tool find "Finds" (word: string): [string] allow public { return [word] }
-ai.start("Shop", rules: "Shop")
-ai.start("Office", use: [find])
+ai.config("Shop", rules: "Shop")
+ai.config("Office", use: [find])
 page "/" () allow public { ai.chat("Shop") }

@@ -75,7 +75,7 @@ task afterYes "Fails after the yes" () retry 5 allow user {
   }
 }
 
-ai.start(rules: "You help.", use: [monthReport], allow: user)
+ai.config(rules: "You help.", use: [monthReport], allow: user)
 page "/" () allow public { heading("Shop") }
 page "/login" () allow public { heading("Sign in") }
 page "/work" () allow user { ai.work() }

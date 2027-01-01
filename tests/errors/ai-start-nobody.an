@@ -1,2 +1,2 @@
-// expect: `ai.chat` needs an `ai.start`
+// expect: `ai.chat` needs an `ai.config`
 page "/" () allow public { ai.chat() }

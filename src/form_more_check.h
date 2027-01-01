@@ -21,15 +21,16 @@ static long long whole_number(const Node *n, bool *ok) {
 
 // The same words as on phones: here they become an input, which form.js makes nicer.
 static void phone_field(Node *n) {
-  static const char *const all[][2] = {{"rating", "input"}, {"stepper", "input"}, {"tags", "select"}};
+  static const char *const all[][2] = {{"rating", "input"}, {"stepper", "input"}, {"tags", "select"}, {"signature", "input"}};
   int i = 0;
-  while (i < 3 && strcmp(n->name, all[i][0])) i++;
-  if (i == 3) return;
+  while (i < 4 && strcmp(n->name, all[i][0])) i++;
+  if (i == 4) return;
   Loc loc = n->loc;
   if (i == 2) {
     add_flag(n, "many"), add_flag(n, "add");
     if (!find_arg(n, "options")) { Node *none = new_node(N_LIST, loc); add_arg(n, "options", loc, none); }
-  } else {
+  } else if (i == 3) add_arg(n, "as_", loc, form_text(" autocomplete=\"off\" data-an-as=\"signature\"", loc));
+  else {
     Buf rules = {0};
     buf_format(&rules, " data-an-as=\"%s\"", i ? "steps" : "stars");
     static const char *const limits[] = {"min", "max", "step"};

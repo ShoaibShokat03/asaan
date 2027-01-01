@@ -1,2 +1,2 @@
-// expect: `ai.start` gives no value
-let helper = ai.start(rules: "You help")
+// expect: `ai.config` gives no value
+let helper = ai.config(rules: "You help")

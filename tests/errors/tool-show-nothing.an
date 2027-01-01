@@ -1,4 +1,4 @@
 // expect: There is no view `Card`
 tool find "Finds" (): [string] allow public show Card { return [] }
-ai.start()
+ai.config()
 page "/" () allow public { ai.chat() }
