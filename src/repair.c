@@ -296,7 +296,7 @@ static const Mistake groups[] = {
   {"A144", "a form", "forms", "It is about a form. A form and its `server fn` need the same names: each field sends one input."},
   {"A144", "field of this form", "", ""},
   {"A144", "this form", "", ""},
-  {"A145", "`ai.", "ai", "It is about the AI part of the app. Its settings stand in `ai.start` or `ai.models`, at the top of the main file."},
+  {"A145", "`ai.", "ai", "It is about the AI part of the app. Its settings stand in `ai.config` or `ai.models`, at the top of the main file."},
   {"A145", "an agent", "", ""},
   {"A146", "cannot change", "names", "This value is only for reading here. Make a new one, or change the original."},
   {"A146", "can never change", "", ""},

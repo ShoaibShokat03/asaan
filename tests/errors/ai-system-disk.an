@@ -1,2 +1,2 @@
 // expect: A whole disk cannot be given
-ai.start(files: [folder("D:/", change: true)])
+ai.config(files: [folder("D:/", change: true)])

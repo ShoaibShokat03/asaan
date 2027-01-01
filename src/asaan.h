@@ -873,8 +873,8 @@ typedef struct {
   bool is_call, is_form; // is_form: a `server fn` that a form goes to
   const char *method, *path;
   int special; // RouteKind
-  bool has_computers;   // an `ai.start` with `computers: true`
-  bool only_talk;       // an `ai.start` without a page, or a tool of `knows`
+  bool has_computers;   // an `ai.config` with `computers: true`
+  bool only_talk;       // an `ai.config` without a page, or a tool of `knows`
   const char *show;     // of a tool: the view for each row, or NULL
   Loc show_loc;
   Fn *show_fn;
@@ -993,7 +993,7 @@ typedef struct {
   int talk_days; // ai.log(talks: "90 days")
   Buf ai_rules;  // the source of all that says what the AI may do, see an_ai_rules in runtime/ai.h
   Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
-  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; const char *voice; bool first, no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
+  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; const char *voice; bool first, no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.config(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
@@ -1221,7 +1221,7 @@ extern bool uses_samples; // the program fills its database: `asaan testdata`, o
 extern const char *const text_rules[]; // the names of an_rule_kind
 void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]); // SHA-256 of all parts, one after the other. See tools.c
 extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_voice, uses_system, uses_work, uses_ai_stop;
-extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
+extern const char *talk_app; // `asaan talk`: the name in `ai.config`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile
 extern bool is_profile;

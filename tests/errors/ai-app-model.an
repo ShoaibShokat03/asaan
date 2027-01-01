@@ -1,4 +1,4 @@
 // expect: There is no model `quick`
 ai.models(smart: practice())
-ai.start(model: quick)
+ai.config(model: quick)
 page "/" () allow public { ai.chat() }

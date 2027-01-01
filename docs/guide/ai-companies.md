@@ -38,7 +38,7 @@ action payBill "Pays a bill" (id: int) allow user approve by role("boss") above 
   try await db.update<Bill>((b) => b.id == id, paid: true)
 }
 
-ai.start(
+ai.config(
   model: claude("claude-opus-5-6"),
   rules: "You help the office with bills and with the rules of the company.",
   use: [findBills, payBill],
@@ -82,7 +82,7 @@ In a test, say who answers: `try await work.yes(by: boss.id)`.
 
 ## Limits: `companyLimit` and `departmentLimit`
 
-They count all that the AI costs in the program on one day: talks, agents, `ai.write` and `ai.read`. Write them in `ai.start`, or in [`ai.models`](ai.md) when you have it.
+They count all that the AI costs in the program on one day: talks, agents, `ai.write` and `ai.read`. Write them in `ai.config`, or in [`ai.models`](ai.md) when you have it.
 
 - `companyLimit` needs a company for each user: `companyId: company` in the table of `User`.
 - `departmentLimit` needs the field `department: string` in `User`, or `departmentId: int`. People without a department share one limit.

@@ -1,4 +1,4 @@
-// ai.start(first: ..., mood: ..., voice: ...): the server side. The browser side is in voice.mjs
+// ai.config(first: ..., mood: ..., voice: ...): the server side. The browser side is in voice.mjs
 class Note {
   id: int
   text: string
@@ -11,8 +11,8 @@ async fn news(): string? fails {
 }
 
 ai.models(smart: practice())
-ai.start("Shop", rules: "You sell tea.", first: news, mood: true, voice: { style: "calm" }, use: [])
-ai.start("Quiet", rules: "You sell tea.", use: [])
+ai.config("Shop", rules: "You sell tea.", first: news, mood: true, voice: { style: "calm" }, use: [])
+ai.config("Quiet", rules: "You sell tea.", use: [])
 
 page "/" () allow public { ai.chat("Shop") }
 page "/quiet" () allow public { ai.chat("Quiet") }

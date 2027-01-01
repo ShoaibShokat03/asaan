@@ -1,7 +1,7 @@
 // One helper with a name: ai.chat() finds it, also from another file. Its model and limit are for ai.write too
 import { Talk } from "./named_page.an"
 
-ai.start("Tea Shop", model: practice(), rules: "You help.", use: [], limit: "50 cents per day", allow: public)
+ai.config("Tea Shop", model: practice(), rules: "You help.", use: [], limit: "50 cents per day", allow: public)
 
 page "/" () allow public { Talk() }
 page "/own" () allow public { ai.chat("Tea Shop") }

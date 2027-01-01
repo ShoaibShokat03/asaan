@@ -1,4 +1,4 @@
-// expect: `ai.start` is a setting of the whole program
+// expect: `ai.config` is a setting of the whole program
 page "/" () allow public {
-  ai.start(rules: "You help")
+  ai.config(rules: "You help")
 }

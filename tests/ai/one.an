@@ -1,5 +1,5 @@
 // One helper without a name, as in the first example of the guide: asaan test one.an
-ai.start(
+ai.config(
   model: claude("claude-opus-5-6"),
   rules: "You help customers of a tea shop.",
   limit: "2 dollars per day",

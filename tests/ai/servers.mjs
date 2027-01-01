@@ -1,4 +1,4 @@
-// `servers` of ai.start: tools of other MCP servers. One stand-in plays a new server, an old one with a session and events, one in between, and the AI.
+// `servers` of ai.config: tools of other MCP servers. One stand-in plays a new server, an old one with a session and events, one in between, and the AI.
 // node tests/ai/servers.mjs
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { spawn } from 'node:child_process'
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), root = path.resolve(here, '../..')

@@ -117,7 +117,7 @@
       list.innerHTML = hello
       field.focus()
     })
-    // ai.start(first: news): the app may say something without a question. Only when the person has switched it on, and not at night
+    // ai.config(first: news): the app may say something without a question. Only when the person has switched it on, and not at night
     const may = box.querySelector(".an-chat-first"), choice = key + "-first"
     if (may) {
       let on = false

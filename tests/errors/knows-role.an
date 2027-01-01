@@ -1,5 +1,5 @@
 // expect: `role(...)` in `knows` needs a field `role`
-ai.start(knows: [folder("a", allow: role("boss"))], allow: user)
+ai.config(knows: [folder("a", allow: role("boss"))], allow: user)
 class User {
   id: int
   email: string

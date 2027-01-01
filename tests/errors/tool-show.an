@@ -2,5 +2,5 @@
 class Tea { name: string }
 view TeaCard(name: string) { text(name) }
 tool find "Finds" (): [Tea] allow public show TeaCard { return [] }
-ai.start()
+ai.config()
 page "/" () allow public { ai.chat() }

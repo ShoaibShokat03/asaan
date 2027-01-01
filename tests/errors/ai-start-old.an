@@ -1,2 +1,2 @@
-// expect: A helper is made with `ai.start`
+// expect: A helper is made with `ai.config`
 ai app "Shop" { rules "You help" }

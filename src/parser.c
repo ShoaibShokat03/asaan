@@ -3103,7 +3103,7 @@ static Constant *parse_constant(void) {
   return c;
 }
 
-// First the route, and then its place: an action with `approve` and an `ai.start` with `knows` add another one while they are read
+// First the route, and then its place: an action with `approve` and an `ai.config` with `knows` add another one while they are read
 static void add_route(Route *r) { LIST_ADD(program->routes, program->route_count, program->route_cap, r); }
 #include "talk_parse.h"
 #include "work_parse.h"
@@ -3121,7 +3121,7 @@ static bool is_ai_rule(void) {
   if (is_word(&tokens[at], "export")) at++;
   const Token *t = &tokens[at];
   if ((is_word(t, "tool") || is_word(t, "action") || is_word(t, "task")) && t[1].kind == T_NAME && t[2].kind == T_STRING) return true;
-  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "start") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "team") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
+  return is_word(t, "Ai") && t[1].kind == '.' && (is_word(t + 2, "config") || is_word(t + 2, "models") || is_word(t + 2, "agent") || is_word(t + 2, "team") || is_word(t + 2, "computer") || is_word(t + 2, "log"));
 }
 static void keep_ai_rule(int from, int to) {
   const char *text = source.text + from;
@@ -3249,7 +3249,7 @@ static void parse_file(void) {
     else if (starts_ai_call("agent")) parse_agent(false);
     else if (starts_ai_call("team")) parse_agent(true);
     else if (starts_ai_call("log")) parse_ai_log();
-    else if (starts_ai_call("start")) add_route(parse_ai_app());
+    else if (starts_ai_call("config")) add_route(parse_ai_app());
     else if (is_word(t, "webhook") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_webhook());
     else if (is_word(t, "socket") && after == T_STRING) LIST_ADD(p->routes, p->route_count, p->route_cap, parse_socket());
     else if (starts_group()) parse_group(exported);

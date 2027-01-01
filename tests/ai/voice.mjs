@@ -1,4 +1,4 @@
-// `ai.start(voice: ...)` in a real browser, with a stand-in for the microphone and the loudspeaker: node tests/ai/voice.mjs
+// `ai.config(voice: ...)` in a real browser, with a stand-in for the microphone and the loudspeaker: node tests/ai/voice.mjs
 // (needs Edge or Chrome, or ASAAN_TEST_BROWSER)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFile, spawn, spawnSync } from 'node:child_process'
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), root = path.resolve(here, '../..'), win = process.platform === 'win32'

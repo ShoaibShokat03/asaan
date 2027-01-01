@@ -1,4 +1,4 @@
 // expect: so say with which one people talk
-ai.start("Shop", use: [])
-ai.start("Office", use: [])
+ai.config("Shop", use: [])
+ai.config("Office", use: [])
 page "/" () allow public { ai.chat() }

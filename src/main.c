@@ -1235,7 +1235,7 @@ int main(int argc, char **argv) {
   if (is_check) return puts(warning_count ? "\nNo errors found" : "No mistakes found"), show_events(last_program), 0;
   if (is_db_page && !last_program->uses_db) stop("This program has no database, so there is nothing to show. A table is made with: table notes of Note", "");
   if (fills_tables && !last_program->test_data) stop("This program has no test data. Write in it: testData { add 50 User }, with the name of a class that has a table", "");
-  if (is_talk && !last_program->ai_app_count) stop("This program has nobody to talk with. Write in it: ai.start(rules: \"You help with ...\")", "");
+  if (is_talk && !last_program->ai_app_count) stop("This program has nobody to talk with. Write in it: ai.config(rules: \"You help with ...\")", "");
   if (is_talk && (*talk_app || last_program->ai_app_count > 1)) {
     const char *names = "";
     bool found = false;

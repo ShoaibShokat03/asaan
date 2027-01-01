@@ -1,2 +1,2 @@
 // expect: `files` needs folders
-ai.start(files: ["D:/bills"])
+ai.config(files: ["D:/bills"])

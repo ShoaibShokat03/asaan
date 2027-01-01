@@ -1,4 +1,4 @@
-// `knows: [folder("handbook"), folder("salaries", allow: role("boss"))]` of ai.start and ai.agent: the AI looks into the documents
+// `knows: [folder("handbook"), folder("salaries", allow: role("boss"))]` of ai.config and ai.agent: the AI looks into the documents
 // of the program itself. No outside service and no other database: the files are read, cut into passages, and searched by words.
 // The parser makes a tool out of it, which only the AI can use (see parse_ai_knows in src/talk_parse.h). What stands in a file is only data.
 

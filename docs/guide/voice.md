@@ -12,7 +12,7 @@ tool findTeas "Finds teas by name" (word: string max 50): [Tea] fails allow publ
   return try await db.all<Tea>((t) => t.name.contains(word), take: 10)
 }
 
-ai.start(
+ai.config(
   rules: "You help customers of a tea shop.",
   voice: true
 )
@@ -30,7 +30,7 @@ The voice starts with the first sentence, while the rest is still being written.
 ## Settings
 
 ```js part
-ai.start(
+ai.config(
   rules: "You help customers of a tea shop.",
   voice: { language: "ur", speed: 1.1, style: "calm", speak: true }
 )
@@ -85,7 +85,7 @@ async fn news(user: User?): string? fails {
   return if arrived.isEmpty() { null } else { "Your order {arrived[0].id} has arrived." }
 }
 
-ai.start(rules: "You help customers of a tea shop.", first: news)
+ai.config(rules: "You help customers of a tea shop.", first: news)
 
 page "/" () allow public { ai.chat() }
 ```
@@ -99,7 +99,7 @@ It is off until **the person** presses "May speak first" in the chat. Then the o
 
 ## When somebody is angry or sad
 
-`mood: true` in `ai.start` tells the AI to answer calmer, shorter and more kindly when the written words sound angry, sad or hurried. Without it, nothing of this happens.
+`mood: true` in `ai.config` tells the AI to answer calmer, shorter and more kindly when the written words sound angry, sad or hurried. Without it, nothing of this happens.
 
 It looks only at the words, not at the sound of the voice or the face. The AI is told not to name or save the feeling, and not to use it for selling or deciding. An AI can miss a rule, so do not build anything important on it.
 

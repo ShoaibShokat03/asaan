@@ -125,7 +125,7 @@ static void collect(const Program *p) {
   for (int i = 0; i < p->route_count; i++) add_route(p, p->routes[i]);
   for (int i = 0; i < p->ai_app_count; i++) if (p->ai_apps[i].loc.len) {
     const char *use = p->ai_apps[i].use;
-    add(p->ai_apps[i].loc, p->ai_apps[i].no_name ? "ai.start" : p->ai_apps[i].name, text_format("ai.start%s%s%s%s", p->ai_apps[i].no_name ? "" : text_format(" \"%s\"", p->ai_apps[i].name), use ? "  use " : "", use ? use : "", ""));
+    add(p->ai_apps[i].loc, p->ai_apps[i].no_name ? "ai.config" : p->ai_apps[i].name, text_format("ai.config%s%s%s%s", p->ai_apps[i].no_name ? "" : text_format(" \"%s\"", p->ai_apps[i].name), use ? "  use " : "", use ? use : "", ""));
   }
   for (int i = 0; i < p->table_count; i++) add_table(p->tables[i]);
   for (int i = 0; i < p->class_count; i++) if (!p->classes[i]->copy) add_class(p->classes[i]);

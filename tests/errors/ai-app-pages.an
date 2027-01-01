@@ -4,6 +4,6 @@ class User {
   email: string
 }
 table users of User { id: auto }
-ai.start("Shop")
+ai.config("Shop")
 page "/" () allow public { ai.chat("Shop") }
 page "/me" () allow user { ai.chat("Shop") }

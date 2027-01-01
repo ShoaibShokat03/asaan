@@ -389,7 +389,7 @@ Every `page`, `api` and `server fn` must say who can use it. Leaving it out does
   for a person. After a yes, a step that was cut off is never repeated by itself. `every`, `when row X` and `when file "folder"` start it, and need `as "email"` in a program with logins.
 - `ai.agent("Name", goal:, use:, steps:, limit:, allow:)` is a `task` where the AI finds the steps. `use`, `steps`, `limit` and `allow` are
   needed. Its tools only read. An action always asks a person, except up to `askAbove`, counted over the whole day, when the action says `ask "..." amount sum`.
-- `voice`, `first` and `mood` in `ai.start` are off without the word. The browser listens and speaks (runtime/voice.js, only in programs with `voice`); a spoken yes never
+- `voice`, `first` and `mood` in `ai.config` are off without the word. The browser listens and speaks (runtime/voice.js, only in programs with `voice`); a spoken yes never
   presses a button. "Hands free" with a spoken yes belongs to modes. `first` is kept in the talk as `{"first": "2026-12-31 text"}`, and the server allows 3 a day.
 - `ai.team("Name", members: ["A", "B"], ...)` is an `ai.agent` with one more tool, `give_work`. Each piece of work is a row of its own with
   `parent`, and belongs to the same person. The lead waits in the state `team` and costs nothing. Members cannot be teams and cannot give work.

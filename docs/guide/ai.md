@@ -81,7 +81,7 @@ api POST "/bill" (photo: Upload only ".jpg .png .webp") fails allow public {
 Write in the main file which AI you want, for example Claude:
 
 ```js check
-ai.start(
+ai.config(
   model: claude("claude-opus-5-6"),
   limit: "1 dollar per day"
 )
@@ -143,7 +143,7 @@ print(try await ai.write("Say hello"))
 A program such as [Ollama](https://ollama.com) runs a model on your own computer. It costs nothing, needs no key, and what you ask stays with you:
 
 ```js check
-ai.start(model: local("llama3.2"))
+ai.config(model: local("llama3.2"))
 
 print(try await ai.write("Say hello"))
 ```

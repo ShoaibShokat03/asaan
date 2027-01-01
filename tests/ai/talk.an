@@ -26,13 +26,13 @@ ai.models(
   limit: "5 dollars per day"
 )
 
-ai.start("Tea Shop",
+ai.config("Tea Shop",
   rules: "You help customers of a tea shop. {env("MORE") ?? ""}",
   use: [findTeas, order],
   userLimit: "2 dollars per day"
 )
 
-ai.start("Office",
+ai.config("Office",
   rules: """
     You help the "office".
     """,
@@ -41,7 +41,7 @@ ai.start("Office",
   allow: role("admin")
 )
 
-ai.start("Only here", use: [findTeas])
+ai.config("Only here", use: [findTeas])
 
 tool findTeas "Finds teas by a word" (word: string max 50): [Product] fails allow public show ProductCard {
   return try await db.all<Product>(search: word, in: ["name"])

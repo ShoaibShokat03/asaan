@@ -1,3 +1,3 @@
-// expect: `ai.servers` needs an `ai.start` with `servers`
-ai.start(use: [])
+// expect: `ai.servers` needs an `ai.config` with `servers`
+ai.config(use: [])
 page "/" () allow public { ai.servers() }

@@ -1,4 +1,4 @@
-// ai.start(voice: ...): hold a button to speak, and hear the answer sentence by sentence. The browser listens and speaks. See chat.js
+// ai.config(voice: ...): hold a button to speak, and hear the answer sentence by sentence. The browser listens and speaks. See chat.js
 const anVoice = (box, send, problem) => {
   if (!box.dataset.voice) return
   const [language, speed, always, here] = box.dataset.voice.split("|")

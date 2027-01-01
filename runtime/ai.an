@@ -1,4 +1,4 @@
-// Answers of an AI: ai.write, ai.read<Bill> and ai.choose<Mood>. Which AI it is, says `ai.start` or `ai.models` in the main file.
+// Answers of an AI: ai.write, ai.read<Bill> and ai.choose<Mood>. Which AI it is, says `ai.config` or `ai.models` in the main file.
 // Without that, the practice AI answers: it needs no key, costs nothing, and knows nothing.
 
 import { Model, Down, modelOf, chatAddress, chatKey, chatMost, wrongKey, withoutThinking, problemOf } from "asaan/service"

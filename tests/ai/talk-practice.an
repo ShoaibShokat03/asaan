@@ -22,9 +22,9 @@ table orders of Order { id: auto }
 
 ai.models(smart: practice())
 
-ai.start("Teacher", rules: "You teach children to count.", use: [])
+ai.config("Teacher", rules: "You teach children to count.", use: [])
 
-ai.start("Tea Shop",
+ai.config("Tea Shop",
   rules: "You help customers of a tea shop. Answer shortly.",
   use: [findTeas, order],
   userLimit: "20 cents per day"

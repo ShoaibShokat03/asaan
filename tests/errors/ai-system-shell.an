@@ -1,2 +1,2 @@
 // expect: `powershell` can do anything on this computer
-ai.start(programs: ["git", "powershell"])
+ai.config(programs: ["git", "powershell"])
