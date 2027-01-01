@@ -700,6 +700,7 @@ static int calm_count, calm_cap;
 static bool is_plain_value(const Type *t) { t = plain(t); return !is_counted(t) || is_text(t) || t->kind == TY_NULL; }
 
 static bool is_calm(const Node *n);
+static const Fn *quiet_look; // is_calm looks for this function, whose own names may get another object
 
 static bool is_calm_fn(Fn *fn) {
   if (fn->calm) return fn->calm > 0;
@@ -707,7 +708,10 @@ static bool is_calm_fn(Fn *fn) {
   int start = calm_count;
   fn->calm = 1; // it may call itself
   LIST_ADD(calm_fns, calm_count, calm_cap, fn);
+  const Fn *outer = quiet_look;
+  quiet_look = NULL;
   bool calm = is_calm(fn->body);
+  quiet_look = outer;
   if (!calm) {
     // The others may have been called fine only because this one was thought to be
     for (int i = start; i < calm_count; i++) calm_fns[i]->calm = 0;
@@ -741,13 +745,49 @@ static bool is_calm(const Node *n) {
     case N_LET: return n->op == LET_PLAIN && !n->var->window && is_calm(n->a);
     case N_WHILE: return is_calm(n->a) && is_calm(n->b);
     case N_FOR: return n->op != FOR_EACH && is_calm(n->a) && is_calm(n->b) && is_calm(n->by) && is_calm(n->c);
-    case N_SET: return !is_counted(n->b->type) && (n->b->kind == N_NAME ? !n->b->var->window && !is_counted(n->b->var->type) : n->b->kind == N_FIELD && !n->b->flag && !n->b->method && is_calm(n->b->a)) && is_calm(n->a);
+    case N_SET:
+      if (quiet_look && !n->c && n->b->kind == N_NAME && n->b->var->kind == VAR_VAR && n->b->var->owner == quiet_look && !n->b->var->window && !n->b->var->sent) return is_calm(n->a);
+      return !is_counted(n->b->type) && (n->b->kind == N_NAME ? !n->b->var->window && !is_counted(n->b->var->type) : n->b->kind == N_FIELD && !n->b->flag && !n->b->method && is_calm(n->b->a)) && is_calm(n->a);
     case N_CALL:
       for (int i = 0; i < n->arg_count; i++) if (n->args[i].value && !is_calm(n->args[i].value)) return false;
       if (n->builtin) return n->builtin == B_DIV || n->builtin == B_TO_INT || n->builtin == B_TO_FLOAT || n->builtin == B_TO_DECIMAL || (n->builtin == B_PRINT && is_plain_value(n->args[0].value->type));
       return n->fn && !n->a && is_calm_fn(n->fn);
+    case N_LIBRARY: // math.max(a, b)
+      if (strcmp(n->lib->on, "math")) return false;
+      for (int i = 0; i < n->arg_count; i++) if (n->args[i].value && !is_calm(n->args[i].value)) return false;
+      return true;
     default: return false;
   }
+}
+
+// Does this code make no text and no object, so that all it sees belongs to somebody else?
+static bool makes_nothing(const Node *n) {
+  if (!n) return true;
+  if (n->type && is_counted(n->type)) switch (n->kind) {
+    case N_NAME: case N_NULL: case N_TEXT: return true;
+    case N_FIELD: if (n->flag || n->method || n->fn) return false; break;
+    case N_INDEX: case N_IF: break;
+    case N_CONVERT: if (!n->a || !n->a->type || (n->a->type->kind != TY_NULL && plain(n->a->type) != plain(n->type))) return false; break; // Node to Node?
+    case N_SET: case N_LET: case N_BLOCK: case N_EXPR: break;
+    default: return false;
+  }
+  if (n->kind == N_CALL && n->builtin == B_PRINT) return false; // it makes a text
+  if (n->kind == N_FIELD && n->method && n->method != M_TEXT_LENGTH && n->method != M_LIST_LENGTH && n->method != M_BYTES_LENGTH && n->method != M_MAP_LENGTH) return false;
+  if (n->kind == N_STRING || n->kind == N_RETURN) return n->kind == N_RETURN && (!n->a || !is_counted(n->a->type)) && makes_nothing(n->a);
+  if (!makes_nothing(n->a) || !makes_nothing(n->b) || !makes_nothing(n->c) || !makes_nothing(n->by)) return false;
+  for (int i = 0; i < n->item_count; i++) if (!makes_nothing(n->items[i])) return false;
+  for (int i = 0; i < n->arg_count; i++) if (!makes_nothing(n->args[i].value)) return false;
+  return true;
+}
+
+// A function that only walks through objects, such as a search in a tree. The caller keeps the first one, each object keeps the next, and nothing here takes
+// one away. So no object needs to be counted in it.
+static bool is_quiet_fn(const Fn *fn) {
+  if (is_debug || !may_group() || is_counted(fn->result) || fn->fails || !fn->body || fn->library || fn->is_async || fn->has_yield || fn->is_page || fn->is_api || fn->is_view || fn->is_server || fn->is_short || fn->is_local || fn->is_socket || fn->queue || fn->capture_count || fn->result->kind == TY_EACH) return false;
+  quiet_look = fn;
+  bool calm = is_calm(fn->body) && makes_nothing(fn->body);
+  quiet_look = NULL;
+  return calm;
 }
 
 // let item = list[i], when the list keeps the item for the rest of this block. False: write it in the usual way.

@@ -1,0 +1,116 @@
+// Functions that only walk through objects count nothing. The objects must live exactly as long as before
+class Node {
+  var name: string
+  key: int
+  var next: Node? = null
+  var children: [Node] = []
+  var words: {string: int} = {}
+}
+
+fn last(start: Node): int {
+  var at: Node? = start
+  var key = 0
+  while at != null {
+    key = at.key
+    at = at.next
+  }
+  return key
+}
+
+fn count(at: Node?): int {
+  if at == null { return 0 }
+  var sum = 1
+  for child in at.children { sum += count(child) }
+  return sum + count(at.next)
+}
+
+// Two names that change places, and a name that stays at an older object
+fn zigzag(a: Node, b: Node): int {
+  var x = a
+  var y = b
+  let first = x
+  for i in 1..5 {
+    let z = x
+    x = y
+    y = z
+  }
+  return x.key * 100 + y.key * 10 + first.key
+}
+
+fn has(start: Node, name: string): bool {
+  var at: Node? = start
+  while at != null {
+    if at.name == name { return true }
+    let other = at
+    at = other.next
+  }
+  return false
+}
+
+fn longest(nodes: [Node]): int {
+  var best = nodes[0]
+  for node in nodes { if node.name.length > best.name.length { best = node } }
+  return best.key
+}
+
+fn word(node: Node, name: string): int { return node.words[name] ?? -1 }
+
+fn deepest(at: Node?, depth: int): int {
+  if at == null { return depth }
+  let a = at.children.length > 0 ? at.children[0] : at.next
+  let b = at.key > 2 ? null : at.next
+  return math.max(deepest(a, depth + 1), deepest(b, depth + 1))
+}
+
+// Not only looking: the chain behind `start` goes away while `at` is in it
+fn cut(start: Node): int {
+  var at = start
+  var keys = 0
+  while true {
+    let next = at.next
+    if next == null { return keys }
+    at.next = null
+    at = next
+    keys += at.key
+  }
+}
+
+// It prints, so it makes texts, and these must be freed
+fn tell(start: Node) {
+  var at: Node? = start
+  while at != null {
+    print(at.key)
+    print(at.name.length)
+    at = at.next
+  }
+}
+
+// Words as keys, and a text that is only looked at
+fn find(nodes: [Node], wanted: string): int {
+  var hits = 0
+  for node in nodes {
+    for name, number in node.words { if name == wanted || node.name == name { hits += number } }
+    if (node.words[wanted] ?? 0) > 0 && node.words.length == 1 { hits += 1 }
+  }
+  return hits
+}
+
+fn make(name: string, key: int, next: Node?): Node {
+  let node = Node(name, key, next)
+  node.words["{name}{key}"] = key
+  return node
+}
+
+fn main() {
+  for round in 1..3 {
+    let c = make("three{round}", 3, null)
+    let b = make("two{round}", 2, c)
+    let a = make("one{round}", 1, b)
+    a.children.add(make("child", 10, make("brother{round}", 11, null)))
+    b.children.add(make("grandchild", 20, null))
+    print("{last(a)} {count(a)} {zigzag(a, b)} {has(a, "two{round}")} {has(a, "no")} {longest([a, b, c])} {word(b, "two{round}2")} {word(b, "x")} {deepest(a, 0)}")
+    tell(b)
+    print(find([a, b, c], "one{round}1"))
+    print("{last(make("only", 7, make("here", 8, null)))} {count(null)} {cut(a)} {count(a)} {last(b)} {c.name}")
+  }
+}

@@ -14,7 +14,7 @@ fs.rmSync(folder, { recursive: true, force: true }); fs.mkdirSync(folder, { recu
 
 // The same, with a database for each company
 const own = folder + '/own.an'
-fs.writeFileSync(own, 'app.companyDatabases()\n' + fs.readFileSync('tests/members/members.an', 'utf8').replace(/ {2}try await db.delete<Invoice>.*\n/, ''))
+fs.writeFileSync(own, 'app.companyDatabases()\n' + fs.readFileSync('tests/members/members.an', 'utf8').replace(/ {2}try await db.delete<Invoice>.*\r?\n/, ''))
 const [members, apart] = await Promise.all([start('test', 'tests/members/members.an'), start('test', own)])
 check('members', members.code === 0 && members.text.includes('5 passed, 0 failed'), members.text)
 check('members with own databases', apart.code === 0 && apart.text.includes('5 passed, 0 failed'), apart.text)

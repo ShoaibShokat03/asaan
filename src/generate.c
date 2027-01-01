@@ -54,6 +54,7 @@ static Catcher *transaction; // the block of `db.transaction` or `try { }` that 
 static const Fn *current;     // NULL in a default value
 static bool in_tests;         // for `asaan test`
 static bool on_screen;        // between the parts of a page with JavaScript
+static bool quiet;            // in a function that only looks at objects: nothing is counted, see is_quiet_fn
 static const Type *result_type;
 static Type **used_types;     // each has a C variable that describes it
 static int used_count, used_cap;
@@ -155,6 +156,7 @@ static const char *type_ref(Type *t) {
 
 static Value hold(const char *c, const Type *t) {
   if (!is_counted(t)) return (Value){c, PLAIN};
+  if (quiet) return (Value){c, STABLE};
   LIST_ADD(held, held_count, held_cap, ((Held){c, is_text(t)}));
   return (Value){c, HELD};
 }
@@ -167,7 +169,7 @@ static void hand_over(Value v) {
   for (held_count--; i < held_count; i++) held[i] = held[i + 1];
 }
 
-static void release(Held h) { EMIT("%s(%s);\n", h.is_text ? "an_release" : "an_drop", h.c); }
+static void release(Held h) { if (!quiet) EMIT("%s(%s);\n", h.is_text ? "an_release" : "an_drop", h.c); }
 
 static void done_with(Value v, const Type *t) {
   if (v.owner != HELD) return;
@@ -179,7 +181,7 @@ static void release_down_to(int start) {
   for (int i = held_count - 1; i >= start; i--) release(held[i]);
 }
 
-static const char *share(const char *c, const Type *t) { return text_format("%s(%s)", is_text(t) ? "an_keep" : "an_share", c); }
+static const char *share(const char *c, const Type *t) { return quiet ? c : text_format("%s(%s)", is_text(t) ? "an_keep" : "an_share", c); }
 
 // Gives a value that the caller owns, and that is no longer held.
 static const char *take(Value v, const Type *t) {
@@ -235,7 +237,7 @@ static void debug_line(const Node *n) {
 }
 
 static void declare(const Var *var, const char *c) {
-  const char *end = !is_counted(var->type) ? "" : is_text(var->type) ? " AN_TEXT_NAME" : " AN_NAME";
+  const char *end = quiet || !is_counted(var->type) ? "" : is_text(var->type) ? " AN_TEXT_NAME" : " AN_NAME";
   EMIT("%s %s%s = %s;\n", c_type(var->type), var_name(var), end, c);
   debug_name(var);
 }
@@ -2453,6 +2455,7 @@ static void start_code(const Fn *fn, const Type *result) {
   catcher = transaction = NULL;
   each_body = NULL;
   leaving = 0;
+  quiet = false;
   debug.count = debug.base = 0;
   debug.on = false;
 }
@@ -2467,6 +2470,7 @@ static void function(const Fn *fn) {
   fn_start(fn);
   EMIT(" {\nan_enter(%d);\n", place_of(fn->loc.pos));
   debug.on = is_debug && !is_own_file(file_of(fn->loc.pos));
+  quiet = is_quiet_fn(fn);
   debug_enter(fn->is_short || !fn->name ? "short function" : fn->class ? text_format("%s.%s", fn->class->name, fn->name) : fn->name, place_of(fn->loc.pos));
   if (fn->class) debug_name(fn->this_var);
   for (int i = 0; i < fn->input_count; i++) if (!is_view_event(fn, i)) debug_name(fn->inputs[i].var);
