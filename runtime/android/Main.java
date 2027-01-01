@@ -448,7 +448,6 @@ public class Main extends Activity {
   static int lockAfter = -1; // seconds. -1: no lock
   static long left = -1;     // when the person left the app. -1: it has just started
   static boolean open;       // unlocked
-  static final int LOCK = 9;
   android.app.Dialog cover; // a window of its own, so that nothing of the app is above it
 
   static void locks(int seconds) {
@@ -487,7 +486,7 @@ public class Main extends Activity {
 
   void askLock() {
     Intent i = ((android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE)).createConfirmDeviceCredentialIntent(null, null);
-    if (i != null) startActivityForResult(i, LOCK); else unlocked();
+    if (i != null) startActivityForResult(i, Phone.LOCK); else unlocked();
   }
 
   void unlocked() {
@@ -619,9 +618,13 @@ public class Main extends Activity {
   }
 
   @Override protected void onActivityResult(int code, int result, Intent data) {
-    if (code == LOCK) {
-      if (result == RESULT_OK) unlocked();
-    } else Phone.result(code, result, data);
+    switch (code) { // all numbers stand here, because then two equal ones cannot be built
+      case Phone.LOCK:
+        if (result == RESULT_OK) unlocked();
+        break;
+      case Phone.CAMERA: case Phone.CHOOSE: case Phone.RECORD: case Phone.PLACE: case Phone.UNLOCK: case Phone.STEPS: case Phone.BACKUP: case Phone.RESTORE: case Phone.LISTEN:
+        Phone.result(code, result, data);
+    }
   }
 
   @Override protected void onStop() {
@@ -1026,6 +1029,9 @@ public class Main extends Activity {
         LinearLayout inside = fresh ? box(false) : (LinearLayout)b.getChildAt(b.getChildCount() - 1);
         if (fresh) b.addView(inside, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fill(inside, 3, false);
+        boolean high = fills(inside);
+        LinearLayout.LayoutParams size = (LinearLayout.LayoutParams)inside.getLayoutParams();
+        if (high != size.weight > 0) inside.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, high ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, high ? 1 : 0));
         tabs = outer;
         if (atBottom) {
           barTabs = own;
@@ -1871,6 +1877,14 @@ public class Main extends Activity {
     }
   }
 
+  // A list without a height, also when it is in a tab or in a column
+  static boolean fills(View v) {
+    if (v instanceof Rows) return ((Rows)v).fills;
+    if (v.getClass() != LinearLayout.class || ((LinearLayout)v).getOrientation() != LinearLayout.VERTICAL || v.getBackground() != null) return false;
+    for (int i = 0; i < ((LinearLayout)v).getChildCount(); i++) if (fills(((LinearLayout)v).getChildAt(i))) return true;
+    return false;
+  }
+
   void lay(View v, char kind, int width, boolean row, int before) {
     int wrap = ViewGroup.LayoutParams.WRAP_CONTENT, wide = row ? wrap : ViewGroup.LayoutParams.MATCH_PARENT, high = wrap;
     float share = 0;
@@ -1890,7 +1904,7 @@ public class Main extends Activity {
       share = 0;
     }
     if (kind == 'F' && row) high = ViewGroup.LayoutParams.MATCH_PARENT; // cards beside each other are equally high
-    if (kind == 'L' && !row && ((Rows)v).fills) { // the space that is left on the screen
+    if ((kind == 'L' || kind == 'C' || kind == 'Q') && !row && width == 0 && fills(v)) { // the space that is left on the screen
       high = 0;
       share = 1;
     }
@@ -2253,8 +2267,9 @@ public class Main extends Activity {
     final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     boolean right() { return getLayoutDirection() != LAYOUT_RTL; }
     boolean onLetters(float x) { return of.letters.length > 1 && (right() ? x > getWidth() - of.app.dp(32) : x < of.app.dp(32)); }
+    float high() { return Math.min(getHeight() / (float)of.letters.length, of.app.dp(28)); } // of one letter. A few of them stay together at the top
     void jump(float y) {
-      int at = Math.max(0, Math.min(of.letters.length - 1, (int)(y * of.letters.length / Math.max(1, getHeight()))));
+      int at = Math.max(0, Math.min(of.letters.length - 1, (int)(y / Math.max(1, high()))));
       setSelection(of.starts[at]);
       if (at != of.letter) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
       of.letter = at;
@@ -2262,7 +2277,7 @@ public class Main extends Activity {
     }
     void letters(Canvas c) {
       int n = of.letters.length, each = Math.max(1, (int)Math.ceil(n * of.app.dp(15) / (float)Math.max(1, getHeight()))); // a low list shows each second or third one
-      float high = getHeight() / (float)n, x = right() ? getWidth() - of.app.dp(13) : of.app.dp(13);
+      float high = high(), x = right() ? getWidth() - of.app.dp(13) : of.app.dp(13);
       ink.setTextAlign(Paint.Align.CENTER);
       ink.setTextSize(of.app.dp(11));
       ink.setTypeface(medium());

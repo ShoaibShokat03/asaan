@@ -239,6 +239,13 @@ class Extra {
     FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FULL, WRAP, Gravity.BOTTOM);
     p.bottomMargin = m.dp(40);
     all.addView(count, p);
+    count.setOnApplyWindowInsetsListener((v, i) -> { // above the buttons of the phone
+      if (p.bottomMargin != m.dp(40) + i.getSystemWindowInsetBottom()) {
+        p.bottomMargin = m.dp(40) + i.getSystemWindowInsetBottom();
+        v.setLayoutParams(p);
+      }
+      return i;
+    });
     final int[] at = {first};
     Runnable show = () -> {
       final int now = at[0];

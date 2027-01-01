@@ -145,6 +145,7 @@ screen Main() {
 ```
 
 - The phone chooses the moment. It can come later than you wrote, mostly at night or with little battery. For a fixed time, use `remind`.
+- The first time normally comes at once, when the app is opened for the first time.
 - 15 minutes is the shortest time, and an app can have at most 5 of these.
 - It has no screen, so it cannot ask the person something. What fails is tried again at the next time.
 - The app must have been open once. When the person stops it by force in the settings, it waits until the app is opened again.

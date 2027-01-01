@@ -72,7 +72,7 @@ import java.util.Locale;
 // camera(), choosePhoto(), record() and sound.play(...), see window_android.h. All of it runs on the thread of the screen.
 // The camera is the camera app of the phone, so this app needs no permission for it.
 public final class Phone {
-  static final int CAMERA = 1, CHOOSE = 2, RECORD = 3, PLACE = 4, UNLOCK = 5, STEPS = 6, BACKUP = 9, RESTORE = 10, LISTEN = 11; // what a task asks. Also the numbers that Android gives back
+  static final int CAMERA = 1, CHOOSE = 2, RECORD = 3, PLACE = 4, UNLOCK = 5, STEPS = 6, BACKUP = 9, RESTORE = 10, LISTEN = 11, LOCK = 20; // what a task asks. Also the numbers that Android gives back
   static final int MOST = 1600; // the longest side of a photo
 
   static int asked, what; // the number of the task that waits, and what it waits for. 0: none
