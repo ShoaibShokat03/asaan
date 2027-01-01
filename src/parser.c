@@ -11,6 +11,7 @@ static int operators; // in the statement that is being read
 static Program *program;
 static int file; // the number of the file that is being read
 static bool in_screen; // inside a page or view
+static bool in_window; // inside a window or a screen of an app
 static Param *params;  // the T of the function or class that is being read
 static int param_count;
 
@@ -1167,7 +1168,19 @@ static Node *parse_let(void) {
   if (is(',')) fatal_at(peek()->loc, "For a function that gives several values, write: let (a, b) = ... For other values, write a line for each name.", "`let` makes one name");
   expect_token('=', "`=` and a value", "Every name needs a value from the start, like: let count = 0");
   skip_newlines();
+  int from = now;
   n->a = parse_value();
+  if (n->is_live && in_window) { // the same once more, for each change. window_lives puts it below the line
+    now = from;
+    Node *again = n->c = node(N_WATCH, n->loc), *run = again->b = node(N_LAMBDA, n->loc), *set = node(N_SET, n->loc);
+    again->is_live = again->flag = true;
+    again->a = node(N_INT, n->loc), again->a->name = "1000";
+    set->op = '=', set->b = node(N_NAME, n->loc), set->b->name = n->name, set->a = parse_value();
+    run->fn = mem(sizeof *run->fn);
+    *run->fn = (Fn){.name = "", .loc = n->loc, .is_short = true, .body = node(N_BLOCK, n->loc)};
+    int cap = 0;
+    LIST_ADD(run->fn->body->items, run->fn->body->item_count, cap, set);
+  }
   return n;
 }
 
@@ -2307,6 +2320,18 @@ static void ask_routes(const Route *r) {
 static bool is_view_word(const Token *t) { return is_word(t, "view") || is_word(t, "window") || is_word(t, "screen"); }
 
 // view Card(title: string) { }, or: window Main() { }, or: screen Main() { }
+static void window_lives(Node *body) {
+  Node **all = NULL;
+  int count = 0, cap = 0;
+  for (int i = 0; i < body->item_count; i++) {
+    Node *n = body->items[i];
+    LIST_ADD(all, count, cap, n);
+    if (n->kind == N_LET && n->is_live && n->c) LIST_ADD(all, count, cap, n->c);
+    if (n->kind == N_LET && n->is_live) n->c = NULL;
+  }
+  body->items = all, body->item_count = count;
+}
+
 static Fn *parse_view(void) {
   const Token *word = next();
   bool screen = is_word(word, "screen"), window = screen || is_word(word, "window");
@@ -2319,9 +2344,10 @@ static Fn *parse_view(void) {
   parse_inputs(fn);
   if (screen && is_word(peek(), "allow")) fatal_at(peek()->loc, "Write `allow user` at the `server fn` that gives the data. When nobody is signed in, `screen Login()` opens by itself.", "A screen has no `allow`, because the server decides who gets the data");
   if (!is('{')) fatal_at(peek()->loc, example, "Expected `{`, but found %s", describe(peek()));
-  in_screen = true;
+  in_screen = true, in_window = window;
   fn->body = parse_block();
-  in_screen = phone_words = false;
+  in_screen = in_window = phone_words = false;
+  if (window) window_lives(fn->body);
   if (window) {
     uses_window = uses_task = true;
     LIST_ADD(program->windows, program->window_count, program->window_cap, fn);

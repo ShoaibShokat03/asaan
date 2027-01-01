@@ -262,8 +262,87 @@ static bool an_live_changed(const unsigned char *reads, const int64_t *versions)
   return false;
 }
 
+// ---------- A `live` line of an app: POST /_an/call/orders?live=<what it has seen> ----------
+// The answer has "seen":"<number>:<table>,<table>", the tables that the function read and one number for how they were. The app
+// sends it with the next call, and that one waits until one of them has changed, or 25 seconds. Then the function runs as always,
+// with all its rights. So nothing is kept between two calls, and each can go to another core or server.
+
+#define AN_LIVE_CALL_MS 25000
+
+typedef struct an_live_caller {
+  struct an_live_caller *next;
+  an_task *task;
+  char address[46];
+  unsigned char reads[AN_DATA_TABLES + 1];
+  int64_t versions[AN_DATA_TABLES + 1];
+} an_live_caller;
+static an_live_caller *an_live_callers;
+
+static void an_live_caller_free(void *data) {
+  for (an_live_caller **at = &an_live_callers; *at; at = &(*at)->next) if (*at == data) { *at = (*at)->next; break; }
+  free(data);
+}
+
+static int64_t an_live_since(void) { // the numbers of the tables start again with the program
+  static int64_t since;
+  if (!since) since = an_net_ms() * 1000003 + 1;
+  return an_cores ? 0 : since; // with several cores, all copies must say the same
+}
+
+static uint64_t an_live_versions_tag(const unsigned char *reads, const int64_t *versions) {
+  uint64_t tag = 1469598103934665603u ^ (uint64_t)an_live_since();
+  for (int i = 0; i <= AN_DATA_TABLES; i++) if (reads[i]) tag = (tag ^ ((uint64_t)versions[i] * 1024 + (uint64_t)i)) * 1099511628211u;
+  return tag;
+}
+
+static void an_live_versions_now(int64_t *versions) { for (int i = 0; i <= AN_DATA_TABLES; i++) versions[i] = __atomic_load_n(&an_data_versions[i], __ATOMIC_SEQ_CST); }
+
+// Waits if there is nothing new. Then the function must run, and `run` collects the tables. False: it is a normal call.
+static bool an_live_call(an_web_call *c, an_live_run *run, int64_t *versions) {
+  const an_str *given = an_http_pairs_get(c->request->query, "live");
+  if (!given) return false;
+  char text[1100];
+  size_t len = given->len < (int64_t)sizeof text ? (size_t)given->len : 0;
+  memcpy(text, given->data, len), text[len] = 0;
+  char *at;
+  uint64_t tag = strtoull(text, &at, 16);
+  int same = 0, all = 0;
+  for (const an_live_caller *l = an_live_callers; l; l = l->next) all++, same += !strcmp(l->address, c->address);
+  if (*at == ':' && same < AN_LIVE_SAME && all + an_live_count + an_web_listener_count < an_web_most_listeners) {
+    an_live_caller *l = an_shared_realloc(NULL, sizeof *l);
+    if (!l) an_no_memory();
+    memset(l, 0, sizeof *l);
+    l->next = an_live_callers, l->task = an_task_now;
+    memcpy(l->address, c->address, sizeof l->address);
+    an_live_callers = l;
+    an_end *end = an_on_end(an_live_caller_free, l);
+    if (!end) an_live_caller_free(l), an_no_memory();
+    l->reads[AN_DATA_TABLES] = 1;
+    while (*at == ':' || *at == ',') {
+      long place = strtol(at + 1, &at, 10);
+      if (place >= 0 && place < AN_DATA_TABLES) l->reads[place] = 1;
+    }
+    an_live_versions_now(l->versions);
+    if (an_live_versions_tag(l->reads, l->versions) == tag)
+      for (int64_t until = an_net_ms() + AN_LIVE_CALL_MS, now; (now = an_net_ms()) < until && !an_live_changed(l->reads, l->versions) && !an_web_server->stopping && !an_paused();)
+        an_park(now + 500 < until ? now + 500 : until, true);
+    an_end_done(end, true);
+  }
+  an_live_versions_now(versions); // before the function reads
+  memset(run, 0, sizeof *run);
+  run->reads[AN_DATA_TABLES] = 1, run->reading = true;
+  c->rerun = run;
+  return true;
+}
+
+static void an_live_call_seen(const an_live_run *run, const int64_t *versions, char *seen, size_t size) {
+  size_t n = (size_t)snprintf(seen, size, "%llx:", (unsigned long long)an_live_versions_tag(run->reads, versions));
+  for (int i = 0; i < AN_DATA_TABLES && n + 6 < size; i++) if (run->reads[i]) n += (size_t)snprintf(seen + n, size - n, "%s%d", seen[n - 1] == ':' ? "" : ",", i);
+}
+
 // Something was saved here. What another core or server saved is seen after half a second at most.
 static void an_live_saved(void) {
+  for (an_live_caller *l = an_live_callers; l; l = l->next) if (l->task != an_task_now && an_live_changed(l->reads, l->versions)) an_wake(l->task);
   for (an_live_line *l = an_lives; l; l = l->next) {
     an_live_group *g = l->group;
     if (!l->waiting || l->task == an_task_now || l->queued || l->turn) continue;

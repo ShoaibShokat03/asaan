@@ -1,0 +1,25 @@
+window Notes
+see All: 
+see Done: 0
+see Saw 0, sums 0
+click Tea
+see All: tea
+see Found: tea
+see Done: 0
+see Saw 1, sums 2
+click Milk
+see All: tea,milk
+see Done: 0
+see Saw 2, sums 6
+type Word=mi
+see Found: milk
+gone Found: tea,milk
+click Check
+see Done: 2
+click Other
+window Other
+see Here: 2
+click Salt
+see Here: 3
+close
+ends 0

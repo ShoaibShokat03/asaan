@@ -45,6 +45,10 @@ for (const file of fs.readdirSync(here).filter(f => f.endsWith(".txt"))) {
   })
 }
 // A phone app with its own server, with the screen Login and with app.login(...). They use the same port, so one after the other.
+if (!only.length || only.includes("live")) jobs.push(async () => {
+  const used = await run(process.execPath, [`${here}/live.mjs`])
+  say("live with a server", !used.code, used.text)
+})
 if (!only.length || only.includes("calls")) jobs.push(async () => {
   for (const word of ["Login", "login"]) {
     const used = await run(process.execPath, [`${here}/calls.mjs`, word])

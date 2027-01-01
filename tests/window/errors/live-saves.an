@@ -1,0 +1,14 @@
+// expect: This would be done again after each change, because a `live` line calls it
+class Note {
+  id: int
+  text: string
+}
+table notes of Note on phone { id: auto }
+async fn read(): [Note] fails {
+  try await db.insert<Note>(text: "a")
+  return try await db.all<Note>()
+}
+screen Main() {
+  live all = try await read()
+  text("{all.length}")
+}

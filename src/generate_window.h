@@ -118,7 +118,39 @@ static Value window_part(Node *n) {
 }
 
 // timer 1000 { seconds += 1 }
+static const char *live_key(const char *key, const char *given, Type *t) { // a number for a value, to see that it changed
+  const char *copy = new_name();
+  EMIT("%s %s = %s;\n%s = an_win_live_key(%s, %s, &%s);\n", c_type(t), copy, given, key, key, type_ref(t), copy);
+  return key;
+}
+
+// live orders = ..., after its first value. And: watch orders { }
+static void window_follow(Node *n, const Var *var) {
+  const char *key = new_name();
+  int before = held_count;
+  EMIT("uint64_t %s = 1469598103934665603u;\n", key);
+  if (!n->is_live) {
+    Value v = value(n->a);
+    live_key(key, v.c, n->a->type);
+    done_with(v, n->a->type);
+  } else for (int i = 0; i < var->need_count; i++) {
+    Node read = {.kind = N_NAME, .name = var->needs[i]->name, .loc = n->loc, .var = var->needs[i], .type = var->needs[i]->type};
+    if (!var->needs[i]->window || plain(read.type)->kind == TY_FN) continue;
+    Value v = value(&read);
+    live_key(key, v.c, read.type);
+    done_with(v, read.type);
+  }
+  Value run = value(n->b);
+  EMIT("an_pane_live(%d, %s, (an_head *)%s, %s);\n", next_id++, key, run.c, n->is_live ? "false" : "true");
+  done_with(run, n->b->type);
+  release_down_to(before);
+}
+
 static void window_timer(Node *n) {
+  if (n->is_live || !n->flag) {
+    window_follow(n, n->is_live ? n->b->fn->body->items[0]->b->var : NULL);
+    return;
+  }
   Value every = value(n->a), run = value(n->b);
   EMIT("an_pane_timer(%d, %s, (an_head *)%s);\n", next_id++, every.c, run.c);
   done_with(run, n->b->type);

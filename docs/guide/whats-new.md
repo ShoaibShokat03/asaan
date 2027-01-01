@@ -21,6 +21,7 @@
 - [Ready screens for phone apps](phone-ready.md): `SignIn`, `SignUp`, `Settings`, `Notices`, `Welcome` and `About` from `asaan/screens`, `app.login(SignIn(enter))`, and [screens that take a function](phone-ready.md#your-own-ready-screens).
 - [`asaan phone app.an`](phone-store.md#with-one-command): from the code to the phone at the USB cable with one command, and `asaan phone check`.
 - [`records<Book>()`](phone-records.md): a list, details, a form and delete from a class and its table on the phone. `asaan new shop app` starts an app with it.
+- [`live` and `watch` in phone and Windows apps](phone-backend.md#new-rows-come-by-themselves-live): a new row on the server is on every open phone in about a second.
 - A `switch` in a phone app can have `onChange`: `switch(label: "News", bind: news, onChange: save)`.
 - Repaired: a phone app that calls its own server could not be built in 0.9.4.
 

@@ -188,6 +188,7 @@ struct an_web_call {
   int live_count;
   int around;            // the number of a `layout` that changes in the browser, or 0
   struct an_live_run *rerun; // the page runs only for its `live` values
+  char *seen;                // the answer for a `live` line of an app, see an_live_call
   int tabs[8], tab_depth; // the ids of the `tabs` around this place. Negative: it has a first tab
   an_str *content;    // for `layout`: the page itself
   const char *message; // for `page 404`
@@ -547,6 +548,7 @@ static void an_web_send_result(const an_web_call *c, an_http_response *out) {
   an_put_c(&b, "{\"ok\":");
   if (c->answer) an_put(&b, c->answer->data, c->answer->len);
   else an_put_c(&b, "null");
+  if (c->seen) an_put_c(&b, ",\"seen\":\""), an_put_c(&b, c->seen), an_put_c(&b, "\"");
   an_put_c(&b, "}");
   an_http_send(out, 200, "application/json; charset=utf-8", (an_view){b.data, b.len});
   free(b.data);
@@ -1140,6 +1142,9 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   if (!c.route->hook && !c.route->by_token && (c.route->socket || an_web_reads_body(&c)) && !c.from_other && an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
   if (!c.status && !c.route->hook) an_web_read_body(&c);
   if (c.route->is_call && !c.status) an_web_check_call(&c);
+  an_live_run follow = {0};
+  int64_t versions[AN_DATA_TABLES + 1];
+  bool lives = c.route->is_call && !c.status && an_web_from_app(&c) && an_live_call(&c, &follow, versions);
   an_view follows;
   if (c.route->is_page && !c.status && get && an_http_header(r, "x-an-live", &follows)) {
     if (an_web_from_elsewhere(r)) an_web_refuse(&c, 403, "This request came from another website");
@@ -1174,8 +1179,12 @@ static void an_web_handle(const an_http_request *r, an_http_response *out, void 
   } else if (c.status) an_web_send_problem(&c, out, c.status, c.problem, (int64_t)strlen(c.problem));
   else if (c.by_form) an_form_answer(&c, out);
   else if (c.go_to && !c.route->is_call) an_web_send_go_to(&c, out);
-  else if (c.route->is_call) an_web_send_result(&c, out);
-  else if (c.route->is_page && c.sends_file) {
+  else if (c.route->is_call) {
+    char seen[1100];
+    if (lives) an_live_call_seen(&follow, versions, seen, sizeof seen), c.seen = seen;
+    an_web_send_result(&c, out);
+    c.seen = NULL;
+  } else if (c.route->is_page && c.sends_file) {
     an_http_set_header(out, an_view_of("Cache-Control"), an_view_of("no-store"));
     an_web_answer_own(&c, out, status);
   } else if (c.route->is_page) {

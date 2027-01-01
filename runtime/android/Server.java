@@ -37,7 +37,7 @@ final class Server {
     byte[] text = {};
   }
 
-  private static final ExecutorService work = Executors.newFixedThreadPool(4);
+  private static final ExecutorService work = Executors.newFixedThreadPool(4), live = Executors.newCachedThreadPool(); // live: these wait long
   private static Map<String, String> cookies; // of `home`. null: not read yet
   private static String home = "";
   static boolean changed; // they are not saved yet
@@ -45,7 +45,7 @@ final class Server {
   // From Main.tell. The answer goes back to the program with Main.act.
   static void call(Context app, String news) {
     String[] parts = news.split("\u001f", 3); // the number of the call, the address, the text
-    work.execute(() -> {
+    (parts[1].contains("?live=") ? live : work).execute(() -> {
       Answer answer = new Answer();
       try {
         read(app, parts[1].substring(0, parts[1].indexOf("/_an/")));

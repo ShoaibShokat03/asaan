@@ -1,0 +1,35 @@
+// `live` and `watch` in a phone app: with its server, and with a table of the phone. See live.mjs
+class Order {
+  id: int
+  text: string
+  total: int
+}
+table orders of Order { id: auto }
+
+app.port(8124)
+
+server fn getOrders(word: string): [Order] fails allow public {
+  print("server: asked {word}")
+  return try await db.all<Order>((o) => o.text.contains(word), sort: "-id")
+}
+server fn addOrder(text: string, total: int) fails allow public { try await db.insert<Order>(text: text, total: total) }
+server fn dropOrders() fails allow public { for o in try await db.all<Order>() { try await db.delete<Order>(o.id) } }
+
+page "/" () allow public { text("Website") }
+
+screen Main() {
+  state word = ""
+  live orders = try await getOrders(word)
+  state step = 0
+  let names = orders.map((o) => o.text).join(",")
+
+  title("{orders.length} orders")
+  watch orders {
+    print("app {time.now}: [{orders.map((o) => o.text).join(",")}]".replace(" ", "_"))
+    if orders.any((o) => o.text == "more") && step == 0 {
+      step = 1
+      word = "e"
+    }
+  }
+  text("Names: {names}")
+}

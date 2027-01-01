@@ -282,6 +282,46 @@ screen Main() {
 }
 ```
 
+## New rows come by themselves: `live`
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+Write `live` in place of `load`, and the screen follows your server. When somebody else adds an order, every phone that shows the list has it in about a second:
+
+```js check
+class Order {
+  id: int
+  text: string
+}
+
+table orders of Order { id: auto }
+
+server fn getOrders(word: string): [Order] fails allow public {
+  return try await db.all<Order>((o) => o.text.contains(word), sort: "-id")
+}
+
+screen Main() {
+  state word = ""
+  live orders = try await getOrders(word)
+
+  watch orders { print("Now {orders.length} orders") }
+
+  title("Orders")
+  input(label: "Search", bind: word)
+  for o in orders { text(o.text) }
+}
+```
+
+- **The `server fn` can only read.** It runs again after each change of the tables that it reads, with all its rights. Asaan refuses one that saves or sends something.
+- **With a `state`:** when `word` changes, the app asks again at once.
+- **`watch orders { }`** runs after each new value, for example to show a `toast` or to call `notify`. It works with every `state`, `load`, `live` and `computed` of a screen.
+- **Tables on the phone** work too: `live notes = try await db.all<Note>()`. After a change in another screen, this one is new too.
+- **Without a connection**, the last value stays on the screen, and the app tries again every 10 seconds.
+- One line should call one `server fn`. With more in one line, the app looks every 3 seconds.
+- It works only while the app is open. For a closed app, see [work on the phone](phone-reminders.md#work-while-the-app-is-closed).
+
+In a [Windows app](windows-apps.md), `live` and `watch` work in the same way in a `window`.
+
 ## `server fn` or `api`?
 
 | | Take it for |

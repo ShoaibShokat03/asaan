@@ -60,10 +60,11 @@ static bool an_call_place(char *to, size_t size) {
 }
 
 // The status, or 0 when there was no answer.
-static int an_call_send(const char *name, const an_str *body, an_str **answer) {
-  char place[300], url[600];
+// `seen`: of a `live` line, see window_live.h. Or NULL.
+static int an_call_send(const char *name, const char *seen, const an_str *body, an_str **answer) {
+  char place[300], url[1700];
   if (!an_call_place(place, sizeof place)) return 0;
-  snprintf(url, sizeof url, "%s/_an/call/%s", place, name);
+  snprintf(url, sizeof url, "%s/_an/call/%s%s%s", place, name, seen ? "?live=" : "", seen ? seen : "");
   an_http_pairs headers = {0};
   an_http_pairs_add(&headers, an_from_c("content-type"), an_from_c("application/json"));
   an_http_pairs_add(&headers, an_from_c("x-an-home"), an_from_c("app"));
@@ -92,9 +93,10 @@ static int an_call_send(const char *name, const an_str *body, an_str **answer) {
 #else
 // ---------- A real phone: Server.java asks, and keeps the login ----------
 
-static int an_call_send(const char *name, const an_str *body, an_str **answer) {
+static int an_call_send(const char *name, const char *seen, const an_str *body, an_str **answer) {
   an_buf place = {0};
   an_put_c(&place, an_call_home), an_put_c(&place, "/_an/call/"), an_put_c(&place, name);
+  if (seen) an_put_c(&place, "?live="), an_put_c(&place, seen);
   an_str *address = an_buf_text(&place);
   int status = an_java_ask('H', "", (const an_str *[]){address, body}, 2, AN_CALL_MS + 20000, answer);
   an_release(address);
@@ -140,12 +142,29 @@ static void an_call_server(const char *name, const an_call_input *inputs, const 
     an_fail_as("badInput", an_from_c("This cannot be sent: it is too deep, or it leads back to itself"), line);
     return;
   }
-  int status = an_call_send(name, body, &answer);
+  an_win_live *live = an_win_live_now();
+  int64_t began = an_net_ms();
+  bool waits = live && !live->calls++ && live->had <= 1; // a line with more calls cannot wait for all of them
+  char had[sizeof live->seen];
+  if (waits) memcpy(had, live->seen, sizeof had);
+  int status = an_call_send(name, waits ? had : NULL, body, &answer);
   an_release(body);
   an_json tree;
   an_json_error bad;
   bool read = answer && an_json_parse(answer, NULL, &tree, &bad);
   if (answer) an_release(answer);
+  if (live && live->tick->gone) { // the screen is closed, or wants something else now
+    if (read) an_json_free(&tree);
+    an_fail_as("network", an_from_c("This answer is too old"), line);
+    return;
+  }
+  const an_json *seen = waits && read ? an_json_find(&tree, "seen", 4) : NULL;
+  if (waits) {
+    bool fits = seen && seen->kind == AN_JSON_TEXT && seen->text->len < (int64_t)sizeof live->seen && !memchr(seen->text->data, '&', (size_t)seen->text->len);
+    if (fits) memcpy(live->seen, seen->text->data, (size_t)seen->text->len), live->seen[seen->text->len] = 0;
+    else live->seen[0] = 0;
+    live->quick = !fits || (!strcmp(had, live->seen) && an_net_ms() - began < 20000);
+  }
   const an_json *good = read && status == 200 ? an_json_find(&tree, "ok", 2) : NULL;
   if (!good) an_call_failed(status, read ? an_json_find(&tree, "fail", 4) : NULL, line);
   else if (result) {

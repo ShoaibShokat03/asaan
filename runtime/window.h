@@ -15,7 +15,7 @@
 typedef enum { AN_UI_COLUMN, AN_UI_ROW, AN_UI_TEXT, AN_UI_BUTTON, AN_UI_INPUT, AN_UI_CHECKBOX, AN_UI_SELECT, AN_UI_IMAGE, AN_UI_LIST, AN_UI_TABLE, AN_UI_TEXTAREA, AN_UI_TABS, AN_UI_MENU, AN_UI_DIVIDER, AN_UI_TIMER, AN_UI_ICON } an_pane_kind;
 
 // Of a timer, or of a button of a phone. It stays while its function runs, also when the window is closed.
-typedef struct { int64_t every, next; bool busy, gone; int again; } an_win_tick; // again: taps while it was busy
+#include "window_live.h"
 
 typedef struct an_pane_node {
   an_pane_kind kind;
@@ -352,11 +352,17 @@ static bool an_win_job_run(void *data) {
     else if (!an_win_sign_in(j->window)) an_win_failed(), j->window->closing = true;
   } else if (j->phone_job) an_phone_job_run(j->phone_job - 1);
   else {
+    an_win_tick *t = j->tick;
+    bool failed = false;
+    if (t) an_win_live_begin(t);
     if (j->item) ((void (*)(an_head *, void *))((an_fn *)j->event)->code)(j->event, j->item);
     else ((void (*)(an_head *))((an_fn *)j->event)->code)(j->event);
-    if (an_failure && !an_win_sign_in(NULL)) an_win_failed();
-    an_win_tick *t = j->tick;
-    if (t && t->gone) free(t);
+    if (an_failure && t && t->live && !t->live->watches) { // what is shown stays, and it tries again later
+      failed = true;
+      if (t->gone || !an_win_sign_in(NULL)) an_release(an_take_failure());
+    } else if (an_failure && !an_win_sign_in(NULL)) an_win_failed();
+    if (t) an_win_live_end(t, failed);
+    if (t && t->gone) an_win_tick_free(t);
     else if (t) {
       t->busy = false;
       if (t->again && turn == an_wins.rounds) t->again--, t->busy = true, an_win_start(NULL, j->event, NULL, false)->tick = t; // it did not wait, so each tap counts
@@ -397,7 +403,7 @@ static void an_pane_free(an_pane_node *n) {
   n->first = n->last = NULL;
   if (n->control) SetWindowLongPtrW(n->control, GWLP_USERDATA, 0), DestroyWindow(n->control);
   if (n->label) SetWindowLongPtrW(n->label, GWLP_USERDATA, 0), DestroyWindow(n->label);
-  if (n->tick && n->tick->busy) n->tick->gone = true; else free(n->tick);
+  if (n->tick && n->tick->busy) n->tick->gone = true; else an_win_tick_free(n->tick);
   free(n->order);
   for (int i = 0; i < n->option_count; i++) free(n->options[i]);
   for (int i = 0; i < n->column_count; i++) free(n->columns[i]);
@@ -578,6 +584,13 @@ static void an_pane_place(bool row, int site, int64_t gap, int64_t padding, int6
 }
 
 // timer 1000 { }
+// `live` and `watch`. `key`: of the values that it uses
+static void an_pane_live(int site, uint64_t key, an_head *event, bool watches) {
+  an_pane_node *n = an_pane_next(AN_UI_TIMER, site);
+  an_win_live_follow(&n->tick, key, watches);
+  an_pane_hold(&n->event, event);
+}
+
 static void an_pane_timer(int site, int64_t every, an_head *event) {
   an_pane_node *n = an_pane_next(AN_UI_TIMER, site);
   every = every < 50 ? 50 : every > 1000000000000 ? 1000000000000 : every;
@@ -1902,6 +1915,12 @@ static int an_wins_timers(int64_t now, int ms) { // starts what must start now, 
     for (an_pane_node *n = w->root.first; n; n = n->next) {
       an_win_tick *t = n->tick;
       if (!t || n->kind != AN_UI_TIMER) continue;
+      if (t->live) {
+        int64_t at = t->busy ? INT64_MAX : an_win_live_next(t);
+        if (at <= now) t->busy = true, an_win_start(NULL, n->event, NULL, false)->tick = t, ms = 0;
+        else if (at - now < ms) ms = (int)(at - now);
+        continue;
+      }
       if (t->next <= now) {
         t->next += t->every;
         if (t->next <= now) t->next = now + t->every; // the computer was asleep, or busy
@@ -1974,6 +1993,7 @@ static bool an_wins_run(void *open_main) {
     an_wins.shown_at = an_net_ms();
   }
   // The last window is closed. What still runs, such as saving, gets a moment to finish.
+  an_win_live_stop();
   for (int64_t until = an_net_ms() + 3000; me->left;)
     if ((an_park(until, false) || (until && an_net_ms() >= until)) && me->left) { // other tasks wake this one all the time
       for (an_task *c = me->children; c; c = c->brother) an_cancel(c);

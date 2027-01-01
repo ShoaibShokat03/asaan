@@ -4339,6 +4339,14 @@ static void check_asked(Node *n) {
   n->var->follows = n->var->is_answer = true;
 }
 
+// watch orders { }, in a window
+static void check_watched(Node *n) {
+  Type *t = check_needed(n, NULL);
+  if (has_error(t)) return;
+  while (n->kind == N_FIELD) n = n->a;
+  if (n->kind != N_NAME || !n->var || !n->var->window) error_at(n->loc, "Write the name of a `state`, `load`, `live` or `computed`, like: watch orders { }", "`watch` cannot follow this");
+}
+
 static void check_live_name(Node *n) {
   if (n->op == LET_COMPUTED && n->a->kind == N_CATCH && n->a->a->kind == N_AWAIT) {
     error_at(n->a->loc, text_format("Leave `catch` out. errorOf(%s) gives the message.", n->name), "`computed` with `await` keeps the error by itself");
@@ -4359,7 +4367,6 @@ static void check_live_name(Node *n) {
     Handler outer = handler;
     bool seen = fail_seen;
     if (current->is_view && !current->is_window) error_at(n->loc, "Load it in the page, and give it to the view.", "`%s` can only be used in a `page`", kinds[LET_LOAD]);
-    if (n->is_live && program->window_count) error_at(n->loc, text_format("Write: load %s = ... and ask again in a `timer`.", n->name), "`live` works in a website, and not in a window yet");
     if (n->a->kind == N_CALL || n->a->kind == N_METHOD) awaited = n->a;
     handler = BY_TRY;
     t = check_needed(n->a, n->declared);
@@ -4524,7 +4531,8 @@ static void check_statement(Node *n) {
   switch (n->kind) {
     case N_LOCAL_FN: check_local_fn(n->fn); break;
     case N_WATCH: {
-      if (program->window_count && (n->op || !n->flag)) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op == WATCH_LEAVE ? "onLeavePage" : n->op ? "onDestroy" : "watch");
+      if (n->is_live && error_count) break; // the same mistake once is enough
+      if (program->window_count && n->op) error_at(n->loc, "For the first values, use `load` or `state`. Change others in the function of a button.", "`%s` does not work in a window yet", n->op == WATCH_MOUNT ? "onMount" : n->op == WATCH_SHORTCUT ? "shortcut" : n->op == WATCH_LEAVE ? "onLeavePage" : n->op ? "onDestroy" : "watch");
       else if (program->window_count && !current->is_window) error_at(n->loc, "Put it in the window. It can change what the window gives to the view.", "In a Windows app, a `view` cannot have its own `timer` yet");
       Type *run = fn_type(NULL, 0, &type_nothing, false);
       if (n->op == WATCH_SHORTCUT) check_shortcut(n->a);
@@ -4532,7 +4540,8 @@ static void check_statement(Node *n) {
         check_event(n->b, run);
         break;
       }
-      check_needed(n->a, n->flag ? &type_int : NULL);
+      if (current->is_window && !n->flag) check_watched(n->a);
+      else check_needed(n->a, n->flag ? &type_int : NULL);
       if (n->flag) require(n->a, &type_int);
       if (n->flag && n->a->kind == N_INT && strtoll(n->a->name, NULL, 10) < 50) error_at(n->a->loc, "Use 50 or more. 1000 is one second.", "A `timer` waits at least 50 milliseconds");
       check_event(n->b, run);

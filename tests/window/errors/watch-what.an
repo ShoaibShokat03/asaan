@@ -1,0 +1,6 @@
+// expect: `watch` cannot follow this
+screen Main() {
+  state n = 1
+  watch n + 1 { print("a") }
+  text("{n}")
+}

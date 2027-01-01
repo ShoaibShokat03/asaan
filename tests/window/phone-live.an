@@ -1,0 +1,41 @@
+// `live` with a table on the phone, and `watch`
+class Note {
+  id: int
+  text: string
+  done: bool = false
+}
+
+table notes of Note on phone { id: auto }
+
+async fn add(text: string) fails { try await db.insert<Note>(text: text) }
+
+screen Main() {
+  state word = ""
+  live all = try await db.all<Note>(sort: "id")
+  live found = try await db.all<Note>((n) => n.text.contains(word))
+  live count = try await db.count<Note>((n) => n.done)
+  state saw = 0
+  state sums = 0
+  computed twice = all.length * 2
+
+  watch all { saw += 1 }
+  watch twice { sums += twice }
+
+  title("Notes")
+  text("All: {all.map((n) => n.text).join(",")}")
+  text("Found: {found.map((n) => n.text).join(",")}")
+  text("Done: {count}")
+  text("Saw {saw}, sums {sums}")
+  input(label: "Word", bind: word)
+  button("Tea", onClick: async () => { try await add("tea") })
+  button("Milk", onClick: async () => { try await add("milk") })
+  button("Check", onClick: async () => { for n in try await db.all<Note>((n) => !n.done) { try await db.update<Note>(n.id, done: true) } })
+  button("Other", onClick: () => Other().open())
+}
+
+screen Other() {
+  live all = try await db.all<Note>()
+  title("Other")
+  text("Here: {all.length}")
+  button("Salt", onClick: async () => { try await add("salt") })
+}

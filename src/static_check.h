@@ -17,7 +17,7 @@ static void not_fixed(const Node *n, const char *what, bool changes) {
   if (fixed.live) {
     bool ai = !strcmp(what, "an answer of the AI");
     if (!ai && (changes || (n->kind != N_DB && n->kind != N_FILE && n->kind != N_QUEUE && n->kind != N_MORE))) return;
-    error_at(n->loc, "Put it in a `server fn`, and call that in `onMount` or in an event.", ai ? "This would ask the AI again after each change, because the page has `live`" : "This would be done again after each change, because the page has `live`");
+    error_at(n->loc, program->window_count ? "Do it in the function of a button, and only read in the `live` line." : "Put it in a `server fn`, and call that in `onMount` or in an event.", ai ? "This would ask the AI again after each change, because the page has `live`" : program->window_count ? "This would be done again after each change, because a `live` line calls it" : "This would be done again after each change, because the page has `live`");
     return;
   }
   if (fixed.first) {
@@ -240,6 +240,13 @@ static bool same_fn(Fn *fn) {
 static void check_live_pages(void) {
   memset(&fixed, 0, sizeof fixed);
   if (error_count) return;
+  for (int i = 0; i < program->window_count; i++) for (int k = 0; k < program->windows[i]->body->item_count; k++) {
+    const Node *n = program->windows[i]->body->items[k];
+    if (n->kind != N_LET || !n->is_live) continue;
+    fixed.live = n, fixed.count = 0;
+    look_fixed(n->a);
+  }
+  fixed.live = NULL;
   for (int i = 0; i < program->route_count; i++) {
     const Fn *fn = program->routes[i]->fn;
     int count = 0, first = fn->is_page && (!program->routes[i]->special || fn->is_layout) ? first_part(fn) : 0;
