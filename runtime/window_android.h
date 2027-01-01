@@ -586,6 +586,29 @@ static an_str *an_pane_row_text(an_pane_node *n, int64_t at) { // to release, wh
 static an_head *an_list_text, *an_list_icon, *an_list_group; // for the next list
 static const an_str *an_list_empty;
 static an_head *an_list_swipe;
+static bool an_list_letters;
+static void an_pane_letters_next(bool want) { an_list_letters = want; }
+
+// letters: true. "A0", "B12" and so on: each first letter with its first row.
+static void an_note_letters(const an_pane_node *n, int64_t count) {
+  an_note_add("\x1f", 1, true);
+  char last[8] = "";
+  for (int64_t i = 0, all = 0; an_list_letters && i < count && i < 5000 && all < 100; i++) {
+    an_str *text = an_pane_row_text(n, i);
+    char now[8] = "", number[24];
+    int size = 1;
+    while (size < text->len && size < 4 && ((unsigned char)text->data[size] & 0xC0) == 0x80) size++;
+    if (text->len && (unsigned char)*text->data > 32) memcpy(now, text->data, (size_t)size);
+    if (n->row) an_release(text);
+    if (!*now || !strcmp(now, last)) continue;
+    strcpy(last, now);
+    an_note_add(now, strlen(now), true);
+    an_note_add(number, (size_t)snprintf(number, sizeof number, "%lld\n", (long long)i), true);
+    all++;
+  }
+  an_list_letters = false;
+}
+
 static void an_pane_list_more(an_head *text, an_head *icon, const an_str *empty, an_head *group, an_head *swipe) { an_list_text = text, an_list_icon = icon, an_list_empty = empty, an_list_group = group, an_list_swipe = swipe; }
 
 static void an_note_row(an_head *from, void *item) {
@@ -613,6 +636,7 @@ static void an_pane_list(int site, const an_list *columns, an_list *items, bool 
   if (from < 0) from = 0;
   AN_NOTE('L', label ? label : &an_no_text, n->id, an_pane_steps(width), an_pane_steps(height), event || place, items->len, n->chosen, from, (an_list_text ? 1 : 0) + (an_list_icon ? 2 : 0) + (an_list_group ? 4 : 0) + (an_list_swipe ? 8 : 0));
   an_note_text(an_list_empty);
+  an_note_letters(n, items->len);
   for (int64_t i = from; i < to; i++) {
     an_str *text = an_pane_row_text(n, i);
     an_note_text(text);
@@ -643,8 +667,10 @@ static void an_pane_more(int site, const an_pane_much *m) {
   an_pane_hold(&n->object, m->object);
   double value = m->set == 'i' ? (double)*(int64_t *)m->place : m->value;
   bool on = m->set == 'b' ? *(bool *)m->place : m->event ? n->tick && n->tick->busy : m->on;
-  const an_list *texts = m->texts, *chosen = m->set == 'l' ? *(an_list **)m->place : NULL;
-  int64_t counts[3] = {texts ? texts->len : 0, m->numbers ? m->numbers->len : 0, chosen ? chosen->len : 0};
+  const an_list *texts = m->texts, *chosen = m->set == 'l' ? *(an_list **)m->place : m->also;
+  bool pictures = !strcmp(m->name, "gallery");
+  int64_t counts[3] = {texts ? texts->len : 0, m->numbers ? m->numbers->len : 0, chosen ? chosen->len : 0}, both[2];
+  if (m->set == 'r') an_more_both(m, both), counts[1] = 2;
   for (int i = 0; i < 3; i++) if (counts[i] > 2000) counts[i] = 2000;
   char name[40];
   int len = snprintf(name, sizeof name, "\x1f%s", m->name);
@@ -658,10 +684,14 @@ static void an_pane_more(int site, const an_pane_much *m) {
       for (int y = 0; y < q.size; y++) for (int x = 0; x < q.size; x++) an_note_add(q.dark[y][x] ? "1" : "0", 1, true);
     } else an_note_text(&an_no_text);
   } else an_note_text(m->text);
-  an_note_text(m->label), an_note_text(m->set == 's' ? *(an_str **)m->place : m->kind), an_note_picture(m->image);
+  an_note_text(m->label), !strcmp(m->name, "compare") ? an_note_picture(m->kind) : an_note_text(m->set == 's' ? *(an_str **)m->place : m->kind), an_note_picture(m->image);
   an_note_number(value), an_note_number(m->min), an_note_number(m->max), an_note_number(m->step);
   for (int i = 0; i < 3; i++) an_note_number((double)counts[i]);
-  an_note_list(texts, false), an_note_list(m->numbers, true), an_note_list(chosen, false);
+  for (int64_t i = 0; pictures && i < counts[0]; i++) an_note_picture(((an_str **)texts->data)[i]);
+  if (!pictures) an_note_list(texts, false);
+  if (m->set == 'r') an_note_number((double)both[0]), an_note_number((double)both[1]);
+  else an_note_list(m->numbers, true);
+  an_note_list(chosen, false);
 }
 
 // grid(columns: 2) { }, and with 0 columns: shelf { }

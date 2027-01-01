@@ -2,7 +2,7 @@
 // The program becomes libapp.so, made by clang of the NDK. The Java part is the same for all apps, so it is kept after the first time.
 // `asaan install android` gets the tools: ndk, jdk, bt (build tools), pf (platforms) and sqlite. With the setting ASAAN_ANDROID they can be in another folder.
 
-extern const char android_runtime_text[], android_parallel_text[], android_library_text[], android_values_text[], android_task_text[], android_std_text[], android_library_std_text[], android_style_text[], android_gzip_text[], android_expand_text[], android_zip_text[], android_xml_text[], android_excel_text[], android_word_text[], android_window_text[], android_data_text[], android_java_text[], android_more_text[], android_server_text[], android_phone_text[], android_calls_text[];
+extern const char android_runtime_text[], android_extra_text[], android_parallel_text[], android_library_text[], android_values_text[], android_task_text[], android_std_text[], android_library_std_text[], android_style_text[], android_gzip_text[], android_expand_text[], android_zip_text[], android_xml_text[], android_excel_text[], android_word_text[], android_window_text[], android_data_text[], android_java_text[], android_more_text[], android_server_text[], android_phone_text[], android_calls_text[];
 
 typedef struct { const char *clang, *java, *javac, *jar, *keytool, *aapt, *align, *signer, *d8, *platform, *stubs, *sqlite; } AndroidTools;
 
@@ -78,17 +78,18 @@ static const char *xml_text(const char *s) {
 
 // The Java part, ready for the phone.
 static const char *android_java(const AndroidTools *t, const char *folder) {
-  const char *top = cache_folder(), *java = android_java_text, *more = android_more_text, *server = android_server_text, *phone = android_phone_text;
+  const char *top = cache_folder(), *java = android_java_text, *more = android_more_text, *extra = android_extra_text, *server = android_server_text, *phone = android_phone_text;
   uint64_t hash = 14695981039346656037u;
   for (const char *c = java; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
   for (const char *c = more; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
+  for (const char *c = extra; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
   for (const char *c = server; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
   for (const char *c = phone; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
   const char *kept = top ? text_format("%s/android-%016llx.dex", top, (unsigned long long)hash) : NULL, *made = text_format("%s/classes.dex", folder);
   if (kept && file_exists(kept) && copy_program(kept, made)) return made;
   make_folder(text_format("%s/java", folder));
-  if (!write_texts(text_format("%s/Main.java", folder), &java, 1) || !write_texts(text_format("%s/More.java", folder), &more, 1) || !write_texts(text_format("%s/Server.java", folder), &server, 1) || !write_texts(text_format("%s/Phone.java", folder), &phone, 1)) stop("Cannot write into the folder ", folder);
-  ANDROID("the Java part", t->javac, "-nowarn", "-XDsuppressNotes", "-Xlint:-options", "-source", "8", "-target", "8", "-encoding", "UTF-8", "-bootclasspath", text_format("%s;%s", t->platform, t->stubs), "-d", "java", "Main.java", "More.java", "Server.java", "Phone.java");
+  if (!write_texts(text_format("%s/Main.java", folder), &java, 1) || !write_texts(text_format("%s/More.java", folder), &more, 1) || !write_texts(text_format("%s/Extra.java", folder), &extra, 1) || !write_texts(text_format("%s/Server.java", folder), &server, 1) || !write_texts(text_format("%s/Phone.java", folder), &phone, 1)) stop("Cannot write into the folder ", folder);
+  ANDROID("the Java part", t->javac, "-nowarn", "-XDsuppressNotes", "-Xlint:-options", "-source", "8", "-target", "8", "-encoding", "UTF-8", "-bootclasspath", text_format("%s;%s", t->platform, t->stubs), "-d", "java", "Main.java", "More.java", "Extra.java", "Server.java", "Phone.java");
   ANDROID("packing the Java part", t->jar, "cf", "java.jar", "-C", "java", ".");
   ANDROID("changing the Java part for Android", t->java, "-cp", t->d8, "com.android.tools.r8.D8", "--release", "--min-api", "26", "--lib", t->platform, "--output", ".", "java.jar");
   if (kept) make_folder(top), copy_program(made, kept);
@@ -279,7 +280,7 @@ static void build_android(const char *code, const char *output, bool for_store) 
     ANDROID("signing the app", t->java, "-jar", t->signer, "sign", "--ks", key, "--ks-pass", "pass:android", "--ks-key-alias", "asaan", "app.apk");
     if (!copy_program(text_format("%s/app.apk", folder), output)) stop("Cannot write the file ", output);
   }
-  static const char *const made[] = {"program.c", "sqlite.o", "Main.java", "More.java", "Server.java", "Phone.java", "java.jar", "classes.dex", "AndroidManifest.xml", "first.apk", "app.apk", "app.apk.idsig", "lib/arm64-v8a/libapp.so", "lib/arm64-v8a/libcopy.so", "copy.c"};
+  static const char *const made[] = {"program.c", "sqlite.o", "Main.java", "More.java", "Extra.java", "Server.java", "Phone.java", "java.jar", "classes.dex", "AndroidManifest.xml", "first.apk", "app.apk", "app.apk.idsig", "lib/arm64-v8a/libapp.so", "lib/arm64-v8a/libcopy.so", "copy.c"};
   for (size_t i = 0; i < sizeof made / sizeof *made; i++) remove_file(text_format("%s/%s", folder, made[i]));
   remove_android_look(folder);
   remove_folder(text_format("%s/lib/arm64-v8a", folder)), remove_folder(text_format("%s/lib", folder));

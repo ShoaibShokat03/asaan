@@ -2051,7 +2051,7 @@ int inputs_of_event(const Node *f) {
 void check_bind(Node *n, Type *want) {
   static Fn typing = {.name = "", .is_short = true, .is_event = true};
   check_needed(n, want);
-  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : want->kind == TY_OPTIONAL ? text_format("Write it like: state chosen: %s = null", want->name) : "Bind text, and read the number from it later: int(text, 0)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
+  if (!has_error(n->type) && n->type != want) error_at(n->loc, want->kind == TY_BOOL ? NULL : want->kind == TY_LIST && want->item->kind == TY_INT ? "Bind a list of two numbers, like: state price = [0, 500]" : want->kind == TY_LIST ? "Bind a list of text, like: state extras: [string] = []" : want->kind == TY_OPTIONAL ? text_format("Write it like: state chosen: %s = null", want->name) : "Bind text, and read the number from it later: int(text, 0)", "`bind` needs a `%s` here, but this is `%s`", want->name, n->type->name);
   if (n->kind != N_NAME && n->kind != N_FIELD && n->kind != N_INDEX) {
     error_at(n->loc, "Write the name of a `state`, like: bind: email", "`bind` needs something that can change");
     return;

@@ -268,7 +268,10 @@ static bool step(const char *word, char *rest) {
   } else if (!strcmp(word, "output")) read_output(), ok = strstr(output, rest) != NULL;
   else if (!strcmp(word, "ends")) {
     DWORD code;
-    ok = WaitForSingleObject(app.hProcess, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(app.hProcess, &code) && (int)code == atoi(rest);
+    bool over = WaitForSingleObject(app.hProcess, 0) == WAIT_OBJECT_0;
+    ok = over && GetExitCodeProcess(app.hProcess, &code) && (int)code == atoi(rest);
+    if (!over) snprintf(problem, sizeof problem, "it still runs");
+    else if (!ok) snprintf(problem, sizeof problem, "it ended with %lx", code);
   } else if (!strcmp(word, "item") || !strcmp(word, "itemOn") || !strcmp(word, "itemOff") || !strcmp(word, "itemChecked") || !strcmp(word, "itemGone")) {
     HMENU menu;
     int i = menu_item(rest, &menu);

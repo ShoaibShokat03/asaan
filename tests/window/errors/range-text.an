@@ -1,0 +1,6 @@
+// expect: `bind` needs a `[int]` here
+app.color("#0a7d55")
+screen Main() {
+  state price = "5"
+  range(label: "Price", bind: price)
+}

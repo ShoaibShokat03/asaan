@@ -2249,8 +2249,31 @@ public class Main extends Activity {
       this.of = of;
       top = groupTitle(app);
     }
+    // letters: true. The letters stand at the end of the rows, and a finger on them jumps.
+    final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+    boolean right() { return getLayoutDirection() != LAYOUT_RTL; }
+    boolean onLetters(float x) { return of.letters.length > 1 && (right() ? x > getWidth() - of.app.dp(32) : x < of.app.dp(32)); }
+    void jump(float y) {
+      int at = Math.max(0, Math.min(of.letters.length - 1, (int)(y * of.letters.length / Math.max(1, getHeight()))));
+      setSelection(of.starts[at]);
+      if (at != of.letter) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+      of.letter = at;
+      invalidate();
+    }
+    void letters(Canvas c) {
+      int n = of.letters.length, each = Math.max(1, (int)Math.ceil(n * of.app.dp(15) / (float)Math.max(1, getHeight()))); // a low list shows each second or third one
+      float high = getHeight() / (float)n, x = right() ? getWidth() - of.app.dp(13) : of.app.dp(13);
+      ink.setTextAlign(Paint.Align.CENTER);
+      ink.setTextSize(of.app.dp(11));
+      ink.setTypeface(medium());
+      for (int i = 0; i < n; i += each) {
+        ink.setColor(i == of.letter ? of.app.main() : of.app.soft());
+        c.drawText(of.letters[i], x, high * (i + 0.5f * each) - (ink.ascent() + ink.descent()) / 2, ink);
+      }
+    }
     @Override protected void dispatchDraw(Canvas c) {
       super.dispatchDraw(c);
+      if (of.letters.length > 1) letters(c);
       if ((of.looks & 4) == 0 || getChildCount() == 0) return;
       int wide = getWidth() - getPaddingLeft() - getPaddingRight(), y = getPaddingTop();
       if (getChildAt(0).getTop() >= y) return; // it stands there itself
@@ -2275,7 +2298,10 @@ public class Main extends Activity {
   // The program sends only the rows around those that can be seen, so a list can be very long.
   static class Rows extends Field {
     final ListView list;
-    String[] rows = {};
+    String[] rows = {}, letters = {};
+    int[] starts = {}; // the first row of each letter
+    int letter = -1; // under the finger
+    boolean jumps;
     int each = 1, looks; // each: texts of one row
     final TextView nothing;
     int count, from, chosen = -1, first, last = 40;
@@ -2299,7 +2325,7 @@ public class Main extends Activity {
         l.group.setVisibility(starts ? VISIBLE : GONE);
         if (starts) words(l.group, groupOf(i));
         t.setMinimumHeight(app.dp((looks & 1) != 0 ? 64 : 52));
-        t.setPadding(app.dp(14), app.dp(6), app.dp(14), app.dp(6));
+        t.setPaddingRelative(app.dp(14), app.dp(6), app.dp(letters.length > 1 ? 30 : 14), app.dp(6));
         t.setActivated(i == chosen);
         t.setBackgroundColor(i == chosen ? app.tint() : 0);
         if ((looks & 8) != 0) l.setAccessibilityDelegate(new View.AccessibilityDelegate() { // for who cannot swipe
@@ -2317,6 +2343,7 @@ public class Main extends Activity {
       }
     };
 
+    String[] lettersOf = {};
     void swiped(Line l, int i) { act(getId(), 'D', i, 0, bytes(l.entry.title.getText().toString())); }
 
     // onSwipe: a finger moves a row to the side. Beyond a third of it, the program is told.
@@ -2446,6 +2473,17 @@ public class Main extends Activity {
       list.setOnItemClickListener((l, v, i, x) -> { if (opens) act(getId(), 'R', i, 0, bytes(((Line)v).entry.title.getText().toString())); });
       list.setOnTouchListener((v, e) -> { // the finger moves the list and not the whole screen, when the list has more rows
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (list.canScrollVertically(1) || list.canScrollVertically(-1))) list.getParent().requestDisallowInterceptTouchEvent(true);
+        int what = e.getActionMasked();
+        if (what == MotionEvent.ACTION_DOWN) jumps = ((Groups)list).onLetters(e.getX());
+        if (jumps) {
+          list.getParent().requestDisallowInterceptTouchEvent(true);
+          if (what == MotionEvent.ACTION_DOWN || what == MotionEvent.ACTION_MOVE) ((Groups)list).jump(e.getY());
+          else {
+            letter = -1;
+            list.invalidate();
+          }
+          return true;
+        }
         return (looks & 8) != 0 && swipe(e);
       });
       list.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -2465,7 +2503,7 @@ public class Main extends Activity {
       addView(nothing, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
     }
 
-    void show(String[] f) { // id, width, height, opens, count, chosen, from, looks, label, empty, rows...
+    void show(String[] f) { // id, width, height, opens, count, chosen, from, looks, label, empty, letters, rows...
       int height = number(f, 3), before = count, was = chosen;
       fills = height == 0;
       setMinimumHeight(app.dp(fills ? 220 : height * 4));
@@ -2480,8 +2518,24 @@ public class Main extends Activity {
       nothing.setVisibility(count == 0 ? VISIBLE : GONE);
       list.setVisibility(count == 0 ? GONE : VISIBLE);
       if (!opens) list.setSelector(android.R.color.transparent);
-      String[] now = Arrays.copyOfRange(f, 11, f.length);
-      if (count == before && chosen == was && Arrays.equals(now, rows)) return;
+      String[] now = Arrays.copyOfRange(f, 12, f.length), all = f[11].isEmpty() ? new String[0] : f[11].split("\n"); // "A12": the first row with A is the one with number 12
+      boolean same = Arrays.equals(all, lettersOf);
+      if (!same) {
+        lettersOf = all;
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Integer> places = new ArrayList<>();
+        for (String one : all) {
+          int end = one.offsetByCodePoints(0, 1);
+          String name = one.substring(0, end).toUpperCase();
+          if (!names.isEmpty() && names.get(names.size() - 1).equals(name)) continue; // a and A
+          names.add(name);
+          places.add(Integer.parseInt(one.substring(end)));
+        }
+        letters = names.toArray(new String[0]);
+        starts = new int[places.size()];
+        for (int i = 0; i < starts.length; i++) starts[i] = places.get(i);
+      }
+      if (same && count == before && chosen == was && Arrays.equals(now, rows)) return;
       HashMap<String, View> shown = count != before && count > 0 && before > 0 && list.isShown() && moving() ? seen() : null;
       rows = now;
       if (shown != null) slide(shown);

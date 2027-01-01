@@ -1,0 +1,48 @@
+window Widgets
+see Fresh tea
+see Every day
+see Your trial ends
+see 3 days left
+see Only words
+click Renew
+see Renewed 1
+see 2028-03-02
+see • 09:00  Ordered
+see • Packed
+see 2d 00:00:00
+see 00:00:00
+click +
+see Day is 2028-02-29
+click +
+see Day is 2028-03-01
+click −
+see Day is 2028-02-29
+click Play
+click Stop
+click Prices
+window Prices
+see From 0 to 500
+click +
+see From 50 to 500
+click −
+see From 0 to 500
+click Few
+window Few
+see Few is 
+click +
+see Few is 6 to 9
+click +
+see Few is 7 to 9
+click +
+see Few is 8 to 9
+click +
+see Few is 9 to 9
+click −
+see Few is 8 to 9
+click People
+window People
+see Chosen none
+tap Names=1
+see Chosen anna
+close
+ends 0

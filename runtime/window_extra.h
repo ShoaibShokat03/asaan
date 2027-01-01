@@ -56,9 +56,9 @@ typedef struct {
   const char *name;
   const an_str *text, *label, *kind, *image;
   double value, min, max, step;
-  const an_list *texts, *numbers;
+  const an_list *texts, *numbers, *also; // also: a second list of texts
   bool disabled, on;
-  char set;        // what `place` holds. i: a whole number, b: true or false, s: a text, l: a list of texts, 0: nothing
+  char set;        // what `place` holds. r: a list of two whole numbers, i: a whole number, b: true or false, s: a text, l: a list of texts, 0: nothing
   an_head *event, *object;
   void *place;
 } an_pane_much;
@@ -71,6 +71,14 @@ static void an_more_put(char set, void *place, int64_t number, const an_str *tex
     an_str *old = *(an_str **)place;
     *(an_str **)place = an_keep((an_str *)text);
     an_release(old);
+  } else if (set == 'r') { // "10,50"
+    an_list **list = place;
+    long long both[2] = {0};
+    char words[60];
+    snprintf(words, sizeof words, "%.*s", (int)(text->len < 50 ? text->len : 50), text->data);
+    if (sscanf(words, "%lld,%lld", &both[0], &both[1]) != 2) return;
+    while ((*list)->len) an_list_remove(list, (*list)->len - 1, 0);
+    for (int i = 0; i < 2; i++) an_list_add(list, &(int64_t){both[i]});
   } else if (set == 'l') {
     an_list **list = place;
     for (int64_t i = 0; i < (*list)->len; i++)
@@ -81,6 +89,17 @@ static void an_more_put(char set, void *place, int64_t number, const an_str *tex
     an_str *one = an_keep((an_str *)text);
     an_list_add(list, &one);
   }
+}
+
+// The two numbers of a range(...). A list that has not two gives the whole range.
+static void an_more_both(const an_pane_much *m, int64_t both[2]) {
+  const an_list *l = *(an_list **)m->place;
+  for (int i = 0; i < 2; i++) {
+    both[i] = l->len == 2 ? ((const int64_t *)l->data)[i] : (int64_t)(i ? m->max : m->min);
+    if (both[i] < (int64_t)m->min) both[i] = (int64_t)m->min;
+    if (both[i] > (int64_t)m->max) both[i] = (int64_t)m->max;
+  }
+  if (both[0] > both[1]) both[0] = both[1];
 }
 
 static bool an_more_has(const an_list *list, const an_str *text) {

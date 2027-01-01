@@ -1,0 +1,5 @@
+// expect: There is no picture
+app.color("#0a7d55")
+screen Main() {
+  gallery(["none.jpg"], label: "Trip")
+}

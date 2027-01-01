@@ -32,19 +32,21 @@ static const char *window_bind(Node *n, Value *object) {
 }
 
 // slider(...), chart(...) and all the others that only a phone has. They go to the program in one way, see an_pane_much in runtime/window_extra.h
-static const char *const more_parts = " slider stepper rating choice radio chips tags like slideTo refresh sensor ring progress counter done ticker loading badge alert spark heat chart qr avatar avatars bubble steps ";
+static const char *const more_parts = " slider stepper rating choice radio chips tags like slideTo refresh sensor ring progress counter done ticker loading badge alert spark heat chart qr avatar avatars bubble steps banner calendar timeline gallery player countdown range compare cover ";
 
 static void window_more(const Node *n, const Value *all, int site, const char *bound) {
   const char *name = screen_parts[n->op].name;
-  bool few = !strcmp(name, "steps");
-  const char *text = window_value(n, all, "text", window_value(n, all, !strcmp(name, "avatar") ? "name" : "title", "NULL"));
-  EMIT("an_pane_more(%d, &(an_pane_much){.name = \"%s\", .text = %s, .label = %s, .kind = %s, .image = %s", site, name, text, window_value(n, all, "label", "NULL"), window_value(n, all, "kind", "NULL"), window_value(n, all, "image", "NULL"));
-  EMIT(", .value = (double)%s, .min = (double)%s, .max = (double)%s, .step = (double)%s", window_value(n, all, few ? "at" : "value", "0"), window_value(n, all, "min", "0"), window_value(n, all, "max", !strcmp(name, "rating") ? "5" : !strcmp(name, "stepper") ? "1000000" : "100"), window_value(n, all, "step", "1"));
-  EMIT(", .texts = %s, .numbers = %s", window_value(n, all, "options", !strcmp(name, "avatar") ? "NULL" : window_value(n, all, "names", "NULL")), window_value(n, all, "values", "NULL"));
+  bool few = !strcmp(name, "steps"), banner = !strcmp(name, "banner"), cover = !strcmp(name, "cover");
+  const char *text = banner || cover ? window_value(n, all, "title", "NULL") : window_value(n, all, "text", window_value(n, all, !strcmp(name, "avatar") ? "name" : "title", "NULL"));
+  EMIT("an_pane_more(%d, &(an_pane_much){.name = \"%s\", .text = %s, .label = %s, .kind = %s, .image = %s", site, name, text, window_value(n, all, banner ? "text" : "label", "NULL"), window_value(n, all, banner ? "button" : cover ? "text" : !strcmp(name, "compare") ? "after" : "kind", "NULL"),
+    window_value(n, all, banner ? "icon" : cover || !strcmp(name, "player") ? "src" : !strcmp(name, "compare") ? "before" : "image", "NULL"));
+  EMIT(", .value = (double)%s, .min = (double)%s, .max = (double)%s, .step = (double)%s", window_value(n, all, few ? "at" : !strcmp(name, "countdown") ? "until" : "value", "0"), window_value(n, all, "min", "0"), window_value(n, all, "max", !strcmp(name, "rating") ? "5" : !strcmp(name, "stepper") ? "1000000" : "100"), window_value(n, all, "step", "1"));
+  EMIT(", .texts = %s, .numbers = %s", window_value(n, all, !strcmp(name, "gallery") ? "photos" : "options", !strcmp(name, "avatar") ? "NULL" : window_value(n, all, "names", "NULL")), window_value(n, all, "values", "NULL"));
   EMIT(", .disabled = %s, .on = %s, .event = (an_head *)%s", window_value(n, all, "disabled", "false"), window_value(n, all, "mine", "false"), window_value(n, all, "onClick", "NULL"));
+  if (!strcmp(name, "timeline") || !strcmp(name, "calendar")) EMIT(", .also = %s", window_value(n, all, *name == 't' ? "times" : "marks", "NULL"));
   if (bound) {
     const char *place = strstr(bound, ", &");
-    EMIT(", .set = '%c', .object = %.*s, .place = %s", strstr(" slider stepper rating sensor ", text_format(" %s ", name)) ? 'i' : !strcmp(name, "like") ? 'b' : !strcmp(name, "chips") || !strcmp(name, "tags") ? 'l' : 's', (int)(place - bound), bound, place + 2);
+    EMIT(", .set = '%c', .object = %.*s, .place = %s", strstr(" slider stepper rating sensor ", text_format(" %s ", name)) ? 'i' : !strcmp(name, "range") ? 'r' : !strcmp(name, "like") ? 'b' : !strcmp(name, "chips") || !strcmp(name, "tags") ? 'l' : 's', (int)(place - bound), bound, place + 2);
   }
   EMIT("});\n");
 }
@@ -72,6 +74,7 @@ static Value window_part(Node *n) {
   const char *icon = GIVEN("icon", NULL);
   if (icon && (!strcmp(name, "button") || !strcmp(name, "tab"))) EMIT("an_pane_icon_next(%s);\n", icon);
   if (phone_words && !strcmp(name, "list")) EMIT("an_pane_list_more((an_head *)%s, (an_head *)%s, %s, (an_head *)%s, (an_head *)%s);\n", GIVEN("text", "NULL"), GIVEN("icon", "NULL"), GIVEN("empty", "NULL"), GIVEN("group", "NULL"), GIVEN("onSwipe", "NULL"));
+  if (GIVEN("letters", NULL)) EMIT("an_pane_letters_next(%s);\n", GIVEN("letters", NULL));
   if (GIVEN("floating", NULL)) EMIT("an_pane_floating_next(%s);\n", GIVEN("floating", NULL));
   const char *suggest = GIVEN("suggest", NULL), *moves = GIVEN("moves", NULL);
   if (suggest) EMIT("an_pane_suggest_next(%s);\n", suggest);

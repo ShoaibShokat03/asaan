@@ -1,0 +1,50 @@
+// Banner, calendar, timeline, gallery, player, countdown, range, compare, cover, and the letters of a list
+app.name("Shop")
+
+class Person { name: string }
+
+screen Main() {
+  state day = "2028-02-28"
+  state renewed = 0
+  state photos = ["green.jpg", "green.jpg"]
+  let ends = time.now.addDays(2)
+
+  title("Widgets")
+  cover("green.jpg", label: "Green", title: "Fresh tea", text: "Every day")
+  banner("Your trial ends", text: "3 days left", button: "Renew", icon: "bell", onClick: () => renewed += 1)
+  banner("Only words")
+  text("Renewed {renewed}")
+  calendar(label: "Day", marks: ["2028-03-02"], bind: day)
+  text("Day is {day}")
+  timeline(["Ordered", "Packed"], times: ["09:00"])
+  gallery(photos, label: "Our trip")
+  compare("green.jpg", "green.jpg", label: "Our kitchen")
+  countdown(ends, label: "The sale ends in")
+  countdown(time.now)
+  player("tone.wav", label: "Morning song")
+  button("Prices", onClick: () => Prices().open())
+}
+
+screen People() {
+  state chosen: Person? = null
+  let people = ["Ali", "anna", "Bilal", "Émile", "Zara"].map((n) => Person(n))
+  title("People")
+  text("Chosen {chosen?.name ?? "none"}")
+  list(people, row: (p) => p.name, letters: true, label: "Names", bind: chosen)
+}
+
+screen Prices() {
+  state price = [0, 500]
+  title("Prices")
+  range(label: "Price", max: 500, step: 50, bind: price)
+  text("From {price[0]} to {price[1]}")
+  button("Few", onClick: () => Few().open())
+}
+
+screen Few() {
+  state few: [int] = []
+  title("Few")
+  range(label: "Few", min: 5, max: 9, bind: few)
+  text("Few is {few.map((n) => "{n}").join(" to ")}")
+  button("People", onClick: () => People().open())
+}

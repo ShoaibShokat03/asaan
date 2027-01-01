@@ -37,6 +37,7 @@ const run = (cwd, file) => new Promise(done => { let out = ''; const p = spawn(a
 const clean = t => t.trim().split('\n').map(l => l.trimEnd()).join('\n')
 async function worker() {
   for (let job; (job = jobs.shift());) for (const s of job.steps) {
+    if (s.code.includes('cover("garden.jpg"')) for (const name of s.code.match(/[a-z]+\.(jpg|mp3)/g)) fs.copyFileSync(name.endsWith('jpg') ? 'tests/window/green.jpg' : 'tests/window/tone.wav', path.join(job.folder, name))
     if (s.code.includes('app.icon("logo.png")')) fs.writeFileSync(path.join(job.folder, 'logo.png'), '') // the page tells people to have one
     if (s.code.includes('install: "icon.png"')) { fs.mkdirSync(path.join(job.folder, 'public'), { recursive: true }); fs.copyFileSync('tests/features/public/icon.png', path.join(job.folder, 'public', 'icon.png')) }
     const file = path.join(job.folder, s.file); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, s.code)

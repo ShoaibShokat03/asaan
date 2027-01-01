@@ -775,7 +775,7 @@ struct Table {
 
 // ---------- Screens (style.c) ----------
 
-typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_LIST, PART_NUMBERS, PART_SIZES, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
+typedef enum { PART_TEXT, PART_BOOL, PART_INT, PART_FLOAT, PART_TEXTS, PART_ROWS, PART_LIST, PART_NUMBERS, PART_SIZES, PART_TIME, PART_CHOICE, PART_ICON, PART_EVENT, PART_BIND,
   PART_KEY, // an event that gets the name of a key
   PART_DRAG, PART_DROP } PartKind; // what a box takes along, and the event that gets it
 

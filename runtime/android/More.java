@@ -62,6 +62,8 @@ class More extends LinearLayout {
   Slide slide;
   double shown; // of a counter or ring: where the movement is
   ValueAnimator moves;
+  java.time.YearMonth month; // of a calendar: what it shows, and for which day it was chosen
+  String monthOf;
 
   More(Main app) {
     super(app);
@@ -112,6 +114,11 @@ class More extends LinearLayout {
       case "counter": counter(); return;
       case "ring": case "progress": ring(); return;
       case "ticker": ticker(); return;
+      case "player": Extra.player(this); return;
+      case "countdown": Extra.countdown(this); return;
+      case "range": Extra.range(this); return;
+      case "compare": Extra.compare(this); return;
+      case "cover": Extra.cover(this); return;
       default:
     }
     removeAllViews();
@@ -130,6 +137,10 @@ class More extends LinearLayout {
       case "avatar": case "avatars": faces(); break;
       case "bubble": bubble(); break;
       case "steps": steps(); break;
+      case "banner": Extra.banner(this); break;
+      case "calendar": Extra.calendar(this); break;
+      case "timeline": Extra.timeline(this); break;
+      case "gallery": Extra.gallery(this); break;
       default:
     }
   }
@@ -143,6 +154,7 @@ class More extends LinearLayout {
   // ---------- Small helpers ----------
 
   int dp(float n) { return app.dp(n); }
+  float sp(float n) { return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, n, getResources().getDisplayMetrics()); }
   void send(long number, String text) { Main.act(getId(), 'V', ++turn, (int)Math.max(-2147483648L, Math.min(2147483647L, number)), text == null ? null : Main.bytes(text)); }
 
   void add(View v, int high) { addView(v, new LayoutParams(FULL, high == 0 ? WRAP : dp(high))); }

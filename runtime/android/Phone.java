@@ -560,6 +560,21 @@ public final class Phone {
     if (name.isEmpty()) return;
     int mine = turn;
     Main.reader.execute(() -> {
+      MediaPlayer p = open(name);
+      if (p == null) return;
+      Main.screen.post(() -> {
+        if (mine != turn) { // another one came, or silence
+          p.release();
+          return;
+        }
+        player = p;
+        p.setOnCompletionListener(x -> { if (player == p) quiet(); });
+        p.start();
+      });
+    });
+  }
+
+  static MediaPlayer open(String name) { // ready to play, or null. Takes a moment
       MediaPlayer p = new MediaPlayer();
       try {
         File file = name.startsWith("#") ? new File(app().getCacheDir(), "sound-" + name.substring(1)) : new File(name.startsWith("/") ? name : app().getFilesDir() + "/" + name);
@@ -575,17 +590,8 @@ public final class Phone {
       } catch (IOException | RuntimeException e) {
         Log.w("asaan", "This sound cannot be played: " + name, e);
         p.release();
-        return;
+        return null;
       }
-      Main.screen.post(() -> {
-        if (mine != turn) { // another one came, or silence
-          p.release();
-          return;
-        }
-        player = p;
-        p.setOnCompletionListener(x -> { if (player == p) quiet(); });
-        p.start();
-      });
-    });
+      return p;
   }
 }

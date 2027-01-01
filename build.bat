@@ -135,6 +135,7 @@ build\embed.exe --posix build\android_text.c android_runtime_text runtime\runtim
   android_parallel_text runtime\parallel.h ^
   android_java_text runtime\android\Main.java ^
   android_more_text runtime\android\More.java ^
+  android_extra_text runtime\android\Extra.java ^
   android_server_text runtime\android\Server.java ^
   android_phone_text runtime\android\Phone.java || exit /b 1
 rem The guide, for asaan guide

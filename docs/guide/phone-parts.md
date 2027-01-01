@@ -160,6 +160,64 @@ screen Main() {
 | `bubble("Hello", mine: true)` | a message of a chat. Without `mine` it is from the other person |
 | `qr("https://example.com", label: "Our website")` | a QR code |
 
+## Days, photos and sounds
+
+**This needs the next version of Asaan, after 0.9.4.**
+
+```js
+screen Main() {
+  state day = ""
+  state price = [0, 500]
+
+  cover("garden.jpg", label: "Our garden", title: "Tea garden", text: "Open until 10 in the evening")
+  banner("Free tea today", text: "For each new guest", icon: "gift", button: "Show", onClick: () => Offer().open())
+  calendar(label: "When do you come?", marks: ["2027-02-14"], bind: day)
+  range(label: "Price", max: 500, step: 10, bind: price)
+  timeline(["Ordered", "Packed", "On the way"], times: ["09:00", "10:30"])
+  countdown(time.tomorrow, label: "The offer ends in")
+  gallery(["one.jpg", "two.jpg", "three.jpg"], label: "Our guests")
+  compare("before.jpg", "after.jpg", label: "The new kitchen")
+  player("song.mp3", label: "Morning song")
+}
+
+screen Offer() {
+  title("Free tea")
+  text("Show this at the door.")
+}
+```
+
+| Write | What it shows |
+|---|---|
+| `cover("garden.jpg", label: "Our garden", title: "Tea garden")` | a large picture, for the top of a screen. It gets smaller when the person scrolls. `title` and `text` stand on it |
+| `banner("Free tea", text: "Today", button: "Show", onClick: show)` | a message with a button. Only the title is needed. `button` and `onClick` come together |
+| `calendar(label: "Day", bind: day)` | a whole month. `day` is text like `2027-02-14`, and empty at the start. Days in `marks` get a small dot |
+| `range(label: "Price", max: 500, bind: price)` | a line with two knobs. `price` is a list of two whole numbers: from and to. Also `min` and `step` |
+| `timeline(["Ordered", "Packed"], times: ["09:00", "10:30"])` | what happened, one below the other. `times` can be left out, or have fewer |
+| `countdown(sale.ends, label: "The sale ends in")` | the time that is left until this `time`. At the end it stays at zero |
+| `gallery(photos, label: "Our trip")` | many pictures, three beside each other. A tap shows one large, and a finger to the side the next one |
+| `compare("before.jpg", "after.jpg", label: "Our kitchen")` | two pictures over each other. A finger moves the line between them |
+| `player("song.mp3", label: "Morning song")` | plays a sound: play, pause, and a line to jump. It stops when the screen closes |
+
+- Pictures and sounds can be files beside your program, or names that `camera()`, `choosePhoto()` and `record()` gave.
+- The phone on your computer shows them in a simple way: the calendar has `−` and `+` for one day, and the countdown does not run.
+
+## Letters at the side of a long list
+
+```js check
+class Person {
+  name: string
+}
+
+screen Main() {
+  let people = [Person("Ali"), Person("Bilal"), Person("Sara"), Person("Zara")]
+
+  title("People")
+  list(people, row: (person) => person.name, letters: true)
+}
+```
+
+With `letters: true`, the first letters of the rows stand at the side. A finger on a letter jumps to its first row. Sort the list by that text first. **This needs the next version of Asaan, after 0.9.4.** It looks at the first 5000 rows.
+
 ## Places for parts
 
 ```js check

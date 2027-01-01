@@ -670,6 +670,8 @@ static void an_pane_moves_next(const an_str *name) { (void)name; } // only a rea
 
 #include "window_extra.h"
 static void an_pane_suggest_next(const an_list *words);
+static void an_sound_play(const an_str *name);
+static void an_sound_stop(void);
 static void an_pane_hints(an_pane_node *n, const an_str *text);
 
 static void an_pane_button(int site, const an_str *text, const an_str *kind, bool disabled, an_head *event, int64_t width, int key, const char *keys) {
@@ -917,6 +919,7 @@ static void an_pane_choose(an_pane_node *n, int at) {
 static an_head *an_list_second, *an_list_sign, *an_list_group; // for the next list of a phone
 static const an_str *an_list_empty;
 static void an_pane_floating_next(bool floating) { (void)floating; } // only a real phone lets it float
+static void an_pane_letters_next(bool want) { (void)want; } // only a phone shows them
 static void an_pane_list_more(an_head *text, an_head *icon, const an_str *empty, an_head *group, an_head *swipe) { (void)swipe, an_list_second = text, an_list_sign = icon, an_list_empty = empty, an_list_group = group; }
 
 static an_str *an_pane_more_text(an_head *from, void *item) { // to release
@@ -1589,6 +1592,7 @@ static void an_pane_used(an_win *w, HWND control, int what) {
   if (n->kind == AN_UI_BUTTON && what == BN_CLICKED && n->set) {
     if (n->set == 'o') n->parent->tab = !n->parent->tab;
     else if (n->set == 't') w->drawer_scroll = n->parent->tab == n->set_number ? w->drawer_scroll : 0, n->parent->tab = (int)n->set_number;
+    else if (n->set == 'p') n->set_number ? an_sound_play(n->set_text) : an_sound_stop();
     else an_more_put(n->set, n->place, n->set_number, n->set_text);
     an_wins.dirty = true;
   }

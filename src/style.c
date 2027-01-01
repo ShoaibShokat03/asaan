@@ -116,6 +116,16 @@ const ScreenPart screen_parts[] = {
   {"sensor", "sensor(\"steps\", bind: steps)", 0, 1, NULL, {{"kind", PART_CHOICE, true, NULL, "steps;shake;light;near;tilt;turn;compass;", false}, BIND}},
   {"shelf", "shelf { card(\"Tea\") { } }", 2, 0, NULL, {{0}}},
   {"drawer", "drawer(\"My shop\") { tab(\"Home\") { } }", 2, 1, NULL, {NEEDED("title", PART_TEXT), TEXT("text")}},
+  {"banner", "banner(\"Your trial ends\", text: \"3 days left\", button: \"Renew\", onClick: renew)", 0, 1, NULL,
+   {NEEDED("title", PART_TEXT), TEXT("text"), TEXT("button"), {"icon", PART_ICON, false, NULL, NULL, false}, FLAG("disabled"), {"onClick", PART_EVENT, false, NULL, NULL, false}}},
+  {"calendar", "calendar(label: \"Day\", bind: day)", 0, 0, NULL, {NEEDED("label", PART_TEXT), {"marks", PART_TEXTS, false, NULL, NULL, false}, FLAG("disabled"), BIND}},
+  {"timeline", "timeline([\"Ordered\", \"Packed\"], times: [\"09:00\", \"10:30\"])", 0, 1, NULL, {NEEDED("names", PART_TEXTS), {"times", PART_TEXTS, false, NULL, NULL, false}}},
+  {"gallery", "gallery([\"one.jpg\", \"two.jpg\"], label: \"Our trip\")", 0, 1, NULL, {NEEDED("photos", PART_TEXTS), NEEDED("label", PART_TEXT)}},
+  {"player", "player(\"song.mp3\", label: \"Morning song\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT), FLAG("disabled")}},
+  {"countdown", "countdown(time.tomorrow, label: \"The sale ends in\")", 0, 1, NULL, {NEEDED("until", PART_TIME), TEXT("label")}},
+  {"range", "range(label: \"Price\", max: 500, bind: price), with: state price = [0, 500]", 0, 0, NULL, {NEEDED("label", PART_TEXT), NORMAL("min", PART_INT, "0"), NORMAL("max", PART_INT, "100"), NORMAL("step", PART_INT, "1"), FLAG("disabled"), BIND}},
+  {"compare", "compare(\"before.jpg\", \"after.jpg\", label: \"Our kitchen\")", 0, 2, NULL, {NEEDED("before", PART_TEXT), NEEDED("after", PART_TEXT), NEEDED("label", PART_TEXT)}},
+  {"cover", "cover(\"tea.jpg\", label: \"A cup of tea\", title: \"Tea\")", 0, 1, NULL, {NEEDED("src", PART_TEXT), NEEDED("label", PART_TEXT), TEXT("title"), TEXT("text")}},
   {"sheet", "sheet(\"Filter\", bind: open) { }", 2, 1, NULL, {TEXT("title"), BIND}},
   {0},
 };
@@ -128,7 +138,7 @@ bool is_html_tag(const char *name) {
   return false;
 }
 
-bool is_only_in_windows(const char *name) { return strstr(" list divider item stat shimmer tour slider stepper rating choice chips tags like slideTo ring counter done ticker spark heat qr avatars bubble steps refresh sensor shelf sheet drawer ", text_format(" %s ", name)); }
+bool is_only_in_windows(const char *name) { return strstr(" list divider item stat shimmer tour slider stepper rating choice chips tags like slideTo ring counter done ticker spark heat qr avatars bubble steps refresh sensor shelf sheet drawer banner calendar timeline gallery player countdown range compare cover ", text_format(" %s ", name)); }
 
 int find_screen_part(const char *name) {
   for (int i = 0; i < PART_COUNT; i++)
@@ -457,6 +467,7 @@ static Type *input_type(PartKind kind) {
     case PART_ROWS: return list_of(list_of(&type_string));
     case PART_NUMBERS: return list_of(&type_float);
     case PART_SIZES: return map_of(&type_int, &type_string);
+    case PART_TIME: return &type_time;
     default: return &type_string;
   }
 }

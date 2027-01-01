@@ -49,7 +49,114 @@ static void an_more_numbers(int site, const an_pane_much *m) {
   an_more_say(site, an_more_text("%s", line), 0);
 }
 
+static an_str *an_more_day(const an_str *from, int by) { // to release. "2027-01-05", and so many days later. Not a day: today
+  int y, mo, d;
+  char text[20];
+  time_t now = time(NULL);
+  struct tm t = *localtime(&now);
+  snprintf(text, sizeof text, "%.*s", (int)(from->len < 19 ? from->len : 19), from->data);
+  if (sscanf(text, "%4d-%2d-%2d", &y, &mo, &d) == 3) t.tm_year = y - 1900, t.tm_mon = mo - 1, t.tm_mday = d + by;
+  t.tm_hour = 12, t.tm_min = t.tm_sec = 0, t.tm_isdst = -1;
+  mktime(&t);
+  strftime(text, sizeof text, "%Y-%m-%d", &t);
+  return an_from_c(text);
+}
+
+static void an_more_picture(int site, const an_str *name, const an_str *label, int64_t width) {
+#ifdef AN_IMAGE_H
+  an_pane_image(site, name, label, width);
+#else
+  (void)site, (void)name, (void)label, (void)width; // this program has no pictures
+#endif
+}
+
+// The newer parts of a phone. false: it is none of them.
+static bool an_more_new(int site, const an_pane_much *m) {
+  const char *is = m->name;
+#define IS(word) !strcmp(is, word)
+  if (IS("banner")) {
+    an_pane_card(site, m->text, 2);
+    if (m->label) an_pane_text(site, m->label, 7, 0);
+    if (m->kind) an_pane_button(site, m->kind, NULL, m->disabled, m->event, 0, 0, NULL);
+    an_pane_leave();
+  } else if (IS("calendar")) {
+    const an_str *day = *(an_str **)m->place;
+    an_pane_text(site, m->label, 7, 0);
+    an_pane_place(true, site, 3, 0, 0);
+    for (int i = -1; i <= 1; i++) {
+      if (!i) { an_more_say(site, day->len ? an_more_text("%.*s", AN_FIRST(day, 20)) : an_from_c("\u2013"), 0); continue; }
+      an_str *other = an_more_day(day, i), *sign = an_from_c(i < 0 ? "\u2212" : "+");
+      an_more_button(site, sign, false, m->disabled, m, 0);
+      an_pane_node *n = an_pane_in->last;
+      an_release(n->set_text), n->set_text = other;
+      an_release(sign);
+    }
+    an_pane_leave();
+    if (m->also && m->also->len) an_more_say(site, an_more_words(m->also, ", "), 7);
+  } else if (IS("timeline")) {
+    for (int64_t i = 0; i < m->texts->len; i++) {
+      const an_str *time = m->also && i < m->also->len ? ((an_str **)m->also->data)[i] : NULL;
+      an_more_say(site, an_more_text("\u2022 %.*s%s%.*s", time ? (int)(time->len < 100 ? time->len : 100) : 0, time ? time->data : "", time ? "  " : "", AN_FIRST(((an_str **)m->texts->data)[i], 300)), 0);
+    }
+  } else if (IS("gallery")) {
+    an_pane_text(site, m->label, 7, 0);
+    for (int64_t i = 0; i < m->texts->len && i < 30; i++) {
+      if (i % 3 == 0) an_pane_place(true, site, 2, 0, 0);
+      an_more_picture(site, ((an_str **)m->texts->data)[i], m->label, 24);
+      if (i % 3 == 2 || i + 1 == m->texts->len || i == 29) an_pane_leave();
+    }
+  } else if (IS("player")) {
+    an_pane_text(site, m->label, 0, 0);
+    an_pane_place(true, site, 2, 0, 0);
+    for (int i = 1; i >= 0; i--) {
+      an_str *word = an_from_c(i ? "Play" : "Stop");
+      an_pane_much play = {.set = 'p'};
+      an_more_button(site, word, i, m->disabled, &play, i);
+      an_release(word);
+      an_pane_node *n = an_pane_in->last;
+      an_release(n->set_text), n->set_text = an_keep((an_str *)m->image);
+    }
+    an_pane_leave();
+  } else if (IS("countdown")) { // a computer shows what is left when the screen was drawn
+    long long left = (long long)(m->value / 1000) - (long long)time(NULL);
+    if (left < 0) left = 0;
+    if (m->label) an_pane_text(site, m->label, 7, 0);
+    an_str *text = left >= 86400 ? an_more_text("%lldd %02d:%02d:%02d", left / 86400, (int)(left / 3600 % 24), (int)(left / 60 % 60), (int)(left % 60)) : an_more_text("%02d:%02d:%02d", (int)(left / 3600), (int)(left / 60 % 60), (int)(left % 60));
+    an_more_say(site, text, 1);
+  } else if (IS("range")) {
+    int64_t both[2], step = m->step < 1 ? 1 : (int64_t)m->step;
+    an_more_both(m, both);
+    an_pane_text(site, m->label, 7, 0);
+    an_pane_place(true, site, 2, 0, 0);
+    for (int i = 0; i < 2; i++) for (int by = -1; by <= 1; by++) {
+      if (!by) { an_more_say(site, an_more_text("%lld", (long long)both[i]), 0); continue; }
+      int64_t to[2] = {both[0], both[1]};
+      to[i] += by * step;
+      if (to[i] < (int64_t)m->min) to[i] = (int64_t)m->min;
+      if (to[i] > (int64_t)m->max) to[i] = (int64_t)m->max;
+      an_str *sign = an_from_c(by < 0 ? "\u2212" : "+");
+      an_more_button(site, sign, false, m->disabled || to[i] == both[i] || to[0] > to[1], m, 0);
+      an_release(sign);
+      an_pane_node *n = an_pane_in->last;
+      an_release(n->set_text), n->set_text = an_more_text("%lld,%lld", (long long)to[0], (long long)to[1]);
+    }
+    an_pane_leave();
+  } else if (IS("compare")) {
+    an_pane_text(site, m->label, 7, 0);
+    an_pane_place(true, site, 2, 0, 0);
+    an_more_picture(site, m->image, m->label, 36), an_more_picture(site, m->kind, m->label, 36);
+    an_pane_leave();
+  } else if (IS("cover")) {
+    an_more_picture(site, m->image, m->label, 76);
+    if (m->text) an_pane_text(site, m->text, 1, 0);
+    if (m->kind) an_pane_text(site, m->kind, 0, 0);
+  } else return false;
+#undef IS
+  return true;
+}
+
 static void an_pane_more(int site, const an_pane_much *m) {
+  if (an_more_new(site, m)) return;
   const char *is = m->name;
   const an_str *label = m->label ? m->label : m->text;
 #define IS(word) !strcmp(is, word)
