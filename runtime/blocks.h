@@ -147,6 +147,83 @@ static inline void *an_large_note(void *p, uint64_t size) {
   return p;
 }
 
+// ---------- Pieces of the system ----------
+// A Mac keeps large pieces that were given back, and they still count as used. With a limit, such a program would be refused
+// although it has room. So there, a large piece comes straight from the system and goes back to it at once. Without a limit
+// nothing changes. tests/memory/maps.c tries this part everywhere.
+#if defined __APPLE__ || defined AN_TRY_MAPS
+#ifdef __APPLE__
+#define an_map_new(size) mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0)
+#define an_map_none MAP_FAILED
+#define an_map_end(p, size) munmap(p, size)
+#define an_malloc_room(p) malloc_size(p)
+#endif
+#define AN_MAP_LEAST (1 << 20)
+#define AN_MAPS 4096
+static struct { void *p; size_t size; } an_maps[AN_MAPS]; // all large pieces of now
+static int an_map_count; // up to here the list can have pieces
+static char an_maps_busy;
+static void an_maps_lock(void) { while (__atomic_test_and_set(&an_maps_busy, __ATOMIC_ACQUIRE)) {} }
+static void an_maps_open(void) { __atomic_clear(&an_maps_busy, __ATOMIC_RELEASE); }
+
+static void *an_map_take(size_t size) { // filled with 0. NULL: take it from malloc
+  if (!an_memory_top || size < AN_MAP_LEAST) return NULL;
+  void *p = an_map_new(size);
+  if (p == an_map_none) return NULL;
+  an_maps_lock();
+  int i = 0;
+  while (i < an_map_count && an_maps[i].p) i++;
+  bool fits = i < AN_MAPS;
+  if (fits) {
+    an_maps[i].p = p, an_maps[i].size = size;
+    if (i == an_map_count) __atomic_store_n(&an_map_count, i + 1, __ATOMIC_RELEASE);
+  }
+  an_maps_open();
+  if (!fits) return an_map_end(p, size), NULL;
+  return p;
+}
+static size_t an_map_size(void *p, bool forget) { // 0: it is not from here
+  if (((uintptr_t)p & 4095) || !__atomic_load_n(&an_map_count, __ATOMIC_ACQUIRE)) return 0; // a map starts at a page
+  size_t size = 0;
+  an_maps_lock();
+  for (int i = 0; i < an_map_count && !size; i++) {
+    if (an_maps[i].p != p) continue;
+    size = an_maps[i].size;
+    if (forget) an_maps[i].p = NULL;
+  }
+  an_maps_open();
+  return size;
+}
+static void *an_system_new(size_t size) {
+  void *p = an_map_take(size);
+  return p ? p : malloc(size);
+}
+static void *an_system_zero(size_t count, size_t size) { // the caller knows that count * size fits
+  void *p = an_map_take(count * size);
+  return p ? p : calloc(count, size);
+}
+static void an_system_free(void *p) {
+  size_t size = p ? an_map_size(p, true) : 0;
+  if (size) an_map_end(p, size);
+  else free(p);
+}
+static void *an_system_again(void *old, size_t size) {
+  size_t had = an_map_size(old, false);
+  if (!had && (!an_memory_top || size < AN_MAP_LEAST)) return realloc(old, size);
+  if (!had) had = an_malloc_room(old);
+  void *p = an_system_new(size);
+  if (!p) return NULL;
+  memcpy(p, old, size < had ? size : had);
+  an_system_free(old);
+  return p;
+}
+#else
+#define an_system_new(size) malloc(size)
+#define an_system_zero(count, size) calloc(count, size)
+#define an_system_again(old, size) realloc(old, size)
+#define an_system_free(old) free(old)
+#endif
+
 #ifdef AN_SYSTEM_MEMORY // for tests that count every block and find writes past its end
 #define an_piece_new(size) malloc(size)
 #define an_piece_zero(count, size) calloc(count, size)
@@ -218,7 +295,7 @@ static __attribute__((noinline)) void *an_piece_more(size_t steps) {
 
 static inline void *an_piece_new(size_t size) {
   size_t steps = size ? (size + 15) / 16 : 1;
-  if (size > AN_PIECE_MOST || !an_on_main()) return an_large_note(an_memory_full(size) || an_large_full(size) ? NULL : malloc(size), size);
+  if (size > AN_PIECE_MOST || !an_on_main()) return an_large_note(an_memory_full(size) || an_large_full(size) ? NULL : an_system_new(size), size);
   an_piece *p = an_blocks.sizes[steps].free;
   if (p) return an_blocks.sizes[steps].free = p->next, p;
   char *at = an_blocks.sizes[steps].at;
@@ -228,7 +305,7 @@ static inline void *an_piece_new(size_t size) {
 }
 
 static inline void an_piece_free(void *memory) {
-  if (!an_is_piece(memory)) return free(memory);
+  if (!an_is_piece(memory)) return an_system_free(memory);
   an_piece *p = memory;
   if (an_on_main()) {
     size_t steps = an_page_sizes[an_piece_page(p)];
@@ -243,14 +320,14 @@ static inline void an_piece_free(void *memory) {
 static void *an_piece_zero(size_t count, size_t size) {
   size_t all;
   if (__builtin_mul_overflow(count, size, &all)) return NULL;
-  if (all > AN_PIECE_MOST) return an_large_note(an_memory_full(all) || an_large_full(all) ? NULL : calloc(count, size), all);
+  if (all > AN_PIECE_MOST) return an_large_note(an_memory_full(all) || an_large_full(all) ? NULL : an_system_zero(count, size), all);
   void *p = an_piece_new(all);
   return p ? memset(p, 0, all) : NULL;
 }
 
 static void *an_piece_again(void *old, size_t size) {
   if (!old) return an_piece_new(size);
-  if (!an_is_piece(old)) return an_large_note(an_memory_full(size) || an_large_full(size) ? NULL : realloc(old, size ? size : 1), size);
+  if (!an_is_piece(old)) return an_large_note(an_memory_full(size) || an_large_full(size) ? NULL : an_system_again(old, size ? size : 1), size);
   size_t room = (size_t)an_page_sizes[an_piece_page(old)] * 16;
   if (size <= room && size * 2 > room) return old;
   void *p = an_piece_new(size);
