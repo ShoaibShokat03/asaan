@@ -71,6 +71,8 @@ screen Main() {
 }
 ```
 
+![The app My week: two numbers, a field for the city, the button Add, and a list with the groups Today and Friday](../../website/public/phone/week.webp)
+
 - **Groups:** `group` gives the title of the group of an item. The titles stay at the top while their rows scroll. Sort the list first, because a title comes each time the group changes.
 - **Suggestions:** `suggest` is a list of words. While a person writes, up to six of them that fit are shown below the field. The person can also write something else.
 - **Tour:** each step has a title and a text. When the title is the text of a button, field or tab, a frame shows where that part is. The phone shows a tour once. When you change its texts, it comes once more. The phone on your computer shows it at each start, so you can try it.

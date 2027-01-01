@@ -29,6 +29,8 @@ screen Main() {
 }
 ```
 
+![The app with the dark look switched on](../../website/public/phone/dark.webp)
+
 With `darkMode`, your app decides, and not the phone. Press F4 to try both looks on your computer.
 
 ## Large letters, and Urdu
@@ -44,6 +46,8 @@ screen Main() {
   button("آرڈر", kind: "main", onClick: () => toast("شکریہ"))
 }
 ```
+
+![The app in Urdu. Everything begins at the right](../../website/public/phone/urdu.webp)
 
 - **People who cannot see the screen.** The phone reads the texts aloud. So give each field and picture a `label` that says what it is.
 

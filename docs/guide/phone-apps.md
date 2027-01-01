@@ -14,6 +14,10 @@ screen Main() {
 }
 ```
 
+![The app with the title Counter, the words Count: 3 and the button Add](../../website/public/phone/counter.webp)
+
+This is the picture of it, in the phone on a computer. All pictures in these pages are made there.
+
 Try it with `asaan run counter.an`. With `asaan dev counter.an` the phone opens again after every change.
 
 The app starts with the screen `Main`. When `count` changes, the screen changes by itself, as in a [page](live-screens.md).

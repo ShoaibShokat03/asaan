@@ -22,6 +22,10 @@ screen Main() {
 }
 ```
 
+![The list with three books, and the button New](../../website/public/phone/records-list.webp)
+![The form for a new book: title, pages, is read, note, and the button Save](../../website/public/phone/records-form.webp)
+![The details of one book, with the buttons Change and Delete](../../website/public/phone/records-details.webp)
+
 This is a complete app. You get:
 
 - the list, the newest row first, with a field for searching when there are more than 7 rows

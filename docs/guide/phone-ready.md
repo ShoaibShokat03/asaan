@@ -20,6 +20,9 @@ screen Main() {
 }
 ```
 
+![The screen Sign in, with fields for email and password](../../website/public/phone/sign-in.webp)
+![The screen Welcome, with the words Choose your tea and the buttons Next and Skip](../../website/public/phone/welcome.webp)
+
 The screens save and send nothing themselves. They only call your functions, and they look like the rest of your app, also in the dark.
 
 | Screen | What it shows |
@@ -124,6 +127,8 @@ screen Main() {
   button("News", icon: "bell", onClick: () => Notices(news, onOpen: (one) => toast("You read {one.id}")).open())
 }
 ```
+
+![The screen Notices, with two messages and the button Mark all as read](../../website/public/phone/notices.webp)
 
 ## Other words, another language
 

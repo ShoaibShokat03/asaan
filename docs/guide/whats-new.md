@@ -2,30 +2,37 @@
 
 ## Asaan 0.9.5
 
-One setup gives you the language, the web server, the database, the design and the tools. This is what is inside.
+One setup gives you the language, the web server, the database, the design and the tools. The most important news:
 
-### New in this version
+- **Speak with your app.** People hold a button, speak, and [hear the answer](voice.md).
+- **A phone app from a class.** [`records<Book>()`](phone-records.md) makes the list, the details and the form.
+- **Ready phone screens.** [Sign in, settings, notices](phone-ready.md) and more, in one line each.
+- **Backup on the phone.** People [save their data](phone-saving.md#backup-and-restore) and bring it back.
+- **From the code to the phone.** One command, [`asaan phone app.an`](phone-store.md#with-one-command), with a USB cable.
+- **Several servers.** [One website on many computers](many-servers.md), with one cache and one pause for all.
 
-**New in 0.9.5**
+Everything else is below, by subject.
+
+## New in 0.9.5
+
+### Large websites and several servers
 
 - [One group in several files](groups.md#one-group-in-several-files): `export group admin "/admin" allow role("admin")`, and `group admin { }` in every file that adds pages.
-- [`import "./orders.an"`](imports.md#pages-in-other-files) for a file that has only pages.
-- [Components in packages](packages.md#components-for-pages): each package has its own styles, `export style` shares one, and `asaan parts` shows the components of your packages.
-- [`export { Stars } from "./parts/stars.an"`](imports.md#pass-on-names): a file passes on names of other files.
 - [Several servers](many-servers.md): one cache for all of them, `every 1 hour { }` runs on only one, and `asaan pause` closes all. And what happens [when Redis is away](many-servers.md#when-redis-is-away).
+- [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.
+
+### Pages and files
+
+- [Components in packages](packages.md#components-for-pages): each package has its own styles, `export style` shares one, and `asaan parts` shows the components of your packages.
 - [`notify` in the language of each user](notify.md#in-the-language-of-each-user): `notify(user.id, title: t"Your order is ready")`. For emails and jobs: [`inLanguage(user.id, t"Come soon")`](languages.md#in-the-language-of-another-person).
 - [`sendZip("uploads", files, name: "photos.zip")`](zip-and-excel.md#send-many-files-as-one-zip-file): many files or a whole folder as one ZIP file, made while it is sent.
 - [Your users sign in with Supabase](supabase.md#your-users-sign-in-with-supabase): `app.tokens(ownerOf)` lets `allow token` take the tickets of another service.
 - The right picture size for each screen, now also for [uploads](uploads.md#the-right-size-for-each-screen) (`from: "uploads"`) and [a storage service](storage.md#pictures-in-several-sizes) (`asaan/pictures`), and on Linux and Mac.
-- Functions that only walk through objects, such as a search in a tree, are about a quarter faster.
-- Tables of numbers in one list, such as `list[row * width + i]`, are nearly two times faster in long loops.
-- `json.parse` reads JSON of more than 16 MB and more than a million values.
 - [A text editor and a QR reader](text-editor.md) for your pages: `Editor` from `asaan/editor`, and `QrReader` from `asaan/qr`.
-- [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.
-- [Very large files, lists and texts](parallel.md#very-large-files-lists-and-texts): Asaan looks first if there is enough memory, and says how much is missing.
+
+### Phone apps
+
 - [Work on the phone while the app is closed](phone-reminders.md#work-while-the-app-is-closed): `every "1 hour" on phone { }`.
-- [`voice: true`](voice.md): hold a button and speak with your AI, and hear the answer. The browser of the person does it, so it costs nothing.
-- [`first` and `mood`](voice.md#the-app-speaks-first): the app may say something by itself, when the person allows it, and it answers calmer when somebody is angry. Both are off.
 - [New parts for phones](phone-parts.md#days-photos-and-sounds): `cover`, `banner`, `calendar`, `range`, `timeline`, `countdown`, `gallery`, `compare`, `player`, and `list(..., letters: true)`.
 - [Backup and restore](phone-saving.md#backup-and-restore) in phone apps: `await phone.backup()` and `await phone.restore()`. [`await phone.listen()`](phone-sensors.md#the-person-speaks) writes what the person says, and [`app.update("https://…/app.json")`](phone-store.md#tell-people-about-a-new-version) tells about a new version.
 - [More for phones](phone-sensors.md#speak-undo-and-the-screen): `toast("Deleted", undo: putBack)`, `speak`, a screen that stays on, wide or bright, lines on the icon, texts that other apps share, and a lock.
@@ -36,7 +43,23 @@ One setup gives you the language, the web server, the database, the design and t
 - A `switch` in a phone app can have `onChange`: `switch(label: "News", bind: news, onChange: save)`.
 - Repaired: a phone app that calls its own server could not be built.
 
-**AI in your program**
+### The AI speaks
+
+- [`voice: true`](voice.md): hold a button and speak with your AI, and hear the answer. The browser of the person does it, so it costs nothing.
+- [`first` and `mood`](voice.md#the-app-speaks-first): the app may say something by itself, when the person allows it, and it answers calmer when somebody is angry. Both are off.
+
+### The language and its speed
+
+- [`import "./orders.an"`](imports.md#pages-in-other-files) for a file that has only pages.
+- [`export { Stars } from "./parts/stars.an"`](imports.md#pass-on-names): a file passes on names of other files.
+- Functions that only walk through objects, such as a search in a tree, are about a quarter faster.
+- Tables of numbers in one list, such as `list[row * width + i]`, are nearly two times faster in long loops.
+- `json.parse` reads JSON of more than 16 MB and more than a million values.
+- [Very large files, lists and texts](parallel.md#very-large-files-lists-and-texts): Asaan looks first if there is enough memory, and says how much is missing.
+
+## New before 0.9.5
+
+### AI in your program
 
 - [`ai`](ai.md): an AI writes a text, makes an object from a photo or a PDF file, or picks a choice. With a practice AI that needs no key, and a limit for the cost.
 - [`openai`, `gemini`, `service` and `local`](ai.md#other-services): choose which AI answers, also a model on your own computer, and a `backup` for when a service is down.
@@ -50,7 +73,7 @@ One setup gives you the language, the web server, the database, the design and t
 - [AI for a company](ai-companies.md): a second person says yes to big sums, limits for companies and departments, answers from your documents, a log that shows every change, and a stop for all.
 - [AI for a large company](ai-enterprise.md): the AI works on other computers, `LoginWith` with the login of your company, the log goes to your log system, and `asaan ai rules` shows what the AI was allowed on any day.
 
-**Pages and forms**
+### Pages and forms
 
 - [`live orders = try await db.all<Order>()`](live-data.md): every open page shows at once what somebody saved, and only what that visitor may see.
 - [Events for every part](events.md): `onHover`, `onMove`, `onSwipe`, `onSeen`, `onReorder`, `onChange` with `wait: 300`, and `shortcut "Ctrl+S" { }` for the whole page.
@@ -67,7 +90,7 @@ One setup gives you the language, the web server, the database, the design and t
 - [`app.start(ownJavaScript: false)`](without-javascript.md): the program allows no JavaScript of its own. `asaan check --web` shows each place with JavaScript, and the Asaan word for it.
 - [`use browser library "./map.js" { }`](browser-libraries.md): a JavaScript library with types. Others use it like a normal part.
 
-**Data and files**
+### Data and files
 
 - [Tables as models](models.md): `db.users.all()`, `ali.orders()`, `ali.orders.add(total: 500)`, and `db.users.with("orders").all()` for many rows with a few questions.
 - [One person in several companies](companies.md#one-person-in-several-companies-member) with `member`, [invitations](companies.md#inviting-people), [the limits of a plan](companies.md#the-limits-of-a-plan), and [an address for each company](companies.md#each-company-at-its-own-address).
@@ -76,11 +99,11 @@ One setup gives you the language, the web server, the database, the design and t
 - [ZIP files with a password](zip-and-excel.md#a-zip-file-with-a-password): `zip.make("a.zip", files, password: word)`.
 - Firestore: [several changes together](firebase.md#several-changes-together-together), and [all documents of a collection](firebase.md#copying-firestore-into-db-each) in parts.
 
-**Phone apps**
+### Notifications on the phone
 
 - [Notifications on the phone](phone-reminders.md#open-the-right-screen) open the right screen, and have buttons, a written answer, a picture, a line for progress, and kinds that a person can switch off.
 
-**The language and its tools**
+### The language and its tools
 
 - [`type Percent = int min 0 max 100`](types.md#rules-for-a-type-min-max-and-email): a rule in one place, checked in your code, in forms, in JSON, in the database and in answers of an AI.
 - [`first(...)`](async.md#the-first-answer-wins) gives the quickest good answer, and [`within("2 seconds", ...)`](async.md#a-time-limit) is a time limit for any call.
@@ -93,13 +116,14 @@ One setup gives you the language, the web server, the database, the design and t
 - [A package may only use what you allow](packages.md#what-a-package-may-use): files, internet, settings, database, programs, email. `asaan allow shop files`.
 - [Learn the language](../tutorials/learn-hello-world.md): lessons from hello world to a big project, each with a real example.
 
-**Good to know when you update**
+### Good to know when you update
 
 - A project with packages goes on working. `asaan check` shows a warning, with the line that [allows](packages.md#what-a-package-may-use) what each package uses.
 - AI answers need a key of an AI company, or a model on your own computer. The practice AI for tests needs nothing.
 
-### The language
+## Everything that is inside
 
+### The language
 - Easy to read, and checked before it runs. A mistake shows the place, the reason and [what to write instead](mistakes.md).
 - [Types](types.md) that are mostly found by themselves, [`null` that cannot surprise you](null.md), [classes](classes.md), [enums](enums.md), [generics](generics.md) and [one of several types](one-of-several.md).
 - [Time and dates](time.md) that are easy to read and write: `time.today`, `start.year`, and `app.zone` for your country.

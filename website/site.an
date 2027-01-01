@@ -97,6 +97,14 @@ layout(content: html, title: string, path: string) {
         if (!f) return
         if (e.target === top()) { f.value = top().value; f.dispatchEvent(new Event("input", { bubbles: true })) } else if (e.target === f) same()
       })
+      // A link to a closed part of "What is new" opens it.
+      const unfold = () => {
+        const part = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)))?.closest("details.part")
+        if (part) part.open = true
+      }
+      unfold()
+      document.addEventListener("an-show", () => setTimeout(unfold))
+      addEventListener("hashchange", unfold)
       // "Try it" beside a code box takes the code to the page /try.
       const bring = () => {
         const area = document.querySelector(".try textarea"), code = sessionStorage.getItem("try")

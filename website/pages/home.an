@@ -91,22 +91,40 @@ fn programBox(): html {
     """
 }
 
-// Both are checked with `asaan check`. The first is a part of a program, the second a whole app.
+// Every example is a whole program. website/test.mjs checks each of them with `asaan check`.
 fn talkBox(): html {
   return html"""
-    <pre class='code' tabindex='0' aria-label='The code of a tea shop with an AI'>ai.start(
-      model: claude(<span class='s'>"claude-opus-5-6"</span>),
-      rules: <span class='s'>"You help customers of a tea shop."</span>,
-      limit: <span class='s'>"2 dollars per day"</span>,
-      voice: <span class='k'>true</span>
-    )
+    <pre class='code' tabindex='0' aria-label='The code of a tea shop with an AI'><span class='k'>class</span> <span class='t'>Tea</span> \{
+      id: int
+      name: string
+      price: int
+    }
+    <span class='k'>class</span> <span class='t'>Order</span> \{
+      id: int
+      tea: string
+      count: int
+    }
+    <span class='k'>table</span> orders of <span class='t'>Order</span> \{ id: auto }
 
-    <span class='k'>action</span> order <span class='s'>"Orders a tea"</span> (id: int, count: int min <span class='n'>1</span>) <span class='k'>fails</span> <span class='k'>allow</span> user \{
-      <span class='k'>let</span> tea = <span class='k'>try</span> <span class='k'>await</span> db.one&lt;<span class='t'>Tea</span>&gt;((tea) =&gt; tea.id == id)
+    <span class='k'>fn</span> teas(): [<span class='t'>Tea</span>] \{ <span class='k'>return</span> [<span class='t'>Tea</span>(<span class='n'>1</span>, <span class='s'>"Mint tea"</span>, <span class='n'>95</span>), <span class='t'>Tea</span>(<span class='n'>2</span>, <span class='s'>"Green tea"</span>, <span class='n'>80</span>)] }
+
+    <span class='k'>tool</span> findTeas <span class='s'>"Finds teas"</span> (word: string max <span class='n'>50</span>): [<span class='t'>Tea</span>] <span class='k'>allow</span> <span class='k'>public</span> <span class='k'>show</span> <span class='t'>TeaCard</span> \{
+      <span class='k'>return</span> teas().filter((tea) =&gt; tea.name.lower().contains(word.lower()))
+    }
+
+    <span class='k'>action</span> order <span class='s'>"Orders a tea"</span> (id: int, count: int min <span class='n'>1</span>) <span class='k'>fails</span> <span class='k'>allow</span> <span class='k'>public</span> \{
+      <span class='k'>let</span> tea = teas().find((tea) =&gt; tea.id == id)
       <span class='k'>if</span> tea == <span class='k'>null</span> \{ <span class='k'>fail</span> <span class='t'>PublicError</span>(<span class='s'>"There is no such tea"</span>) }
       <span class='k'>ask</span> <span class='s'>"Order \{count} \{tea.name} for Rs \{tea.price * count}?"</span>
-      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Order</span>&gt;(teaId: id, count: count)
+      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Order</span>&gt;(tea: tea.name, count: count)
     }
+
+    <span class='k'>view</span> <span class='t'>TeaCard</span>(tea: <span class='t'>Tea</span>) \{
+      card(tea.name) \{ text(<span class='s'>"Rs \{tea.price}"</span>) }
+    }
+
+    <span class='c'>// The practice AI answers. For a real one, add model: claude("claude-opus-5-6")</span>
+    ai.start(rules: <span class='s'>"You help customers of a tea shop."</span>, voice: <span class='k'>true</span>)
 
     <span class='k'>page</span> <span class='s'>"/"</span> () <span class='k'>allow</span> <span class='k'>public</span> \{ ai.chat() }</pre>
     """
@@ -170,6 +188,7 @@ server fn getVersion(): string fails allow public {
   return (news.parts.find((p) => p.level == 2 && p.title.startsWith("Asaan "))?.title ?? "").replace("Asaan ", "")
 }
 
+// The website of the example: a list, and a form that adds to it.
 view Tasks() {
   state tasks = ["Buy milk", "Call Sara"]
   state title = ""
@@ -183,19 +202,18 @@ view Tasks() {
   box(class: "screen") {
     raw(html"<b>My tasks</b>")
     box(class: "tasks") {
-      if tasks.length == 0 { text("Nothing to do. Add your next task below.", class: "none") }
-      for i, task in tasks {
-        box(class: "task") {
-          text(task)
-          button("Done", kind: "plain", onClick: () => tasks.remove(i))
-        }
-      }
+      for task in tasks { text(task, class: "task") }
     }
     form(onSubmit: add) {
       input("New task", bind: title)
       button("Add")
     }
   }
+}
+
+// On a phone, the list below is closed until somebody presses this. On a wide screen it is only a title.
+fn lessonsTop(name: string, count: int): html {
+  return html"<h3 class='wide-only'>{name}</h3><label class='fold'><input type='checkbox'><b>{name}</b><span>{count} lessons</span></label>"
 }
 
 fn phoneTop(): html { return html"<div class='top' aria-hidden='true'><b>9:41</b><i></i><svg viewBox='0 0 54 14'><path d='M0 9h2.4v4H0zM3.8 6.5h2.4V13H3.8zM7.6 4H10v9H7.6zM11.4 1.5h2.4V13h-2.4z'/><path d='M25 13l-7.5-8.8a11.8 11.8 0 0 1 15 0z'/><path d='M37 4.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H39a2 2 0 0 1-2-2zM52.6 5.8h1.4v3.4h-1.4z'/></svg></div>" }
@@ -227,22 +245,23 @@ view Water() {
   }
 }
 
-// How a talk with ai.chat() goes. Only an example: no AI answers here.
+// What the example with the AI answers, word for word, when nobody gives it a key: the practice AI.
 view TeaTalk() {
   state said = ""
 
   box(class: "talk") {
-    text("Two mint teas, please", class: "mine")
+    text("find mint", class: "mine")
     box(class: "tea") {
       text("Mint tea")
       text("Rs 95")
     }
+    text("order two", class: "mine")
     if said == "" {
       box(class: "ask") {
         text("Order 2 Mint tea for Rs 190?")
         box(class: "choice") {
-          button("Yes", onClick: () => said = "Done. Two mint teas are on the way.")
-          button("No", kind: "plain", onClick: () => said = "All right. Nothing was ordered.")
+          button("Yes", onClick: () => said = "It is done.")
+          button("No", kind: "plain", onClick: () => said = "All right, nothing was done.")
         }
       }
     } else {
@@ -252,19 +271,27 @@ view TeaTalk() {
   }
 }
 
-// What records<Book>() makes on a phone: a list, details, a form and delete.
+// What records<Book>() makes on a phone: a list, details, one form to add and to change, and delete.
 view Books() {
   state books = [Book("The old harbour", 210), Book("Tea for two", 96), Book("A house by the river", 340)]
   state open = -1
-  state isNew = false
+  state isForm = false
   state isSure = false // the question before deleting
   state title = ""
+  state pages = "100"
 
+  fn edit(at: int) {
+    open = at
+    title = if at < 0 { "" } else { books[at].title }
+    pages = if at < 0 { "100" } else { "{books[at].pages}" }
+    isForm = true
+  }
   fn save() {
-    if title.trim() == "" { return }
-    books.insert(0, Book(title.trim().slice(0, 40), 100))
-    title = ""
-    isNew = false
+    let count = pages.trim().toInt()
+    if title.trim() == "" || count == null { return }
+    let book = Book(title.trim().slice(0, 80), count)
+    if open < 0 { books.insert(0, book) } else { books[open] = book }
+    isForm = false
   }
   fn close() {
     open = -1
@@ -272,25 +299,29 @@ view Books() {
   }
   fn remove() {
     books.remove(open)
-    open = -1
-    isSure = false
+    close()
   }
 
   box(class: "mobile books") {
     raw(phoneTop())
-    if isNew {
+    if isForm {
       box(class: "head") {
-        button("Back", kind: "plain", onClick: () => isNew = false)
-        text("New", class: "title")
+        button("Back", kind: "plain", onClick: () => isForm = false)
+        text(if open < 0 { "New" } else { "Change" }, class: "title")
       }
       form(onSubmit: save) {
         input("Title", bind: title)
+        input("Pages", bind: pages)
         button("Save")
       }
     } else if open >= 0 {
       box(class: "head") {
         button("Back", kind: "plain", onClick: () => close())
         text(books[open].title, class: "title")
+      }
+      box(class: "row") {
+        text("Title")
+        text(books[open].title)
       }
       box(class: "row") {
         text("Pages")
@@ -301,15 +332,18 @@ view Books() {
         button("Yes, delete it", kind: "danger", onClick: remove)
         button("No", kind: "plain", class: "not", onClick: () => isSure = false)
       } else {
+        button("Change", onClick: () => edit(open))
         button("Delete", kind: "danger", onClick: () => isSure = true)
       }
     } else {
       text("My books", class: "title")
       box(class: "rows") {
         if books.length == 0 { text("Nothing here yet", class: "none") }
-        for i, book in books { button(book.title, kind: "plain", onClick: () => open = i) }
+        for i, book in books {
+          button("{book.title}, {book.pages} pages", kind: "plain", onClick: () => open = i)
+        }
       }
-      button("New", class: "add", onClick: () => isNew = true)
+      button("New", class: "add", onClick: () => edit(-1))
     }
   }
 }
@@ -369,15 +403,15 @@ page "/" () allow public {
       box(class: "pane ai") {
         raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{talkBox()}</div>")
         box(class: "result") {
-          raw(html"<p class='hint'>Try it. An example, without a real AI.</p>")
+          raw(html"<p class='hint'>Try it. This is what the practice AI answers.</p>")
           TeaTalk()
-          raw(html"<p class='hint rest'>The code is a part of the program. <a href='/guide/chat'>See all of it</a></p>")
+          raw(html"<p class='hint rest'>This is the whole program. It runs without a key. <a href='/guide/chat'>How it works</a></p>")
         }
       }
       box(class: "pane site") {
         raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{websiteBox()}</div>")
         box(class: "result") {
-          raw(html"<p class='hint'>Try it. This page really works.</p>")
+          raw(html"<p class='hint'>What the browser shows. Try it.</p>")
           Tasks()
         }
       }
@@ -416,6 +450,7 @@ page "/" () allow public {
           {card("database", title: "Database", to: "/guide/database", text: "SQLite is inside. MySQL, MariaDB and PostgreSQL work with the same code.")}
           {card("lock", title: "Logins", to: "/guide/logins", text: "Accounts, passwords and roles. Every page says who may open it.")}
           {card("bolt", title: "Live screens", to: "/guide/live-screens", text: "A page changes while it is open, and you write no JavaScript.")}
+          {card("servers", title: "Several servers", to: "/guide/many-servers", text: "One is enough for most websites. Later, the same code runs on many, with PostgreSQL or MySQL, and Redis.")}
           {card("edit", title: "Design", to: "/guide/design", text: "Cards, menus, forms and dark mode, ready for phones.")}
           {card("window", title: "Windows apps", to: "/guide/windows-apps", text: "Real windows with lists, tables and menus, your own icon and a setup.")}
           {card("phone", title: "Phone apps", to: "/guide/phone-apps", text: "Real Android apps with camera, sound and reminders. Sign in and settings are ready.")}
@@ -449,7 +484,7 @@ page "/" () allow public {
         box(class: "pane show mob") {
           raw(html"<div class='box copied'><button class='copy' type='button'>Copy</button>{booksBox()}</div>")
           box(class: "result") {
-            raw(html"<p class='hint'>The whole app. Try it.</p>")
+            raw(html"<p class='hint'>The app, with three books in it. Try it.</p>")
             Books()
           }
         }
@@ -494,8 +529,8 @@ page "/" () allow public {
         <h2>Learn the language</h2>
         <p class="lead">From hello world to classes, files and tests, in {basic.length + advanced.length} short lessons. Each one has a real example, such as a shop bill or a bank account. You need to know nothing before the first one.</p>
         <div class="lessons">
-          <div><h3>Basic</h3><ol>{basic.map((step) => html"<li><a href='{step.address}'>{step.title}</a></li>")}</ol></div>
-          <div><h3>Advanced</h3><ol>{advanced.map((step) => html"<li><a href='{step.address}'>{step.title}</a></li>")}</ol></div>
+          <div>{lessonsTop("Basic", count: basic.length)}<ol>{basic.map((step) => html"<li><a href='{step.address}'>{step.title}</a></li>")}</ol></div>
+          <div>{lessonsTop("Advanced", count: advanced.length)}<ol>{advanced.map((step) => html"<li><a href='{step.address}'>{step.title}</a></li>")}</ol></div>
         </div>
         <p class="go"><a href="/tutorials/learn-hello-world">Begin with hello world{sign("arrow")}</a></p>
       </div></section>

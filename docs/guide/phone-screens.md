@@ -108,6 +108,8 @@ screen Main() {
 }
 ```
 
+![The app Tea House, with the tabs Menu, Orders and Settings at the bottom](../../website/public/phone/tabs.webp)
+
 - Three to five tabs with one short word are best.
 - Inside a `card`, `row` or `column`, `tabs` stand above their parts.
 - `list` can have a second `text` and an `icon` for each row, and `empty`: what it says when there is nothing.
@@ -136,6 +138,8 @@ screen Main() {
 }
 ```
 
+![The open menu at the side, with Menu, Orders, Our shop and a switch](../../website/public/phone/drawer.webp)
+
 - A sign with three lines beside the title opens it. The title and the `text` of the `drawer` are at its top. The `text` can be left out.
 - Each `tab` is one row of the menu, and its parts are the screen. Everything else in `drawer` is in the menu itself: rows, buttons, switches, text and lines.
 - It closes when the person chooses a row or a button, taps beside it, or goes back.
@@ -162,6 +166,8 @@ screen Main() {
   }
 }
 ```
+
+![The part from below, with the question Which size?](../../website/public/phone/sheet.webp)
 
 The person can also push it down, or tap beside it. Then `open` is false by itself. The phone on your computer shows it as a card below the other parts.
 
