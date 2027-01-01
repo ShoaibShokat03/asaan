@@ -51,7 +51,7 @@ const start = async (more = {}) => {
   console.log(`FAIL the program does not start: ${log.slice(-1500)}`); process.exit(1)
 }
 const cut = async () => { const over = program.exitCode !== null ? 0 : new Promise(r => program.on('close', r)); program.kill('SIGKILL'); await over }
-const base = () => new DatabaseSync(path.join(place, fs.readdirSync(place).find(n => n.endsWith('.db'))))
+const base = () => new DatabaseSync(path.join(place, fs.readdirSync(place).find(n => n.endsWith('.db'))), { timeout: 5000 })
 const db = sql => { const d = base(), rows = d.prepare(sql).all(); d.close(); return rows }
 const later = () => { const d = base(); d.exec('update asaan_jobs set run_at = 0 where once is null'); d.close() } // as if the wait of a lost job were over
 let cookie = ''

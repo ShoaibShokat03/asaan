@@ -474,7 +474,7 @@ static bool an_web_job_run(void *data) {
   const an_web_job *job = data;
   an_sleep(job->seconds * 1000);
   while (!an_web_jobs_end && an_paused()) an_sleep(AN_PAUSE_LOOK);
-  if (an_web_jobs_end) return true;
+  if (an_web_jobs_end || an_servers_ends()) return true; // a server that stops begins nothing new
   an_web_turn turn = {.job = job, .from = an_net_ms()};
   an_end *end = NULL;
   if (an_servers.on) { // another server can have done it. A little earlier than the full time, because no two clocks are the same

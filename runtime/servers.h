@@ -32,7 +32,7 @@ typedef struct an_servers_job { // one command
   char data[];
 } an_servers_job;
 
-typedef struct an_servers_lease { struct an_servers_lease *next; int64_t told; char name[96], word[48]; } an_servers_lease;
+typedef struct an_servers_lease { struct an_servers_lease *next; an_task *task; int64_t told; char name[96], word[48]; } an_servers_lease; // task: does the work
 
 typedef struct { char magic[4]; int kind; uint64_t server, routes; int64_t one, two; } an_servers_head; // then one, two and the mark
 enum { AN_SERVERS_ALIVE = 100, AN_SERVERS_MISSED, AN_SERVERS_CHANGED };
@@ -143,7 +143,7 @@ static an_servers_lease *an_servers_lease_new(an_view name) {
   static int64_t count;
   an_servers_lease *l = name.len ? an_shared_realloc(NULL, sizeof *l) : NULL;
   if (!l) return NULL;
-  *l = (an_servers_lease){.next = an_servers.leases, .told = an_net_ms()};
+  *l = (an_servers_lease){.next = an_servers.leases, .task = an_task_now, .told = an_net_ms()};
   snprintf(l->name, sizeof l->name, "%.*s", (int)name.len, name.data);
   snprintf(l->word, sizeof l->word, "%016llx-%d-%lld", (unsigned long long)an_servers.server, an_core, (long long)++count);
   return an_servers.leases = l;
@@ -380,7 +380,7 @@ static void an_servers_exchange(an_servers_line *l) {
     if (!an_core && now - an_servers.told >= AN_SERVERS_ALIVE_MS) an_servers.told = now, an_servers_tell(AN_SERVERS_ALIVE, (an_view){0}, (an_view){0});
     an_servers_tell_changes();
     an_servers_lease_all(now);
-    if (an_servers_ends() && !an_servers.first) return;
+    if (an_servers_ends() && !an_servers.first && !an_servers.sent && !an_servers.leases) return;
     for (int turns = 0; an_servers.first && turns < 200; turns++) {
       an_servers_job *j = an_servers.first;
       int n = an_net_write(l->net, j->data + out, j->len - out);
@@ -452,6 +452,13 @@ static void an_servers_worked(an_root *root, void *unused) {
   an_servers.writer = NULL;
   an_servers_down();
   if (root->stopped && !an_servers_ends()) fprintf(stderr, "Error: this server cannot talk to the others any more: %s\n", root->message);
+}
+
+// Before this server ends: what it still does for all servers stops first, and gives its lease back. So another one can go on at once.
+static void an_servers_let_go(void) {
+  if (!an_servers.writer) return;
+  for (an_servers_lease *l = an_servers.leases; l; l = l->next) if (l->task) an_cancel(l->task);
+  for (int64_t until = an_net_ms() + 2000; an_servers.up && an_net_ms() < until && (an_servers.leases || an_servers.first || an_servers.sent);) an_loop_step(50);
 }
 
 // ---------- The task that hears the others: only in the first copy ----------

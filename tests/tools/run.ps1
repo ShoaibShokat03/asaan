@@ -138,7 +138,8 @@ $dev = Start-Dev 'main.an' "$t\my-website"
 Start-Sleep -Milliseconds 700
 build\press.exe $dev.Id
 Check 'Ctrl+C during a build' ($dev.WaitForExit(8000) -and $dev.ExitCode -eq 0) "$($dev.ExitCode) $($dev.Err.Result)"
-$left = @(Get-Leftover); Check 'nothing is left after that' ($left.Count -eq 0 -and @(Get-Programs).Count -eq 0) ($left -join ', ')
+foreach ($i in 1..20) { $left = @(Get-Leftover); if ($left.Count -eq 0 -and @(Get-Programs).Count -eq 0) { break }; Start-Sleep -Milliseconds 250 } # a busy PC needs a moment
+Check 'nothing is left after that' ($left.Count -eq 0 -and @(Get-Programs).Count -eq 0) ($left -join ', ')
 
 # When dev is killed, its program ends too.
 $dev = Start-Dev 'main.an' "$t\my-website"

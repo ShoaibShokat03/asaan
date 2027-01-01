@@ -1315,6 +1315,7 @@ static void an_web_serve(const an_web_route *routes, int count) {
   an_web_server = NULL;
   an_https_end();
   an_web_jobs_end = true;
+  an_servers_let_go();
   if (an_trace.last) an_trace.last();
   if (!an_loop_end(10000)) an_stop(0, "Some work did not stop in time");
   if (an_trace.end) an_trace.end();

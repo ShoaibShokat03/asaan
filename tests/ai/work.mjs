@@ -26,8 +26,8 @@ const start = async (more = {}) => {
 }
 const ended = () => program.exitCode !== null ? Promise.resolve() : new Promise(r => program.on('close', r))
 const cut = async () => { const over = ended(); program.kill('SIGKILL'); await over }
-const later = () => { const f = fs.readdirSync(place).find(n => n.endsWith('.db')), d = new DatabaseSync(path.join(place, f)); d.exec("update asaan_jobs set run_at = 0 where once is null"); d.close() } // as if the 11 minutes of a lost job were over
-const db = sql => { const f = fs.readdirSync(place).find(n => n.endsWith('.db')), d = new DatabaseSync(path.join(place, f)); const rows = d.prepare(sql).all(); d.close(); return rows }
+const later = () => { const f = fs.readdirSync(place).find(n => n.endsWith('.db')), d = new DatabaseSync(path.join(place, f), { timeout: 5000 }); d.exec("update asaan_jobs set run_at = 0 where once is null"); d.close() } // as if the 11 minutes of a lost job were over
+const db = sql => { const f = fs.readdirSync(place).find(n => n.endsWith('.db')), d = new DatabaseSync(path.join(place, f), { timeout: 5000 }); const rows = d.prepare(sql).all(); d.close(); return rows }
 let cookie = ''
 const page = async (address, body, more = {}) => {
   const a = await fetch(site + address, { method: body ? 'POST' : 'GET', redirect: 'manual', headers: { cookie, origin: site, ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}), ...more }, body: body && new URLSearchParams(body).toString() })

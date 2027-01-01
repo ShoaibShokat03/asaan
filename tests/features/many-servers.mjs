@@ -63,7 +63,7 @@ try {
   got = [await get(0, '/big'), await get(1, '/big'), await get(1, '/big')]
   check('a very big value stays on its server', got.every(t => t === '200 3000000') && times('made big') === 2, [got, times('made big')])
   got = await get(1, '/count/a')
-  check('another type under the same name', got.startsWith('500') && /already has this key for a value of another type/.test(servers[1].said), got)
+  check('another type under the same name', got.startsWith('500') && await until(() => /already has this key for a value of another type/.test(servers[1].said)), got)
   const gone = get(0, '/get/c?ms=20000'); await until(() => times('made c') === 1); servers[0].p.kill('SIGKILL'); await gone
   const from = Date.now(); got = await get(1, '/get/c?ms=100')
   check('another server goes on when the one that makes it is gone', got === rex('c') && Date.now() - from < 10500, [got, Date.now() - from])
@@ -83,6 +83,23 @@ try {
     else { const own = runs.findLast(r => r.k === s.k && r.to === Infinity); if (own) own.to = at }
   }
   check('a long one runs, and never twice at the same time', runs.length >= 2 && !runs.some(a => runs.some(b => b !== a && b.from >= a.from && b.from < a.to - 300)), runs.map(r => [r.k, r.from - t0, r.to - t0]))
+
+  // A server stops while it does the long one: that ends too, and the next server goes on at once. A server that is killed: when its time in Redis is over.
+  const last = (s, word) => s.at.filter(a => a[1].includes(word)).at(-1)?.[0] ?? 0
+  for (const how of ['stops', 'is killed']) {
+  let busy; await until(() => busy = servers.slice(0, 2).find(s => last(s, 'long begins') > Math.max(last(s, 'long ends'), Date.now() - 500)), 20000)
+  if (busy) {
+    const clean = how === 'stops'
+    if (clean) await get(busy.k, '/-stop'); else busy.p.kill('SIGKILL')
+    await busy.ended
+    const ended = Date.now(), others = servers.filter(s => s !== busy)
+    const begun = () => Math.min(...others.flatMap(s => s.at.filter(a => a[0] > ended - 300 && a[1].includes('long begins')).map(a => a[0])))
+    await until(() => begun() < Infinity, 15000)
+    const next = begun()
+    check(`after a server that ${how}, another one goes on`, ended && next > ended - 300 && next < ended + (clean ? 2500 : 12000), next - ended)
+    await start(busy.k)
+  } else check('the long one runs on the first two servers too', false)
+  }
 
   let text = cli(1, 'pause', 'site.an', "Back at 9 o'clock")
   const secret = /\/-look\/([0-9a-f]{64})/.exec(text)?.[1]

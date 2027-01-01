@@ -81,7 +81,7 @@ const one = await talk('clerk4', 'hello'), two = await talk('other4', 'hello')
 check('a talk counts too', one.includes('Hi.') && two.includes('Your department') && (await call('clerk4', '/write')).status === 400, one + two)
 out = 26000; await talk('boss4', 'hello')
 { // the rest of the company: a department that has used nothing
-  const d = await import('node:sqlite').then(m => new m.DatabaseSync(path.join(place, fs.readdirSync(place).find(n => n.endsWith('.db')))))
+  const d = await import('node:sqlite').then(m => new m.DatabaseSync(path.join(place, fs.readdirSync(place).find(n => n.endsWith('.db'))), { timeout: 5000 }))
   d.exec("update users set department = 'New' where email = 'other4@x.pk'"); d.close()
   check('a company stops at its limit', (await call('other4', '/write')).text.includes('Your company'), await call('other4', '/write'))
 }
