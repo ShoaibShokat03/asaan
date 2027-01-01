@@ -97,7 +97,7 @@ fn talkBox(): html {
     <pre class='code' tabindex='0' aria-label='The code of a website with an AI chat'>app.start(name: <span class='s'>"Tea House"</span>)
 
     ai.config(
-      model: claude(<span class='s'>"claude-opus-5-6"</span>), <span class='c'>// or openai, gemini, local</span>
+      model: claude(<span class='s'>"claude-haiku-5-5"</span>), <span class='c'>// or openai, gemini, local</span>
       rules: <span class='s'>"You help the customers of a tea shop. Answer shortly."</span>,
       limit: <span class='s'>"2 dollars per day"</span>
     )
