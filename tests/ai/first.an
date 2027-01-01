@@ -1,0 +1,62 @@
+// ai.start(first: ..., mood: ..., voice: ...): the server side. The browser side is in voice.mjs
+class Note {
+  id: int
+  text: string
+}
+table notes of Note { id: auto }
+
+async fn news(): string? fails {
+  let last = try await db.all<Note>(sql"select * from notes order by id desc limit 1")
+  return if last.isEmpty() { null } else { last[0].text }
+}
+
+ai.models(smart: practice())
+ai.start("Shop", rules: "You sell tea.", first: news, mood: true, voice: { style: "calm" }, use: [])
+ai.start("Quiet", rules: "You sell tea.", use: [])
+
+page "/" () allow public { ai.chat("Shop") }
+page "/quiet" () allow public { ai.chat("Quiet") }
+
+fn found(text: string, name: string): string {
+  var last = ""
+  for line in text.lines() {
+    let e = json.read(line) catch _ { continue }
+    last = e[name].text ?? last
+  }
+  return last
+}
+
+test "speaking first" {
+  let none = try await visit("/ai/shop", json: { "say": "", "act": "first" })
+  expect(found(none.text, "first") == "")
+  try await db.insert<Note>(text: "New: mint tea")
+  let a = try await visit("/ai/shop", json: { "say": "", "act": "first" })
+  expect(found(a.text, "first") == "New: mint tea")
+  let id = found(a.text, "talk")
+  expect(id != "")
+  // Not the same twice
+  let b = try await visit("/ai/shop", json: { "say": "", "act": "first", "talk": id })
+  expect(found(b.text, "first") == "")
+  // It is shown again, and the person can answer
+  let c = try await visit("/ai/shop", json: { "say": "", "act": "open", "talk": id })
+  expect(found(c.text, "first") == "New: mint tea")
+  ai.practice("tell me more", "It is fresh.")
+  let d = try await visit("/ai/shop", json: { "say": "Tell me more", "talk": id })
+  expect(found(d.text, "say") == "It is fresh.")
+  // At most 3 on one day
+  for i in 1..5 {
+    try await db.insert<Note>(text: "News {i}")
+    let e = try await visit("/ai/shop", json: { "say": "", "act": "first", "talk": id })
+    expect(found(e.text, "first") == if i < 3 { "News {i}" } else { "" })
+  }
+}
+
+test "off, when the program does not ask for it" {
+  try await db.insert<Note>(text: "Something")
+  let a = try await visit("/ai/quiet", json: { "say": "", "act": "first" })
+  expect(found(a.text, "first") == "")
+  let quiet = try await visit("/quiet")
+  expect(!quiet.html.contains("an-chat-first") && !quiet.html.contains("an-chat-hold"))
+  let shop = try await visit("/")
+  expect(shop.html.contains("an-chat-first") && shop.html.contains("auto|1|0|0"))
+}

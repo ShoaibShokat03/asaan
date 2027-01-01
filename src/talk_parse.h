@@ -462,6 +462,61 @@ static void parse_ai_computer(void) {
   talk_import("computerWork", "near", loc);
 }
 
+// voice: true, or voice: { language: "ur", speed: 1.1, style: "calm", speak: true, onlyHere: true }. Gives "ur|1.1|1|1" for voice.js, and what the AI
+// must know about it. NULL: voice: false
+static const char *parse_ai_voice(const char **manner) {
+  static const char *const help = "Write it like: voice: true, or: voice: { language: \"ur\", speed: 1.1, style: \"calm\", speak: true }";
+  static const char *const names[] = {"language", "speed", "style", "speak", "onlyHere"}, *const later[] = {"gender", "age", "wake"};
+  static const char *const styles[][2] = {{"friendly", "warm and friendly"}, {"calm", "calm, slow and patient"}, {"happy", "cheerful and light"}, {"serious", "serious and to the point"}};
+  const char *language = "auto", *speed = "1", *style = "";
+  bool speak = false, here = false;
+  unsigned seen = 0;
+  *manner = "";
+  if (is_word(peek(), "false")) return next(), NULL;
+  if (is_word(peek(), "true")) next();
+  else {
+    Loc open = peek()->loc;
+    if (!take('{')) fatal_at(peek()->loc, help, "`voice` needs `true`, or its settings in { }");
+    skip_newlines();
+    while (!is('}')) {
+      const Token *word = next();
+      int k = 0;
+      for (int i = 0; i < 3; i++) if (is_word(word, later[i])) fatal_at(word->loc, "The voice is one of the browser of each person. You can set: language, speed, style, speak and onlyHere.", "`%s` is not possible, because browsers cannot do it", word->text);
+      while (k < 5 && !is_word(word, names[k])) k++;
+      if (k == 5 || next()->kind != ':') fatal_at(word->loc, help, "`voice` has only: language, speed, style, speak and onlyHere");
+      if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
+      seen |= 1u << k;
+      skip_newlines();
+      const Token *t = next();
+      const char *text = talk_plain(t);
+      if (k == 0) {
+        size_t n = text ? strlen(text) : 0;
+        bool fine = n >= 2 && n <= 12 && isalpha((unsigned char)text[0]) && isalpha((unsigned char)text[1]);
+        for (size_t i = 0; i < n; i++) fine &= isalnum((unsigned char)text[i]) || text[i] == '-';
+        if (!fine || (n > 3 && text[2] != '-' && text[3] != '-' && strcmp(text, "auto"))) fatal_at(t->loc, "Write it like: language: \"ur\", language: \"en-GB\", or language: \"auto\" for the language of the browser.", "`language` needs the short name of a language");
+        language = text;
+      } else if (k == 1) {
+        double x = t->kind == T_INT || t->kind == T_FLOAT ? atof(t->text) : 0;
+        if (x < 0.5 || x > 2) fatal_at(t->loc, "Write it like: speed: 1.1", "`speed` is a number from 0.5 to 2");
+        speed = text_format("%g", x);
+      } else if (k == 2) {
+        for (int i = 0; i < 4; i++) if (text && !strcmp(text, styles[i][0])) style = styles[i][1];
+        if (!*style) fatal_at(t->loc, "Write it like: style: \"calm\"", "`style` can be friendly, calm, happy or serious");
+      } else {
+        if (!is_word(t, "true") && !is_word(t, "false")) fatal_at(t->loc, text_format("Write it like: %s: true", word->text), "`%s` can only be true or false", word->text);
+        if (k == 3) speak = is_word(t, "true"); else here = is_word(t, "true");
+      }
+      skip_newlines();
+      if (!take(',') && !is('}')) fatal_at(peek()->loc, help, "Expected `,` or `}` here");
+      skip_newlines();
+    }
+    expect_close('}', "`}`", open);
+  }
+  *manner = text_format("\nPeople often speak with you, and your answers are read aloud. Write as one speaks: short sentences without lists, links, signs and abbreviations. The question can have words that were heard wrong: when it matters, ask back.%s%s%s", *style ? " Speak " : "", style, *style ? "." : "");
+  uses_voice = true;
+  return text_format("%s|%s|%d|%d", language, speed, speak, here);
+}
+
 // ai.start(...) or ai.start("Shop", ...)
 static const char *talk_called(const struct AiApp *app) { return app->no_name ? "ai.start" : text_format("ai.start(\"%s\")", app->name); }
 
@@ -489,6 +544,10 @@ static Route *parse_ai_app(void) {
   bool no_name = !name;
   if (no_name) name = helper_title;
   Token rules = talk_token(T_STRING, "", loc);
+  const char *voice = NULL, *manner = "";
+  const Token *first = NULL;
+  Loc mood_loc = {0};
+  bool mood = false;
   const char *model = "", *use = NULL, *knows = NULL;
   int allow = 0, allow_end = 0;
   long long all = 0, each = 0;
@@ -513,8 +572,26 @@ static Route *parse_ai_app(void) {
       knows = parse_ai_knows(name ? name : helper_title, word->loc);
       continue;
     }
-    if (is_word(word, "voice") || is_word(word, "modes")) fatal_at(word->loc, "It comes in a later version. For now, write a `tool` that gives the AI what it needs.", "`%s` is not possible yet", word->text);
-    if (k == sizeof words / sizeof *words) fatal_at(word->loc, "It has: model, rules, limit, userLimit, departmentLimit, companyLimit, use, knows, allow, files, programs, computer, computers and servers.", "`ai.start` has nothing called `%s`", word->text);
+    if (is_word(word, "voice")) {
+      if (voice) fatal_at(word->loc, "Keep only one of them.", "`voice` is written twice");
+      voice = parse_ai_voice(&manner);
+      continue;
+    }
+    if (is_word(word, "first")) { // first: news
+      if (first) fatal_at(word->loc, "Keep only one of them.", "`first` is written twice");
+      if (!is(T_NAME) || peek_after()->kind == '(') fatal_at(peek()->loc, "Write only its name, like: first: news. And: async fn news(): string? fails { return null }", "`first` needs one of your functions");
+      first = next();
+      continue;
+    }
+    if (is_word(word, "mood")) {
+      const Token *t = next();
+      if (mood_loc.len) fatal_at(word->loc, "Keep only one of them.", "`mood` is written twice");
+      if (!is_word(t, "true") && !is_word(t, "false")) fatal_at(t->loc, "Write it like: mood: true", "`mood` can only be true or false");
+      mood_loc = word->loc, mood = is_word(t, "true");
+      continue;
+    }
+    if (is_word(word, "modes")) fatal_at(word->loc, "It comes in a later version. For now, write a `tool` that gives the AI what it needs.", "`%s` is not possible yet", word->text);
+    if (k == sizeof words / sizeof *words) fatal_at(word->loc, "It has: model, rules, limit, userLimit, departmentLimit, companyLimit, use, knows, voice, first, mood, allow, files, programs, computer, computers and servers.", "`ai.start` has nothing called `%s`", word->text);
     if (seen & 1u << k) fatal_at(word->loc, "Keep only one of them.", "`%s` is written twice", word->text);
     seen |= 1u << k;
     switch (k) {
@@ -556,9 +633,16 @@ static Route *parse_ai_app(void) {
   bool has_allow = allow_end > allow;
   if (ground && has_allow && is_word(&tokens[allow], "public")) fatal_at(tokens[allow].loc, "Say who may use it, like: allow: role(\"admin\")", "A helper that works with the computer cannot be for everybody");
   if (changes && has_allow && is_word(&tokens[allow], "public")) fatal_at(tokens[allow].loc, "Say who may use it, like: allow: user. Or put only tools under `read`.", "A helper that changes something on another server cannot be for everybody");
+  if (mood) manner = text_format("%s\nWhen the words of the person sound angry, sad or hurried, answer calmer, shorter and more kindly. Never say what you think they feel, never write it into a tool or an action, and never use it to sell something or to decide about the person.", manner);
+  if (*manner) {
+    StrPart *all_parts = mem(sizeof *all_parts * (size_t)(rules.part_count + 1));
+    if (rules.part_count) memcpy(all_parts, rules.parts, sizeof *all_parts * (size_t)rules.part_count);
+    all_parts[rules.part_count] = (StrPart){.text = manner};
+    rules.parts = all_parts, rules.part_count++;
+  }
   // api POST "/ai/tea-shop" (say: string max 4000 = "", ...) fails allow public { try await aiTalk(...) }
   static const struct { const char *name, *most; } inputs[] = {{"say", "4000"}, {"talk", "40"}, {"act", "1100"}};
-  Token t[120];
+  Token t[160];
   int n = 0;
 #define ADD(kind, text) (t[n++] = talk_token(kind, text, loc))
 #define SIGN(c) ADD((c)[0], c)
@@ -579,6 +663,21 @@ static Route *parse_ai_app(void) {
   if (far_loc.len) SIGN(","), ADD(T_NAME, "aiComputers"), SIGN("("), ADD(T_STRING, slug), SIGN(")");
   else if (ground) SIGN(","), ADD(T_NAME, "aiSystem"), SIGN("("), ADD(T_STRING, slug), SIGN(","), ADD(T_STRING, ground), SIGN(")");
   if (servers.data) SIGN(")");
+  if (first) {
+    static const char *const before[] = {"first", ":", "if", "act"}, *const after[] = {"{", "try", "await"};
+    SIGN(",");
+    for (int i = 0; i < 4; i++) if (i == 1) SIGN(":"); else ADD(i == 2 ? T_KEYWORD : T_NAME, before[i]);
+    ADD(T_EQ, "=="), ADD(T_STRING, "first");
+    for (int i = 0; i < 3; i++) if (!i) SIGN("{"); else ADD(T_KEYWORD, after[i]);
+    t[n++] = *first;
+    SIGN("(");
+    for (int i = 0; i + 3 < token_count; i++) { // fn news(user: User?) gets the person who is signed in
+      if (!is_word(&tokens[i], "fn") || tokens[i + 1].kind != T_NAME || strcmp(tokens[i + 1].text, first->text) || tokens[i + 2].kind != '(' || tokens[i + 3].kind == ')') continue;
+      ADD(T_KEYWORD, "try"), ADD(T_KEYWORD, "await"), ADD(T_NAME, "auth"), SIGN("."), ADD(T_NAME, "user"), SIGN("("), SIGN(")");
+      break;
+    }
+    SIGN(")"), SIGN("}"), ADD(T_KEYWORD, "else"), SIGN("{"), ADD(T_KEYWORD, "null"), SIGN("}");
+  }
   SIGN(")"), SIGN("}");
 #undef SIGN
 #undef ADD
@@ -596,7 +695,7 @@ static Route *parse_ai_app(void) {
   r->has_computers = far_loc.len;
   const Node *call = r->fn->body->items[0];
   while (call->kind != N_CALL) call = call->a;
-  LIST_ADD(program->ai_apps, program->ai_app_count, program->ai_app_cap, ((struct AiApp){.name = name, .slug = slug, .use = use, .knows = knows, .loc = start, .route = r, .no_name = no_name, .has_allow = has_allow, .has_system = ground != NULL, .has_servers = servers.data != NULL, .changes = changes, .tools = call->args[3].value}));
+  LIST_ADD(program->ai_apps, program->ai_app_count, program->ai_app_cap, ((struct AiApp){.name = name, .slug = slug, .use = use, .knows = knows, .voice = voice, .first = first != NULL, .loc = start, .route = r, .no_name = no_name, .has_allow = has_allow, .has_system = ground != NULL, .has_servers = servers.data != NULL, .changes = changes, .tools = call->args[3].value}));
   uses_ai = true;
   if (talk_app) uses_ask = true;
   return r;
@@ -643,6 +742,13 @@ static void talk_finish(void) {
     if (first && first->allow == 1 && app->has_system) fatal_at(app->loc, "Write it like: allow: role(\"admin\")", "`%s` works with the computer, but everybody can open the page with its chat", app->name);
     if (first && first->allow == 1 && app->changes) fatal_at(app->loc, "Write it like: allow: user. Or put only tools under `read`.", "`%s` can change something on another server, but everybody can open the page with its chat", app->name);
     if (first && first->allow > 1) fn->needs_user = true, fn->role = first->role;
+  }
+  Buf voices = {0};
+  for (int i = 0; i < program->ai_app_count; i++) if (program->ai_apps[i].voice) buf_format(&voices, "%s %s\n", program->ai_apps[i].slug, program->ai_apps[i].voice);
+  for (int i = 0; i < program->ai_app_count; i++) if (program->ai_apps[i].first) buf_format(&voices, "-first %s\n", program->ai_apps[i].slug);
+  for (int i = 0; voices.len && i < program->fn_count; i++) {
+    Fn *fn = program->fns[i];
+    if (!strcmp(fn->name, "aiVoices") && !strcmp(files[file_of(fn->loc.pos)].name, OWN_FOLDER "talk" LANG_EXT)) fn->body->items[0]->a->items[0]->name = voices.data;
   }
   for (int k = 0; k < computer_list_count; k++) {
     const struct AiApp *app = NULL;

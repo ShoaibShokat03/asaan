@@ -1,0 +1,36 @@
+// ai.start(first: news) with a person: each one hears only of their own orders. Run by voice.mjs
+class User {
+  id: int
+  email: string
+  passwordHash: string
+}
+table users of User { id: auto, email: unique, max 255 }
+
+class Order {
+  id: int
+  userId: int
+}
+table orders of Order { id: auto }
+
+async fn news(user: User?): string? fails {
+  if user == null { return null }
+  let mine = try await db.all<Order>((o) => o.userId == user.id, take: 1)
+  return if mine.isEmpty() { null } else { "Order {mine[0].id} of {user.email} has arrived." }
+}
+
+ai.models(smart: practice())
+ai.start("Shop", rules: "You sell tea.", first: news, use: [])
+
+page "/" () allow public { ai.chat("Shop") }
+
+test "only the own news" {
+  let ali = try await db.insert<User>(email: "ali@x.com", passwordHash: "")
+  let sara = try await db.insert<User>(email: "sara@x.com", passwordHash: "")
+  try await db.insert<Order>(userId: sara.id)
+  let none = try await visit("/ai/shop", json: { "say": "", "act": "first" })
+  expect(!none.text.contains("arrived"))
+  let a = try await visit("/ai/shop", json: { "say": "", "act": "first" }, user: ali)
+  expect(!a.text.contains("arrived"))
+  let s = try await visit("/ai/shop", json: { "say": "", "act": "first" }, user: sara)
+  expect(s.text.contains("Order 1 of sara@x.com has arrived."))
+}

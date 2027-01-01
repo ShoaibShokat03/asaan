@@ -992,7 +992,7 @@ typedef struct {
   int talk_days; // ai.log(talks: "90 days")
   Buf ai_rules;  // the source of all that says what the AI may do, see an_ai_rules in runtime/ai.h
   Loc ai_shares_loc, knows_loc; // knows_loc: a folder in `knows` is only for some people
-  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; bool no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
+  struct AiApp { const char *name, *slug, *use, *knows; Loc loc; Route *route; const char *voice; bool first, no_name, has_allow, has_system, has_servers, changes; Node *tools; } *ai_apps; // ai.start(...). Without a name, `name` is that of the app
   int ai_app_count, ai_app_cap;
   int route_count, route_cap;
   Node **looked; // calls with `style` or `class`, which may be of an own part
@@ -1144,7 +1144,7 @@ const char *style_name(int i, const char **usage); // the words, moments and pie
 bool screen_uses_word(const char *word); // of the look, such as animate
 void screen_need(const char *part); // its CSS is sent too
 // The files of `runtime` for browsers. The command line sets them.
-extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *work_js_text, *docs_js_text, *docs_css_text;
+extern const char *style_css_text, *look_js_text, *table_js_text, *form_js_text, *form_more_js_text, *chat_js_text, *voice_js_text, *work_js_text, *docs_js_text, *docs_css_text;
 
 Program *parse(void);
 extern int parts_from; // `asaan parts`, see parts_page.c
@@ -1218,7 +1218,7 @@ extern bool uses_tries; // a test with (orders: random [Order])
 extern bool uses_samples; // the program fills its database: `asaan testdata`, or `asaan test` with testData { }
 extern const char *const text_rules[]; // the names of an_rule_kind
 void sha_of(const void *const *parts, const size_t *sizes, int count, unsigned char out[32]); // SHA-256 of all parts, one after the other. See tools.c
-extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_system, uses_work, uses_ai_stop;
+extern bool uses_form, uses_form_more, uses_sock, uses_disk, uses_table, uses_markdown, uses_ai, uses_talk, uses_chat, uses_voice, uses_system, uses_work, uses_ai_stop;
 extern const char *talk_app; // `asaan talk`: the name in `ai.start`, or "" for the only one. NULL: another command
 extern int talk_as;          // --as 1 // asaan/net, large files of asaan/storage, and markdown.read
 extern bool is_debug;  // asaan debug, and also asaan profile

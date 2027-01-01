@@ -1238,6 +1238,7 @@ static void screen_files(void) {
   if (uses_form) names[count] = "form.js", form_js(&all[count++]);
   if (uses_chat || uses_work) {
     names[count] = "chat.js";
+    if (uses_chat && uses_voice) short_js(&all[count], voice_js_text); // before chat.js, which looks for it
     if (uses_chat) short_js(&all[count], chat_js_text);
     if (uses_work) short_js(&all[count], work_js_text);
     count++;

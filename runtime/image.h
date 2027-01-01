@@ -395,8 +395,14 @@ static bool an_image_run(an_image_job *j, int line) {
   }
   an_image_result r = j->result;
   if (r == AN_IMAGE_GOOD) return true;
+  const char *message = messages[r];
+  if (r == AN_IMAGE_OTHER && j->len >= 12 && !memcmp(j->data + 4, "ftyp", 4)) {
+    const unsigned char *brand = j->data + 8;
+    if (!memcmp(brand, "avi", 3)) message = "This is an AVIF picture. Please save it as jpg, png or webp";
+    else if (!memcmp(brand, "he", 2) || !memcmp(brand, "mif1", 4) || !memcmp(brand, "msf1", 4)) message = "This is a HEIC photo, as iPhones make it. Please save it as jpg";
+  }
   an_image_job_free(j);
-  an_image_fail(r >= AN_IMAGE_NO_GDIP ? "server" : "badInput", messages[r], line);
+  an_image_fail(r >= AN_IMAGE_NO_GDIP ? "server" : "badInput", message, line);
   return false;
 }
 

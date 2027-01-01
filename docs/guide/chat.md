@@ -79,6 +79,8 @@ It stands in the main file, outside all functions and pages. Write only what you
 | `allow: role("admin")` | [Who may talk](#who-may-talk) |
 | `files: [folder("D:/bills")]` | [Files and programs](ai-system.md) of the computer, with a plan and `undo` |
 | `servers: [mcp("Calendar", ...)]` | [Tools of other servers](ai-servers.md), such as a calendar |
+| `voice: true` | [Speak with it](voice.md), and hear the answers |
+| `first: news`, `mood: true` | [The app speaks first](voice.md#the-app-speaks-first), and answers calmer when somebody is angry |
 
 You pay for the answers, not the visitor. So keep the limits.
 

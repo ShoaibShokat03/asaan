@@ -1,0 +1,3 @@
+// expect: `mood` can only be true or false
+ai.start(mood: "calm")
+page "/" () allow public { ai.chat() }

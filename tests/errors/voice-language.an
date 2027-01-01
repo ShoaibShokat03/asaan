@@ -1,0 +1,3 @@
+// expect: `language` needs the short name
+ai.start(voice: { language: "English" })
+page "/" () allow public { ai.chat() }

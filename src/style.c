@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *form_more_js_text = "", *chat_js_text = "", *work_js_text = "", *docs_js_text = "", *docs_css_text = "";
+const char *style_css_text = "", *look_js_text = "", *table_js_text = "", *form_js_text = "", *form_more_js_text = "", *chat_js_text = "", *voice_js_text = "", *work_js_text = "", *docs_js_text = "", *docs_css_text = "";
 
 // ---------- The parts ----------
 // parts.h has functions with the same names, which make the HTML. The inputs go to them in this order.

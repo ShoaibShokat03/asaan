@@ -1,0 +1,3 @@
+// expect: `gender` is not possible
+ai.start(voice: { gender: "female" })
+page "/" () allow public { ai.chat() }

@@ -69,6 +69,7 @@ build/embed build/runtime_text.c runtime_text runtime/runtime.h \
   system_an runtime/system.an \
   system_text runtime/system.h \
   chat_js runtime/chat.js \
+  voice_js runtime/voice.js \
   markdown_text runtime/markdown.h \
   table_text runtime/table.h \
   samples_text runtime/samples.h \

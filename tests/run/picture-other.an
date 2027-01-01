@@ -1,0 +1,15 @@
+// Photos that Asaan cannot read say what they are
+async fn show(text: string) {
+  let p = await image.from(text.toBytes()) catch e {
+    print(e.message)
+    return
+  }
+  print("{p.width}")
+}
+
+await show("0000ftypheic00000000mif1heic")
+await show("0000ftypmif1000000000000")
+await show("0000ftypavif00000000avifmif1")
+await show("0000ftypisom000000000000")
+await show("only words, and no picture")
+await show("0000ftyphe")

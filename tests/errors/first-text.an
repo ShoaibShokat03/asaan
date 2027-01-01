@@ -1,0 +1,3 @@
+// expect: `first` needs one of your functions
+ai.start(first: "Hello")
+page "/" () allow public { ai.chat() }

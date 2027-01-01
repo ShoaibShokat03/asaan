@@ -447,6 +447,10 @@ body:lang(ar), body:lang(fa) { line-height: 1.8; }
 .an-chat-ask > .an-chat-only { margin-top: 0; }
 .an-chat-buttons button, .an-chat-form button { min-height: 44px; padding: 0 18px; border: 1px solid var(--t-primary-edge); border-radius: var(--an-radius); background: none; color: var(--t-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .an-chat-buttons button:first-child, .an-chat-form button { background: var(--t-primary-behind); color: var(--t-primary-on); }
+.an-chat-top strong { flex: 1; min-width: 0; }
+.an-chat-aloud[aria-pressed="true"], .an-chat-first[aria-pressed="true"] { background: var(--t-primary-behind); color: var(--t-primary-on); }
+.an-chat-form .an-chat-hold { background: none; color: var(--t-primary); touch-action: none; user-select: none; }
+.an-chat-form .an-chat-listens { background: var(--t-danger); border-color: var(--t-danger); color: var(--t-surface); }
 .an-chat-form button:disabled { opacity: .6; cursor: default; }
 .an-chat-list > .an-chat-wait { padding: 4px 14px; color: var(--t-muted); }
 .an-chat-wait::before { content: "\2022 \2022 \2022"; letter-spacing: 3px; animation: an-chat-wait 1.2s ease-in-out infinite; }

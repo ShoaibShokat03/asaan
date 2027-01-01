@@ -17,6 +17,8 @@
 - [`app.traces()`](traces.md): follow one request through several servers and their databases, in every service that knows OpenTelemetry.
 - [Very large files, lists and texts](parallel.md#very-large-files-lists-and-texts): Asaan looks first if there is enough memory, and says how much is missing.
 - [Work on the phone while the app is closed](phone-reminders.md#work-while-the-app-is-closed): `every "1 hour" on phone { }`.
+- [`voice: true`](voice.md): hold a button and speak with your AI, and hear the answer. The browser of the person does it, so it costs nothing.
+- [`first` and `mood`](voice.md#the-app-speaks-first): the app may say something by itself, when the person allows it, and it answers calmer when somebody is angry. Both are off.
 - [New parts for phones](phone-parts.md#days-photos-and-sounds): `cover`, `banner`, `calendar`, `range`, `timeline`, `countdown`, `gallery`, `compare`, `player`, and `list(..., letters: true)`.
 - [Backup and restore](phone-saving.md#backup-and-restore) in phone apps: `await phone.backup()` and `await phone.restore()`. [`await phone.listen()`](phone-sensors.md#the-person-speaks) writes what the person says, and [`app.update("https://…/app.json")`](phone-store.md#tell-people-about-a-new-version) tells about a new version.
 - [More for phones](phone-sensors.md#speak-undo-and-the-screen): `toast("Deleted", undo: putBack)`, `speak`, a screen that stays on, wide or bright, lines on the icon, texts that other apps share, and a lock.

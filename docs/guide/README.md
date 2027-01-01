@@ -138,7 +138,7 @@ Work with others, and in the background:
 8. [Tools for AI assistants](ai-tools.md): `tool`
 9. [Answers from an AI](ai.md): `ai.write`, `ai.read` and `ai.choose`
 10. [Nothing happens without a yes](actions.md): `action`
-11. [Talk with your app](chat.md): `ai.start`, `ai.chat` and `asaan talk`
+11. [Talk with your app](chat.md): `ai.start`, `ai.chat` and `asaan talk`, and [speak with it](voice.md): `voice`, `first` and `mood`
 12. [Work with files](ai-system.md): folders and programs for the AI, a plan, and `undo`
 13. [Work with steps](tasks.md): `task`, and the list `ai.work`
 14. [An AI with a goal](agents.md): `ai.agent`, and [several together](teams.md): `ai.team`

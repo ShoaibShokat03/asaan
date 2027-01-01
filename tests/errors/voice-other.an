@@ -1,0 +1,3 @@
+// expect: `voice` has only: language
+ai.start(voice: { loud: true })
+page "/" () allow public { ai.chat() }

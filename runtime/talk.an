@@ -67,6 +67,8 @@ export class Talk {
   var messages: [string] = []
   var wait: Wait? = null
   var seen: [string] = []
+  var firsts: [string] = [] // what the app said without a question: "2026-12-31 Your tea is low"
+  var told: [string] = []   // and what of it the AI does not know yet
 }
 
 fn say(name: string, value: string) { talker.say("\{\"{name}\":{json.text(value)}}") }
@@ -110,7 +112,15 @@ fn load(talk: Talk, text: string): bool fails {
         if rules != "" { talk.messages = talk.messages.map((m) => withoutThoughts(m)) }
         rules = value.text ?? ""
       }
-      "m" => { talk.messages.add(json.text(value)) }
+      "m" => {
+        talk.messages.add(json.text(value))
+        talk.told = []
+      }
+      "first" => {
+        let said = value.text ?? ""
+        talk.firsts.add(said)
+        talk.told.add(said.slice(math.min(11, said.length)))
+      }
       "see" => { talk.seen.add(json.text(value)) }
       "wait" => { talk.wait = if value["call"].exists { try json.parse<Wait>(json.text(value)) } else { null } }
       else => { }
@@ -126,7 +136,9 @@ fn load(talk: Talk, text: string): bool fails {
   return true
 }
 
-export async fn aiTalk(slug: string, title: string, rules: string, tools: string, model: string, limit: int, person: int, words: string, id: string, act: string, outside: Outside? = null) fails {
+export async fn aiTalk(slug: string, title: string, rules: string, tools: string, model: string, limit: int, person: int, words: string, id: string, act: string, outside: Outside? = null, first: string? = null) fails {
+  let news = (first ?? "").trim()
+  if act == "first" && news == "" { return }
   if act == "stop" { // while another visit works on a plan
     talker.halt(id)
     return
@@ -135,7 +147,7 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
     talker.back(act.slice(6))
     return
   }
-  if id == "" && words.trim() == "" { return }
+  if id == "" && words.trim() == "" && act != "first" { return }
   let _model = try aiModel(model) // a wrong setting is told before the talk is opened
   if outside != null {
     let wrong = try await outside.ready()
@@ -151,6 +163,7 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
   let talk = Talk(slug, "\"system\":{json.text(system)}{if list == "[]" { "" } else { ",\"tools\":{list}" }}", model, limit, person, outside)
   var text = try talker.open(id)
   if text == "busy" {
+    if act == "first" { return }
     say("problem", "The last message is still being answered. Please wait a moment.")
     return
   }
@@ -166,7 +179,7 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
     text = try talker.open("")
   }
   if talk.messages.isEmpty() && talk.seen.isEmpty() {
-    if act != "" { return }
+    if act != "" && act != "first" { return }
     try keep("app", json.text(slug))
     try keep("who", "{talker.who()}")
     try keep("rules", json.text(hash.sha256(talk.rules)))
@@ -176,6 +189,14 @@ export async fn aiTalk(slug: string, title: string, rules: string, tools: string
     return
   }
   say("talk", talker.id())
+  if act == "first" { // at most 3 on one day, and never the same twice. The page asks only when the person allows it, and not at night
+    let day = "{time.now()}".slice(0, 10)
+    let today = talk.firsts.filter((f) => f.startsWith(day))
+    if talk.wait != null || today.length >= 3 || talk.firsts.any((f) => f.slice(11) == news) { return }
+    try keep("first", json.text("{day} {news}"))
+    try show("first", news)
+    return
+  }
   if outside != null {
     talker.looks()
     let _old = talker.stopped() // a click on Stop that came too late
@@ -256,6 +277,8 @@ async fn answer(talk: Talk, words: string, act: string) fails {
     }
     let saved = content.isEmpty()
     content.add(block("(It is {time.now()} in UTC.)"))
+    if !talk.told.isEmpty() { content.add(block("(The app itself has said to the person before this: {talk.told.join(" / ")})")) }
+    talk.told = []
     content.add(block(words))
     let mine = message("user", content)
     if !saved { // the answers to the calls must not be lost, whatever the AI does now
@@ -692,12 +715,24 @@ fn called(name: string, input: string, at: int): Reply {
 // ---------- ai.chat() ----------
 
 // The parser writes AiChat("tea-shop", "Tea Shop", ...) for ai.chat("Tea Shop", ...). The rest does runtime/chat.js
-export view AiChat(slug: string, title: string, welcome: string = "How can I help you?", placeholder: string = "Write here", send: string = "Send", yes: string = "Yes", no: string = "No", newTalk: string = "New talk", signIn: string = "Sign in to go on", note: string = "This is an AI. It can make mistakes.", steps: string = "Show every step", stop: string = "Stop") {
+// The compiler writes the lines in here: "tea-shop auto|1|0|0" is the language, the speed, `speak` and `onlyHere`, see voice.js
+fn aiVoices(): string { return " " }
+fn aiFirst(slug: string): bool { return aiVoices().lines().contains("-first {slug}") }
+fn aiVoice(slug: string): string {
+  let line = aiVoices().lines().find((l) => l.startsWith("{slug} "))
+  return if line == null { "" } else { line.slice(slug.length + 1) }
+}
+
+export view AiChat(slug: string, title: string, welcome: string = "How can I help you?", placeholder: string = "Write here", send: string = "Send", yes: string = "Yes", no: string = "No", newTalk: string = "New talk", signIn: string = "Sign in to go on", note: string = "This is an AI. It can make mistakes.", steps: string = "Show every step", stop: string = "Stop", hold: string = "Hold to speak", aloud: string = "Read aloud", mayFirst: string = "May speak first") {
+  let begins = if aiFirst(slug) { html"""<button type="button" class="an-chat-new an-chat-first" aria-pressed="false">{mayFirst}</button>""" } else { html"" }
+  let voice = aiVoice(slug)
+  let speaks = if voice == "" { html"" } else { html"""<button type="button" class="an-chat-new an-chat-aloud" aria-pressed="false" hidden>{aloud}</button>""" }
+  let listens = if voice == "" { html"" } else { html"""<button type="button" class="an-chat-hold" aria-pressed="false" hidden>{hold}</button>""" }
   raw(html"""
-<section class="an-chat" data-chat="{slug}" data-yes="{yes}" data-no="{no}" data-sign="{signIn}" data-steps="{steps}" data-stop="{stop}" aria-label="{title}">
-<div class="an-chat-top"><strong>{title}</strong><button type="button" class="an-chat-new">{newTalk}</button></div>
+<section class="an-chat" data-chat="{slug}" data-yes="{yes}" data-no="{no}" data-sign="{signIn}" data-steps="{steps}" data-stop="{stop}" data-voice="{voice}" aria-label="{title}">
+<div class="an-chat-top"><strong>{title}</strong>{begins}{speaks}<button type="button" class="an-chat-new">{newTalk}</button></div>
 <div class="an-chat-list" role="log" tabindex="0" aria-label="{title}"><p class="an-chat-ai">{welcome}</p></div>
-<form class="an-chat-form"><textarea name="say" rows="1" maxlength="4000" placeholder="{placeholder}" aria-label="{placeholder}" autocomplete="off"></textarea><button>{send}</button></form>
+<form class="an-chat-form"><textarea name="say" rows="1" maxlength="4000" placeholder="{placeholder}" aria-label="{placeholder}" autocomplete="off"></textarea>{listens}<button>{send}</button></form>
 <p class="an-chat-note">{note}</p>
 <noscript><p>This part needs JavaScript.</p></noscript>
 </section>

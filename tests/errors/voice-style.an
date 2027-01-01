@@ -1,0 +1,3 @@
+// expect: `style` can be friendly
+ai.start(voice: { style: "angry" })
+page "/" () allow public { ai.chat() }
