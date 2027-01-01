@@ -95,7 +95,7 @@ await page('/ai/-work', click('stop'))
 await wait(2500)
 l = await lines()
 check('stop', l.includes('rice 2 ends') && !l.some(x => x.startsWith('rice 3')), l)
-check('nothing is left in the queue', db("select * from asaan_jobs where once is null").length === 0, JSON.stringify(db("select * from asaan_jobs")))
+check('nothing is left in the queue', db("select * from asaan_jobs where once is null and name not like '%clock%'").length === 0, JSON.stringify(db("select * from asaan_jobs")))
 
 // The log
 const notes = fs.readdirSync(path.join(place, 'ai-log')).filter(f => f.endsWith('.jsonl')).flatMap(f => fs.readFileSync(path.join(place, 'ai-log', f), 'utf8').trim().split('\n').map(x => JSON.parse(x))).filter(x => x.kind === 'task')

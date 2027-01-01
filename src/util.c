@@ -105,6 +105,10 @@ int problem_count;
 bool closest_is_alone;
 static int problem_cap;
 Program *last_program;
+
+const char *app_number(void) { // app.version
+  return last_program->app_version ? last_program->app_version : "1.0.0";
+}
 static jmp_buf stop;
 SourceFile *files;
 int file_count;

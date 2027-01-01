@@ -124,7 +124,8 @@ static void records_form(Buf *b, const char *C, const char *key, const RecordFie
       buf_format(b, "    v_%s = %s.parse(f_%s.trim()) catch err {\n      problem = \"%s: {words.%s}\"\n      return\n    }\n%s", n, type, n, label, f[i].kind == TY_TIME ? "day" : "number", wraps ? "    }\n" : "");
     }
   }
-  buf_format(b, "    try {\n      if one == null { try await db.insert<%s>(%s) }\n      else {\n        try await db.update<%s>(one.%s, %s)\n", C, give.data, C, key, give.data);
+  const char *given = give.data ? give.data : ""; // empty when the form asks for nothing
+  buf_format(b, "    try {\n      if one == null { try await db.insert<%s>(%s) }\n      else {\n        try await db.update<%s>(one.%s, %s)\n", C, given, C, key, given);
   buf_format(b, "        let changed = try await db.one<%s>((row) => row.%s == one.%s)\n        if onDone != null && changed != null { onDone(changed) }\n      }\n", C, key, key);
   buf_format(b, "      box.rows = try await %sAll()\n      close()\n    } catch err { problem = err.message }\n  })\n}\n", C);
 }

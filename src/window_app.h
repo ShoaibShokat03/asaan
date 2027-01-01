@@ -6,10 +6,6 @@ static const char *app_title(const char *exe_name) { // the name for people
   return n > 4 && !strcasecmp(exe_name + n - 4, ".exe") ? text_copy(exe_name, n - 4) : exe_name;
 }
 
-const char *app_number(void) {
-  return last_program->app_version ? last_program->app_version : "1.0.0";
-}
-
 static bool put_data(HANDLE file, int type, int number, const void *data, size_t len) {
   return len && UpdateResourceW(file, (LPCWSTR)MAKEINTRESOURCEW(type), MAKEINTRESOURCEW(number), 0, (void *)data, (DWORD)len);
 }
