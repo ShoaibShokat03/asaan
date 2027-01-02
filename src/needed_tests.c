@@ -100,7 +100,7 @@ static void find_ways(Word **names) {
 }
 
 static bool mark_of(Part *test, unsigned long long *mark) {
-  static int *todo, cap;
+  int *todo = NULL, cap = 0;
   int count = 0;
   for (int i = 0; i < part_count; i++) parts[i].reached = false;
   for (int i = 0; i < part_count; i++) if (parts[i].use == FOR_ALL || &parts[i] == test) { parts[i].reached = true; LIST_ADD(todo, count, cap, i); }
