@@ -104,8 +104,8 @@ app.start()
 | `notify("Tea is ready", text: "In the kitchen")` | a message of the browser, also when another tab is in front. The browser asks the visitor first. Without a yes, it is a `toast` |
 | `speak("Your tea is ready")` | reads the text aloud, in the language of the page. `speak("")` stops |
 | `sound.play("/done.mp3")`, `sound.stop()` | plays a file of the folder `public` |
-| `sound.pause()`, `sound.play()` | stops for a moment, and goes on at the same place. This needs the next version of Asaan, after 0.9.5. |
-| `sound.volume(50)` | how loud, from 0 to 100, also for the next sounds. An iPhone does not allow it. This needs the next version of Asaan, after 0.9.5. |
+| `sound.pause()`, `sound.play()` | stops for a moment, and goes on at the same place |
+| `sound.volume(50)` | how loud, from 0 to 100, also for the next sounds. An iPhone does not allow it |
 | `phone.buzz()` | a phone shakes for a moment. iPhones and computers do nothing |
 
 Browsers allow sound only after the visitor has clicked something. `notify` works only while the page is open.

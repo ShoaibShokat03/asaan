@@ -67,7 +67,7 @@ asaan talk shop.an --as 1
 
 ## What stands in `ai.config`
 
-The name `ai.config` needs the next version of Asaan, after 0.9.5. In 0.9.5, write `ai.start`. Programs with `ai.start` still work later.
+`ai.start` is the old name of `ai.config`. Programs with it still work.
 
 It stands in the main file, outside all functions and pages. Write only what you need:
 

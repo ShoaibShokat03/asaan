@@ -11,7 +11,7 @@
 // The name of the command and of the files.
 #define LANG "asaan"
 #define LANG_EXT ".an"
-#define LANG_VERSION "0.9.5"
+#define LANG_VERSION "0.9.6"
 
 #ifdef __MINGW32__
 #define AN_PRINTF gnu_printf

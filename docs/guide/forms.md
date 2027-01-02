@@ -362,8 +362,6 @@ page "/" () allow public {
 
 ### A signature: `signature`
 
-This needs the next version of Asaan, after 0.9.5.
-
 ```js website
 server fn accept(name: string min 2, sign: string min 1) fails allow public {
   if sign.startsWith("data:image/png;base64,") {

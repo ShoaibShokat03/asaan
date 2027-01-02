@@ -146,8 +146,6 @@ Error: Position 3 is not in this list. Its positions are 0 to 0
 
 ## Codes
 
-This needs the next version of Asaan, after 0.9.5.
-
 After the mistakes of your program, Asaan says where you can read more:
 
 ```

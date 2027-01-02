@@ -1,6 +1,8 @@
 # What is new
 
-## For the next version, after 0.9.5
+## Asaan 0.9.6
+
+One setup gives you the language, the web server, the database, the design and the tools. New in this version:
 
 - The settings of the AI now have the name [`ai.config(...)`](ai.md), so nobody mixes them up with `app.start(...)`. Programs with `ai.start(...)` still work.
 - [A signature](forms.md#a-signature-signature) in a form, drawn with a finger, a pen or the mouse: `signature(label: "Sign here", name: "sign")`.
@@ -9,9 +11,7 @@
 - [Every mistake has a code](mistakes.md#codes): `asaan guide A104` explains it.
 - [`sound.pause()` and `sound.volume(50)`](browser.md#messages-speaking-and-sound) on a page.
 
-## Asaan 0.9.5
-
-One setup gives you the language, the web server, the database, the design and the tools. The most important news:
+Also new, since 0.9.5:
 
 - **Speak with your app.** People hold a button, speak, and [hear the answer](voice.md).
 - **A phone app from a class.** [`records<Book>()`](phone-records.md) makes the list, the details and the form.

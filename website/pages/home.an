@@ -16,20 +16,20 @@ fn websiteBox(): html {
     }
     <span class='k'>table</span> tasks of <span class='t'>Task</span> \{ id: auto }
 
+    <span class='k'>server</span> <span class='k'>fn</span> add(title: string min <span class='n'>1</span>) <span class='k'>fails</span> <span class='k'>allow</span> <span class='k'>public</span> \{
+      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Task</span>&gt;(title: title)
+    }
+
     <span class='k'>page</span> <span class='s'>"/"</span> () <span class='k'>allow</span> <span class='k'>public</span> \{
+      <span class='k'>live</span> tasks = <span class='k'>try</span> <span class='k'>await</span> db.all&lt;<span class='t'>Task</span>&gt;()
+
       heading(<span class='s'>"My tasks"</span>)
-      <span class='k'>let</span> tasks = <span class='k'>try</span> <span class='k'>await</span> db.all&lt;<span class='t'>Task</span>&gt;()
       <span class='k'>for</span> task <span class='k'>in</span> tasks \{ text(task.title) }
 
-      form(to: <span class='s'>"/add"</span>) \{
+      form(add) \{
         input(label: <span class='s'>"New task"</span>, name: <span class='s'>"title"</span>)
         button(<span class='s'>"Add"</span>)
       }
-    }
-
-    <span class='k'>api</span> POST <span class='s'>"/add"</span> (title: string) <span class='k'>fails</span> <span class='k'>allow</span> <span class='k'>public</span> \{
-      <span class='k'>try</span> <span class='k'>await</span> db.insert&lt;<span class='t'>Task</span>&gt;(title: title)
-      goTo(<span class='s'>"/"</span>)
     }</pre>
     """
 }
@@ -40,6 +40,7 @@ fn windowBox(): html {
       <span class='k'>state</span> word = <span class='s'>""</span>
 
       <span class='k'>fn</span> add() \{
+        <span class='k'>if</span> word == <span class='s'>""</span> \{ <span class='k'>return</span> }
         items.add(word)
         word = <span class='s'>""</span>
       }
@@ -59,15 +60,18 @@ fn phoneBox(): html {
     app.color(<span class='s'>"#0a5c4c"</span>)
 
     <span class='k'>screen</span> <span class='t'>Main</span>() \{
-      title(<span class='s'>"Water"</span>)
       <span class='k'>state</span> cups = <span class='n'>3</span>
       <span class='k'>state</span> news = <span class='k'>true</span>
 
+      <span class='k'>fn</span> drink() \{
+        <span class='k'>if</span> cups &lt; <span class='n'>8</span> \{ cups += <span class='n'>1</span> }
+      }
+
+      title(<span class='s'>"Water"</span>)
       card(<span class='s'>"Today"</span>) \{
         heading(<span class='s'>"\{cups} of 8 cups"</span>)
         progress(float(cups), label: <span class='s'>"Your goal"</span>, max: <span class='n'>8</span>)
-        button(<span class='s'>"Drink a cup"</span>, kind: <span class='s'>"main"</span>, icon: <span class='s'>"cup"</span>,
-          onClick: () =&gt; cups = <span class='k'>if</span> cups &lt; <span class='n'>8</span> \{ cups + <span class='n'>1</span> } <span class='k'>else</span> \{ <span class='n'>0</span> })
+        button(<span class='s'>"Drink a cup"</span>, kind: <span class='s'>"main"</span>, icon: <span class='s'>"cup"</span>, onClick: drink)
       }
       switch(label: <span class='s'>"Remind me"</span>, bind: news)
     }</pre>

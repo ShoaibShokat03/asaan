@@ -87,7 +87,7 @@ language, pages that open without internet, two-step login, pictures, PDF files,
 It also has any number of inputs, several results, `int | string`, `yield`, your own functions on ready types, `+` and `==` for your own
 classes, and packages.
 
-In 0.9.5: apps for Android phones with ready screens, lists from your tables, backup and live data, and speaking with your AI. And since 0.9.4: AI that talks, works and asks first, forms that check themselves, live data on every open page, changes without internet, and tools that help your AI write Asaan. See
+In 0.9.6: a signature in forms, a code for each mistake, and `asaan test` runs only the tests that are needed. Since 0.9.5: apps for Android phones with ready screens, lists from your tables, backup and live data, and speaking with your AI. And since 0.9.4: AI that talks, works and asks first, forms that check themselves, live data on every open page, changes without internet, and tools that help your AI write Asaan. See
 [what is new](docs/guide/whats-new.md).
 
 **Not tested yet:** a real mail server with a password, and `https` with a real certificate from Let's Encrypt.
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File installer\make-release.ps1
 ```
 
 This makes three files in `dist`: `AsaanSetup.exe`, `update.txt` and `update.txt.sig`. Put **all three** in one GitHub release with the tag `v` and the version, such as
-`v0.9.5`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
+`v0.9.6`, and mark it as the latest release. The **Update** button of every installed Asaan looks there.
 
 It needs the secret key in `%USERPROFILE%\.asaan\release-key.xml`. The key is not in this repository. Copy it to every PC where you make releases, and keep a copy in a
 safe place: without it, no installed Asaan accepts an update any more. `installer\test-update.ps1` tests all this with a key of its own.

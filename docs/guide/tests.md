@@ -25,8 +25,6 @@ You see this with `asaan test hello.an`. `asaan run` does not run the tests.
 
 ## Only the tests that are needed
 
-This needs the next version of Asaan, after 0.9.5.
-
 In a large program, a small change needs only a few tests. So `asaan test` leaves out a test that passed before, when nothing that it uses has changed:
 
 ```

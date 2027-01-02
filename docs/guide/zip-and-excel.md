@@ -136,7 +136,7 @@ try await excel.write("shop.xlsx", orders: orders, prices: prices)
 
 A list of lists works too. Its first row is bold.
 
-Each column is as wide as its longest text. To choose it yourself, write how many letters each column has. This needs the next version of Asaan, after 0.9.5.
+Each column is as wide as its longest text. To choose it yourself, write how many letters each column has.
 
 ```js check
 class Order {

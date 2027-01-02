@@ -2,7 +2,7 @@
   "name": "asaan",
   "displayName": "Asaan",
   "description": "Asaan (.an) files: colors, errors while you type, help, suggestions, formatting and a debugger",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "publisher": "asaan",
   "license": "MIT",
   "icon": "icon.png",
