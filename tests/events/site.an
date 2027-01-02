@@ -22,7 +22,7 @@ page "/" () allow public {
   }
   box(width: 50, height: 25, attributes: {"data-id": "draw"}, onPress: (x, y) => say("press {x} {y}"), onMove: (x, y) => say("move {x} {y}"), onRelease: (x, y) => say("release {x} {y}")) { text("Draw") }
   box(width: 50, height: 25, attributes: {"data-id": "swipe"}, onSwipe: (way) => say("swipe {way}"), onLongPress: () => say("long"), onClick: () => say("short")) { text("Swipe") }
-  input("Search", bind: word, onChange: () => say("change {word}"), wait: 200, onFocus: () => say("focus"), onBlur: () => say("blur"), onPaste: (text) => say("paste {text}"))
+  input("Search", bind: word, onChange: () => say("change {word}"), wait: 1000, onFocus: () => say("focus"), onBlur: () => say("blur"), onPaste: (text) => say("paste {text}"))
   checkbox(label: "Agree", bind: agree, onChange: () => say("agree {agree}"))
   input("Keys", name: "keys", onKey: (key, held) => say("key {key} {held}"))
   box(height: 15, attributes: {"data-id": "scroll"}, onScroll: (x, y) => say("scroll {y}")) { box(height: 100) { text("Long") } }
