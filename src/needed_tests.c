@@ -17,7 +17,7 @@ int tests_left_out;
 static unsigned long long *marks; // of the tests that run now
 static int mark_count, mark_cap;
 
-void forget_parts(void) { part_count = 0; }
+void forget_parts(void) { parts = NULL, part_count = part_cap = 0; } // the memory of an earlier check is gone, as in `asaan dev` and in an editor
 
 void add_top_part(int from, int to) { LIST_ADD(parts, part_count, part_cap, ((Part){.from = from, .to = to})); }
 
@@ -116,7 +116,7 @@ static bool mark_of(Part *test, unsigned long long *mark) {
 }
 
 void leave_out_tests(Program *p) {
-  tests_left_out = mark_count = 0;
+  marks = NULL, tests_left_out = mark_count = mark_cap = 0;
   Word **names = mem(sizeof *names * PLACES);
   find_names(names);
   find_ways(names);

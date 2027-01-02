@@ -98,7 +98,7 @@ static Type *check_excel_write(Node *n) {
     else if (t->item->kind == TY_CLASS) fits_in_row(t->item, a->value->loc);
     if (a->name && strlen(a->name) > 31) error_at(a->loc, NULL, "The name of a sheet can have at most 31 letters");
     if (a->name && !strcasecmp(a->name, "history")) error_at(a->loc, "Choose another name.", "Excel does not allow a sheet with the name `%s`", a->name);
-    for (int k = write; a->name && k < i; k++) if (!is_excel_widths(&n->args[k]) && !strcasecmp(a->name, n->args[k].name)) error_at(a->loc, "Excel sees no difference between big and small letters.", "Two sheets have the name `%s`", a->name);
+    for (int k = write; a->name && k < i; k++) if (n->args[k].name && !is_excel_widths(&n->args[k]) && !strcasecmp(a->name, n->args[k].name)) error_at(a->loc, "Excel sees no difference between big and small letters.", "Two sheets have the name `%s`", a->name);
   }
   can_fail(n, text_format("`excel.%s`", n->name));
   uses_std = uses_task = uses_excel = true;

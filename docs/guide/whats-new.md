@@ -10,6 +10,7 @@ One setup gives you the language, the web server, the database, the design and t
 - [`asaan test`](tests.md#only-the-tests-that-are-needed) leaves out the tests that your change cannot affect. `--all` runs all.
 - [Every mistake has a code](mistakes.md#codes): `asaan guide A104` explains it.
 - [`sound.pause()` and `sound.volume(50)`](browser.md#messages-speaking-and-sound) on a page.
+- Repaired, found on a real phone: [`phone.backup()`](phone-saving.md#backup-and-restore) wrote an empty file, and `phone.restore()` did nothing. Build your phone app again to get this. A list in tabs now fills the screen too.
 
 Also new, since 0.9.5:
 
