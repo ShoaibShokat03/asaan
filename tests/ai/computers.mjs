@@ -158,6 +158,7 @@ const sent = (await strange({ key: fs.readFileSync(path.join(place, 'pc6/ai-log/
 check('an answer to an order that is not there', sent === 200)
 const lines = fs.readdirSync(path.join(place, 'ai-log')).filter(n => n.endsWith('.jsonl')).map(n => fs.readFileSync(path.join(place, 'ai-log', n), 'utf8')).join('')
 check('all is in the log', ['"added"', '"first call"', '"order"', '"yes"', '"removed"'].every(w => lines.includes(w)) && (await run(['ai', 'log', 'office.an'])).code === 0)
+for (const p of [...programs]) await stop(p) // Windows locks a part of a database that is in use
 check('no key in the log or the database', !lines.includes(key) && !fs.readdirSync(place).filter(n => n.includes('.db')).some(n => fs.readFileSync(path.join(place, n)).includes(key)))
 
 for (const p of programs) p.kill()
